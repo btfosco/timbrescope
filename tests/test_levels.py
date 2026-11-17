@@ -265,9 +265,10 @@ def test_the_sbaf_set_is_the_one_asked_for():
     b = LV.apply(r)
     assert "not graded" in b["about"] and "about 0.3 Hz, which tilts a 10 Hz square by about 9 %" in b["about"]
     assert "Marv" not in r["name"] and "SBAF" in r["name"]
-    assert [s["name"] for s in b["steps"]][:2] == ["1 kHz at 1 mW into 330 Ω", "20 Hz at 1 mW"]
-    assert b["steps"][8]["name"] == "1 kHz into 33 Ω at the 330 Ω power" and b["steps"][15]["name"] == "Volts RMS at clipping into 33 Ω"
-    assert "into a 330 Ω resistor at 1 mW and then a 33 Ω one at the 330 Ω power, the same eight steps" in b["about"]
+    assert [s["name"] for s in b["steps"]][:2] == ["1 kHz into 330 Ω at 1 mW", "20 Hz into 330 Ω at 1 mW"]
+    assert b["steps"][8]["name"] == "1 kHz into 33 Ω at 1 mW (same power as 330 Ω)" and b["steps"][15]["name"] == "Clipping (1 % THD+N) into 33 Ω"
+    assert "into a 330 Ω resistor at 1 mW and then a 33 Ω one at 1 mW (same power as 330 Ω), the same eight steps" in b["about"]
+    assert "which is what “in all” means in their names" in b["about"]
 
 
 def test_the_sbaf_levels_work_out_as_the_owner_answered():
@@ -283,11 +284,63 @@ def test_the_sbaf_levels_work_out_as_the_owner_answered():
     assert LV.unmet(b, device(load=0.0)) is None                                            # the steps connect their own loads
     sv = LV.apply(SBAF, {"level33": "same-voltage"})
     assert sv["steps"][8]["settings"]["thd"]["outV"] == 0.5745 and sv["steps"][11]["settings"]["imd"]["outV"] == 0.8124   # needs no load
-    assert sv["steps"][8]["name"] == "1 kHz into 33 Ω at the 330 Ω voltage"
+    assert sv["steps"][8]["name"] == "1 kHz into 33 Ω at 0.574 V (same V as 330 Ω)"
     own = LV.apply(SBAF, {"level": 2})
-    assert LV.resolve(own["steps"][0]["settings"]["thd"]["outV"], s330) == 0.8124 and own["steps"][0]["name"] == "1 kHz at 2 mW into 330 Ω"
+    assert LV.resolve(own["steps"][0]["settings"]["thd"]["outV"], s330) == 0.8124 and own["steps"][0]["name"] == "1 kHz into 330 Ω at 2 mW"
     assert LV.resolve(own["steps"][8]["settings"]["thd"]["outV"], s33) == 0.2569                     # 2 mW into 33 ohms
-    assert SBAF["levels"]["level"]["choices"][0]["label"] == "1 mW (0.574 V into 330 Ω)"
+    assert own["steps"][8]["name"] == "1 kHz into 33 Ω at 2 mW (same power as 330 Ω)"
+    assert SBAF["levels"]["level"]["choices"][0]["label"] == "1 mW"
+
+
+# The owner's naming of the SBAF set (Scheme B, 17 Nov 2026): one skeleton for all sixteen, the load first and the level
+# second; an entry held the same as the 330 ohm level says what it comes to, then the rule.
+SBAF_NAMES = ["1 kHz into {load} at {lv}", "20 Hz into {load} at {lv}", "50 Hz into {load} at {lv}",
+              "600 Hz + 1.7 kHz 1:1 into {load} at {lv} in all", "50 Hz + 7 kHz 2:1 into {load} at {lv} in all",
+              "10 Hz square into {load} at {lv}", "Response into {load} at {lv}", "Clipping (1 % THD+N) into {load}"]
+
+
+@pytest.mark.parametrize("asked,a,b", [
+    (None, "1 mW", "1 mW (same power as 330 Ω)"),
+    ({"level33": "same-voltage"}, "1 mW", "0.574 V (same V as 330 Ω)"),
+    ({"level": 5}, "5 mW", "5 mW (same power as 330 Ω)"),
+    ({"level": 5, "level33": "same-voltage"}, "5 mW", "1.28 V (same V as 330 Ω)"),
+])
+def test_the_sbaf_names_say_the_load_then_the_level_and_what_the_33_ohm_level_comes_to(asked, a, b):
+    """Scheme B: every step named "<test> into <load> at <level>"; the 33 ohm level's words are the 330 ohm level's power
+    (or its voltage into 330 ohms) worked out, then the rule in brackets (never a comma: the CSV), following a level of
+    one's own typed into 330 ohms. Under 80 characters, the response under 50."""
+    r = LV.apply(SBAF, asked)
+    assert r["levelText"] == {"level": a, "level33": b}
+    want = [n.format(load="330 Ω", lv=a) for n in SBAF_NAMES] + [n.format(load="33 Ω", lv=b) for n in SBAF_NAMES]
+    assert [s["name"] for s in r["steps"]] == want
+    assert all(len(s["name"]) < 80 and "," not in s["name"] for s in r["steps"])
+    assert len(r["steps"][6]["name"]) < 50 and len(r["steps"][14]["name"]) < 50
+    lv = LV.check(SBAF["levels"])
+    assert LV.short(lv, "level33", r["picks"]["level33"], r["picks"]) == b
+
+
+def test_the_sbaf_steps_9_and_12_read_as_the_owner_wrote_them():
+    power, volts = LV.apply(SBAF), LV.apply(SBAF, {"level33": "same-voltage"})
+    assert power["steps"][8]["name"] == "1 kHz into 33 Ω at 1 mW (same power as 330 Ω)"
+    assert volts["steps"][8]["name"] == "1 kHz into 33 Ω at 0.574 V (same V as 330 Ω)"
+    assert power["steps"][11]["name"] == "600 Hz + 1.7 kHz 1:1 into 33 Ω at 1 mW (same power as 330 Ω) in all"
+    assert volts["steps"][11]["name"] == "600 Hz + 1.7 kHz 1:1 into 33 Ω at 0.574 V (same V as 330 Ω) in all"
+
+
+def test_an_entry_held_the_same_as_another_level_falls_back_to_its_rule():
+    """Words that can't be worked out without the project (the other level from the rated output) are the rule alone,
+    or the recipe's own short words for the entry; without the picks, the same."""
+    lv = LV.check({"level": {"label": "L", "default": "third", "choices": [{"id": "third", "label": "A third", "rated": -4.7712},
+                                                                          {"id": "1w", "label": "1 W", "watts": 1}]},
+                   "level4": {"label": "Into 4 Ω", "default": "p", "choices": [
+                       {"id": "p", "label": "Same power as 8 Ω", "same": "level", "keep": "W", "at": 8},
+                       {"id": "v", "label": "Same voltage as 8 Ω", "short": "the 8 Ω volts", "same": "level", "keep": "V", "at": 8}]}})
+    assert [c["short"] for c in lv["level4"]["choices"]] == ["same power as 8 Ω", "the 8 Ω volts"]
+    third = LV.picks(lv)
+    assert (LV.short(lv, "level4", "p", third), LV.short(lv, "level4", "v", third)) == ("same power as 8 Ω", "the 8 Ω volts")
+    assert LV.short(lv, "level4", "p") == "same power as 8 Ω"
+    one = LV.picks(lv, {"level": "1w"})
+    assert (LV.short(lv, "level4", "p", one), LV.short(lv, "level4", "v", one)) == ("1 W (same power as 8 Ω)", "2.83 V (same V as 8 Ω)")
 
 
 @pytest.mark.parametrize("i,load", [(3, 330.0), (4, 330.0), (11, 33.0), (12, 33.0)])
@@ -331,7 +384,7 @@ def test_what_the_level_module_refuses():
         LV.apply(line, {"level": 500})
     assert "outside" in str(e.value)
     assert LV.describe({"level": "V", "dB": -6}, line["levels"]) == "measurement level, in volts, 6 dB down"
-    assert LV.describe({"level": "V", "times": 2, "param": "level33"}, SBAF["levels"]) == "into 33 Ω, in volts, times 2"
+    assert LV.describe({"level": "V", "times": 2, "param": "level33"}, SBAF["levels"]) == "level into 33 Ω, in volts, times 2"
 
 
 def test_the_same_power_as_a_rated_watts_level_is_that_voltage_s_power_into_the_other_load():
@@ -825,9 +878,28 @@ def test_entries_worked_out_from_the_project_say_what_they_come_to():
     assert LV.worked(amp, device(rated=2.0, ratedUnit="V")) == {"level": {"third": "1.15 V", "rated": "2 V"}}
     assert LV.worked(RAW["line-solid"]["levels"], device(rated=2.0, ratedUnit="V")) == {"level": {"rated-3": "1.42 V"}}
     sbaf = RAW["headphone-sbaf"]["levels"]
-    assert LV.worked(sbaf, device(load=32.0)) == {"level33": {"same-power": "1 mW", "same-voltage": "0.574 V"}}
-    assert LV.worked(sbaf, device(load=32.0), {"level": 10.0}) == {"level33": {"same-power": "10 mW", "same-voltage": "1.82 V"}}
+    held = {"level": {"1mw": "0.574 V"}}                         # the entry the 33 ohm level is held to: its voltage into 330 ohms
+    assert LV.worked(sbaf, device(load=32.0)) == dict(held, level33={"same-power": "1 mW", "same-voltage": "0.574 V"})
+    assert LV.worked(sbaf, device(load=32.0), {"level": 10.0}) == dict(held, level33={"same-power": "10 mW", "same-voltage": "1.82 V"})
     assert LV.worked(RAW["quick"].get("levels"), device()) == {} and LV.worked({"bad": 1}, device()) == {}
+
+
+@pytest.mark.parametrize("asked,power,volts", [
+    (None, "1 mW (0.182 V)", "0.574 V (10 mW)"),
+    ({"level": 5.0}, "5 mW (0.406 V)", "1.28 V (50 mW)"),
+])
+def test_the_sbaf_card_words_carry_both_units(asked, power, volts):
+    """Scheme B on the card: each entry of the 33 ohm level says what it comes to in both units, into the 33 ohms its
+    steps connect, whatever load the Project page names; the 330 ohm entry its voltage into 330 ohms."""
+    loads = LV.level_loads(SBAF["steps"])
+    assert loads == {"level": 330.0, "level33": 33.0}
+    for s in (device(load=32.0), device(load=0.0), ST.defaults()):
+        assert LV.worked(SBAF["levels"], s, asked, loads) == {"level": {"1mw": "0.574 V"}, "level33": {"same-power": power, "same-voltage": volts}}
+    pub = RC.public(dict(SBAF, id="headphone-sbaf", kind="builtin"))                  # the steps as the window has them
+    assert LV.level_loads(pub["steps"]) == loads
+    assert LV.level_loads([{"load": 8, "settings": {"thd": {"outV": {"level": "V"}}}}, {"load": 4, "settings": {"thd": {"outV": {"level": "V"}}}},
+                           {"settings": {"thd": {"outV": {"level": "V", "param": "two"}}}}]) == {"level": 0.0, "two": 4.0}
+    assert LV.level_loads([{"settings": {"thd": {"outV": {"level": "V"}}}}]) == {}         # into the Project page's load
 
 
 def test_a_watts_rating_stays_that_voltage_whatever_load_a_step_connects():

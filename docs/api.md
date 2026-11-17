@@ -722,9 +722,12 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?
   levelText, every, worked}`: `levels` what is kept, `picks` every level's pick, `levelText` their words, `every` the level the
   recipe runs through in turn as things stand (kept, or as its file asks), `null` for once, and `worked` what each entry
   worked out from the project (from the rated output, or the same as another level) comes to as the project stands,
-  `{level: {entry id: words}}`: "3.33 W" (a rating in watts in watts, one in volts in volts; a level held the same as
-  another in what it keeps), or "needs the load", "needs the rated output" (the card shows "a third of rated power
-  (3.33 W)"); 409 `no_project` without a
+  `{level: {entry id: words}}`: "3.33 W" (a rating in watts in watts, one in volts in volts), or "needs the load",
+  "needs the rated output" (the card shows "a third of rated power (3.33 W)"). An entry held the same as another level
+  says what it keeps, in that level's own unit, and beside it the other kind into the load its own steps run into (the
+  load a step of the recipe connected for them, else the Project page's): "1 mW (0.182 V)", "0.574 V (10 mW)" (the
+  card shows "Same power as 330 Ω — 1 mW (0.182 V)"); an entry in watts or milliwatts of the level it is held to says
+  its voltage into the load it is held at, "0.574 V" (the card shows "1 mW (0.574 V)"); 409 `no_project` without a
   project, 400 `bad_level` for a level or choice the recipe doesn't have, and for an `every` naming no level of the
   recipe, a level with one entry only, or `true` on a recipe without levels. `GET /api/v1/recipes/{id}/levels` answers the same (the defaults with no project open, or
   nothing kept); a kept entry the recipe no longer offers is left out, so its default stands, and so is a value of one's
@@ -961,8 +964,13 @@ of 1 V on the output side is `{"level": "V"}` on `thd.outV` with `drive` `"Outpu
 `"Generator"` (`{"level": "V"}` there plays the same 0 dBV). A level stated in watts is the output's only (an input
 level is never a power): `{"level": "W"}` on `thd.outW` with `"Output watts"`, or `{"level": "V"}` on `thd.outV`,
 worked out through the load. A placeholder, `{level}`, in the about, the needs and a step's name and
-question becomes the chosen choice's `short` words; one that names no level of the recipe is refused. Every value
-worked out is rounded as the other relative values are.
+question becomes the chosen choice's `short` words; one that names no level of the recipe is refused. A choice held
+the same as another level reads as what it comes to at that level's pick (worked out at the load `at`, in that level's
+own unit of the kind kept, else in V, or W as mW below 1 W), then its rule, built from `keep` and `at`: "1 mW (same
+power as 330 Ω)", "0.574 V (same V as 330 Ω)"; when that needs the project (the other level is taken from the rated
+output) it reads as its `short` alone, which for such a choice defaults to the rule ("same power as 330 Ω"). These
+words are `levelText`, and what the step names, the kept runs, reports and CSV files say. Every value worked out is
+rounded as the other relative values are.
 
 ### The analyzer's baseline
 

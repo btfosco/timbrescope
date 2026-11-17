@@ -922,10 +922,13 @@
   };
   // An entry's label, and beside one worked out from the project (from the rated output, or the same as another level)
   // what it comes to as the project stands, as the app works it out: "A third of the rated power (3.33 W)", or what it
-  // still needs, "(needs the load)". `worked`: the creator's check's own; else the state's recipeWorked for the recipe.
+  // still needs, "(needs the load)". An entry held the same as another level leads with its rule, then what it comes to
+  // in both units: "Same power as 330 Ω — 1 mW (0.182 V)"; the entry it is held to, its voltage: "1 mW (0.574 V)".
+  // `worked`: the creator's check's own; else the state's recipeWorked for the recipe.
   QA.entryLabel = (rid, n, c, worked) => {
     const W = worked || (((QA.S.server || {}).recipeWorked || {})[rid]) || {}, w = (W[n] || {})[c.id], t = String(c.label);
     if (!w || t.indexOf(w) >= 0) return t;
+    if (c.same && !/^needs/.test(w)) return t + ' — ' + w;
     return /\)$/.test(t) ? t.slice(0, -1) + ': ' + w + ')' : t + ' (' + w + ')';       // "… (Project page: 3.33 W)", never two brackets
   };
   // Whether a recipe runs at each entry of a level in turn, as its card's tick has it now: the level's name, or '' for one
@@ -1149,7 +1152,7 @@
       + `<div class="table-head rr"><span class="rr-n"></span><span class="rr-name">Step</span><span class="rr-meas">Measurement</span><span class="rr-load">Load</span><span class="rr-res">Result</span><span class="rr-out">Outcome</span></div>${rows}`
       + notes.map((n) => `<div class="hint warn" style="padding: 8px 12px">${esc(n)}</div>`).join('') + `</section>`;
   };
-  // Whether a step's name already says the load it connects ("the 330 Ω voltage"): the card then doesn't repeat it
+  // Whether a step's name already says the load it connects ("1 kHz into 33 Ω at …"): the card then doesn't repeat it
   QA.namesLoad = (name, ohms) => {
     const t = String(name || '').replace(/\u00a0/g, ' ');
     return [ohms + ' Ω', ohms + 'Ω', QA.ohms(+ohms)].some((x) => x && t.indexOf(String(x).replace(/\u00a0/g, ' ')) >= 0);
@@ -1183,7 +1186,7 @@
         + `<p>${esc(ev && typeof r.aboutTpl === 'string' && r.aboutTpl.indexOf('{' + ev + '}') >= 0 ? atEvery(r.aboutTpl, ev, B.levelText || r.levelText) : B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}`
         + (r.id === 'analyzer' ? baselineLine(st) : '')
         + (planned ? '' : levelChoices(r, bound))
-        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const nm = ev && s.nameTpl && s.nameTpl.indexOf('{' + ev + '}') >= 0 ? s.nameTpl.split('{' + ev + '}').join('every level') : s.name; return `<li>${esc(nm)}${s.load && !QA.namesLoad(nm, s.load) ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`)
+        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const nm = ev && s.nameTpl && s.nameTpl.indexOf('{' + ev + '}') >= 0 ? s.nameTpl.split('{' + ev + '}').join('every level') : s.name; return `<li>${esc(QA.unitsWhole(nm))}${s.load && !QA.namesLoad(nm, s.load) ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`)
         + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || 'Run its steps in order; it stops to ask whatever it needs')}">Run</button>`}`
         + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the recipe creator, to change and save as yours: nothing is saved until you do">Copy…</button>`)
         + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the recipe creator">Edit…</button>` : '')

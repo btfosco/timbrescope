@@ -726,6 +726,15 @@
     if (has(ch, 'same')) return 'The same ' + (ch.keep === 'W' ? 'power' : 'voltage') + ' as ' + ((levels[ch.same] || {}).label || ch.same) + ' gives into ' + QA.ohms(ch.at);
     return '';
   };
+  // What {level} reads as at an entry, as the app words it: its short words; for one held the same as another level, what
+  // it comes to (the first figure of the check's worked words) and its rule, "1 mW (same power as 330 Ω)", where the other
+  // level's pick needs nothing of the project (a level typed in, or a value of one's own), else its short words alone
+  const nameWords = (ch, w, levels, picks) => {
+    if (!has(ch, 'same')) return ch.short || ruleShort(ch.label);
+    const rule = 'same ' + (ch.keep === 'W' ? 'power' : 'V') + ' as ' + QA.ohms(+ch.at), o = levels[ch.same] || {}, op = picks[ch.same];
+    const free = typeof op === 'number' || !!unitOf((o.choices || []).find((x) => x.id === op));
+    return free && w && !/^needs/.test(w) ? String(w).replace(/\s*\(.*\)$/, '') + ' (' + rule + ')' : ch.short || rule;
+  };
   const sideRow = (n, lv) => `<label class="cr-f"><span>This level is</span><select data-cl="side" data-l="${esc(n)}" aria-label="Which side of the device the level is">${opt('output', 'The device’s output', sideOf(lv) === 'output')}${opt('input', 'The device’s input', sideOf(lv) === 'input')}</select>`
     + `<small class="cr-hint">${sideOf(lv) === 'output' ? 'Volts or watts out of the device, into its load: a quiet probe reads the device’s gain first, and the generator is set so the output comes to this level, never above the ceiling. Volts, dBV, watts or milliwatts.' : 'What the generator plays into the device: it is set to this level and the device gets it at its input. Volts, millivolts or dBV: a power can’t be set at an input.'}</small></label>`;
   const levelsHtml = (c) => {
@@ -756,7 +765,7 @@
       }
       const rows = entries.map((ch, j) => {
         const u = unitOf(ch), w = ((worked[n] || {})[ch.id]);
-        const words = (u ? 'Listed as “' + ch.label + '”' : choiceWords(ch, L) + (w ? ': ' + (/^needs/.test(w) ? w : w + ' on this project') : '')) + '; a step’s name then reads “at ' + (ch.short || ruleShort(ch.label)) + '”.';
+        const words = (u ? 'Listed as “' + ch.label + '”' : choiceWords(ch, L) + (w ? ': ' + (/^needs/.test(w) ? w : w + ' on this project') : '')) + '; a step’s name then reads “at ' + nameWords(ch, w, L, picks) + '”.';
         return `<div class="cr-choice"><input type="radio" name="crdef-${esc(n)}" data-cc="default" data-l="${esc(n)}" data-j="${j}" ${lv.default === ch.id ? 'checked' : ''} aria-label="The pulldown starts on: ${esc(ch.label)}" title="The pulldown starts on this entry">`
           + `<div class="cr-cfs"><label class="cr-cf${u ? '' : ' wide'}"><span>${u ? 'The level' : 'Worked out when it runs'}</span><span class="cr-cfv">${entryBox(n, ch, j)}</span></label><small class="cr-hint cr-cf-words">${esc(words)}</small></div>`
           + `<button type="button" class="cr-x" data-act="creator-choice-del" data-l="${esc(n)}" data-j="${j}" ${entries.length > 1 ? '' : 'disabled'} title="Take this entry out of the pulldown" aria-label="Take the entry ${esc(ch.label)} out">×</button></div>`;

@@ -139,7 +139,7 @@ def test_a_recipe_read_and_sent_back_keeps_its_levels_and_what_was_changed(app):
     before = stored(tmp, rid)
     assert before["steps"][0]["settings"]["thd"]["outW"] == {"level": "W"} and before["about"] == MINE["about"]
     assert mine["steps"][0]["name"] == "Gain and distortion at 1 W" and mine["steps"][0]["nameTpl"] == "Gain and distortion at {level}"
-    assert mine["picks"] == {"level": "1w", "level4": "same-power"} and mine["levelText"] == {"level": "1 W", "level4": "the same power"}
+    assert mine["picks"] == {"level": "1w", "level4": "same-power"} and mine["levelText"] == {"level": "1 W", "level4": "1 W (same power as 8 Ω)"}
     assert mine["steps"][1]["settingsTpl"] == {"thd": {"outW": {"level": "W", "param": "level4"}}} and mine["aboutTpl"] == MINE["about"]
     c.save_recipe(c.recipe(rid), rid)                                                    # read and sent back unchanged
     assert without_changed(stored(tmp, rid)) == without_changed(before)
@@ -317,16 +317,17 @@ def test_a_recipe_runs_at_the_level_chosen_and_says_so(app):
     mine = c.save_recipe(MINE)
     cp = c.copy_recipe(mine["id"], "Mine at 2.83 V")
     job = ctl.run_recipe(cp["id"], levels={"level": "2.83v"})
-    assert job["recipe"]["levels"] == {"level": "2.83 V", "level4": "the same power"}
-    assert [s["name"] for s in job["recipe"]["steps"]] == ["Gain and distortion at 2.83 V", "Into 4 Ω at the same power"]
+    # an entry held the same as another level says what it comes to, then its rule (Scheme B, 17 Nov 2026)
+    assert job["recipe"]["levels"] == {"level": "2.83 V", "level4": "1 W (same power as 8 Ω)"}
+    assert [s["name"] for s in job["recipe"]["steps"]] == ["Gain and distortion at 2.83 V", "Into 4 Ω at 1 W (same power as 8 Ω)"]
     j = through(ctl, job, {"Mains volts": "230 V"})
     assert j["state"] == "done", j.get("error")
     recs = [ctl.run_record(x) for x in j["runIds"]]
     assert [r["settings"]["thd"]["outW"] for r in recs] == [1.001, 1.001]               # 2.83 V into 8 Ω; the same power into 4 Ω
     assert [r["settings"]["session"]["load"] for r in recs] == [8.0, 4.0]
-    assert recs[0]["recipe"]["levels"] == {"level": "2.83 V", "level4": "the same power"} and recs[0]["recipe"]["stepName"] == "Gain and distortion at 2.83 V"
+    assert recs[0]["recipe"]["levels"] == {"level": "2.83 V", "level4": "1 W (same power as 8 Ω)"} and recs[0]["recipe"]["stepName"] == "Gain and distortion at 2.83 V"
     kept = c.recipe_runs()[-1]
-    assert kept["levels"] == {"level": "2.83 V", "level4": "the same power"} and kept["picks"] == {"level": "2.83v", "level4": "same-power"}
+    assert kept["levels"] == {"level": "2.83 V", "level4": "1 W (same power as 8 Ω)"} and kept["picks"] == {"level": "2.83v", "level4": "same-power"}
     assert c.state()["recipeRuns"][-1]["picks"]["level"] == "2.83v"
     c.edit_project(load=8.0)
     c.confirm_hookup(by=BY)
@@ -584,7 +585,7 @@ def test_a_step_that_can_t_run_is_kept_as_such_and_the_rest_of_the_run_goes_on(a
     c.confirm_hookup(by=BY)
     j = through(ctl, c.run_recipe(hid, every=False), {"Mains volts": "230 V"})
     assert j["state"] == "failed" and j["error"].startswith("2 of 2 steps couldn't run: Step 1, Gain and distortion at 30 W: ")
-    assert j["error"].lower().count("step 1,") == 1 and "; Step 2, Into 4 Ω at the same power: " in j["error"]
+    assert j["error"].lower().count("step 1,") == 1 and "; Step 2, Into 4 Ω at 30 W (same power as 8 Ω): " in j["error"]
     assert c.recipe_runs()[-1]["note"] == j["error"] and [s["state"] for s in c.recipe_runs()[-1]["steps"]] == ["failed", "failed"]
     # a single run with one step that can't run (20 W, a value of one's own): kept as such, and the next step still ran
     c.edit_project(load=8.0)
@@ -1018,7 +1019,10 @@ def test_the_state_and_the_check_say_what_entries_from_the_project_come_to(app):
     c.edit_project(load=0.0)
     assert c.state()["recipeWorked"]["amp-valve"]["level"]["third"] == "needs the load"
     c.edit_project(load=8.0)
-    assert c.check_recipe(MINE, levels={"level": "third"})["worked"] == {"level": {"third": "10 W"}, "level4": {"same-power": "10 W", "same-voltage": "8.94 V"}}
+    # held the same as another level: what it keeps and the other unit into the 4 Ω its step connects; the 1 W entry
+    # of the level it is held to, its voltage into 8 Ω (Scheme B, 17 Nov 2026)
+    assert c.check_recipe(MINE, levels={"level": "third"})["worked"] == {"level": {"1w": "2.83 V", "third": "10 W"},
+                                                                         "level4": {"same-power": "10 W (6.32 V)", "same-voltage": "8.94 V (20 W)"}}
     assert c.check_recipe({"name": "x", "steps": []})["worked"] == {}
 
 

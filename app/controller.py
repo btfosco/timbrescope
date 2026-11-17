@@ -2305,7 +2305,7 @@ class Controller:
                         entry["why"].setdefault(g, {})[k] = str(e)
             out["steps"].append(entry)
         try:
-            out["worked"] = LV.worked(decl, settings, (bound or {}).get("picks")) if decl else {}
+            out["worked"] = LV.worked(decl, settings, (bound or {}).get("picks"), LV.level_loads(work.get("steps"))) if decl else {}
         except Exception:                                # noqa: BLE001  (a draft of any shape: the problem says what is wrong)
             out["worked"] = {}
         if bound is not None:
@@ -2466,7 +2466,7 @@ class Controller:
                 continue
             try:                                       # one recipe's words never stop the state
                 kept = self._kept_levels(r["id"], decl) if self.session is not None else {}
-                w = LV.worked(decl, self.settings, kept)
+                w = LV.worked(decl, self.settings, kept, LV.level_loads(r.get("steps")))
             except Exception:                          # noqa: BLE001
                 continue
             if w:
@@ -2506,11 +2506,11 @@ class Controller:
 
     def _level_answer(self, rid: str, decl: dict, kept: dict, src: Optional[dict] = None) -> dict:
         picks = LV.picks(decl, kept)
-        out = {"id": rid, "levels": dict(kept), "picks": picks, "levelText": {n: LV.short(decl, n, v) for n, v in picks.items()}}
+        out = {"id": rid, "levels": dict(kept), "picks": picks, "levelText": {n: LV.short(decl, n, v, picks) for n, v in picks.items()}}
         every = self._kept_every(rid, decl)
         own = (src or {}).get("every") or None
         out["every"] = (every or None) if every is not None else (own if own in decl else None)
-        out["worked"] = LV.worked(decl, self.settings, kept)
+        out["worked"] = LV.worked(decl, self.settings, kept, LV.level_loads((src or {}).get("steps")))
         return out
 
     def recipe_levels(self, rid: str) -> dict:
@@ -2566,7 +2566,7 @@ class Controller:
                     s.data["recipeLevels"] = all_kept
                 else:
                     s.data.pop("recipeLevels", None)
-                words = ", ".join(f"{decl[n]['label'][:1].lower() + decl[n]['label'][1:]} {LV.short(decl, n, v)}" for n, v in picks.items())
+                words = ", ".join(f"{decl[n]['label'][:1].lower() + decl[n]['label'][1:]} {LV.short(decl, n, v, picks)}" for n, v in picks.items())
                 self._log("project", f"The recipe “{src.get('name') or rid}” runs at {words} in this project"
                                      + ("" if keep else " (its default)"), recipe=rid)
                 changed = True
@@ -2649,10 +2649,11 @@ class Controller:
                 try:
                     sent = LV.picks(decl, {every: asked[every]})[every]
                     usual = LV.picks(decl, {every: kept[every]} if every in kept else None)[every]
+                    sent_all = LV.picks(decl, dict(levels or {}, **{every: sent}))
                 except LV.LevelError as e:
                     raise ApiError(400, "bad_level", str(e)) from None
                 if sent != usual:                      # said only when it isn't the pick the card shows (kept, or the default)
-                    stepped = f" ({LV.short(decl, every, sent)}, sent for it, gives way to every entry)"
+                    stepped = f" ({LV.short(decl, every, sent, sent_all)}, sent for it, gives way to every entry)"
         else:
             every, entries = None, [None]
         passes = []

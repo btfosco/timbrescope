@@ -11,7 +11,8 @@ value of the person's own in one unit). A step follows one with a level token in
 and its words with a placeholder, {level} (or {level33}), which becomes the choice's short name. A choice states its
 level in volts, millivolts, dBV, watts or milliwatts (in more than one unit of a kind when they are the same level
 rounded: 5 mV and -46.0 dBV), as the rated output (Project page) that many dB up or down, or as another level held
-at a stated load ("the same voltage as into 330 ohms").
+at a stated load ("the same voltage as into 330 ohms"). A choice held the same as another level reads as what it
+comes to at that level's pick, then the rule: "1 mW (same power as 330 Ω)", "0.574 V (same V as 330 Ω)".
 
 apply() binds a recipe to the chosen levels: placeholders become words, and each token becomes a plain value where
 nothing of the project is needed, otherwise a bound token that resolve() works out against the project when the step
@@ -20,8 +21,8 @@ worked out in the unit of the place it sits in (target_unit): a setting's own un
 (an mV token on a setting in volts plays those volts, a V token on a dBV setting 20·log10 of them), mV inside fromGain's
 mv; a token across kinds (watts on a setting in volts) is refused by the recipe check (recipes.check).
 
-This module knows nothing of the rest of the app but engine.rated_dbv, engine.rated_load, engine.load_ohms and the
-settings' units, and is pure: nothing is read or written."""
+This module knows nothing of the rest of the app but engine.rated_dbv, engine.rated_load, engine.load_ohms, the
+settings' units and words.ohms, and is pure: nothing is read or written."""
 from __future__ import annotations
 
 import copy
@@ -204,7 +205,16 @@ def _check_choice(c: Any, where: str, pids: List[str], pid: str) -> dict:
         if not 0.1 <= at <= 1e6:
             raise LevelError(f"{where}: {ch}: at is between 0.1 ohm and 1 Mohm")
         out.update(same=other, keep=c["keep"], at=at)
+        if not (c.get("short") or "").strip():           # its words where what it comes to can't be worked out: the rule
+            out["short"] = same_rule(out)[:30]
     return out
+
+
+def same_rule(c: dict) -> str:
+    """A choice held the same as another level, its rule in words, from its keep and at: "same power as 330 Ω", "same V
+    as 330 Ω"."""
+    from .words import ohms
+    return f"same {'power' if c['keep'] == 'W' else 'V'} as {ohms(float(c['at']))}"
 
 
 def check(levels: Any) -> dict:
@@ -359,15 +369,52 @@ def picks(levels: dict, asked: Optional[dict] = None) -> Dict[str, Any]:
     return out
 
 
-def short(levels: dict, pid: str, pick: Any) -> str:
+def short(levels: dict, pid: str, pick: Any, picks: Optional[dict] = None) -> str:
     """A pick in words: a choice's short words, or a value of one's own as fmt() gives it (dBV to 2 decimals, always:
-    the card and the step names say the value the run plays)."""
+    the card and the step names say the value the run plays). A choice held the same as another level, with `picks`
+    (every level's, as picks() gives them): what it comes to at the other level's pick, then its rule, "1 mW (same power
+    as 330 Ω)", "0.574 V (same V as 330 Ω)"; its short words alone (the rule, unless the recipe gives its own) when that
+    needs the project (the other level is taken from the rated output) or no picks are given."""
     p = levels[pid]
     if isinstance(pick, str):
-        return next(c["short"] for c in p["choices"] if c["id"] == pick)
+        c = next(c for c in p["choices"] if c["id"] == pick)
+        if "same" in c and picks is not None:
+            try:
+                other = c["same"]
+                vo = _value_object(levels, other, picks.get(other, levels[other]["default"]), {})
+                return f"{_said(*_held(c, vo, None, False))} ({same_rule(c)})"
+            except (_NeedProject, LevelError, KeyError, StopIteration):
+                pass
+        return c["short"]
     if p["custom"] == "dBV":
         return f"{_dec(float(pick), 2, fixed=True)} dBV"
     return fmt(float(pick), p["custom"])
+
+
+def _held(c: dict, other: dict, rated: Optional[float], known: bool) -> Tuple[float, str]:
+    """What a choice held the same as another level comes to (`other`: that level's value object), and the unit it is
+    said in: the other level's own unit of the kind kept (1 mW, 5 mW: as that level's words say it), else volts, or
+    watts as milliwatts below 1 W. Worked out at the load the other level is held at (`at`); `rated` and `known` as
+    _express takes them."""
+    own = next((u for u in other.get("stated") or {} if (u in VOLT_UNITS) == (c["keep"] in VOLT_UNITS)), None)
+    if own is not None:
+        return _express(other, own, c["at"], rated, known)[0], own
+    x = _express(other, c["keep"], c["at"], rated, known)[0]
+    return (x * 1000.0, "mW") if c["keep"] == "W" and abs(x) < 1.0 else (x, c["keep"])
+
+
+def _said(x: float, unit: str) -> str:
+    """A level worked out, in words, to 3 significant figures."""
+    return fmt(float(f"{x:.3g}"), unit)
+
+
+def _other_unit(x: float, unit: str, load: float) -> str:
+    """A level in the other kind's words into `load` ohms: a voltage's power (10 mW, 1.5 W), a power's voltage (0.182 V)."""
+    if unit in VOLT_UNITS:
+        v = _to_volts(x, unit)
+        w = v * v / load
+        return _said(w * 1000.0, "mW") if w < 1.0 else _said(w, "W")
+    return _said(math.sqrt(_to_watts(x, unit) * load), "V")
 
 
 def _value_object(levels: dict, pid: str, pick: Any, vos: dict) -> dict:
@@ -521,7 +568,7 @@ def apply(recipe: dict, asked: Optional[dict] = None) -> dict:
         return isinstance(pk[q], str) and "same" in next(c for c in lv[q]["choices"] if c["id"] == pk[q])
     for pid in [q for q in lv if not held(q)] + [q for q in lv if held(q)]:
         vos[pid] = _value_object(lv, pid, pk[pid], vos)
-    words = {pid: short(lv, pid, pk[pid]) for pid in lv}
+    words = {pid: short(lv, pid, pk[pid], pk) for pid in lv}
 
     def sub(s):
         return PLACEHOLDER.sub(lambda m: words.get(m.group(1), m.group(0)), s) if isinstance(s, str) else s
@@ -564,12 +611,38 @@ def resolve(token: dict, settings: dict) -> float:
     return _finish(x, token, exact)
 
 
-def worked(levels: Any, settings: dict, asked: Optional[dict] = None) -> Dict[str, Dict[str, str]]:
+def level_loads(steps: Any) -> Dict[str, float]:
+    """The load each level's steps run into, as the recipe's steps connect it (a step's load stays connected for the
+    steps after it): {level: ohms}; 0 for a level whose steps run into more than one load. A level whose steps all run
+    into the load the Project page names (no step has connected one before them) is left out. `steps` as a recipe
+    has them, as written (their tokens in settings) or as the window and the API give them (in settingsTpl)."""
+    seen: Dict[str, set] = {}
+    load: Optional[float] = None
+    for st in steps if isinstance(steps, list) else ():
+        if not isinstance(st, dict):
+            continue
+        if st.get("load") is not None:
+            try:
+                load = float(st["load"])
+            except (TypeError, ValueError, OverflowError):
+                pass
+        held = st.get("settingsTpl") if isinstance(st.get("settingsTpl"), dict) else st.get("settings")
+        for _, _, _, t in tokens({"steps": [{"settings": held if isinstance(held, dict) else {}}]}):
+            seen.setdefault(t.get("param", "level"), set()).add(load)
+    return {pid: (next(iter(s)) if len(s) == 1 else 0.0) for pid, s in seen.items() if s != {None}}
+
+
+def worked(levels: Any, settings: dict, asked: Optional[dict] = None, loads: Optional[Dict[str, float]] = None) -> Dict[str, Dict[str, str]]:
     """What each entry worked out from the project (from the rated output, or the same as another level) comes to as the
-    project stands, in words: "3.33 W" (a rated output in watts is given in watts, one in volts in volts; a level held
-    the same as another in what it keeps), or what it needs, "needs the load" or "needs the rated output". {level:
-    {choice id: words}}, only for levels that have such an entry; {} for levels that aren't sound. `asked`: the picks
-    the levels are at (an entry held the same as another level follows that level's pick; their defaults otherwise)."""
+    project stands, in words: "3.33 W" (a rated output in watts is given in watts, one in volts in volts), or what it
+    needs, "needs the load" or "needs the rated output". A level held the same as another says what it keeps (in the
+    other level's own unit) and beside it the other kind into the load its own steps run into, "1 mW (0.182 V)",
+    "0.574 V (10 mW)" (`loads`: level_loads() of the recipe's steps; a level they leave out runs into the Project
+    page's load, and with none named, or `loads` not given, the first figure stands alone); and an entry stated in watts
+    or milliwatts of a level another is held the same as says its voltage into the load it is held at, "0.574 V".
+    {level: {choice id: words}}, only for levels that have such an entry; {} for levels that aren't sound. `asked`:
+    the picks the levels are at (an entry held the same as another level follows that level's pick; their defaults
+    otherwise)."""
     from . import engine as E
     try:
         lv = check(levels)
@@ -586,19 +659,28 @@ def worked(levels: Any, settings: dict, asked: Optional[dict] = None) -> Dict[st
         return isinstance(pk[q], str) and "same" in next(c for c in lv[q]["choices"] if c["id"] == pk[q])
     for pid in [q for q in lv if not held(q)] + [q for q in lv if held(q)]:
         vos[pid] = _value_object(lv, pid, pk[pid], vos)
+    held_at: Dict[str, set] = {}                    # a level another is held the same as: the loads it is held at
+    for p in lv.values():
+        for c in p["choices"]:
+            if "same" in c:
+                held_at.setdefault(c["same"], set()).add(c["at"])
     out: Dict[str, Dict[str, str]] = {}
     for pid, p in lv.items():
+        own_load = (loads[pid] if pid in loads else E.load_ohms({"session": sess})) if loads is not None else 0.0
         for c in p["choices"]:
-            if "rated" in c:
-                unit = sess.get("ratedUnit", "W") if sess.get("ratedUnit", "W") in ("V", "mW") else "W"
-            elif "same" in c:
-                other = vos[c["same"]].get("stated") or {}          # in the other level's own unit where it is of the kind kept (10 mW)
-                unit = next((u for u in other if (u in VOLT_UNITS) == (c["keep"] in VOLT_UNITS)), c["keep"])
-            else:
-                continue
             try:
-                x, _ = _express(_value_object(lv, pid, c["id"], vos), unit, load, r0, True, rated_missing(settings))
-                words = fmt(float(f"{x:.3g}"), unit)
+                if "rated" in c:
+                    unit = sess.get("ratedUnit", "W") if sess.get("ratedUnit", "W") in ("V", "mW") else "W"
+                    x, _ = _express(_value_object(lv, pid, c["id"], vos), unit, load, r0, True, rated_missing(settings))
+                    words = _said(x, unit)
+                elif "same" in c:
+                    x, unit = _held(c, vos[c["same"]], r0, True)
+                    words = _said(x, unit) + (f" ({_other_unit(x, unit, own_load)})" if own_load and own_load > 0 else "")
+                elif any(k in c for k in ("watts", "mw")) and len(held_at.get(pid, ())) == 1:
+                    k = "watts" if "watts" in c else "mw"
+                    words = _other_unit(float(c[k]), STATED[k], next(iter(held_at[pid])))
+                else:
+                    continue
             except LevelError as e:
                 words = "needs the load" if "needs the load" in str(e) or "names no load" in str(e) else "needs the rated output"
             out.setdefault(pid, {})[c["id"]] = words

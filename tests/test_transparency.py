@@ -29,7 +29,9 @@ NEW_KEYS = {"order", "levels", "picks", "levelText", "file"}
 HEADPHONE = "the headphone sensitivity reference, the owner's choice 15 Nov 2026: 1 mW into the load is the default level, 1 V stays offered"
 ALLOWED = {
     # (recipe id, path, or "*" for the whole recipe): the reason
-    ("headphone-sbaf", "*"): "new: the SBAF set the owner asked for (15 Nov 2026)",
+    ("headphone-sbaf", "*"): ("new: the SBAF set the owner asked for (15 Nov 2026); its sixteen steps named on one skeleton, "
+                              "load first and level second, its 33 Ω entries saying what they come to and the rule, "
+                              "\"1 mW (same power as 330 Ω)\" (Scheme B, the owner's decision of 17 Nov 2026)"),
 }
 # the audit of 16 Nov 2026: the line stages' second load named and their input-overload prompt worded for a step that
 # stopped at the ceiling (W-16); the analyzer's About with the minus sign the window prints (L-F36)

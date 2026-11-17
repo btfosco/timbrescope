@@ -532,7 +532,7 @@ def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
 
 def test_a_step_s_name_that_holds_its_load_isn_t_followed_by_it_again(app):
     c, ctl, tmp = app
-    ans = run(tmp, c, ctl, "return [QA.namesLoad('THD+N at the 330 Ω voltage', 330), QA.namesLoad('THD+N into 1 kΩ', 1000), QA.namesLoad('THD+N at 1 mW', 330), QA.namesLoad('Into 33 Ω', 330)];")
+    ans = run(tmp, c, ctl, "return [QA.namesLoad('1 kHz into 330 Ω at 1 mW', 330), QA.namesLoad('THD+N into 1 kΩ', 1000), QA.namesLoad('THD+N at 1 mW', 330), QA.namesLoad('Into 33 Ω', 330)];")
     assert ans == [True, True, False, False]
 
 
@@ -659,6 +659,46 @@ def test_an_entry_worked_out_from_the_project_shows_what_it_comes_to(app):
     assert any('value="third"' in x and "needs the load)</option>" in x for x in valve.split("<option"))
     assert window_js(tmp, "return QA.entryLabel('x', 'level', { id: 'a', label: 'Half the power' }, { level: { a: '5 W' } });", st, c.schema()) == "Half the power (5 W)"
     assert window_js(tmp, "return QA.entryLabel('x', 'level', { id: 'a', label: '1 V' }, { level: { a: '1 V' } });", st, c.schema()) == "1 V"
+
+
+def test_the_sbaf_card_leads_each_33_ohm_entry_with_its_rule_and_shows_both_units(app):
+    """Scheme B (17 Nov 2026): the two pulldowns are Level into 330 Ω and Level into 33 Ω; the 330 Ω entry shows its
+    voltage beside its power, the 33 Ω entries the rule first, then what they come to in both units, following the level
+    kept for 330 Ω in the project; the steps' names say the load then the level, and the card doesn't repeat the load."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+
+    def card():
+        st = ctl.state()
+        st["view"]["page"] = "recipes"
+        page = window_js(tmp, "return QA.pages.recipes();", st, c.schema())
+        return page.split('data-recipe="headphone-sbaf"')[1].split('class="rc-buttons"')[0]
+
+    def options(html, level):
+        sel = html.split(f'data-level="{level}"')[1].split("</select>")[0]
+        return [x.split(">", 1)[1].split("</option>")[0] for x in sel.split("<option")[1:]]
+
+    html = card()
+    assert ">Level into 330 Ω<" in html and ">Level into 33 Ω<" in html
+    assert options(html, "level") == ["1 mW (0.574 V)", "Your own…"]
+    assert options(html, "level33") == ["Same power as 330 Ω — 1 mW (0.182 V)", "Same voltage as 330 Ω — 0.574 V (10 mW)"]
+    assert "<li>1\u00a0kHz into 33\u00a0Ω at 1\u00a0mW (same power as 330\u00a0Ω)</li>" in html      # a number kept with its unit
+    assert "<li>Clipping (1\u00a0% THD+N) into 330\u00a0Ω</li>" in html
+    assert "· 33 Ω" not in html and "· 330 Ω" not in html
+    c.set_recipe_levels("headphone-sbaf", {"level": 5})
+    assert options(card(), "level33") == ["Same power as 330 Ω — 5 mW (0.406 V)", "Same voltage as 330 Ω — 1.28 V (50 mW)"]
+    # the creator shows the same words, from its own check of the recipe (at its defaults, as the card is again)
+    c.set_recipe_levels("headphone-sbaf", {})
+    raw = c.recipe("headphone-sbaf", raw=True)
+    chk = c.check_recipe(raw)
+    assert chk["worked"] == ctl.state()["recipeWorked"]["headphone-sbaf"] == {
+        "level": {"1mw": "0.574 V"}, "level33": {"same-power": "1 mW (0.182 V)", "same-voltage": "0.574 V (10 mW)"}}
+    view = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'a.json'); cr.check = " + json.dumps(chk)
+               + "; cr.checkRev = cr.rev; cr.checkErr = null; return QA.creator.view();")
+    for words in ("1 mW (0.574 V)", "Same power as 330 Ω — 1 mW (0.182 V)", "Same voltage as 330 Ω — 0.574 V (10 mW)"):
+        assert f">{words}</option>" in view
+    assert "a step’s name then reads “at 1 mW (same power as 330 Ω)”" in view
+    assert "a step’s name then reads “at 0.574 V (same V as 330 Ω)”" in view
 
 
 def test_a_round_s_steps_say_why_they_couldn_t_run_and_where_a_step_that_runs_once_ran(app):

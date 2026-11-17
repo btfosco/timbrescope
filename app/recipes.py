@@ -219,8 +219,8 @@ def _read_at(sent: dict, levels: dict) -> Dict[str, Any]:
     said = sent.get("levelText") if isinstance(sent.get("levelText"), dict) else {}
     for pid, p in levels.items():
         w = said.get(pid)
-        if isinstance(w, str) and LV.short(levels, pid, pk[pid]) != w:
-            pk[pid] = next((c["id"] for c in p["choices"] if c["short"] == w), pk[pid])
+        if isinstance(w, str) and LV.short(levels, pid, pk[pid], pk) != w:
+            pk[pid] = next((c["id"] for c in p["choices"] if LV.short(levels, pid, c["id"], pk) == w), pk[pid])
     return pk
 
 
