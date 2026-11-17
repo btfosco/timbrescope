@@ -1373,6 +1373,9 @@
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
       const j = await jobDone(240000, before);
       if (j.kind !== 'recipe' || j.results.length !== 5 || !j.results.filter((r) => r.measurement !== 'wave').every((r) => r.verdict && r.verdict.pass)) throw new Error('Check the analyzer: ' + JSON.stringify(j.results.map((r) => [r.name, r.verdict && r.verdict.pass])));
+      // the window followed the recipe (the preference is on): it ends on the last step's page; the card is back on Recipes
+      await until('the window on the last step’s page', () => QA.page() === j.results[j.results.length - 1].measurement);
+      await click('[data-act="nav"][data-page="recipes"]');
       await until('its run on the page, four passes of five steps', () => $('.recipe-run') && $$('.recipe-run .table-row').length === 5 && ($('.recipe-run').textContent.match(/✓ Pass/g) || []).length === 4);
       // it passed: its readings are the analyzer's baseline, and a noise run on the same loopback can't be told from it
       const base = await until('the baseline kept and on its card', () => QA.S.server.baseline && /Baseline kept/.test(($('.rc-baseline') || {}).textContent || '') && QA.S.server.baseline);
@@ -1412,6 +1415,8 @@
       const j2 = await jobDone(120000, b2);
       if (j2.results.length !== 2 || j2.results[0].answers['Bias, mA'] !== '42') throw new Error('the changed recipe: ' + JSON.stringify(j2.results.map((r) => [r.name, r.answers])));
       await until('the hookup withdrawn after it asked', () => !QA.S.server.hookup.confirmed);
+      await click('[data-act="nav"][data-page="recipes"]');
+      await until('the recipes again, the copy among them', () => $('[data-act="recipe-delete"][data-id="' + mine.id + '"]'));
       await click('[data-act="recipe-delete"][data-id="' + mine.id + '"]');
       await click('[data-act="recipe-delete"][data-id="' + mine.id + '"]');
       await until('the copy gone', () => !(QA.S.server.recipes || []).some((r) => r.id === mine.id));
