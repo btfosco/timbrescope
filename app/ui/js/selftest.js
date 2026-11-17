@@ -240,7 +240,7 @@
       const sel = 'select[data-recipe-level="line-solid"][data-level="level"]', card = () => $('.recipe-card[data-recipe="line-solid"]');
       const kept = () => ((QA.S.server.recipeLevels || {})['line-solid'] || {}).level;
       await choose(sel, '0.5v');
-      await until('its steps at 0.5 V', () => card() && /Gain and distortion at 0\.5 V/.test(card().textContent));
+      await until('its steps at 0.5 V', () => card() && /Gain and distortion at 0\.5\sV/.test(card().textContent));
       await until('0.5 V kept in the project', () => kept() === '0.5v' && !(QA.S.ui.recipeLevel || {})['line-solid']);
       // the project closed and opened again: the card is still at 0.5 V
       await nav('session');
@@ -248,9 +248,9 @@
       await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
       await openRecent(first.path);
       await nav('recipes');
-      await until('still at 0.5 V, the project opened again', () => kept() === '0.5v' && $(sel) && $(sel).value === '0.5v' && card() && /Gain and distortion at 0\.5 V/.test(card().textContent));
+      await until('still at 0.5 V, the project opened again', () => kept() === '0.5v' && $(sel) && $(sel).value === '0.5v' && card() && /Gain and distortion at 0\.5\sV/.test(card().textContent));
       await choose(sel, lv.default);
-      await until('its steps at the default again', () => card() && !/at 0\.5 V/.test(card().textContent) && /Gain and distortion at 1 V/.test(card().textContent));
+      await until('its steps at the default again', () => card() && !/at 0\.5\sV/.test(card().textContent) && /Gain and distortion at 1\sV/.test(card().textContent));
       await until('nothing kept for it', () => kept() === undefined && !(QA.S.ui.recipeLevel || {})['line-solid']);
       return 'at 0.5 V, kept through closing and opening the project, then at ' + lv.default + ' again';
     });
@@ -1045,7 +1045,7 @@
         { meas: 'thd', name: 'Distortion into 8 Ω', load: 8 }, { meas: 'noise', name: 'Noise, the 8 Ω on' }] });
       await click('[data-act="nav"][data-page="recipes"]');
       const runBtn = '[data-act="recipe-run"][data-id="' + mine.id + '"]';
-      await until('the recipe among yours, its loads beside its steps', () => $(runBtn) && !$(runBtn).disabled && /4 Ω/.test($(runBtn).closest('.recipe-card').textContent) && /8 Ω/.test($(runBtn).closest('.recipe-card').textContent));
+      await until('the recipe among yours, its loads beside its steps', () => $(runBtn) && !$(runBtn).disabled && /4\sΩ/.test($(runBtn).closest('.recipe-card').textContent) && /8\sΩ/.test($(runBtn).closest('.recipe-card').textContent));
       const before = QA.S.server.job ? QA.S.server.job.id : null;
       await click(runBtn);
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
