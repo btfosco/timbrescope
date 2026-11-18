@@ -1,7 +1,9 @@
 """The bench's own parts: a load's power rating and a divider's limit cap what a run may reach, and a parts list
 keeps them."""
 import math
+import re
 
+import numpy as np
 import pytest
 
 from app import engine as E
@@ -134,6 +136,79 @@ def test_runs_at_a_generator_level_past_the_rating_say_so_or_stop(tmp_path):
     with pytest.raises(ApiError) as e:
         c.run("wave")
     assert e.value.code == "drive_unmet" and "a square of 8 V RMS" in str(e.value)
+
+
+def test_the_rating_check_reads_crosstalk_s_and_imd_s_recordings_as_rms():
+    """Crosstalk's recordings (by the output driven, then the input) carry the level its results don't give, and IMD's
+    level, the sine's with the same peak, isn't what the load takes: its recordings' RMS is read instead (a multitone
+    was flagged at 1.06 W that put 0.14 W into the load, and DIM's square passed the rating by 0.5 dB unflagged)."""
+    s = settings(session={"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.395})   # 1.778 V, +5.0 dBV
+    fs = 48000
+    t = np.arange(fs) / fs
+    sine = lambda v: v * math.sqrt(2) * np.sin(2 * np.pi * 1000 * t)                         # v V RMS
+    quiet = np.zeros(fs)
+    xt = E.Raw("xtalk", fs, {"stim": sine(10.0), "LL": sine(4.455), "LR": quiet, "RL": quiet, "RR": sine(4.455)})
+    assert E.raw_top_dbv(xt) == pytest.approx(20 * math.log10(4.455), abs=0.01)             # the stimulus is not read
+    chk = E.parts_checks({"meas": "xtalk", "channels": {"L": {"worst": None}}}, s, E.raw_top_dbv(xt))
+    assert len(chk) == 1 and chk[0]["level"] == "bad" and "4.455 V RMS" in chk[0]["text"]
+    # a multitone of 1.06 V RMS whose peak is a 2.9 V sine's: inside the rating
+    imd = E.Raw("imd", fs, {"L": np.stack([sine(1.056)]), "R": np.stack([sine(1.056)]), "fL": np.stack([sine(9.0)])})
+    res = {"meas": "imd", "channels": {"L": {"level": 9.26}, "R": {"level": 9.26}}, "steps": [{"L": {"level": 9.26}}]}
+    assert E.raw_top_dbv(imd) == pytest.approx(20 * math.log10(1.056), abs=0.01)
+    assert E.parts_checks(res, s, E.raw_top_dbv(imd)) == []
+    # DIM: a level 0.1 dB inside the rating, an RMS 0.6 dB over it
+    dim = E.Raw("imd", fs, {"L": np.stack([sine(1.897)]), "R": np.stack([sine(1.897)])})
+    chk = E.parts_checks({"meas": "imd", "channels": {"L": {"level": 5.06}}}, s, E.raw_top_dbv(dim))
+    assert len(chk) == 1 and chk[0]["level"] == "bad" and "1.897 V RMS" in chk[0]["text"]
+
+
+def rated_amp(tmp_path, **pages):
+    """A device with 20 dB of gain into 8 Ω rated for 1 W (2.83 V RMS, +9.03 dBV), the hookup confirmed."""
+    c = controller(tmp_path, dut_gain_db=20.0)
+    c.patch_settings(dict({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 1.0}}, **pages))
+    confirm(c)
+    return c
+
+
+def test_crosstalk_by_sweep_past_the_rating_stops_after_the_first_output_s_sweep(tmp_path):
+    """Crosstalk by sweep at a generator level that drives the load past its rating stops after the first output's
+    sweep, saying why, where it played both, 2.5 W into a load rated for 1 W, and ended done with nothing said."""
+    c = rated_amp(tmp_path, xtalk={"method": "Sweep", "level": -6.0})
+    j = c.wait_job(c.run("xtalk")["id"], 300)
+    assert j["state"] == "failed" and "The sweep on the left output put" in j["error"], j
+    assert 13.0 < float(re.search(r"V RMS \(\+([0-9.]+) dBV\)", j["error"]).group(1)) < 14.1, j["error"]   # about +14 dBV out
+    assert "more than the 1 W the 8 Ω load is rated for" in j["error"] and "rather than sweep the right output too" in j["error"]
+    # with the rating raised the same sweep runs through, and no check of the rating follows
+    c.patch_settings({"session": {"loadWatts": 5.0}})
+    confirm(c)
+    j = c.wait_job(c.run("xtalk")["id"], 300)
+    assert j["state"] == "done" and not any("rated for" in k["text"] for k in c.results("xtalk")["results"]["checks"]), j
+
+
+def test_an_imd_sweep_stopped_by_the_rating_names_the_rating_s_level(tmp_path):
+    """IMD against frequency stopped by the load's rating (+9.0 dBV) said "above the +29.0 dBV this sweep may reach"."""
+    c = rated_amp(tmp_path, imd={"mode": "Frequency", "std": "CCIF", "level": -6.0, "range": 18})
+    j = c.wait_job(c.run("imd")["id"], 300)
+    r = c.results("imd")["results"]
+    assert j["state"] == "done" and r["stopped"] and "on the inputs, above the +9.0 dBV this sweep may reach there" in r["stopped"], r["stopped"]
+    assert "+29.0" not in r["stopped"]
+    # a multitone whose peak is a +10 dBV sine's puts about +1 dBV RMS into the load: inside a 0.395 W rating (+5.0 dBV),
+    # where its level read as volts RMS was flagged at about 1.2 W
+    c.patch_settings({"session": {"loadWatts": 0.395}, "imd": {"mode": "Single", "std": "Multitone", "level": -10.0}})
+    confirm(c)
+    j = c.wait_job(c.run("imd")["id"], 300)
+    r = c.results("imd")["results"]
+    assert j["state"] == "done" and r["channels"]["L"]["level"] > 9.0, (j, r["channels"]["L"]["level"])
+    assert not any("rated for" in k["text"] for k in r["checks"]), r["checks"]
+
+
+def test_a_stepped_frequency_response_stopped_by_the_rating_says_so(tmp_path):
+    """A stepped Frequency response the load's rating stopped after its first tone ended done with nothing said."""
+    c = rated_amp(tmp_path, fr={"method": "Stepped", "level": -6.0, "range": 18})
+    j = c.wait_job(c.run("fr")["id"], 300)
+    r = c.results("fr")["results"]
+    assert j["state"] == "done" and r.get("stopped") and "this sweep may reach there" in r["stopped"], r.get("stopped")
+    assert any(k["level"] == "warn" and k["text"] == "The sweep stopped early: " + r["stopped"] + "." for k in r["checks"])
 
 
 def test_the_parts_list_is_kept_with_the_app_and_gives_a_listed_load_its_rating(tmp_path):

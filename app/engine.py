@@ -1156,22 +1156,23 @@ def input_limit_dbv(s: dict) -> float:
     return lim if part is None else min(lim, part)
 
 
-# Measurements whose raw "L" and "R" arrays are what the inputs recorded, in volts at the device, and whose results give
-# no level of their own: the parts check reads the level from the recordings (raw_top_dbv).
-RAW_LEVEL_MEAS = ("fr", "wave")
+# Measurements whose recordings are kept in volts at the device and whose results give no RMS level of their own: the
+# parts check reads the level from the recordings (raw_top_dbv). Their raw "L" and "R" arrays, or the names in
+# RAW_LEVEL_KEYS (Crosstalk: by the output driven, then the input).
+RAW_LEVEL_MEAS = ("fr", "wave", "xtalk", "imd")
+RAW_LEVEL_KEYS = {"xtalk": ("LL", "LR", "RL", "RR")}
+# IMD's level is the level of the sine with the same peak (what an input range is rated in), not an RMS: a multitone's
+# read 9 dB over the power the load took, and DIM's square 0.5 dB under it. Its parts check reads the recordings alone.
+RAW_LEVEL_ONLY = ("imd",)
 RAW_LEVEL_WINDOW_S = 0.1
 
 
-def raw_top_dbv(raw) -> Optional[float]:
-    """The highest RMS level at the device in any tenth of a second of a run's recordings, either input, dBV (each
-    block's mean taken off: the analyzer's own offset is not the device's), for a measurement whose results give no
-    level (RAW_LEVEL_MEAS: a frequency response's sweep, noise or steps, a square or triangle); None for the others."""
-    if getattr(raw, "meas", None) not in RAW_LEVEL_MEAS:
-        return None
-    win = max(1, int(RAW_LEVEL_WINDOW_S * int(raw.fs)))
+def recorded_top_dbv(blocks, fs: int) -> Optional[float]:
+    """The highest RMS level in any tenth of a second of the recordings `blocks` (each one a recording, or rows of
+    them), dBV; each recording's mean taken off: the analyzer's own offset is not the device's. None for silence."""
+    win = max(1, int(RAW_LEVEL_WINDOW_S * int(fs)))
     top = 0.0
-    for c in "LR":
-        x = (getattr(raw, "arrays", None) or {}).get(c)
+    for x in blocks:
         if x is None:
             continue
         for y in np.atleast_2d(np.asarray(x, dtype=float)):
@@ -1184,21 +1185,33 @@ def raw_top_dbv(raw) -> Optional[float]:
     return 20 * math.log10(top) if top > 0 else None
 
 
+def raw_top_dbv(raw) -> Optional[float]:
+    """The highest RMS level at the device in any tenth of a second of a run's recordings, either input, dBV, for a
+    measurement whose results give no RMS level (RAW_LEVEL_MEAS: a frequency response's sweep, noise or steps, a
+    square or triangle, crosstalk's sweeps or tones, IMD's blocks); None for the others."""
+    meas = getattr(raw, "meas", None)
+    if meas not in RAW_LEVEL_MEAS:
+        return None
+    arrays = getattr(raw, "arrays", None) or {}
+    return recorded_top_dbv([arrays.get(k) for k in RAW_LEVEL_KEYS.get(meas, ("L", "R"))], raw.fs)
+
+
 def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None) -> List[dict]:
     """After a run: did the output go past what the bench's parts are rated for? The highest level read at the device,
     on any channel and at any step (a reading over time: its highest), or from the recordings where the results give
-    none (raw_top: raw_top_dbv), against parts_limit."""
+    none (raw_top: raw_top_dbv), against parts_limit. IMD's levels (RAW_LEVEL_ONLY) aren't RMS: its recordings alone."""
     lim, why = parts_limit(s)
     if lim is None or not isinstance(results, dict):
         return []
     top = raw_top if isinstance(raw_top, (int, float)) and math.isfinite(raw_top) else None
-    for ch in (results.get("channels") or {}).values():
+    levels_rms = results.get("meas") not in RAW_LEVEL_ONLY      # IMD's levels are a peak's: its recordings say instead
+    for ch in ((results.get("channels") or {}).values() if levels_rms else ()):
         v = (ch or {}).get("level") if isinstance(ch, dict) else None
         if isinstance(v, dict):                        # a reading over time (Level over time): its highest
             v = v.get("max")
         if isinstance(v, (int, float)) and math.isfinite(v):
             top = v if top is None else max(top, v)
-    for st in results.get("steps") or []:
+    for st in (results.get("steps") or [] if levels_rms else []):
         for c in "LR":
             v = (st.get(c) or {}).get("level") if isinstance(st, dict) and isinstance(st.get(c), dict) else None
             if isinstance(v, (int, float)) and math.isfinite(v):
@@ -4392,7 +4405,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     if all(chans[c]["gainRef"] is None for c in played):
         checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
                                                 "nothing to read against."})
+    if stepped and meta.get("stopped"):              # a stepped sweep stopped short (a limit, a cancel): it says why
+        checks.append({"level": "warn", "text": "The sweep stopped early: " + meta["stopped"] + "."})
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
+            "stopped": meta.get("stopped") if stepped else None,
             "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate, "corrected": corrected,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "periodic": bool(meta.get("periodic")), "sweeps": meta.get("sweeps", 1),
