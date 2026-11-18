@@ -1475,6 +1475,8 @@ def _settings_text(rec: dict, m: str) -> str:
             return f" (the readings marked “in {win[0]}” only)"
         if win and k == "extGain" and win[1]:
             return " (taken off only the readings marked input-referred; the rest are at the analyzer’s inputs)"
+        if win and k == "extGain" and g.get("extGain"):
+            return " (taken off no reading: it falls out of dBr against the left channel’s level)"
         return ""
     setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], g.get(k))}{said(k)}" for k in keys)
     w = ST.wiring(s["path"])

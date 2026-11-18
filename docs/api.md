@@ -1417,7 +1417,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row
   on one of its own: `  in dBu, input-referred (less the 34 dB external gain)` under `Noise (band, weighting)` (or
   under the detector's row), `  in V`, `  in W` (into the run's load; `—` where it named none), `  in dBr (0 dBr is
-  …)` under `Level`. The report and the run's CSV have the same row, the CSV a `level reading as the window shows it`
+  …)` under `Level` (against the left channel's level the external gain falls out of the ratio, so nothing is taken
+  off and the row is not marked input-referred). The report and the run's CSV have the same row, the CSV a `level reading as the window shows it`
   row among its details, and the report's settings line says which readings Units and External gain apply to.
 
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
