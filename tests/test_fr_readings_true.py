@@ -170,6 +170,18 @@ def test_a_stepped_sweep_follows_a_devices_own_delay_and_leaves_out_what_it_cant
     assert E._phase_at(p, (f[i - 1] + f[i]) / 2) is None and E._phase_at(p, 1000.0) == pytest.approx(ph[15], abs=0.01)
 
 
+def test_a_stepped_sweep_reads_the_phase_between_channels_with_a_delay_between_them():
+    """Stepped at 3 points an octave, L a flat 0.5 ms delay and R inverted with none: the phase between the channels,
+    R-L = 180 degrees + 360 f 0.5 ms, is +-180 at 10 and 20 kHz; interpolated with the delay left in it read +67.8 and
+    -75.6, the phase turning 380 degrees between the 8.1 and 10.2 kHz tones."""
+    qa = analyzer(Filter(lambda f: np.ones_like(f, dtype=complex), delay_s=0.5e-3), Filter(lambda f: -np.ones_like(f, dtype=complex)))
+    raw, s, r = measure(qa, method="Stepped", ppo="3", start=10.0, stop=23000.0)
+    mt = r["match"]
+    for key, hz in (("phase1kDeg", 1000.0), ("phase10kDeg", 10000.0), ("phase20kDeg", 20000.0)):
+        want = (180.0 + 360.0 * hz * 0.5e-3 + 180.0) % 360.0 - 180.0
+        assert abs((mt[key] - want + 180.0) % 360.0 - 180.0) < 1.0, (key, mt[key], want)
+
+
 def test_flatness_takes_in_the_bands_ends_and_names_the_span_it_read():
     """First-order corners at 20 Hz and 20 kHz, -3.0 dB at each. Swept 20 Hz - 20 kHz the points run 21.4 Hz - 18.9
     kHz: the summary said 'Flat within ±2.756 dB, 20 Hz – 20 kHz'. Swept 10 Hz - 23 kHz the ends were left out between

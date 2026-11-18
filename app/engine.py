@@ -4066,8 +4066,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         inb = [(f, v) for f, v in zip(fL, rp) if 20 <= f <= 20000]
         if inb:
             fw, pw = max(inb, key=lambda x: abs(x[1]))
-            match.update(phase1kDeg=num(_interp_phase(fL, rp, 1000.0), 3), phase10kDeg=num(_interp_phase(fL, rp, 10000.0), 3),
-                         phase20kDeg=num(_interp_phase(fL, rp, 20000.0), 3), phaseDevDeg=num(pw, 3), phaseDevAt=num(fw, 4))
+            # a stepped sweep's tones: read as each channel's phase is (_phase_at), the delay between the channels found
+            # from the tones and taken out first, so a device with its own delay doesn't alias between them
+            rpp = {"f": fL, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
+            match.update(phase1kDeg=num(_phase_at(rpp, 1000.0), 3), phase10kDeg=num(_phase_at(rpp, 10000.0), 3),
+                         phase20kDeg=num(_phase_at(rpp, 20000.0), 3), phaseDevDeg=num(pw, 3), phaseDevAt=num(fw, 4))
     else:
         match = None
     # the series the graph shows, with the display settings applied
