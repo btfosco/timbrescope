@@ -65,8 +65,10 @@ class FakeAnalyzer(Transport):
         self.pad_db = 0.0                   # an attenuator of this many dB after each output (the bench's, not the driver's)
         self.dut_clip_v = dut_clip_v
         self.dut_out = dut_out              # qa403.dut.OutputStage: its output impedance into a load (None: ideal)
-        # Capacitive crosstalk between the channels: each input also gets the other's signal, differentiated (rising
-        # 6 dB an octave), crosstalk_db_1k below it at 1 kHz. None: none.
+        # Capacitive crosstalk between the channels: each input also gets the other's signal, differentiated by a central
+        # difference (np.gradient), crosstalk_db_1k below it at 1 kHz. None: none. The central difference has sin(wT)/(wT)
+        # of a true derivative's gain: it rises 6 dB an octave at low frequencies only, falling short of that higher up
+        # (at 48 kHz 2.6 dB short at 10 kHz, 14.4 dB at 20 kHz) and peaking at a quarter of the rate.
         self.crosstalk = None if crosstalk_db_1k is None else 10 ** (crosstalk_db_1k / 20)
         # qa403.dut.Jig: an impedance jig on OUT L, IN L at the generator side, IN R at the node (wiring ignored)
         self.jig = jig
@@ -269,7 +271,8 @@ class FakeAnalyzer(Transport):
                 return np.zeros(n)
             if src.endswith("±") and self.cm_wired:
                 # both legs of the device's input tied to one generator leg: only what its common-mode rejection lets
-                # through, cmrr_db_1k down at low frequencies and rising 6 dB an octave from 1 kHz
+                # through, cmrr_db_1k down at low frequencies and rising from 1 kHz by the central difference's slope
+                # (6 dB an octave at first, sin(wT)/(wT) of a true derivative's: less toward a quarter of the rate)
                 leg = outputs[src[:-1]]
                 return 10 ** (-self.cmrr_db_1k / 20) * (leg + np.gradient(leg) * fs / (2 * np.pi * 1000.0))
             if src.endswith("±"):                 # "OUT L±": both legs into IN+ and IN-, which read twice one leg

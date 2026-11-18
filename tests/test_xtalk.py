@@ -1,4 +1,5 @@
-"""Crosstalk against frequency, against a simulated capacitive leak (-80 dB at 1 kHz, rising 6 dB an octave)."""
+"""Crosstalk against frequency, against a simulated capacitive leak (-80 dB at 1 kHz, rising with a central difference:
+6 dB an octave at low frequencies, sin(wT)/(wT) of that higher up)."""
 import math
 import re
 
@@ -23,7 +24,7 @@ def run(**fake_kw):
     return X.analyse(X.acquire(E.Ctx(qa, s)), s)
 
 
-def test_a_capacitive_leak_rises_six_db_an_octave():
+def test_a_capacitive_leak_rises_as_the_simulator_s_central_difference():
     r = run(crosstalk_db_1k=-80.0)
     for d in ("LR", "RL"):
         D = r["directions"][d]

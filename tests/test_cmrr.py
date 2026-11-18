@@ -1,5 +1,5 @@
 """Common-mode rejection: two passes with a rewiring between, against a simulated input that rejects 80 dB at low
-frequencies and 6 dB an octave less above 1 kHz."""
+frequencies and less above 1 kHz, by a central difference's slope (6 dB an octave at first, sin(wT)/(wT) of that higher up)."""
 import math
 import time
 
