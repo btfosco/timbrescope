@@ -87,3 +87,17 @@ def test_the_channel_match_names_the_largest_difference_across_the_band():
     rows = {x[0]: x[1:] for x in readings_rows("fr", r)}
     assert rows["  largest across 20 Hz – 20 kHz"][0].startswith("-0.5") or rows["  largest across 20 Hz – 20 kHz"][0].startswith("−0.5")
     assert rows["  its largest change from 1 kHz"][0].endswith("dB")
+
+
+def test_an_inverting_device_reads_half_a_cycle_late_whichever_way_a_hair_of_phase_tips_it():
+    """At +/-180 degrees the branch was set by round(phase / 360): a slight lag read half a cycle early (-503 us at
+    1 kHz), a slight lead half a cycle late, and noise picked either from one run to the next."""
+    f = np.geomspace(20, 20000, 300)
+    i1k = int(np.argmin(abs(f - 1000)))
+    for H in (-1 / (1 + 1j * f / 200000), -(1j * f / (1j * f + 0.5)), -np.ones_like(f, dtype=complex)):
+        for wobble in (-0.01, 0.0, 0.01):
+            pd = E._phase_delay(f, np.degrees(np.angle(H)) + wobble, 1000.0)
+            assert pd[i1k] == pytest.approx(0.5e6 / f[i1k], abs=2.0) and pd[-1] == pytest.approx(25.0, abs=1.0)    # +half a cycle
+    # a non-inverting device keeps its own branch: a lag reads late, a lead of under a quarter cycle early
+    assert E._phase_delay(f, -np.degrees(np.arctan(f / 2000.0)), 1000.0)[i1k] > 0
+    assert E._phase_delay(f, np.degrees(np.arctan(500.0 / f)), 1000.0)[i1k] < 0

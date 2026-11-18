@@ -3111,16 +3111,17 @@ def _interp(f, y, at, reach: float = 1.05):
 
 def _phase_delay(f, phase_deg, anchor_hz: float = 1000.0) -> list:
     """Phase delay in microseconds, -phi / omega: how late each frequency's own cycle arrives. The phase is unwrapped
-    and its 2 pi branch anchored at the reference frequency (the point nearest anchor_hz taken as within +/-180 degrees);
-    anchored at the lowest frequency, a high-pass whose phase sat near +180 there fell on one branch or the other by
-    chance. Unlike group delay it counts a constant phase shift too: an inverting stage reads as half a cycle late at
-    every frequency."""
+    and its 2 pi branch anchored at the reference frequency: the point nearest anchor_hz is taken as between -270 and
+    +90 degrees (a lag of up to three quarters of a cycle, a lead of up to a quarter). Anchored at the lowest frequency,
+    a high-pass whose phase sat near +180 there fell on one branch or the other by chance; anchored within +/-180, an
+    inverting stage (its phase right at the cut) read half a cycle late or early on a hair of phase or of noise. Unlike
+    group delay it counts a constant phase shift too: an inverting stage reads as half a cycle late at every frequency."""
     f = np.asarray(f, dtype=float)
     if len(f) == 0:
         return []
     ph = np.degrees(np.unwrap(np.radians(np.asarray(phase_deg, dtype=float))))
     k = int(np.argmin(np.abs(np.log(np.maximum(f, 1e-9) / anchor_hz))))
-    ph = ph - 360.0 * np.round(ph[k] / 360.0)
+    ph = ph - 360.0 * np.floor((ph[k] + 270.0) / 360.0)
     return [float(v) for v in -ph / (360.0 * np.maximum(f, 1e-9)) * 1e6]
 
 
