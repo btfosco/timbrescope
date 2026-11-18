@@ -282,12 +282,12 @@ def test_the_reach_check_tells_thd_from_thdn():
     steps = [{"f": f, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}} for f in (2000.0, 10020.0, 12600.0, 15900.0, 20000.0)]
     out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 43200.0) if "harmonic" in c["text"]]
     assert out == ["4 steps from 10 kHz up have their second harmonic beyond the band's top, 20 kHz: THD counts it there (to 43.2 kHz), "
-                   "THD+N leaves it out. The 20-30k or 20-80k band takes it into THD+N."], out
+                   "THD+N leaves it out. The 20-80k band takes it into THD+N."], out
     assert not any("can't be seen" in t or "THD and THD+N" in t for t in out)
     # at 48 kHz: past 21.6 kHz neither figure sees H2; the 10 kHz step's H2 (20.05 kHz) is in THD alone
     out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 21600.0) if "harmonic" in c["text"]]
     assert out[0].startswith("3 steps from 12.6 kHz up have their second harmonic beyond 21.6 kHz, the reach of THD and THD+N")
-    assert "96 kHz reaches it for THD" in out[0]
+    assert "96 kHz reaches it for THD, and with the 20-80k band for THD+N." in out[0], out[0]
     assert out[1].startswith("1 step at 10 kHz has its second harmonic beyond the band's top, 20 kHz: THD counts it there")
     # third harmonic past the band alone (7 kHz at 96 kHz): THD+N shows only even-order distortion
     out = [c["text"] for c in E._sweep_checks(steps[:1] + [{"f": 7000.0, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}}], "L", 60.0, 20000.0, 43200.0)]
@@ -342,3 +342,20 @@ def test_the_thdn_stop_sees_clipping_when_the_band_leaves_the_harmonics_out():
     qa.arm(6.0)
     res = S.level_sweep(qa, levels, 1000.0, n=16384, stop_thdn_db=-40.0)
     assert res.stop_reason == "thdn" and res.stopped.startswith("THD+N reached ") and "band" not in res.stopped, res.stopped
+
+
+def test_the_reach_checks_band_takes_in_every_listed_steps_harmonic():
+    """The band named was worked out from the lowest listed step's H2 alone: at 96 kHz the 20-30k band was named for
+    steps from 10 to 20 kHz, yet left out the 15.9 and 20 kHz steps' H2 (31.8 and 40 kHz). The band named takes in the
+    highest step's; where none does, it says to which step the widest one reaches."""
+    from app import engine as E
+    st = lambda f: {"f": f, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}}          # noqa: E731
+    out = [c["text"] for c in E._sweep_checks([st(f) for f in (12600.0, 15900.0, 20000.0)], "L", 60.0, 30000.0, 43200.0)]
+    assert out == ["2 steps from 15.9 kHz up have their second harmonic beyond the band's top, 30 kHz: THD counts it there (to 43.2 kHz), "
+                   "THD+N leaves it out. The 20-80k band takes it into THD+N."], out
+    out = [c["text"] for c in E._sweep_checks([st(f) for f in (2000.0, 12600.0)], "L", 60.0, 20000.0, 43200.0)]
+    assert out[0].endswith("The 20-30k or 20-80k band takes it into THD+N."), out              # 25.2 kHz: either
+    # at 192 kHz (THD to 86.4 kHz) a step at 42 kHz has H2 at 84 kHz, past every band's top: the widest is named for the
+    # steps it covers
+    out = [c["text"] for c in E._sweep_checks([st(f) for f in (12600.0, 20000.0, 30000.0, 42000.0)], "L", 60.0, 20000.0, 86400.0)]
+    assert out[0].endswith("The 20-80k band takes it into THD+N for the steps to 30 kHz."), out

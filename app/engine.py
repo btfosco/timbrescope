@@ -949,16 +949,25 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         deaf = [st["f"] for st in steps if 2 * st["f"] > top]
         deaf_n = [st["f"] for st in steps if 2 * st["f"] > reach and 2 * st["f"] <= top] if lone else []
         if deaf:
-            f2 = 2 * min(deaf)
+            # the rate and band named take in the highest listed step's H2, not only the lowest's (the 20-30k band was
+            # named for steps whose H2 reached 40 kHz)
+            f2 = 2 * max(deaf)
             rate = next((r for r in (96000, 192000) if 0.45 * r >= f2 and 0.45 * r > top + 1.0), None)
             band = next((b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= f2), None)
             out.append({"level": "warn", "text": f"{which(deaf, 'second')} {W.hz(top)}, the reach of THD and THD+N: distortion there can't be seen."
                                                  + (f" {rate // 1000} kHz reaches it for THD, and with the {band} band for THD+N." if rate and band else
                                                     f" {rate // 1000} kHz reaches it for THD." if rate else "")})
         if deaf_n:
-            b = bands(2 * min(deaf_n))
+            b = bands(2 * max(deaf_n))                         # the bands that take in every listed step's H2
+            tail = f" {b[0].upper() + b[1:]} takes it into THD+N." if b else ""
+            if not b:
+                # none reaches the highest: the widest that reaches the lowest, and the steps it covers
+                wide = next((k for k in ("20-80k", "20-30k") if min(BAND_EDGES[k][1], top) >= 2 * min(deaf_n)), None)
+                if wide:
+                    to = max(f for f in deaf_n if 2 * f <= min(BAND_EDGES[wide][1], top))
+                    tail = f" The {wide} band takes it into THD+N for the steps to {W.hz(to)}."
             out.append({"level": "warn", "text": f"{which(deaf_n, 'second', bool(deaf))} the band's top, {W.hz(reach)}: THD counts it there (to {W.hz(top)}), "
-                                                 "THD+N leaves it out." + (f" {b[0].upper() + b[1:]} takes it into THD+N." if b else "")})
+                                                 "THD+N leaves it out." + tail})
         if not deaf and not deaf_n:
             odd = [st["f"] for st in steps if 3 * st["f"] > top >= 2 * st["f"]]
             odd_n = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"] and 3 * st["f"] <= top] if lone else []
