@@ -613,3 +613,70 @@ def test_an_amplifier_recipe_into_8_ohms_with_a_4_ohm_step_plays_the_same_power_
     assert noise["settings"]["noise"]["snrRef"] == pytest.approx(round(10 * math.log10(12.0 * 8.0), 3), abs=0.001)
     assert noise["results"]["rated"] == "12 W into 8 Ω" and c.settings["session"]["ratedLoad"] == 8.0
     c.shutdown()
+
+
+def _demo(tmp_path, device=None, dut="device"):
+    """A demo controller with its own config folder, on a simulated device of the demo (None: the loopback)."""
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Outcomes", {"dut": dut})
+    c.connect()
+    c.patch_settings({"analyzer": dict({"settle": 0.1}, **({"demoDevice": device} if device else {}))})
+    return c
+
+
+def test_a_step_run_at_more_than_one_level_fails_if_any_of_them_failed_and_stops_where_it_says(tmp_path):
+    """A step that leaves its level to the page, whose page nests a second level (Also at these levels), makes a run at
+    each: it is graded on every one of them (a fail at one is the step's fail, and onFail stop stops there), and its
+    result names each level's, never only the last's."""
+    c = _demo(tmp_path, "Push-pull amp")
+    c.patch_settings({"session": {"load": 8.0}})
+    c.patch_settings({"tvf": {"drive": "Generator", "level": -20.0, "nest": "0", "pts": "1", "start": 1000.0, "stop": 2000.0}})
+    confirm(c)
+    r = c.save_recipe({"name": "Nest check", "session": {"dut": "device"},
+                       "steps": [{"name": "Band sweep", "meas": "tvf", "limit": -50, "onFail": "stop", "settings": {"tvf": {"fft": 16384}}},
+                                 {"name": "Then distortion", "meas": "thd", "settings": {"thd": {"drive": "Generator", "level": -20.0}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    rows = [x for x in j["results"] if x["step"] == 0]
+    assert [x["verdict"]["pass"] for x in rows] == [False, True]          # +0 dBV clips the amplifier, -20 dBV doesn't
+    assert not any(x["step"] == 1 for x in j["results"])                  # stopped after the step, as the recipe says
+    assert "Stopped after step 1" in j["recipe"]["note"]
+    kept = c.recipe_runs()[-1]
+    st = kept["steps"][0]
+    assert kept["state"] == "stopped" and st["pass"] is False and kept["failed"] == 1 and kept["passed"] == 0
+    assert st["runs"] == [x["runId"] for x in rows] and st["runId"] == rows[-1]["runId"]
+    assert st["summary"].startswith("+0 dBV: ") and "; -20 dBV: " in st["summary"]
+    assert kept["steps"][1]["state"] == "not run"
+    c.shutdown()
+
+
+def test_a_step_that_passed_inside_its_margin_is_kept_marginal(tmp_path):
+    """A step whose run passed inside a margin (a limit on the Gain reading, ±0.1 dB with 0.5 dB of margin, on a
+    loopback) is kept marginal, as its run's own page heads it; counted among the passed, and as marginal."""
+    c = _demo(tmp_path, dut="none")
+    confirm(c)
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -0.1, "max": 0.1, "margin": 0.5}])
+    r = c.save_recipe({"name": "Marginal check", "steps": [
+        {"name": "Distortion", "meas": "thd", "limit": -60, "settings": {"thd": {"drive": "Generator", "level": -10.0}}},
+        {"name": "Pass or fail only", "meas": "thd", "limit": -60, "marginal": False, "settings": {"thd": {"drive": "Generator", "level": -10.0}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    assert j["results"][0]["verdict"]["marginal"] is True
+    kept = c.recipe_runs()[-1]
+    assert [(s["pass"], s.get("marginal")) for s in kept["steps"]] == [(True, True), (True, None)]
+    assert kept["passed"] == 2 and kept["marginal"] == 1 and kept["failed"] == 0
+    c.shutdown()
+
+
+def test_a_step_keeps_its_run_s_warnings(tmp_path):
+    """The warnings a step's run carries (its checks at warn or bad) go with the step in the kept recipe run, so the card
+    can say them: here an amplifier's output read on an input range too low for it, which clips."""
+    c = controller(tmp_path, dut_gain_db=20.0)
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})
+    confirm(c)
+    r = c.save_recipe({"name": "Too low a range", "steps": [
+        {"name": "Clipped", "meas": "thd", "settings": {"thd": {"drive": "Generator", "level": -10.0, "range": 0, "fft": 8192}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    run_checks = [x for x in j["results"][0]["checks"] if x["level"] in ("warn", "bad")]
+    assert any("input clipped" in x["text"] for x in run_checks)
+    st = c.recipe_runs()[-1]["steps"][0]
+    assert st["checks"] == [{"level": x["level"], "text": x["text"]} for x in run_checks]
+    c.shutdown()

@@ -1076,11 +1076,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `by`, recorded as the project's operator, else this computer's user). A load the step connects is confirmed by that
   Continue, under the same name.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
-  state, note, answers, passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state, why?, round?, after?, referred?, trashed?}]}` (and,
+  state, note, answers, passed, failed, marginal, steps: [{name, meas, runId, summary, pass, marginal?, graded, load, state, why?, round?, after?, referred?, runs?, checks?, trashed?}]}` (and,
   for a recipe with levels, `levels` in words and `picks`; for a round of a run at every level, `series {level, index,
   of, skipped?}`). `job` is the id of the job that ran it: the rounds of a run at every level share it, and each round has its own
   `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the recipe said), `failed` (not one
-  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `pass` is `null` where it had no verdict,
+  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the recipe run counts those steps, which `passed` counts too); a step that ran at more than one level (its page's Also at these levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
   `load` is the load it ran into (ohms, `null` with none named), its `state` is `done`, `cancelled` (its sweep was cut
   short by a cancel: kept as far as it got, with no verdict, never counted as passed), `failed` (it couldn't run:
   `why` says why), `once` (a step that doesn't follow the level, run in the round `round` of the series) or
