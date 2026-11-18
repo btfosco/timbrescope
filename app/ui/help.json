@@ -1685,7 +1685,7 @@
   "fr_marks": {
    "title": "Read at your frequencies",
    "paras": [
-    "The gain and phase at the frequencies you list, in the table under the graph: against the reference frequency’s gain, and as it stands against the generator. Type them with commas or spaces, k for thousands: 20, 100, 1k, 10k, 20k. Twelve at most; a frequency outside the sweep reads a dash.",
+    "The gain and phase at the frequencies you list, in the table under the graph: against the reference frequency’s gain, and as it stands against the generator. Type them with commas or spaces, k for thousands: 20, 100, 1k, 10k, 20k. Twelve at most; a frequency outside the sweep reads a dash. So does one that falls between two points more than a quarter octave apart, one of them outside 20 Hz – 20 kHz (a stepped sweep’s top tones, where the analyzer’s converters roll off), unless one of them lies within 5 % of it: then that point is read and named.",
     "Click a heading to sort the rows by that column."
    ]
   },

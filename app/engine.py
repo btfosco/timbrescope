@@ -3499,6 +3499,30 @@ def _edge_values(f, y) -> dict:
     return out
 
 
+MARK_REACH = 1.05                  # a mark that can't be read between two points reads a point this close to it, named
+
+
+def _mark_at(f, hz: float):
+    """(where a reading at `hz` is taken, the two points it falls between when it can't be). Between two points further
+    apart than EDGE_GAP_OCT, one of them outside 20 Hz - 20 kHz, the straight line is no reading of the curve (as for
+    the band's ends, _edge_values: a stepped sweep's 18.3 and 23 kHz tones put -0.295 dB at 20 kHz on a flat wire,
+    from the converters' roll-off at 23 kHz): there the reading is the point within MARK_REACH of `hz`, which it then
+    names, or nothing. Elsewhere `hz` itself."""
+    f = np.asarray(f, dtype=float)
+    if len(f) < 2:
+        return float(hz), None
+    j = int(np.searchsorted(f, hz))
+    if not 0 < j < len(f):
+        return float(hz), None
+    lo, hi = float(f[j - 1]), float(f[j])
+    if min(hz / lo, hi / hz) <= EDGE_NEAR or hi / lo <= 2.0 ** EDGE_GAP_OCT * (1 + 1e-9) or (_in_band(lo) and _in_band(hi)):
+        return float(hz), None
+    near = lo if hz / lo <= hi / hz else hi
+    if max(near / hz, hz / near) <= MARK_REACH:
+        return near, None
+    return None, [lo, hi]
+
+
 def _in_band(x: float) -> bool:
     """A point read as inside 20 Hz - 20 kHz: inside it, or within EDGE_NEAR of an end."""
     return 20.0 / EDGE_NEAR <= x <= 20000.0 * EDGE_NEAR
@@ -4150,9 +4174,14 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         at = []
         g_abs = p.get("gainAbs") or p["gain"]       # against the generator (L over R), a target curve not taken out
         for hz in marks:
-            ga, pa = _interp(p["f"], p["gain"], hz), _phase_at(p, hz)
-            at.append(dict({"hz": hz, "gain": num(ga - g1, 4) if ga is not None and g1 is not None else None, "abs": num(_interp(p["f"], g_abs, hz), 4),
-                            "phase": num(pa, 3)}, **({"readHz": _read_at(p["f"], [hz])[f"{hz:g}"]} if _read_at(p["f"], [hz]) else {})))
+            rh, between = _mark_at(p["f"], hz)          # never a line across a wide gap out of the band: a near point, named, or nothing
+            if rh is None:
+                at.append({"hz": hz, "gain": None, "abs": None, "phase": None, "between": [num(between[0], 4), num(between[1], 4)]})
+                continue
+            ga, pa = _interp(p["f"], p["gain"], rh), _phase_at(p, rh)
+            named = {"readHz": num(rh, 4)} if rh != hz else ({"readHz": _read_at(p["f"], [hz])[f"{hz:g}"]} if _read_at(p["f"], [hz]) else {})
+            at.append(dict({"hz": hz, "gain": num(ga - g1, 4) if ga is not None and g1 is not None else None, "abs": num(_interp(p["f"], g_abs, rh), 4),
+                            "phase": num(pa, 3)}, **named))
         chans[c] = {"playing": c in played, "gain1k": num(_interp(p["f"], g_abs, 1000.0)), "gainRef": num(_interp(p["f"], g_abs, ref_hz)), "at": at,
                     "flatMin": num(flat[0]), "flatMax": num(flat[1]), "flatSpan": span,
                     "phase20": num(_phase_at(p, 20.0), 3), "phase20k": num(_phase_at(p, 20000.0), 3),

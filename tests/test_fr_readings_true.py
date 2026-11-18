@@ -318,3 +318,33 @@ def test_the_simulated_loopback_reads_the_analyzers_own_latency_and_no_phase():
         ch = r["channels"][c]
         assert abs(ch["phase20k"]) < 0.5 and abs(ch["extraDelayUs"]) < 0.5 and abs(ch["pd20kUs"]) < 0.5, ch
         assert abs(ch["gd20us"]) < 1.0, ch["gd20us"]               # read -9.9 us: the harmonic gate cut the DC notch's offset
+
+
+def test_a_mark_is_never_drawn_across_a_wide_gap_out_of_the_band():
+    """A flat wire stepped at 3 points an octave from 10 Hz to 23 kHz: its top tones are 18.3 and 23 kHz, a third of an
+    octave apart, and the 23 kHz one carries the converters' roll-off. The flatness already left 20 kHz out, but the
+    'At 20 kHz' mark drew a line between the two and read -0.295 dB (a 60 kHz low-pass -0.761 for -0.456), right under
+    'Flatness, high 0.000 dB'. It now reads a dash and says why; at 20 Hz the 20.5 Hz tone, within 5 %, is read and
+    named; a chirp of the same wire reads both ends as before."""
+    qa = analyzer(Filter(lambda f: np.ones_like(f, dtype=complex)))
+    raw, s, r = measure(qa, method="Stepped", ppo="3", start=10.0, stop=23000.0, marks="20, 1k, 20k")
+    for c in "LR":
+        lo, mid, hi = r["channels"][c]["at"]
+        assert hi["gain"] is None and hi["abs"] is None and hi["phase"] is None, hi
+        assert hi["between"][0] == pytest.approx(18316, rel=0.01) and hi["between"][1] == pytest.approx(23000, rel=0.01)
+        assert lo["gain"] == pytest.approx(0.0, abs=0.01) and 20.0 < lo["readHz"] <= 21.0, lo
+        assert mid["gain"] == pytest.approx(0.0, abs=0.01) and "between" not in mid
+    rows = [x for x in readings_rows("fr", r)]
+    i = next(j for j, x in enumerate(rows) if x[0].startswith("At 20 kHz"))
+    assert rows[i][1:] == ["—", "—"], rows[i]
+    assert rows[i + 2][0].startswith("  not read: the nearest points, 18.3 kHz and 23 kHz"), rows[i + 2]
+    assert any(x[0].startswith("At 20.5 Hz") for x in rows)
+    # the same wire by chirp: dense points, read where they are
+    raw, s, r = measure(qa, start=10.0, stop=23000.0, marks="20, 20k")
+    for a in r["channels"]["L"]["at"]:
+        assert a["gain"] == pytest.approx(0.0, abs=0.01) and "between" not in a and "readHz" not in a, a
+    # the 60 kHz low-pass at 1 point an octave: no line from 11.4 to 22.8 kHz either
+    qa = analyzer(Filter(lowpass(60000.0)))
+    raw, s, r = measure(qa, method="Stepped", ppo="1", start=10.0, stop=23000.0, marks="20k")
+    assert r["channels"]["L"]["at"][0]["gain"] is None
+
