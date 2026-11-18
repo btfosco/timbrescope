@@ -84,3 +84,38 @@ def test_a_sweep_short_of_the_band_names_the_span_it_covered_and_no_group_delay_
     assert R["flatBand"] == [20.0, 20000.0] and R["summary"].endswith("20 Hz – 20 kHz")
     t = tiles(tmp, c, ctl, "fr", r)
     assert t["Flatness"][1].startswith("20 Hz – 20 kHz") and t["Group delay at 20 Hz"][0][0].startswith("L 2.7")
+
+
+def test_a_harmonic_under_the_noise_has_its_floor_as_a_level_in_the_dbv_column(app):
+    """window-4: with the tone at -20 dBV, H3's floor (-126.8 dBc) was printed 'floor -127' under 'L dBV': as a level it is
+    -146.8 dBV, the floor against the tone plus the tone's level."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP, distortion=(1e-2, 0.0))
+    c.set(thd={"level": -20.0, "fft": 32768})
+    c.run("thd", wait=True)
+    r = c.results("thd")
+    L = r["results"]["channels"]["L"]
+    h2, h3 = L["harmonics"][0], L["harmonics"][1]
+    assert h2["dbc"] is not None and h3["dbc"] is None and h3["floorDbc"] is not None
+    tone = h2["dbv"] - h2["dbc"]
+    t = run(tmp, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(r) + "; return QA.pages.harmonics('thd');")
+    row = re.findall(r'<div class="table-row num"[^>]*>(.*?)</div>', t)[1]
+    cells = [html.unescape(x) for x in re.findall(r"<span[^>]*>(.*?)</span>", row)]
+    assert cells[0] == "H3" and cells[3] == "floor " + f"{h3['floorDbc'] + tone:.0f}".replace("-", "−") + " dBV", cells
+    assert abs(h3["floorDbc"] + tone - (h3["floorDbc"] - 20.0)) < 0.2
+
+
+def test_with_an_attenuator_the_volts_on_the_outputs_are_what_they_play(app):
+    """window-5: with a 20 dB pad the outputs play 20 dB more than the device gets (help: pad); the words said 501 mV on
+    each OUT+ for -6 dBV at the device, where the terminals carry 5.01 V."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring={"IN L": "OUT L", "IN R": "OUT R"})
+    c.set(path={"pad": 20.0, "mode": "Unbalanced"}, thd={"level": -6.0})
+    t = run(tmp, c, ctl, "return QA.playText('thd');")
+    assert t.startswith("1.000 kHz at −6.0 dBV at the device") and "5.01 V on each OUT+ that plays" in t and "attenuator" in t, t
+    c.set(path={"pad": 20.0, "mode": "Balanced"})
+    t = run(tmp, c, ctl, "return QA.playText('thd');")
+    assert "5.01 V across each OUT+ and OUT− pair, 2.51 V on each leg" in t, t
+    c.set(path={"pad": 0.0, "mode": "Unbalanced"})
+    t = run(tmp, c, ctl, "return QA.playText('thd');")
+    assert t.endswith("501 mV on each OUT+ that plays"), t
