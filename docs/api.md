@@ -1351,7 +1351,8 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 - `POST /api/v1/path/measure` `{what: "pad" | "divider", by?}` measures the attenuator after the outputs or the divider
   before the inputs instead of typing it: with that part alone in the loop (the device out, the hookup confirmed so), a
   1 kHz tone at −20 dBV plays on both outputs and each input's level against the generator is its gain (the wiring's own
-  6 dB for balanced outputs into unbalanced inputs taken out). `pad` becomes `path.pad` (the channels' mean, as
+  6 dB for balanced outputs into unbalanced inputs taken out; the `path.pad`, `extL` and `extR` already set are not
+  applied to the probe, so it reads the part itself). `pad` becomes `path.pad` (the channels' mean, as
   attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and `extR`. Returns `{what, at,
   gainsDb, probeDbv, hz, applied}`, kept in the project as `pathMeasured`. `session.loadTol` (%) is the typed load's
   tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
