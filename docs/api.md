@@ -1490,7 +1490,7 @@ down: [...], peak}}`, each input less its own fitted fundamental, averaged at ea
 ### Signal generator (`gen`)
 
 reads what came back as Level & distortion does, and with `gen.signal` `Burst` and a quieter
-tone between bursts (`gen.down` 10, 20 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, expanded (the quiet tone came back further under the burst than it was played, by more than half a dB: an expander or a gate, not an overload), squashed (every channel's burst comes back under 1 dB over the quiet tone: squashed flat, no step to time from; such a channel has `squashed: true` and no timings; a burst within 0.17 dB of the quiet tone is no burst at all, and `recovery` is null), overloaded, text,
+tone between bursts (`gen.down` 10, 20, 35 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, expanded (the quiet tone came back further under the burst than it was played, by more than half a dB: an expander or a gate, not an overload), squashed (every channel's burst comes back under 1 dB over the quiet tone: squashed flat, no step to time from; such a channel has `squashed: true` and no timings; a burst within 0.17 dB of the quiet tone is no burst at all, and `recovery` is null), overloaded, text,
 channels {L|R: {burst, rest (dBV), stands (the burst over the settled quiet tone, dB), compression (how much less than
 played: 0 when not overloaded), recoveryMs, settleMs (after the burst's end until the quiet tone stays within 1 dB and
 0.1 dB of where it settles: a compressor's release), attackMs, overshootDb (after the burst's start until the burst
@@ -1947,12 +1947,12 @@ blockMs}`; the window draws it under the graph (Spectrum of this stretch, on the
 plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
 (`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise` (to `noiseTop`: 20 kHz, the band's top, or 0.45 × the rate);
 `Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,
-`deviation`; `File`: `file`, a WAVE at the analyzer's rate, looped). `level` is the RMS of the sine with the signal's
-peak; `phaseR` leads the right channel by that many degrees of the fundamental (to the nearest sample) and `polR`
+`deviation` (the loop is one `fft` block, so the modulation plays at a whole number of cycles in it: `modHz` moved to the nearest multiple of the rate over `fft`, as `signal.modHz` gives it); `File`: `file`, a WAVE at the analyzer's rate, looped). `level` is the RMS of the sine with the signal's
+peak; `phaseR` leads the right channel by that many degrees of the fundamental (exactly) and `polR`
 inverts it. The last `avg` blocks of `fft` frames that came back are kept and analysed as Level & distortion analyses a
 signal it listens to, with this group's own `win`, `band`, `weight`, `fund`, `units`, `view` …: the results are that
 page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics against `fundamentalHz`), with
-`meas` `gen`, `signal {kind, text, hz, dbv, channels, playedS, phaseR}` (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
+`meas` `gen`, `signal {kind, text, hz, dbv, rmsDbv, modHz, channels, playedS, phaseR}` (`dbv` the level setting, the RMS of the sine with the same peak; `rmsDbv` the signal's own RMS as played; `modHz` the AM or FM rate as played, null for other signals; a check says when it is more than 1 % from `gen.modHz`) (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
 blocks are kept). The driver side is `QA403.live(waveform=(left, right))` and `qa403.signals.loop_wave`.
 
 ### A frequency sweep from an outside source (`tvf.source`)

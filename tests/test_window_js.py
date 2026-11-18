@@ -1451,3 +1451,20 @@ def test_the_wow_and_flutter_tiles_name_the_peak_and_the_flutter_band_in_use(app
     tiles = run(tmp, c, ctl, "QA.S.results.wf = { results: " + json.dumps(r) + " }; QA.S.ui.tilesAll = { wf: true }; return QA.tiles('wf');")
     assert "Highest peak, weighted / unweighted" in tiles and "Two-sigma" not in tiles
     assert "flutter 6–100 Hz" in tiles and "6–200" not in tiles
+
+
+def test_the_wave_and_generator_hints_give_the_frequency_played(app):
+    """The square's hint said 'Plays 1500.0 Hz' where acquire plays 1497.07 Hz (off a short-period bin); AM at 1 Hz on
+    an 8k block plays 5.86 Hz; the Between bursts control lacked the 35 dB the ANSI check asks for."""
+    from qa403 import signals
+    c, ctl, tmp = app
+    c.set(wave={"freq": 1500.0, "fft": 16384}, gen={"signal": "AM", "modHz": 1.0, "fft": 8192})
+    ans = run(tmp, c, ctl, "return { w: QA.panels('wave'), g: QA.panels('gen'), bc: [QA.binCentred(3000, 48000, 16384), QA.binCentred(6000, 96000, 16384), QA.binCentred(997, 48000, 32768)], run: QA.pages.runLine('gen') };")
+    assert ans["bc"] == pytest.approx([signals.bin_centred(3000, 48000, 16384), signals.bin_centred(6000, 96000, 16384), signals.bin_centred(997, 48000, 32768)])
+    assert "Plays 1497.1 Hz" in ans["w"] and "Plays 1500.0 Hz" not in ans["w"] and "511 of them here" in ans["w"]
+    assert "Plays 5.859 Hz: a whole number of cycles in the FFT block" in ans["g"] and "AM at 5.9 Hz" in ans["run"]
+    c.set(gen={"signal": "Burst", "down": 35})
+    assert "35 dB down" in run(tmp, c, ctl, "return QA.panels('gen');")
+    c.set(gen={"signal": "Sine", "phaseR": 90.0})
+    g = run(tmp, c, ctl, "return QA.panels('gen');")
+    assert "leads by 90°, exactly" in g and "nearest sample" not in g

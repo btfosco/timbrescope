@@ -174,7 +174,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         rows.append(["Gain at the probe"] + [_fmt((d.get("gainDb") or {}).get(c), 3, "dB") for c in "LR"])
     if m == "gen":
         sg = r.get("signal") or {}
-        rows.append(["Played", f"{sg.get('text', '')}, {sg.get('dbv', 0):+.1f} dBV for {W.sig(sg.get('playedS', 0))} s", ""])
+        from .gen import level_text
+        rows.append(["Played", f"{sg.get('text', '')}, {level_text(sg)} for {W.sig(sg.get('playedS', 0))} s", ""])
     if m in ("thd", "gen"):
         both("Level", "level", 1, "dBV")
         if r.get("loadOhms"):

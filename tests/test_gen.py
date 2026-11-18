@@ -127,3 +127,34 @@ def test_the_right_channels_phase_is_exact_and_reported_and_noise_has_no_tone_re
     r2 = G.analyse(G.acquire(E.Ctx(qa, s2)), s2)
     assert r2["toneless"] and r2["channels"]["L"]["thdn"] is None and r2["channels"]["L"]["snr"] is None and r2["channels"]["L"]["harmonics"] == []
     assert r2["channels"]["L"]["level"] is not None and any("No tone" in c["text"] for c in r2["checks"])
+
+
+def test_am_and_fm_name_the_modulation_rate_they_play():
+    """The loop is one block long, so 1 Hz asked played 5.86 Hz with an 8k block while the text said 'at 1 Hz'."""
+    qa = bench()
+    raw, r, s = play(qa, signal="AM", freq=1000.0, modHz=1.0, depth=50.0, fft=8192)
+    x, _ = signals.loop_wave("AM", 48000, 8192, f=1000.0, mod_hz=1.0, depth=50.0)
+    X = np.abs(np.fft.rfft(x))
+    k = int(np.argmax(X))
+    played = (int(np.argmax(X[k + 1:k + 200])) + 1) * 48000 / 8192                 # the sideband's distance from the carrier
+    assert r["signal"]["modHz"] == pytest.approx(played, rel=1e-3)
+    assert f"AM 50 % at {played:.4g} Hz" in r["signal"]["text"] and " at 1 Hz" not in r["summary"]
+    assert any(c["text"].startswith(f"The modulation plays at {played:.4g} Hz") for c in r["checks"])
+    raw, r, s = play(qa, signal="FM", freq=1000.0, modHz=93.75, deviation=100.0, fft=8192)     # on a bin: as typed, nothing said
+    assert "at 93.75 Hz" in r["signal"]["text"] and not any("modulation plays" in c["text"] for c in r["checks"])
+
+
+def test_the_level_says_peak_as_a_sine_and_gives_the_signals_own_rms():
+    """Noise at -10 dBV (peak as a sine) is -20.3 dBV RMS: the summary read 'at -10.0 dBV ... back -20.3', a loss that isn't there."""
+    qa = bench()
+    for kind, kw in (("White noise", {}), ("Square", {"freq": 1000.0}), ("Burst", {"freq": 1000.0, "on": 10, "period": 100, "down": "Silent"})):
+        raw, r, s = play(qa, signal=kind, **kw)
+        x = raw.arrays["L"].astype(float).ravel()
+        back = 20 * math.log10(float(np.sqrt(np.mean((x - x.mean()) ** 2))))
+        # a straight loopback returns what played; a burst on in 10 of 100 cycles is 10 dB under its sine (the block
+        # isn't a whole number of its periods, so it is held to that instead)
+        assert r["signal"]["rmsDbv"] == pytest.approx(-20.0 if kind == "Burst" else back, abs=0.2)
+        said = f"-10.0 dBV peak as a sine ({r['signal']['rmsDbv']:+.1f} dBV RMS)"
+        assert said in r["summary"] and said in readings_rows("gen", r)[0][1]
+    raw, r, s = play(qa, signal="Sine", freq=1000.0)
+    assert "at -10.0 dBV for" in r["summary"] and "peak as a sine" not in r["summary"]

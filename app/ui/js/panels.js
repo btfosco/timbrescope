@@ -512,16 +512,16 @@
         .concat(tonal ? [R.inp('gen', 'freq', k === 'Two tones' ? 'First tone' : k === 'AM' || k === 'FM' ? 'Carrier' : 'Frequency', 'Hz', 'sig_gen')] : [],
           k === 'Two tones' ? [R.inp('gen', 'f2', 'Second tone', 'Hz', 'sig_gen'), R.inp('gen', 'ratio', 'First tone to second', ':1', 'sig_gen')] : [],
           k === 'Burst' ? [R.inp('gen', 'on', 'Cycles on', '', 'sig_gen'), R.inp('gen', 'period', 'In every', 'cycles', 'sig_gen', G.on < G.period ? m(G.on / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 2) + ' ms on in every ' + m(G.period / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 1) + ' ms.' : 'More than the cycles on.', G.on < G.period ? '' : 'bad', !(G.on < G.period)),
-            R.seg('gen', 'down', 'Between bursts', [{ v: 'Silent', label: 'Silent' }, { v: 10, label: '10 dB down' }, { v: 20, label: '20 dB down' }, { v: 40, label: '40 dB down' }], 'sig_gen')]
+            R.seg('gen', 'down', 'Between bursts', [{ v: 'Silent', label: 'Silent' }, { v: 10, label: '10 dB down' }, { v: 20, label: '20 dB down' }, { v: 35, label: '35 dB down' }, { v: 40, label: '40 dB down' }], 'sig_gen')]
             .concat(G.down !== 'Silent' ? [R.seg('gen', 'timing', 'Attack and release read', ['Within 1 dB', 'ANSI S3.22', 'Time constant'], 'dynamics', { 'Within 1 dB': 'Until the level stays within 1 dB of where it settles.', 'ANSI S3.22': 'Within 3 dB after the step up, 4 dB after the step down.', 'Time constant': 'The time to make 63 % of the change, in dB.' }[G.timing] || '')] : []) : [],
-          k === 'AM' || k === 'FM' ? [R.inp('gen', 'modHz', 'Modulated at', 'Hz', 'sig_gen'), k === 'AM' ? R.inp('gen', 'depth', 'Depth', '%', 'sig_gen') : R.inp('gen', 'deviation', 'Deviation', 'Hz', 'sig_gen', 'Either side of the carrier.')] : [],
+          k === 'AM' || k === 'FM' ? [R.inp('gen', 'modHz', 'Modulated at', 'Hz', 'sig_gen', ((fm) => (Math.abs(fm / G.modHz - 1) > 0.01 ? 'Plays ' + m(fm, fm < 10 ? 3 : 1) + ' Hz: a whole number of cycles in the FFT block (steps of ' + m(c.rate / G.fft, 3) + ' Hz); a larger FFT size brings it nearer.' : ''))(QA.binCentred(G.modHz, c.rate, G.fft)), Math.abs(QA.binCentred(G.modHz, c.rate, G.fft) / G.modHz - 1) > 0.01 ? 'warn' : ''), k === 'AM' ? R.inp('gen', 'depth', 'Depth', '%', 'sig_gen') : R.inp('gen', 'deviation', 'Deviation', 'Hz', 'sig_gen', 'Either side of the carrier.')] : [],
           k === 'File' ? [R.inp('gen', 'file', 'File', '', 'sig_gen', G.file ? 'Looped; at most two minutes of it. It must be at ' + (c.rate / 1000) + ' kHz.' : 'Choose a WAVE file, or type its path.', G.file ? '' : 'warn'),
             `<div class="row"><div style="display: flex; gap: 8px">${R.button('Choose a file…', 'gen-file', 'title="A WAVE file: PCM 16, 24 or 32 bits, or 32-bit float"')}</div></div>`] : [],
           [R.inp('gen', 'level', 'Level at its input, peak as a sine', 'dBV', 'sig_gen', lh[0], lh[1], G.level > 0, (v) => m(v, 1)),
             R.inp('gen', 'duration', 'Play for', 's', 'sig_gen', QA.clock(G.duration) + ', without a break. Stop ends it early.')]);
       return [
         panel('Signal', 'sig_gen', sig),
-        panel('Outputs', 'sig_gen', (tonal ? [R.inp('gen', 'phaseR', 'Right against left', '°', 'sig_gen', G.phaseR ? 'The right channel leads by ' + G.phaseR + '°, to the nearest sample.' : 'In step.')] : [])
+        panel('Outputs', 'sig_gen', (tonal ? [R.inp('gen', 'phaseR', 'Right against left', '°', 'sig_gen', G.phaseR ? 'The right channel leads by ' + G.phaseR + '°, exactly.' : 'In step.')] : [])
           .concat([R.seg('gen', 'polR', 'Right channel', ['Normal', 'Inverted'], 'sig_gen', G.polR === 'Inverted' ? 'Upside down against the left.' : 'The same way up as the left.')], c.outRows(G.level))),
         c.inputPanel('gen', NaN),
         c.bandPanel('gen'),
@@ -666,7 +666,7 @@
     },
     wave(c) {
       const W = S.wave, by = W.drive === 'Output volts', rate = c.rate, top = rate * 0.05;
-      const fsq = Math.max(1, Math.round(W.freq / (rate / W.fft))) * rate / W.fft;
+      const fsq = QA.binCentred(W.freq, rate, W.fft);              // as acquire plays it: off a short-period bin too
       const edgeUs = 0.34 / (0.15 * rate) * 1e6;
       const probeDbv = 20 * Math.log10(W.outVpp / (2 * Math.SQRT2));
       const sig = by ? probeDbv : 20 * Math.log10(W.vpp / (2 * Math.SQRT2));
