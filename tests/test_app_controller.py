@@ -1108,6 +1108,30 @@ def test_a_load_stop_asks_for_the_power_of_every_step_run_into_that_load(tmp_pat
         c.shutdown()
 
 
+def test_a_load_stop_for_a_lone_clipping_search_says_it_drives_the_device_to_its_limit(tmp_path):
+    """The follow-up pass, N6: a stop for a lone step on its load said only "rated for the power this step reaches", even
+    where that step is a clipping search (a two-load headphone recipe's last search, into its first load again). It says
+    so, as a stop for several steps does; a lone step that doesn't keeps the words it had."""
+    c = _amp_series(tmp_path)
+    try:
+        thd = dict(THD_OUT, drive="Output watts", outW=1.0)
+        rid = c.save_recipe({"name": "A lone clipping search into 4 ohm", "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Distortion into 8 Ω", "settings": {"thd": thd}},
+            {"meas": "thd", "name": "Distortion into 2 Ω", "load": 2.0, "settings": {"thd": thd}},
+            {"meas": "maxout", "name": "Clipping into 4 Ω", "load": 4.0, "settings": {"maxout": {"fft": 8192}}}]}, None, "replace")["id"]
+        c.patch_settings({"session": {"load": 8.0}})
+        confirm(c)
+        j, seen = _prompts(c, c.run_recipe(rid, show=False, every=False))
+        assert j["state"] == "done", j.get("error")
+        assert [x[3] for x in seen if x[1] == "load"] == [
+            "Connect the 2 Ω load across each measured output, rated for the power this step reaches, in place of the 8 Ω one. "
+            "Then Continue.",
+            "Connect the 4 Ω load across each measured output, rated for the most power this step reaches (it drives the device "
+            "to its limit), in place of the 2 Ω one. Then Continue."]
+    finally:
+        c.shutdown()
+
+
 def test_the_steps_after_the_rounds_have_the_bench_put_back_between_them(tmp_path, monkeypatch):
     """Final pass, L1, after the last round: Output impedance and a clipping search run once there, in the recipe's
     order; the search drove the device to its limits into Output impedance's second load (2 Ω) for a level worked out for
@@ -1155,8 +1179,9 @@ def test_the_steps_after_the_rounds_start_on_the_load_actually_on_as_the_rounds_
         swaps = [e["text"].split(" during")[0] for e in c.log() if e.get("job") == j["id"] and e["text"].startswith("Load changed to")]
         assert swaps == ["Load changed to 4 Ω", "Load changed to 8 Ω", "Load changed to 4 Ω", "Load changed to 8 Ω"]
         assert played == [("maxout", 4.0), ("maxout", 8.0)]
-        assert [x[3] for x in seen if x[1] == "load"][-1] == ("Connect the 8 Ω load across each measured output, rated for the power "
-                                                              "this step reaches, in place of the 4 Ω one. Then Continue.")
+        assert [x[3] for x in seen if x[1] == "load"][-1] == ("Connect the 8 Ω load across each measured output, rated for the most "
+                                                              "power this step reaches (it drives the device to its limit), in "
+                                                              "place of the 4 Ω one. Then Continue.")          # (N6)
         assert any(e["text"].startswith("After the last round, the steps run once start with those into 4 Ω") for e in c.log()
                    if e.get("job") == j["id"])
     finally:
@@ -2030,7 +2055,9 @@ def test_a_step_s_fit_before_its_ask_takes_a_gain_its_probe_read_where_the_level
     could be reached. On the demo line stage (300 Ω out: -20 dB into 33 Ω, -5.6 dB into 330 Ω) a step into 33 Ω is
     refused at its probe in the first round; in the second the job knows that gain, so nothing is asked for it (before,
     the 330 Ω gain stood in for it, the 33 Ω load was asked for and the step refused, then the 330 Ω one asked back).
-    A gain read into another load is never taken for one into this load."""
+    A gain read into another load is never taken for one into this load. The 330 Ω load, asked for in round 1 for its
+    step there alone, stays on into round 2, whose step plays more into it: it is asked for again (the follow-up pass,
+    N4)."""
     c = _series_on(tmp_path, "Line stage", {"load": 330.0})
     try:
         rid = c.save_recipe({"name": "Two loads", "levels": _two_levels(0.2, 0.4), "session": {"dut": "device"}, "steps": [
@@ -2039,7 +2066,10 @@ def test_a_step_s_fit_before_its_ask_takes_a_gain_its_probe_read_where_the_level
             None, "replace")["id"]
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every="level"))
         assert j["state"] == "done", j.get("error")
-        assert [(x[0], x[1], x[2]) for x in seen] == [(0, "load", 0), (0, "load", 1)]            # nothing asked in round 2
+        assert [(x[0], x[1], x[2]) for x in seen] == [(0, "load", 0), (0, "load", 1), (1, "load", 1)]   # nothing asked for step 1 in round 2
+        assert seen[2][3].startswith("The 330 Ω load on now will also take step 2, Into 330 Ω at 0.4 V, in round 2, at ")
+        assert seen[2][3].endswith(", more than the steps it was connected for: make sure it is rated for the power this step "
+                                   "reaches, then Continue.")
         assert [(r["pass"], r["step"], r["load"]) for r in j["results"]] == [(0, 1, 330.0), (1, 1, 330.0)]
         why = c.jobs[j["id"]].couldnt[(1, 0)]
         assert "as the gain measured so far reads -20.0" in why and why.endswith("Nothing was asked for it, and nothing played.")
@@ -2053,7 +2083,8 @@ def test_a_square_wave_s_fit_before_a_load_is_asked_for_it_is_worked_out_too(tmp
     330 Ω (25.7 V peak to peak at the output, more than the demo amplifier's 19 dB gives from the ceiling's 2.83 V),
     nothing is asked for it: the 330 Ω load the round before took off isn't asked for, and the 33 Ω step after it runs
     on the load already there (before, the wave had no check before its ask: the 330 Ω load was asked for, the wave
-    refused, and the 33 Ω load asked back)."""
+    refused, and the 33 Ω load asked back). The 33 Ω load, asked for in round 1 for its step there alone, takes more in
+    round 2: it is asked for again (the follow-up pass, N4)."""
     c = _series_on(tmp_path, "Push-pull amp", {"load": 330.0})
     try:
         levels = {"level": {"label": "Level into 330 Ω", "default": "a", "choices": [
@@ -2065,7 +2096,8 @@ def test_a_square_wave_s_fit_before_a_load_is_asked_for_it_is_worked_out_too(tmp
              "settings": {"thd": dict(THD_OUT, outV={"level": "V", "dB": -20.0})}}]}, None, "replace")["id"]
         j, seen = _prompts(c, c.run_recipe(rid, show=False, every="level"))
         assert j["state"] == "done", j.get("error")
-        assert [(x[0], x[1], x[2]) for x in seen] == [(0, "load", 1)]                            # nothing asked in round 2
+        assert [(x[0], x[1], x[2]) for x in seen] == [(0, "load", 1), (1, "load", 1)]           # nothing asked for the wave in round 2
+        assert seen[1][3].startswith("The 33 Ω load on now will also take step 2, Into 33 Ω, 20 dB under 500 mW, in round 2, at ")
         assert [(r["pass"], r["step"], r["load"]) for r in j["results"]] == [(0, 0, 330.0), (0, 1, 33.0), (1, 1, 33.0)]
         why = c.jobs[j["id"]].couldnt[(1, 0)]
         assert why.startswith("25.69 V peak to peak at the device's output takes") and "as the gain measured so far reads" in why
@@ -3151,5 +3183,343 @@ def test_the_rated_output_s_unit_follows_the_kind_of_device_until_a_rating_is_gi
         assert unit() == "mW" and E.rated_text(c.get_settings()) == "100 mW into 32 Ω"
         c.new_project("Amp rated", {"dut": "device", "kind": "amp-solid", "rated": 2.0, "ratedUnit": "V"})
         assert unit() == "V"                                              # sent: as sent
+    finally:
+        c.shutdown()
+
+
+def _edit_at(c, job, at, edit, by="the mid-run test"):
+    """Carry a job through its stops, making `edit()` once at the first whose words start with `at`: (the job, the words
+    of every stop)."""
+    seen, done = [], False
+    for _ in range(30):
+        j = c.wait_job(job["id"], 120)
+        if j["state"] != "waiting":
+            return j, seen
+        seen.append(j["prompt"]["text"])
+        if not done and j["prompt"]["text"].startswith(at):
+            edit()
+            done = True
+        c.continue_job(job["id"], by=by)
+    raise AssertionError("the recipe never ended")
+
+
+THIRD = {"level": {"label": "Measurement level", "side": "output", "default": "t", "choices": [
+    {"id": "t", "label": "A third of rated", "short": "a third of rated", "rated": -4.7712}]}}
+
+
+def test_a_step_whose_page_or_saved_setup_was_changed_while_the_recipe_ran_is_kept_as_couldn_t_run(tmp_path, monkeypatch):
+    """The follow-up pass, N1: the settings a step leaves to its measurement's page, and the saved setup it takes, could
+    be changed while the recipe waited at a stop, and the step then played other than the check before the run worked
+    it out: Output impedance's second load left to the page, 4 Ω at the check (8 W at a third of 12 W into 8 Ω), set to
+    1 Ω by hand at the step before's stop, put 29 W into it; a frequency response's saved setup saved again with the
+    generator shaped by the inverse RIAA curve played 1 W into 8 Ω as 92 W at 20 kHz. Before anything is asked for a
+    step, the run works it out again as the check did, the page as the steps before left it and the saved setup as it
+    stands now: one that would play otherwise is kept as couldn't run, saying what changed and where, and nothing is
+    asked for it or played."""
+    c = _amp_series(tmp_path)
+    try:
+        c.patch_settings({"session": {"load": 8.0, "rated": 12.0, "ratedUnit": "W"}, "zout": {"load2": 4.0, "side": "Output"}})
+        confirm(c)
+        played = _loads_at_play(c, monkeypatch, "zout", "fr")
+        thd = dict(THD_OUT, drive="Output watts", outW={"level": "W"})
+        rid = c.save_recipe({"name": "Second load left to the page", "levels": THIRD, "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Distortion at {level}", "ask": "Ready for step 1? Then Continue.", "settings": {"thd": thd}},
+            {"meas": "zout", "name": "Output impedance at {level}", "ask": "Ready for step 2? Then Continue.",
+             "settings": {"zout": dict(ZOUT_1W, outW={"level": "W"})}}]}, None, "replace")["id"]
+        j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",
+                           lambda: c.patch_settings({"zout": {"load2": 1.0}}))
+        assert j["state"] == "done" and seen == ["Ready for step 1? Then Continue."]          # nothing asked for step 2
+        assert played == []
+        assert j["recipe"]["note"] == (
+            "1 of 2 steps couldn't run: Step 2, Output impedance at a third of rated: zout.load2 (Second load) is 1 Ω here, where "
+            "the check before the run worked out 4 Ω: it was changed on the Output & input impedance page while the recipe "
+            "ran. Nothing was asked for it, and nothing played.")
+        # the saved setup a step takes, saved again with the generator shaped by the inverse RIAA curve
+        c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
+        rid = c.save_recipe({"name": "Response from a saved setup", "levels": THIRD, "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Distortion at {level}", "ask": "Ready for step 1? Then Continue.", "settings": {"thd": thd}},
+            {"meas": "fr", "name": "Response at {level}", "preset": "Flat",
+             "settings": {"fr": {"drive": "Output watts", "outW": {"level": "W"}}}}]}, None, "replace")["id"]
+        confirm(c)
+        j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",
+                           lambda: c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0,
+                                                                "emph": "RIAA inv", "range": "Auto"}))
+        assert j["state"] == "done" and played == []
+        assert j["recipe"]["note"] == (
+            "1 of 2 steps couldn't run: Step 2, Response at a third of rated: fr.emph (Generator shaped by) is “RIAA inv” here, "
+            "where the check before the run worked out “None”: the saved setup “Flat” for Frequency response was changed while "
+            "the recipe ran. Nothing was asked for it, and nothing played.")
+        # taken out
+        c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
+        confirm(c)
+        j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1", lambda: c.delete_preset("fr", "Flat"))
+        assert j["state"] == "done" and played == []
+        assert j["recipe"]["note"] == (
+            "1 of 2 steps couldn't run: Step 2, Response at a third of rated: no saved setup “Flat” for Frequency response: it was "
+            "taken out while the recipe ran. Nothing was asked for it, and nothing played.")
+        # unchanged, it runs as the check worked it out
+        c.save_preset("fr", "Flat", {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "emph": "None", "range": "Auto"})
+        confirm(c)
+        j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1", lambda: None)
+        assert j["state"] == "done" and j["recipe"]["note"] is None and played == [("fr", 8.0)]
+    finally:
+        c.shutdown()
+
+
+def test_a_step_changed_by_hand_at_its_own_stop_is_checked_again_once_set_up(tmp_path, monkeypatch):
+    """The follow-up pass, N1: a change made at the step's own stop (its instruction), after the run worked it out again,
+    is found once its settings are set: a step that plays the level an earlier step left on the page (4 W, a third of
+    12 W into 8 Ω, as the check allowed), with that level typed as 12 W by hand at its own stop, played 12 W. It is
+    kept as couldn't run, and nothing plays for it."""
+    c = _amp_series(tmp_path)
+    try:
+        c.patch_settings({"session": {"load": 8.0, "rated": 12.0, "ratedUnit": "W"}})
+        confirm(c)
+        played = []
+        from app import engine as E
+        real = E.ACQUIRE["thd"]
+        monkeypatch.setitem(E.ACQUIRE, "thd", lambda ctx: (played.append(ctx.settings["thd"]["outW"]), real(ctx))[1])
+        rid = c.save_recipe({"name": "Its level as the step before left it", "levels": THIRD, "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": dict(THD_OUT, drive="Output watts", outW={"level": "W"})}},
+            {"meas": "thd", "name": "Distortion at 2 kHz, as step 1 left it", "ask": "Ready for step 2? Then Continue.",
+             "settings": {"thd": {"freq": 2000.0, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]}, None, "replace")["id"]
+        j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 2",
+                           lambda: c.patch_settings({"thd": {"outW": 12.0}}))
+        assert j["state"] == "done" and played == [4.0]
+        assert j["recipe"]["note"] == (
+            "1 of 2 steps couldn't run: Step 2, Distortion at 2 kHz, as step 1 left it: thd.outW (Output power) is 12 W here, "
+            "where the check before the run worked out 4 W: it was changed on the Level & distortion page while the recipe "
+            "ran. Nothing played for it.")
+    finally:
+        c.shutdown()
+
+
+def test_a_step_changed_by_hand_at_its_note_asked_after_it_is_set_up_doesn_t_play(tmp_path, monkeypatch):
+    """The follow-up pass, N1, its last stop: in a round after the first, a step whose only question is its note, and
+    whose level the generator sets (it finds no level of its own first), has the note asked once its settings are set
+    and checked. The run copied the page for it only after that stop, so a level typed by hand there played: round 2's
+    -20 dBV (0.1 V in) as -3 dBV. The page is checked again as the run copies it, after every stop asked for the step:
+    the step is kept as couldn't run, saying it was changed after the step set the page up, and nothing plays."""
+    c = _series_on(tmp_path, "Push-pull amp", {"load": 8.0, "rated": 12.0, "ratedUnit": "W"})
+    try:
+        from app import engine as E
+        played = []
+        real = E.ACQUIRE["thd"]
+        monkeypatch.setitem(E.ACQUIRE, "thd", lambda ctx: (played.append(ctx.settings["thd"]["level"]), real(ctx))[1])
+        levels = {"level": {"label": "Input level", "side": "input", "default": "a", "choices": [
+            {"id": "a", "label": "50 mV in", "short": "50 mV", "volts": 0.05}, {"id": "b", "label": "100 mV in", "short": "100 mV", "volts": 0.1}]}}
+        rid = c.save_recipe({"name": "A note in round 2", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Distortion at {level}", "note": "Mains volts",
+             "settings": {"thd": {"drive": "Generator", "level": {"level": "dBV"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]},
+            None, "replace")["id"]
+        job = c.run_recipe(rid, show=False, every="level")
+        seen = []
+        for _ in range(10):
+            j = c.wait_job(job["id"], 120)
+            if j["state"] != "waiting":
+                break
+            seen.append(((j.get("series") or {}).get("index", 0), j["prompt"]["text"]))
+            if seen[-1][0] == 1:
+                c.patch_settings({"thd": {"level": -3.0}})
+            c.continue_job(job["id"], by="the note test", answer="230 V")
+        assert j["state"] == "done" and seen == [(0, "Type mains volts to keep with the run, then Continue."),
+            (1, "Type mains volts to keep with the run, then Continue.")]
+        assert played == [pytest.approx(-26.02, abs=0.01)]                    # round 2 never played
+        assert c.jobs[job["id"]].couldnt[(1, 0)] == (
+            "thd.level (Level at its input) is -3 dBV here, where the check before the run worked out -20 dBV: it was changed on "
+            "the Level & distortion page while the recipe ran, after the step had set the page up. Nothing played for it.")
+    finally:
+        c.shutdown()
+
+
+def test_a_change_through_the_api_after_a_step_is_set_up_and_before_it_plays_is_found(tmp_path, monkeypatch):
+    """The follow-up pass, N1: the run set a step up and checked it, then let go of the page before it took its copy for
+    the measurement, so a change through the API landing in between played unchecked (1 W typed as 12 W). The page is
+    checked under the same hold the copy is taken in: the step is kept as couldn't run, and nothing plays."""
+    c = _amp_series(tmp_path)
+    try:
+        c.patch_settings({"session": {"load": 8.0, "rated": 12.0, "ratedUnit": "W"}})
+        confirm(c)
+        from app import engine as E
+        played = []
+        real = E.ACQUIRE["thd"]
+        monkeypatch.setitem(E.ACQUIRE, "thd", lambda ctx: (played.append(ctx.settings["thd"]["outW"]), real(ctx))[1])
+        rid = c.save_recipe({"name": "One step at 1 W", "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Distortion at 1 W", "settings": {"thd": dict(THD_OUT, drive="Output watts", outW=1.0)}}]},
+            None, "replace")["id"]
+        setup = c._recipe_step_setup
+
+        def then_typed(job, qa, i, st):                # set up and checked: a change through the API lands just after
+            setup(job, qa, i, st)
+            c.patch_settings({"thd": {"outW": 12.0}})
+        monkeypatch.setattr(c, "_recipe_step_setup", then_typed)
+        j, seen = _prompts(c, c.run_recipe(rid, show=False, every=False))
+        assert j["state"] == "failed" and seen == [] and played == []
+        assert c.jobs[j["id"]].couldnt[(0, 0)] == (
+            "thd.outW (Output power) is 12 W here, where the check before the run worked out 1 W: it was changed on the Level & "
+            "distortion page while the recipe ran, after the step had set the page up. Nothing played for it.")
+    finally:
+        c.shutdown()
+
+
+def test_a_load_left_on_by_a_step_that_couldn_t_run_is_asked_for_again_where_it_takes_more(tmp_path, monkeypatch):
+    """The follow-up pass, N4: a load stop's words were worked out once, from the plan as it stood then; a step that was
+    to take the load off, kept as couldn't run with nothing asked (R3's second pass, (c)), left it on for steps it didn't
+    name. Here round 1 connects the 4 Ω load for step 2 alone (1 W); in round 2 (12 W) step 1, into 8 Ω, can't reach its
+    level, so the 4 Ω load stays on, and step 2 played 12 W into the load asked for 1 W. Before it, the load on now is
+    asked for again, saying for what."""
+    c = _amp_series(tmp_path)
+    try:
+        played = _loads_at_play(c, monkeypatch, "thd")
+        levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
+            {"id": "a", "label": "1 W", "short": "1 W", "watts": 1.0}, {"id": "b", "label": "12 W", "short": "12 W", "watts": 12.0}]}}
+        thd = dict(THD_OUT, drive="Output watts", outW={"level": "W"})
+        rid = c.save_recipe({"name": "Into 8 then 4 ohm", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Into 8 Ω at {level}", "load": 8.0, "settings": {"thd": thd}},
+            {"meas": "thd", "name": "Into 4 Ω at {level}", "load": 4.0, "settings": {"thd": thd}}]}, None, "replace")["id"]
+        c.patch_settings({"session": {"load": 8.0}})
+        confirm(c)
+        job = c.run_recipe(rid, show=False, every="level")
+        j, seen = _prompts(c, job)
+        assert j["state"] == "done", j.get("error")
+        assert (1, 0) in c.jobs[job["id"]].couldnt                     # round 2's step into 8 Ω: above the ceiling
+        assert [(x[0], x[2], x[3]) for x in seen if x[1] == "load"] == [
+            (0, 1, "Connect the 4 Ω load across each measured output, rated for the power this step reaches, in place of the 8 Ω "
+                   "one. Then Continue."),
+            (1, 1, "The 4 Ω load on now will also take step 2, Into 4 Ω at 12 W, in round 2, at 12 W, more than the steps it was "
+                   "connected for: make sure it is rated for the power this step reaches, then Continue.")]
+        assert played == [("thd", 8.0), ("thd", 4.0), ("thd", 4.0)]
+    finally:
+        c.shutdown()
+
+
+def _load_left_on(c, step3, first=None, also=None):
+    """A recipe whose step into 8 Ω, between steps into 4 Ω, is kept as couldn't run with nothing asked (its saved setup
+    saved again at step 1's stop), so the 4 Ω load connected for step 1 (and `also`, a step after it into 4 Ω) stays on
+    for `step3`: (the job, its load stops (recipe step, words))."""
+    c.save_preset("thd", "P", {"freq": 1000.0, "outW": 1.0, "drive": "Output watts"})
+    steps = [first or {"meas": "thd", "name": "Into 4 Ω at 1 W", "load": 4.0, "ask": "Ready for step 1? Then Continue.",
+                       "settings": {"thd": dict(THD_OUT, drive="Output watts", outW=1.0)}}]
+    steps += [also] if also else []
+    steps += [{"meas": "thd", "name": "Into 8 Ω, its saved setup", "load": 8.0, "preset": "P",
+               "settings": {"thd": {"fft": 8192, "range": "Auto", "xtalk": "Off"}}}, step3]
+    rid = c.save_recipe({"name": "A load left on", "session": {"dut": "device"}, "steps": steps}, None, "replace")["id"]
+    c.patch_settings({"session": {"load": 8.0}})                       # the run starts on the 8 Ω load
+    confirm(c)
+    j, seen = _edit_at(c, c.run_recipe(rid, show=False, every=False), "Ready for step 1",
+                       lambda: c.save_preset("thd", "P", {"freq": 1000.0, "outW": 3.0, "drive": "Output watts"}))
+    assert j["state"] == "done", j.get("error")
+    return j, [x for x in seen if "load" in x and "Ready" not in x]
+
+
+def test_a_load_left_on_is_asked_for_again_where_a_step_s_extra_levels_take_more(tmp_path, monkeypatch):
+    """The follow-up pass, N4: the power a step reaches, for whether a load left on is asked for again, was its own level
+    only, leaving out a stepped frequency sweep's Also at these levels (tvf.nest), which it plays as well: the 4 Ω load
+    asked for a 1 W step took a 0.5 W sweep nested at 5 W unasked. Its extra levels count: it is asked for again, at 5 W."""
+    c = _amp_series(tmp_path)
+    try:
+        c.patch_settings({"session": {"load": 8.0, "rated": 12.0, "ratedUnit": "W"}})
+        played = _loads_at_play(c, monkeypatch, "thd", "tvf")
+        j, loads = _load_left_on(c, {"meas": "tvf", "name": "Across the band into 4 Ω at 0.5 W, also 5 W", "load": 4.0, "settings": {
+            "tvf": {"pts": "1", "fft": 8192, "settle": None, "drive": "Output watts", "outW": 0.5, "nest": "5"}}})
+        assert (0, 1) in c.jobs[j["id"]].couldnt
+        assert loads == [
+            "Connect the 4 Ω load across each measured output, rated for the power this step reaches, in place of the 8 Ω one. "
+            "Then Continue.",
+            "The 4 Ω load on now will also take step 3, Across the band into 4 Ω at 0.5 W, also 5 W, at 5 W, more than the steps it "
+            "was connected for: make sure it is rated for the power this step reaches, then Continue."]
+        assert played == [("thd", 4.0), ("tvf", 4.0), ("tvf", 4.0)]
+    finally:
+        c.shutdown()
+
+
+def test_a_load_asked_for_again_never_compares_with_a_power_not_known_before_it_played(tmp_path, monkeypatch):
+    """The follow-up pass, N4's words: where the steps a load stop named had their level set by the generator, their
+    power wasn't known before they played, yet a later step the stop didn't name was said to play "more than the steps it
+    was connected for" (0.2 W, where step 1 had played about 1.5 W). It says their power wasn't known; and where only
+    some of them were, that it is more than those whose power was."""
+    c = _amp_series(tmp_path)
+    try:
+        c.patch_settings({"session": {"load": 8.0, "rated": 12.0, "ratedUnit": "W"}})
+        gen = {"meas": "thd", "name": "Into 4 Ω, the generator at -10 dBV", "load": 4.0, "ask": "Ready for step 1? Then Continue.",
+               "settings": {"thd": {"drive": "Generator", "level": -10.0, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}
+        last = {"meas": "thd", "name": "Into 4 Ω at 0.2 W", "load": 4.0, "settings": {"thd": dict(THD_OUT, drive="Output watts", outW=0.2)}}
+        j, loads = _load_left_on(c, last, first=gen)
+        assert loads[-1] == ("The 4 Ω load on now will also take step 3, Into 4 Ω at 0.2 W, at 0.2 W, where the power of the steps "
+                             "it was connected for wasn't known before they played: make sure it is rated for the power this step "
+                             "reaches, then Continue.")
+        also = {"meas": "thd", "name": "Into 4 Ω at 0.1 W", "settings": {"thd": dict(THD_OUT, drive="Output watts", outW=0.1)}}
+        j, loads = _load_left_on(c, dict(last, name="Into 4 Ω at 0.2 W, after"), first=gen, also=also)
+        assert loads[0].startswith("Connect the 4 Ω load across each measured output, rated for the most power steps 1 and 2 reach")
+        assert loads[-1] == ("The 4 Ω load on now will also take step 4, Into 4 Ω at 0.2 W, after, at 0.2 W, more than the steps it "
+                             "was connected for whose power was known before they played: make sure it is rated for the power this "
+                             "step reaches, then Continue.")
+    finally:
+        c.shutdown()
+
+
+def test_the_steps_after_the_rounds_regrouped_onto_a_load_are_asked_for_where_one_drives_to_the_limit(tmp_path, monkeypatch):
+    """The follow-up pass, N4: the steps after the last round are regrouped from the load actually on (L2), so a round
+    whose step into another load couldn't run leaves its load on for a clipping search its stop never named. Round 2
+    connects the 4 Ω load for its step 1 alone; its step 2, into 8 Ω, can't reach 12 W, so the search into 4 Ω runs
+    first after the rounds, on that load: the load on now is asked for again before it, as one the device's limit goes
+    into. The search into 8 Ω then has a stop of its own, which says it drives the device to its limit too (N6)."""
+    c = _amp_series(tmp_path)
+    try:
+        played = _loads_at_play(c, monkeypatch, "maxout")
+        levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
+            {"id": "a", "label": "1 W", "short": "1 W", "watts": 1.0}, {"id": "b", "label": "12 W", "short": "12 W", "watts": 12.0}]}}
+        thd = dict(THD_OUT, drive="Output watts", outW={"level": "W"})
+        rid = c.save_recipe({"name": "Two loads, clipping on each, asked for", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Into 4 Ω at {level}", "load": 4.0, "settings": {"thd": thd}},
+            {"meas": "thd", "name": "Into 8 Ω at {level}", "load": 8.0, "settings": {"thd": thd}},
+            {"meas": "maxout", "name": "Clipping into 8 Ω", "settings": {"maxout": {"fft": 8192}}},
+            {"meas": "maxout", "name": "Clipping into 4 Ω", "load": 4.0, "settings": {"maxout": {"fft": 8192}}}]}, None, "replace")["id"]
+        c.patch_settings({"session": {"load": 8.0}})
+        confirm(c)
+        job = c.run_recipe(rid, show=False, every="level")
+        j, seen = _prompts(c, job)
+        assert j["state"] == "done", j.get("error")
+        assert c.jobs[job["id"]].after == [3, 2]
+        loads = [(x[0], x[2], x[3]) for x in seen if x[1] == "load"]
+        assert loads[-3:] == [
+            (1, 0, "Connect the 4 Ω load across each measured output, rated for the power this step reaches, in place of the 8 Ω "
+                   "one. Then Continue."),
+            (1, 3, "The 4 Ω load on now will also take step 4, Clipping into 4 Ω, after the rounds, which drives the device to its "
+                   "limit: make sure it is rated for that, then Continue."),
+            (1, 2, "Connect the 8 Ω load across each measured output, rated for the most power this step reaches (it drives the "
+                   "device to its limit), in place of the 4 Ω one. Then Continue.")]
+        assert played == [("maxout", 4.0), ("maxout", 8.0)]
+    finally:
+        c.shutdown()
+
+
+def test_a_two_load_headphone_recipe_copied_with_more_entries_asks_for_a_load_left_on_again(tmp_path):
+    """The follow-up pass, N5: the two-load headphone recipe copied with two entries (10 mW and 1 mW) on a stage of unity
+    gain: in round 2 (10 mW) its steps into 330 Ω can't reach their level and nothing is asked for them, so the 33 Ω load
+    connected in round 1 for steps 9 to 15 stays on, and after the rounds the clipping search into 33 Ω ran on it
+    unsaid. Before it, the 33 Ω load on now is asked for again as one the device's limit goes into; the search into
+    330 Ω then has its own stop, which says so too (N6)."""
+    from app import recipes as RC
+    c = _series_on(tmp_path, "Line stage", {"load": 330.0})
+    try:
+        raw = copy.deepcopy(next(r for r in RC.canned_raw() if r["id"] == "headphone-sbaf"))
+        for k in ("id", "kind", "file", "order", "builtin"):
+            raw.pop(k, None)
+        raw["name"] += " (two entries)"
+        raw["levels"]["level"]["choices"] = [{"id": f"mw{x:g}", "label": f"{x:g} mW", "short": f"{x:g} mW", "mw": float(x)} for x in (10, 1)]
+        raw["levels"]["level"]["default"] = "mw10"
+        rid = c.save_recipe(raw)["id"]
+        job = c.run_recipe(rid, show=False, every="level")
+        j, seen = _prompts(c, job)
+        assert j["state"] == "done", j.get("error")
+        loads = [(x[0], x[2], x[3].split(" Then Continue.")[0].split(", then Continue.")[0]) for x in seen if x[1] == "load"]
+        assert loads == [
+            (0, 8, "Connect the 33 Ω load across each measured output, rated for the most power steps 9 to 15 reach, in place of "
+                   "the 330 Ω one."),
+            (1, 15, "The 33 Ω load on now will also take step 16, Clipping (1 % THD+N) into 33 Ω, after the rounds, which drives "
+                    "the device to its limit: make sure it is rated for that"),
+            (1, 7, "Connect the 330 Ω load across each measured output, rated for the most power this step reaches (it drives "
+                   "the device to its limit), in place of the 33 Ω one.")]
     finally:
         c.shutdown()

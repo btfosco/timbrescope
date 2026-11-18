@@ -185,6 +185,25 @@ class Job:
         self.note_due: Optional[dict] = None
         # a recipe's steps' own settings of the groups that hold a level token, as written: {step: {group: settings}}
         self.level_tokens: Dict[int, Dict[str, dict]] = {}
+        # what the check before the run worked out each step plays, {(round, step): {plays, by}} (Controller._plays_as;
+        # by: the step the check had leave each of those as it was, (round, step, its name), or None), for the walk
+        # `expect_key` (the plan as the check took it, without what the run skipped); the saved setups as that check read
+        # them; and the settings the person changed on the pages while the recipe ran, (group, key): the run works each
+        # step out again and keeps one that would play otherwise as couldn't run (the follow-up pass, N1)
+        self.expect: Dict[Tuple[int, int], dict] = {}
+        self.expect_key: Optional[tuple] = None
+        # the load on the bench as the last load stop named it: {load, on_it {(round, step)}, top (the most power those
+        # steps reach, W, of those whose power is known, or None), hard (one of them drives the device to its limit),
+        # unknown (one of them has a power not known before it plays)}, or
+        # None (the load the run started on, or none): a step the plan now runs into it that the stop didn't name, with
+        # more power or a clipping search, has the load asked for again first (the follow-up pass, N4 and N5)
+        self.load_named: Optional[dict] = None
+        self.presets_seen: Optional[dict] = None
+        self.page_edits: set = set()
+        # of those, the ones changed since the step now running had its settings set (its note, asked after that, or a
+        # change through the API before the run took its copy of the page), None before they are: said so where the step
+        # then plays otherwise
+        self.set_edits: Optional[set] = None
 
     def in_series(self) -> bool:
         """A recipe run at every level in turn (even one whose entries all came to the same level: a single round)."""
@@ -323,6 +342,14 @@ def _unresolved(v: Any) -> bool:
 
 
 SAME_LEVEL_DB = 0.03            # two entries whose every setting comes within this are the same level ("2.83 V" is 1 W into 8 Ω)
+
+# What a recipe's step plays, beside the load it plays into, as the check before the run works it out and the run works
+# it out again before the step (the follow-up pass, N1): of its measurement's settings, those that say where its level
+# goes and how much it is (the side, the second load, the drive, the levels, a sweep's plan and stop, the generator's
+# shaping, the tones' source, the extra levels), in this order, the first that differs being the one said.
+PLAYS_KEYS = ("side", "openOk", "load2", "mode", "wave", "drive", "plan", "stopAt", "source", "emph", "emphTop", "level",
+              "outV", "outW", "from", "to", "fromV", "toV", "fromW", "toW", "list", "startLevel", "top", "vpp", "outVpp", "nest")
+_ABSENT = object()              # a setting not in force
 
 
 def _same_value(a: Any, b: Any, dbv: bool) -> bool:
@@ -1431,6 +1458,14 @@ class Controller:
                 for g, kv in patch.items():
                     for k in (kv if isinstance(kv, dict) else ()):
                         self.recipe_set.pop((g, k), None)
+            running = None if by_recipe else self._recipe_running()
+            if running is not None and isinstance(patch, dict):   # changed by hand while a recipe runs: said if a step then plays otherwise (N1)
+                for g, kv in patch.items():
+                    for k in (kv if isinstance(kv, dict) else ()):
+                        if (old.get(g) or {}).get(k) != (new.get(g) or {}).get(k):
+                            running.page_edits.add((g, k))
+                            if running.set_edits is not None:
+                                running.set_edits.add((g, k))
             if self.idle is not None and a1.get("idle") != "Keep playing":
                 self._stop_live_and_idle()            # "Between runs: outputs off" means now, not after the next run
             if self.qa is not None and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"]):
@@ -2974,8 +3009,10 @@ class Controller:
             entries = len(passes)
             passes, plan, steps_of, once_in, after, skipped, kept_first, refer = self._plan_rounds(passes, every)
             # every step of every round, against the project, before anything is asked: in the order the run takes them,
-            # the page as the steps before leave it
-            found = self._recipe_unfit(clean, passes, plan, self.settings, refer, once_in)
+            # the page as the steps before leave it; what each plays kept, for the run to work it out again (N1)
+            seen = copy.deepcopy(self.store.presets())
+            expect: dict = {}
+            found = self._recipe_unfit(clean, passes, plan, self.settings, refer, once_in, presets=seen, expect=expect)
             if found is not None:
                 e, r = found
                 k = e.extra.get("step")
@@ -3007,6 +3044,7 @@ class Controller:
             # the load on the bench as the hookup confirmed it: the job keeps its own record from here (L2)
             job.bench_load = float(self.settings["session"].get("load") or 0.0) if self.settings["session"]["dut"] == "device" else 0.0
             job.checked = (clean, copy.deepcopy(self.settings))     # what the check above worked from: again for another order
+            job.expect, job.expect_key, job.presets_seen = expect, tuple(plan), seen
             n = int(self.session.data.get("recipeRunCount", 0)) + 1
             self.session.data["recipeRunCount"] = n
             job.recipe_run = f"q{n:04d}"
@@ -3031,7 +3069,8 @@ class Controller:
             return job.public()
 
     def _recipe_unfit(self, clean: dict, passes: List[dict], plan: List[Tuple[int, int]], settings: dict,
-                      refer: Any = (), once_in: Optional[Dict[int, int]] = None) -> Optional[Tuple[ApiError, int]]:
+                      refer: Any = (), once_in: Optional[Dict[int, int]] = None, presets: Optional[dict] = None,
+                      expect: Optional[dict] = None) -> Optional[Tuple[ApiError, int]]:
         """Why a recipe, bound at its levels (`passes`: the recipe bound to each round's entry, one for a single run),
         can't run through as the project stands, found before anything is asked at the bench, with the round it was
         found in; or None. The steps are taken as the run takes them (`plan`: [(round, step)], _plan_rounds), the page
@@ -3047,10 +3086,13 @@ class Controller:
         load, the rated output, a gain no step before measures) is 409 level_unmet; a setting that doesn't fit as worked
         out (out of its range, a level above the ceiling or the inputs' limit, a saved setup that isn't there, a level
         token with no effect as the page then stands, naming the step that leaves it so) is 409 step_unfit. Each
-        carries the step (from 0)."""
+        carries the step (from 0). `presets`: the saved setups to work from (the store's as they stand, when not given:
+        a check made again during the run gives those the check before it read). `expect`: filled with what each step
+        it gets to plays, {(round, step): {plays, by}} (_plays_as; by: the step that leaves each of those as it is, or
+        connects the load, (round, step, its name), None for the page's own), for the run to work each out again (N1)."""
         s = copy.deepcopy(settings)
         gain_before = False
-        presets = None
+        conn: Optional[Tuple[int, int, str]] = None    # the step that connects the load as it stands, or takes it off
         csteps = clean.get("steps") or []
         once_in = once_in or {}
         series = len(passes) > 1
@@ -3096,9 +3138,11 @@ class Controller:
                 s = LV.with_load(s, st["load"])
                 if swap:                               # as the step sets it: the rating is the new load's own (parts list, or 0)
                     s["session"]["loadWatts"] = self._rating_for(float(st["load"]))
+                    conn = (r, i, st["name"])
             elif st.get("noLoad") and float(s["session"].get("load") or 0.0) > 1e-9 and s["session"].get("dut") == "device":
                 # no load on the Project page, and the round before left one on: this step measures into none
                 s = dict(s, session=dict(s["session"], load=0.0, loadWatts=0.0))
+                conn = (r, i, st["name"])
             preset_keys: Any = ()                      # what its saved setup sets
             try:
                 if st.get("base") == "defaults":
@@ -3152,18 +3196,44 @@ class Controller:
                         tok[(g, k)] = (r, i, st["name"])
                     else:
                         tok.pop((g, k), None)
+            if expect is not None:                     # what it plays, as worked out here: the run works it out again (N1)
+                plays = self._plays_as(m, s)
+                expect[(r, i)] = {"plays": plays, "by": {key: conn if key == "session.load" else left.get(tuple(key.split(".", 1)))
+                                                         for key in plays}, "watts": self._watts_of(m, s)}
             if E.needs_tone(m, s):
-                if E.peak_level(m, s) > E.arm_dbv(m, s):
-                    return unfit(f"above the {E.arm_dbv(m, s):+.1f} dBV ceiling at the device.")
-                pad = E.pad_db(s)
-                if pad and m != "maxout" and E.peak_level(m, s) > E.output_limit_dbv(s) + 1e-9:
-                    return unfit(f"through the {pad:g} dB attenuator after the outputs the analyzer can give the device "
-                                 f"{E.output_limit_dbv(s):+.1f} dBV at most; this asks {E.peak_level(m, s):+.1f} dBV.")
-                why = E._zout.problem(s) if m == "zout" else E.drive_problem(m, s)
-                if why:                                # watts with no load: what the project doesn't give
-                    no_load = (s.get(m) or {}).get("drive") == "Output watts" and E.load_ohms(s) <= 0
-                    return unmet(str(why).rstrip(".")) if no_load else unfit(why)     # said as the recipe's own are
+                # its level, and each of a stepped frequency sweep's Also at these levels (tvf.nest), which it plays first:
+                # each held to the same checks, so one the load or the ceiling can't take is found before anything plays
+                # (the follow-up pass's check: a saved setup's extra 12 W was found only once its step came to run)
+                try:
+                    variants = E.nest_plan(m, s)
+                except E.MeasureError as e:
+                    return unfit(e)
+                for label, vp in variants[-1:] + variants[:-1]:        # its own level first, as ever, then the others
+                    try:
+                        sv = ST.validate_patch(s, {m: vp}) if vp else s
+                    except ST.SettingsError as e:
+                        return unfit(e)
+                    also = ""
+                    if vp:
+                        src = (", as the step sets them" if "nest" in ((cst.get("settings") or {}).get(m) or {}) else
+                               f", as its saved setup “{st.get('preset')}” sets them" if "nest" in (preset_keys or ()) else
+                               self._left_words(left.get((m, "nest")), r, series) or ", as the page stands")
+                        also = f"{ST.SCHEMA[m]['nest'].label}{src}, {label}: "
+                    if E.peak_level(m, sv) > E.arm_dbv(m, sv):
+                        return unfit(f"{also}above the {E.arm_dbv(m, sv):+.1f} dBV ceiling at the device.")
+                    pad = E.pad_db(sv)
+                    if pad and m != "maxout" and E.peak_level(m, sv) > E.output_limit_dbv(sv) + 1e-9:
+                        return unfit(f"{also}through the {pad:g} dB attenuator after the outputs the analyzer can give the device "
+                                     f"{E.output_limit_dbv(sv):+.1f} dBV at most; this asks {E.peak_level(m, sv):+.1f} dBV.")
+                    why = E._zout.problem(sv) if m == "zout" else E.drive_problem(m, sv)
+                    if why:                            # watts with no load: what the project doesn't give
+                        no_load = (sv.get(m) or {}).get("drive") == "Output watts" and E.load_ohms(sv) <= 0
+                        return unmet(also + str(why).rstrip(".")) if no_load else unfit(also + str(why))     # said as the recipe's own are
                 why = self._second_load_unfit(s) if m == "zout" else None
+                if why:
+                    return unfit(why)
+                why = self._shaping_unfit(m, s, cst, st, preset_keys, left.get((m, "emph")), r, series,
+                                          from_level=(m, "level") in tok, device=clean.get("device"))
                 if why:
                     return unfit(why)
             if m == "thd":
@@ -3250,7 +3320,10 @@ class Controller:
         """Output impedance's second pass plays the level the first set into the second load, so a level set at the
         output puts V² ÷ R2 into it: twice the power into half the load. Why that is more than Your loads rates the
         second load for (the parts list's rating of its ohms), or None: none listed, the input side, a second pass
-        with no load, or a level the generator sets (the output isn't known before the gain is)."""
+        with no load, or a level the generator sets (the output isn't known before the gain is). Whatever the first
+        pass runs into: a first pass with no load ("Allow a pass with no load", a line stage) at a level in volts puts
+        that voltage across the second load all the same (the follow-up pass, N2); a level in watts is that power into
+        the first load, refused before this with none."""
         if (s.get("zout") or {}).get("side") == "Input":
             return None
         try:
@@ -3258,7 +3331,7 @@ class Controller:
         except E.MeasureError:
             return None
         r1, r2 = E._zout.loads_of(s)
-        if d is None or r1 <= 0 or r2 <= 0:
+        if d is None or r2 <= 0 or (d["unit"] != "V" and r1 <= 0):
             return None
         v1 = float(d["target"]) if d["unit"] == "V" else math.sqrt(float(d["target"]) * r1)
         w2, rated = v1 * v1 / r2, self._rating_for(r2)
@@ -3266,6 +3339,71 @@ class Controller:
             return (f"its second pass plays the level the first set into the {W.ohms(r2)} second load, {float(f'{w2:.3g}'):g} W, "
                     f"more than the {rated:g} W Your loads rates it for.")
         return None
+
+    SHAPED = ("fr", "tvf")                           # measurements whose generator can be shaped (Generator shaped by)
+
+    def _shaping_unfit(self, m: str, s: dict, cst: dict, st: dict, preset_keys: Any, by: Optional[Tuple[int, int, str]],
+                       r: int, series: bool, from_level: bool = False, device: Optional[str] = None) -> Optional[str]:
+        """Why a recipe's step with its generator shaped (fr.emph, tvf.emph other than None) can't play as set up (`s`),
+        or None. The inverse RIAA curve plays up to about 20 dB above the level set at the top of the band, which only a
+        phono stage's playback curve takes off again: refused where the level is set at the device's output (Set the
+        level by: Output volts or Output watts; the follow-up pass, N3: 1 W into 8 Ω played as 92 W at 20 kHz into a
+        power amplifier), unless the Project page says the device is a phono stage (What are you testing? names a recipe
+        for one, built in or the person's own); and where the level is the recipe's at the generator (`from_level`: an
+        input level, the step's own token or one an earlier step left), unless the device is a phono stage by the Project
+        page or, where that names no kind of device, by the recipe itself (`device`: a phono recipe's cartridge levels,
+        stated at 1 kHz as the curve has them), since into anything else the top of the band plays 20 dB above its words
+        (the follow-up pass's check: 100 mV in played 45 W into an amplifier rated 12 W). A level typed at the generator,
+        not the recipe's, is the level at 1 kHz, as the curve has it: not refused. Said with where the shaping comes
+        from: the step's own settings, its saved setup (refused up front the same way), or the page as an earlier step
+        (`by`: (round, step, its name)) or the person left it."""
+        if m not in self.SHAPED:
+            return None
+        g = s.get(m) or {}
+        f = ST.SCHEMA[m]["emph"]
+        if g.get("emph", "None") == "None" or (f.relevant is not None and not f.relevant(g)):
+            return None
+        drive = g.get("drive", "Generator")
+        fd = ST.SCHEMA[m]["drive"]
+        at_gen = drive == "Generator" or (fd.relevant is not None and not fd.relevant(g))
+        if at_gen and not from_level:
+            return None
+        kind, named = self._kind_device((s.get("session") or {}).get("kind"))
+        if kind == "phono" or (at_gen and kind is None and device == "phono"):
+            return None
+        own = ((cst.get("settings") or {}).get(m) or {})
+        if "emph" in own:
+            src = ", as the step sets it"
+        elif "emph" in (preset_keys or ()):
+            src = f", as its saved setup “{st.get('preset')}” sets it"
+        else:
+            src = self._left_words(by, r, series) or ", as the page stands"
+        label = ST.SCHEMA["session"]["kind"].label
+        if not at_gen:
+            return (f"Generator shaped by is “{g['emph']}”{src}, while the level is set at the device's output (Set the level by "
+                    f"is “{drive}”): the inverse RIAA curve plays up to about 20 dB above that level at the top of the band, "
+                    "which only a phono stage's playback curve takes off again. Set Generator shaped by to None in the step; "
+                    f"for a phono stage, say so on the Project page ({label}).")
+        told = (f"and the Project page says the device is not one ({label} “{named}”)" if kind is not None else
+                f"and nothing says the device is one (the Project page's {label} names no kind of device, and the recipe "
+                "isn't for a phono stage)")
+        return (f"Generator shaped by is “{g['emph']}”{src}, while the level is the recipe's, at the generator: the inverse "
+                "RIAA curve plays up to about 20 dB above it at the top of the band, which only a phono stage's playback "
+                f"curve takes off again, {told}. Set Generator shaped by to None in the step; for a phono stage, say so on "
+                f"the Project page ({label}).")
+
+    def _kind_device(self, kind: Any) -> Tuple[Optional[str], str]:
+        """The kind of device the Project page names (What are you testing?, session.kind: a recipe's id), with that
+        recipe's name: the device of a built-in recipe (zout.device_of) or of one of the person's own (the follow-up
+        pass: a phono stage of one's own named there is a phono stage too); (None, "") where it names none, or a recipe
+        that says no device."""
+        if not isinstance(kind, str) or not kind:
+            return None, ""
+        r = next((x for x in canned.load() if x["id"] == kind), None)
+        if r is None:
+            r = self._own_recipes()[0].get(kind) or {}
+        dev = r.get("device")
+        return (dev if isinstance(dev, str) and dev else None), str(r.get("name") or kind)
 
     BENCH_MEAS = ("zout", "cmrr")                    # measurements that stop to change the bench, and leave it changed
 
@@ -3549,19 +3687,23 @@ class Controller:
             return None
         return " ".join(f"{x['entry']} was left out: on this project it comes to the same level as {x['same']}." for x in job.skipped)
 
-    def _load_reach(self, job: Job, i: int, load: float) -> str:
+    def _load_reach(self, job: Job, i: int, load: float) -> Tuple[str, List[Tuple[int, int]], Optional[int]]:
         """What the load a recipe's step connects must be rated for, in words after "rated for " (the lock held): the
         power of the steps that run into it, from this step until one connects another load or takes it off, in the order
         the run takes them (job.plan), since nothing is asked again while it stays (the final pass's runs check: a noise
         step with its inputs shorted connected the load that the steps after it drove to the device's limits, its stop
-        asking for one rated for its own power): "the power this step reaches" where it is the only one; "the most power
-        steps 12 to 18 reach (step 17, Power at 1 % distortion into 4 Ω, drives the device to its limit)", the first of
-        them that does (_to_the_limits), and in a run at every level the rounds they run in."""
+        asking for one rated for its own power): "the power this step reaches" where it is the only one, "the most power
+        this step reaches (it drives the device to its limit)" where that one is a clipping search (the follow-up pass,
+        N6); "the most power steps 12 to 18 reach (step 17, Power at 1 % distortion into 4 Ω, drives the device to its
+        limit)", the first of them that does (_to_the_limits), and in a run at every level the rounds they run in. With
+        the steps it names, (round, step), and the first of them that drives the device to its limit, or None."""
         plan = job.plan or [(0, k) for k in range(len(job.recipe["steps"]))]
         try:
             at = plan.index((job.pass_index, i))
         except ValueError:
-            return "the power this step reaches"
+            first = self._first_to_the_limits(job, [(job.pass_index, i)])
+            return ("the power this step reaches" if first is None else "the most power this step reaches (it drives the device to "
+                    "its limit)"), [(job.pass_index, i)], first
         on_it: List[Tuple[int, int]] = [(job.pass_index, i)]
         for r, k in plan[at + 1:]:
             if job.passes and r < len(job.passes):
@@ -3577,19 +3719,9 @@ class Controller:
             on_it.append((r, k))
         steps = sorted(dict.fromkeys(k for _, k in on_it))
         rounds = sorted(dict.fromkeys(r for r, _ in on_it))
-        if len(on_it) == 1:
-            return "the power this step reaches"
-        hard: Dict[int, List[bool]] = {}
-        first = None
-        for r, k in on_it:
-            if r not in hard:
-                try:
-                    hard[r] = self._to_the_limits((job.passes[r] if job.passes and r < len(job.passes) else job.recipe)["steps"], self.settings)
-                except Exception:                      # noqa: BLE001  (the words never stop the run: no step named then)
-                    hard[r] = []
-            if k < len(hard[r]) and hard[r][k]:
-                first = k
-                break
+        first = self._first_to_the_limits(job, on_it)
+        if len(on_it) == 1 and first is None:
+            return "the power this step reaches", on_it, None
         who = "this step" if len(steps) == 1 else f"steps {_numbers([k + 1 for k in steps])}"
         out = f"the most power {who} reach{'es' if len(steps) == 1 else ''}"
         if len(rounds) > 1:
@@ -3597,7 +3729,104 @@ class Controller:
         if first is not None:
             out += (" (it drives the device to its limit)" if first == i and len(steps) == 1 else
                     f" (step {first + 1}, {job.recipe['steps'][first]['name']}, drives the device to its limit)")
-        return out
+        return out, on_it, first
+
+    @staticmethod
+    def _watts_of(m: str, s: dict) -> Optional[float]:
+        """The most power a step of measurement `m` plays into the load it runs into, W, with the page set up for it
+        (`s`): 0 for one that plays nothing (noise, switching transients); None where that isn't known before something
+        plays (a level the generator sets, the output not known before the gain is; an outside source) or can't be
+        worked out. A sweep's: its top. A stepped frequency sweep's: the most of its level and each of its Also at these
+        levels (tvf.nest, in the drive's unit), which it plays as well (the follow-up pass: a load named for 1 W took a
+        0.5 W sweep nested at 5 W unasked)."""
+        if m in ("noise", "pop"):
+            return 0.0
+        try:
+            if not E.needs_tone(m, s):
+                return None
+            d = E.drive_of(m, s)
+            if d is None:
+                return None
+            top = float(d["target"])
+            if m == "tvf":                             # its extra levels, in the drive's unit (outW or outV)
+                key = "out" + d["unit"]
+                top = max([top] + [float(p[key]) for _, p in E.nest_plan(m, s) if key in p])
+        except (E.MeasureError, KeyError, TypeError, ValueError):
+            return None
+        if d["unit"] == "W":
+            return top
+        r = E.load_ohms(s)
+        return top ** 2 / r if r > 0 else None
+
+    def _named_load(self, job: Job, load: float, on_it: List[Tuple[int, int]], first: Optional[int],
+                    was: Optional[dict] = None) -> dict:
+        """Job.load_named for a load stop that named these steps (`on_it`, (round, step)) and the first of them that
+        drives the device to its limit (`first`), joined to what an earlier stop for the same load named (`was`); the
+        most power the named steps reach from what the check before the run worked out for each (N4), and whether any of
+        them has a power not known before it plays (`unknown`: a level the generator sets), so the words of a stop asking
+        for it again never compare with what wasn't known."""
+        watts = [(job.expect[x] or {}).get("watts") for x in on_it if x in job.expect]
+        known = [w for w in watts if w is not None]
+        top, unknown = (max(known) if known else None), len(known) < len(watts)
+        if was is not None and abs(float(was["load"]) - load) <= 1e-9:
+            tops = [x for x in (top, was.get("top")) if x is not None]
+            return {"load": load, "on_it": set(was["on_it"]) | set(on_it), "top": max(tops) if tops else None,
+                    "hard": bool(was.get("hard")) or first is not None, "unknown": bool(was.get("unknown")) or unknown}
+        return {"load": load, "on_it": set(on_it), "top": top, "hard": first is not None, "unknown": unknown}
+
+    def _load_unnamed(self, job: Job, i: int, st: dict, page: dict, on: float) -> Optional[str]:
+        """The words of a stop asking for the load on now (`on`, ohms) to be rated for the recipe's step `i` of the round
+        now running too, or None (the lock held; the follow-up pass, N4 and N5): the stop that connected it named the
+        steps the plan then ran into it, and the plan changed since (a step that was to take it off kept as couldn't run
+        with nothing asked, the steps after the rounds regrouped from the load actually on), so this step, which it
+        didn't name, runs into it as well. Asked where this step drives the device to its limit, or reaches more power
+        than any step it named (or its power isn't known before it plays), unless one of those already drives the
+        device to its limit: "The 4 Ω load on now will also take step 6, Maximum output, which drives the device to its
+        limit: make sure it is rated for that, then Continue." `page`: the page set up for the step."""
+        rec = job.load_named
+        if rec is None or on <= 0 or abs(float(rec["load"]) - on) > 1e-9 or rec.get("hard"):
+            return None
+        pi = job.pass_index
+        if (pi, i) in rec["on_it"]:
+            return None
+        hard = self._first_to_the_limits(job, [(pi, i)]) is not None
+        watts = None if hard else self._watts_of(st["meas"], page)
+        if not hard:
+            if watts is not None and watts <= 0:
+                return None                            # it plays nothing
+            top = rec.get("top")
+            if watts is not None and top is not None and watts <= top * 10 ** (SAME_LEVEL_DB / 10):
+                return None                            # no more than the load was asked to take
+        who = f"step {i + 1}, {st['name']}"
+        if job.in_series():
+            last = len(job.passes or []) - 1
+            who += ", after the rounds" if i in job.after and pi == last else f", in round {pi + 1}"
+        if hard:
+            return f"The {W.ohms(on)} load on now will also take {who}, which drives the device to its limit: make sure it is rated for that, then Continue."
+        reach, _, _ = self._load_reach(job, i, on)
+        if watts is None:
+            more = ", which the steps it was connected for didn't include"
+        elif rec.get("top") is None:                   # none of theirs known before they played: nothing to compare with
+            more = f", at {LV.fmt(watts, 'W')}, where the power of the steps it was connected for wasn't known before they played"
+        else:
+            more = (f", at {LV.fmt(watts, 'W')}, more than the steps it was connected for"
+                    + (" whose power was known before they played" if rec.get("unknown") else ""))
+        return f"The {W.ohms(on)} load on now will also take {who}{more}: make sure it is rated for {reach}, then Continue."
+
+    def _first_to_the_limits(self, job: Job, on_it: List[Tuple[int, int]]) -> Optional[int]:
+        """The first of these (round, step) of a recipe's job, in the order given, that drives the device to its limits
+        (_to_the_limits, the lock held), or None: the words of a load stop name it, a lone step as well as several
+        (the last checks: a lone clipping search's stop said only "rated for the power this step reaches")."""
+        hard: Dict[int, List[bool]] = {}
+        for r, k in on_it:
+            if r not in hard:
+                try:
+                    hard[r] = self._to_the_limits((job.passes[r] if job.passes and r < len(job.passes) else job.recipe)["steps"], self.settings)
+                except Exception:                      # noqa: BLE001  (the words never stop the run: no step named then)
+                    hard[r] = []
+            if k < len(hard[r]) and hard[r][k]:
+                return k
+        return None
 
     def _recipe_step_setup(self, job: Job, qa, i: int, st: dict) -> None:
         """Before a recipe's step runs: its load connected (the person's Continue is their word for it, and the Project
@@ -3631,7 +3860,7 @@ class Controller:
         waits until the step has found its level (job.note_due, asked through Ctx.ready), so a step whose level the
         device can't reach asks nothing, (c)."""
         m, where = st["meas"], f"Step {i + 1}, {st['name']}"
-        owed, job.step_meta, job.note_due = job.owed, {}, None
+        owed, job.step_meta, job.note_due, job.set_edits = job.owed, {}, None, None
         out = ST.wiring(self.settings["path"])["out"]
         carried = owed is not None and i not in (owed["step"], owed["after"])
         with self.lock:
@@ -3654,16 +3883,36 @@ class Controller:
         # level (its probe, and the level set: Ctx.ready), so nothing is asked for a step that can't reach it, (c)
         hold = bool(job.in_series() and job.pass_index > 0 and st["note"] and not ask and job.restore_due is None
                     and not (carried or swap or off or early))
+        # the step as its setup will leave the page: the page as the steps before it left it (and anything changed by
+        # hand since), its saved setup as it stands now, then its own settings
+        page, bad = self._step_page(job, st)
+        if bad:                                        # (a saved setup taken out, a setting that no longer fits)
+            with self.lock:
+                gone = bool(st.get("preset")) and st["preset"] in ((job.presets_seen or {}).get(m) or {}) \
+                    and st["preset"] not in (self.store.presets().get(m) or {})
+            raise E.MeasureError(f"{where}: {bad.rstrip('.')}" + (": it was taken out while the recipe ran" if gone else "")
+                                 + ". Nothing was asked for it, and nothing played.")
         if job.level_tokens.get(i):
             # a level token with no effect as the page will stand for the step (a drive an earlier step left, this round's
             # or the round before's): it would play that step's level, never its own, so it doesn't run, and nothing is
             # asked for it (F1; the run checks again once its settings are set, below)
-            page, bad = self._step_page(job, st)
-            why = None if bad else self._tokens_idle(job, i, page)
+            why = self._tokens_idle(job, i, page)
             if why:
                 raise E.MeasureError(f"{where}: {why} Nothing was asked for it, and nothing played.")
+        with self.lock:
+            # worked out again as the check before the run worked it out: one that would play otherwise (a page or a saved
+            # setup changed while the recipe ran) doesn't run, and nothing is asked for it (N1; again once it is set up)
+            why = self._plays_otherwise(job, i, st, page)
+        if why:
+            raise E.MeasureError(f"{where}: {why} Nothing was asked for it, and nothing played.")
+        with self.lock:
+            # the load on as the steps before left it (the first put back, where a step left it changed), connected by a
+            # stop that didn't name this step: asked for again where this step plays more or drives the device to its
+            # limit (N4)
+            back = job.restore_due if (job.restore_due or {}).get("kind") == "load" else None
+            again = None if (swap or off) else self._load_unnamed(job, i, st, page, float(back.get("load") or 0.0) if back else on)
         if (job.in_series() and job.pass_index > 0
-                and (job.restore_due is not None or carried or swap or off or ask or st["note"] or early)):
+                and (job.restore_due is not None or carried or swap or off or ask or st["note"] or early or again)):
             why = self._wont_run(job, i, st)
             if why:                                    # nothing asked for a step that can't run (the owed ask waits)
                 raise E.MeasureError(f"{where}: {why.rstrip('.')}. Nothing was asked for it, and nothing played.")
@@ -3690,6 +3939,16 @@ class Controller:
                 if back["kind"] == "load":
                     job.bench_load, job.bench_by = float(back.get("load") or 0.0), None
                     on = job.bench_load
+                    if job.load_named is not None and abs(float(job.load_named["load"]) - on) > 1e-9:
+                        job.load_named = None          # put back to one no stop named
+        if again:
+            # the load on now will take this step too, which the stop that connected it didn't name (N4)
+            self._pause(job, qa, out, again, {"measurement": m, "step": "load", "load": on, "again": True, "recipeStep": i}, rearm=False)
+            with self.lock:
+                _, more, first = self._load_reach(job, i, on)
+                job.load_named = self._named_load(job, on, more, first, job.load_named)
+                self._log("job", f"{where}: the {W.ohms(on)} load on now runs it too, which the stop that connected it didn't "
+                                 "name: asked for again.", job=job.id)
         if carried:
             # the step taken up before changed the bench, and the one whose ask puts it back doesn't come next: asked now
             gone = "couldn't run" if (job.pass_index, owed["step"]) in job.couldnt else "doesn't run next"
@@ -3706,7 +3965,7 @@ class Controller:
             # actually on taken off: Output impedance's second load, where it left that, L2)
             self._pause(job, qa, out, f"Take the {W.ohms(on)} load off each measured output, as the hookup has it, then Continue.",
                         {"measurement": m, "step": "restore", "restore": "load", "load": 0.0, "recipeStep": i}, rearm=False)
-            job.bench_load, job.bench_by = 0.0, None
+            job.bench_load, job.bench_by, job.load_named = 0.0, None, None
             with self.lock:
                 try:
                     # the rating stays into whatever load it was into (said, so it isn't worked out again from this change)
@@ -3738,11 +3997,13 @@ class Controller:
             else:
                 instead = f", in place of the {W.ohms(on)} one" if on > 1e-9 else ""
             with self.lock:
-                reach = self._load_reach(job, i, float(st["load"]))
+                reach, named, first = self._load_reach(job, i, float(st["load"]))
             self._pause(job, qa, out, f"Connect the {W.ohms(st['load'])} load across each measured output, rated for {reach}{instead}. "
                                       "Then Continue.",
                         {"measurement": m, "step": "load", "load": st["load"], "recipeStep": i}, rearm=False)
             job.bench_load, job.bench_by = float(st["load"]), None
+            with self.lock:                            # what it named: a step the plan later runs into it besides is asked for (N4)
+                job.load_named = self._named_load(job, float(st["load"]), named, first)
             with self.lock:
                 try:
                     # the rating is the load's own: the parts list's for this one, or not given (never the last load's)
@@ -3815,8 +4076,9 @@ class Controller:
                     if patch:
                         self.patch_settings(patch)
                         self._save_settings()
-                    why = self._tokens_idle(job, i, self.settings)
-                    if why:                            # as the page stands now, set up: never another step's level (F1)
+                    job.set_edits = set()              # set up: what is changed by hand from here is said as such (N1)
+                    why = self._set_up_otherwise(job, i, st)
+                    if why:                            # changed while it waited at its own stops: never other than checked
                         raise E.MeasureError(f"{where}: {why} Nothing played for it.")
                     if held:
                         job.step_meta["heldToCeiling"] = held
@@ -3836,8 +4098,18 @@ class Controller:
             info = {"measurement": m, "step": "prompt", "note": st["note"], "recipeStep": i}
             if later:                                  # asked by the measurement once its level is found (Ctx.ready)
                 job.note_due = {"text": self._note_words(st["note"]), "info": info, "note": st["note"]}
-            else:                                      # no level of its own to find first: asked now, as ever
+            else:                                      # no level of its own to find first: asked now, as ever (the run
+                # checks the page again after it, as it takes its copy: _set_up_otherwise)
                 self._ask(job, qa, out, self._note_words(st["note"]), info, st["note"])
+
+    def _set_up_otherwise(self, job: Job, i: int, st: dict) -> Optional[str]:
+        """Why the recipe's step `i` of the round now running, its settings set, would play otherwise than the check
+        before the run worked it out, as the page stands now (the lock held), or None: a level token with no effect there
+        (F1), or anything it plays changed (_plays_otherwise, N1). Asked once its settings are set, and again under the
+        lock the run takes its copy of the page in, after every stop asked for the step (its note, in a round after the
+        first, comes after its settings are set) and with no change through the API able to land between (the follow-up
+        pass, N1)."""
+        return self._tokens_idle(job, i, self.settings) or self._plays_otherwise(job, i, st, self.settings)
 
     @staticmethod
     def _note_words(note: str) -> str:
@@ -4100,6 +4372,160 @@ class Controller:
                         return why
         return None
 
+    @staticmethod
+    def _plays_as(m: str, s: dict) -> Dict[str, Any]:
+        """What a step of measurement `m` plays with the page set up for it (`s`): {"session.load": the load it plays
+        into, ohms, 0 for none; "group.key": each of PLAYS_KEYS in force} (the follow-up pass, N1): the level and where
+        it goes, the drive, extra levels (a stepped frequency sweep's Also at these levels, a level sweep's own list),
+        the generator's shaping, Output impedance's side and second load."""
+        out: Dict[str, Any] = {"session.load": E.load_ohms(s)}
+        g = s.get(m) or {}
+        fields = ST.SCHEMA.get(m) or {}
+        for k in PLAYS_KEYS:
+            f = fields.get(k)
+            if f is None or f.kind != "run" or k not in g:
+                continue
+            if (k == "list" and m != "tvl") or (k == "nest" and m != "tvf"):
+                continue                               # frequencies there, not levels
+            if m == "zout" and k in ("load2", "openOk") and g.get("side") == "Input":
+                continue                               # no second load on the input side
+            if f.relevant is not None and not f.relevant(g):
+                continue
+            out[f"{m}.{k}"] = g[k]
+        return out
+
+    @staticmethod
+    def _gain_keys(cst: dict, m: str) -> set:
+        """The settings of a recipe's step (as written, `cst`) of its measurement worked out from the gain a step before
+        it measures (fromGain, at any depth): not known before that step has run, so never compared with the check's."""
+        def holds(v: Any) -> bool:
+            if isinstance(v, dict):
+                return "fromGain" in v or any(holds(x) for x in v.values())
+            if isinstance(v, list):
+                return any(holds(x) for x in v)
+            return False
+        own = ((cst.get("settings") or {}).get(m) or {}) if isinstance(cst, dict) else {}
+        return {k for k, v in own.items() if holds(v)} if isinstance(own, dict) else set()
+
+    def _expected(self, job: Job, i: int) -> Optional[dict]:
+        """What the check before the run worked out for the recipe's step `i` of the round now running (the lock held):
+        {plays, by} (see Job.expect), or None where it worked out none. Worked out again, the same way, for the order the
+        run now takes where that has changed (the steps after the last round regrouped, a step run once moved into the
+        next round, a round stopped at a failed step, whose skipped steps leave nothing on the page), from what that
+        check started from: the page as it stood then and the saved setups as it read them (job.checked,
+        job.presets_seen), so a change made since, by hand or to a saved setup, is never taken into it."""
+        plan = job.plan or [(0, k) for k in range(len(job.recipe["steps"]))]
+        try:
+            at = plan.index((job.pass_index, i))
+        except ValueError:
+            return job.expect.get((job.pass_index, i))
+        if job.checked is None:
+            return job.expect.get((job.pass_index, i))
+        n = len(job.recipe["steps"])
+        walk = tuple(x for g, x in enumerate(plan) if x not in job.moved_unfit
+                     and not (g < at and x[0] in job.stopped_passes and x[1] > job.stopped_at.get(x[0], n)))
+        if walk != job.expect_key:
+            fresh: dict = {}
+            try:
+                self._recipe_unfit(job.checked[0], job.passes or [job.recipe], list(walk), job.checked[1], job.refer,
+                                   job.once_in, presets=job.presets_seen, expect=fresh)
+            except Exception:                          # noqa: BLE001  (what it worked out before stands, then)
+                fresh = {}
+            job.expect.update(fresh)
+            job.expect_key = walk
+        return job.expect.get((job.pass_index, i))
+
+    def _plays_otherwise(self, job: Job, i: int, st: dict, page: dict) -> Optional[str]:
+        """Why the recipe's step `i` of the round now running would play otherwise than the check before the run worked
+        it out, with the page `page` set up for it (the page as the steps before it left it, with whatever was changed by
+        hand since, and its saved setup as it stands now), or None (the lock held; the follow-up pass, N1): a level, the
+        load, the drive, extra levels, the generator's shaping, a second load (_plays_as). Said with what changed and
+        where (_otherwise_words). A setting worked out from the gain a step before measured is left out (the check
+        couldn't know it)."""
+        want = self._expected(job, i)
+        if want is None:
+            return None
+        m = st["meas"]
+        csteps = (job.checked[0].get("steps") or []) if job.checked else []
+        cst = csteps[i] if i < len(csteps) else st
+        skip = {f"{m}.{k}" for k in self._gain_keys(cst, m)}
+        have = self._plays_as(m, page)
+        order = {f"{m}.{k}": n for n, k in enumerate(PLAYS_KEYS)}
+        for key in sorted(set(want["plays"]) | set(have), key=lambda x: -1 if x == "session.load" else order.get(x, len(order))):
+            if key in skip:
+                continue
+            a, b = want["plays"].get(key, _ABSENT), have.get(key, _ABSENT)
+            if a is _ABSENT and b is _ABSENT:
+                continue
+            if a is not _ABSENT and b is not _ABSENT:
+                g, _, k = key.partition(".")
+                if _same_value(a, b, LV.setting_unit(g, k) == "dBV"):
+                    continue
+            return self._otherwise_words(job, i, st, cst, key, a, b, (want.get("by") or {}).get(key))
+        return None
+
+    def _otherwise_words(self, job: Job, i: int, st: dict, cst: dict, key: str, then: Any, now: Any,
+                         by: Optional[Tuple[int, int, str]]) -> str:
+        """What _plays_otherwise found, in words (the lock held): what the step would play and what the check before the
+        run worked out, then where the change came from: the page changed by hand after the step had set it up (job.
+        set_edits: at its note, asked after that, or through the API before the run took its copy), the step's own setting
+        worked out against the Project page as it stands now, its saved setup changed while the recipe ran, the page
+        changed by hand while the recipe ran, or the steps run so far leaving the page otherwise than the check had them
+        (a step that was to set it couldn't run)."""
+        g, _, k = key.partition(".")
+        load = key == "session.load"
+        series = job.in_series()
+
+        def said(v: Any) -> str:
+            if load:
+                return "no load" if float(v) <= 0 else f"the {W.ohms(float(v))} load"
+            if isinstance(v, bool):
+                return "on" if v else "off"
+            if isinstance(v, (int, float)):
+                unit = LV.setting_unit(g, k) or ST.SCHEMA[g][k].unit
+                if unit in LV.UNITS:
+                    return LV.fmt(float(v), unit)
+                return W.ohms(float(v)) if unit == "Ω" else f"{float(v):.3g} {unit}".strip()
+            return f"“{v}”" if v != "" else "empty"
+        if load:
+            what = f"It would play into {said(now)} here, where the check before the run worked out {said(then)}"
+        else:
+            head = f"{key} ({ST.SCHEMA[g][k].label})"
+            if now is _ABSENT:
+                what = f"{head} is not in force here, where the check before the run worked out {said(then)}"
+            elif then is _ABSENT:
+                what = f"{head} is {said(now)} here, where the check before the run had it not in force"
+            else:
+                what = f"{head} is {said(now)} here, where the check before the run worked out {said(then)}"
+        title = ST.TITLES.get(g, g)
+        own = ((cst.get("settings") or {}).get(g) or {}) if isinstance(cst, dict) else {}
+        preset = st.get("preset") if g == st["meas"] else None
+        was = (((job.presets_seen or {}).get(g) or {}).get(preset) or {}).get("settings") or {} if preset else {}
+        is_ = ((self.store.presets().get(g) or {}).get(preset) or {}).get("settings") or {} if preset else {}
+        if not load and job.set_edits is not None and (g, k) in job.set_edits:
+            cause = f"it was changed on the {title} page while the recipe ran, after the step had set the page up"
+        elif not load and isinstance(own, dict) and k in own:
+            cause = "the step's own setting, worked out against the Project page as it stands now"
+        elif not load and preset and (k in was or k in is_) and was.get(k, _ABSENT) != is_.get(k, _ABSENT):
+            cause = f"the saved setup “{preset}” for {title} was changed while the recipe ran"
+        elif (g, k) in job.page_edits:
+            cause = f"it was changed on the {'Project' if g == 'session' else title} page while the recipe ran"
+        else:
+            mark = None if load else self.recipe_set.get((g, k))
+            if mark and mark.get("job") == job.id and mark.get("step") != i + 1:
+                cause = f"step {mark['step']}, {mark['stepName']}, left it so"
+            elif by is not None:
+                r0, i0, name = by
+                cause = (f"the check had step {i0 + 1}, {name}, " + ("connect it" if load else "leave it so")
+                         + (f" in round {r0 + 1}" if series and r0 != job.pass_index else ""))
+                if (r0, i0) in job.couldnt:
+                    cause += ", and that step couldn't run"
+                elif r0 in job.stopped_passes and i0 > job.stopped_at.get(r0, i0):
+                    cause += f", and round {r0 + 1} stopped before it"
+            else:
+                cause = "the page no longer stands as the run found it"
+        return f"{what}: {cause}."
+
     def _wont_run(self, job: Job, i: int, st: dict) -> Optional[str]:
         """Why a recipe's step can't run as the bench will be for it (its load connected, or taken off), found before
         anything is asked for it in a round after the first (R3's second pass, (c): no bench change for nothing), else
@@ -4261,7 +4687,8 @@ class Controller:
         if job.checked is not None:
             # the check before anything played, made again for this order (a step that leaves a setting to the page
             # finds it as the steps before it now leave it): where it would refuse it, the steps run as planned
-            found = self._recipe_unfit(job.checked[0], job.passes, plan[:at] + order, job.checked[1], job.refer, job.once_in)
+            found = self._recipe_unfit(job.checked[0], job.passes, plan[:at] + order, job.checked[1], job.refer, job.once_in,
+                                       presets=job.presets_seen)
             if found is not None:
                 self._log("job", f"After the last round, the steps run once run as planned, though the load on as the rounds "
                                  f"ended is {'none' if on <= 0 else W.ohms(on)}: in another order {found[0].message}", job=job.id)
@@ -4345,11 +4772,13 @@ class Controller:
             return not (g < at and r in job.stopped_passes and k > job.stopped_at.get(r, n))
         walk = [plan[g] for g in range(len(plan)) if ran(g) and plan[g] not in job.moved_unfit]
         try:
-            found = self._recipe_unfit(job.checked[0], job.passes, walk, job.checked[1], job.refer, job.once_in)
+            found = self._recipe_unfit(job.checked[0], job.passes, walk, job.checked[1], job.refer, job.once_in,
+                                       presets=job.presets_seen)
             if found is None:
                 return None
             without = [x for x in walk if x != plan[pos]]
-            if self._recipe_unfit(job.checked[0], job.passes, without, job.checked[1], job.refer, job.once_in) is not None:
+            if self._recipe_unfit(job.checked[0], job.passes, without, job.checked[1], job.refer, job.once_in,
+                                  presets=job.presets_seen) is not None:
                 return None                            # not the move's doing
         except Exception:                              # noqa: BLE001  (not to be vouched for: it doesn't run)
             return "the check made before the run couldn't be made again for this order."
@@ -4804,6 +5233,13 @@ class Controller:
                     if rstep is not None:
                         self._recipe_step_setup(job, qa, i, rstep)
                     with self.lock:
+                        if rstep is not None:
+                            # the page as it is copied for the step, after every stop asked for it (its note, in a round
+                            # after the first, comes once it is set up), with nothing able to change it in between: one
+                            # that would now play otherwise than the check before the run worked out doesn't (N1)
+                            why = self._set_up_otherwise(job, i, rstep)
+                            if why:
+                                raise E.MeasureError(f"Step {i + 1}, {rstep['name']}: {why} Nothing played for it.")
                         snap = copy.deepcopy(self.settings)
                         if rstep is not None and rstep["limit"] is False:
                             snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)

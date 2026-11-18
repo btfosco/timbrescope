@@ -675,7 +675,18 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   does), `tvf.nest` and `tvl.nest` (Also at these levels, Also at these frequencies) are empty, `fr.emph` and
   `tvf.emph` (Generator shaped by) `"None"` and `tvf.source` `"The analyzer"`, whatever the page holds, so levels typed
   there, the inverse RIAA curve (20 dB more at 20 kHz) or an outside source never come with a level the recipe states.
-  A step that leaves its level to the page plays the page's, with all that goes with it. A level setting a step
+  A step that leaves its level to the page plays the page's, with all that goes with it. Generator shaping other than
+  `"None"` (`fr.emph`, `tvf.emph`) on a step whose level is set at the device's output (`drive` `"Output volts"` or
+  `"Output watts"`), whether the step sets it, its saved setup does or the page holds it, is refused before anything
+  plays (409 `step_unfit`, naming the step and where the shaping comes from): the inverse RIAA curve plays up to about
+  20 dB above that level at the top of the band. Not where the Project page says the device is a phono stage
+  (`session.kind` names a recipe for one, built in or of one's own: its `device` `"phono"`), whose playback curve takes
+  it off again. Where the level is the recipe's set at the generator (an input level, the step's own token or one a
+  step before it left on the page), the same is refused where the Project page names a kind of device that isn't a
+  phono stage, or names none and the recipe's own `device` isn't `"phono"` (a phono recipe's cartridge levels are
+  stated at 1 kHz, as the curve has them): into anything else the top of the band plays 20 dB above the level's words
+  (100 mV in, 45 W at 20 kHz from an amplifier rated 12 W). A level typed at the generator, not the recipe's, is the
+  level at 1 kHz with the curve around it, and isn't refused. A level setting a step
   leaves to the page, where a step before it set it from the recipe's level (a token), is the level as that step
   worked it out: for its load, in its round. It is refused before anything plays (409 `step_unfit`) where that isn't
   this step's level too (a power stated in volts into another load: 2.83 V for 1 W into 8 Ω is 2 W into 4 Ω; in a
@@ -690,7 +701,21 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   12 to 18 reach (step 17, Power at 1 % distortion into 4 Ω, drives the device to its limit)", the first of them that
   drives the device to its limits named (a maximum output search, or a level sweep to a distortion stop, the inputs'
   limit or the ceiling), and in a run at every level the rounds it stays on through ("rated for the most power this
-  step reaches in rounds 1 and 2"); "the power this step reaches" where it is the only one. The load it
+  step reaches in rounds 1 and 2"); "the power this step reaches" where it is the only one, and "the most power this
+  step reaches (it drives the device to its limit)" where that one is a clipping search. Where the run then changes
+  its plan so that the load stays on for a step the stop didn't name (a step that was to take it off kept as couldn't
+  run with nothing asked; the steps after the last round regrouped from the load actually on), and that step drives
+  the device to its limit or reaches more power than the steps it named (a stepped frequency sweep's power the most of
+  its level and its Also at these levels, `tvf.nest`, which it plays as well; or its power isn't known before it
+  plays, its level set by the generator), the job waits again before that step (`prompt.step` `load`, `prompt.again` true,
+  `prompt.load` the load on): "The 4 Ω load on now will also take step 6, Maximum output, which drives the device to its
+  limit: make sure it is rated for that, then Continue.", or "… will also take step 13, Gain and distortion at rated
+  power into 4 Ω, in round 4, at 10 W, more than the steps it was connected for: make sure it is rated for the most
+  power steps 13, 14 and 19 to 21 reach, then Continue." Where the power of some of the steps it named wasn't known
+  before they played (a level the generator sets), that reads "more than the steps it was connected for whose power was
+  known before they played", and where none was, "at 0.2 W, where the power of the steps it was connected for wasn't
+  known before they played". Nothing more is asked once the load has been asked for a step
+  that drives the device to its limit. The load it
   goes in place of is the one actually on, by the job's own record of what it asked for, never the Project page's
   when they differ: after Output impedance, its second load ("… in place of the 2 Ω one."), and where that second
   load is the value this step wants, the stop is still made ("Connect the 4 Ω load across each measured output,
@@ -921,9 +946,15 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   for every step, whatever load the step connects; `fromGain` without `else` and no Level & distortion step before it),
   and a setting that doesn't fit as worked out with 409 `step_unfit` (a value out of its setting's range, an input
   level above the ceiling by more than 0.1 dB, a level set at the output past the inputs' 40 V or the load's rating, watts or volts the
-  attenuator after the outputs can't give, output impedance's loads, its second load taking more than the parts list
+  attenuator after the outputs can't give, each of a stepped frequency sweep's Also at these levels (`tvf.nest`, which
+  it plays before its own) held to the same as its own level and said with where they come from ("Also at these
+  levels, as its saved setup “T” sets them, 12 W: 12 W into 8 Ω is more than the 5 W the 8 Ω load is rated for …"),
+  output impedance's loads, its second load taking more than the parts list
   rates a load of its ohms for (its second pass plays the level the first set: a level set at the output puts V² ÷ R2
-  into it, twice the power into half the load), a saved setup that isn't there, or a level token
+  into it, twice the power into half the load; whatever the first pass runs into, a first pass with no load included,
+  where a level in volts is that voltage across the second load), the generator shaped (`fr.emph`, `tvf.emph`) on a
+  level set at the device's output but for a phono stage, or on the recipe's level at the generator where the device
+  isn't one (see `base`, above), a saved setup that isn't there, or a level token
   whose setting does nothing as the page then stands, the drive in force being another, naming the step that leaves
   it so: "Set the level by is “Generator”, as step 2, *its name*, leaves it in round 1 (it takes effect with “Output
   volts”). Set it in this step.", or a level setting the step leaves to the page where a step before set it from the
@@ -934,7 +965,25 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `step` (from 0). At run time each step's level tokens are checked again against the page as it stands, before
   anything is asked for the step and once its settings are set: one with no effect there (the page changed by hand
   since the check) is kept as couldn't run with the reason ("… has no effect as the page stands now, so the step would
-  play another level than its own: …"), and never plays another level than its own.
+  play another level than its own: …"), and never plays another level than its own. The pages aren't held while a
+  recipe runs; in their place, at those same two moments, each step is worked out again as the check before the run
+  worked it out (the page as the steps before it left it, with whatever was changed by hand since, and its saved setup
+  as it stands now), and where what it would play differs from what the check worked out for it (the load it plays
+  into, the drive, a level, a sweep's levels or its stop, the generator's shaping, the tones' source, Also at these
+  levels, Output impedance's side or second load) it is kept as couldn't run, nothing asked for it or played, its
+  reason saying what changed and where: "zout.load2 (Second load) is 1 Ω here, where the check before the run worked
+  out 4 Ω: it was changed on the Output & input impedance page while the recipe ran.", "… the saved setup “Flat” for
+  Frequency response was changed while the recipe ran.", "no saved setup “Flat” for Frequency response: it was taken
+  out while the recipe ran.", or the step that was to leave it so and couldn't run. Both checks, the level tokens'
+  and this, are made once more as the run copies the page for the measurement, after every stop asked for the step (in
+  a round after the first, a step whose note is all it asks, at a level the generator sets, asks it once it is set up)
+  and with nothing, the window or the API, able to change the page in between; a change made after the step set the
+  page up reads "thd.level (Level at its input) is -3 dBV here, where the check before the run worked out -20 dBV: it
+  was changed on the Level & distortion page while the recipe ran, after the step had set the page up. Nothing played
+  for it." A setting worked out from the gain a step before measures (`fromGain`) is left out of that, the check not knowing it.
+  The check is made again, from the page and the saved setups as it found them, where the run takes the steps in
+  another order (the steps after the last round regrouped, a step moved into the next round, a round stopped at a
+  failed step).
   What can only be known once something plays (a level set at the output that the measured gain puts above the
   ceiling) is found at the step itself, which is then kept as couldn't run, as above (in a round after the first, a
   step with something to ask is worked out with the gain measured so far before it is asked, and a step's note waits

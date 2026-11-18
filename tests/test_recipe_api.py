@@ -1279,6 +1279,153 @@ def test_output_impedance_at_a_level_in_watts_says_and_checks_what_its_second_lo
     assert kept["results"]["channels"]["L"]["watts2"] == pytest.approx(2.0, rel=0.05)
 
 
+def test_output_impedance_with_no_first_load_checks_its_second_load_too(app):
+    """The follow-up pass, N2: Output impedance with its first pass into no load ("Allow a pass with no load", a line
+    stage, no load on the Project page) never had its second load checked against Your loads, though a level in volts
+    says that load's power directly: 2 V across a 32 Ω second load rated 50 mW is 125 mW. It is checked whatever the
+    first pass runs into, and refused before anything plays (409 step_unfit); within the rating it runs."""
+    c, ctl, tmp = app
+    device_project(c, ctl, load=0.0, rated=2.0, ratedUnit="V")
+    rec = {"name": "Output impedance, no load first", "device": "line", "session": {"dut": "device"}, "steps": [
+        {"meas": "zout", "name": "Output impedance at 2 V", "settings": {"zout": {
+            "side": "Output", "openOk": True, "load2": 32.0, "drive": "Output volts", "outV": 2.0, "fft": 8192, "pts": "1",
+            "range": "Auto", "start": 100.0, "stop": 10000.0}}}]}
+    r = c.save_recipe(rec)
+    c.set_parts(loads=[{"name": "32 Ω, 50 mW", "ohms": 32.0, "watts": 0.05}])
+    e = refused(c.run_recipe, r["id"], show=False)
+    assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
+    assert e.message == ("Step 1, Output impedance at 2 V: its second pass plays the level the first set into the 32 Ω second "
+                         "load, 0.125 W, more than the 0.05 W Your loads rates it for.")
+    c.set_parts(loads=[{"name": "32 Ω, 250 mW", "ohms": 32.0, "watts": 0.25}])
+    j = through(ctl, c.run_recipe(r["id"], show=False))
+    assert j["state"] == "done", j.get("error")
+
+
+def test_generator_shaping_with_the_level_set_at_the_output_is_refused_but_for_a_phono_stage(app):
+    """The follow-up pass, N3: a level stated at the device's output with Generator shaped by RIAA inv, set by the step
+    or by its saved setup, played up to about 20 dB above its words at the top of the band (1 W into 8 Ω as 92 W at
+    20 kHz) on anything but a phono stage. It is refused before anything plays (409 step_unfit), naming the step and
+    where the shaping comes from; not where the Project page says the device is a phono stage (its playback curve
+    takes it off again), nor where the generator sets the level (a phono recipe's own way)."""
+    c, ctl, tmp = app
+    device_project(c, ctl, load=8.0, rated=12.0, ratedUnit="W")
+    fr = {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "range": "Auto"}
+    own = c.save_recipe({"name": "Shaped, its own", "device": "amp", "session": {"dut": "device"}, "steps": [
+        {"meas": "fr", "name": "Response at 10 mW", "settings": {"fr": dict(fr, emph="RIAA inv", drive="Output watts", outW=0.01)}}]})
+    e = refused(c.run_recipe, own["id"], show=False)
+    assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
+    assert e.message == ("Step 1, Response at 10 mW: Generator shaped by is “RIAA inv”, as the step sets it, while the level is set "
+                         "at the device's output (Set the level by is “Output watts”): the inverse RIAA curve plays up to about "
+                         "20 dB above that level at the top of the band, which only a phono stage's playback curve takes off "
+                         "again. Set Generator shaped by to None in the step; for a phono stage, say so on the Project page "
+                         "(What are you testing?).")
+    c.save_preset("tvf", "Shaped", {"pts": "3", "start": 1000.0, "stop": 20000.0, "emph": "RIAA inv", "range": "Auto"})
+    preset = c.save_recipe({"name": "Shaped, its saved setup", "device": "amp", "session": {"dut": "device"}, "steps": [
+        {"meas": "thd", "name": "Distortion at 1 W", "settings": {"thd": {"drive": "Output watts", "outW": 1.0, "fft": 8192, "range": "Auto"}}},
+        {"meas": "tvf", "name": "Distortion across the band at 1 W", "preset": "Shaped",
+         "settings": {"tvf": {"drive": "Output watts", "outW": 1.0, "fft": 8192}}}]})
+    e = refused(c.run_recipe, preset["id"], show=False)
+    assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
+    assert e.message.startswith("Step 2, Distortion across the band at 1 W: Generator shaped by is “RIAA inv”, as its saved setup "
+                                "“Shaped” sets it, while the level is set at the device's output (Set the level by is “Output watts”)")
+    gen = c.save_recipe({"name": "Shaped, by the generator", "device": "amp", "session": {"dut": "device"}, "steps": [
+        {"meas": "fr", "name": "Response, shaped", "settings": {"fr": dict(fr, emph="RIAA inv", drive="Generator", level=-30.0)}}]})
+    assert through(ctl, c.run_recipe(gen["id"], show=False))["state"] == "done"
+    c.edit_project(kind="phono-solid")                                  # a phono stage: its playback curve takes it off again
+    j = through(ctl, c.run_recipe(own["id"], show=False))
+    assert j["state"] == "done", j.get("error")
+
+
+def test_a_phono_stage_of_one_s_own_named_on_the_project_page_takes_shaping_on_an_output_level(app):
+    """The follow-up pass, N3: the phono stage's exemption read only the built-in recipes named on the Project page
+    (What are you testing?), though it may name a recipe of one's own: one for a phono stage ("device": "phono") named
+    there had its shaped step at an output level refused, told to say on the Project page that it is a phono stage,
+    which it said. It runs; named as one of one's own for another kind of device, it is refused as before."""
+    c, ctl, tmp = app
+    device_project(c, ctl, load=0.0, rated=2.0, ratedUnit="V")
+    fr = {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "range": "Auto", "emph": "RIAA inv",
+          "drive": "Output volts", "outV": 0.03}
+    mine = c.save_recipe({"name": "My phono stage", "device": "phono", "session": {"dut": "device"}, "steps": [
+        {"meas": "fr", "name": "Response at 30 mV out", "settings": {"fr": fr}}]})
+    line = c.save_recipe({"name": "My line stage", "device": "line", "session": {"dut": "device"}, "steps": [
+        {"meas": "fr", "name": "Response at 30 mV out", "settings": {"fr": fr}}]})
+    c.edit_project(kind=line["id"])
+    c.confirm_hookup(by=BY)
+    e = refused(c.run_recipe, mine["id"], show=False)
+    assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
+    assert e.message.endswith("Set Generator shaped by to None in the step; for a phono stage, say so on the Project page "
+                              "(What are you testing?).")
+    c.edit_project(kind=mine["id"])
+    c.confirm_hookup(by=BY)
+    j = through(ctl, c.run_recipe(mine["id"], show=False))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+
+
+def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phono_stage(app):
+    """The follow-up pass's check, beside N3: a level that is the recipe's, set at the generator (an input level), with
+    Generator shaped by RIAA inv, on a project that isn't a phono stage, played up to about 20 dB above its words at the
+    top of the band (100 mV in as 45 W into an amplifier rated 12 W at 20 kHz). It is refused before anything plays
+    (409 step_unfit) where the Project page says the device is something else, or names no kind of device and the
+    recipe isn't for a phono stage; a phono recipe runs where the Project page says a phono stage or names no kind of
+    device; a level typed at the generator (not the recipe's) is the level at 1 kHz, as ever."""
+    c, ctl, tmp = app
+    device_project(c, ctl, load=8.0, rated=12.0, ratedUnit="W")
+    levels = {"level": {"label": "Input level", "side": "input", "default": "a", "choices": [
+        {"id": "a", "label": "5 mV in", "short": "5 mV", "volts": 0.005}]}}
+    fr = {"method": "Stepped", "ppo": "1", "start": 1000.0, "stop": 20000.0, "range": "Auto", "drive": "Generator",
+          "level": {"level": "dBV"}, "emph": "RIAA inv"}
+
+    def rec(name, device):
+        return {"name": name, "device": device, "session": {"dut": "device"}, "levels": levels, "steps": [
+            {"meas": "fr", "name": "Response at {level}", "settings": {"fr": fr}}]}
+    amp, phono = c.save_recipe(rec("Shaped amplifier", "amp")), c.save_recipe(rec("Shaped phono stage", "phono"))
+    c.edit_project(kind="amp-solid")
+    c.confirm_hookup(by=BY)
+    for rid in (amp["id"], phono["id"]):                               # the Project page says an amplifier: both refused
+        e = refused(c.run_recipe, rid, show=False)
+        assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
+        assert e.message == (
+            "Step 1, Response at 5 mV: Generator shaped by is “RIAA inv”, as the step sets it, while the level is the recipe's, at "
+            "the generator: the inverse RIAA curve plays up to about 20 dB above it at the top of the band, which only a phono "
+            "stage's playback curve takes off again, and the Project page says the device is not one (What are you testing? "
+            f"“{next(r for r in canned.load() if r['id'] == 'amp-solid')['name']}”). Set Generator shaped by to None in the step; for a phono stage, say so on "
+            "the Project page (What are you testing?).")
+    c.edit_project(kind="")
+    c.confirm_hookup(by=BY)
+    e = refused(c.run_recipe, amp["id"], show=False)                   # nothing says it is a phono stage
+    assert (e.status, e.code) == (409, "step_unfit") and ("and nothing says the device is one (the Project page's What are "
+                                                          "you testing? names no kind of device, and the recipe isn't for a "
+                                                          "phono stage)") in e.message
+    assert through(ctl, c.run_recipe(phono["id"], show=False))["state"] == "done"     # a phono recipe, nothing said otherwise
+    c.edit_project(kind="phono-solid")
+    c.confirm_hookup(by=BY)
+    assert through(ctl, c.run_recipe(amp["id"], show=False))["state"] == "done"       # the Project page says a phono stage
+
+
+def test_a_saved_setup_s_extra_levels_are_checked_against_the_load_before_anything_plays(app):
+    """The follow-up pass's check: a step at the recipe's level plays its saved setup's Also at these levels too
+    (tvf.nest), but the check before the run held only its own level against the load's rating, so an extra 12 W into
+    an 8 Ω load rated 5 W was found only when its step came to run, after the steps before had played. Each extra level
+    is held to the same checks as the step's own, before anything plays (409 step_unfit, saying where it comes from)."""
+    c, ctl, tmp = app
+    device_project(c, ctl, load=8.0, rated=12.0, ratedUnit="W")
+    c.set_parts(loads=[{"name": "8 Ω, 5 W", "ohms": 8.0, "watts": 5.0}])
+    c.edit_project(loadWatts=5.0)
+    c.confirm_hookup(by=BY)
+    levels = {"level": {"label": "Measurement level", "default": "one", "choices": [{"id": "one", "label": "1 W", "short": "1 W", "watts": 1.0}]}}
+    rid = c.save_recipe({"name": "Extra levels from a saved setup", "device": "amp", "session": {"dut": "device"}, "levels": levels, "steps": [
+        {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192, "range": "Auto"}}},
+        {"meas": "tvf", "name": "Distortion across the band at {level}", "preset": "T", "settings": {"tvf": {"drive": "Output watts", "outW": {"level": "W"}}}}]})["id"]
+    c.save_preset("tvf", "T", {"pts": "1", "start": 1000.0, "stop": 4000.0, "nest": "12", "drive": "Output watts", "outW": 0.5})
+    e = refused(c.run_recipe, rid, show=False)
+    assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 1)
+    assert e.message == ("Step 2, Distortion across the band at 1 W: Also at these levels, as its saved setup “T” sets them, 12 W: "
+                         "12 W into 8 Ω is more than the 5 W the 8 Ω load is rated for (6.325 V RMS across it). Nothing was played.")
+    c.save_preset("tvf", "T", {"pts": "1", "start": 1000.0, "stop": 4000.0, "nest": "4", "drive": "Output watts", "outW": 0.5})
+    j = through(ctl, c.run_recipe(rid, show=False))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+
+
 def test_the_card_s_second_load_words_come_from_each_step_s_own_second_load(app):
     """Final pass, F2: the card's words (the state's recipeWorked, which the card's pulldown reads) for an Output
     impedance step's second load were worked out from the steps as listed, which keep only their tokens beside their
