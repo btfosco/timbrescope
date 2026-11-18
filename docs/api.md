@@ -1501,7 +1501,7 @@ down: [...], peak}}`, each input less its own fitted fundamental, averaged at ea
 ### Signal generator (`gen`)
 
 reads what came back as Level & distortion does, and with `gen.signal` `Burst` and a quieter
-tone between bursts (`gen.down` 10, 20 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, expanded (the quiet tone came back further under the burst than it was played, by more than half a dB: an expander or a gate, not an overload), squashed (every channel's burst comes back under 1 dB over the quiet tone: squashed flat, no step to time from; such a channel has `squashed: true` and no timings; a burst within 0.17 dB of the quiet tone is no burst at all, and `recovery` is null), overloaded, text,
+tone between bursts (`gen.down` 10, 20, 35 or 40) also `recovery`: `{downDb, onMs, periodMs, cycleMs, expanded (the quiet tone came back further under the burst than it was played, by more than half a dB: an expander or a gate, not an overload), squashed (every channel's burst comes back under 1 dB over the quiet tone: squashed flat, no step to time from; such a channel has `squashed: true` and no timings; a burst within 0.17 dB of the quiet tone is no burst at all, and `recovery` is null), overloaded, text,
 channels {L|R: {burst, rest (dBV), stands (the burst over the settled quiet tone, dB), compression (how much less than
 played: 0 when not overloaded), recoveryMs, settleMs (after the burst's end until the quiet tone stays within 1 dB and
 0.1 dB of where it settles: a compressor's release), attackMs, overshootDb (after the burst's start until the burst
@@ -1771,17 +1771,17 @@ level): the second plays only the tones the first kept, and a tone the second le
 `shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
 peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output, from a sine probe of the
 gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
-is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %), `lfCornerHz` (from an exponential fitted to each drooping top, the overshoot read against that curve; several low corners read about their sum), `topRises`,
+is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %), `lfCornerHz` (from the tilt, as below; on a drooping top the overshoot is read against an exponential fitted to it; several low corners read about their sum), `topRises`,
 `overshootPct`, `undershootPct` (against the flat top's own line, fitted from where the output has settled, `fitFrom`
 as a fraction of the half period, and read over the whole half period), `ringKhz` and `settleUs` (to 1 %; null with
 `settleBeyondUs`, the half period, and `settled` false when the output was still outside 1 % at the next edge: tilt
 and the corner are then null too), `topRises` (a flat top rising towards the next edge: no corner is read from it), `tiltPct` (each
 flat top's sag against half the step, the stimulus's own shape taken off; null when the period is too short for a flat
-top) and `lfCornerHz` (π fL / f ≈ tilt; null under 0.2 %), `slewVus` (the fastest slope, V/µs: the slew rate when
+top) and `lfCornerHz` (the tilt t inverted, f / π · t / (1 − 0.1 t): π fL / f ≈ tilt, the sag's curve allowed for; null under 0.2 %), `slewVus` (the fastest slope, V/µs: the slew rate when
 it no longer grows with level) with `slewRiseVus` and `slewFallVus`; for a triangle `linearityPct`, `symmetryPct`,
 `flatPct`, `slewVus`. Every period recorded is averaged into one, from the harmonics of the block, so noise and hum not
-locked to the generator drop out. `graph {T, points, stim, L, R, edges {rise, fall: {t0Us, dtUs, stim, L, R}}}`: one
-period at 4096 points and each edge at full resolution, the stimulus there scaled to the output. The highest frequency
+locked to the generator drop out. `graph {T, points, stim, stimScale, L, R, edges {rise, fall: {t0Us, dtUs, stim, L, R}}}`: one
+period at 4096 points and each edge at full resolution, the stimulus there scaled to the output by the first channel's gain at the flat tops (`stimScale`, by which the period's `stim` is drawn too). The highest frequency
 is a twentieth of the rate (a square needs its 9th harmonic). The levels are peak to peak: 2.83 V at most (the 0 dBV
 ceiling is a peak). On the loopback the analyzer's own 0.31 Hz corner tilts a 50 Hz square by 1.9 %.
 
@@ -1982,12 +1982,12 @@ blockMs}`; the window draws it under the graph (Spectrum of this stretch, on the
 plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
 (`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise` (to `noiseTop`: 20 kHz, the band's top, or 0.45 × the rate);
 `Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,
-`deviation`; `File`: `file`, a WAVE at the analyzer's rate, looped). `level` is the RMS of the sine with the signal's
-peak; `phaseR` leads the right channel by that many degrees of the fundamental (to the nearest sample) and `polR`
+`deviation` (the loop is one `fft` block, so the modulation plays at a whole number of cycles in it: `modHz` moved to the nearest multiple of the rate over `fft`, as `signal.modHz` gives it); `File`: `file`, a WAVE at the analyzer's rate, looped). `level` is the RMS of the sine with the signal's
+peak; `phaseR` leads the right channel by that many degrees of the fundamental (exactly) and `polR`
 inverts it. The last `avg` blocks of `fft` frames that came back are kept and analysed as Level & distortion analyses a
 signal it listens to, with this group's own `win`, `band`, `weight`, `fund`, `units`, `view` …: the results are that
 page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics against `fundamentalHz`), with
-`meas` `gen`, `signal {kind, text, hz, dbv, channels, playedS, phaseR}` (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
+`meas` `gen`, `signal {kind, text, hz, dbv, rmsDbv, modHz, channels, playedS, phaseR}` (`dbv` the level setting, the RMS of the sine with the same peak; `rmsDbv` the signal's own RMS as played; `modHz` the AM or FM rate as played, null for other signals; a check says when it is more than 1 % from `gen.modHz`) (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
 blocks are kept). The driver side is `QA403.live(waveform=(left, right))` and `qa403.signals.loop_wave`.
 
 ### A frequency sweep from an outside source (`tvf.source`)
@@ -2047,7 +2047,7 @@ recorded is kept.
 
 How steadily a turntable or a tape transport turns, from a steady test tone (`wf.carrier`: 3150 Hz, IEC 386 / DIN
 45507, or 3000 Hz, NAB / JIS). With `wf.source` `"Outside source"` nothing plays: the analyzer listens for
-`wf.duration` seconds (4 to 120) while a test record or tape plays the tone. With `"The analyzer"` it plays the tone
+`wf.duration` seconds (7 to 120) while a test record or tape plays the tone. With `"The analyzer"` it plays the tone
 itself at `wf.level` dBV, its frequency swinging ±`wf.depth` % at `wf.rate` Hz (0 for a steady tone), to check the
 reading or the bench through a loopback. `wf.range` `"Auto"` is found from the peaks of what arrives. The recording
 streams without a break; a lost block fails the job (state `failed`, with `error` saying so), since the speed can't be read across a gap.
@@ -2057,15 +2057,15 @@ about 1 kHz, the first and last 0.3 s left out) and its departure from its mean,
 off, read as a fraction of it; the bands are filtered on the record mirrored end to end, and their first and last
 0.5 s aren't counted. Results: `carrier`, `nominal` (the same: the speed error is read against the test
 tone), `standard`, `how`, `plays`, `inputRange`, `overloaded`, and per channel (null where no tone stood 30 times above
-the spectrum around it) `carrierHz`, `level` (dBV: the RMS of the band-passed analytic signal over the stretch read), `speedErrorPct` (over whole periods of the strongest slow line, to three decimals), `speedErrorTolPct` (what the wow's residue leaves uncertain; the analyzer's clock adds its own tens of ppm), `weightedPeakP95`, `weightedPeak2sd`, `weightedPeakMax` (and the unweighted three: the peak as a 95th percentile, twice the SD, the highest; `wf.peak` picks which `weightedPeak`, `unweightedPeak` and the headline use), `flutterBand` (`wf.split`: 6 to 200 Hz, or to 100 Hz as AES6 ends flutter), `weightedPeak`, `weightedRms`, `weightedAvg` (the
+the spectrum around it) `carrierHz`, `level` (dBV: the RMS of the band-passed analytic signal over the stretch read), `speedErrorPct` (over whole periods of the strongest slow line, to three decimals), `speedErrorTolPct` (what the wow's residue leaves uncertain; the analyzer's clock adds its own tens of ppm), `weightedPeakP95`, `weightedPeak2sd`, `weightedPeakMax`, `weightedPeakQp` (and the unweighted four: the peak as a 95th percentile, twice the SD, the highest, the quasi-peak meter's maximum; `wf.peak` picks which `weightedPeak`, `unweightedPeak` and the headline use, and `peakHow` names it: `"peak (2σ)"`, `"peak (2 × SD)"`, `"highest peak"` or `"quasi-peak"`), `flutterBand` (`wf.split`: 6 to 200 Hz, or to 100 Hz as AES6 ends flutter), `weightedPeak`, `weightedRms`, `weightedAvg` (the
 NAB meter: the rectified mean scaled so a sine reads its RMS), `tone {from, to, of}` (the stretch, seconds, where the
 tone was present and was read: within 6 dB of its usual level, the longest such run), `unweightedPeak`,
-`unweightedRms` (0.3 to 200 Hz), `wowRms` (0.5 to 6 Hz), `flutterRms` (6 to 200 Hz), `driftRms` (0.05 to 0.5 Hz),
+`unweightedRms` (0.3 to 200 Hz), `wowRms` (0.5 to 6 Hz), `flutterRms` (over `flutterBand`: 6 to 200 Hz, or 6 to 100 Hz with the AES6 split), `driftRms` (0.05 to 0.5 Hz),
 `driftPct` (the straight line's rise over the run), `lines` (up to four `{hz, pct}`: the largest peaks of the speed's
 spectrum through a flat-top window, 0.2 to 200 Hz, each standing 12 dB over the spectrum's median and over 0.0001 %), `seconds` and `reading`. Every figure is in %: a peak is the
-two-sigma value (the size the departure stays under 95 % of the time). Weighted is through the wow-and-flutter
+statistic `wf.peak` picks (by default the two-sigma value, the size the departure stays under 95 % of the time). Weighted is through the wow-and-flutter
 weighting, 0 dB at 4 Hz; its values are those commonly tabulated (`app/flutter.py` `WEIGHTING`). `wf.standard` picks
-`reading`: `"IEC/DIN"` the weighted peak, `"NAB"` the weighted average, `"JIS"` the weighted RMS, `"Unweighted"` the
+`reading`: `"IEC/DIN"` the weighted peak, `"NAB"` the weighted average, `"JIS"` the weighted average too (its meter is average-responding, calibrated in RMS), `"Unweighted"` the
 unweighted peak. Checked against NAB (3 kHz) and DIN (3.15 kHz) calibration recordings swung at 4 Hz to read 0.1, 0.3
 and 1.0 %: within 0.4 %.
 `graph` per channel: `dt`, `weighted`, `unweighted` (the departure against time, %, at most about 2000 points) and
@@ -2079,7 +2079,7 @@ every `every` seconds (0: every block). Only the readings are kept, so `win`, `b
 Results: `signal`, `freq`, `level`, `points`, `duration` (seconds measured), `asked`, `every`, `fft`, `inputRange`,
 `stopped` (`cancelled` when it was stopped early: the readings so far are kept and the job ends cancelled),
 `graph {t, L, R}` with `t` in seconds and per channel the series `level` (dBV, the band), `fund` (the tone, dBV),
-`thdn`, `thd` (dB against the tone; null when listening), `hz` (the largest tone's frequency, interpolated between
+`thdn`, `thd` (dB against the tone; null when listening, and on a channel the tone doesn't play, whose `listening` is true), `hz` (the largest tone's frequency, interpolated between
 bins) and `dc` (volts); and per channel, for each of those, `{first, last, min, max, mean, span, drift, minAt, maxAt,
 step, stepAt}` (`drift` last less first, `step` the largest jump between two readings and `stepAt` when, in seconds).
 No verdict.

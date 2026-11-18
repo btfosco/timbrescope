@@ -894,7 +894,8 @@
     const ref = src.stim.slice();
     if (chans.length && !edge) {
       const ys = g[chans[0]], mx = (v) => Math.max.apply(null, v), mn = (v) => Math.min.apply(null, v);
-      const k = (mx(ref) - mn(ref)) > 0 ? (mx(ys) - mn(ys)) / (mx(ref) - mn(ref)) : 1;
+      // by the flat tops' gain, as the edges are, so overshoot and ringing stand out (a run kept before stimScale: by the peak to peak)
+      const k = g.stimScale ? g.stimScale : (mx(ref) - mn(ref)) > 0 ? (mx(ys) - mn(ys)) / (mx(ref) - mn(ref)) : 1;
       for (let i = 0; i < ref.length; i++) ref[i] *= k;
     }
     const vals = [];

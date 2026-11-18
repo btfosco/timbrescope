@@ -113,7 +113,8 @@ FIT_LEAST = 0.2                 # ... keeping at least this much of the half per
 def corner_from_tilt(tilt: float, f: float) -> float:
     """A first-order low corner from the tilt of a square at f: the sag is an exponential, not the straight line the
     tilt is read from, so pi fL / f understates it a little; this inversion matches the line fit to under 0.4 % at
-    practical tilts (several corners at once read about their sum). The fallback where the exponential fit fails."""
+    practical tilts (several corners at once read about their sum). analyse reports this for every channel, the
+    stimulus's own tilt taken off first."""
     return f / math.pi * tilt / (1.0 - 0.1 * tilt)
 
 
@@ -439,6 +440,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 r["tiltPct"], r["lfCornerHz"], r["topRises"] = None, None, None
         chans[c] = {key: (E.num(v, 5) if isinstance(v, float) else v) for key, v in r.items()}
         graph[c] = [E.num(v, 6) for v in _decimate(y, PERIOD_POINTS)]
+        # the stimulus drawn scaled by the device's gain at the flat tops, in every view: scaled by the peak to peak, the
+        # period view put the stimulus's flat top on the overshoot's peak (1.72 x for a 36 % overshoot)
+        if graph.get("stimScale") is None and ref.get("vpp") and r.get("vpp"):
+            graph["stimScale"] = E.num(r["vpp"] / ref["vpp"], 6)
         for name, (a, b) in windows.items():
             e = _edge(y, stim * (r["vpp"] / ref["vpp"] if ref.get("vpp") else 1.0), a, b, T)
             graph["edges"].setdefault(name, {"t0Us": e["t0Us"], "dtUs": e["dtUs"], "stim": e["stim"]})[c] = e["y"]
@@ -459,7 +464,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                               "device can't read faster than that, and the overshoot is its response to that edge, not to a "
                                               "step (a resonance above about 0.15 × the rate is barely excited: a 60 kHz one reads nothing at "
                                               "48 kHz, 11 % at 192 kHz for 53 % on a true step). The limit and the yardsticks are for this edge."
-                                              + (" 192 kHz gives edges four times faster." if fs < 192000 else "")})
+                                              + (f" 192 kHz gives edges {({2: 'twice', 4: 'four times'}).get(round(192000 / fs), format(192000 / fs, '.3g') + ' times')} "
+                                                 f"as fast ({ref['riseUs'] * fs / 192000:.1f} µs)." if fs < 192000 else "")})
         for c in played:
             if chans.get(c) and chans[c].get("settled") is False:
                 checks.append({"level": "warn", "text": f"IN {c}: the output was still more than 1 % from its flat top when the next edge came "

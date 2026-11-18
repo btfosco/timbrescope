@@ -1555,3 +1555,65 @@ def test_a_maximum_output_over_the_target_at_every_level_shows_a_dash_and_why(ap
            "steps": [], "points": [], "checks": [], "mode": "One frequency"}
     t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
     assert "over the target at every level tried" in t and "99.3" not in t and "&lt;" not in t, t
+
+
+def test_the_wow_and_flutter_tiles_name_the_peak_and_the_flutter_band_in_use(app):
+    """The tile said "Two-sigma peak" whatever Peak read as chose, and "flutter 6–200 Hz" under the AES6 split."""
+    import numpy as np
+
+    from app import engine as E
+    from app import flutter as F
+    from app import settings as ST
+    c, ctl, tmp = app
+    t = np.arange(10 * 48000) / 48000
+    x = (0.3 * np.sin(2 * np.pi * 3150 * t + 3150 * 0.001 / 4 * np.sin(2 * np.pi * 4 * t))).astype(np.float32)
+    s = ST.validate_patch(ST.defaults(), {"wf": {"peak": "Highest peak", "split": "Flutter to 100 Hz (AES6)"}})
+    r = F.analyse(E.Raw("wf", 48000, {"L": x, "R": x}, {"carrier": 3150.0, "input_range": 0, "overloaded": False}), s)
+    r.pop("graph")
+    tiles = run(tmp, c, ctl, "QA.S.results.wf = { results: " + json.dumps(r) + " }; QA.S.ui.tilesAll = { wf: true }; return QA.tiles('wf');")
+    assert "Highest peak, weighted / unweighted" in tiles and "Two-sigma" not in tiles
+    assert "flutter 6–100 Hz" in tiles and "6–200" not in tiles
+
+
+def test_the_wave_and_generator_hints_give_the_frequency_played(app):
+    """The square's hint said 'Plays 1500.0 Hz' where acquire plays 1497.07 Hz (off a short-period bin); AM at 1 Hz on
+    an 8k block plays 5.86 Hz; the Between bursts control lacked the 35 dB the ANSI check asks for."""
+    from qa403 import signals
+    c, ctl, tmp = app
+    c.set(wave={"freq": 1500.0, "fft": 16384}, gen={"signal": "AM", "modHz": 1.0, "fft": 8192})
+    ans = run(tmp, c, ctl, "return { w: QA.panels('wave'), g: QA.panels('gen'), bc: [QA.binCentred(3000, 48000, 16384), QA.binCentred(6000, 96000, 16384), QA.binCentred(997, 48000, 32768)], run: QA.pages.runLine('gen') };")
+    assert ans["bc"] == pytest.approx([signals.bin_centred(3000, 48000, 16384), signals.bin_centred(6000, 96000, 16384), signals.bin_centred(997, 48000, 32768)])
+    assert "Plays 1497.1 Hz" in ans["w"] and "Plays 1500.0 Hz" not in ans["w"] and "511 of them here" in ans["w"]
+    assert "Plays 5.859 Hz: a whole number of cycles in the FFT block" in ans["g"] and "AM at 5.9 Hz" in ans["run"]
+    c.set(gen={"signal": "Burst", "down": 35})
+    assert "35 dB down" in run(tmp, c, ctl, "return QA.panels('gen');")
+    c.set(gen={"signal": "Sine", "phaseR": 90.0})
+    g = run(tmp, c, ctl, "return QA.panels('gen');")
+    assert "leads by 90°, exactly" in g and "nearest sample" not in g
+
+
+def test_the_square_waves_period_view_scales_the_stimulus_by_the_flat_tops_gain(app):
+    """The window's One period view scaled the dashed stimulus by the output's peak to peak (1.72 x for a 36 % overshoot)."""
+    import numpy as np
+
+    from app import engine as E
+    from app import settings as ST
+    from app import wave as W
+    c, ctl, tmp = app
+    fs, n, f0, z = 192000, 65536, 8000.0, 0.3
+    k = 171
+    blk = W.stimulus_block("Square", k, n, fs, 1.0)
+    fk = np.maximum(np.fft.rfftfreq(n, 1 / fs), 1e-9)
+    H = f0 ** 2 / (f0 ** 2 - fk ** 2 + 2j * z * f0 * fk)
+    H[0] = 0
+    arr = np.tile(np.fft.irfft(np.fft.rfft(blk) * H, n), (2, 1)).astype(np.float32)
+    r = W.analyse(E.Raw("wave", fs, {"L": arr, "R": arr, "stim": blk.astype(np.float32)},
+                        {"shape": "Square", "f": k * fs / n, "k": k, "vpp": 2.0, "channels": "LR", "drive": None, "input_range": 0,
+                         "overloaded": False, "out_wiring": "unbalanced", "in_wiring": "unbalanced", "load_ohms": 0}), ST.defaults())
+    c.set(wave={"view": "One period"})
+    m = run(tmp, c, ctl, "QA.S.results.wave = { results: " + json.dumps(r) + " }; QA.S.server.view.page = 'wave';"
+                    " try { QA.graph.render('wave'); } catch (e) {} return QA.graph.model();")      # no canvas here: the model is made first
+    dashed = [s for s in m["series"] if s.get("dash")][0]
+    top = max(p[1] for p in dashed["pts"])
+    assert r["channels"]["L"]["overshootPct"] > 30
+    assert top == pytest.approx(r["graph"]["stimScale"] * max(r["graph"]["stim"]), rel=1e-3) and top < 0.8 * max(r["graph"]["L"])

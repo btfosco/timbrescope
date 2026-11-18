@@ -200,6 +200,18 @@ window.QA = (() => {
   QA.over0 = () => (QA.ceiling() > 0 ? 'Above 0 dBV: a level typed here stays at 1 V RMS. Set the level at the device’s output to go higher, as far as this project’s ' + QA.ceilingText() + ' ceiling.' : 'Above the 0 dBV ceiling at the device: the app won’t play it.');
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
   QA.isMeas = (p) => QA.MEAS.indexOf(p) >= 0;
+  // a tone moved onto a bin of an n-frame block, and off a bin that repeats within 256 frames, as the analyzer's tones are
+  // (qa403/signals.py bin_centred): 3000 Hz at 48 kHz on a 16k block plays 2997.07 Hz
+  QA.binCentred = (f, rate, n) => {
+    const step = rate / n, gcd = (a, b) => (b ? gcd(b, a % b) : a), period = (kk) => n / gcd(n, kk);
+    let k = Math.max(1, Math.round(f / step));
+    if (period(k) < Math.min(256, n)) {
+      const near = [k - 1, k + 1].filter((kk) => kk >= 1);
+      near.sort((a, b) => period(b) - period(a) || Math.abs(a * step - f) - Math.abs(b * step - f));
+      k = near[0];
+    }
+    return k * step;
+  };
   QA.rate = () => { const s = QA.S.server; return (s && s.analyzer.rate) || (s && s.settings.analyzer.rate) || 48000; };
   QA.wiring = (path) => {
     const mixed = path.mode === 'Mixed';

@@ -97,3 +97,17 @@ def test_every_block_is_read_and_aggregated_per_interval_and_places_parse_units(
     assert T.hand_places(["470R", "1k", "2k2", "10k"]) == [470.0, 1000.0, 2200.0, 10000.0]
     assert T.hand_places(["1,5 V", "2,2 V"]) == [1.5, 2.2]
     assert T.hand_places(["4R7", "1M5"]) == [4.7, 1.5e6]
+
+
+def test_the_channel_not_played_has_no_thd_and_no_drift_in_the_summary():
+    """Tone on the left only: the right read THD+N +24 to +30 dB against its largest noise bin, and its noise's drift
+    entered the summary's level as '0.00 / +0.19 dB'."""
+    qa = bench()
+    s = ST.validate_patch(ST.defaults(), {"trend": {"duration": 3.0, "fft": 8192, "level": -10.0}, "path": {"chan": "Left"}})
+    r = TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
+    assert r["channelsPlayed"] == "L" and r["channels"]["L"]["thdn"]["max"] < -70
+    assert r["channels"]["R"]["thdn"] is None and r["channels"]["R"]["thd"] is None and r["channels"]["R"]["level"] is not None
+    assert all(v is None for v in r["graph"]["R"]["thdn"])
+    rows = {row[0]: row for row in readings_rows("trend", r)}
+    assert rows["THD+N, highest"][2] == "—" and rows["Level, first"][2] != "—"
+    assert " · IN L level " in r["summary"] and " / " not in r["summary"].split(" dB from first")[0]

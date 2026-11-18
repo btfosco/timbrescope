@@ -174,7 +174,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         rows.append(["Gain at the probe"] + [_fmt((d.get("gainDb") or {}).get(c), 3, "dB") for c in "LR"])
     if m == "gen":
         sg = r.get("signal") or {}
-        rows.append(["Played", f"{sg.get('text', '')}, {sg.get('dbv', 0):+.1f} dBV for {W.sig(sg.get('playedS', 0))} s", ""])
+        from .gen import level_text
+        rows.append(["Played", f"{sg.get('text', '')}, {level_text(sg)} for {W.sig(sg.get('playedS', 0))} s", ""])
     if m in ("thd", "gen"):
         both("Level", "level", 1, "dBV")
         if r.get("loadOhms"):
@@ -412,9 +413,13 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         def wp(label, key):
             rows.append([label] + [(pct_text((ch.get(c) or {}).get(key)) + " %") if (ch.get(c) or {}).get(key) is not None else "—" for c in "LR"])
         wp(f"W&F, quoted as {r.get('standard')} ({r.get('how')})", "reading")
-        wp("Weighted, peak (2σ)", "weightedPeak"); wp("Weighted, RMS", "weightedRms"); wp("Weighted, average (NAB)", "weightedAvg")
-        wp("Unweighted, peak (2σ)", "unweightedPeak"); wp("Unweighted, RMS", "unweightedRms")
-        wp("Wow, 0.5 to 6 Hz, RMS", "wowRms"); wp("Flutter, 6 to 200 Hz, RMS", "flutterRms")
+        from .flutter import FLUTTER, PEAK_WORDS, PEAKS
+        # the peak statistic and the flutter band in use (wf.peak, wf.split), not the defaults'
+        pw = r.get("peakHow") or PEAK_WORDS[PEAKS.get(r.get("peak"), "p95")]
+        fb = r.get("flutterBand") or FLUTTER
+        wp(f"Weighted, {pw}", "weightedPeak"); wp("Weighted, RMS", "weightedRms"); wp("Weighted, average (NAB)", "weightedAvg")
+        wp(f"Unweighted, {pw}", "unweightedPeak"); wp("Unweighted, RMS", "unweightedRms")
+        wp("Wow, 0.5 to 6 Hz, RMS", "wowRms"); wp(f"Flutter, {fb[0]:g} to {fb[1]:g} Hz, RMS", "flutterRms")
         wp("Drift, 0.05 to 0.5 Hz, RMS", "driftRms")
         both("Speed error", "speedErrorPct", 3, "%"); both("Tone heard at", "carrierHz", 2, "Hz"); both("  its level", "level", 1, "dBV")
         for k in range(2):

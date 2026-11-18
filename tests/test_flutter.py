@@ -128,3 +128,33 @@ def test_flutter_fine_points_a100_to_a102():
     assert slow["unweightedPeak"] <= 0.2 * 1.03                                                 # 3.5-4.7 % high before
     assert slow["speedErrorTolPct"] is not None and 0 < slow["speedErrorTolPct"] < 0.02 and abs(slow["speedErrorPct"]) < 0.01
     assert ST.defaults()["wf"]["duration"] == 30.0
+
+
+def test_the_rows_name_the_peak_statistic_and_the_flutter_band_in_use():
+    """The rows named every peak "(2σ)" whatever Peak read as chose, and the flutter row "6 to 200 Hz" under the AES6 split."""
+    from app.readings import readings_rows
+    x = fm(12, depth_pct=0.1, rate=4.0)
+    for name, key in F.PEAKS.items():
+        r = F.analyse(raw(x), ST.validate_patch(ST.defaults(), {"wf": {"peak": name}}))
+        rows = {row[0]: row[1] for row in readings_rows("wf", r)}
+        assert r["peakHow"] == F.PEAK_WORDS[key]
+        assert rows[f"Weighted, {F.PEAK_WORDS[key]}"] == F.pct_text(r["channels"]["L"]["weightedPeak"]) + " %"
+        assert f"Unweighted, {F.PEAK_WORDS[key]}" in rows
+        assert (("Weighted, peak (2σ)" in rows) is (key == "p95"))
+    r = F.analyse(raw(fm(12, depth_pct=0.1, rate=150.0)), ST.validate_patch(ST.defaults(), {"wf": {"split": "Flutter to 100 Hz (AES6)"}}))
+    rows = {row[0] for row in readings_rows("wf", r)}
+    assert "Flutter, 6 to 100 Hz, RMS" in rows and "Flutter, 6 to 200 Hz, RMS" not in rows
+
+
+def test_the_analyzers_check_predicts_the_reading_quoted_unweighted_too():
+    """Quoted Unweighted, the check offered the weighted figure (0.258 % beside a 0.991 % headline at 0.5 Hz)."""
+    for rate in (0.5, 20.0):
+        x = fm(14, depth_pct=1.0, rate=rate)
+        rw = E.Raw("wf", FS, {"L": x.astype(np.float32), "R": x.astype(np.float32)},
+                   {"carrier": 3150.0, "input_range": 0, "overloaded": False, "plays": True, "rate": rate, "depth": 1.0})
+        for std in ("Unweighted", "IEC/DIN"):
+            r = F.analyse(rw, ST.validate_patch(ST.defaults(), {"wf": {"standard": std, "source": "The analyzer", "rate": rate, "depth": 1.0}}))
+            chk = [c["text"] for c in r["checks"] if c["text"].startswith("The analyzer played")][0]
+            said = float(chk.split("a check reads about ")[1].split(" %")[0])
+            assert said == pytest.approx(r["channels"]["L"]["reading"], rel=0.02), (std, rate, chk)
+            assert (" % unweighted as the " in chk) is (std == "Unweighted")

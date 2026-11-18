@@ -279,8 +279,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     chans, series = {}, {}
     for c in "LR":
         cols = {k: raw.arrays[c + k].astype(float) for k in KEYS}
-        if not tone:                                # nothing played: no distortion to speak of, the level is what there is
-            cols["thdn"] = cols["thd"] = np.full(len(t), np.nan)
+        if not tone or c not in played:             # nothing played (here): no distortion to speak of, the level is what there is;
+            cols["thdn"] = cols["thd"] = np.full(len(t), np.nan)      # read against the largest noise bin it read +24 to +30 dB
         series[c] = {k: [None if not math.isfinite(v) else round(float(v), DP[k] + 1) for v in cols[k]] for k in KEYS}
         chans[c] = {k: _stats(t, cols[k], DP[k]) for k in KEYS}
         if (c + "glitches") in raw.arrays:
@@ -306,8 +306,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if hand:
         return _analyse_by_hand(raw, meta, t, chans, series, balance, worst, played, tone)
     # the drift to 0.01 dB, signed but never "+0.000" or "−0.000"
-    summary = W.minus(f"{len(t)} readings over {_clock(float(t[-1]))} · level " + " / ".join(
-        W.fixed(chans[c]["level"]["drift"], 2, signed=True) for c in "LR" if chans[c]["level"]) + " dB from first to last"
+    # the level's drift of the channels the tone played (both when only listening); one alone is named, as its noise
+    # on the other read as a drift of its own
+    drifts = played if tone else "LR"
+    summary = W.minus(f"{len(t)} readings over {_clock(float(t[-1]))} · " + (f"IN {drifts} " if len(drifts) == 1 else "") + "level " + " / ".join(
+        W.fixed(chans[c]["level"]["drift"], 2, signed=True) for c in drifts if chans[c]["level"]) + " dB from first to last"
         + (" · THD+N " + " / ".join(f"{chans[c]['thdn']['min']:.1f} to {chans[c]['thdn']['max']:.1f}" for c in played if chans[c]["thdn"]) + " dB"
            if tone else ""))
     checks = []
