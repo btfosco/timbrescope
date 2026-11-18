@@ -117,7 +117,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/project/save-as` | `name`, `location`, `folder`, `includeRuns` | Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}. |
 | POST | `/api/v1/project/close` | none | Close the open project (back to the welcome screen). |
 | DELETE | `/api/v1/project` | `confirm` | Delete the open project's folder and everything in it: {confirm: its name}. |
-| DELETE | `/api/v1/projects/recent` | `path` | Take a project off the recent list (nothing on disk is touched): {path}. |
+| DELETE | `/api/v1/projects/recent` | `path` | Take a project off the recent list (nothing on disk is touched): {path}, as the list gives it or one that comes to the same place (404 no_such_project: none on the list is there). |
 | PATCH | `/api/v1/prefs` | a preference: `openLastAtStart`, `followRuns` | App preferences: {openLastAtStart?: bool, followRuns?: bool (the window goes to whatever starts running; on unless turned off)}. |
 | POST | `/api/v1/dialog` | `start`, `kind`, `types`, `name` | Ask the person at the window to choose: {start?, kind?: folder/open/save, types?: ['Setups (*.json)'], name?} -> {path} (null if cancelled). Window only. |
 | POST | `/api/v1/references` | `path`, `text`, `name`, `traces`, `f0`, `cycles` | Import a simulation from LTspice: {path} (a text export or a .raw file) or {text}, name?, traces? (names, for a .raw), and for a transient f0?, cycles?. An AC analysis is drawn on Frequency response; a transient is read for its harmonics and THD, shown on Level & distortion. |
