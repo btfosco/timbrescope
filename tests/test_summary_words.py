@@ -73,7 +73,7 @@ def test_a_level_sweep_in_watts_and_its_minus_signs():
                                           "tvl": {"drive": "Output watts", "fromW": 0.01, "toW": 20.0, "step": 6.0, "fft": 8192}})
     r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa(20.0, dut_clip_v=12.0), s)), s)
     assert re.search(r"1 % THD\+N at \d+(\.\d+)? (W|mW) / \d+(\.\d+)? (W|mW)$", r["summary"]), r["summary"]
-    assert re.search(r"levels · worst THD\+N −\d+\.\d dB short of the stop · ", r["summary"])         # the graded figure first
+    assert re.search(r"levels · worst THD\+N −\d+\.\d dB over every step · ", r["summary"])          # the graded figure first (no stop set)
     s2 = ST.validate_patch(ST.defaults(), {"tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192}})
     r2 = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa(), s2)), s2)
     # the figure, then the window it is the worst over (decision F36): never a dB figure straight after a dBV one

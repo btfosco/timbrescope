@@ -136,9 +136,11 @@ def test_the_level_sweep_in_watts_finds_clipping(tmp_path):
     # tanh clipping at 12 V: THD+N passes 1 % near 1 W and 3 % near 3 W
     assert 0.8 < L["outAt"]["1"] < 1.3 and 2.5 < L["outAt"]["3"] < 3.5 and L["outAt"]["1"] < L["outAt"]["3"]
     assert L["thdnAtOne"] == pytest.approx(-40.4, abs=1.0) and L["gainDeparture"] < -0.5
-    assert r["summary"].startswith(f"{len(r['steps'])} levels · worst THD+N −") and " short of the stop · 1 % THD+N at " in r["summary"]
+    # the worst (about 6 %) stays under the 10 % stop, so the sweep runs to its top: the worst is over every step
+    assert r["stopReason"] != "thdn"
+    assert r["summary"].startswith(f"{len(r['steps'])} levels · worst THD+N −") and " over every step · 1 % THD+N at " in r["summary"]
     v = E.verdict("tvl", r, {"tvl": -20.0})
-    assert v["metric"] == "Worst THD+N, short of the stop"
+    assert v["metric"] == "Worst THD+N, every step"
     rec = {"id": "r0001", "created": "now", "results": r, "settings": s}
     write_csv(tmp_path / "x.csv", "tvl", rec)
     rows = list(csv.reader(open(tmp_path / "x.csv", encoding="utf-8")))
