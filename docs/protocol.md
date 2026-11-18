@@ -142,8 +142,11 @@ and **[W]**.
   `captures/2026-11-10_link_checks*`): pinging register 0 every 0.25 s through a 22 s single acquisition and 50 s of
   live streaming, at 48 and 192 kHz, lost no sample (largest phase step of a 1 kHz tone 0.0001 deg at 48 kHz; at
   192 kHz 0.0072 deg, one clock re-lock step, where a lost sample is 1.88 deg), dropped no block, had no underrun, and
-  the analyzer answered afterwards [T]. Only register 0 is touched during streaming; one lock serialises register
-  exchanges, and a ping that fails during a stream stops the pinging until the stream ends.
+  the analyzer answered afterwards [T]. During a single acquisition only register 0 is touched; during a live stream
+  the keepalive also reads the status registers (0x11, 0x12, 0x16: USB supply, current, temperature) once a second,
+  as it did in the live runs above. One lock serialises register exchanges. A ping that fails during a single
+  acquisition stops its pinging until that acquisition ends; one that fails during a live stream stops the keepalive's
+  until that live session ends (the next one pings again).
 - **Hum on one output leg:** used unbalanced (OUT+ alone against the shell), an output of the unit tested carries a line
   at the mains frequency of about half a microvolt: −122 dBV in an unbalanced loopback (OUT L+ straight to IN L+,
   IN L− terminated; 180 Hz at −129 dBV, 120 Hz at −142 dBV), 40 dB over the noise in its bin, where a balanced
