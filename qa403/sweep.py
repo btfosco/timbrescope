@@ -618,8 +618,9 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 if what == "THD":
                     # why THD+N read lower, only as far as the readings show it: harmonics THD counted that read
                     # something and lie past the band's edges (named), and, under a weighting, the harmonics the band
-                    # holds adding up to more than all THD+N read (so the weighting read them lower). A 10 kHz tone's H8
-                    # at 80.02 kHz lies past a 20-80k band's top, yet A-weighting is what read THD+N 16 dB under THD.
+                    # holds adding up to more than all THD+N read (so the weighting read them lower). A clipping 10 kHz
+                    # tone's H8 at 80.02 kHz lies past a 20-80k band's top but read nothing; A-weighting is what read
+                    # THD+N 16 dB under THD.
                     f0 = float(rec.tone_hz)
                     out = [h for h, d in worst_r.harmonics_dbc if math.isfinite(d) and not lo <= h * f0 <= hi]
                     held = sum(10 ** (d / 10) for h, d in worst_r.harmonics_dbc if math.isfinite(d) and lo <= h * f0 <= hi)
