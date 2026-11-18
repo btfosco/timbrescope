@@ -101,6 +101,27 @@ def test_overload_is_flagged():
     assert clipped.overloaded
 
 
+def test_overload_is_the_block_s_own_not_the_lead_in_s():
+    # a spike that clips the input in the lead-in or the dwell, both thrown away, leaves the analysed block clean: it
+    # read overloaded (and Level & distortion on Auto re-ranged two ranges up for it)
+    qa, fake = connected(via6_s=None)
+    qa.set_input_range(0)
+    qa.arm(0.0)
+    fake.pops = [(100, 5.0)]                                     # 100 frames into every stream: the lead-in
+    rec = qa.record(16384, tone_hz=1000, tone_dbv=-10.0, channels="LR")
+    assert not rec.overloaded and rec.adc_peak_fraction == pytest.approx(0.295, abs=0.01)
+    assert qa.record(16384, tone_hz=1000, tone_dbv=-10.0, channels="LR", dwell_s=1.0).overloaded is False
+    fake.pops = [(2048 * 2 + 100, 5.0)]                          # in the dwell before the block
+    assert not qa.record(16384, tone_hz=1000, tone_dbv=-10.0, channels="LR", dwell_s=1.0).overloaded
+    fake.pops = [(2048 + 100, 5.0)]                              # in the block itself
+    assert qa.record(16384, tone_hz=1000, tone_dbv=-10.0, channels="LR").overloaded
+    lead = 2048 + 16384 + 2048
+    fake.pops = [(100, 5.0)]                                     # all of it kept: the lead-in counts
+    wave = np.zeros(lead)
+    assert qa.record_waveform(16384, left=wave, keep_all=True).overloaded
+    assert not qa.record_waveform(16384, left=wave).overloaded
+
+
 def test_output_range_choice():
     qa = QA403(FakeAnalyzer())
     assert qa.output_range_for(np.sqrt(2) * 10 ** (-20 / 20)) == -12

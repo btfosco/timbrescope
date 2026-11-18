@@ -51,8 +51,8 @@ class Recording:
     tone_hz: Optional[float]     # the bin-centred frequency actually played
     tone_dbv: Optional[float]
     seconds: float
-    overloaded: bool
-    adc_peak_fraction: float
+    overloaded: bool             # the ADC reached full scale within what is returned (the block, or all of it with keep_all)
+    adc_peak_fraction: float     # the largest ADC count there, a fraction of full scale
     output_wiring: Optional[str] = None   # "unbalanced" or "balanced" when a signal played
     input_wiring: str = "unbalanced"      # as the caller described it: the analyzer always reads IN+ minus IN-
     block_start: int = 0                  # where the block starts in the played stream, in frames (for phase readings)
@@ -522,10 +522,11 @@ class QA403:
                 told(None)
         seconds = time.monotonic() - t0
         raw_l, raw_r = P.deinterleave_in(data_in)
-        peak = float(max(np.abs(raw_l).max(), np.abs(raw_r).max()) / P.FULL_SCALE)
         adc_l_db, adc_r_db = cal.adc_db[self.input_range]
         start = lead if skip is None else skip
         keep = slice(None) if keep_all else slice(start, start + n)
+        # overload in what is returned: a spike in the lead-in or the dwell, thrown away, doesn't make a clean block clipped
+        peak = float(max(np.abs(raw_l[keep]).max(initial=0), np.abs(raw_r[keep]).max(initial=0)) / P.FULL_SCALE)
         left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep] * 10 ** (-self.ext_db[0] / 20)
         right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep] * 10 ** (-self.ext_db[1] / 20)
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
