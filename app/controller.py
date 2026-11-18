@@ -177,6 +177,9 @@ class Job:
         # (askAfterPrevious) and its ask, shown before anything else runs (_recipe_step_setup)
         self.owed: Optional[dict] = None
         self.step_meta: dict = {}                      # what the step now running set up that its run says (_recipe_step_setup)
+        # the step now running leaves its limit to the project, whose noise limit is the other quantity: a level in dBV
+        # where the step grades the S/N, or an S/N floor where it grades the level (_recipe_step_setup): not graded
+        self.limit_unfit = False
         # the device's gain as the job's steps read it, in the order they read it: {load, hz, gain} (ohms, 0 for none; the
         # frequency read at; dB, the channel with more), a probe's reading kept whether or not its level could be reached
         # (_gain_so_far)
@@ -3863,6 +3866,7 @@ class Controller:
         device can't reach asks nothing, (c)."""
         m, where = st["meas"], f"Step {i + 1}, {st['name']}"
         owed, job.step_meta, job.note_due, job.set_edits = job.owed, {}, None, None
+        job.limit_unfit = False
         out = ST.wiring(self.settings["path"])["out"]
         carried = owed is not None and i not in (owed["step"], owed["after"])
         with self.lock:
@@ -4075,9 +4079,14 @@ class Controller:
                         patch = dict(patch, **{m: dict(reset[m], **patch.get(m, {}))})
                     if st["limit"] not in (None, False):
                         patch = dict(patch, limits={m: st["limit"], "on": True})
+                    graded_by = self.settings["noise"].get("grade") if m == "noise" else None
                     if patch:
                         self.patch_settings(patch)
                         self._save_settings()
+                    # the project's noise limit means what its page grades by: a level (dBV) or an S/N floor (dB); a step
+                    # that grades by the other and sets no limit of its own has none, never one read as the other quantity
+                    job.limit_unfit = (m == "noise" and st["limit"] is None
+                                       and (graded_by == "Level") != (self.settings["noise"].get("grade") == "Level"))
                     job.set_edits = set()              # set up: what is changed by hand from here is said as such (N1)
                     why = self._set_up_otherwise(job, i, st)
                     if why:                            # changed while it waited at its own stops: never other than checked
@@ -5274,6 +5283,8 @@ class Controller:
                         if rstep is not None and rstep["limit"] is False:
                             snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
                             snap.pop("moreLimits", None)
+                        elif rstep is not None and job.limit_unfit:
+                            snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
 
                     def progress(k, n, msg, m=m, i=i, of=of):
                         with self.lock:

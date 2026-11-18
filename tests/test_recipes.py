@@ -680,3 +680,29 @@ def test_a_step_keeps_its_run_s_warnings(tmp_path):
     st = c.recipe_runs()[-1]["steps"][0]
     assert st["checks"] == [{"level": x["level"], "text": x["text"]} for x in run_checks]
     c.shutdown()
+
+
+def test_a_noise_step_graded_on_its_s_n_never_takes_the_project_s_noise_level_for_its_floor(tmp_path):
+    """The project's noise limit is a level in dBV while its page grades the level (Noise at most −110 dBV): a step that
+    grades the S/N and leaves its limit to the project isn't graded against it (an S/N of at least −110 dB passes every
+    device), and reads no limit. Where the page grades the S/N too, the project's limit is an S/N floor, and is taken."""
+    c = _demo(tmp_path, dut="none")
+    confirm(c)
+    snr = {"name": "Noise as S/N", "meas": "noise", "settings": {"noise": {"grade": "S/N against the reference", "snrRef": 0.0}}}
+    r = c.save_recipe({"name": "S/N, the project's limit", "steps": [snr]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    assert c.get_settings()["limits"]["noise"] == -110.0
+    assert j["results"][0]["verdict"] is None
+    st = c.recipe_runs()[-1]["steps"][0]
+    assert st["pass"] is None and st["graded"] is True                    # the card's "No limit"
+    # the page grading the S/N, its limit an S/N floor: the step takes it
+    c.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 130.0}})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    v = j["results"][0]["verdict"]
+    assert v["limit"] == 130.0 and v["atLeast"] is True and v["pass"] is False
+    # and the other way about: a step grading the level, with the page's limit an S/N floor, isn't graded against it
+    lvl = c.save_recipe({"name": "Level, the project's limit", "steps": [{"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}}]})
+    c.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 90.0}})
+    j, _ = through(c, c.run_recipe(lvl["id"], show=False))
+    assert j["results"][0]["verdict"] is None
+    c.shutdown()
