@@ -736,9 +736,11 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
         elif m == "xtalk":
             D = r["directions"]
             w.writerow(["frequency Hz", "L→R dB", "L→R floor dB", "R→L dB", "R→L floor dB"])
-            for i, fq in enumerate(D["LR"]["f"]):
-                w.writerow([fq, D["LR"]["db"][i], D["LR"]["floor"][i], D["RL"]["db"][i] if i < len(D["RL"]["db"]) else "",
-                            D["RL"]["floor"][i] if i < len(D["RL"]["floor"]) else ""])
+            # each direction by its own tones: a tone left out one way is missing from that direction's f alone, so a
+            # row is the tones of both, each direction's cells blank where it has no reading at that tone
+            by = {d: {fq: (D[d]["db"][i], D[d]["floor"][i]) for i, fq in enumerate(D[d]["f"])} for d in ("LR", "RL")}
+            for fq in sorted(set(by["LR"]) | set(by["RL"])):
+                w.writerow([fq] + [x for d in ("LR", "RL") for x in (by[d][fq] if fq in by[d] else ("", ""))])
         elif m == "pop":
             z = r["graph"]["zoom"]
             w.writerow(["seconds", "L volts", "R volts"])

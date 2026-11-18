@@ -226,7 +226,7 @@ def _synthetic(monkeypatch, table, f=(316.4, 632.8, 1259.8, 2519.5), lr=None):
     driven arrays (LL, RR) hold 1, the listening ones (LR, RL) 2."""
     monkeypatch.setattr(X, "_tone", lambda x, hz, fs: table[(int(round(float(x[0]))), hz)])
     arr = lambda k, n: np.full((n, 16), float(k), dtype=np.float32)
-    fl = {"L": list(f), "R": list(lr if lr is not None else f)}
+    fl = {"L": list(lr if lr is not None else f), "R": list(f)}
     raw = E.Raw("xtalk", 48000, {"LL": arr(1, len(fl["L"])), "LR": arr(2, len(fl["L"])), "RR": arr(1, len(fl["R"])), "RL": arr(2, len(fl["R"]))},
                 {"dbv": 0.0, "drive": None, "steps": {c: [{"f": hz, "input_range": 0, "overloaded": False} for hz in fl[c]] for c in "LR"},
                  "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR", "moved": [],
@@ -252,3 +252,25 @@ def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_re
     from app.readings import readings_rows
     by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
     assert by["At 1 kHz, L→R / R→L"][0].startswith("< -127 dB")
+
+
+def test_the_csv_puts_each_direction_at_its_own_tones(monkeypatch, tmp_path):
+    """channels-3: with 632.8 Hz left out of L→R only, the CSV walked L→R's tones and took R→L's readings by index, so
+    every R→L reading from there on sat one row early and the last was dropped."""
+    F = (316.4, 632.8, 1259.8, 2519.5)
+    table = {(1, hz): (1.0, 1e-20) for hz in F}
+    table.update({(2, hz): (10 ** (v / 10), 1e-14) for hz, v in zip(F, (-100.0, -94.0, -88.0, -82.0))})
+    r = _synthetic(monkeypatch, table, F, lr=(316.4, 1259.8, 2519.5))
+    assert r["directions"]["LR"]["f"] == [316.4, 1259.8, 2519.5] and r["directions"]["RL"]["f"] == list(F)
+    from app import readings as RD
+    path = tmp_path / "x.csv"
+    RD.write_csv(path, "xtalk", {"id": "r0001", "created": "2026-11-18T10:00:00", "results": r, "settings": ST.defaults()})
+    text = path.read_text(encoding="utf-8")
+    rows = [line.split(",") for line in text[text.index("frequency Hz"):].strip().splitlines()[1:]]
+    by = {float(row[0]): row for row in rows}
+    assert sorted(by) == list(F)
+    assert by[632.8][1:3] == ["", ""] and float(by[632.8][3]) == -94.0
+    for hz, v in zip(F, (-100.0, -94.0, -88.0, -82.0)):
+        assert float(by[hz][3]) == v                                  # R→L at its own tone
+        if hz != 632.8:
+            assert float(by[hz][1]) == v                              # L→R the same leak
