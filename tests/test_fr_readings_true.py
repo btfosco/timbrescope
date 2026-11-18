@@ -202,3 +202,14 @@ def test_readings_named_for_20_hz_say_where_a_stepped_sweep_read_them():
     labels = [x[0] for x in readings_rows("fr", r)]
     assert "Phase at 20.5 Hz" in labels and "Group delay at 20.5 Hz" in labels and "Phase at 20 Hz" not in labels
     assert any(x.startswith("At 20.5 Hz:") for x in labels) and "Phase delay at 20 kHz" in labels
+
+
+def test_the_simulated_loopback_reads_the_analyzers_own_latency_and_no_phase():
+    """The simulator delayed 46 whole frames while the app takes out 46.3036: its loopback read +45.5 degrees at 20 kHz
+    and a device delay of -6.3 us."""
+    qa = analyzer()
+    assert qa.transport.latency_frames(48000) == pytest.approx(46.3036) and qa.transport.latency_frames(96000) == pytest.approx(46.4913)
+    raw, s, r = measure(qa)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert abs(ch["phase20k"]) < 0.5 and abs(ch["extraDelayUs"]) < 0.5 and abs(ch["pd20kUs"]) < 0.5, ch

@@ -106,7 +106,7 @@ def test_frequency_response_by_log_sweep_and_its_display_options(qa):
         assert ch["gain1k"] == pytest.approx(0.0, abs=0.02)        # a gain: output against the generator
         assert abs(ch["flatMin"]) < 0.02 and abs(ch["flatMax"]) < 0.02
         assert ch["delayFrames"] == pytest.approx(46.3036, abs=1e-3)   # the analyzer's calibrated delay, taken out
-        assert ch["fittedDelayFrames"] == pytest.approx(46, abs=0.05)  # what the simulated analyzer's data say
+        assert ch["fittedDelayFrames"] == pytest.approx(46.3036, abs=0.05)  # what the simulated analyzer's data say: its delay is the real one's
         assert not ch["gated"]                                          # 65536 frames: too short a sweep to gate
     assert r["checks"][0]["level"] == "ok"
     assert abs(r["match"]["at1kDb"]) < 0.05
@@ -335,7 +335,7 @@ def test_phase_delay_of_a_known_roll_off():
         assert np.interp(hz, f, g["pd"]) == pytest.approx(want, abs=0.3)
     assert np.interp(1000.0, f, g["pd"]) == pytest.approx(-31.4, abs=0.3)
     assert all("pd" in r["graph"][c] for c in "LR") and r["channels"]["R"]["pd20kUs"] is not None
-    assert E._phase_delay([100.0, 1000.0], [180.0, 180.0])[0] == pytest.approx(-5000.0)   # inverted: half a cycle
+    assert E._phase_delay([100.0, 1000.0], [180.0, 180.0])[0] == pytest.approx(5000.0)    # inverted: half a cycle late, as the help says
     assert ST.validate_patch(ST.defaults(), {"thd": {"units": "W"}, "noise": {"units": "W"}})["thd"]["units"] == "W"
 
 

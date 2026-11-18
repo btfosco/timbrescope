@@ -73,8 +73,9 @@ def test_a_measured_loop_reads_the_margins_it_was_given(hookup, tmp_path):
     raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
     r = E.ANALYSE["fr"](raw, s)
     # Against the generator the app removes the real analyzer's calibrated delay (46.30 samples); the simulator delays
-    # by exactly 46, so its phase leads by the difference. L over R has no such error: both inputs share the delay.
-    lead = 0.0 if inj else (r["channels"]["R"]["delayFrames"] - fake.latency) / raw.fs
+    # by the same (latency_frames), so nothing is left; were they to differ the phase would lead by the difference. L over
+    # R has no such error: both inputs share the delay.
+    lead = 0.0 if inj else (r["channels"]["R"]["delayFrames"] - fake.latency_frames(raw.fs)) / raw.fs
     ref = exact(lead_s=lead)
     lp = r["loop"]["L" if inj else "R"]
     assert lp["inverted"] == inj and lp["label"] == ("L over R" if inj else "R")
