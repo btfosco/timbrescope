@@ -623,13 +623,17 @@
       await click('[data-act="run"]');
       await until('the sheet or the job', () => $('#sheet:not(.hidden) .dialog') || (QA.S.server.job && QA.S.server.job.id !== before), 10000);
       if ($('#sheet:not(.hidden) .dialog')) await confirmSheet();
-      const sizes = [];
-      let head = '', strip = '';
+      // the curve drawn point by point, counted for each reading drawn: where the page's reading shows a dash at the
+      // first steps (THD+N at 20 Hz on a small FFT), the graph draws another until the page's own has a point
+      const drawn = [];
+      let head = '', strip = '', title = null;
       const j = await until('the job to end, its curve seen on the way', () => {
         const x = QA.S.server.job, M = QA.graph.model();
         if (x && x.id !== before && x.state === 'running' && M && M.growing && QA.S.growing) {
           const n = M.series.length ? M.series[0].pts.length : 0;
-          if (sizes[sizes.length - 1] !== n) sizes.push(n);
+          if (M.title !== title) { title = M.title; drawn.push([]); }
+          const of = drawn[drawn.length - 1];
+          if (of[of.length - 1] !== n) of.push(n);
           head = $('#graphHead').textContent;
           const b = $('#plotEmpty');                    // over the growing curve: a strip with this sweep's own count
           if (b.classList.contains('top') && /Measurement in progress/.test(b.textContent) && /\d+ of \d+/.test(b.textContent) && b.querySelector('[role="progressbar"][aria-valuenow]')) strip = b.textContent;
@@ -637,7 +641,8 @@
         return x && x.id !== before && x.state !== 'running' ? x : null;
       }, 120000);
       if (j.state !== 'done') throw new Error('job ' + j.state + ': ' + (j.error || ''));
-      if (sizes.length < 3 || sizes.some((n, i) => i && n < sizes[i - 1])) throw new Error('the curve was seen at ' + sizes.join(', ') + ' points');
+      const sizes = drawn.length ? drawn[drawn.length - 1] : [];                  // the reading on show when the sweep ended
+      if (sizes.length < 3 || drawn.some((of) => of.some((n, i) => i && n < of[i - 1]))) throw new Error('the curve was seen at ' + drawn.map((of) => of.join(', ')).join(' points, then of another reading at ') + ' points');
       if (!/THD\+N against frequency, so far/.test(head) || !/Measuring/.test(head)) throw new Error('its head said: ' + head.slice(0, 120));
       if (!strip) throw new Error('no strip over the growing curve saying the measurement is in progress, with its steps counted');
       const r = await resultsFor('tvf', j.runIds[0]);
@@ -1449,7 +1454,7 @@
       await QA.set('session', 'load', 8);
       await QA.set('session', 'loadWatts', 2);
       await nav('session');
-      await until('the rating and what it means', () => /short of 4\.00 V RMS/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
+      await until('the rating and what it means', () => /beyond 4\.00 V RMS is refused/.test($('#panels').textContent) && $('[data-act="part-keep"][data-kind="loads"]:not([disabled])'));
       await click('[data-act="part-keep"][data-kind="loads"]');
       const kept = await until('kept in the parts', () => { const l = (QA.S.server.parts || {}).loads || []; return l.find((p) => p.ohms === 8 && p.watts === 2); });
       await QA.set('session', 'load', 4);
