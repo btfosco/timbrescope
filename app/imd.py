@@ -259,6 +259,9 @@ XTALK_SEEN = 8.0                # a tone in the listening channel counts 9 dB cl
 XTALK_CLEAR = 1000.0            # and the worst is a figure only 30 dB clear of it, where one bin's noise moves it under half a
                                 # decibel: nearer, the noise added to the leak and the largest of 31 such readings stood 1 to 8 dB
                                 # over the leak (8 dB at 2 dB clear, 3 at 10, 1 at 20), so it is said as a bound, no more than that
+XTALK_MARGIN = 10.0             # that bound leaves room for one bin's noise either way: its power up to 10 times what is expected
+                                # there (a bin exceeds that once in about 22 000). The largest reading alone was no bound: where
+                                # a few tones lead, noise pulled the leading one under its leak (1.2 dB under, in 19 of 60 runs)
 
 
 def _bins(x: np.ndarray) -> np.ndarray:
@@ -294,7 +297,7 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
         out["crosstalk"] = {}
         for drv, vic in (("L", "R"), ("R", "L")):
             pd, pv = _bins(raw.arrays["x" + drv + drv]), _bins(raw.arrays["x" + drv + vic])
-            f, db, floor, bound, clear = [], [], [], [], []
+            f, db, floor, bound, clear, most = [], [], [], [], [], []
             for k in ks:
                 # the noise round the tone in the listening channel: the bins either side that hold no tone
                 near = [j for j in range(k - 12, k + 13) if j != k and j > 0 and j not in set(ks.tolist())]
@@ -307,14 +310,20 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
                 # what an uncounted tone is under: the noise with the threshold on it (the plain floor understated it by 9 dB)
                 bound.append(E.num(M.db_power(nz * XTALK_SEEN / pd[k]), 1) if pd[k] > 0 and nz > 0 else None)
                 clear.append(seen and pv[k] - nz > XTALK_CLEAR * nz)
+                # a counted tone not clear of the noise: the most its leak can be, its bin's amplitude with one bin's noise
+                # (XTALK_MARGIN times the expected power) added in phase, rounded up
+                most.append(math.ceil(10 * M.db_power((math.sqrt(pv[k]) + math.sqrt(XTALK_MARGIN * nz)) ** 2 / pd[k])) / 10
+                            if seen and not clear[-1] else None)
             got = [(v, f[i], clear[i]) for i, v in enumerate(db) if v is not None]
             unc = [(b, f[i]) for i, (v, b) in enumerate(zip(db, bound)) if v is None and b is not None]
             w, u = (max(got) if got else None), (max(unc) if unc else None)
-            if w is not None and (u is None or w[0] >= u[0]):
-                # the largest reading: a figure where it stands well clear of the noise, else no more than it (a bound)
-                worst = {"db": w[0], "hz": w[1], "bound": not w[2]}
-            elif w is not None:                            # an uncounted tone's bound stands over every reading
-                worst = {"db": u[0], "hz": u[1], "bound": True}
+            if w is not None:
+                # the worst: the largest of the readings well clear of the noise (figures), the most a reading nearer
+                # the noise can hide and the uncounted tones' bounds (bounds); a figure only where a figure is largest
+                cand = [(v, f[i], False) for i, v in enumerate(db) if v is not None and clear[i]]
+                cand += [(b, f[i], True) for i, b in enumerate(most) if b is not None] + [(b, hz, True) for b, hz in unc]
+                top = max(cand, key=lambda c: (c[0], not c[2]))
+                worst = {"db": top[0], "hz": top[1], "bound": top[2]}
             else:
                 worst = None                               # nothing counted: under floorWorst
             out["crosstalk"][drv + vic] = {"f": f, "db": db, "floor": floor, "bound": bound, "worst": worst,
