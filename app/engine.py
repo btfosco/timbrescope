@@ -1407,6 +1407,16 @@ def drive_problem(meas: str, s: dict) -> Optional[str]:
     return None
 
 
+def tone_n(n: int, f: float, fs: int) -> int:
+    """The probe's and the trim's reading length: n, doubled (to SW.ADAPT_MAX at most) until a tone at f sits far
+    enough up the bins (through Hann) for its harmonics to be told from it. Fewer, and THD+N reads nothing
+    (harmonics_unread): at 192 kHz a 20 Hz probe on 32768 points was refused as "mostly noise (THD+N +nan dB)", and
+    at 48 kHz a 20 Hz trim on 8192 points no longer saw a device clipping."""
+    while f * n / fs < 2 * M._LOBE["hann"] + 2 and n < SW.ADAPT_MAX:
+        n *= 2
+    return int(n)
+
+
 def probe_level(target_dbv: float, below: float = PROBE_BELOW_DB) -> float:
     return max(PROBE_MIN_DBV, min(PROBE_MAX_DBV, target_dbv - below))
 
@@ -1457,7 +1467,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     for i, below in enumerate(PROBE_RUNGS_DB):
         p = probe_level(target_dbv, below)
         ctx.progress(0, 2, f"Probing the gain: {p:+.1f} dBV at the device")
-        rec = _record_tone(ctx, TRIM_FFT, f, p, chans, exact)
+        rec = _record_tone(ctx, tone_n(TRIM_FFT, f, qa.sample_rate), f, p, chans, exact)
         if rec.overloaded:
             raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: far more "
                                "than the 40 V RMS its inputs take. Nothing louder was played. Disconnect the inputs, then "
@@ -1472,10 +1482,11 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
                 break                          # the next rung could already be near the target
     _set_range(ctx, auto_range(ctx.qa, seen if math.isfinite(seen) else -100.0))
     ctx.progress(1, 2, f"Probing the gain: {p:+.1f} dBV at the device, input {qa.input_range:+d} dBV")
-    rec = _record_tone(ctx, PROBE_FFT, f, p, chans, exact)
+    n = tone_n(PROBE_FFT, f, qa.sample_rate)
+    rec = _record_tone(ctx, n, f, p, chans, exact)
     while rec.overloaded and qa.input_range < SW.P.INPUT_RANGES_DBV[-1]:
         _set_range(ctx, SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
-        rec = _record_tone(ctx, PROBE_FFT, f, p, chans, exact)
+        rec = _record_tone(ctx, n, f, p, chans, exact)
     ctx.check()
     gains, outs = {}, {}
     for c in chans:
@@ -1484,11 +1495,18 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             side = "left" if c == "L" else "right"
             if rec.overloaded:
                 why = ", clipped"
+            elif t.harmonics_unread and math.isfinite(t.fundamental_dbv):
+                # a tone too low for the longest reading to tell its harmonics from it: nothing says it isn't noise
+                raise MeasureError(f"The probe, {p:+.1f} dBV at the device, reads {t.fundamental_dbv:+.1f} dBV at the {side} input, "
+                                   f"but at {rec.tone_hz:.3g} Hz on {n} points the tone is too few FFT bins up for its THD+N to be "
+                                   "read, so it can't be told from noise: no gain to set the level from. A higher frequency, or a "
+                                   f"lower sample rate, reads it. Nothing louder than {p:+.1f} dBV was played.")
             elif (t.thd_db is not None and math.isfinite(t.thd_db) and t.thd_db > PROBE_NOISY_DB
                   and math.isfinite(t.snr_db) and t.snr_db > -PROBE_SEEN_DB):     # a clear tone, but distorted
                 why = f", distorted (THD {t.thd_db:+.0f} dB): the device may be clipping or oscillating"
             else:
-                why = f", mostly noise (THD+N {t.thdn_db:+.0f} dB)"
+                why = (f", mostly noise (THD+N {t.thdn_db:+.0f} dB)" if math.isfinite(t.thdn_db) else
+                       ", its THD+N unreadable (the tone's leakage stands over the rest): it can't be told from noise")
             raise MeasureError(f"The probe, {p:+.1f} dBV at the device, reads {t.fundamental_dbv:+.1f} dBV at the {side} "
                                f"input{why}: no gain to set the level from. Is the device on, and its output connected? "
                                f"Nothing louder than {p:+.1f} dBV was played.")
@@ -1544,7 +1562,7 @@ def probe_hz(meas: str, s: dict) -> float:
         f = float(g["freq"])
     else:
         f = PROBE_HZ
-    return float(signals.bin_centred(f, fs, PROBE_FFT))
+    return float(signals.bin_centred(f, fs, tone_n(PROBE_FFT, f, fs)))
 
 
 def finds_its_level(meas: str, s: dict) -> bool:
@@ -1590,7 +1608,7 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     total, out, thdn, err = 0.0, None, None, 0.0
     for k in range(TRIM_TRIES):
         ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
-        rec = _record_tone(ctx, TRIM_FFT, f, gen, chans, exact)
+        rec = _record_tone(ctx, tone_n(TRIM_FFT, f, ctx.qa.sample_rate), f, gen, chans, exact)
         ctx.check()
         if rec.overloaded:
             raise MeasureError(f"At {gen:+.2f} dBV in, the output overloaded the {ctx.qa.input_range:+d} dBV range: more than "
@@ -1614,6 +1632,12 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     if short > TRIM_SHORT_DB and thdn is not None and thdn > TRIM_CLIP_THDN_DB:
         raise MeasureError(f"The device can't give {d['text']}: at {gen:+.2f} dBV in its output reads {out:+.2f} dBV, {short:.2f} dB short, "
                            f"at {100 * 10 ** (thdn / 20):.3g} % THD+N: it is clipping. Ask for less, or measure its maximum output.")
+    if short > TRIM_SHORT_DB and thdn is None:
+        # short of the target with no THD+N to say whether it is clipping (a tone too low for even the longest reading
+        # to tell its harmonics apart): refused rather than run on unwatched
+        raise MeasureError(f"The device can't give {d['text']}: at {gen:+.2f} dBV in its output reads {out:+.2f} dBV, {short:.2f} dB short, "
+                           f"and at {rec.tone_hz:.3g} Hz its THD+N can't be read (the tone too few FFT bins up), so whether it is "
+                           "clipping can't be told. Ask for less, a higher frequency or a lower sample rate.")
     d.update(achievedDbv=round(float(out), 4) if out is not None else None, shortDb=round(float(short), 4), thdnDb=round(float(thdn), 3) if thdn is not None else None,
              trimTries=k + 1)
     return gen, round(float(total), 4)
@@ -2209,21 +2233,28 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": f"{g['win']} {how}, so THD, the harmonics, THD+N, SNR and the noise readings were "
                                               "taken through Hann from the same blocks; the spectrum keeps the window chosen."})
     # the leakage against both residuals it was taken from: THD+N's, and the SNR's noise (THD+N less the harmonics);
-    # where it stood over what it left, those read nothing (measure.LEAK_TRUST)
+    # where it stood too far over what it left for the window's model to be trusted, those read nothing (measure.leak_trust)
     def _near(ch):
         lk_, res = ch.get("leakageDbc"), [v for v in (ch.get("thdn"), -ch["snr"] if ch.get("snr") is not None else None) if v is not None]
         return lk_ is not None and bool(res) and lk_ > min(res) - 10
     lk = [chans[c]["leakageDbc"] for c in "LR" if _near(chans[c])]
     over = [c for c in "LR" if chans[c].get("leakageOver")]
+    # what puts a tone between bins onto one, as this run was made: the analyzer's own tone rounded to the FFT, an
+    # outside one resampled (Read the tone by is offered only when listening, and not where resampling just failed)
+    onto_bin = ["Round to the FFT On"] if tone else ([] if fit.get("why") else ["Read the tone by Resample"])
     if over:
-        checks.append({"level": "warn", "text": f"The tone's leakage through {g['win']} stands over what is left of the residual once it is "
-                                                f"taken off, so {'THD+N and SNR' if any(chans[c]['thdn'] is None for c in over) else 'SNR'} "
-                                                "read nothing: the reading would be the model's error. Round to the FFT On, Read the tone by "
-                                                "Resample, or the Hann window reads them."})
+        # those, or a window whose leakage stays far under the noise
+        ways = onto_bin + (["the Equiripple window"] if g["win"] != "Equiripple" else [])
+        checks.append({"level": "warn", "text": f"The tone's leakage through {g['win']} stands too far over what is left of the residual once it is "
+                                                f"taken off for its model to be trusted, so {'THD+N and SNR' if any(chans[c]['thdn'] is None for c in over) else 'SNR'} "
+                                                f"read nothing: the reading would be the model's error. {' or '.join(ways)} reads them."})
     elif lk:
+        # a tone already on a bin leaks only through a window whose sidelobes never vanish (Kaiser): a cosine sum leaks none
+        how = ("Hann or Blackman-Harris leaks none of a tone on a bin." if not window_between else
+               f"{' or '.join(onto_bin)} keeps the tone on a bin instead." if onto_bin else "")
         checks.append({"level": "warn", "text": f"The tone's leakage through the window reaches {max(lk):.0f} dB in the band, within 10 dB of "
                                                 "the residual read: what was taken off it is modelled, and THD+N and SNR are only as good as the "
-                                                "model. Round to the FFT On, or Read the tone by Resample, keeps the tone on a bin instead."})
+                                                f"model. {how}".rstrip()})
     unread = [c for c in "LR" if chans[c].get("harmonicsUnread")]
     if unread:
         checks.append({"level": "warn", "text": f"The tone ({float(f0):.3g} Hz) is so few FFT bins up that its second harmonic's lobe overlaps its "
@@ -2713,6 +2744,13 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
     dist = max(total - rest, 0.0)
     mains = measured_mains(sp, mains) or mains                   # the multiples at the mains as it is (E5)
     hs = hum_split(sp, mains, lo, hi, wt, f0)
+    if hs.get("coarse"):
+        # the bins too coarse to read the multiples apart: hum can't be told from noise, so the two are given together
+        # (at 4096 points, 11.7 Hz bins, a residual nearly all 60 Hz hum read as 100 % noise and no hum)
+        parts = {"thd": dist, "humNoise": rest}
+        return {**{k: (num(10 * math.log10(v), 2) if v > 0 else None) for k, v in parts.items()}, "hum": None, "noise": None,
+                "share": {**{k: num(v / total, 4) for k, v in parts.items()}, "hum": None, "noise": None},
+                "most": max(parts, key=parts.get), "humLines": [], "humKind": None, "humCoarse": True}
     # multiples inside THD+N's notch aren't in the reading, so they aren't in its make-up either
     notch = getattr(r, "notch_hz", None)
     if notch:
@@ -2724,7 +2762,7 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
     parts = {"thd": dist, "hum": hum, "noise": noise}
     return {**{k: (num(10 * math.log10(v), 2) if v > 0 else None) for k, v in parts.items()},
             "share": {k: num(v / total, 4) for k, v in parts.items()}, "most": max(parts, key=parts.get),
-            "humLines": hs["lines"][:8], "humKind": hum_kind(hs) if hum / total > 0.25 else None}
+            "humLines": hs["lines"][:8], "humKind": hum_kind(hs) if hum / total > 0.25 else None, "humCoarse": False}
 
 
 def hum_kind(h: dict) -> Optional[dict]:

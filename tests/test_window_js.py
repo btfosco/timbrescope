@@ -1514,6 +1514,15 @@ def test_a_tone_too_few_bins_up_and_hum_too_coarse_say_why_in_their_tiles(app):
               + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
     assert ans["thd"].count("too few bins up: a larger FFT reads it") >= 3 and "no harmonic above the noise" not in ans["thd"]
     assert "bins too coarse: a larger FFT" in ans["noise"] and "not told apart" in ans["noise"] and "no hum line found" not in ans["noise"]
+    # Level & distortion at 4096 points with hum: 'THD+N is made of' gives hum and noise together and says why (it said
+    # 100 % noise, no hum)
+    c.set(thd={"fft": 4096, "freq": 1000.0})
+    c.run("thd", wait=True)
+    coarse = c.results("thd")
+    assert coarse["results"]["channels"]["L"]["made"]["humCoarse"]
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(coarse) + "; return QA.tiles('thd');")
+    made = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans.split('data-tile="thdn_made"')[1].split('data-tile=')[0]))
+    assert "hum and noise" in made and "too coarse to tell hum from noise: a larger FFT" in made and "noise 100" not in made
 
 
 def _steps_tile(html):

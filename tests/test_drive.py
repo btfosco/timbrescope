@@ -342,3 +342,38 @@ def test_the_level_sweeps_percent_marks_are_refined_between_the_steps():
     s2 = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Test amp", "load": 8.0}, "maxout": {"fft": 8192}})
     mo = MO.analyse(MO.acquire(E.Ctx(qa, s2)), s2)
     assert L["outAt"]["1"] == pytest.approx(mo["channels"]["L"]["watts"], rel=0.05)
+
+
+def amp_at(rate, gain_db=20.0, clip_v=12.0):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=gain_db, dut_clip_v=clip_v)
+    qa = QA403(fake, relock_s=0, sample_rate=rate)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa
+
+
+def test_a_low_tone_is_probed_and_trimmed_on_readings_long_enough_to_read_its_thd_n():
+    """The probe's last reading (32768 points) and the trim's (8192) left a low tone so few bins up that THD+N read
+    nothing: at 192 kHz a 20 Hz probe of a working amplifier was refused as "mostly noise (THD+N +nan dB)", and at
+    48 kHz a 20 or 25 Hz trim no longer saw a device clipping (2 V asked of one that clips at 1 V ran on, flagged only
+    'short'). Both readings now grow until the tone stands clear."""
+    s = amp_settings(drive="Output volts", outV=1.0, fft=131072, freq=20.0)
+    s["analyzer"]["rate"] = 192000
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(amp_at(192000), s)), s)
+    d = r["drive"]
+    assert d["achievedDbv"] == pytest.approx(0.0, abs=0.05) and d["thdnDb"] is not None and d["thdnDb"] < -50
+    assert d["probeHz"] == pytest.approx(E.probe_hz("thd", s), abs=1e-9) and d["probeHz"] == pytest.approx(20.0, abs=1.5)
+    s["thd"].update(outV=2.0)
+    with pytest.raises(E.MeasureError, match="it is clipping"):
+        E.acquire_thd(E.Ctx(amp_at(192000, clip_v=1.0), s))
+    for f in (20.0, 25.0):
+        s = amp_settings(drive="Output volts", outV=2.0, freq=f)
+        with pytest.raises(E.MeasureError, match="it is clipping"):
+            E.acquire_thd(E.Ctx(amp_at(48000, clip_v=1.0), s))
+    assert E.tone_n(E.TRIM_FFT, 20.0, 48000) == 16384 and E.tone_n(E.PROBE_FFT, 1000.0, 48000) == E.PROBE_FFT
+    # a tone too low for even the longest reading: refused for what it is, not as noise reading "+nan dB"
+    s = amp_settings(drive="Output volts", outV=1.0, fft=131072, freq=2.0)
+    s["analyzer"]["rate"] = 192000
+    with pytest.raises(E.MeasureError, match="too few FFT bins up") as e:
+        E.acquire_thd(E.Ctx(amp_at(192000), s))
+    assert "nan" not in str(e.value) and "Is the device on" not in str(e.value)

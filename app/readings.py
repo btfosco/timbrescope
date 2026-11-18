@@ -258,9 +258,11 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         _oob_rows(rows, ch)
         made = {c: (ch.get(c) or {}).get("made") for c in "LR"}
         if any(made.values()):
-            for key, label in (("thd", "distortion"), ("hum", "hum"), ("noise", "noise")):
+            # bins too coarse to read the mains' multiples apart: hum and noise only together (humCoarse), the two apart a dash
+            coarse = any(made[c] and made[c].get("humCoarse") for c in "LR")
+            for key, label in (("thd", "distortion"), ("hum", "hum"), ("noise", "noise")) + ((("humNoise", "hum and noise, not told apart"),) if coarse else ()):
                 rows.append([f"THD+N is made of: {label}"] + [
-                    "—" if not made[c] else f"{100 * made[c]['share'][key]:.0f} %" + (f" ({made[c][key]:.1f} dB)" if made[c][key] is not None else "")
+                    "—" if not made[c] or made[c]["share"].get(key) is None else f"{100 * made[c]['share'][key]:.0f} %" + (f" ({made[c][key]:.1f} dB)" if made[c].get(key) is not None else "")
                     for c in "LR"])
         both("SINAD", "sinad", 1, "dB"); both("ENOB", "enob", 2, "bits"); both("Phase", "phase", 1, "°")
         if any((ch.get(c) or {}).get("snrMeasured") is not None for c in "LR"):

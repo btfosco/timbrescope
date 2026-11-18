@@ -449,8 +449,11 @@ analyzer's inputs:
    20 dB of the target. So a device with 60 dB of gain is probed 80 dB under its target. Then one longer reading at
    that level on the most sensitive range. Its gain, per playing channel, sets the generator: target minus the larger
    gain. A probe that reads mostly noise or distortion (THD+N above −30 dB) stops the run, nothing louder played.
-3. **The trim** (`thd`, `fr`, `tvf`): one 8k-frame reading at that level, and one correction toward the target (at
-   most +1 dB, −3 dB) for a gain that sags as the level rises. A trim reading that overloads its range (more than 3 dB
+   The readings are 8k frames on the rungs and 32k on the last, longer for a low tone (doubled, to 256k at most,
+   until the tone stands at least 6 bins up, so its THD+N can be read: 64k for 20 Hz at 192 kHz); a tone too low for
+   even that stops the run there, since a probe whose THD+N can't be read can't be told from noise.
+3. **The trim** (`thd`, `fr`, `tvf`): one 8k-frame reading at that level (longer for a low tone, as the probe's), and
+   one correction toward the target (at most +1 dB, −3 dB) for a gain that sags as the level rises. A trim reading that overloads its range (more than 3 dB
    over the target) stops the run. The generator is never set above the ceiling: a target
    that would need more fails the run, after the probe, with the gain in the message.
 4. **A level sweep** steps through output levels from `from…` to `to…`, `step` dB apart, each at target minus the
@@ -463,7 +466,8 @@ The run records it all as `results.drive`: `{by, unit ("V"|"W"), loadOhms, targe
 ("1 W into 8 Ω"), key, probeDbv, probeHz, probeRange, gainDb {L, R}, probeOutDbv {L, R}, generatorDbv, trimDb, trimTries,
 achievedDbv, shortDb, thdnDb}` (the trim reads, corrects and reads again, up to 4 times, until the output is within 0.02 dB;
 `achievedDbv` is what the last reading gave, `shortDb` the target less that, `thdnDb` the THD+N there; a shortfall over 0.25 dB,
-or THD+N over 10 % there, raises a flag on the run, and a level the device gives only by clipping is refused) (a level
+or THD+N over 10 % there, raises a flag on the run, and a level the device gives only by clipping is refused, as is one
+short of the target where THD+N can't be read) (a level
 sweep: `generatorFrom`, `generatorDbv` for its last step, `endsAtCeiling`, and no trim). `results.loadOhms` is the load
 named when the run was taken, and per channel `volts` (RMS) and `watts` (null without a load) go with every Level &
 distortion reading and every step.
@@ -1459,7 +1463,7 @@ that isn't one steady tone.
 | `thdnLevel`, `thdLevel`, `noiseLevel` | THD+N's residual, the harmonics THD counts and the noise alone as levels, dBV: their own powers, so they don't move with `thd.thdRef` (null where the ratio reads nothing) |
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone, its harmonics and the mains lines' skirts don't count; `input` at 1 kHz only) |
 | `rmsWide`, `peakV`, `samplePeakV`, `crest` | the whole first block, DC removed (the DC fitted with the fundamental where its frequency is known: the analyzer's own tone, or an outside one found by resampling; else the block's mean), no band or weighting: RMS (dBV; over whole cycles of the fundamental where it is known), the true peak between the samples (volts: the largest samples looked between to a sixteenth of a sample with a band-limited interpolation; a tone at a quarter of the rate can read 3 dB higher than its largest sample), the largest sample, crest factor from the true peak (dB; 3.01 for a sine) |
-| `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it. Hum is every multiple of the mains up to 3 kHz whose line (its lobe's power less the noise expected there, from the ring of bins beside it with every other multiple's lobe left out) stands clear of that noise by a chi-squared quantile spread over the multiples tested (about 1 false line in 100 spectra), other than where one falls on the tone or a harmonic; `above` is the lobe's power over the noise's, dB |
+| `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it, `humCoarse` true when the bins are too coarse to read the mains' multiples apart (as Noise & hum's `humCoarse`): hum can't be told from noise there, so `hum`, `noise` and their shares are null and `humNoise` (dB) with `share.humNoise` gives the two together (`most` is `thd` or `humNoise`); a larger FFT splits them. Hum is every multiple of the mains up to 3 kHz whose line (its lobe's power less the noise expected there, from the ring of bins beside it with every other multiple's lobe left out) stands clear of that noise by a chi-squared quantile spread over the multiples tested (about 1 false line in 100 spectra), other than where one falls on the tone or a harmonic; `above` is the lobe's power over the noise's, dB |
 | `polarity` | from `phase`: `same` (within 45° of 0°: the tile's Normal), `inverted` (within 45° of 180°: Inverted), `unclear` (neither: one tone can't say), or null without a phase |
 | `peakPos`, `peakNeg`, `asym` | the highest and lowest points of the first block, DC removed as above (volts; between the samples: each cycle's parabola top, the median over the cycles, or with under 16 samples a cycle the band-limited interpolation the true peak uses), and the positive over the negative in dB: 0 for a wave treated alike both ways |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
@@ -1467,7 +1471,7 @@ that isn't one steady tone.
 | `releaseS` | with `thd.release` `Measure` (the analyzer's own tone, a range under +24 dBV): `{L, R}`, how long after leaving the +42 dBV range the tone read within 0.1 dB of its final level (counted from the range change: the driver's own wait, the time to the stream's start and the record's lead-in included, and on the way to 0 dBV the wait on +6 dBV; null: not within 2.5 s). Check the analyzer times it; the driver's wait after a range change follows it on `Measured` |
 | `thdFloor` | the harmonics' floors summed, dB against the fundamental: THD is under this when no harmonic stands clear (`thd` null), and the window shows it as `<` |
 | `harmonicsUnread` | true when the tone is so few FFT bins up that H2's lobe overlaps its own: `thd`, `thdn`, `snr` and `made` are null (a larger FFT reads them); also on each step of a frequency sweep |
-| `leakageOver` | true when, for a tone between bins, the leakage taken off stood over what it left: `thdn` and/or `snr` are null rather than the model's error |
+| `leakageOver` | true when, for a tone between bins, the leakage taken off stood too far over what it left for the window's model of it to be trusted (more than 10 times through Hann, 0.5 through Blackman-Harris, 0.3 through the flat top, 0.2 through Kaiser 14, 1 through the others): `thdn` and/or `snr` are null rather than the model's error |
 | `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 12.5 dB in a single spectrum so that noise alone shows one in about 20 spectra (the floor estimate's scatter counted in), neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains` up to the 50th, else `spur` (Noise & hum has them too, without `dbc`) |
 | `oob` | what lies above the audio band (from 20 kHz, or the band's top, to 0.45 × the rate; null at 48 kHz): `{from, to, rms, peak {hz, dbv, above, aboveRef}, suspect, wideDb, wide}`: `rms` the power up there, `peak` its largest line that isn't a harmonic of the tone (`above` over a bin's noise, `aboveRef` over the noise in a kilohertz around it), `suspect` when that stands 10 dB over the kilohertz's noise (the same tone then clears the same margin whatever the FFT size), `wide` when the band's power stands 10 dB over what its own floor accounts for with the peak left out (broad energy: a wideband or bursting oscillation) |
 
@@ -1488,8 +1492,8 @@ How these are worked out:
   outside (the tone's offset read from the window's own shape, the phase of its mirror image at -f fitted), and the
   harmonics are read from the spectrum less it; per channel `leakageDbc` says how much was in the band (null when
   none), and a check warns when it comes within 10 dB of the THD+N or the SNR's noise. For a tone between bins, where
-  the leakage taken off stands over what it leaves, THD+N or SNR (whichever) is null and `leakageOver` true, with a
-  check: the reading would be the model's error. With Kaiser 5, Kaiser 7 or Bartlett chosen, or Rectangle or Hamming
+  the leakage taken off stands too far over what it leaves for the window's model to be trusted (see `leakageOver`),
+  THD+N or SNR (whichever) is null and `leakageOver` true, with a check: the reading would be the model's error. With Kaiser 5, Kaiser 7 or Bartlett chosen, or Rectangle or Hamming
   for a tone between bins read by Window, THD, the harmonics, THD+N, SNR and the noise readings are all taken through
   Hann from the same blocks (`noiseWindow` Hann); the spectrum keeps the window chosen. Resample (the default) is the
   best reading of an external source; Kaiser 14 the best window.
