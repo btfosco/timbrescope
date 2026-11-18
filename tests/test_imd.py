@@ -163,7 +163,7 @@ def test_your_own_pair_the_orders_and_the_dfd_reference():
     assert L["d2"] == pytest.approx(20 * math.log10(0.02 * a), abs=0.3)                       # a2 A^2 over A
     assert L["d3"] == pytest.approx(20 * math.log10(0.75 * 0.05 * a * a * math.sqrt(2)), abs=0.3)   # two of 3/4 a3 A^3, as power
     assert set(L["orders"]) == {"2", "3"} and L["orders"]["2"] == L["d2"]
-    # against both tones' voltages summed, the two d3 products added as voltages (Audio Precision's CCIF, REW)
+    # against both tones' voltages summed, the two d3 products added as voltages (Audio Precision's DFD, REW)
     r2 = I.analyse(I.acquire(E.Ctx(qa, s)), ST.validate_patch(s, {"imd": {"ccifRef": "Both tones", "sum": "Voltages", "maxOrder": 5}}))
     L2 = r2["channels"]["L"]
     assert r2["reference"] == "both tones, their voltages summed" and L2["d2"] == pytest.approx(L["d2"] - 6.02, abs=0.1)
@@ -222,7 +222,12 @@ def test_dim_a_square_and_a_sine():
     assert (clean["imd"] is None or clean["imd"] < -150) and clean["level"] == pytest.approx(20 * math.log10(0.5 / math.sqrt(2)), abs=0.05)
     bent = 0.5 * unit + 0.3 * (0.5 * unit) ** 3
     dirty = I.analyse_block(bent, fs, "DIM30", f1, f2, "DIM", 10, "one", peak_db)
-    assert dirty["imd"] is not None and -60 < dirty["imd"] < -10 and len(dirty["orders"]) == 9
+    assert dirty["imd"] is not None and -60 < dirty["imd"] < -10 and set(dirty["orders"]) == {"2", "3"}
+    # the square has odd harmonics only: against an odd one the product is second order, an even k needs two (third)
+    assert [p[2] for p in names] == [2, 3, 2, 3, 2, 3, 2, 3, 2]
+    square = 0.5 * unit + 0.05 * (0.5 * unit) ** 2 + 1e-7 * np.random.default_rng(4).standard_normal(n)     # a pure square law: second order only
+    sq = I.analyse_block(square, fs, "DIM30", f1, f2, "DIM", 3, "one", peak_db)
+    assert sq["d3"] is None and sq["d2"] == pytest.approx(sq["imd"], abs=0.01) and all(p["order"] == 2 for p in sq["products"] if p["dbc"] is not None)
     # through the app: refused at 48 kHz, measured at 96 kHz
     qa = qa_with(distortion=(0.0, 0.05))
     with pytest.raises(E.MeasureError, match="96 kHz"):
@@ -464,3 +469,89 @@ def test_each_order_under_the_noise_carries_its_own_bound_and_the_readings_say_l
         if r["channels"][c]["imd"] is None:
             assert by["IMD"][k] == "< " + f"{r['channels'][c]['bound']:.1f} dB"
     assert not any(cell == "—" for row in readings_rows("imd", r) for cell in row[1:] if row[0] in ("IMD", "d2", "d3", "d4", "d5"))
+
+
+@pytest.mark.parametrize("low", [60.0, 50.0])
+def test_smpte_s_thirteen_orders_read_right_with_the_low_tone_ten_bins_wide(low):
+    # 192 kHz on 32k: sidebands 9-10 bins apart. Masked only to order 9, the noise beside a product was read on the
+    # sidebands of order 10 and up, and products 60 dB over the true floor read 'below the noise'
+    from qa403 import signals
+    fs, n = 192000, 32768
+    f1, f2 = signals.bin_centred(low, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    w1 = 2 * np.pi * f1 * t
+    env = 1 + sum(1e-3 * np.cos(k * w1 + 0.3 * k) for k in range(1, 20))      # every order's AM 60 dB down, to order 20
+    x = 0.8 * np.sin(w1) + 0.2 * env * np.sin(2 * np.pi * f2 * t) + 1e-8 * np.random.default_rng(2).standard_normal(n)
+    mo = I.standard_max_order("SMPTE", "Sidebands", f1)
+    r = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", mo, "one", None, "volts")
+    assert r["imd"] == pytest.approx(10 * math.log10((mo - 1) * 1e-6), abs=0.05)
+    assert all(v == pytest.approx(-60.0, abs=0.1) for v in r["orders"].values())
+    assert r["floor"] < -140
+
+
+def test_a_sweep_s_worst_is_under_its_quietest_unseen_step_s_bound_not_the_last_step_s():
+    from app import words as W
+    sweep = dict(std="SMPTE", mode="Sweep", maxOrder="4 pairs (orders 2–5)", step=10.0, fft=32768, floor="Off")
+    sweep["from"], sweep["to"] = -50.0, -10.0
+    r, _ = run(qa_with(), **sweep)
+    ch = r["channels"]["L"]
+    bounds = [st["L"]["bound"] for st in r["steps"]]
+    assert ch["worst"] is None and ch["unseenBound"] == max(bounds) and max(bounds) > bounds[-1] + 30
+    assert f"below the noise (< {W.pct_of_db(max(bounds))})" in r["summary"]
+    assert f"(< {W.pct_of_db(bounds[-1])})" not in r["summary"]
+    r, _ = run(qa_with(distortion=(3e-5, 0.0)), **sweep)     # seen only at the loudest step
+    ch = r["channels"]["L"]
+    assert ch["worst"] is not None and ch["unseenBound"] > ch["worst"]
+    assert f"{W.pct_of_db(ch['worst'])} (< {W.pct_of_db(ch['unseenBound'])} where below the noise)" in r["summary"]
+
+
+def test_sidebands_on_a_multiple_of_the_mains_are_warned_of_not_only_a_low_tone_on_the_mains():
+    def warns(mains, **g):
+        s = ST.defaults()
+        s["imd"].update(dict(fft=65536, maxOrder="Standard"), **g)
+        s["noise"]["mains"] = mains
+        r = I.analyse(I.acquire(E.Ctx(qa_with(), s)), s)
+        return [ch["text"] for ch in r["checks"] if "mains" in ch["text"]]
+    w = warns(50.0)                                   # 60 Hz on 50 Hz mains: 300 and 600 Hz are multiples of both
+    assert len(w) == 1 and "Orders 6 and 11 of the sidebands (300.3, 600.6 Hz from the high tone)" in w[0]
+    w = warns(60.0, lowTone="Off the mains")          # 49.8 Hz on 60 Hz mains: 12 x 49.8 lies 2.4 Hz from 600
+    assert len(w) == 1 and "Orders 7 and 13" in w[0]
+    w = warns(60.0)                                   # the low tone on the mains: the warning there was, alone
+    assert len(w) == 1 and "sits on the mains frequency" in w[0]
+    assert warns(60.0, std="DIN") == []
+
+
+def test_a_multitone_s_and_dim_s_level_is_the_output_s_peak_through_a_device_that_isn_t_flat():
+    from qa403 import signals
+    def allpass(x, fs):                                # one pole at 1 kHz: the level unchanged, the phases moved
+        f = np.fft.rfftfreq(len(x), 1 / fs)
+        return np.fft.irfft(np.fft.rfft(x) * (1 - 1j * f / 1000) / (1 + 1j * f / 1000), len(x))
+    fs, n = 48000, 65536
+    plan = I.periodic_plan("Multitone", fs, n)
+    unit, rms = I.periodic_wave("Multitone", plan, n)
+    crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
+    y = allpass(unit * math.sqrt(2) * 10 ** (-10.0 / 20), fs)
+    r = I.analyse_periodic(y, fs, "Multitone", plan, rms * math.sqrt(2) * 10 ** (-10.0 / 20), crest)
+    truth = 20 * math.log10(signals.true_peak_of(y) / math.sqrt(2))
+    assert truth > -9.5 and r["level"] == pytest.approx(truth, abs=0.02)        # it read -10.00 before, as played
+    fs = 96000
+    f1, f2, _ = I.tones("DIM30", fs, n)
+    unit, peak_db = I.dim_unit(fs, n, f1, f2, 30000.0)
+    y = allpass(0.5 * unit, fs) + 1e-7 * np.random.default_rng(5).standard_normal(n)
+    r = I.analyse_block(y, fs, "DIM30", f1, f2, "DIM", 3, "one", peak_db)
+    truth = 20 * math.log10(signals.true_peak_of(y) / math.sqrt(2))
+    assert abs(truth - 20 * math.log10(0.5 / math.sqrt(2))) > 0.3 and r["level"] == pytest.approx(truth, abs=0.05)
+
+
+def test_a_multitone_on_coarse_bins_names_the_band_it_played():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, sample_rate=192000, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    r, s = run(qa, std="Multitone", fft=32768, level=-10.0, mtExtra="Off")
+    hz = 192000 / 32768
+    plan = I.periodic_plan("Multitone", 192000, 32768)
+    assert r["f1"] == pytest.approx(plan["bins"][0] * hz, abs=0.01) and r["f1"] > 35 and r["f2"] == pytest.approx(plan["bins"][-1] * hz, abs=0.01)
+    warn = [c["text"] for c in r["checks"] if "bins are" in c["text"]]
+    assert warn and "23.4 Hz apart at the least" in warn[0] and "starts at 35.2 Hz" in warn[0]
+    assert 10.0 < r["crestDb"] < 14.0

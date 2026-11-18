@@ -1670,8 +1670,8 @@ where it is largest) and `gainFirst`; each step's `linDev` is its own departure,
 (`tvl`; Fielder's noise modulation, as Cabot's Fundamentals of Modern Audio Measurement describes it): `{f (the
 third-octave centres, 20 Hz to 20 kHz), levels (each step's generator level, dBV), chanceDb, ranges (the input ranges
 the steps used: more than one moves the analyzer's own floor, about 6 dB a range, and a check says so), L|R: {bands (per step, the
-noise in each band, dBV: the step's spectrum through `tvl.win` with the tone and every harmonic replaced by the median
-of the bins around them; null above 0.45 of the rate or with no bin in the band), spread (per band, the highest less
+noise in each band, dBV: the step's spectrum through `tvl.win` with the tone's and every harmonic's bins left out and
+the bins left scaled to the band's whole width; null above 0.45 of the rate or with no bin in the band), spread (per band, the highest less
 the lowest over the steps, dB), bins (per band, the bins x averages its noise was read from, the masked ones left out),
 chance (per band, what steady noise alone spreads it by over that many steps: the 99th percentile of the spread, by
 Monte Carlo from the band's sigma, 4.34 sqrt(K / bins) dB, K the window's n sum w^4 / (sum w^2)^2, 1.94 for Hann), worst
@@ -2085,27 +2085,35 @@ the left's, reading by reading, and `balance {worst, at, first, last}` sums it u
 
 ### Intermodulation (`imd`)
 
-`imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
-7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
+`imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz out to about ±750 Hz, n = 1..12, orders 2-13, or
+n = 1..15 with a 50 Hz low tone, against the 7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise, orders 2 and 3) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 both tones' RMS sum unless `imd.ccifRef` says otherwise). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:
 `level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %,
 and the +29 dBV input stop). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
-window and count only 6 dB clear of their floor; the noise beside a product is the median of the clean bins either side of its
+window and count only where they stand clear of their floor by the gate the result gives as `seenDb` (6 dB at the
+least; it rises with the number of products read, so that noise alone makes a product in about 1 run in 100: about
+6.5 dB for 3-4 products, 7.2 dB for four pairs, 7.9 dB for SMPTE's twelve, 8.1 dB for fifteen); the noise beside a product is the median of the clean bins either side of its
 lobe (every tone, product and harmonic left out, the window widened until it holds enough), and a product lying on a
 harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is the tone's own harmonic (against frequency the upper
-tone is moved a few bins off such a collision, or the point left out). With `imd.lowTone` `Off the mains`, SMPTE's low tone is 50 Hz on 60 Hz mains (60 on 50), and a low tone within 2 Hz of the mains is flagged in `checks`. Results: `std`, `f1`, `f2` (bin-centred), `ratio`, `mode`, `level`,
+tone is moved a few bins off such a collision, or the point left out). With `imd.lowTone` `Off the mains`, SMPTE's low tone is 50 Hz on 60 Hz mains (60 on 50), and a low tone within 2 Hz of the mains is flagged in `checks`; otherwise, read by sidebands, any order whose offset
+from the high tone ((order − 1) × f1) lies within a lobe and a bin of a multiple of the mains is named there (ripple
+or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Results: `std`, `f1`, `f2` (bin-centred; for Multitone and NPR the lowest and highest bin played), `ratio`, `mode`, `level`,
 `drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
 tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` in dB against the reference tone,
 `null` under the floor, with `floor` the noise in the products' lobes summed, read beside them with the signal on, and `bound` what a reading
-of nothing is under: each product's detection threshold (3 × its lobe noise) summed as the reading is (the window shows `<` it); in an order with
+of nothing is under: each product's detection threshold (the net power at that gate: its lobe noise × (10^(`seenDb`/10) − 1)) summed as the reading is (the window shows `<` it); in an order with
 one product seen the unseen partner adds its net power to the voltage sum; and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
-range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`
-and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
+range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`,
+`unseenBound` (the largest `bound` among the steps read below the noise, null when none: every such step is under
+it, and the summary gives it beside the worst, or as the worst when nothing was seen) and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
 (swept) against `limits.imd`.
 `Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on a bin twice an odd number, Newman phases, crest factor
-about 12 dB) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
-block and are read with a rectangular window; results add `preRollS` (how long the signal played before the block read: 2.5 s, or the unit's own settling up to 8 s), `crestDb` and, for Multitone, `tonesN`. Per channel,
+10 to 14 dB with the FFT size and rate) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
+block and are read with a rectangular window; results add `preRollS` (how long the signal played before the block read: 2.5 s, or the unit's own settling up to 8 s), `crestDb` (the crest factor as played) and, for Multitone, `tonesN`. Per channel, `level` is the sine with the
+output's own peak, the played tones (or noise) rebuilt from the block (a device's phase and response change the crest
+factor: 0.8 dB through a one-pole all-pass at 1 kHz), and `rms` their RMS; DIM's `level` is read the same way, from the
+square's harmonics and the sine.
 Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the tones' total, dB), `td` the products alone
 (the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless 3 × the noise clear of it), `even` and `odd`
 the same for the gaps on multiples of 4 (even orders) and twice an odd number (odd orders), adding to `td`, `tones [{hz, dbv,
@@ -2113,8 +2121,9 @@ gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against 
 `notches [{hz, npr, densBeside, mainsBinsOut}]` for NPR (per notch, the density played beside it and the bins on a mains multiple left out of its power), `segments [{lo, hi, hz, tdn, td, even, odd, noise}]` (distortion against frequency: each stretch between neighbouring
 tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from its odd bins and its neighbours', `td`
 the products less that noise summed over their bins, null unless 3 times its power clear of it, `even` and `odd` td split by order (bins that
-are multiples of 4, and twice an odd number; null when not clear or with no such bin; `tdn` and `noise` scaled to the stretch's width, the products not); dB against the tones' total, each
-the mean per bin scaled to the stretch's width, so they add as powers to about `imd`; the graph's view `imd.view`
+are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total. `tdn` and `noise` are the mean per bin scaled
+to the stretch's width, so the stretches' `tdn` add as powers to about `imd`; `td`, `even` and `odd` are summed over
+the bins they occupy, not scaled, so the stretches' `td` add to about `td`; the graph's view `imd.view`
 `Distortion against frequency`, `GET /api/v1/results/imd/plot.png?view=mtdist`);
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
 distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
@@ -2124,7 +2133,9 @@ distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
 `imd.std` `Custom` plays `imd.f1` and `imd.f2` at `imd.ratio`:1,
 read as `imd.kind` `Sidebands` (f2 ± n·f1, against f2) or `Difference` (k(f2 − f1), and (k+1)f1 − k·f2, (k+1)f2 − k·f1,
 against a tone). `imd.maxOrder` (an analysis setting: `Standard`, 2, 3, 5, 7, 9) sets how far up products are read:
-the standards' own figures stop at the 5th order for sidebands and the 3rd for difference tones. Each step and channel
+`Standard` reads SMPTE to the 13th order (every pair to about ±750 Hz; the 16th with a 50 Hz low tone), DIN and
+difference tones to the 3rd, and a pair of your own read by sidebands to the 5th; `4 pairs (orders 2–5)` reads orders
+2 to 5. Each step and channel
 carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`, and `orderBounds {"2": dB, ...}`: what each order is under
 when nothing of it is seen (its products' detection thresholds, summed as the reading is; together they make `bound`),
 so an order below the noise reads `<` its own bound (the window's tiles and the readings: one `<` an order).
@@ -2134,7 +2145,8 @@ products split by their phases into an AM part (the high tone's level moving wit
 phase moving), after Cabot. Each order's pair f2 ± n·f1 is read without a window (the tones sit on bins), turned to the
 high tone's phase; the lower sideband is the upper's conjugate for AM and its negative conjugate for FM, so
 |u + conj l| is the order's AM depth and |u − conj l| its peak phase swing in radians. `am`, `fm`: dB against the high
-tone, the orders whose two products both stand clear of the noise added as powers, null when no order does;
+tone, the orders with at least one product clear of the noise added as powers (a sideband alone, the other cancelled,
+is AM and FM of equal size), null when no order has one;
 `orders {"2": {am, fm}, ...}` the same per order. Both are on the scale of `imd` summed as `Voltages`: a device with
 only AM reads `am` equal to `imd`. Null for difference tones, DIM and the periodic tests.
 
@@ -2143,8 +2155,11 @@ Two conventions differ between analyzers, so both are analysis settings, stored 
 - `imd.sum`: how an order's products add. `Voltages` (the default): an order's two products as voltages, the orders
   as powers. For sidebands that is the modulation depth SMPTE RP 120 describes, what QuantAsylum's application does
   from its release 1.198, and what a demodulating analyzer (Audio Precision) reads. `Powers`: every product as a power,
-  3.01 dB lower for an equal pair (this app before November 2026; QuantAsylum before 1.198). DIM's nine products
-  always add as powers.
+  3.01 dB lower for an equal pair (this app before November 2026; QuantAsylum before 1.198). `AM only (RP120)`: each
+  order's AM part from `amfm` (|u + conj l|, the FM part left out, as RP120's demodulator reads), the orders as powers;
+  an order counts where its AM part stands over its `orderBounds` entry, which, like `bound`, is then the voltage sum
+  of the products' thresholds (a pair added as phasors can reach it). Sidebands only: difference tones under it add as
+  powers, and `summing` says so. DIM's nine products always add as powers.
 - `imd.ccifRef`: what difference products are read against. `Both, RMS` (the default): √(V1² + V2²), as QuantAsylum's
   ITU test (two tones at −3.01 dBV count as 0 dBV). `Both tones`: V1 + V2, as Audio Precision's DFD (IEC 60268) and REW have it (3.01 dB
   lower). `One tone`: V1 (3.01 dB higher; this app's default before November 2026).
@@ -2156,7 +2171,7 @@ The results also say `kind` and `maxOrder`.
 with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
 multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
 The results add `crosstalk {LR, RL: {f, db, floor, worst {db, hz}, floorWorst}}` (the listening input at each tone
-against the driven one, null within 9 dB of the noise round it) and per channel `snrSine` (the SNR a sine with the multitone's peak would have: `snr` plus the crest factor less 3.01 dB) and `snr` (the tones' total over the noise in
+against the driven one, null within 9 dB of the noise round it) and per channel `snrSine` (the SNR the sine of `level`, the output's peak, would have: `snr` plus `level` less `rms`) and `snr` (the tones' total over the noise in
 the band with the generator off, dB) and `noiseOff` (dBV).
 
 ### DIM (dynamic intermodulation)
@@ -2165,8 +2180,9 @@ the band with the generator off, dB) and `noiseOff` (dBV).
 30 or 100 kHz and built from its odd harmonics below 0.45 × the rate, with a 15 kHz sine a quarter of its size (4:1
 peak to peak), and reads the nine products `|15 kHz − k × 3.15 kHz|`, k = 1..9 (0.75 to 13.35 kHz), summed, against the
 15 kHz sine (after IEC 60268-3). It needs a sample rate of 96 kHz or more and refuses otherwise. `kind` reads `DIM`,
-`reference` `the 15 kHz sine`; `tone1` is the square's fundamental, `tone2` the sine; `orders` holds the products one by
-one, keyed k + 1. At one level or against level, not against frequency.
+`reference` `the 15 kHz sine`; `tone1` is the square's fundamental, `tone2` the sine; `orders` (and `d2`, `d3`) hold them by
+their true order, each summed as powers: `"2"` the five with k odd (the sine against one of the square's odd harmonics,
+second order), `"3"` the four with k even (the sine against two of them, third order); `products` lists all nine. At one level or against level, not against frequency.
 
 ### Intermodulation against frequency
 

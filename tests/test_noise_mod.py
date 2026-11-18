@@ -81,3 +81,20 @@ def test_chance_is_the_spread_steady_noise_stays_under():
     assert hits == 0
     per, worst = E.nm_chance([0.1, 0.2, None], 6)
     assert per[2] is None and 0.4 < per[0] < 0.55 and 0.8 < per[1] < 1.1 and worst >= per[1]
+
+
+@pytest.mark.parametrize("avg", [1, 4])
+def test_a_band_keeps_its_noise_with_a_low_tone_s_harmonics_taken_out(avg):
+    # a 40 Hz tone's harmonics to fs/2 take out about half the bins: filled with the median of the bins round them (ln 2
+    # of the mean for one spectrum), and the mask centred on the noisiest bin near each, every band read about 1 dB low
+    on, off = {fc: [] for fc in (125, 1000, 8000)}, {fc: [] for fc in (125, 1000, 8000)}
+    for seed in range(250):
+        x = np.random.default_rng(seed).normal(0, 1e-5, N * avg)
+        a, _ = E.noise_bands(x, FS, 0.0, N, avg, "hann")
+        b, _ = E.noise_bands(x, FS, 40.0, N, avg, "hann")
+        for fc in on:
+            k = E.NM_BANDS.index(fc)
+            off[fc].append(10 ** (a[k] / 10))
+            on[fc].append(10 ** (b[k] / 10))
+    for fc in on:
+        assert 10 * math.log10(np.mean(on[fc]) / np.mean(off[fc])) == pytest.approx(0.0, abs=0.3 if avg == 1 else 0.2)

@@ -1,8 +1,9 @@
 """Intermodulation distortion: two tones at once, and the products a nonlinear device makes between them, which a
 single tone's harmonics can miss (they fall where nothing else does, often inside the band).
 
-  SMPTE (RP120)  60 Hz + 7 kHz, 4:1    the sidebands 7 kHz ± n x 60 Hz, n = 1..4, against the 7 kHz tone
-  DIN (45403)    250 Hz + 8 kHz, 4:1   the same, around 8 kHz
+  SMPTE (RP120)  60 Hz + 7 kHz, 4:1    the sidebands 7 kHz ± n x 60 Hz out to about ±750 Hz (n = 1..12, orders 2-13;
+                                       n = 1..15 with a 50 Hz low tone), against the 7 kHz tone
+  DIN (45403)    250 Hz + 8 kHz, 4:1   the same, around 8 kHz, its first two sideband pairs (d2 and d3)
   CCIF (ITU-R)   19 + 20 kHz, 1:1      d2 at 1 kHz (f2 - f1) and d3 at 18 and 21 kHz (2f1 - f2, 2f2 - f1), against both
                                        tones' RMS sum
 
@@ -11,13 +12,14 @@ order's products add (imd.sum): "Voltages", the default, adds an order's two pro
 powers: the modulation depth RP120 describes, what QuantAsylum's application does from release 1.198 and what a
 demodulating analyzer reads; "Powers" adds every product as a power (3.01 dB lower for an equal pair; this app before
 November 2026, QuantAsylum before 1.198). What difference products are read against (imd.ccifRef): "Both, RMS", the
-default, sqrt(V1^2 + V2^2), as QuantAsylum's ITU test has it; "Both tones", V1 + V2, as Audio Precision's CCIF and REW
-have it (3.01 dB lower); "One tone" (3.01 dB higher). The nine products of DIM always add as powers.
+default, sqrt(V1^2 + V2^2), as QuantAsylum's ITU test has it; "Both tones", V1 + V2, as Audio Precision's DFD (IEC
+60268) and REW have it (3.01 dB lower; AP's CCIF is against one tone, 6.02 dB higher than that); "One tone" (3.01 dB higher). The nine products of DIM always add as powers.
 
 The level is the composite's peak, given as the sine with the same peak (as the APx500 sets it): the ceiling is a
 peak, and a two-tone signal at "0 dBV" peaks where a 0 dBV sine does. Every product is read like a harmonic, its lobe's
-power less the noise beside it, and none is claimed within 6 dB of the floor. IMD is the products' sum against the
-reference tone (each counted only 6 dB clear of its floor, so a clean device reads as below the noise, with a bound: the
+power less the noise beside it, and none is claimed within 6 dB of the floor (seen_gate: the gate rises with the
+number of products read, about 6.5 to 8 dB). IMD is the products' sum against the reference tone (each counted only
+that far clear of its floor, so a clean device reads as below the noise, with a bound: the
 detection threshold summed the way the reading is); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
 A sweep steps the level (by the generator, or at the device's output from a probe of the gain) and can stop at an IMD
 limit, as the level sweep does at THD+N.
@@ -25,7 +27,7 @@ limit, as the level sweep does at THD+N.
 Two more signals fill the band, more like music than two tones:
 
   Multitone      31 tones about a third of an octave apart, 20 Hz to 20 kHz, equal in level, their phases by Newman's rule
-                 (crest factor 11-14 dB with the FFT size and rate; each run reports its own), each on a bin twice an odd
+                 (crest factor 10-14 dB with the FFT size and rate; each run reports its own), each on a bin twice an odd
                  number (2, 6, 10 ... ). A sum or difference of two such
                  bins is a multiple of 4: the second-order products land there; three of them land on bins twice an
                  odd number again, between the tones: the third-order products. No product of any order reaches an
@@ -71,7 +73,7 @@ NPR_WIDTH = 1 / 6                    # octaves
 NPR_MAINS_BINS = 4                   # bins either side of a mains multiple left out of a notch's power
 NPR_HUM_OVER_DB = 10.0               # ... and the notch marked humIn where those bins hold this much more than the rest
 WINDOW = "blackmanharris"
-SIDEBANDS = 4                  # SMPTE and DIN: 7 kHz +/- n x 60 Hz up to n = 4 (2nd to 5th order)
+SIDEBANDS = 4                  # "4 pairs" and a pair of your own read by sidebands: f2 +/- n x f1 up to n = 4 (2nd to 5th order)
 MAX_TONE_BIN_HZ = 1.5          # multitone: bins coarser than this put the lowest tones in equal steps (192 kHz on 32k: 13 tones 23.4 Hz apart)
 IMD_FALSE = 0.01               # a run of a clean device shows a noise-made product this often (C5: the gate is set from it per product count)
 SEEN = 3.0                     # a product counts when its power, the floor taken off, is at least 3 x the floor's (6 dB above), or more
@@ -112,7 +114,7 @@ def periodic_plan(std: str, fs: int, n: int) -> dict:
 
 def periodic_wave(std: str, plan: dict, n: int, seed: int = 7) -> Tuple[np.ndarray, np.ndarray]:
     """One block of the signal, peaking at 1 V, and the RMS volts each of its bins carries at that scale. Multitone:
-    equal tones, phases from Newman's rule (pi k^2 / N): a crest factor of 11-14 dB with the size and rate, like music's; clip-and-restore
+    equal tones, phases from Newman's rule (pi k^2 / N): a crest factor of 10-14 dB with the size and rate, like music's; clip-and-restore
     rounds don't lower it for tones spread over three decades. NPR: pink noise (1/sqrt f), random phases."""
     ks = np.asarray(plan["bins"])
     mag = np.ones(len(ks)) if std == "Multitone" else 1 / np.sqrt(ks.astype(float))
@@ -165,6 +167,19 @@ def segments(p: np.ndarray, ks, sig: float, hz: float) -> List[dict]:
     return out
 
 
+def _peak_as_sine(X: np.ndarray, bins, n: int) -> Optional[float]:
+    """dBV: the sine with the true peak of the signal on `bins` alone, rebuilt from the block's own transform (the block
+    repeats, so each bin holds its tone or line exactly; the noise and the products left out). The output's peak, not
+    the played crest factor added to the measured RMS: a device's phase and response change the crest factor (0.8 dB
+    through a one-pole all-pass at 1 kHz)."""
+    keep = np.zeros(len(X), dtype=complex)
+    ks = np.asarray(bins, dtype=int)
+    ks = ks[(ks > 0) & (ks < len(X))]
+    keep[ks] = X[ks]
+    peak = signals.true_peak_of(np.fft.irfft(keep, n))
+    return M.dbv(peak / math.sqrt(2)) if peak > 0 else None
+
+
 def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float,
                      mains: Optional[float] = None) -> dict:
     """TD+N and the tones' levels (Multitone), or the NPR in each notch, from one block of a signal that repeats once
@@ -172,13 +187,14 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
     x = np.asarray(x, dtype=float)
     n = len(x)
     hz = fs / n
-    p = np.abs(np.fft.rfft(x - x.mean()) / (n / 2)) ** 2 / 2          # volts squared per bin
+    X = np.fft.rfft(x - x.mean())
+    p = np.abs(X / (n / 2)) ** 2 / 2                                  # volts squared per bin
     ks = np.asarray(plan["bins"])
     k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
     sig = float(p[ks].sum())
     out = {"d2": None, "d3": None, "floor": None, "tone1": None, "tone2": None, "products": [],
            "rms": E.num(M.db_power(sig), 3) if sig > 0 else None,
-           "level": E.num(M.db_power(sig) + crest_db - 10 * math.log10(2), 3) if sig > 0 else None}
+           "level": E.num(_peak_as_sine(X, plan["bins"], n), 3) if sig > 0 else None}
     if std == "Multitone":
         band = np.arange(k0, k1 + 1)
         gap = band[~np.isin(band, ks)]
@@ -211,9 +227,9 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         played = np.zeros(len(p), dtype=bool)
         played[ks] = True
         for fc, a, b in plan["notches"]:
-            # a device's hum lines inside a notch would read as distortion: bins on a mains multiple (and one either
-            # side) are left out of the notch's power (on 50 Hz mains 250 and 1000 Hz are notch centres; on 60 Hz, 960
-            # and 1020 Hz lie in the 1 kHz notch)
+            # a device's hum lines inside a notch would read as distortion: bins within NPR_MAINS_BINS of a mains
+            # multiple (either side) are left out of the notch's power. Every notch holds some: on 50 Hz mains 250 Hz,
+            # 950-1050 Hz and 3800-4200 Hz; on 60 Hz, 240 Hz, 960 and 1020 Hz, and 3780-4200 Hz
             keep = np.ones(b - a + 1, dtype=bool)
             if mains:
                 for k in range(a, b + 1):
@@ -268,7 +284,7 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
             out["noiseOff"][c] = E.num(M.db_power(noise), 2) if noise > 0 else None
             out["snr"][c] = E.num(M.db_power(sig / noise), 2) if c in played and sig > 0 and noise > 0 else None
             # the SNR a sine with the multitone's peak would have (the level tile is that sine's): the tones' RMS sits
-            # crest - 3.01 dB under it, 9 to 11 dB (AMH p.97: multitone results have no obvious reference)
+            # crest - 3.01 dB under it, 7 to 11 dB (AMH p.97: multitone results have no obvious reference)
             crest = raw.meta.get("crestDb")
             out["snrSine"][c] = E.num(M.db_power(sig / noise) + float(crest) - 10 * math.log10(2), 2) if out["snr"][c] is not None and crest is not None else None
     if "xLL" in raw.arrays:
@@ -322,13 +338,13 @@ def standard_max_order(std: str, kind: str, f1: Optional[float] = None) -> int:
 def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None, f1: Optional[float] = None) -> dict:
     """How a two-tone recording is read: {kind, max_order, ref}. kind: "Sidebands" (a low tone modulating a high one:
     products at f2 +/- n f1, against f2) or "Difference" (two close tones: products at multiples of f2 - f1 and beside
-    the pair). max_order: the standard's own (5 for sidebands, 3 for difference tones) unless the settings say more or
-    fewer. ref, for difference tones: "rms" (both tones, the root of their squares' sum), "both" (their voltages
+    the pair). max_order: the standard's own (standard_max_order: SMPTE 13, or 16 with a 50 Hz low tone; DIN and difference
+    tones 3; other sidebands 5) unless the settings say more or fewer. ref, for difference tones: "rms" (both tones, the root of their squares' sum), "both" (their voltages
     summed) or "one" tone. sum: "volts" (an order's products add as voltages, the orders as powers) or "power" (all as
     powers)."""
     g = g or {}
     if std in DIM:
-        return {"kind": "DIM", "max_order": DIM_PRODUCTS + 1, "ref": "one", "sum": "power"}
+        return {"kind": "DIM", "max_order": 3, "ref": "one", "sum": "power"}
     kind = kind or ("Difference" if std == "CCIF" else g.get("kind", "Sidebands") if std == "Custom" else "Sidebands")
     mo = g.get("maxOrder", "Standard")
     if mo in ("Standard", None):
@@ -380,8 +396,11 @@ def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None
     kind, top = sp["kind"], int(max_order or sp["max_order"])
     out = []
     if kind == "DIM":                             # the 15 kHz sine against the square's k-th harmonic
+        # the square has odd harmonics only: with k odd the product is the sine against one of them, second order;
+        # with k even it needs two of them (k = a + b), third order. Keyed k + 1 before, a pure square law read as
+        # 'd2, d4, d6, d8, d10' and the readings' d2 and d3 were one product each
         for k in range(1, DIM_PRODUCTS + 1):
-            out.append((f"sine − {k}× square" if k * f1 < f2 else f"{k}× square − sine", abs(f2 - k * f1), k + 1))
+            out.append((f"sine − {k}× square" if k * f1 < f2 else f"{k}× square − sine", abs(f2 - k * f1), 2 if k % 2 else 3))
     elif kind == "Difference":
         for m in range(2, top + 1):
             k = m // 2
@@ -408,6 +427,24 @@ def _on_harmonic(f: float, f1: float, f2: float, lobe: float) -> bool:
         if 2 <= m <= HARMONICS_AVOIDED and abs(f - m * base) <= lobe:
             return True
     return False
+
+
+def mains_orders(std: str, f1: float, f2: float, fs: int, n: int, kind: Optional[str], max_order: Optional[int],
+                 mains: float) -> List[Tuple[int, float]]:
+    """[(order, offset Hz)] of the sideband orders read whose offset from the high tone, (order - 1) x f1, lies within
+    a lobe (and a bin) of a multiple of the mains: where a device's supply ripple (twice the mains and its harmonics)
+    or hum on the high tone lands, read as IMD. With 13 orders read that is not only a low tone on the mains: 300 and
+    600 Hz are multiples of 50 Hz and of 60 Hz, and 12 x 49.8 Hz lies 2.4 Hz from 600."""
+    if not mains or kind != "Sidebands":
+        return []
+    tol = (M._LOBE[WINDOW] + 1) * fs / n
+    out = []
+    for order in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)}):
+        off = (order - 1) * f1
+        m = round(off / mains)
+        if m >= 1 and abs(off - m * mains) <= tol:
+            out.append((order, off))
+    return out
 
 
 def seen_gate(n_products: int, averages: int = 1, window_name: str = WINDOW) -> float:
@@ -449,12 +486,20 @@ def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[
     return max(raw - noise, 0.0), noise
 
 
-def _known_mask(sp: M.Spectrum, std: str, f1: float, f2: float, fs: int, kind: Optional[str]) -> np.ndarray:
-    """The bins holding a known component: the two tones, every product to a high order (a reading's neighbours
-    included), and the tones' harmonics, each with its lobe and a bin either side."""
+MASK_ORDERS_OVER = 7           # the known-component mask takes the products this many orders past the highest read
+
+
+def _known_mask(sp: M.Spectrum, std: str, f1: float, f2: float, fs: int, kind: Optional[str],
+                max_order: Optional[int] = None) -> np.ndarray:
+    """The bins holding a known component: the two tones, every product to a high order (MASK_ORDERS_OVER past the
+    highest read, 9 at least: a reading's neighbours included), and the tones' harmonics, each with its lobe and a bin
+    either side. Masked only to order 9 while SMPTE reads to 13 (16 at 50 Hz), at 192 kHz on 32k (the low tone 10 bins
+    wide) the noise window found its clean bins on the sidebands of order 10 and up, and real products read 'below the
+    noise'."""
     lobe = M._LOBE[WINDOW] + 1
     mask = np.zeros(len(sp.pwr), dtype=bool)
-    fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, SIDEBANDS + 5), avoid_harmonics=False)]
+    top = int(max_order or spec(std, None, kind)["max_order"])
+    fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, top + MASK_ORDERS_OVER), avoid_harmonics=False)]
     fr += [m * f1 for m in range(2, HARMONICS_AVOIDED + 1)] + [m * f2 for m in range(2, HARMONICS_AVOIDED + 1)]
     for f in fr:
         if 0 < f < sp.f[-1]:
@@ -469,7 +514,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     how = spec(std, None, kind)
     kind = how["kind"]
     sp = M.spectrum(x, fs, WINDOW)
-    mask = _known_mask(sp, std, f1, f2, fs, kind)
+    mask = _known_mask(sp, std, f1, f2, fs, kind, max_order)
     p1, _ = _read(sp, f1, mask)
     p2, _ = _read(sp, f2, mask)
     # against the high tone (sidebands and DIM), or for difference tones: both tones' RMS sum, their voltages summed,
@@ -496,7 +541,12 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
                      "dbv": E.num(M.db_power(p), 2) if seen else None,
                      "floorDbc": E.num(M.db_power(noise / ref), 1) if ref > 0 and noise > 0 else None})
 
+    if summing == "am" and kind != "Sidebands":
+        summing = "power"                             # AM only needs sidebands round a carrier: other kinds add as powers
     volts = summing == "volts" and kind != "DIM"
+    # an order's pair added as phasors (as voltages, or AM only's |u + conj l|) can reach the voltage sum of its
+    # products' thresholds: that is the bound a reading of nothing is under; added as powers, the thresholds' power sum
+    pairs = summing in ("volts", "am") and kind != "DIM"
     if volts:
         # an order's two products add as voltages, the orders as powers; in an order with one product seen, the
         # unseen partner adds its net power (what is there, down to nothing), rather than nothing at all: dropped, the
@@ -507,26 +557,38 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         by_order = {o: a * a for o, a in amps.items()}
         total = sum(by_order.values())
     # the bound a reading of nothing is under: the detection threshold of every product, summed as the reading is
-    bound = sum(a * a for a in bound_amps.values()) if volts else bound_pow
+    bound = sum(a * a for a in bound_amps.values()) if pairs else bound_pow
     # and each order's own: what an order with nothing of it seen is under ("< −121 dB" for d2, one "<" an order)
-    order_bound = {o: (bound_amps[o] ** 2 if volts else bound_pows[o]) for o in bound_amps}
+    order_bound = {o: (bound_amps[o] ** 2 if pairs else bound_pows[o]) for o in bound_amps}
 
     def db(p):
         return E.num(M.db_power(p / ref), 3) if ref > 0 and p > 0 else None
     level = M.dbv(math.sqrt(2 * p1) + math.sqrt(2 * p2)) - M.dbv(math.sqrt(2)) if p1 > 0 and p2 > 0 else None
-    if peak_over_tone2_db is not None:                # a composite that isn't two sines: its peak from the sine's level
-        level = M.db_power(p2) + peak_over_tone2_db if p2 > 0 else None
-    # sidebands: the products split into AM and FM, from the orders whose pair both stand clear of the noise
+    if peak_over_tone2_db is not None:
+        # a composite that isn't two sines (DIM's square and sine): the block repeats, so its peak is rebuilt from the
+        # square's odd harmonics and the sine as recorded (the played peak ratio added to the sine's level was the
+        # output's peak only through a flat device)
+        n, b = len(x), fs / len(x)
+        k1, k2 = int(round(f1 / b)), int(round(f2 / b))
+        bins = (list(range(k1, int(0.45 * fs / b), 2 * k1)) if k1 > 0 else []) + [k2]
+        level = _peak_as_sine(np.fft.rfft(np.asarray(x, dtype=float) - float(np.mean(x))), bins, n) if p2 > 0 else None
+    # sidebands: the products split into AM and FM, from the orders with a sideband clear of the noise. The split
+    # |u + conj l|, |u - conj l| holds with the lower one near nothing: a single sideband is AM and FM of equal size (AM
+    # and PM in quadrature cancel one side). Taking only orders whose pair both stood clear dropped such an order, and
+    # AM only read it 'below the noise' 100 dB over its floor
     split = None
     if kind == "Sidebands":
-        clear = sorted({r["order"] for r in rows if r["dbc"] is not None} - {r["order"] for r in rows if r["dbc"] is None})
-        split = am_fm(x, fs, f1, f2, clear)
+        heard = sorted({r["order"] for r in rows if r["dbc"] is not None})
+        split = am_fm(x, fs, f1, f2, heard)
     if summing == "am" and kind == "Sidebands":
         # AM only, as SMPTE RP120 defines it (percentage amplitude modulation of the high tone, read by a demodulator)
-        # and as Audio Precision's SMPTE reads it: the AM part of each clear pair, the orders summed as powers; pure
-        # phase modulation reads nothing here where the voltage sum read it in full
+        # and as Audio Precision's SMPTE reads it: the AM part of each order with a sideband heard, the orders summed as
+        # powers. An order's AM part counts where it stands over that order's bound (the voltage sum of its products'
+        # thresholds); else the order reads under that bound. Pure phase modulation reads nothing here where the
+        # voltage sum read it in full
         am_orders = (split or {}).get("orders") or {}
         am_pow = {int(o): 10 ** (v["am"] / 10) * ref for o, v in am_orders.items() if v.get("am") is not None}
+        am_pow = {o: v for o, v in am_pow.items() if v > order_bound.get(o, 0.0)}
         total = sum(am_pow.values())
         by_order = am_pow
     return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
@@ -541,8 +603,8 @@ def am_fm(x: np.ndarray, fs: int, f1: float, f2: float, orders: List[int]) -> Op
     """Sidebands split into AM and FM (Cabot): with both tones on bins, the record's transform (no window) gives each
     sideband's exact phasor; against the high tone's phase, amplitude modulation makes the lower sideband the conjugate
     of the upper (l = conj u) and frequency modulation its negative (l = -conj u). Per order n (the pair f2 -/+ (n-1) f1):
-    AM = |u + conj l|, FM = |u - conj l|, against the high tone's amplitude; summed over `orders` (those clear of the
-    noise) as powers. Returns {am, fm: dB against the high tone, None with no order given; orders: {n: {am, fm}}}."""
+    AM = |u + conj l|, FM = |u - conj l|, against the high tone's amplitude; summed over `orders` (those with a
+    sideband clear of the noise; one sideband alone is AM and FM of equal size) as powers. Returns {am, fm: dB against the high tone, None with no order given; orders: {n: {am, fm}}}."""
     x = np.asarray(x, dtype=float)
     n = len(x)
     X = np.fft.rfft(x - x.mean())
@@ -948,6 +1010,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
                     "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}
+        # the steps read below the noise: each is under its own bound, so all of them under the largest (not the last
+        # step's, which is the loudest's and the lowest: a sweep from -50 dBV stated '< 0.0005 % at worst' where its
+        # quietest step's bound was 0.05 %); null when none, or when one of them has no bound
+        under = [st[c].get("bound") if st[c].get("bound") is not None else st[c].get("floor") for st in every if st[c]["imd"] is None]
+        chans[c]["unseenBound"] = max(under) if under and all(b is not None for b in under) else None
         if meta["mode"] == "Frequency" and rows:
             wst = max(rows, key=lambda st: st[c]["imd"])
             chans[c]["worstAt"] = wst.get("f")
@@ -968,11 +1035,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if v is None:
             return "below the noise" + (f" (< {W.pct_of_db(bound)})" if bound is not None else "")
         return W.pct_of_db(v)
+
+    def worst_of(ch):
+        """A sweep's worst, in words: under the largest bound of its steps below the noise when none was seen; with one
+        seen, that bound beside it where a step below the noise could stand higher than the worst read."""
+        v, ub = ch["worst"], ch.get("unseenBound")
+        if v is None:
+            return pct(None, ub)
+        return pct(v) + (f" (< {W.pct_of_db(ub)} where below the noise)" if ub is not None and ub > v else "")
     if std == "NPR" and single:
         summary = "NPR " + " / ".join(f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
     else:
         summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(
-            pct(chans[c]["imd"] if single else chans[c]["worst"], chans[c]["bound"] if chans[c].get("bound") is not None else chans[c]["floor"]) for c in on)
+            (pct(chans[c]["imd"], chans[c]["bound"] if chans[c].get("bound") is not None else chans[c]["floor"]) if single else worst_of(chans[c])) for c in on)
                    + ("" if single else " at worst"))
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
     unit = "dBV" if meta["mode"] == "Sweep" else "Hz"          # a swept pair's points: by level, or by frequency
@@ -982,26 +1057,43 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         bin_hz = fs / raw.arrays["L"].shape[-1]
         if bin_hz > MAX_TONE_BIN_HZ:
             checks.append({"level": "warn", "text": f"The bins are {bin_hz:.1f} Hz wide at this FFT size and rate, and the tones must sit on bins twice an odd number "
-                                                    f"({2 * bin_hz:.1f} Hz apart at the least): the lowest tones then fall in equal steps rather than a third of an "
-                                                    "octave apart, some targets share a bin, and the response and the products read coarsely there. A larger FFT "
+                                                    f"({4 * bin_hz:.1f} Hz apart at the least, the lowest on the sixth bin): the lowest tones then fall in equal steps rather than a third of an "
+                                                    f"octave apart, the band starts at {meta['plan']['bins'][0] * bin_hz:.1f} Hz rather than 20 Hz, some targets share a bin, "
+                                                    "and the response and the products read coarsely there. A larger FFT "
                                                     "(or a lower rate) spaces them: 1.5 Hz bins or finer, as 32k at 48 kHz gives."})
     mains = float((s.get("noise") or {}).get("mains") or 0.0)
     if std == "SMPTE" and mains and abs(float(f1) - mains) < 2.0:
         checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "
                                                 "lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains "
                                                 "plays 50 Hz instead; a pass with the high tone alone shows the ripple sidebands by themselves."})
+    elif mains and raw.arrays["L"].shape[-1] > 0:
+        hit = mains_orders(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how["kind"], how["max_order"], mains)
+        if hit:
+            ords = ", ".join(str(o) for o, _ in hit[:-1]) + (" and " if len(hit) > 1 else "") + str(hit[-1][0])
+            offs = ", ".join(f"{off:.1f}" for _, off in hit)
+            checks.append({"level": "warn", "text": f"Order{'s' if len(hit) > 1 else ''} {ords} of the sidebands ({offs} Hz from the high tone) "
+                                                    f"{'lie' if len(hit) > 1 else 'lies'} on a multiple of the {mains:g} Hz mains: the device's own supply "
+                                                    "ripple or hum on the high tone lands there and reads as IMD. A pass with the high tone alone shows "
+                                                    "the ripple sidebands by themselves."})
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     extras = multitone_extras(raw, meta["plan"], played) if std == "Multitone" and single and meta.get("plan") else {}
     for c in on:
         if "snr" in extras:
-            chans[c].update(snr=extras["snr"][c], noiseOff=extras["noiseOff"][c], snrSine=(extras.get("snrSine") or {}).get(c))
+            # the SNR of the sine the level tile gives (the output's peak): the SNR plus the output's own crest factor less
+            # 3.01 dB, level - rms; the played crest factor where the level can't be had
+            snr, lvl, rm = extras["snr"][c], chans[c].get("level"), chans[c].get("rms")
+            sine = E.num(snr + lvl - rm, 2) if snr is not None and lvl is not None and rm is not None else (extras.get("snrSine") or {}).get(c)
+            chans[c].update(snr=snr, noiseOff=extras["noiseOff"][c], snrSine=sine)
+    if std in PERIODIC and meta.get("plan") and meta["plan"].get("bins") and raw.arrays["L"].shape[-1] > 0:
+        # the band as played, not as asked: the lowest tone is on the sixth bin at the least (35.2 Hz at 192 kHz on 32k)
+        f1, f2 = (k * fs / raw.arrays["L"].shape[-1] for k in (meta["plan"]["bins"][0], meta["plan"]["bins"][-1]))
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"], "preRollS": meta.get("preRollS"),
             "crosstalk": extras.get("crosstalk"),
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
             "reference": None if std in PERIODIC else (REF_TEXT[how["ref"]] if how["kind"] == "Difference"
                                                        else "the 15 kHz sine" if how["kind"] == "DIM" else "the upper tone"),
-            "summing": None if std in PERIODIC else SUM_TEXT[how["sum"]],
+            "summing": None if std in PERIODIC else SUM_TEXT["power" if how["sum"] == "am" and how["kind"] != "Sidebands" else how["sum"]],
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
             "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,
