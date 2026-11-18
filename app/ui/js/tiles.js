@@ -419,7 +419,7 @@
       const readNote = (keys) => keys.filter((k) => ra[k]).map((k) => 'read at ' + QA.hzShort(ra[k])).join(', ');
       const withRead = (foot, keys) => (readNote(keys) ? foot + ' · ' + readNote(keys) : foot);
       tiles.push(tile('Phase at 20 Hz / 20 kHz', 'ph', lr((c) => sg(C[c].phase20, 2) + ' / ' + sg(C[c].phase20k, 2), '°'), withRead(res && res.reference === 'Right input' ? 'L: L over R · R: the reference, against the generator' + (QA.riaaCurve(res) ? ' · against ' + QA.riaaCurve(res) : '') : QA.riaaCurve(res) ? 'Against ' + QA.riaaCurve(res) + ': the deviation’s phase, delay removed' : 'Against the generator, delay removed', ['20', '20000'])));
-      tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 3), 'ms'), withRead('From the phase slope', ['20'])));
+      tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 2), 'ms'), withRead('From the phase slope', ['20'])));
       tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt && ok(mt.bandMaxDb) ? 'largest ' + sg(mt.bandMaxDb, 3) + ' dB, at ' + QA.hzShort(mt.bandMaxAt) : '')], mt ? 'At 1 kHz, and the largest difference across 20 Hz – 20 kHz' : res ? 'Needs both channels' : ''));
       // the phase between the channels across the band: the largest, where, and at 10 kHz (a stereo spec's "±2° 20 Hz – 20 kHz")
       if (mt && mt.phaseDevDeg !== undefined && mt.phaseDevDeg !== null) tiles.push(tile('Phase between the channels', 'frmatch_phase', [row('R−L', sg(mt.phaseDevDeg, 2), '°', 'largest, at ' + QA.hzShort(mt.phaseDevAt)),

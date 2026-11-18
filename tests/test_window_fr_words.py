@@ -58,3 +58,11 @@ def test_the_response_tiles_name_what_they_read(app):  # noqa: F811
     t = _tiles(tmp, c, ctl, e)["tiles"]
     assert "the device adds +500 µs" in t and "not measured" not in t and "doesn’t measure" not in t and "Found by the noise" in t
     assert res["method"] == "Chirp"
+    # the group delay at 20 Hz to the precision it holds near the sweep's start, about 10 us: 0.01 ms
+    g = copy.deepcopy(fr)
+    g["results"]["channels"]["L"]["gd20us"] = 3978.94
+    t = _tiles(tmp, c, ctl, g)["tiles"]
+    assert ">3.98<" in t and "3.979" not in t
+    from app.readings import readings_rows
+    row = [x for x in readings_rows("fr", g["results"]) if x[0] == "Group delay at 20 Hz"][0]
+    assert row[1].replace("\u2009", " ").startswith("3979 ")

@@ -287,7 +287,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         # named for where they were read: a stepped sweep's end tone may be 20.5 Hz rather than 20
         ra = (ch.get("L") or {}).get("readAt") or (ch.get("R") or {}).get("readAt") or {}
         lo, hi = _hz(ra.get("20") or 20.0), _hz(ra.get("20000") or 20000.0)
-        both(f"Phase at {lo}", "phase20", 1, "°"); both(f"Phase at {hi}", "phase20k", 1, "°"); both(f"Group delay at {lo}", "gd20us", 1, "µs")
+        both(f"Phase at {lo}", "phase20", 1, "°"); both(f"Phase at {hi}", "phase20k", 1, "°"); both(f"Group delay at {lo}", "gd20us", 0, "µs")
         both(f"Phase delay at {hi}", "pd20kUs", 2, "µs")
         if any((ch.get(c) or {}).get("fittedDelayFrames") is not None for c in "LR"):
             # what the sweep found from the outputs to the inputs; the analyzer's own part of it, which is what the phase has taken out; the rest
