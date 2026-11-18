@@ -1433,3 +1433,14 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     assert t["hw"] == SEQUENCE[:2] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
         n for n in SEQUENCE if n.startswith(("the recipe creator from", "the overwrite prompt", "a built-in recipe’s name", "export a recipe",
                                              "a level chosen on the Recipes", "the self-test’s recipes deleted"))]
+
+
+def test_a_maximum_output_over_the_target_at_every_level_shows_a_dash_and_why(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ch = {"reached": False, "dbv": -1.0, "volts": 0.891, "watts": 0.0993, "genDbv": -21.0, "gain": 20.0, "at": -50.0,
+          "why": "over the target at every level tried", "hz": 1000.0}
+    res = {"target": 0.1, "metric": "THD+N", "freq": 1000.0, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
+           "steps": [], "points": [], "checks": [], "mode": "One frequency"}
+    t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
+    assert "over the target at every level tried" in t and "99.3" not in t and "&lt;" not in t, t
