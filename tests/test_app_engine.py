@@ -98,6 +98,31 @@ def test_noise_with_floors(qa):
     assert [l["hz"] for l in r["channels"]["L"]["lines"]] == [60, 120, 180]
 
 
+def test_settling_is_timed_from_a_change_on_every_range_the_runs_own_too():
+    # the floors start with 0 dBV, the range the run is already on: its settling record must follow a change of its own,
+    # not count from the change before the main reading, seconds earlier (it read 0.1 s where every range took seconds)
+    class Logged(FakeAnalyzer):
+        def __init__(self, **k):
+            super().__init__(**k)
+            self.changed, self.log = False, []
+        def write_register(self, reg, value):
+            if reg == E.P.REG_INPUT_RANGE and self.registers.get(reg) != value:
+                self.changed = True
+            super().write_register(reg, value)
+        def _stream(self, out):
+            self.log.append((len(out) // E.P.FRAME_BYTES, E.P.INPUT_RANGES_DBV[self.registers.get(E.P.REG_INPUT_RANGE, 7)], self.changed))
+            self.changed = False
+            return super()._stream(out)
+    fake = Logged(wiring={"IN L": None, "IN R": None})
+    q = QA403(fake, settle_s=0.0, relock_s=0)
+    q.connect()
+    s = cfg(noise={"fft": 8192, "avg": 1, "floors": "Every range", "settleTime": "Measure", "range": 0, "outputs": "Off"})
+    raw, r = run(q, "noise", s)
+    timed = [(rng, changed) for n, rng, changed in fake.log if n > 1 << 18]          # the settling records
+    assert [rng for rng, _ in timed] == list(ST.RANGES) and all(changed for _, changed in timed)
+    assert set(r["settleS"]) == {str(x) for x in ST.RANGES} and q.input_range == 0
+
+
 def test_frequency_response_by_log_sweep_and_its_display_options(qa):
     s = cfg(fr={"len": 65536, "level": -6.0, "range": 0})
     raw, r = run(qa, "fr", s)

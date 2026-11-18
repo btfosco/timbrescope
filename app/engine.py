@@ -2233,6 +2233,10 @@ def acquire_noise(ctx: Ctx) -> Raw:
             for k, r in enumerate(floors, 1):
                 ctx.check()
                 ctx.progress(k, total, (f"Floor on {r:+d} dBV" if r else "Floor on 0 dBV") + (", timing the settling" if time_settle else ""))
+                if time_settle and qa.input_range == r:
+                    # already on it (the run's own range): no change would precede the record, and the time would count
+                    # from a change seconds earlier; a neighbouring range first, so it is timed from a change of its own
+                    _set_range(ctx, r + 6 if r + 6 in ST.RANGES else r - 6)
                 _set_range(ctx, r)
                 f = qa.record(n_settle)
                 if time_settle:
