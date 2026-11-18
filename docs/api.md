@@ -2409,7 +2409,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   series?: "j0004", sections?, views?, analysis?: "now"|"measured", marginDb?, theme?: "light"|"bw", title?}` → `{dir,
   files, runs, recipeRuns, pages, grades, views, analysis}`: a PDF and/or a CSV per run (with `series_summary.csv` beside them for a report that covers a series,
   below), in a new folder under the project's `reports/` (never written over: two in the same second get `-2`). The runs: `runIds`, or `scope` (the runs on show, the
-  default; the latest of each measurement; every run), or `recipeRun` (one recipe run's: its steps' runs, a nested
+  default; the latest of each measurement, the newest by when it was made, an imported run by its own date; every run), or `recipeRun` (one recipe run's: its steps' runs, a nested
   sweep's every value among them), or `series` (a run at every level in turn: the job id its rounds were kept under,
   each recipe run's `job`; every round's runs). One of them only: two give 400 `bad_request`. A run moved to the trash
   since is left out of a recipe run's or a series' report. An empty `runIds` is refused with 409 `nothing_to_report` (leave it

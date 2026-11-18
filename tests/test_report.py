@@ -965,3 +965,36 @@ def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_nam
     from app.readings import _size_row
     assert _size_row("fr", {"method": "Stepped", "len": 65536, "nfft": 8192, "view": "Gain"}) == (None, None)
     assert _size_row("thd", {"fft": 8192}) == ("FFT size", 8192) and _size_row("wave", {"fft": 4096}) == ("Block", 4096)
+
+
+def test_latest_is_the_newest_by_date_and_the_runs_together_list_every_run_they_count(ctl, tmp_path):
+    """Audit reports-7: scope "latest" took the highest-numbered run, so a run imported from another project, measured
+    earlier, was reported as the latest. Audit reports-8: the runs-together table listed the newest 18 under a heading
+    counting all of them."""
+    confirm(ctl)
+    src = ctl.session.path
+    ctl.wait_job(ctl.run("thd")["id"], 180)                       # the source project's run, made first
+    ctl.new_project("Report tests, two", {"dut": "device", "device": "An amplifier", "load": 8.0, "rated": 6.0})
+    confirm(ctl)
+    import time
+    time.sleep(1.1)                                               # a second later: the own run is the newer
+    own = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    got = ctl.import_runs(str(src))["imported"][0]["id"]
+    assert got > own and ctl.run_record(got)["created"] < ctl.run_record(own)["created"]
+    assert RP._pick(ctl, None, "latest") == [own]
+
+    class Book:
+        dry = True
+
+        def __init__(self):
+            self.pages = []
+
+        def save(self, fig):
+            self.pages.append([t.get_text() for t in fig.texts])
+            RP.plt.close(fig)
+    recs = [{"id": f"r{n:04d}", "meas": "thd", "created": f"2026-11-18T08:{n:02d}:00", "results": {"summary": "THD+N −90.0 dB"},
+             "verdict": None, "settings": {}} for n in range(1, 21)]
+    book = Book()
+    RP._together_page(book, "thd", recs, "light")
+    listed = {m for p in book.pages for t in p for m in re.findall(r"\br\d{4}\b", t)}
+    assert listed == {r["id"] for r in recs} and book.pages[0][0] == "Level & distortion: 20 runs together"

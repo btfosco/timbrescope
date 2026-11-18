@@ -241,16 +241,20 @@ def _close(used: Optional[float], tight: bool, by: Optional[float], curve_used: 
 
 
 def _pick(ctl, run_ids, scope) -> List[str]:
-    """The runs a report covers: as listed, or those on show, the latest of each measurement, or every run."""
+    """The runs a report covers: as listed, or those on show, the latest of each measurement (the newest by when it was
+    made: a run imported from another project keeps its own date, whatever its number; the later in the list on a tie),
+    or every run."""
     if run_ids is not None:
         return list(run_ids)
     if scope == "all":
         return [r["id"] for r in ctl.session.runs]
     if scope == "latest":
-        last = {}
+        last: dict = {}
         for r in ctl.session.runs:
-            last[r["meas"]] = r["id"]
-        return [last[m] for m in ST.MEASUREMENTS if m in last]
+            m = r["meas"]
+            if m not in last or str(r.get("created") or "") >= str(last[m].get("created") or ""):
+                last[m] = r
+        return [last[m]["id"] for m in ST.MEASUREMENTS if m in last]
     return [ctl.current[m] for m in ST.MEASUREMENTS if ctl.current[m]]
 
 
@@ -1784,7 +1788,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
             f.text(x, yy, hd, fontsize=9, weight="bold")
     head(fig, y)
     pitch, extra = 0.02, _line_h(8.5)
-    for rec in recs[-18:][::-1]:
+    for rec in recs[::-1]:                             # every one the heading counts: the list goes on over the page
         v = rec.get("verdict")
         a = _wrap(_run_label(rec), cols[1] - cols[0] - 0.01, 8.5)
         c = _wrap(rec["results"].get("summary", "") + ("" if v is None else "  PASS" if v["pass"] else "  FAIL"), RIGHT - cols[2], 8.5)
