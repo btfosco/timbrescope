@@ -1711,7 +1711,8 @@ set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, w
 percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
 extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
 and `worstTopThdn` over the steps from −20 to 0 dBV (`worstTopWindow` says so, or `the whole sweep` when none fall there), short of the one that tripped a THD+N stop; `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). `tvf` has `level`; `tvl` has `freq`. `spread` (with settling: how far apart, in dB, the
-step's readings were, the largest on any input; the last is kept)
+step's readings were, the largest on any input; the last try is kept, or with `settleOn` `Keep the median try` the try
+nearest the tries' median)
 
 ### Output impedance (`zout`)
 

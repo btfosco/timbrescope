@@ -912,14 +912,16 @@ def _steps(n: int, what: str = "") -> str:
 
 
 def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None, reach: Optional[float] = None,
-                  thd_reach: Optional[float] = None) -> List[dict]:
+                  thd_reach: Optional[float] = None, settle_on: str = "Keep the last") -> List[dict]:
     out = []
     loose = [st for st in steps if st["settled"] is False]
     if loose:
-        # how far apart its readings were (the last is kept), and the likely cause when the tone is near a mains
-        # multiple: a beat between the tone and the hum, slower than a reading, that never settles (Metzler, AMH p.57)
+        # how far apart its readings were (and which is kept: the last, or with settleOn "Keep the median try" the try
+        # nearest the tries' median), and the likely cause when the tone is near a mains multiple: a beat between the
+        # tone and the hum, slower than a reading, that never settles (Metzler, AMH p.57)
         spreads = [st.get("spread") for st in loose if st.get("spread") is not None]
-        text = (f"{_steps(len(loose))} never settled" + (f": their readings were up to {W.sig(max(spreads), 2)} dB apart, and the last is kept" if spreads else "")
+        kept = "the try nearest their median is kept" if str(settle_on).startswith("Keep the median") else "the last is kept"
+        text = (f"{_steps(len(loose))} never settled" + (f": their readings were up to {W.sig(max(spreads), 2)} dB apart, and {kept}" if spreads else "")
                 + ".")
         beat = [st for st in loose if mains and mains_hit(st["f"], mains, 5.0, 10)]
         if beat:
@@ -4405,7 +4407,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             + ([{"level": "warn", "text": "Resampled onto bins and read with no window (Rectangle): the inputs' slow drift and hum, which don't repeat with "
                                           "the block, spread over the band. Hann or Blackman-Harris leak nothing of a tone on a bin and still taper them."}]
                if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
-            + _sweep_checks(steps, played, float(s["noise"]["mains"]), band_of(g, raw.fs)[1], 0.45 * raw.fs)
+            + _sweep_checks(steps, played, float(s["noise"]["mains"]), band_of(g, raw.fs)[1], 0.45 * raw.fs,
+                            settle_on=g.get("settleOn", "Keep the last"))
             + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta)
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
