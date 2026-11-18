@@ -1652,8 +1652,8 @@ where it is largest) and `gainFirst`; each step's `linDev` is its own departure,
 (`tvl`; Fielder's noise modulation, as Cabot's Fundamentals of Modern Audio Measurement describes it): `{f (the
 third-octave centres, 20 Hz to 20 kHz), levels (each step's generator level, dBV), chanceDb, ranges (the input ranges
 the steps used: more than one moves the analyzer's own floor, about 6 dB a range, and a check says so), L|R: {bands (per step, the
-noise in each band, dBV: the step's spectrum through `tvl.win` with the tone and every harmonic replaced by the median
-of the bins around them; null above 0.45 of the rate or with no bin in the band), spread (per band, the highest less
+noise in each band, dBV: the step's spectrum through `tvl.win` with the tone's and every harmonic's bins left out and
+the bins left scaled to the band's whole width; null above 0.45 of the rate or with no bin in the band), spread (per band, the highest less
 the lowest over the steps, dB), bins (per band, the bins x averages its noise was read from, the masked ones left out),
 chance (per band, what steady noise alone spreads it by over that many steps: the 99th percentile of the spread, by
 Monte Carlo from the band's sigma, 4.34 sqrt(K / bins) dB, K the window's n sum w^4 / (sum w^2)^2, 1.94 for Hann), worst

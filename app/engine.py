@@ -4420,14 +4420,16 @@ def nm_chance(sigmas: List[Optional[float]], steps: int) -> Tuple[List[Optional[
 
 def noise_bands(x: np.ndarray, fs: int, f0: float, n: int, avg: int, win: str) -> Tuple[List[Optional[float]], List[int]]:
     """The noise in each third-octave band (NM_BANDS), dBV, of a step's recording, the tone and every harmonic of it
-    taken out: their bins (the window's main lobe and one more either side) replaced by the median of the bins around,
-    so the band keeps its noise. Returns (the bands' levels, None where no bin falls in a band or above 0.45 fs; the
-    bins x averages each was read from)."""
+    taken out: their bins (the window's main lobe and one more either side) left out, and the band's power read from its
+    clean bins scaled to its whole width, so the band keeps its noise. (Filled with the median of the bins around, with
+    a 40 Hz tone about half the bins, every band read about 1 dB low: a power spectrum's median is ln 2 of its mean.)
+    Returns (the bands' levels, None where no bin falls in a band or above 0.45 fs; the bins x averages each was read
+    from)."""
     x = np.asarray(x, dtype=float)
     blocks = [x[i * n:(i + 1) * n] for i in range(max(1, min(avg, len(x) // n)))] if n and len(x) >= n else [x]
     blocks = [b - b.mean() for b in blocks]
     sp = M.average_spectra(blocks, fs, win) if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
-    p = sp.pwr.copy()
+    p = sp.pwr
     lobe = M._LOBE.get(win, 2) + 1
     mask = np.zeros(len(p), dtype=bool)
     mask[:2] = True
@@ -4436,16 +4438,18 @@ def noise_bands(x: np.ndarray, fs: int, f0: float, n: int, avg: int, win: str) -
         h = 1
         while h * f0 < fs / 2:
             k = int(round(h * k0))
-            # centred on the local peak (within 2 bins), so a harmonic a hair off its expected bin is still taken out whole
+            # centred on the local peak (within 2 bins), so a harmonic a hair off its expected bin is still taken out whole;
+            # only where a line stands there (20 x the median round it): on noise alone the peak is the noisiest bin,
+            # and centring on it took the high bins out and read the band 0.2 dB low
             a_, b_ = max(k - 2, 1), min(k + 3, len(p))
             if b_ > a_:
-                k = a_ + int(np.argmax(p[a_:b_]))
+                j = a_ + int(np.argmax(p[a_:b_]))
+                if p[j] > 20 * float(np.median(p[max(k - 24, 1):k + 25])):
+                    k = j
             mask[max(k - lobe, 0):k + lobe + 1] = True
             h += 1
-    for i in np.flatnonzero(mask):
-        lo_, hi_ = max(0, i - 24), min(len(p), i + 25)
-        near = p[lo_:hi_][~mask[lo_:hi_]]
-        p[i] = float(np.median(near)) if len(near) else 0.0
+    clean = (~mask).astype(float)
+    kept = np.where(mask, 0.0, p)
     levels, bins = [], []
     for fc in NM_BANDS:
         a, b = fc * 2 ** (-1 / 6), fc * 2 ** (1 / 6)
@@ -4454,7 +4458,11 @@ def noise_bands(x: np.ndarray, fs: int, f0: float, n: int, avg: int, win: str) -
             levels.append(None)
             bins.append(0)
             continue
-        levels.append(num(10 * math.log10(max(band_power(sp.f, sp.bin_hz, p, a, b)[0], 1e-30)), 2))     # edge bins by their overlap
+        # edge bins by their overlap; the clean bins' power over their share of the band's width
+        width = band_power(sp.f, sp.bin_hz, np.ones(len(p)), a, b)[1]
+        share = band_power(sp.f, sp.bin_hz, clean, a, b)[0]
+        power = band_power(sp.f, sp.bin_hz, kept, a, b)[0] * width / share if share > 0 else 0.0
+        levels.append(num(10 * math.log10(max(power, 1e-30)), 2))
         bins.append(int((sel & ~mask).sum()) * len(blocks))        # the bins the band's noise was read from (not the filled ones)
     return levels, bins
 
