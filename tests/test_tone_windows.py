@@ -324,7 +324,7 @@ def test_hann_reads_a_low_outside_tone_where_its_leakage_model_is_good_and_the_c
     assert L["snr"] is None and L["leakageOver"]
     text = [c["text"] for c in r["checks"] if "stands too far over" in c["text"]]
     assert len(text) == 1 and "so SNR read nothing" in text[0]
-    assert "Read the tone by Resample or the Equiripple window reads them" in text[0]
+    assert text[0].endswith("Read the tone by Resample reads them.") and "Equiripple" not in text[0]
     assert "Round to the FFT" not in text[0] and "Hann window" not in text[0]
     raw, s = _outside_at(20.5)
     ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Resample"}}))["channels"]["L"]
@@ -340,3 +340,64 @@ def test_blackman_harris_says_less_where_its_leakage_model_is_out():
     L = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Blackman-Harris", "fit": "Window"}}))["channels"]["L"]
     assert L["snr"] is None and L["leakageOver"] and L["thdn"] == pytest.approx(-80.0, abs=0.1)
     assert M.leak_trust("hann") > 1 > M.leak_trust("blackmanharris")
+
+
+def _outside_8192(f, seed, h3=0.5e-4, wiring=None):
+    fake = FakeAnalyzer(wiring=wiring or {"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed, hum=[(f, 0.5)] + ([(3 * f, h3)] if h3 else []))
+    qa = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = cfg(thd={"wave": "Off: listen only", "fft": 8192, "range": 0, "xtalk": "Off", "fund": "Strongest peak"})
+    return run(qa, s)[0], s
+
+
+@pytest.mark.parametrize("f,seed,h3", [(29.88, 1, 0.5e-4), (31.29, 1, 0.5e-4), (31.29, 2, 0.5e-4), (36.91, 1, 0.5e-4),
+                                       (43.36, 1, 0.5e-4), (42.58, 2, 0.0), (46.95, 3, 0.5e-4)])
+def test_hann_says_less_where_its_leakage_model_walked_off_or_cant_be_checked(f, seed, h3):
+    """An outside tone a few bins up at 8192 points (H3 -80 dBc, or none), read by Window through Hann: its harmonics'
+    lobes leave only far bins to fit the leakage model to, and the fit walked off (the model twice or half the bins it
+    was fitted to) or, with too few bins to tell, went unseen. What it left read THD+N 25 to 59 dB high, THD 51 dB high
+    and SNR 37 dB low, while the bound of ten times what it leaves passed on the model's own error, and a check said
+    THD+N read nothing while it read, and that harmonics fell above the band (H10 of 31 Hz is at 313 Hz). Every figure
+    shown now stands within 1 dB of Resample's on the same record, or reads nothing and the check says why."""
+    raw, s = _outside_8192(f, seed, h3)
+    ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Resample"}}))["channels"]["L"]
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))
+    L = r["channels"]["L"]
+    for k in ("thdn", "snr", "thd"):
+        if L[k] is not None:
+            assert L[k] == pytest.approx(ref[k], abs=1.0), k
+    assert not any("THD reads above THD+N" in c["text"] for c in r["checks"])
+    if L["thdn"] is None and not L["harmonicsUnread"]:
+        assert L["leakageOver"]
+        text = [c["text"] for c in r["checks"] if c["text"].startswith("The tone's leakage through Hann")]
+        assert len(text) == 1 and "THD+N and SNR read nothing" in text[0] and "Equiripple" not in text[0]
+
+
+def test_a_walked_off_leakage_model_is_named_as_such_and_its_harmonics_stand_clear_of_its_error():
+    raw, s = _outside_8192(31.29, 1)
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))
+    L = r["channels"]["L"]
+    assert L["thdn"] is None and L["snr"] is None and L["leakageOver"]
+    assert L["thd"] is None or L["thd"] < -79                         # H3 -80 dBc: no harmonic read out of the model's error
+    text = [c["text"] for c in r["checks"] if c["text"].startswith("The tone's leakage through Hann")]
+    assert len(text) == 1 and "missed the bins it was fitted to" in text[0]
+    assert text[0].endswith("Read the tone by Resample reads them.")
+    sp = M.spectrum(raw.arrays["L"][0].astype(float), FS, "hann")
+    t = M.analyse_tone_spectrum(sp, 31.29, max_harmonic=10)
+    assert t.leakage_misfit is not None and abs(t.leakage_misfit) > M.LEAK_MISFIT and t.leakage_over
+
+
+def test_the_leakage_check_names_the_channel_whose_reading_it_took_away():
+    """With the tone on the left input only, the check said "so SNR read nothing" of both inputs; the right input's
+    SNR (of its noise) still read. It names the left."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±"}, seed=1, hum=[(31.3, 0.5), (93.9, 0.5e-4)])
+    qa = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = cfg(thd={"wave": "Off: listen only", "fft": 65536, "range": 0, "xtalk": "Off", "fund": "Strongest peak", "win": "Hann", "fit": "Window"})
+    r = run(qa, s)[1]
+    C = r["channels"]
+    assert C["L"]["leakageOver"] and C["L"]["snr"] is None and not C["R"]["leakageOver"]
+    text = [c["text"] for c in r["checks"] if c["text"].startswith("The tone's leakage through Hann")]
+    assert len(text) == 1 and "so the left input's SNR read nothing" in text[0]
