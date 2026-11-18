@@ -41,6 +41,8 @@ PROVE_AGREE_DB = 1.0             # a step whose two takes both held the tone, re
 PROVE_MAINS_ORDERS = 20          # the mains' multiples (to 1 kHz at 50 Hz) whose hum is never taken for the strongest line
 RETAKE_DWELL_S = 0.5             # a step that fails is taken once more, its tone played this much longer first (or the dwell
                                  # again, if that is longer)
+REGULATE_LIMIT_MARGIN_DB = 0.1   # a regulated step stops this far under the sweep's stop level, where another input's gain
+                                 # would take it there (so the readings' scatter doesn't carry it over)
 
 
 def points(start: float, stop: float, n: Optional[int] = None, per_octave: Optional[float] = None,
@@ -105,7 +107,7 @@ class Step:
     raw: Optional[Tuple[np.ndarray, np.ndarray, int]] = None   # keep_raw: (IN L, IN R, block_start), for re-analysis
     n: int = 0                       # the step's FFT size; the recording holds `averages` blocks of it, end to end
     averages: int = 1
-    regulated: Optional[dict] = None  # a regulated sweep: {"tries", "held", "capped"}: how the output was held at the target
+    regulated: Optional[dict] = None  # a regulated sweep: {"tries", "held", "capped", "why", "lost", "ceilingTries"}: how the output was held at the target
     spread_db: Optional[float] = None  # settling: how far apart the tries' fundamentals were, the largest on any input
 
 
@@ -374,7 +376,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     """regulate: {"target": dBV at the inputs, "tol": dB, "tries": n}: at each step the generator is moved by what the
     first measured input reads short of the target, until it is within tol or the tries run out, never past the
     ceiling (the analyzer "adjusts its generator output level so as to maintain constant the measured input level on
-    one channel": Metzler, AMH p.139); the gain carried from one step to the next starts the next.
+    one channel": Metzler, AMH p.139); the held input's gain at the last step that heard its tone starts the next. Only
+    a reading whose held input holds its tone (prove_tone) moves the generator: one that doesn't (a dropped block, a
+    muting relay, a sense lead off) leaves it where it is (the step's `regulated` says `lost`, and its proof takes it
+    again or leaves it out). No move takes any input whose tone stands clear past stop_level_dbv at the gain it just
+    read (`why` "limit"); `ceilingTries` counts the readings played at the ceiling, a later one that came back too.
     prove: {"mains": Hz, "gainHz": where gain_guess_db was measured, or None where it is only a guess}: each step proves
     its block holds its own tone on every measured input (prove_tone), against the gain of the last step whose tone was
     heard (the first: gain_guess_db, where measured) and the noise beside the last step kept. One that doesn't is taken
@@ -406,6 +412,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                            if prove is not None and prove.get("gainHz") else {})
     floor: Dict[str, float] = {}                     # per input: the noise beside the last kept step's tone
     before = float(prove["gainHz"]) if prove is not None and prove.get("gainHz") else None   # the tone played last
+    held_gain = float(gain_guess_db)                 # regulate: the held input's gain at the last step kept that heard its tone
     for k, (set_value, freq, lvl) in enumerate(plan):
         if should_stop is not None and should_stop():
             stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
@@ -420,9 +427,14 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         if progress is not None:
             progress(k, len(plan), set_value)
         nk = int(ns[k]) if ns is not None else n
-        if regulate is not None and steps:
-            # start where the step before needed: the same output, so the generator less that step's gain
-            lvl = min(regulate["target"] - steps[-1].readings[channels[0]].gain_db, qa.ceiling_dbv)
+        g_ref = None
+        if regulate is not None:
+            # the held input's gain as last heard: the last step whose held input heard its tone (the proof's reference
+            # where the sweep proves its steps), at first the gain the sweep was given; never a step that heard no tone
+            g_ref = ref[channels[0]][0] if channels[0] in ref else held_gain
+            if k > 0:
+                # start where that step needed: the same output, so the generator less its gain
+                lvl = min(regulate["target"] - g_ref, qa.ceiling_dbv)
 
         def take(lvl, dwell):
             """One acquisition of the step, the tone dwelling `dwell` first: (recording, level played, retried, regulated,
@@ -447,19 +459,45 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 retried = True
             reg = None
             if regulate is not None and not rec.overloaded:
-                reg = {"tries": 1, "held": False, "capped": False}
+                # why: what capped it ("ceiling", "limit": stop_level_dbv at another input's gain); ceilingTries: the
+                # readings taken with the generator at the ceiling, whether or not a later one came back; lost: the held
+                # input heard no tone (a block dropped, a relay muted, a sense lead off), and the generator was held
+                reg = {"tries": 1, "held": False, "capped": False, "why": None, "lost": False,
+                       "ceilingTries": int(lvl >= qa.ceiling_dbv - 1e-9)}
+                limited = False
                 while True:
                     if should_stop is not None and should_stop():
                         break                          # Stop: no further try (the step is kept as it got)
-                    out = _fundamentals(rec, channels[0])[0]
-                    err = regulate["target"] - out
+                    # only a reading whose held input holds its tone moves the generator: a block with no tone is a failed
+                    # block (the step's proof takes it again), not a shortfall to make up
+                    heard = _held_tones(rec, lvl)
+                    if not heard[channels[0]]:
+                        reg["lost"] = True
+                        break
+                    outs = _fundamentals(rec, channels)
+                    err = regulate["target"] - outs[0]
                     if abs(err) <= regulate["tol"]:
                         reg["held"] = True
                         break
+                    if limited:
+                        reg["capped"], reg["why"] = True, "limit"
+                        break
                     if reg["tries"] >= regulate["tries"] or (err > 0 and lvl >= qa.ceiling_dbv - 1e-9):
                         reg["capped"] = err > 0 and lvl >= qa.ceiling_dbv - 1e-9
+                        reg["why"] = "ceiling" if reg["capped"] else None
                         break
-                    lvl = min(lvl + err, qa.ceiling_dbv)
+                    new = min(lvl + err, qa.ceiling_dbv)
+                    if stop_level_dbv is not None:
+                        # never past what the gains just read allow: every input whose tone stands clear kept under the
+                        # sweep's stop level (the inputs' limit, the load's rating), a channel not held too
+                        gains = [o - lvl for c, o in zip(channels, outs) if heard[c]]
+                        top = stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - max(gains)
+                        if top < new:
+                            new, limited = top, True
+                            if new <= lvl + 1e-6 and err > 0:
+                                reg["capped"], reg["why"] = True, "limit"
+                                break
+                    lvl = new
                     if auto:
                         r = auto_range(regulate["target"] + max(getattr(qa, "ext_db", (0.0, 0.0))))
                         if r != qa.input_range:
@@ -471,6 +509,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
                         rec = record(lvl)
                     reg["tries"] += 1
+                    reg["ceilingTries"] += int(lvl >= qa.ceiling_dbv - 1e-9)
                     if rec.overloaded:
                         break
             tries, settled, spread = 1, None, None
@@ -506,6 +545,16 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     rec = recs[min(range(len(means)), key=lambda i: abs(means[i] - med))]
             return rec, lvl, retried, reg, tries, settled, spread
 
+        def _held_tones(rec, lvl):
+            """Per measured input: does this reading hold its tone (prove_tone: heard, and no other line the strongest)?"""
+            got = {}
+            for c in channels:
+                sp = step_spectrum(rec.left if c == "L" else rec.right, rec.fs, nk, averages, window_name)
+                p = prove_tone(sp, rec.tone_hz, lvl + ref.get(c, (g_ref,))[0], level_test=False,
+                               mains_hz=(prove or {}).get("mains"), floor=floor.get(c))
+                got[c] = p.heard and p.why is None
+            return got
+
         def read(rec, lvl):
             """The step's readings per input, and what each input's block proved (prove_tone; none where the sweep proves
             nothing), from one spectrum an input."""
@@ -532,6 +581,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         lvl0 = lvl
         try:
             rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s)
+            heard_now = reg is not None and not reg["lost"]
         except (_StopNow, NotArmed):
             # Stop during the step (the outputs disarmed: a further recording of it is refused): the step is dropped,
             # the steps before it kept, as a Stop between steps keeps them
@@ -546,7 +596,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if should_stop is not None and should_stop():
                 stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
                 break
-            first = proofs
+            first, first_reg = proofs, reg
             try:
                 rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s + max(dwell_s, RETAKE_DWELL_S))
             except (_StopNow, NotArmed):
@@ -554,10 +604,16 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     raise
                 stopped, reason = f"cancelled during step {k + 1} of {len(plan)}", "cancelled"
                 break
+            heard_now = reg is not None and not reg["lost"]
+            if reg is not None and first_reg is not None:
+                # the step's account covers both takes: a first take that heard no tone, or played at the ceiling, is said
+                reg["lost"] = reg["lost"] or first_reg["lost"]
+                reg["ceilingTries"] += first_reg["ceilingTries"]
             readings, proofs = read(rec, lvl)
             why = proof_why(proofs)
             if why is not None and not takes_agree(first, proofs):
-                missing.append({"f": float(rec.tone_hz), "dbv": float(lvl), "why": why})
+                missing.append({"f": float(rec.tone_hz), "dbv": float(lvl), "why": why,
+                                **({"regulated": reg or first_reg} if (reg or first_reg) else {})})
                 before = float(rec.tone_hz)
                 continue                           # left out: not in the curve, nor the ranges and stops that follow it
             retaken.append(float(rec.tone_hz) if variable == "frequency" else float(lvl))
@@ -567,6 +623,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if p.why is None or p.kind == "level":
                 floor[c] = p.noise                 # the tone stood clear of it, or none was heard: the noise as it is
         before = float(rec.tone_hz)
+        if heard_now:
+            held_gain = readings[channels[0]].gain_db
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
                           readings, rec.overloaded, retried, tries, settled,
                           (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages, reg,

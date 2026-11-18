@@ -1710,9 +1710,15 @@ early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn` 
 `window`; `retaken` and `missing` (below); and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
 phaseLast, thdFirst` (the worst and best, the normalised THD and the gains over the steps that didn't overload the
 analyzer's input, which stay in `steps` and are said in a check; over every step only when all overloaded); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
-`regulated {steps, held, capped, missed, tolDb}` (a frequency sweep with `tvf.regulate` On and the level set at the
-output: at how many steps the output was held within `tolDb` of the target; the frequencies where the generator reached
-the ceiling first, or the output wasn't held in four readings; each step's meta carries its own `regulated`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
+`regulated {steps, held, capped, cappedWhy, missed, lost, tolDb}` (a frequency sweep with `tvf.regulate` On and the
+level set at the output: at how many steps the output was held within `tolDb` of the target, the steps left out counted
+among `steps` but never as held; `capped` the frequencies where the generator reached the ceiling on any reading (a
+later one that came back down too) or was held short of the sweep's limit, `cappedWhy` saying which for each
+(`ceiling`, `limit`: another input, not held, would have passed the load's rating or the inputs' limit at the gain it
+read); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
+(a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator, so it was
+left where it was and the step taken again, or left out; each step's meta, and each `missing` entry that was
+regulated, carries its own `regulated {tries, held, capped, why, lost, ceilingTries}`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
 within 3 dB of its lowest, overloaded steps left out; with fewer than three such, over the stretch from 3 dB under the
 loudest step down 20 dB; with fewer again, the middle half of the sweep), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
 where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`

@@ -884,25 +884,53 @@ def sweep_hum_checks(steps: List[dict], played: str, mains: float, notch: float 
 
 
 def regulated_summary(meta: dict) -> Optional[dict]:
-    """A regulated sweep: at how many steps the output was held within REGULATE_TOL_DB, and where it wasn't."""
+    """A regulated sweep: at how many steps the output was held within REGULATE_TOL_DB, and where it wasn't. The steps
+    left out (missing) count among the steps, never as held. capped: where the generator reached the ceiling (at any
+    reading, one that came back later too) or was stopped short of a limit, cappedWhy saying which ("ceiling", "limit");
+    lost: where the held input heard no tone on a reading, and the generator was held there."""
     rs = [(m["f"], m.get("regulated")) for m in meta.get("steps") or [] if m.get("regulated")]
-    if not rs:
+    ms = [(m["f"], m.get("regulated")) for m in meta.get("missing") or [] if m.get("regulated")]
+    if not rs and not ms:
         return None
-    return {"steps": len(rs), "held": sum(1 for _, r in rs if r["held"]), "capped": [num(f, 4) for f, r in rs if r["capped"]],
-            "missed": [num(f, 4) for f, r in rs if not r["held"] and not r["capped"]], "tolDb": REGULATE_TOL_DB}
+    capped = [(f, r) for f, r in rs + ms if r["capped"] or r.get("ceilingTries")]
+    return {"steps": len(rs) + len(ms), "held": sum(1 for _, r in rs if r["held"]), "capped": [num(f, 4) for f, _ in capped],
+            "cappedWhy": [r.get("why") or "ceiling" for _, r in capped],
+            "missed": [num(f, 4) for f, r in rs if not r["held"] and not r["capped"] and not r.get("lost")],
+            "lost": [num(f, 4) for f, r in rs + ms if r.get("lost")], "tolDb": REGULATE_TOL_DB}
 
 
-def regulated_checks(meta: dict) -> List[dict]:
+def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
+    """The checks a regulated sweep adds; limit_why names what the sweep's stop level is (parts_limit's why, or the
+    inputs' limit), where a step was held short of it."""
     r = regulated_summary(meta)
     if not r:
         return []
     out = [{"level": "ok", "text": f"The output was held within {r['tolDb']:g} dB of its target at {r['held']} of {r['steps']} steps."}]
-    if r["capped"]:
-        out.append({"level": "warn", "text": "At " + ", ".join(f"{f:.4g}" for f in r["capped"]) + " Hz the generator reached the ceiling "
-                                             "before the output reached its target: the device's gain is lowest there."})
+    steps = [m for m in meta.get("steps") or [] if m.get("regulated")]
+    gone = [m for m in meta.get("missing") or [] if m.get("regulated")]
+    top = [m["f"] for m in steps if m["regulated"]["capped"] and m["regulated"].get("why", "ceiling") in (None, "ceiling")]
+    if top:
+        out.append({"level": "warn", "text": f"At {W.where(top)} the generator reached the ceiling before the output reached its target: "
+                                             "the device's gain is lowest there."})
+    back = [m for m in steps + gone if m["regulated"].get("ceilingTries") and m["f"] not in top]
+    if back:
+        n = sum(m["regulated"]["ceilingTries"] for m in back)
+        out.append({"level": "warn", "text": f"At {W.where([m['f'] for m in back])} the generator played at the ceiling for "
+                                             f"{n} reading{'' if n == 1 else 's'}, though the step did not end there."})
+    lim = [m["f"] for m in steps if m["regulated"]["capped"] and m["regulated"].get("why") == "limit"]
+    if lim:
+        out.append({"level": "warn", "text": f"At {W.where(lim)} the output was held short of its target, so that no input "
+                                             f"passed {limit_why or 'the most this sweep may reach'}: another input's gain is higher there."})
     if r["missed"]:
-        out.append({"level": "warn", "text": "At " + ", ".join(f"{f:.4g}" for f in r["missed"]) + f" Hz the output wasn't within {r['tolDb']:g} dB "
+        out.append({"level": "warn", "text": f"At {W.where(r['missed'])} the output wasn't within {r['tolDb']:g} dB "
                                              f"after {REGULATE_TRIES} readings: a device whose gain changes with level there."})
+    retaken = set(meta.get("retaken") or [])
+    for fs, how in (([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] in retaken], "the step was taken again"),
+                    ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken], "the step was kept as read"),
+                    ([m["f"] for m in gone if m["regulated"].get("lost")], "the step was left out")):
+        if fs:
+            out.append({"level": "warn", "text": f"At {W.where(fs)} the held input (IN {meta.get('channels', 'L')[0]}) heard no tone: "
+                                                 f"the generator was not raised on that reading, and {how}."})
     return out
 
 
@@ -1145,6 +1173,14 @@ def parts_limit(s: dict) -> Tuple[Optional[float], str]:
         if best is None or d < best:
             best, why = d, f"the {mv:g} V RMS the divider before the inputs takes"
     return best, why
+
+
+def _limit_words(s: dict) -> str:
+    """What input_limit_dbv is, in words: the part that comes first, or the analyzer's inputs."""
+    part, why = parts_limit(s)
+    if part is not None and part <= INPUT_LIMIT_DBV - max(ext_db(s)):
+        return why
+    return f"the {INPUT_PEAK_LIMIT_V:g} V peak this app drives the analyzer's inputs to"
 
 
 def input_limit_dbv(s: dict) -> float:
@@ -4933,7 +4969,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
             + _sweep_checks(steps, played, float(s["noise"]["mains"]), band_of(g, raw.fs)[1], 0.45 * raw.fs,
                             settle_on=g.get("settleOn", "Keep the last"))
-            + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta)
+            + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta, _limit_words(s))
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])
