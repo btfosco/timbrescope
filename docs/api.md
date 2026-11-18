@@ -1469,7 +1469,7 @@ How these are worked out:
 - **Weighting** (A, C) applies to the noise only, THD+N and SNR, as on an analogue analyzer where the filter follows
   the notch. `level`, `fundamental`, `gain` and the harmonics stay unweighted.
 
-plus `match {db, deg}` (R against L at the fundamental; null when the generator plays one channel only), `crosstalk {LR, RL, floorLR, floorRL}` dB (the listening input's tone as its lobe less the noise beside it, counted only 6 dB clear of that noise, else null with `floor…` what it is under, as the Crosstalk page reads it; when both channels play and
+plus `match {db, deg}` (R against L at the fundamental; null when the generator plays one channel only), `crosstalk {LR, RL, floorLR, floorRL}` dB (the listening input's tone as its lobe less the noise beside it, counted only 9 dB clear of that noise, else null with `floor…` what it is under (the noise with that threshold on it), as the Crosstalk page reads it; when both channels play and
 `thd.xtalk` is On), `graph.bands {perOctave, base, f, lo, hi, nominal, L, R, unresolved}` (the spectrum added up into bands 1 / `rta` of an octave
 wide, `rta` 1, 3, 6 or 12, on the IEC 61260-1 grid: `rtaBase` `Base 10` (centres 1000 × 10^(3k/10 rta) Hz, an even `rta` half a band off the 1 kHz line) or `Base 2`,
 from 20 Hz to 20 kHz; each FFT bin counted by how much of it lies in the band, so a band's level depends little on the FFT size; `nominal` the ISO 266

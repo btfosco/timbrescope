@@ -2736,7 +2736,8 @@ def _fold(x: np.ndarray, fs: int, f: float, phi: float) -> Tuple[np.ndarray, np.
     return np.bincount(idx, weights=x, minlength=HUM_FOLD_POINTS), np.bincount(idx, minlength=HUM_FOLD_POINTS)
 
 
-XTALK_SEEN = 3.0                   # Level & distortion's crosstalk: the listening input's tone counts 6 dB clear of its floor (as xtalk.py)
+XTALK_SEEN = 7.0                   # Level & distortion's crosstalk: the listening input's tone counts 9 dB clear of its floor (as xtalk.py's
+                                   # SEEN): at 6 dB noise alone printed a crosstalk figure about once in 250 readings
 
 
 def _tone_power(x: np.ndarray, f: float, fs: int) -> Tuple[float, float]:

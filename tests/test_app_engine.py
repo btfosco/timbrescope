@@ -1260,3 +1260,18 @@ def test_low_fixes_a105_a106_a112_a113_a125(qa):
     s2 = cfg(thd={"freq": 1000.0, "fft": 32768, "level": -10.0})
     raw2, r2 = run(qa, "thd", s2)
     assert not any("moved onto an FFT bin" in c["text"] for c in r2["checks"])
+
+
+def test_level_and_distortion_crosstalk_counts_where_the_crosstalk_page_does():
+    """channels-7: Level & distortion counted the listening input's tone 6 dB clear of its floor, said to be 'as the
+    Crosstalk page reads it', which counts at 9 dB; on noise alone it printed a crosstalk figure about once in 250."""
+    from app import xtalk as X
+    assert E.XTALK_SEEN == X.SEEN
+    fs, n = 48000, 8192
+    f = E.signals.bin_centred(1000.0, fs, n)
+    rng = np.random.default_rng(7)
+    hits = 0
+    for _ in range(1500):
+        pv, nv = E._tone_power(rng.normal(0.0, 1e-6, n), f, fs)
+        hits += pv > E.XTALK_SEEN * nv
+    assert hits <= 1
