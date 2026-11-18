@@ -1800,7 +1800,7 @@ bins off it (`moved [[from, to]]`, and a check), so the device's own hum isn't r
 at20k, worst, counted, boundMax, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
 less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
 threshold on it, floor × (1 + need): what an uncounted tone is under, and `boundMax` the highest of those); `at…` are read
-between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`; `null` beyond the
+between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`, where either tone is uncounted: the larger of the uncounted tone's bound and the other tone's reading; `null` beyond the
 tones played: `ISO`'s two-thirds of an octave stop at 16 kHz), and, tone by tone, `atLo` and `atHi` the same at the series' first and
 last tones, which the result's `ends {lo, hi}` names as set (the readings' and the window's top end is `atHi`, named for it; a sweep has
 neither); `worst {hz, db, bound}` is the worse of the worst
@@ -1851,7 +1851,7 @@ common-mode pass's drive against the first's: −6.02 with balanced outputs, whe
 noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
 and per channel `worst {db, hz, bound}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
 which; null with no tone at all), `counted`, `floorWorst` (the lowest uncounted bound), and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
-floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check).
+floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check).
 The first pass's tones prove themselves as a stepped sweep's do (`retaken`, `missing`); the passes after it read what
 the input rejects, which may lie under the noise by design, so they prove nothing and play only the tones the first
 pass kept. It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.

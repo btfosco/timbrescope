@@ -129,3 +129,23 @@ def test_at_marks_interpolate_between_tones_and_the_gate_is_nine_db():
     db = np.array([v if v is not None else np.nan for v in r["graph"]["L"]["cmrr"]])
     i, j = int(np.searchsorted(f, 1000.0)) - 1, int(np.searchsorted(f, 1000.0))
     assert min(db[i], db[j]) - 0.01 <= at["db"] <= max(db[i], db[j]) + 0.01
+
+
+def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_reading(monkeypatch):
+    """channels-1: 'At 1 kHz' between 632.8 Hz (uncounted, more than 121 dB) and 1259.8 Hz (counted, 110 dB) read
+    'more than 121 dB' where the truth between them is about 114 dB: the bound is now the smaller of the uncounted
+    tone's bound and the counted tone's reading."""
+    F = [316.4, 632.8, 1259.8, 2519.5]
+    table = {(1, f): (1.0, 1e-14) for f in F}
+    table.update({(2, 316.4): (5e-13, 1e-13), (2, 632.8): (5e-13, 1e-13), (2, 1259.8): (1e-11, 1e-13), (2, 2519.5): (4e-11, 1e-13)})
+    monkeypatch.setattr(CM, "_tone", lambda x, f, fs: table[(int(round(float(x[0]))), f)])
+    arr = lambda k: np.full((len(F), 16), float(k), dtype=np.float32)
+    raw = E.Raw("cmrr", 48000, {"L1": arr(1), "L2": arr(2)},
+                {"channels": "L", "dbv": 0.0, "steps": [{"f": f, "dbv": 0.0, "range1": 0, "range2": 0, "overloaded": False} for f in F],
+                 "out_wiring": "unbalanced", "in_wiring": "balanced", "cm_drive_db": 0.0, "load_ohms": 0.0, "moved": [],
+                 "method": "Balanced source", "passes": 2, "retaken": [], "missing": []})
+    r = CM.analyse(raw, ST.defaults())
+    assert r["graph"]["L"]["cmrr"][:3] == [None, None, 110.0] and r["graph"]["L"]["floor"][1] == 121.0
+    at = r["channels"]["L"]["at1k"]
+    assert at["db"] is None and at["floor"] == 110.0
+    assert [row for row in readings_rows("cmrr", r) if row[0] == "At 1 kHz"] == [["At 1 kHz", "more than 110 dB", "—"]]

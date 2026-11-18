@@ -194,7 +194,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             if not pair:
                 return None
             if any(db[i] is None for i in pair):
-                fl = [floor[i] for i in pair if floor[i] is not None]
+                # the uncounted tone's bound, and the counted one's reading (not its bound, which sits far over it): the
+                # rejection between them is more than the smaller
+                fl = [floor[i] if db[i] is None else db[i] for i in pair if (floor[i] if db[i] is None else db[i]) is not None]
                 return {"hz": hz, "db": None, "floor": min(fl) if fl else None, "tones": [E.num(float(f[i]), 4) for i in pair]}
             v = E._interp(f, [x if x is not None else 0.0 for x in db], hz)
             return {"hz": hz, "db": E.num(v, 2), "floor": None, "tones": [E.num(float(f[i]), 4) for i in pair]}

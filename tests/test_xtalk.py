@@ -219,3 +219,36 @@ def test_the_schema_hands_out_the_iso_series_the_server_plays(tmp_path):
     finally:
         srv.stop()
         ctl.shutdown()
+
+
+def _synthetic(monkeypatch, table, f=(316.4, 632.8, 1259.8, 2519.5), lr=None):
+    """A stepped result from a table of (power less floor, floor) per (array, tone), so the readings are exact: the
+    driven arrays (LL, RR) hold 1, the listening ones (LR, RL) 2."""
+    monkeypatch.setattr(X, "_tone", lambda x, hz, fs: table[(int(round(float(x[0]))), hz)])
+    arr = lambda k, n: np.full((n, 16), float(k), dtype=np.float32)
+    fl = {"L": list(f), "R": list(lr if lr is not None else f)}
+    raw = E.Raw("xtalk", 48000, {"LL": arr(1, len(fl["L"])), "LR": arr(2, len(fl["L"])), "RR": arr(1, len(fl["R"])), "RL": arr(2, len(fl["R"]))},
+                {"dbv": 0.0, "drive": None, "steps": {c: [{"f": hz, "input_range": 0, "overloaded": False} for hz in fl[c]] for c in "LR"},
+                 "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR", "moved": [],
+                 "retaken": [], "retakenDriven": [], "missing": []})
+    s = ST.defaults()
+    return X.analyse(raw, s)
+
+
+def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_reading(monkeypatch):
+    """channels-1: 'At 1 kHz' between 632.8 Hz (uncounted, bound -131 dB) and 1259.8 Hz (counted, -126.6 dB) read
+    '< -131 dB', the counted tone's own bound, where the leak there was -128 dB: the bound is now the larger of the
+    uncounted tone's bound and the counted tone's reading."""
+    fl = 1e-14                                                                   # the floor: -140 dB against the driven tone
+    table = {(1, hz): (1.0, 1e-20) for hz in (316.4, 632.8, 1259.8, 2519.5)}
+    table.update({(2, 316.4): (1e-14, fl), (2, 632.8): (5e-14, fl),           # under 7 x the floor: uncounted
+                  (2, 1259.8): (10 ** (-126.55 / 10), fl), (2, 2519.5): (10 ** (-120.3 / 10), fl)})
+    r = _synthetic(monkeypatch, table)
+    D = r["directions"]["LR"]
+    assert D["db"][1] is None and D["db"][2] == pytest.approx(-126.55, abs=0.01)
+    assert D["bound"][1] == pytest.approx(-131.0, abs=0.1)
+    at = D["at1k"]
+    assert at["db"] is None and at["bound"] and at["floor"] == pytest.approx(-126.55, abs=0.01)
+    from app.readings import readings_rows
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
+    assert by["At 1 kHz, L→R / R→L"][0].startswith("< -127 dB")
