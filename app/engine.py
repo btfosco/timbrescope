@@ -940,12 +940,12 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
             out.append({"level": "warn", "text": f"{_steps(len(odd))} from {W.hz(min(odd))} up {'have their' if len(odd) > 1 else 'has its'} third harmonic beyond {W.hz(reach)}: "
                                                  "symmetrical clipping can't be seen there, only even-order distortion."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
-    no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and st[c]["thd"] is None and st[c]["thdn"] is not None
-                                                             and not st[c].get("hAll") for c in played))
+    no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and (st[c].get("harmonicsUnread") or (
+        st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c])) for c in played))
     if no_thd:
         out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too few FFT bins up to tell harmonics from the "
-                                             f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no THD: a larger FFT per step, or an adaptive "
-                                             "size, fixes that."})
+                                             f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no THD, THD+N or SNR: a larger FFT per step, or "
+                                             "an adaptive size, fixes that."})
     return out
 
 
@@ -1790,6 +1790,7 @@ def typed_fundamental(f_typed: float, sp: M.Spectrum) -> Tuple[float, bool]:
 
 DR_DOWN_DB = 60.0                  # dynamic range: THD+N read with the tone this far down (AES17)
 LEAKY_FOR_NOISE = ("kaiser5", "kaiser7", "bartlett")   # leak a bin-centred tone across the band: no THD+N through them
+LEAKY_BETWEEN = ("rect", "hamming")                     # leak a tone between bins too far to be taken off: read through Hann
 HARMONICS_LISTED = 20              # the harmonics table goes this far (as far as 0.45 x the rate allows)
 
 
@@ -2023,25 +2024,37 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # a typed fundamental with no tone near it: say so, rather than reading noise there as the tone
     typed_missing = g["fund"] == "Typed" and not typed_fundamental(float(g["fundHz"]), sps["L"])[1] and not typed_fundamental(float(g["fundHz"]), sps["R"])[1]
     # a window that leaks a bin-centred tone across the band (its sidelobes never vanish) can't read THD+N, SNR or the
-    # noise: those are read through Hann instead, from the same blocks, and the result says so
-    leaky = win in LEAKY_FOR_NOISE
+    # noise, and its skirt stands over the harmonics of a low tone (Bartlett read a 20 Hz tone's own skirt as H2 at
+    # -61 dBc, for a true -83): every reading but the spectrum is taken through Hann instead, from the same blocks, and
+    # the result says so. Rectangle and Hamming do the same to a tone between bins (read by Window): their sidelobes
+    # fall too slowly for the leakage to be taken off (THD+N read 46 dB high).
+    window_between = between and fit["how"] == "Window"
+    leaky = win in LEAKY_FOR_NOISE or (window_between and win in LEAKY_BETWEEN)
     for c in "LR":
         sp = sps[c]
         blocks = raw.arrays[c].astype(float)      # this channel's own (they were the right input's for both: the phases, the
         #                                           peaks and the wideband level of the left were read from the right)
         tone_kw = {"notch_width": NOTCH_WIDTHS.get(g.get("notch"), "lobe"), "ref": THD_REFS.get(g.get("thdRef"), "fundamental"),
                    "gated": g.get("thdCount", "Clear harmonics") == "Clear harmonics"}
-        r = M.analyse_tone_spectrum(sp, f0, lo, hi, wt, maxh, harm_hi, **tone_kw)
-        rh = M.analyse_tone_spectrum(sp, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"])
         # synchronous averaging takes real noise out: everything read from the noise comes from a power average of the
         # same blocks instead (THD+N, SNR, noise level and density, spurs, made-of, out-of-band); the tone, its
         # harmonics and their phases keep the time-averaged spectrum
         if leaky and fit["how"] == "Resample":
-            spn = resampled_reading(list(blocks), fs, f0, refine=False, window="hann")[0]
-        elif leaky or sync:
-            spn = M.average_spectra(list(blocks), fs, "hann" if leaky else win, "power")
+            spn = resampled_reading(list(blocks), fs, f0, refine=False, window="hann",
+                                    weights=exp_weights(g, len(blocks)))[0]
+            effective_averages(spn, starts, meta.get("block_segments"))
+            spt = spn
+        elif leaky:
+            spn = M.average_spectra(list(blocks), fs, "hann", "power") if len(blocks) > 1 else M.spectrum(blocks[0], fs, "hann")
+            spt = (M.average_spectra(list(blocks), fs, "hann", "sync" if sync else "power", None if sync else exp_weights(g, len(blocks)), starts)
+                   if len(blocks) > 1 else spn)
+        elif sync:
+            spn = M.average_spectra(list(blocks), fs, win, "power")
+            spt = sp
         else:
-            spn = sp
+            spn = spt = sp
+        r = M.analyse_tone_spectrum(spt, f0, lo, hi, wt, maxh, harm_hi, **tone_kw)
+        rh = M.analyse_tone_spectrum(spt, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"])
         rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi, **tone_kw) if (sync or leaky) else r
         fund = r.fundamental_dbv
         floors = dict(rh.harmonic_floors_dbc)
@@ -2065,6 +2078,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
                     "sinad": num(-rn.thdn_db, 3), "enob": num((-rn.thdn_db - 1.76) / 6.02, 3),
                     "leakageDbc": num(rn.leakage_dbc, 2),
+                    "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
+                    "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read
                     "noiseWindow": "Hann" if leaky else g["win"],
                     # the residuals as levels (dBV): distortion plus noise, distortion alone, noise alone; the noise's
                     # density with the tone on (medians, so the tone and its harmonics don't count)
@@ -2112,15 +2127,30 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                               f"{0.45 * fs / 1000:g} kHz, and some lie above the band THD+N stops at ({hi / 1000:g} kHz). "
                                               "Harmonics counted: All in band keeps both to the band."})
     if leaky:
-        checks.append({"level": "ok", "text": f"{g['win']} leaks a tone across the whole band even on a bin (its sidelobes never vanish), "
-                                              "so THD+N, SNR and the noise readings were taken through Hann; the spectrum, the harmonics "
-                                              "and THD keep the window chosen."})
-    lk = [chans[c].get("leakageDbc") for c in "LR" if chans[c].get("leakageDbc") is not None and chans[c].get("thdn") is not None
-          and chans[c]["leakageDbc"] > chans[c]["thdn"] - 10]
-    if lk:
+        how = ("leaks a tone across the whole band even on a bin (its sidelobes never vanish)" if win in LEAKY_FOR_NOISE else
+               "leaks a tone between bins across the whole band, too far over the noise to be taken off")
+        checks.append({"level": "ok", "text": f"{g['win']} {how}, so THD, the harmonics, THD+N, SNR and the noise readings were "
+                                              "taken through Hann from the same blocks; the spectrum keeps the window chosen."})
+    # the leakage against both residuals it was taken from: THD+N's, and the SNR's noise (THD+N less the harmonics);
+    # where it stood over what it left, those read nothing (measure.LEAK_TRUST)
+    def _near(ch):
+        lk_, res = ch.get("leakageDbc"), [v for v in (ch.get("thdn"), -ch["snr"] if ch.get("snr") is not None else None) if v is not None]
+        return lk_ is not None and bool(res) and lk_ > min(res) - 10
+    lk = [chans[c]["leakageDbc"] for c in "LR" if _near(chans[c])]
+    over = [c for c in "LR" if chans[c].get("leakageOver")]
+    if over:
+        checks.append({"level": "warn", "text": f"The tone's leakage through {g['win']} stands over what is left of the residual once it is "
+                                                f"taken off, so {'THD+N and SNR' if any(chans[c]['thdn'] is None for c in over) else 'SNR'} "
+                                                "read nothing: the reading would be the model's error. Round to the FFT On, Read the tone by "
+                                                "Resample, or the Hann window reads them."})
+    elif lk:
         checks.append({"level": "warn", "text": f"The tone's leakage through the window reaches {max(lk):.0f} dB in the band, within 10 dB of "
-                                                "the THD+N read: what was taken off it is modelled, and the reading is only as good as the model. "
-                                                "Round to the FFT On, or Read the tone by Resample, keeps the tone on a bin instead."})
+                                                "the residual read: what was taken off it is modelled, and THD+N and SNR are only as good as the "
+                                                "model. Round to the FFT On, or Read the tone by Resample, keeps the tone on a bin instead."})
+    unread = [c for c in "LR" if chans[c].get("harmonicsUnread")]
+    if unread:
+        checks.append({"level": "warn", "text": f"The tone ({float(f0):.3g} Hz) is so few FFT bins up that its second harmonic's lobe overlaps its "
+                                                "own: THD, THD+N and SNR can't be read. A larger FFT reads them."})
     release_s = None
     if "rlL" in raw.arrays:
         # the attenuator's release, timed: how long after leaving the +42 dBV range the tone read right on this range
@@ -2573,8 +2603,10 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
     so the three add up to the THD+N."""
     if r.thdn_db is None or not math.isfinite(r.thdn_db) or not math.isfinite(r.fundamental_dbv):
         return None
+    if r.snr_db is None or not math.isfinite(r.snr_db) or getattr(r, "harmonics_unread", False):
+        return None                                   # the harmonics can't be told from the noise: no make-up to give
     total = 10 ** (r.thdn_db / 10)
-    rest = min(10 ** (-r.snr_db / 10), total) if r.snr_db is not None and math.isfinite(r.snr_db) else total    # all but the harmonics
+    rest = min(10 ** (-r.snr_db / 10), total)         # all but the harmonics
     dist = max(total - rest, 0.0)
     mains = measured_mains(sp, mains) or mains                   # the multiples at the mains as it is (E5)
     hs = hum_split(sp, mains, lo, hi, wt, f0)
@@ -4295,6 +4327,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str) -> List[dict]:
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(gain_c, 5),
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
+                      "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD, THD+N and SNR read nothing
                       "thdFloor": num(r.thd_floor_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
@@ -4351,8 +4384,9 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         if not rows:
             chans[c] = None
             continue
-        worst = max(rows, key=lambda st: st[c]["thdn"])
-        best = min(rows, key=lambda st: st[c]["thdn"])
+        read = [st for st in rows if st[c]["thdn"] is not None] or None     # a step whose THD+N reads nothing (a dash) isn't the worst
+        worst = max(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
+        best = min(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
         gains = [st[c]["gain"] for st in rows]
         norm = [st for st in rows if st[c].get("thdNorm") is not None]
         wn = max(norm, key=lambda st: st[c]["thdNorm"]) if norm else None
@@ -4360,7 +4394,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                     "worstThdNorm": wn[c]["thdNorm"] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
                     "gainMin": num(min(gains)), "gainMax": num(max(gains)), "phaseFirst": rows[0][c]["phase"],
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
-    worst = [chans[c]["worstThdn"] for c in played if chans.get(c)]
+    worst = [chans[c]["worstThdn"] for c in played if chans.get(c) and chans[c]["worstThdn"] is not None]
     cal_used = cal if (cal and not outside) else None
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,
             "calibration": None if not cal_used else {k: cal_used.get(k) for k in ("runId", "created", "rate", "wiring", "inputRange")},

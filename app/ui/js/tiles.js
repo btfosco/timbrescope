@@ -60,6 +60,8 @@
   // way is ">". The note beside the figure says which, in words, and why. A dash carries no unit.
   const lt = (v, dp) => '<' + (v < 0 ? '\u00A0' : '') + m(v, dp === undefined ? 0 : dp);
   const BELOW = 'below the noise';
+  const UNREAD = 'too few bins up: a larger FFT reads it';      // the tone so low in the FFT that H2's lobe overlaps its own
+  const LEAKS = 'the window leaks too much here';               // the tone's leakage stood over what it left (measure.LEAK_TRUST)
   let notRun = false;                                      // the page has no run to show: every dash on it says so
   let fetching = false;                                    // it has one, whose results haven't come yet
   let unread = false;                                      // it has one, whose results couldn't be read
@@ -267,11 +269,11 @@
       const eg = S.extGain ? ' · input-referred' : '';
       const tiles = [
         tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
-        tile('THD', 'thd', lr3((c) => (C[c].thd === null && top >= 2 ? (ok(C[c].thdFloor) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdFloor).replace(' %', '') : '<\u2009' + m(C[c].thdFloor, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
+        tile('THD', 'thd', lr3((c) => (C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdFloor) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdFloor).replace(' %', '') : '<\u2009' + m(C[c].thdFloor, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
         madeTile(res, C),
-        tile('THD+N', 'thdn', lr3((c) => QA.fmtRatio(C[c].thdn, S.thdUnit), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
+        tile('THD+N', 'thdn', lr3((c) => (C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
         ownTile(),
-        tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB'), res ? 'The tone against the noise, harmonics left out' : ''),
+        tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB', (c) => (C[c].snr !== null ? '' : C[c].harmonicsUnread ? UNREAD : C[c].leakageOver ? LEAKS : '')), res ? 'The tone against the noise, harmonics left out' : ''),
         ...(res && C.L.snrMeasured !== undefined ? [tile('SNR, measured', 'snr_measured', lr((c) => m(C[c].snrMeasured, 1), 'dB', (c) => 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].dynamicRange !== null ? ' · DR ' + m(C[c].dynamicRange, 1) + ' dB' + (C[c].dynamicRangeRef !== undefined && C[c].dynamicRangeRef !== null ? ' re ' + m(C[c].dynamicRangeRef, 1) + ' dBV' : '') : '')),
           'Generator off' + (C.L.ein !== null ? ' · input noise ' + m(C.L.ein, 1) + ' / ' + m(C.R.ein, 1) + ' dBV' : '') + ' · DR: the tone 60 dB down, measured from the tone’s own level, not the device’s maximum')] : []),
         tile('Even, odd and group', 'harm_groups', ['L', 'R'].map((c) => { if (!C) return row(c, DASH, '', '');

@@ -1,0 +1,154 @@
+"""Level & distortion through every window: the tone's offset, its leakage, low tones and leaky windows (the 18 Nov
+audit's "tones" findings)."""
+import math
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from qa403 import QA403
+from qa403 import measure as M
+from qa403.fake import FakeAnalyzer
+
+FS = 48000
+
+
+def make_qa(**kw):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **kw)
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    return q
+
+
+def cfg(**groups):
+    s = ST.defaults()
+    for g, kv in groups.items():
+        s = ST.validate_patch(s, {g: kv})
+    return s
+
+
+def run(qa, s):
+    raw = E.ACQUIRE["thd"](E.Ctx(qa, s))
+    return raw, E.ANALYSE["thd"](raw, s)
+
+
+@pytest.mark.parametrize("w", ["rect", "hamming", "hann", "flattop", "bartlett", "blackmanharris", "kaiser5", "kaiser14", "equiripple"])
+def test_the_tones_offset_is_read_from_the_windows_own_shape(w):
+    """The log-parabola read a tone 0.353 bin off as 0.189 through Rectangle and 0.456 through Flat top; the window's
+    own shape reads it to a ten-thousandth of a bin, and a bin-centred tone in noise through Rectangle as on its bin."""
+    n = 65536
+    for f in (997.3, 1000.0, 20.5):
+        true = f * n / FS - round(f * n / FS)
+        x = np.sin(2 * np.pi * f * np.arange(n) / FS + 0.7)
+        s = M.spectrum(x, FS, w)
+        k = int(round(f * n / FS))
+        k = k - 1 + int(np.argmax(s.amp[k - 1:k + 2]))
+        assert M.tone_offset(s.amp, k, w) == pytest.approx(true + round(f * n / FS) - k, abs=1e-4)
+    rng = np.random.default_rng(3)
+    k = 1361
+    x = np.sin(2 * np.pi * k * np.arange(n) / n + 0.4) + 1e-5 * rng.standard_normal(n)
+    assert abs(M.tone_offset(M.spectrum(x, FS, w).amp, k, w)) < 1e-3
+
+
+def test_rectangle_reads_the_analyzers_own_tone_as_hann_does():
+    """Rectangle on the analyzer's bin-centred tone: the parabola through two bins of noise gave the tone an offset,
+    the leakage model took off leakage that wasn't there, and SNR read 294 dB, the noise -300 dBV."""
+    s = cfg(thd={"level": -6.0, "fft": 65536, "range": 0, "xtalk": "Off"})
+    for seed in (2, 3, 4, 5):
+        for a3 in (0.0, 2e-4):
+            raw, r = run(make_qa(seed=seed, distortion=(0.0, a3)), s)
+            rr = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Rectangle"}}))
+            a, b = r["channels"]["L"], rr["channels"]["L"]
+            assert b["snr"] == pytest.approx(a["snr"], abs=0.3) and b["thdn"] == pytest.approx(a["thdn"], abs=0.3)
+            assert b["noiseLevel"] == pytest.approx(a["noiseLevel"], abs=0.3)
+            assert b["noiseWindow"] == "Rectangle"
+
+
+def _outside(seed):
+    qa = make_qa(seed=seed, hum=[(997.3, 0.5), (3 * 997.3, 0.5e-4)])          # 997.3 Hz from outside, H3 -80 dBc
+    s = cfg(thd={"wave": "Off: listen only", "fft": 65536, "range": 0, "xtalk": "Off", "fund": "Strongest peak"})
+    return run(qa, s)[0], s
+
+
+@pytest.mark.parametrize("win", ["Rectangle", "Hamming"])
+def test_a_tone_between_bins_through_rectangle_or_hamming_is_read_through_hann(win):
+    """Read the tone by Window, an outside tone between bins: Rectangle read THD+N -34 dB and Hamming -57.5 for a true
+    -80 (their sidelobes fall too slowly for the leakage to be taken off). Every reading but the spectrum is taken
+    through Hann from the same blocks, and a check says so."""
+    raw, s = _outside(1)
+    hann = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))["channels"]["L"]
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": win, "fit": "Window"}}))
+    L = r["channels"]["L"]
+    assert L["thdn"] == pytest.approx(-80.0, abs=0.2) and L["thd"] == pytest.approx(-80.0, abs=0.2)
+    assert L["snr"] == pytest.approx(hann["snr"], abs=0.1) and L["noiseWindow"] == "Hann" and r["window"] == win
+    assert any(win in c["text"] and "taken through Hann" in c["text"] for c in r["checks"])
+    res = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": win, "fit": "Resample"}}))["channels"]["L"]
+    assert res["noiseWindow"] == win and res["thdn"] == pytest.approx(-80.0, abs=0.2)          # resampled onto a bin: its own window
+
+
+def test_flat_top_between_bins_says_less_rather_than_an_snr_11_db_low():
+    """Flat top, the tone between bins: its leakage (-92 dBc) stood over the SNR's noise (-110.7 dBc) and the SNR read
+    99.3 dB, with no check. It now reads nothing, and a check says why; THD+N, which the leakage is well under, stands."""
+    raw, s = _outside(2)
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Flat top", "fit": "Window"}}))
+    L = r["channels"]["L"]
+    assert L["snr"] is None and L["leakageOver"] and L["thdn"] == pytest.approx(-80.0, abs=0.2)
+    assert L["made"] is None
+    assert any("stands over what is left" in c["text"] and "SNR" in c["text"] for c in r["checks"])
+
+
+def test_the_residual_isnt_floored_bin_by_bin_where_the_leakage_is_taken_off():
+    """Taken off bin by bin and floored at zero, a tone's leakage left a residual that grew with the leakage: Kaiser 5
+    on a bin read THD+N up to 1.2 dB high, Kaiser 7 0.7 dB."""
+    n = 32768
+    f = round(1000 * n / FS) * FS / n
+    t = np.arange(n) / FS
+    for seed in range(1, 6):
+        rng = np.random.default_rng(seed)
+        x = (np.sqrt(2) * np.sin(2 * np.pi * f * t + 0.3 + seed) + np.sqrt(2) * 10 ** (-110 / 20) * np.sin(2 * np.pi * 3 * f * t)
+             + 2e-6 * rng.standard_normal(n))
+        hann = M.analyse_tone(x, FS, f, window_name="hann").thdn_db
+        for w in ("kaiser5", "kaiser7"):
+            assert M.analyse_tone(x, FS, f, window_name=w).thdn_db == pytest.approx(hann, abs=0.2), (w, seed)
+
+
+def test_bartlett_reads_thd_and_the_harmonics_through_hann():
+    """Bartlett's skirt falls 12 dB an octave: at H2 of a 20 Hz tone it stood at -60 dBc and read as H2 (THD -61.3 dB for
+    a true -82.5). THD and the harmonics are read through Hann as THD+N already was, and the check says so."""
+    for freq, fft in ((20.0, 65536), (40.0, 16384)):
+        s = cfg(thd={"level": -6.0, "fft": fft, "range": 0, "xtalk": "Off", "freq": freq})
+        raw, r = run(make_qa(seed=2, distortion=(2e-4, 2e-4)), s)
+        b = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Bartlett"}}))
+        hann, L = r["channels"]["L"], b["channels"]["L"]
+        assert L["thd"] == pytest.approx(hann["thd"], abs=0.1)
+        assert {h["n"]: h["dbc"] for h in L["harmonics"][:2]} == {h["n"]: h["dbc"] for h in hann["harmonics"][:2]}
+        assert any("Bartlett" in c["text"] and "THD, the harmonics" in c["text"] for c in b["checks"])
+
+
+def test_a_tone_too_few_bins_up_reads_no_thd_thdn_or_snr_and_says_why():
+    """20 Hz in an 8k FFT (played at 17.58 Hz, bin 3): H2's lobe overlaps the fundamental's. THD showed a dash with 'no
+    harmonic above the noise' for a true -62.5 dB, the SNR counted H2 as noise (68.3 dB for about 110), made-of said
+    100 % noise and the ±17.6 Hz notch took in H2. All read nothing, the tile and a check say why."""
+    s = cfg(thd={"level": -6.0, "fft": 8192, "range": 0, "xtalk": "Off", "freq": 20.0})
+    raw, r = run(make_qa(seed=2, distortion=(2e-3, 2e-3)), s)
+    L = r["channels"]["L"]
+    assert L["harmonicsUnread"] and L["thd"] is None and L["thdn"] is None and L["snr"] is None and L["made"] is None
+    assert L["sinad"] is None and L["noiseLevel"] is None and L["thdnLevel"] is None
+    assert any("so few FFT bins up" in c["text"] and "larger FFT" in c["text"] for c in r["checks"])
+    big = run(make_qa(seed=2, distortion=(2e-3, 2e-3)), cfg(thd={"level": -6.0, "fft": 65536, "range": 0, "xtalk": "Off", "freq": 20.0}))[1]
+    assert not big["channels"]["L"]["harmonicsUnread"] and big["channels"]["L"]["thd"] == pytest.approx(-62.5, abs=0.5)
+
+
+def test_the_notch_stops_short_of_h2():
+    """An 11 Hz tone read from 10 Hz: the ±10 Hz notch reached 21 Hz and took in most of H2's lobe at 22 Hz, so THD+N read
+    the H2 of -60 dBc as -64 dB. The notch now stops short of H2's lobe."""
+    n = 65536
+    k = round(11.0 * n / FS)
+    f = k * FS / n
+    t = np.arange(n) / FS
+    x = np.sin(2 * np.pi * f * t) + 1e-3 * np.sin(2 * np.pi * 2 * f * t) + 1e-7 * np.random.default_rng(1).standard_normal(n)
+    r = M.analyse_tone(x, FS, f, lo=10.0, hi=20000.0)
+    assert r.thdn_db == pytest.approx(-60.0, abs=0.1) and r.thd_db == pytest.approx(-60.0, abs=0.1)
+    assert f + r.notch_hz < 2 * f - 2 * FS / n

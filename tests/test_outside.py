@@ -144,7 +144,11 @@ def test_the_sweep_runs_reads_and_is_levelled_against_1_khz():
     r1 = E.analyse_tvf(raw, ST.validate_patch(s, {"tvf": {"win": "Hann"}}))                                  # the window then unused
     assert all(st["L"]["thdn"] < -86 for st in r1["steps"]) and not any("Kaiser 14" in c["text"] for c in r1["checks"])
     r2 = E.analyse_tvf(raw, ST.validate_patch(s, {"tvf": {"win": "Hann", "fit": "Window"}}))                 # through Hann
-    assert any("Kaiser 14" in c["text"] for c in r2["checks"]) and max(st["L"]["thdn"] for st in r2["steps"]) > -95   # the window still leaks a little, the leakage modelled off
+    assert any("Kaiser 14" in c["text"] for c in r2["checks"])
+    # through Hann off the bin the 100 Hz tone's leakage stands over what it leaves: that step reads nothing (it read
+    # 10 dB high), the others as resampled; the worst THD+N is of the steps that read
+    assert r2["steps"][1]["L"]["thdn"] is None and all(st["L"]["thdn"] < -86 for st in r2["steps"] if st["L"]["thdn"] is not None)
+    assert r2["channels"]["L"]["worstThdn"] < -86
 
 
 def test_auto_range_climbs_when_a_tone_clips(monkeypatch):
