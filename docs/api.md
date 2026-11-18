@@ -2072,7 +2072,7 @@ lobe (every tone, product and harmonic left out, the window widened until it hol
 harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is the tone's own harmonic (against frequency the upper
 tone is moved a few bins off such a collision, or the point left out). With `imd.lowTone` `Off the mains`, SMPTE's low tone is 50 Hz on 60 Hz mains (60 on 50), and a low tone within 2 Hz of the mains is flagged in `checks`; otherwise, read by sidebands, any order whose offset
 from the high tone ((order − 1) × f1) lies within a lobe and a bin of a multiple of the mains is named there (ripple
-or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Results: `std`, `f1`, `f2` (bin-centred), `ratio`, `mode`, `level`,
+or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Results: `std`, `f1`, `f2` (bin-centred; for Multitone and NPR the lowest and highest bin played), `ratio`, `mode`, `level`,
 `drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
 tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` in dB against the reference tone,
 `null` under the floor, with `floor` the noise in the products' lobes summed, read beside them with the signal on, and `bound` what a reading
@@ -2084,7 +2084,7 @@ range used, against the step's reference; for Multitone the gaps, for NPR the fu
 it, and the summary gives it beside the worst, or as the worst when nothing was seen) and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
 (swept) against `limits.imd`.
 `Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on a bin twice an odd number, Newman phases, crest factor
-about 12 dB) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
+10 to 14 dB with the FFT size and rate) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
 block and are read with a rectangular window; results add `preRollS` (how long the signal played before the block read: 2.5 s, or the unit's own settling up to 8 s), `crestDb` (the crest factor as played) and, for Multitone, `tonesN`. Per channel, `level` is the sine with the
 output's own peak, the played tones (or noise) rebuilt from the block (a device's phase and response change the crest
 factor: 0.8 dB through a one-pole all-pass at 1 kHz), and `rms` their RMS; DIM's `level` is read the same way, from the

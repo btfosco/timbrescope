@@ -541,3 +541,17 @@ def test_a_multitone_s_and_dim_s_level_is_the_output_s_peak_through_a_device_tha
     r = I.analyse_block(y, fs, "DIM30", f1, f2, "DIM", 3, "one", peak_db)
     truth = 20 * math.log10(signals.true_peak_of(y) / math.sqrt(2))
     assert abs(truth - 20 * math.log10(0.5 / math.sqrt(2))) > 0.3 and r["level"] == pytest.approx(truth, abs=0.05)
+
+
+def test_a_multitone_on_coarse_bins_names_the_band_it_played():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, sample_rate=192000, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    r, s = run(qa, std="Multitone", fft=32768, level=-10.0, mtExtra="Off")
+    hz = 192000 / 32768
+    plan = I.periodic_plan("Multitone", 192000, 32768)
+    assert r["f1"] == pytest.approx(plan["bins"][0] * hz, abs=0.01) and r["f1"] > 35 and r["f2"] == pytest.approx(plan["bins"][-1] * hz, abs=0.01)
+    warn = [c["text"] for c in r["checks"] if "bins are" in c["text"]]
+    assert warn and "23.4 Hz apart at the least" in warn[0] and "starts at 35.2 Hz" in warn[0]
+    assert 10.0 < r["crestDb"] < 14.0

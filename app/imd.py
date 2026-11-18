@@ -27,7 +27,7 @@ limit, as the level sweep does at THD+N.
 Two more signals fill the band, more like music than two tones:
 
   Multitone      31 tones about a third of an octave apart, 20 Hz to 20 kHz, equal in level, their phases by Newman's rule
-                 (crest factor 11-14 dB with the FFT size and rate; each run reports its own), each on a bin twice an odd
+                 (crest factor 10-14 dB with the FFT size and rate; each run reports its own), each on a bin twice an odd
                  number (2, 6, 10 ... ). A sum or difference of two such
                  bins is a multiple of 4: the second-order products land there; three of them land on bins twice an
                  odd number again, between the tones: the third-order products. No product of any order reaches an
@@ -114,7 +114,7 @@ def periodic_plan(std: str, fs: int, n: int) -> dict:
 
 def periodic_wave(std: str, plan: dict, n: int, seed: int = 7) -> Tuple[np.ndarray, np.ndarray]:
     """One block of the signal, peaking at 1 V, and the RMS volts each of its bins carries at that scale. Multitone:
-    equal tones, phases from Newman's rule (pi k^2 / N): a crest factor of 11-14 dB with the size and rate, like music's; clip-and-restore
+    equal tones, phases from Newman's rule (pi k^2 / N): a crest factor of 10-14 dB with the size and rate, like music's; clip-and-restore
     rounds don't lower it for tones spread over three decades. NPR: pink noise (1/sqrt f), random phases."""
     ks = np.asarray(plan["bins"])
     mag = np.ones(len(ks)) if std == "Multitone" else 1 / np.sqrt(ks.astype(float))
@@ -284,7 +284,7 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
             out["noiseOff"][c] = E.num(M.db_power(noise), 2) if noise > 0 else None
             out["snr"][c] = E.num(M.db_power(sig / noise), 2) if c in played and sig > 0 and noise > 0 else None
             # the SNR a sine with the multitone's peak would have (the level tile is that sine's): the tones' RMS sits
-            # crest - 3.01 dB under it, 9 to 11 dB (AMH p.97: multitone results have no obvious reference)
+            # crest - 3.01 dB under it, 7 to 11 dB (AMH p.97: multitone results have no obvious reference)
             crest = raw.meta.get("crestDb")
             out["snrSine"][c] = E.num(M.db_power(sig / noise) + float(crest) - 10 * math.log10(2), 2) if out["snr"][c] is not None and crest is not None else None
     if "xLL" in raw.arrays:
@@ -1057,8 +1057,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         bin_hz = fs / raw.arrays["L"].shape[-1]
         if bin_hz > MAX_TONE_BIN_HZ:
             checks.append({"level": "warn", "text": f"The bins are {bin_hz:.1f} Hz wide at this FFT size and rate, and the tones must sit on bins twice an odd number "
-                                                    f"({2 * bin_hz:.1f} Hz apart at the least): the lowest tones then fall in equal steps rather than a third of an "
-                                                    "octave apart, some targets share a bin, and the response and the products read coarsely there. A larger FFT "
+                                                    f"({4 * bin_hz:.1f} Hz apart at the least, the lowest on the sixth bin): the lowest tones then fall in equal steps rather than a third of an "
+                                                    f"octave apart, the band starts at {meta['plan']['bins'][0] * bin_hz:.1f} Hz rather than 20 Hz, some targets share a bin, "
+                                                    "and the response and the products read coarsely there. A larger FFT "
                                                     "(or a lower rate) spaces them: 1.5 Hz bins or finer, as 32k at 48 kHz gives."})
     mains = float((s.get("noise") or {}).get("mains") or 0.0)
     if std == "SMPTE" and mains and abs(float(f1) - mains) < 2.0:
@@ -1084,6 +1085,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             snr, lvl, rm = extras["snr"][c], chans[c].get("level"), chans[c].get("rms")
             sine = E.num(snr + lvl - rm, 2) if snr is not None and lvl is not None and rm is not None else (extras.get("snrSine") or {}).get(c)
             chans[c].update(snr=snr, noiseOff=extras["noiseOff"][c], snrSine=sine)
+    if std in PERIODIC and meta.get("plan") and meta["plan"].get("bins") and raw.arrays["L"].shape[-1] > 0:
+        # the band as played, not as asked: the lowest tone is on the sixth bin at the least (35.2 Hz at 192 kHz on 32k)
+        f1, f2 = (k * fs / raw.arrays["L"].shape[-1] for k in (meta["plan"]["bins"][0], meta["plan"]["bins"][-1]))
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"], "preRollS": meta.get("preRollS"),
             "crosstalk": extras.get("crosstalk"),
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
