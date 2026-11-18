@@ -123,6 +123,7 @@ class QA403:
         self._last_telemetry = -1e9
         self._ka_thread: Optional[threading.Thread] = None
         self._ka_stop = threading.Event()
+        self._pings_off_in = None             # the live session in which a ping failed: no more pings during it
 
     # -- connection -------------------------------------------------------------------------------------------------
     def connect(self) -> DeviceInfo:
@@ -199,11 +200,13 @@ class QA403:
     def keepalive(self) -> bool:
         """One keepalive: the LINK ping (the scratch register written and read back, transport.ping) and, once a second,
         the status registers. It runs during a continuous stream too when the transport allows it (ping_in_streams),
-        as QuantAsylum's application pings during measurements; otherwise it is skipped there, returning False."""
+        as QuantAsylum's application pings during measurements; otherwise it is skipped there, returning False: where the
+        transport doesn't allow it, or for the rest of a live session in which a ping failed (the next one pings again)."""
         with self.transport.io_lock():
             if not self.connected:
                 return False
-            if self.transport.is_streaming() and not self.transport.ping_in_streams:
+            if self.transport.is_streaming() and (not self.transport.ping_in_streams
+                                                  or (self._pings_off_in is not None and self._pings_off_in is self._live)):
                 return False
             ok = self.transport.ping()
             self.link_error = None if ok else "the analyzer's scratch register read back wrong"
@@ -240,8 +243,8 @@ class QA403:
                 return
             except QA403Error as e:
                 self.link_error = str(e)
-                if self.transport.is_streaming():
-                    self.transport.ping_in_streams = False      # a ping failed during a stream: stop pinging in them
+                if self.transport.is_streaming() and self._live is not None:
+                    self._pings_off_in = self._live             # a ping failed during a live stream: none for the rest of it
 
     def _stop_keepalive(self) -> None:
         t, self._ka_thread = self._ka_thread, None

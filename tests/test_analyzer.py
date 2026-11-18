@@ -389,6 +389,37 @@ def test_keepalive_during_a_continuous_stream():
     assert qa.keepalive()
 
 
+def test_a_ping_that_fails_in_a_live_session_stops_only_that_session_s_pings():
+    # one failed ping during a live stream stopped the LINK ping in every later stream of the connection (the transport's
+    # switch was turned off for good); it stops the keepalive's pings for the rest of that session only
+    class Flaky(FakeAnalyzer):
+        fail_once = True
+        def read_register(self, reg):
+            if reg == P.REG_SCRATCH and self.streaming and self.fail_once:
+                self.fail_once = False
+                raise TransferError("one ping failed during a stream (simulated)")
+            return super().read_register(reg)
+    fake = Flaky(wiring={"IN L": "OUT L", "IN R": None}, realtime=True)
+    qa, _ = connected(fake, keepalive_s=0.05)
+    pings = lambda: sum(1 for r, _ in fake.stream_writes if r == P.REG_SCRATCH)      # noqa: E731
+    with qa.live(block=4096) as live:
+        deadline = time.monotonic() + 3
+        while fake.fail_once and time.monotonic() < deadline:
+            live.next_block()
+        assert not fake.fail_once
+        n = pings()
+        for _ in range(6):
+            live.next_block()
+        assert pings() == n                                      # none for the rest of it
+    assert fake.ping_in_streams
+    fake.stream_writes.clear()
+    with qa.live(block=4096) as live:
+        for _ in range(12):
+            live.next_block()
+    assert pings() >= 2                                          # the next session pings again
+    qa.close()
+
+
 def test_acquisitions_keep_link_lit():
     qa, fake = connected()
     fake.last_ping = -1e9
