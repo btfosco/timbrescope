@@ -1361,8 +1361,10 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   [{t, thdn}], waitS}`; `relockS` null (and `steady` false) when it hadn't settled in 120 s. It is kept with the
   analyzer's baseline for this rate and wiring (`relock`, `relockReadings`, `relockAt`; a stub with `relockOnly` where
   none is kept yet), and the wait after a rate change follows it on `analyzer.relock` `Measured`: half again over, never
-  under 45 s. The loopback, the hookup confirmed (a tone plays); 409 `demo` in demo mode. The call holds the analyzer
-  for a minute or two.
+  under 45 s. The loopback, the hookup confirmed (a tone plays); 409 `demo` in demo mode. The call takes a minute or
+  two and holds the analyzer only: the rest of the API answers meanwhile, other calls that use the analyzer (a run,
+  live, connecting, another project) are refused 409 `busy`, and `POST /outputs/off` or withdrawing the hookup (or a
+  path setting that unconfirms it) stops it, the call then answering 409 `relock_stopped` with nothing kept.
 - `GET /api/v1/results/noise`, `/results/thd` and `/results/xtalk` then carry `own`: `{what, unit, channels {L|R: {own, above, alone}},
   least, close, same, text, at}`. `own` is what the analyzer itself reads there (noise: its floor on the run's input
   range; THD+N: about, from that floor under the tone's level, its outputs' own noise on the run's output range under
@@ -2253,8 +2255,9 @@ continuously, and every block is analysed as a run would be, averaged over the l
 - `POST /api/v1/live/stop`.
 - `POST /api/v1/outputs/off`: silence the analyzer now, whatever is playing. A running job is cancelled, live stops, and
   so does the tone kept between runs (`analyzer.idle` `Keep playing`), which nothing else stops short of withdrawing the
-  hookup; setting `analyzer.idle` back to `Off` stops that tone at once too. Returns `{job, live, idle, outputOn}`: what
-  it stopped. Safe to call when nothing plays.
+  hookup; setting `analyzer.idle` back to `Off` stops that tone at once too. A relock being measured
+  (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, outputOn}`:
+  what it stopped. Safe to call when nothing plays.
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
 pauses the stream for a moment, an analysis setting is applied to the next result (or at once, under a new `seq`).
@@ -2352,8 +2355,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the
-  run's rate, 1.0 for 1 V at the analyzer's input (`?normalise=1`: 1.0 for the recording's peak), the blocks or steps
-  of a run one after another. `?part=`: `main` (the default), or another pair the run kept (a `thd` run's `n` noise
+  run's rate, 1.0 for 1 V at the device: any gain before the inputs (the Signal path's divider, probe or preamp) taken
+  out, so behind a −20 dB divider 1.0 is 0.1 V at the analyzer's input (`?normalise=1`: 1.0 for the recording's peak),
+  the blocks or steps of a run one after another. `?part=`: `main` (the default), or another pair the run kept (a `thd` run's `n` noise
   and `d` generator-off passes and `xL`/`xR` crosstalk passes, a sweep's `f` floor blocks, a response's `sweeps`...).
   A measurement with no `main` gives its first: crosstalk has `L` and `R` (the channel driven), output impedance `1`
   and `2` (each load), common-mode rejection its two passes.
@@ -2395,7 +2399,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds? | scope?: "shown"|"latest"|"all" | recipeRun?: "q0003" |
   series?: "j0004", sections?, views?, marginDb?, theme?: "light"|"bw", title?}` → `{dir, files, runs, recipeRuns, pages,
   grades, views}`: a PDF and/or a CSV per run (with `series_summary.csv` beside them for a report that covers a series,
-  below), in a new folder under the project's `reports/` (never written over: two in the same second get `-2`). The runs: `runIds`, or `scope` (the runs on show, the
+  below), in a new folder under the project's `reports/` (never written over: two in the same second get `-2`). While
+  it is written its project stays open (opening, making, importing, copying or closing a project answers 409 `busy`),
+  so the report and its line in the log are that project's. The runs: `runIds`, or `scope` (the runs on show, the
   default; the latest of each measurement; every run), or `recipeRun` (one recipe run's: its steps' runs, a nested
   sweep's every value among them), or `series` (a run at every level in turn: the job id its rounds were kept under,
   each recipe run's `job`; every round's runs). One of them only: two give 400 `bad_request`. A run moved to the trash
@@ -2740,7 +2746,7 @@ shown to a person.
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
-| 409 | `busy` | a job is running or waiting (while a recipe runs, also a change to the Project page's rating, its unit and load, the load or what's connected) |
+| 409 | `busy` | a job is running or waiting, or the relock is being measured (while a recipe runs, also a change to the Project page's rating, its unit and load, the load or what's connected); a report being written holds its project open (opening, making, importing, copying or closing a project) |
 | 409 | `not_live` | recording, or resetting the peak hold, with live mode off |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
 | 409 | `session_unreadable` | the project's file can't be read, or is from a newer version |

@@ -967,6 +967,8 @@ class Controller:
         self.job: Optional[Job] = None
         self.jobs: Dict[str, Job] = {}
         self.job_count = 0
+        self.reports_writing = 0                       # reports being written of the open project: it stays open meanwhile
+        self._relocking: Optional[threading.Event] = None    # the relock being measured: set to stop it
         if self.session is not None:                   # a project opened at launch: its jobs' ids go on from its count
             self.job_count = self._jobs_used(self.session)
         self.live: Optional[LiveBench] = None
@@ -1233,6 +1235,13 @@ class Controller:
     def _need_idle_analyzer(self, what: str) -> None:
         if self.job is not None and self.job.state in ("running", "waiting"):
             raise ApiError(409, "busy", f"A measurement is running (job {self.job.id}): wait for it or cancel it before you {what}.")
+        if self._relocking is not None:
+            raise ApiError(409, "busy", f"The relock is being measured: wait for it, or turn the outputs off to stop it, before you {what}.")
+
+    def _need_no_report(self, what: str) -> None:
+        """Refused while a report of the open project is being written: the report and its log line are that project's."""
+        if self.reports_writing:
+            raise ApiError(409, "busy", f"A report of this project is being written: wait for it before you {what}.")
 
     def status(self) -> dict:
         qa = self.qa
@@ -1958,8 +1967,14 @@ class Controller:
                 job.resume.set()                       # a job waiting at a prompt wakes, to end
                 if self.qa is not None:
                     self.qa.disarm()                   # nothing more is allowed to play from here
+            relock = self._relocking
+            if relock is not None:                     # the relock measurement's tone stops too
+                relock.set()
+                if self.qa is not None:
+                    self.qa.disarm()
             self._stop_live_and_idle()
-            self._log("hookup", "Hookup confirmation withdrawn" + (f": job {job.id} stopped" if job is not None else ""))
+            self._log("hookup", "Hookup confirmation withdrawn" + (f": job {job.id} stopped" if job is not None else "")
+                      + ("; the relock measurement stopped" if relock is not None else ""))
             self._bump()
             return self.hookup_info()
 
@@ -4975,8 +4990,9 @@ class Controller:
         wait skipped), then a 1 kHz tone at -10 dBV is read every second or so until THD+N has held steady for
         RELOCK_STEADY_N readings; the time to the first of those is the relock. Kept with the analyzer's baseline for
         this rate (a stub where none is kept yet), and the driver's wait follows it on "Measured" (half again over,
-        never under 45 s). The loopback, hookup confirmed (a tone plays); not in demo mode. The lock is held throughout,
-        so nothing else runs: a minute or two."""
+        never under 45 s). The loopback, hookup confirmed (a tone plays); not in demo mode. A minute or two: the lock is
+        held only to start and to keep the figure, so the rest of the app answers meanwhile; other uses of the analyzer
+        are refused (busy), and Outputs off or withdrawing the hookup stops it (409 relock_stopped, nothing kept)."""
         with self.lock:
             self._need_idle_analyzer("measure the relock")
             a = self.settings["analyzer"]
@@ -4995,25 +5011,46 @@ class Controller:
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "The hookup confirmation didn't survive the rate change: confirm it and try again.")
             qa.arm(-10.0, output=ST.wiring(self.settings["path"])["out"])     # the tone: -10 dBV, as the hookup allows
-            t0 = time.monotonic()
-            reads: List[dict] = []
-            steady_from = None
-            try:
-                qa.set_input_range(0)
-                while time.monotonic() - t0 < self.RELOCK_MAX_S:
-                    rec = qa.record(32768, tone_hz=1000.0, tone_dbv=-10.0, channels="LR")
-                    r = M.analyse_tone(rec.left.astype(float), qa.sample_rate, rec.tone_hz or 1000.0, 20.0, 20000.0)
-                    v = float(r.thdn_db) if r.thdn_db is not None and math.isfinite(r.thdn_db) else None
-                    reads.append({"t": round(time.monotonic() - t0, 2), "thdn": None if v is None else round(v, 2)})
-                    last = [x["thdn"] for x in reads[-self.RELOCK_STEADY_N:] if x["thdn"] is not None]
-                    if len(last) == self.RELOCK_STEADY_N and max(last) - min(last) < self.RELOCK_STEADY_DB:
-                        steady_from = reads[-self.RELOCK_STEADY_N]["t"]
+            stop = self._relocking = threading.Event()     # the analyzer busy; Outputs off and the hookup withdrawn set it
+            self._bump()
+        t0 = time.monotonic()                              # the readings without the lock: the rest of the app answers meanwhile
+        reads: List[dict] = []
+        steady_from = None
+        try:
+            qa.set_input_range(0)
+            while time.monotonic() - t0 < self.RELOCK_MAX_S and not stop.is_set():
+                with self.lock:                            # a hookup no longer confirmed (a path setting changed) ends it too
+                    if not self.hookup_info()["confirmed"]:
+                        stop.set()
                         break
-                    left = self.RELOCK_READ_S - (time.monotonic() - t0 - reads[-1]["t"])
-                    if left > 0:
-                        time.sleep(left)
-            finally:
+                try:
+                    rec = qa.record(32768, tone_hz=1000.0, tone_dbv=-10.0, channels="LR")
+                except Exception:
+                    if stop.is_set():                      # disarmed by Outputs off as it began: stopped, not failed
+                        break
+                    raise
+                if stop.is_set():
+                    break
+                r = M.analyse_tone(rec.left.astype(float), qa.sample_rate, rec.tone_hz or 1000.0, 20.0, 20000.0)
+                v = float(r.thdn_db) if r.thdn_db is not None and math.isfinite(r.thdn_db) else None
+                reads.append({"t": round(time.monotonic() - t0, 2), "thdn": None if v is None else round(v, 2)})
+                last = [x["thdn"] for x in reads[-self.RELOCK_STEADY_N:] if x["thdn"] is not None]
+                if len(last) == self.RELOCK_STEADY_N and max(last) - min(last) < self.RELOCK_STEADY_DB:
+                    steady_from = reads[-self.RELOCK_STEADY_N]["t"]
+                    break
+                left = self.RELOCK_READ_S - (time.monotonic() - t0 - reads[-1]["t"])
+                if left > 0:
+                    stop.wait(left)
+        finally:
+            with self.lock:
+                self._relocking = None
                 self._apply_unit(qa)                       # the wait as the settings say, until the figure below is in
+                self._bump()
+        with self.lock:
+            if stop.is_set():
+                raise ApiError(409, "relock_stopped", f"The relock measurement was stopped (the outputs turned off, or the hookup "
+                                                      f"withdrawn) after {len(reads)} reading{'s' if len(reads) != 1 else ''}: "
+                                                      "nothing was kept. The wait after a rate change is as it was.")
             serial = qa.info.serial if qa.info else ""
             allb = self.store.baselines()
             mine = allb.setdefault(serial or "", {})
@@ -5654,10 +5691,16 @@ class Controller:
                 job.cancel.set()
                 job.resume.set()
             was_live, was_idle = self.live is not None, self.idle is not None
+            relock = self._relocking
+            if relock is not None:                     # the relock measurement's tone: no further reading plays it
+                relock.set()
+                if self.qa is not None:
+                    self.qa.disarm()
             self._stop_live_and_idle()
-            if was_live or was_idle or job is not None:
+            if was_live or was_idle or job is not None or relock is not None:
                 self._log("outputs", "Outputs off: " + ", ".join(x for x, on in (("the run cancelled", job is not None), ("live stopped", was_live),
-                                                                                ("the tone between runs stopped", was_idle)) if on))
+                                                                                ("the tone between runs stopped", was_idle),
+                                                                                ("the relock measurement stopped", relock is not None)) if on))
             self._bump()
             return {"job": job.id if job is not None else None, "live": was_live, "idle": was_idle, "outputOn": self._output_on()}
 
@@ -5917,8 +5960,9 @@ class Controller:
 
     def run_audio(self, rid: str, part: Optional[str] = None, normalise: bool = False):
         """(WAV bytes, what it is) for a run's recording: 2 channels (IN L, IN R), 32-bit float at the run's rate, 1.0
-        for 1 V at the analyzer's input (or for the recording's peak, normalised). part: "main" or another pair the
-        run kept (without it: "main", or the first there is); blocks and steps follow one another."""
+        for 1 V at the device, any gain before the inputs taken out (or for the recording's peak, normalised). part:
+        "main" or another pair the run kept (without it: "main", or the first there is); blocks and steps follow one
+        another."""
         with self.lock:
             rec = self.run_record(rid)
             try:
@@ -6873,6 +6917,7 @@ class Controller:
     def _switch(self, sess: Optional[Session], keep_settings: bool = False) -> None:
         """Make `sess` the open project (None: close it), with its settings, its runs on show and a fresh hookup check."""
         self._need_idle_analyzer("change projects")
+        self._need_no_report("change projects")
         self._stop_live_and_idle()
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
         self.session = sess
@@ -7111,11 +7156,14 @@ class Controller:
             src.close()
 
     def import_project(self, path: str, folder: Optional[str] = None) -> dict:
-        try:
-            dest = self.store.import_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)
-        except (OSError, ValueError) as e:
-            raise ApiError(400, "bad_archive", f"Couldn't import {path}: {e}")
-        return self.open_project(str(dest))
+        with self.lock:
+            self._need_idle_analyzer("open another project")     # checked before the archive is unpacked: a refusal leaves nothing
+            self._need_no_report("open another project")
+            try:
+                dest = self.store.import_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)
+            except (OSError, ValueError) as e:
+                raise ApiError(400, "bad_archive", f"Couldn't import {path}: {e}")
+            return self.open_project(str(dest))
 
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
                     folder: Optional[str] = None, template: Optional[str] = None) -> dict:
@@ -7126,6 +7174,7 @@ class Controller:
             if folder and not location:
                 location = str(Path(folder).expanduser() / project_folder_name(name))
             self._need_idle_analyzer("start a new project")
+            self._need_no_report("start a new project")
             tpl = None
             if template:                               # checked first: a project isn't made from a template that isn't there
                 tpl = self.store.templates().get(template)
@@ -7156,6 +7205,7 @@ class Controller:
     def open_project(self, path: str) -> dict:
         with self.lock:
             self._need_idle_analyzer("open another project")
+            self._need_no_report("open another project")
             self._save_log_now()                       # the open project's waiting lines in its file before any is read (it may be this one)
             try:
                 sess = self.store.open_project(path)
@@ -7174,6 +7224,8 @@ class Controller:
             name = (name or "").strip() or sess.name
             if folder and not location:
                 location = str(Path(folder).expanduser() / project_folder_name(name))
+            self._need_idle_analyzer("change projects")     # checked before the copy is made: a refusal leaves nothing
+            self._need_no_report("change projects")
             self._save_settings()
             try:
                 new = self.store.save_as(sess, location, name, include_runs)
@@ -7187,6 +7239,7 @@ class Controller:
     def close_project(self) -> dict:
         with self.lock:
             self._need_idle_analyzer("close the project")
+            self._need_no_report("close the project")
             if self.session is not None:
                 self._log("project", "Closed")
                 self._save_settings()
