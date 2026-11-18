@@ -355,3 +355,15 @@ def test_the_summary_gives_the_input_that_reaches_the_target():
     assert f" · input for it {want}" in r["summary"] and r["summary"].split(" · ")[0].startswith("Maximum output at 1 % THD+N: ")
     never = go(amp(dut_gain_db=0.0, dut_clip_v=None))[1]
     assert "input for it" not in never["summary"]
+
+
+def test_a_search_that_can_t_read_its_metric_refuses_rather_than_climb(monkeypatch):
+    """A tone too few FFT bins up reads no THD+N: judged as -300 dB the search climbed until the gain fell 3 dB into
+    clipping and quoted 'at most' a figure at 1 % THD+N it never read (20 Hz on an 8k FFT did). The FFT now grows for
+    THD+N as for THD; where it couldn't, the search refuses."""
+    raw, r, s = go(amp(dut_clip_v=4.0, dut_knee=0.9), freq=20.0, startLevel=-30.0)
+    assert r["channels"]["L"]["reached"] and raw.meta["blocks"][0] > 8192
+    from qa403 import sweep as SW
+    monkeypatch.setattr(SW, "adaptive_n", lambda f, fs, n: n)            # an FFT that can't grow
+    with pytest.raises(E.MeasureError, match=r"at 20 Hz THD\+N reads nothing on an FFT of 8192 points.*larger FFT"):
+        go(amp(dut_clip_v=4.0, dut_knee=0.9), freq=20.0, startLevel=-30.0)

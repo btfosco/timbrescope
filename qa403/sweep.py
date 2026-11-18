@@ -540,8 +540,16 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         if rec.overloaded:
             stopped, reason = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}", "overload"
             break
-        if stop_thdn_db is not None:
-            worst = max(r.thdn_db for r in readings.values())
+        read = [r.thdn_db for r in readings.values() if r.thdn_db is not None and math.isfinite(r.thdn_db)]
+        if stop_thdn_db is not None and variable == "level" and len(read) < len(readings):
+            # THD+N read nothing (a dash: a tone too few FFT bins up, or more leakage taken off than is left), so the
+            # stop can't watch it: the level goes no higher, rather than on unwatched into clipping
+            stopped, reason = (f"THD+N read nothing at step {len(steps)} (a dash in the table: a tone too few FFT bins up "
+                               f"reads as one, and a larger FFT reads it), so the {stop_thdn_db:.1f} dB stop limit couldn't "
+                               "be watched: the sweep went no higher"), "unread"
+            break
+        if stop_thdn_db is not None and read:
+            worst = max(read)
             # Above the limit ends the sweep, unless it is on its way down: a sweep that starts in a device's hum and
             # hiss reads high at first and falls as the level rises (10 mW into 8 ohms with 3 mV of hum is 1 %), and
             # used to end at its first step. The first step may be over, and so may any step at least STOP_FALLING_DB

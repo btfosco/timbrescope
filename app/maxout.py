@@ -70,6 +70,11 @@ def _judge(reading, metric: str) -> Tuple[float, str]:
     return -300.0, metric
 
 
+def _readable(reading, metric: str) -> bool:
+    """Whether the metric, or THD+N standing in for THD, read a figure at this step (not a dash)."""
+    return any(v is not None and math.isfinite(v) for v in ((reading.thdn_db if metric == "THD+N" else reading.thd_db), reading.thdn_db))
+
+
 def _drop(seen: list, lv: float, gain: float) -> float:
     """How far `gain` at the level `lv` lies under the largest gain read at a lower level (0 with none lower); `seen`
     holds (level, gain) as read, and this reading joins it."""
@@ -244,8 +249,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     for k, f in enumerate(freqs):
         ctx.check()
         state = {"gain": gain, "gains": {}, "by_thdn": False}
-        # the FFT grows with the frequency as the stepped sweeps' adaptive size does: THD needs the tone clear of DC
-        nf = SW.adaptive_n(f, fs, n) if metric == "THD" else n
+        # the FFT grows with the frequency as the stepped sweeps' adaptive size does: THD needs the tone clear of DC, and
+        # so does THD+N, which reads nothing (a dash) with the tone too few bins up for its harmonics to be told apart
+        nf = SW.adaptive_n(f, fs, n)
         blocks[f] = nf
 
         def measure(lv, judge=None, f=f, state=state, k=k, nf=nf):
@@ -261,6 +267,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             st = res.steps[0]
             state["gain"] = max(r.gain_db for r in st.readings.values())
             judged = {c: _judge(r, metric) for c, r in st.readings.items()}
+            if any(not _readable(r, metric) for r in st.readings.values()):
+                # neither the metric nor THD+N read anything (a tone too few FFT bins up): the search can't watch the
+                # distortion, so it goes no higher (judged at -300 dB it climbed until the gain fell)
+                raise E.MeasureError(f"at {f:g} Hz {metric} reads nothing on an FFT of {nf} points (the tone is too few bins up "
+                                     "to tell its harmonics apart), so the search can't watch it: a larger FFT per step reads it")
             if any(by != metric for _, by in judged.values()):
                 state["by_thdn"] = True
             # the backstop: a channel whose gain has fallen COMPRESS_DB under its largest reading at a lower level is

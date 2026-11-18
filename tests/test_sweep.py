@@ -308,3 +308,18 @@ def test_the_level_stop_says_where_its_level_is():
     qa2, _ = armed(dut_gain_db=35.0)
     res2 = S.level_sweep(qa2, [-30.0, -20.0, -10.0, 0.0], 1000.0, n=8192, stop_level_dbv=15.0, gain_guess_db=35.0)
     assert res2.stop_reason == "level" and "dBV on the inputs, above" in res2.stopped and "device's output" not in res2.stopped, res2.stopped
+
+
+def test_a_level_sweep_whose_thdn_stop_reads_nothing_goes_no_higher():
+    """20 Hz on an 8k FFT is too few bins up for THD+N to read (a dash): its stop limit never tripped, and the sweep drove
+    a stage clipping at 4 V to the top of its plan, 14 dB past where 1 % stopped it when THD+N read a figure there."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L"}, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.9)
+    qa = QA403(fake, settle_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(6.0)
+    res = S.level_sweep(qa, [-30.0, -27.0, -24.0, -21.0, -18.0, -15.0, -12.0, -9.0, -6.0, -3.0, 0.0], 20.0, n=8192,
+                        stop_thdn_db=-40.0)
+    assert res.stop_reason == "unread" and len(res.steps) == 1, (res.stop_reason, len(res.steps))
+    assert "THD+N read nothing at step 1" in res.stopped and "larger FFT" in res.stopped
+    res = S.level_sweep(qa, [-30.0, -27.0], 20.0, n=65536, stop_thdn_db=-40.0)       # a size that reads it: on as before
+    assert res.stop_reason is None and len(res.steps) == 2 and all(math.isfinite(st.readings["L"].thdn_db) for st in res.steps)

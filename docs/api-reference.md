@@ -25,7 +25,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/settings/defaults` | `keys` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
 | GET | `/api/v1/hookup` |  | The hookup checks for the current wiring, and whether they're confirmed. |
 | POST | `/api/v1/hookup/confirm` | `checks`, `by` | Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it. |
-| POST | `/api/v1/alerts/clear` | `kind` | Clear the sticky warnings: {kind?: clipped/dropped/glitch} (none: all of them). |
+| POST | `/api/v1/alerts/clear` | `kind` | Clear the sticky warnings: {kind?: clipped/dropped/glitch/ranged} (none: all of them). |
 | POST | `/api/v1/hookup/revoke` | none | Withdraw the hookup confirmation (stops live and the idle tone). |
 | POST | `/api/v1/run` | `measurement`, `show` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
 | POST | `/api/v1/repeat` | `measurement`, `show` | Run one measurement again and again: {measurement}. Each pass replaces the results on show; cancel the job to stop, and the last pass is kept as a run. Returns the job (kind repeat, with cycle). show?: as for a run. |
@@ -50,7 +50,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | DELETE | `/api/v1/limits/curve/{measurement}` | none | Remove a measurement's limit curve (fr or tvf). |
 | GET | `/api/v1/baseline` |  | The connected analyzer's own readings as "Check the analyzer" last kept them, for the sample rate and wiring in use. |
 | POST | `/api/v1/path/measure` | `what`, `by` | Measure the attenuator after the outputs or the divider before the inputs, alone in the loop: {what: 'pad' / 'divider', by?}. The figure goes into the path settings and the project keeps the reading. |
-| POST | `/api/v1/analyzer/relock` | `by` | Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured. |
+| POST | `/api/v1/analyzer/relock` | `by` | Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout, Outputs off stops it: 409 relock_stopped): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured. |
 | DELETE | `/api/v1/baseline` | none | Forget the connected analyzer's baseline for the rate and wiring in use. |
 | GET | `/api/v1/recipes/{id}` |  | One recipe, with its steps, at its default levels or ?pick.<level>=<choice id or a number> (pick.level=2v); ?raw=1: as its file has it (levels, tokens and placeholders as written). |
 | PUT | `/api/v1/recipes/{id}` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `steps`, `from`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, device?, session?, levels?, every?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it). |
@@ -77,14 +77,14 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/compare/{measurement}/save` | `runs` | Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?}. |
 | GET | `/api/v1/results/{measurement}/plot.png` |  | A PNG of the run on show: ?view=&width=&height=&theme=. |
 | GET | `/api/v1/runs` |  | The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags). |
-| GET | `/api/v1/runs/{runId}/audio.wav` |  | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1. |
-| POST | `/api/v1/runs/{runId}/audio` | `path`, `part`, `normalise` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}. |
+| GET | `/api/v1/runs/{runId}/audio.wav` |  | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out): ?part= (main, or another pair the run kept), ?normalise=1. |
+| POST | `/api/v1/runs/{runId}/audio` | `path`, `part`, `normalise` | Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV, extDb}. |
 | GET | `/api/v1/runs/{runId}/residual.wav` |  | What's left of a run, to be heard: a Level & distortion or Signal generator run's residual (the record less its fundamental, in the band), or an SMPTE / DIN Intermodulation run's demodulated products; a WAV, 2 channels, 16 bits, raised to a comfortable level (the X-Gain-Db header says how far). 409 nothing_to_hear for other runs. |
 | POST | `/api/v1/runs/{runId}/residual` | `path` | Write what's left of a run, to be heard, to a WAV file: {path?} (the project's recordings folder without one). Returns {path, bytes, what, rate, seconds, gainDb, rmsV}. |
 | GET | `/api/v1/runs/{runId}/stretch` |  | A stretch of a Level & distortion, Signal generator or Noise & hum run's first block: ?from=&to= (ms). Returns {from, to, frames, window, binHz, levels, peaks, spectrum, waveform, blockMs}: the stretch's own spectrum, waveform and level. |
 | POST | `/api/v1/tvf/testfile` | `path` | Write a WAV file of the stepped frequency sweep's tones, to play from an outside source (a computer through a DAC, a CD): {path?} (the project's recordings folder without one); its format and timing are the tvf.file* settings. Returns {path, bytes, rate, bits, tones, frequencies, seconds, toneS, gapS, dbfs, needS, short}. |
 | GET | `/api/v1/runs/{runId}` |  | One run: the settings it was taken with, its results, its verdict. |
-| GET | `/api/v1/runs/{runId}/data.csv` |  | A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds). |
+| GET | `/api/v1/runs/{runId}/data.csv` |  | A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds): ?analysis=now (as the window shows it, the default) or measured. |
 | GET | `/api/v1/runs/{runId}/plot.png` |  | A PNG of one run as it was taken: ?view=&width=&height=&theme=. |
 | PUT | `/api/v1/runs/{runId}/annotations` | `annotations` | Replace a run's notes on its graph: {annotations: [{view, x, y, text}]}. |
 | POST | `/api/v1/export/png` | `runId`, `measurement`, `view`, `theme`, `width`, `height`, `overlays`, `zoom`, `title`, `stamp` | Save a graph as a PNG in the project's reports/graphs folder: {runId? / measurement?, view?, theme: light/dark/bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text}. |
@@ -139,7 +139,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/project/export` | `path` | Write the open project, runs and all, to a zip: {path}. |
 | POST | `/api/v1/projects/import` | `path`, `folder` | Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}. |
 | GET | `/api/v1/log` |  | The open project's event log (the app's own on the welcome screen): ?after=N; ?all=1 with the older entries archived beside the project. |
-| POST | `/api/v1/report` | `format`, `runIds`, `scope`, `sections`, `views`, `marginDb`, `theme`, `title`, `recipeRun`, `series` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all / recipeRun?: q id / series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, marginDb?, theme?: light/bw, title?}. |
+| POST | `/api/v1/report` | `format`, `runIds`, `scope`, `sections`, `views`, `marginDb`, `theme`, `title`, `recipeRun`, `series`, `analysis` | Make a report: {format: pdf/csv/both, runIds? / scope?: shown/latest/all / recipeRun?: q id / series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown/all/[view]/{measurement: [view]}, analysis?: now/measured, marginDb?, theme?: light/bw, title?}. |
 | GET | `/api/v1/files` |  | Download a file the app made (a report): ?path= (inside the projects folder or the open project). |
 | POST | `/api/v1/reveal` | `path` | Show a file the app made in the Finder: {path} (inside the projects folder, the open project or the recipe folder). |
 | POST | `/api/v1/selftest` | `mode`, `done`, `ok`, `steps`, `errors`, `beat`, `current`, `peek`, `visibility`, `userAgent` | The window posts its self-test result here (python -m app --smoke): {mode, done, ok, steps, errors?, beat?, current?, peek?, visibility?, userAgent?}. |
@@ -700,6 +700,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `above_output` | 400 | Through the … dB attenuator after the outputs the analyzer can give the device |
 | `ambiguous_series` | 409 | … names … series in this project (its job id was used again |
 | `analysis_failed` | 500 | Couldn't analyse …: … |
+| `bad_analysis` | 400 | analysis is "now" (as the window shows the run) or "measured" (as it was made). |
 | `bad_annotations` | 400 | annotations is a list of at most 40 …. |
 | `bad_archive` | 400 | Couldn't read runs from …: … |
 | `bad_calibration` | 400 | Run … holds too little to calibrate from. |
@@ -722,7 +723,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_query` | 400 | … must be a whole number. |
 | `bad_range` | 400 | fmin and fmax in Hz, fmin below fmax. |
 | `bad_recipe` | 400 | …: … |
-| `bad_request` | 400 | keys: a list of group.key. |
+| `bad_request` | 400 | demo is true (the simulated analyzer) or false (the real one). |
 | `bad_scope` | 400 | scope is shown, latest or all (one recipe run: recipeRun; a series: series) |
 | `bad_section` | 400 | sections are … |
 | `bad_stretch` | 400 | from and to are milliseconds into the block: ?from=10&to=30 |
@@ -784,6 +785,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `pad_in_the_way` | 400 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
 | `recipe_exists` | 409 | A recipe of yours is already called “…” (…). Change the name, or overwrite it. |
 | `recording` | 409 | Already recording. |
+| `relock_stopped` | 409 | The relock measurement was stopped (the outputs turned off, or the hookup |
 | `same_project` | 400 | That is the project that's open: its runs are here already. |
 | `step_unfit` | 409 | …: … |
 | `too_big` | 400 | That file is too big to read. |
