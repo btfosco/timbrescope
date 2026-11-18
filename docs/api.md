@@ -374,11 +374,14 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 - `POST /api/v1/connect` `{demo?: bool, rate?: 48000|96000|192000}`: connects (the app also tries at start). Errors:
   `analyzer_not_found` (unplugged, or a virtual machine has it), `analyzer_busy` (another program has it),
   `analyzer_error`. The first two carry `demoAvailable: true`. A rate that isn't one of the three is `400 invalid_setting`.
+  A `demo` that turns demo mode on or off withdraws the hookup's confirmation (below).
 - `POST /api/v1/disconnect`: leaves the analyzer at rest (input +42 dBV, output −12 dBV, streaming off) and lets go of
   the USB.
 - `GET /api/v1/calibration`: the corrections read from the analyzer, dB per range and channel.
 
-Changing `analyzer.rate`, `analyzer.demo` or `analyzer.demoDevice` reconnects. `analyzer.demoDevice` (`Loopback`,
+Changing `analyzer.rate`, `analyzer.demo` or `analyzer.demoDevice` reconnects. A rate change keeps the hookup's
+confirmation; turning demo mode on or off withdraws it (a hookup confirmed on the simulated analyzer, where nothing is
+wired, says nothing of the analyzer's own outputs). `analyzer.demoDevice` (`Loopback`,
 `Line stage`, `Push-pull amp`, `Single-ended amp`, `Feedback loop`, `Loudspeaker driver`) chooses what the simulated analyzer's outputs feed:
 it fills the Project page's fields that are empty (or still hold what the demo device before put there) with its own
 device, model, valves, load and jig resistor, and what's connected follows while no device of one's own is named; it never overwrites
@@ -537,7 +540,8 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
 - `GET /api/v1/hookup`: `{key, confirmed, checks: [text, ...], ceilingDbv, confirmedAt, confirmedBy, lead}`. The
   checks are written for the current `path` and `session` settings: what must be connected where. `ceilingDbv` is
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
-  the analyzer's outputs then have to take).
+  the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: an unplug
+  and turning demo mode on or off withdraw it (a rate change keeps it).
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], by: "who confirmed it, and how"}`: one `true` for each
   entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, a gain before the inputs and a
   raised ceiling each add one; the impedance jig has four). The Python client fills `checks` in when it is left out; over HTTP it has to be sent. Only after the

@@ -569,7 +569,8 @@
   "demo": {
    "title": "Demo mode",
    "paras": [
-    "Runs everything against a simulated QA403, with its calibration, latency, noise floors and the burst rule: for trying the app, or showing it to someone, without the hardware."
+    "Runs everything against a simulated QA403, with its calibration, latency, noise floors and the burst rule: for trying the app, or showing it to someone, without the hardware.",
+    "A hookup confirmed in demo mode doesn’t carry over to the analyzer: turning demo mode on or off withdraws the confirmation, so nothing plays on the real outputs until you confirm the hookup as it is wired."
    ]
   },
   "front": {

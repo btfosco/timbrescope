@@ -1090,6 +1090,7 @@ class Controller:
                     raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key) from None
             self._stop_live_and_idle()
             self._close_qa()
+            self._demo_withdraw(self.settings, new)
             self.settings = new
             a = self.settings["analyzer"]
             try:
@@ -1132,6 +1133,14 @@ class Controller:
             self._save_settings()
             self._bump()
             return self.status()
+
+    def _demo_withdraw(self, old: dict, new: dict) -> None:
+        """(the lock held) Demo mode turned on or off: the analyzer the hookup was confirmed on is let go of, so the
+        confirmation goes with it (one given to the simulation, where nothing is wired, never lets the real outputs play)."""
+        was, now = bool(old["analyzer"].get("demo")), bool(new["analyzer"].get("demo"))
+        if was != now and self.hookup is not None:
+            self.hookup = None
+            self._log("hookup", f"Hookup withdrawn: demo mode turned {'on' if now else 'off'}. Confirm it again before anything plays.")
 
     def disconnect(self) -> dict:
         with self.lock:
@@ -1474,6 +1483,7 @@ class Controller:
             touched = self._undo_keys(old, new) if record and not by_recipe else []
             if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
                 self._noise_limit_as()
+            self._demo_withdraw(old, new)
             self.settings = new
             if not by_recipe and isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
                 self._noise_limit_as(retag=True)       # set by hand: as the page now grades
@@ -1863,8 +1873,9 @@ class Controller:
 
     @staticmethod
     def hookup_key_of(settings: dict) -> str:
-        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
-        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs)."""
+        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, what sits
+        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs), and whether it is the
+        simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup shows the key."""
         w = ST.wiring(settings["path"])
         s = settings["session"]
         jig = f"|rs {float(s.get('rs') or 0):g}" if s["dut"] == "jig" else ""
@@ -1874,7 +1885,9 @@ class Controller:
         raised = f"|ceiling {top:g}" if top > ST.CEILING_DBV else ""
         pad = E.pad_db(settings)
         padded = f"|pad {pad:g}" if pad else ""          # fitted or taken out, the device gets that much less or more: confirm again
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(settings):g}{jig}{before}{raised}{padded}"
+        # given to the simulation, where nothing is wired, it says nothing of the analyzer's own outputs (nor the other way)
+        demo = "|demo" if settings["analyzer"].get("demo") else ""
+        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(settings):g}{jig}{before}{raised}{padded}{demo}"
 
     def hookup_holds(self, settings: Optional[dict] = None) -> bool:
         """(the lock held) Whether the confirmed hookup is the one these settings (the page's, by default) need."""
