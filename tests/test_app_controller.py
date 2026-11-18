@@ -3642,3 +3642,93 @@ def test_the_wait_after_a_range_change_set_while_a_run_runs_applies_when_it_ends
         assert c.qa.settle_s == BL.settle_wait(1.0, c.qa.unit) != before
     finally:
         c.shutdown()
+
+
+def test_opening_a_project_puts_the_analyzer_on_its_rate_output_range_and_wait(tmp_path):
+    """state2-11: a project opened while connected left the analyzer at the last project's 96 kHz, +18 dBV pinned and
+    1.0 s, while the page and the run's record said 48 kHz, Auto and 0.1 s."""
+    from app import baseline as BL
+    c = _on_loopback(tmp_path, name="A at 48k")
+    try:
+        a_path = c.project_info()["path"]
+        c.new_project("B at 96k")
+        c.patch_settings({"analyzer": {"rate": 96000, "outRange": 18, "settle": 1.0}})
+        assert (c.qa.sample_rate, c.qa.output_pin, c.qa.settle_s) == (96000, 18, 1.0)
+        c.open_project(a_path)
+        assert c.status()["rate"] == 48000 and c.qa.sample_rate == 48000
+        assert c.qa.output_pin is None and c.qa.settle_s == BL.settle_wait(0.1, c.qa.unit)
+        confirm(c)
+        j = finish(c, c.run("thd"))
+        rec = c.run_record(j["runIds"][0])
+        assert rec["settings"]["analyzer"]["rate"] == rec["analyzer"]["rate"] == c.results("thd")["results"]["fs"] == 48000
+        with pytest.raises(ApiError) as e:                               # A's Nyquist, and the analyzer really is at 48 kHz
+            c.patch_settings({"thd": {"freq": 40000.0}})
+        assert e.value.code == "invalid_setting" and c.qa.sample_rate == 48000
+    finally:
+        c.shutdown()
+
+
+def test_opening_a_project_at_a_higher_rate_plays_its_tone_not_an_alias(tmp_path):
+    """state2-11, the converse: a 96 kHz project with a 30 kHz tone opened on an analyzer at 48 kHz played the 18 kHz
+    alias while the pill said 30000 Hz, and its run failed."""
+    c = _on_loopback(tmp_path, name="B at 96k")
+    try:
+        c.patch_settings({"analyzer": {"rate": 96000}})
+        c.patch_settings({"thd": {"freq": 30000.0, "level": -10.0, "fft": 32768, "band": "20-20k"}})
+        b_path = c.project_info()["path"]
+        c.new_project("A at 48k")
+        c.patch_settings({"thd": {"freq": 1000.0}})
+        c.patch_settings({"analyzer": {"rate": 48000}})
+        assert c.qa.sample_rate == 48000
+        c.open_project(b_path)
+        assert c.status()["rate"] == 96000
+        confirm(c)
+        j = finish(c, c.run("thd"))
+        assert c.results("thd")["results"]["tone"]["hz"] == pytest.approx(30000.0, abs=5)
+        assert c.run_record(j["runIds"][0])["analyzer"]["rate"] == 96000
+        c.live_start("thd")
+        assert c.status()["outputOn"].startswith("live · 30000 Hz") and c.qa.sample_rate == 96000
+        c.live_stop()
+    finally:
+        c.shutdown()
+
+
+def test_a_project_whose_rate_cant_be_opened_leaves_the_analyzer_disconnected_and_says_why(tmp_path):
+    from qa403.errors import AnalyzerNotFound
+    from qa403.fake import FakeAnalyzer
+    away = [False]
+
+    def factory():
+        if away[0]:
+            raise AnalyzerNotFound("No QA403 found: is it plugged in?")
+        return FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=False)
+    c = _on_loopback(tmp_path, factory=factory, name="A at 48k")
+    try:
+        a_path = c.project_info()["path"]
+        c.new_project("B at 96k")
+        c.patch_settings({"analyzer": {"rate": 96000}})
+        away[0] = True
+        c.open_project(a_path)                                           # the project opens all the same
+        st = c.status()
+        assert c.project_info()["name"] == "A at 48k" and not st["connected"] and st["error"]
+        confirm(c)
+        with pytest.raises(ApiError) as e:
+            c.run("thd")
+        assert e.value.status == 409 and e.value.code == "not_connected"
+    finally:
+        c.shutdown()
+
+
+def test_nothing_plays_or_records_at_a_rate_the_settings_do_not_name(tmp_path):
+    c = _on_loopback(tmp_path)
+    try:
+        c.qa.sample_rate = 96000                                         # as if the analyzer were left at another rate
+        for start in (lambda: c.run("thd"), lambda: c.live_start("thd")):
+            with pytest.raises(ApiError) as e:
+                start()
+            assert e.value.status == 409 and e.value.code == "rate_mismatch"
+            assert "96 kHz" in e.value.message and "48 kHz" in e.value.message
+        assert c.live is None and not c.status()["armed"]
+    finally:
+        c.qa.sample_rate = 48000
+        c.shutdown()

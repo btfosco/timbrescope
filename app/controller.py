@@ -2209,6 +2209,7 @@ class Controller:
                     raise ApiError(400, "bad_measurement", f"No measurement {m!r}: " + ", ".join(ST.MEASUREMENTS) + ".")
             self._need_project("measure")
             self._need_qa()
+            self._need_rate_in_force()
             self._need_idle_analyzer("start another")
             for m in ms:
                 self._need_tone_ok(m)
@@ -3074,6 +3075,7 @@ class Controller:
         with self.lock:
             self._need_project("run a recipe")
             self._need_qa()
+            self._need_rate_in_force()
             self._need_idle_analyzer("start another")
             want = (recipe.get("session") or {}).get("dut")
             have = self.settings["session"]["dut"]
@@ -5849,6 +5851,7 @@ class Controller:
                 raise ApiError(400, "not_live", "Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run.")
             self._need_project("go live")
             self._need_qa()
+            self._need_rate_in_force()
             self._need_idle_analyzer("go live")
             self._need_tone_ok(meas)
             self._stop_live_and_idle()
@@ -6039,6 +6042,8 @@ class Controller:
         if self.qa is None or self.settings["thd"]["wave"] != "Sine" or self.hookup is None or self.hookup["key"] != self._hookup_key():
             return
         if self.qa.capture_only:                        # 384 kHz: nothing plays, between runs either
+            return
+        if self.qa.sample_rate != int(self.settings["analyzer"]["rate"]):   # nothing plays at a rate the page doesn't name
             return
         g = self.settings["thd"]
         w = ST.wiring(self.settings["path"])
@@ -7135,6 +7140,7 @@ class Controller:
         self._need_no_report("change projects")
         self._stop_live_and_idle()
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
+        a_old = dict(self.settings["analyzer"])
         self.session = sess
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
         if sess is not None:
@@ -7152,7 +7158,25 @@ class Controller:
         self._undo, self._redo = [], []                # another project: its settings have no history here
         self.recipe_set = {}
         self.hookup = None
+        self._analyzer_follows(a_old)
         self._bump()
+
+    def _analyzer_follows(self, a_old: dict) -> None:
+        """A project opened (the lock held): the connected analyzer follows its Analyzer page. Another sample rate (or
+        demo device) connects again at the project's; failing that it is left disconnected, the error saying why. Else
+        the output range and the waits go to the driver."""
+        qa = self.qa
+        if qa is None or not qa.connected:
+            return
+        a = self.settings["analyzer"]
+        if qa.sample_rate != int(a["rate"]) or (a["demo"] and a_old.get("demoDevice") != a.get("demoDevice")):
+            try:
+                self.connect()
+            except ApiError:                           # connect let go of it and said why in self.error
+                self._log("analyzer", f"The analyzer couldn't be opened at {int(a['rate']) / 1000:g} kHz for this project: "
+                                      "it is disconnected. Connect again.")
+            return
+        self._driver_from(qa)
 
     def projects(self) -> dict:
         return {"folder": str(self.store.root), "projects": self.store.list_projects(), "recent": self.store.recent(),

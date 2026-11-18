@@ -95,7 +95,8 @@
    "title": "The project",
    "paras": [
     "This page describes the open project: its name, who is measuring and notes, and what’s connected between the analyzer’s outputs and inputs, which goes on every run and into the report. It also saves a copy, closes the project, deletes it, and opens another.",
-    "A project is a folder (Name.qa403) holding everything about one device: settings, runs with their raw recordings, reports and the log. Everything is saved as it happens."
+    "A project is a folder (Name.qa403) holding everything about one device: settings, runs with their raw recordings, reports and the log. Everything is saved as it happens.",
+    "Opening a project brings its settings with it, the Analyzer page’s included: a connected analyzer is put on the project’s output range and waits, and is connected again at the project’s sample rate when that differs. If it can’t be opened at that rate it is left disconnected, the line at the top saying why: press Connect."
    ]
   },
   "session_name": {
