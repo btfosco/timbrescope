@@ -242,3 +242,88 @@ def test_a_compression_stop_reads_at_most_and_a_small_power_in_milliwatts():
     r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
     assert re.search(r": (more than )?\d+(\.\d+)? (mW|µW) / ", r["summary"]), r["summary"]
     assert not re.search(r"\d\.\d{4,} W|e-0", r["summary"])
+
+
+def go_session(qa, session, **g):
+    s = ST.validate_patch(ST.defaults(), {"session": dict({"dut": "device", "device": "Test amp", "load": 8.0}, **session),
+                                          "maxout": dict({"fft": 8192}, **g)})
+    raw = MO.acquire(E.Ctx(qa, s))
+    return raw, MO.analyse(raw, s), s
+
+
+def test_a_search_the_loads_rating_stopped_names_the_rating_not_the_inputs():
+    raw, r, s = go_session(amp(), {"loadWatts": 0.5})
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["why"] == "the load's rating" and L["dbv"] <= E.parts_limit(s)[0] + 0.01
+    texts = [c["text"] for c in r["checks"]]
+    assert any("stopped short of the 0.5 W the 8 Ω load is rated for" in t and "at the highest level" in t for t in texts), texts
+    assert not any("inputs' limit" in t for t in texts)
+    assert MO._status(L) == "limit"
+    assert MO.limit_reason(ST.validate_patch(ST.defaults(), {"path": {"extL": -20.0, "extR": -20.0, "extMaxV": 2.0}}))[0] == "the divider's limit"
+    assert MO.limit_reason(ST.defaults()) == ("the inputs' limit", "")
+
+
+def test_a_device_over_the_target_at_every_level_gets_no_figure():
+    # second harmonic rising with the level, noise falling: never as low as 0.1 % THD+N
+    raw, r, s = go_session(amp(dut_clip_v=None, dut_noise=3e-4, distortion=(0.006, 0.0)), {}, target=0.1)
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["why"].startswith("over the target")
+    assert r["summary"] == "Maximum output at 0.1 % THD+N: over the target at every level / over the target at every level"
+    row = readings_rows("maxout", r)[0]
+    assert row[1] == row[2] == "over the target at every level"
+    assert any("at the highest level" in c["text"] for c in r["checks"])
+
+
+def test_the_rated_margin_is_given_only_for_a_maximum_found():
+    raw, r, s = go_session(amp(dut_clip_v=None), {"rated": 50, "ratedUnit": "W"})
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["why"] == "the generator's limit" and "againstRatedDb" not in L
+    assert not any(row[0].strip() == "against the rated output" for row in readings_rows("maxout", r))
+    raw, r, s = go_session(amp(), {"rated": 1, "ratedUnit": "W"})        # one that clips: reached, so a margin
+    assert r["channels"]["L"]["reached"] and r["channels"]["L"]["againstRatedDb"] is not None
+
+
+def test_the_short_term_time_follows_the_fft_size():
+    raw, r, s = go(amp(), fft=8192)
+    texts = [c["text"] for c in r["checks"] if c["text"].startswith("Short-term")]
+    assert texts and "about 0.26 s" in texts[0], texts                   # (8192 + 2 × 2048 lead-in and tail) / 48 kHz
+
+
+def test_a_gain_that_rises_with_the_level_is_not_compression():
+    # noise at the bottom, a cubic term at the top that expands the gain: over 1 % everywhere, and nothing compresses
+    raw, r, s = go_session(amp(dut_clip_v=None, dut_noise=0.003, distortion=(0.0, 0.5)), {})
+    L = r["channels"]["L"]
+    assert L["why"] == "over the target at every level tried", L
+    assert not any(st.get("compressed") for st in raw.meta["steps"])
+    assert not any("compressing" in c["text"] for c in r["checks"])
+    seen = []
+    assert MO._drop(seen, -10.0, 21.0) == 0.0 and MO._drop(seen, -20.0, 20.0) == 0.0     # a lower level after a higher: no fall
+    assert MO._drop(seen, -5.0, 18.5) == pytest.approx(2.5)                               # a higher level, gain under the lower ones'
+
+
+def test_the_burst_says_what_played():
+    raw, r, s = go(amp(), mode="Burst")
+    b = r["burst"]
+    assert b["cyclesOn"] == 20 and b["cyclesBefore"] == 212                # (2048 lead-in + 8160) / 48 frames a cycle
+    rows = [row[0] for row in readings_rows("maxout", r)]
+    assert "Burst output (20 cycles after 212 at −20 dB)" in rows, rows
+    assert not any("cycles in 500" in x for x in rows)
+
+
+def test_a_pinned_output_range_stops_the_search_at_the_generators_limit(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Pin")
+        c.patch_settings({"analyzer": {"settle": 0.1, "outRange": -2}, "path": {"mode": "Unbalanced"},
+                          "maxout": {"startLevel": -12.0, "top": 0.0, "fft": 8192}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        j = c.wait_job(c.run("maxout")["id"], 120)
+        assert j["state"] == "done", j
+        r = c.results("maxout")["results"]
+        L = r["channels"]["L"]
+        assert not L["reached"] and L["why"] == "the generator's limit" and L["genDbv"] <= -2.0 - 0.5 + 1e-6
+    finally:
+        c.shutdown()

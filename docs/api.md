@@ -1815,27 +1815,31 @@ tone left out one way is missing from that direction's `f` alone.
 
 a search for the output where `maxout.metric` (`THD+N` or `THD`) reaches
 `maxout.target` percent: the generator rises from `startLevel` in 3 dB steps until it is passed (never above `top`, nor above the project's
-ceiling, which `top` equals by default), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
-`pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a burst after CEA-2006, 20
-cycles at full level in every 500 and 20 dB down between, read from 16 whole cycles inside the burst). Results:
+ceiling, which `top` equals by default, nor above what the outputs can give through a pinned output range or an
+attenuator after them), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
+`pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a burst after CEA-2006:
+the tone 20 dB down with one burst of 20 cycles at full level in the middle of each acquisition, faded in from silence,
+read from 16 whole cycles inside the burst; the standards repeat 20 cycles in every 500). Results:
 `mode`, `metric`, `target`, `targetDb`, `holdS` (`maxout.hold`: how long each level played before it was read; `shortTerm` true at 0, about a block), `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
 `grp`, its frequency's index), `points` (`[{f, played, L, R}]`, one per frequency: as asked for, and as played, bin-centred) and `channels`, each point and channel
 `{reached, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
 side), the generator level that gave it (the sensitivity) and the gain there; with `reached` false the same at the
-last level tried, `at` (the metric there, dB) and `why`: `the generator's limit`, `the inputs' limit`, `over the target
-at every level tried`, or `compression`, with `compressedDb`: the search also stops at the first level where a channel's
-gain has fallen 1 dB under its largest value at that frequency (the device compressing or clipping where the metric can't
+highest level tried, `at` (the metric there, dB) and `why`: `the generator's limit`, `the inputs' limit`, `the load's
+rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`), `over the target at every level
+tried` (the summary then gives no figure), or `compression`, with `compressedDb`: the search also stops at the first
+level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
 see it), and the figures are then that level's, an upper bound. The metric sees only harmonics within its reach (THD+N's
 band top; 0.45 × the rate for THD): a frequency whose second harmonic lies beyond it is refused (One frequency, Burst) or
 left out (Across frequency, listed in a check, and in the results' `skipped`); one whose third harmonic does is run with a
 check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. For THD the FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC; where THD still can't be resolved the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
 beyond, over?, unknown?}}` (where maximum output is 3 dB under its value at the reference frequency `refHz`, the point nearest 1 kHz, which the list always holds; read outward from it on the frequencies played: `over` places the edge between a frequency over the target at every level and its neighbour, `unknown` ends the walk where a limit stopped the search; `{lo: null, hi: null, underAtRef, refDbv, atRefDbv}` when the output at 1 kHz is already 3 dB under the reference) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
-cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
+cyclesPeriod, downDb, cyclesBefore, steps, waveform {dt, t0, L, R}}` (`cyclesPeriod` the standards' 500; `cyclesBefore`
+the cycles 20 dB down that played before the burst in each acquisition) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
 With a rated output given (`session.rated`, `session.ratedUnit`: watts or milliwatts into the load the Project page
 names, never one a recipe's step connected with none named, or volts), each channel also has
-`againstRatedDb` (how far the maximum output is over it), across frequency `ratedBandwidth {lo, hi}` (the power
+`againstRatedDb` (how far the maximum output is over it; only where the maximum was reached, `reached` true), across frequency `ratedBandwidth {lo, hi}` (the power
 bandwidth: where the maximum output falls to half the rated power), and the burst `headroomRatedDb` (dynamic headroom
 against rated, as the standards set it). All three are against the rating's own voltage, into the load the Project page
 named with it (`session.ratedLoad`), whatever load a recipe's step has connected: with a rating of 50 W into 8 Ω, a
