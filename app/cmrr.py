@@ -58,10 +58,19 @@ IEC_OHMS = 10.0
 
 
 def imbalance_text(which: str, dut: str = "device", chans: str = "L") -> str:
+    """The resistor's place: one leg of each channel measured (both channels need it, or the one without reads the
+    balanced figure again, some 20 dB too good)."""
     other = "−" if which == "+" else "+"
-    loop = dut == "none"
-    where = " and ".join(f"IN {c}{which}" for c in chans) if loop else f"the device's {which} leg (XLR pin {2 if which == '+' else 3})"
-    as_was = " and ".join(f"IN {c}{other}" for c in chans) if loop else f"the {other} leg"
+    loop, pin, two = dut == "none", 2 if which == "+" else 3, len(chans) > 1
+    if loop:
+        where, as_was = " and ".join(f"IN {c}{which}" for c in chans), " and ".join(f"IN {c}{other}" for c in chans)
+    elif two:
+        where, as_was = "the device's " + " and ".join(f"{c} {which}" for c in chans) + f" legs (XLR pin {pin} of each)", f"the {other} legs"
+    else:
+        where, as_was = f"the device's {which} leg (XLR pin {pin})", f"the {other} leg"
+    if two:
+        return (f"IEC 60268-3's imbalance: put a {IEC_OHMS:g} Ω resistor in each cable from a tee to {where}, one a channel, "
+                f"with {as_was} fed as they were. Then Continue.")
     return (f"IEC 60268-3's imbalance: put a {IEC_OHMS:g} Ω resistor in the cable from the tee to {where}, with {as_was} fed as it was. "
             "Then Continue.")
 

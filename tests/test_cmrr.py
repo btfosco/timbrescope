@@ -161,3 +161,13 @@ def test_the_summary_names_each_input():
     assert RP._figure({"meas": "cmrr", "results": r2, "settings": s, "id": "r0001"})[1].count(" dB") == 2   # both in the report's figure
     raw.meta["channels"] = "L"                                                  # one input played: named too
     assert CM.analyse(raw, s)["summary"].startswith("CMRR, lowest: L ")
+
+
+def test_the_imbalance_prompt_names_a_leg_of_each_channel():
+    """channels-12: with a device and both channels, the prompt named one '+ leg (XLR pin 2)' and 'the tee', though two
+    tees feed two inputs; a channel left without the resistor reads the balanced figure again."""
+    t = CM.imbalance_text("+", "device", "LR")
+    assert "the device's L + and R + legs (XLR pin 2 of each)" in t and "each cable from a tee" in t and "the − legs" in t
+    assert CM.imbalance_text("−", "device", "LR").count("XLR pin 3 of each") == 1
+    assert "the device's + leg (XLR pin 2)" in CM.imbalance_text("+", "device", "L")             # one channel: as it was
+    assert "each cable from a tee to IN L+ and IN R+" in CM.imbalance_text("+", "none", "LR")
