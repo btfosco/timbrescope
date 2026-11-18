@@ -308,6 +308,29 @@ def _roll_to_edge(y: np.ndarray, shape: str) -> int:
     return M // 8 - i
 
 
+def rms_of(shape: str, vpp: float) -> float:
+    """The RMS of a square (half its peak to peak) or a triangle (its peak over the square root of 3) of vpp."""
+    return vpp / 2 if shape == "Square" else vpp / (2 * math.sqrt(3))
+
+
+def parts_problem(s: dict) -> Optional[str]:
+    """Why a wave set in output volts is refused before anything plays because of the bench's parts: its RMS at the
+    device's output above what the load's rating or a divider before the inputs allows (E.parts_limit); None where it
+    isn't, or where the level is the generator's own (a run at it is checked after: E.parts_checks)."""
+    g = s["wave"]
+    if g.get("drive", "Generator") != "Output volts":
+        return None
+    part, why = E.parts_limit(s)
+    if part is None:
+        return None
+    target = float(g["outVpp"])
+    rms = rms_of(g.get("shape", "Square"), target)
+    if rms <= 10 ** (part / 20) * (1 + 1e-6):
+        return None
+    return (f"{target:g} V peak to peak at the device's output is a {g.get('shape', 'Square').lower()} of {rms:.4g} V RMS, more "
+            f"than {why}. Nothing was played.")
+
+
 def level_problem(s: dict, gain: Optional[float]) -> Optional[str]:
     """Why a wave set in output volts can't play as the settings `s` have it, worked out before anything plays with the
     device's gain `gain` (dB, the channel with more; None where it isn't known), as acquire finds it: its flat top and a
@@ -316,6 +339,9 @@ def level_problem(s: dict, gain: Optional[float]) -> Optional[str]:
     g = s["wave"]
     if g.get("drive", "Generator") != "Output volts":
         return None
+    part = parts_problem(s)
+    if part:
+        return part
     target = float(g["outVpp"])
     flat = target / 2 * 10 ** (max(E.ext_db(s)) / 20)
     if flat * (1 + OVERSHOOT_BUDGET) > E.INPUT_PEAK_LIMIT_V + 1e-9:
@@ -345,6 +371,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     k = int(round(f * n / fs))
     drive, gain = None, None
     if g.get("drive", "Generator") == "Output volts":
+        part = parts_problem(s)
+        if part:
+            raise E.MeasureError(part)
         target = float(g["outVpp"])
         tdbv = 20 * math.log10(target / (2 * math.sqrt(2)))            # the sine with the same peak
         if target / 2 * 10 ** (max(E.ext_db(s)) / 20) > E.INPUT_PEAK_LIMIT_V:

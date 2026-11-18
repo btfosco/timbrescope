@@ -2114,7 +2114,7 @@
    "title": "What the load is rated for",
    "paras": [
     "The power the load on the device’s output can take continuously, in watts, as printed on it (derate a resistor that has no heatsink or airflow: half its printed rating is a common rule). 0 means not given.",
-    "With a rating, the app keeps the output inside it: the volts that put that power into the load are a limit of their own. A level set at the output (so many watts or volts) beyond the rating is refused before anything plays. A sweep or a search for maximum output stops short of it, saying why. And where a level set at the generator turns out to drive the load past its rating, the result says so in red; Output impedance, which reads the output once before its sweeps, stops there instead and says why.",
+    "With a rating, the app keeps the output inside it: the volts that put that power into the load are a limit of their own. A level set at the output (so many watts or volts, a square or triangle by its RMS) beyond the rating is refused before anything plays. A sweep or a search for maximum output stops before a step it expects to pass the rating, or after the first step that does (its first step can, where the level is set at the generator and the device’s gain isn’t known yet), saying why. Where a level set at the generator turns out to drive the load past its rating, the result says so in red, from the highest level read on either input (for Frequency response and Square & triangle, the highest over any tenth of a second of the recording). Level over time with a tone stops after its first reading instead, and Output impedance, which reads the output once before its sweeps, stops there; both say why.",
     "A resistor well past its rating gets hot enough to burn skin, drift in value and, in the end, fail open: and a valve amplifier must never be left running into an open load. A rating typed here is the cheapest protection the bench has.",
     "Loads you use often can be kept in the parts list below, with their ratings; choosing one sets both. When a recipe’s step has you connect another load, the rating follows from that list: a load that isn’t in it has no rating, and so no protection, until you give it one."
    ]
@@ -2123,7 +2123,7 @@
    "title": "The most a divider takes",
    "paras": [
     "The largest voltage, RMS, that the divider or probe before the inputs may have across it: its resistors’ voltage and power ratings set it. 0 means not given, and it only counts while a gain before the inputs is negative (something divides).",
-    "A divider lets the analyzer read outputs above the 40 V its inputs take, so the divider becomes the part that sets the ceiling. With a figure here, sweeps and searches stop short of it and a level set at the output beyond it is refused; a level set at the generator that passes it is shown in red after the run, as for the load’s rating."
+    "A divider lets the analyzer read outputs above the 40 V its inputs take, so the divider becomes the part that sets the ceiling. With a figure here, a level set at the output beyond it is refused, sweeps and searches stop before a step that would pass it or once one has, and a level set at the generator that passes it is shown in red after the run, as for the load’s rating."
    ]
   },
   "parts": {

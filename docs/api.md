@@ -493,8 +493,13 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   a divider before the inputs takes, volts RMS (0: not given; it counts while `path.extL` or `extR` is negative).
   With either, the most a run may reach at the device's output is the lower of the two (the volts that put the rated
   power into the load) and what the analyzer's inputs take: a level set at the output beyond it is refused with 400
-  `drive_unmet`, a sweep or a search stops short of it (`stopped` says so), and a run whose readings went past it
-  carries a `bad` check saying by how much. The hookup's check of the load names the rating.
+  `drive_unmet` (a square or triangle by its RMS: half its peak to peak, or its peak over √3), a sweep or a search
+  stops before a step it expects to pass it, or after the first step that does (`stopped` says so; the first step can,
+  where the level is set at the generator and the device's gain isn't known yet), and a run whose readings went past
+  it carries a `bad` check saying by how much: the highest level read on either input, a reading over time's highest,
+  and for Frequency response and Square & triangle the highest RMS over any 0.1 s of the recordings. Level over time
+  with a tone fails after its first reading instead, and Output impedance after its first look at the output. The
+  hookup's check of the load names the rating.
 - `session.ratedLoad`: the load a rated output in watts (or milliwatts) is into (0: the load named, `session.load`;
   −1: none). The app sets it: when a recipe's step connects another load, the rating stays into the one the Project
   page named, so it still reads "50 W into 8 Ω" and the SNR against the rated output is still stated against its

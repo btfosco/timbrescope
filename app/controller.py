@@ -1894,9 +1894,10 @@ class Controller:
             if load > 0:
                 watts = float(s["session"].get("loadWatts") or 0.0)
                 checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, "
-                                 + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: sweeps and levels set at the "
-                                    "output stay under that, and a level set at the generator that passes it is shown in red after "
-                                    "the run), " if watts > 0 else "rated for the power these tests reach, ")
+                                 + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: a level set at the output "
+                                    "beyond that is refused, a sweep or a search stops before a step that would pass it or once one "
+                                    "has, and a level set at the generator that passes it is shown in red after the run), "
+                                    if watts > 0 else "rated for the power these tests reach, ")
                                  + "and the analyzer's inputs are across the load.")
             if dut == "jig":
                 part = s["session"]["device"].strip() or "The part"
