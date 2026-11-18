@@ -962,6 +962,27 @@ def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_tile_does(
     assert rows["level reading as the window shows it"][1].startswith("in dBr; ")
 
 
+def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_level_tile(ctl):
+    """Audit window-r1-2: in dBr against the left channel's level both sides of the ratio lose the External gain, so
+    the left channel is 0.0 dBr, as the Level tile (QA.unitOff) says; the readings row, the CSV's detail and the
+    report's settings line say no gain was taken off it. A typed reference still takes it off."""
+    r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}}
+    g = {"units": "dBr", "dbrRef": "Left level", "extGain": 20.0}
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, g)}
+    assert rows["  in dBr (0 dBr is 20 dBV, the left channel's level)"] == ["0.0 dBr", "-6.0 dBr"]
+    assert not any("input-referred" in k for k in rows)
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, dict(g, dbrRef="Typed", dbrVal=-10.0))}
+    assert rows["  in dBr, input-referred (less the 20 dB external gain) (0 dBr is -10 dBV)"] == ["10.0 dBr", "4.0 dBr"]
+    confirm(ctl)
+    ctl.patch_settings({"thd": dict(g)})
+    rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    rec = ctl.run_record(rid)
+    assert "External gain 20 dB (taken off no reading: it falls out of dBr against the left channel’s level)" in RP._settings_text(rec, "thd")
+    rows = {x[0]: x[1:] for x in readings_rows("thd", rec["results"], rec["settings"]["thd"])}
+    dbr = [v for k, v in rows.items() if k.startswith("  in dBr")]
+    assert dbr and dbr[0][0] == "0.0 dBr"
+
+
 def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_named_by_its_setting(ctl):
     """Audit reports-6 and reports-9: the gain column of a response's CSV is against the gain at 1 kHz by default and
     its heading and details say so (and whether the analyzer's delay is in the phase); the size the run was read with

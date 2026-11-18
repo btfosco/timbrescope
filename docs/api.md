@@ -1429,8 +1429,9 @@ below say, measurement by measurement, what is in it and which settings shape it
   (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row
   on one of its own: `  in dBu, input-referred (less the 34 dB external gain)` under `Noise (band, weighting)` (or
   under the detector's row), `  in V`, `  in W` (into the run's load; `—` where it named none), `  in dBr (0 dBr is
-  …)` under `Level` (against the left channel's level no gain comes off, as on the tile: both sides of the ratio have
-  it, so the left channel reads 0 dBr whatever `extGain` is). The report and the run's CSV have the same row, the CSV a `level reading as the window shows it`
+  …)` under `Level` (against the left channel's level the external gain falls out of the ratio, as on the tile: both
+  sides of the ratio have it, so nothing is taken off, the row is not marked input-referred and the left channel reads
+  0 dBr whatever `extGain` is). The report and the run's CSV have the same row, the CSV a `level reading as the window shows it`
   row among its details, and the report's settings line says which readings Units and External gain apply to.
 
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
@@ -2264,7 +2265,8 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 
 `{metric, limit, values {L, R}, pass, perChannel, atLeast, under}` against `settings.limits` (`under`: the band, weighting, averaging and detector the figure was made under, and `qualifier`, those in words to show beside the metric: a limit is comparable only under the same; `atLeast`: true where the limit is the least the figure may be, as for SNR, false where it is the most): THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
-0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
+0 dBV (`tvl`; over the whole sweep when no step lies there; set at the output, every step short of one that stopped
+it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
 most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out; the window shows them when `limits.on` is true.
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
