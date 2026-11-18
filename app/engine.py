@@ -1897,19 +1897,47 @@ def _cycle_peaks(x: np.ndarray, f0: float, fs: int) -> Optional[Tuple[float, flo
     return float(np.median(tops)), float(np.median(bottoms))
 
 
+def _between_samples(x: np.ndarray, sign: float) -> float:
+    """The waveform's highest point (sign 1) or its lowest point negated (sign -1) between its samples: its largest
+    samples of that sign looked between, a sixteenth of a sample apart, with measure.sinc_at, as measure.true_peak does
+    for the magnitude. Never under the largest sample."""
+    y = sign * x
+    top = float(y.max())
+    if top <= 0 or len(y) < 4:
+        return top
+    loc = np.flatnonzero((y[1:-1] >= y[:-2]) & (y[1:-1] >= y[2:]) & (y[1:-1] >= top / math.sqrt(2))) + 1
+    if len(y) > 256:
+        loc = loc[(loc >= 64) & (loc < len(y) - 64)]          # the interpolator's reach from either end, as true_peak
+    if not len(loc):
+        return top
+    loc = loc[np.argsort(-y[loc])][:32]
+    off = np.arange(-M.TRUE_PEAK_UP, M.TRUE_PEAK_UP + 1) / M.TRUE_PEAK_UP
+    return max(top, float((sign * M.sinc_at(x, (loc[:, None] + off[None, :]).ravel())).max()))
+
+
 def _wideband(x: np.ndarray, f0: Optional[float] = None, fs: int = 0) -> dict:
     """The whole signal as a meter sees it, no band and no weighting, DC removed: RMS (dBV), peak (volts: the true peak,
     between the samples, qa403.measure.true_peak; samplePeakV the largest sample), and the crest factor, true peak over
     RMS in dB (3.01 for a sine, more with spikes or noise on top)."""
     x = np.asarray(x, dtype=float)
-    x = x - x.mean()
-    rms = float(np.sqrt(np.mean(x ** 2)))
+    # the DC fitted with the fundamental where it is known: the block's mean over a non-whole number of cycles isn't
+    # the DC, and taking it off shifted a perfect 20 Hz sine 8.5 mV, the peaks 0.17 dB apart and the crest 0.1 dB high
+    x = x - (fit_fundamental(x, f0, fs)[2] if f0 and fs and len(x) >= 8 else (x.mean() if len(x) else 0.0))
+    # the RMS over whole cycles of the fundamental where it is known (a part-cycle left over moved a sine's RMS by up to
+    # 0.04 dB in a 32k block at 20 Hz), else over the block
+    whole = int(round(math.floor(len(x) * f0 / fs) * fs / f0)) if f0 and fs and len(x) * f0 / fs >= 1 else len(x)
+    xr = x[:whole] if whole >= 8 else x
+    rms = float(np.sqrt(np.mean(xr ** 2))) if len(xr) else 0.0
     sample = float(np.max(np.abs(x))) if len(x) else 0.0
     peak = M.true_peak(x)[0] if len(x) else 0.0
     pos, neg = (float(x.max()), float(x.min())) if len(x) else (0.0, 0.0)
     between = _cycle_peaks(x, f0, fs) if f0 and fs else None
     if between is not None:
         pos, neg = between
+    elif len(x) >= 8:
+        # too few samples a cycle for the parabola (over fs/16): each half's peak between the samples, as the true
+        # peak is read (a 12 kHz sine whose samples straddle its crests read +-0.707 V for a 1 V peak)
+        pos, neg = _between_samples(x, 1.0), -_between_samples(x, -1.0)
     return {"rmsWide": num(M.dbv(rms), 3) if rms > 0 else None, "peakV": num(peak, 6), "samplePeakV": num(sample, 6),
             "crest": num(20 * math.log10(peak / rms), 3) if rms > 0 and peak > 0 else None,
             # the two peaks apart: a stage that clips or bends one half first (single-ended, a tired valve) reads unequal
@@ -2102,7 +2130,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "density": noise_density(spn, float(g.get("extGain") or 0.0), float(s["noise"]["mains"]), f0),
                     "thdEven": hg["even"], "thdOdd": hg["odd"], "thdGroup": hg["group"],
                     **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),
-                    **_wideband(blocks[newest], f0 if (tone or meta.get("f")) else None, fs),
+                    # (an outside tone's frequency too, where resampling found it to a ten-millionth of a hertz)
+                    **_wideband(blocks[newest], f0 if (tone or meta.get("f") or fit.get("how") == "Resampled") else None, fs),
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
     xl, xr = dft_at(raw.arrays["L"][newest].astype(float), f0, fs), dft_at(raw.arrays["R"][newest].astype(float), f0, fs)

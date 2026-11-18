@@ -268,3 +268,22 @@ def test_the_residual_levels_dont_move_with_what_the_ratios_are_against():
         L = E.analyse_thd(raw, ST.validate_patch(ST.defaults(), {"thd": {"thdRef": ref, "xtalk": "Off", "fft": fft}}))["channels"]["L"]
         assert L["thdnLevel"] == pytest.approx(truth, abs=0.01), ref
         assert L["thdLevel"] == pytest.approx(-20.174, abs=0.01) and L["noiseLevel"] is not None
+
+
+def test_a_perfect_sine_reads_level_both_peaks_and_crest_true_off_whole_cycles():
+    """The block's mean over a part cycle isn't the DC: taking it off shifted a pure 20.3 Hz sine, the peaks read
+    0.17 dB apart and the crest 3.13 dB. And under 16 samples a cycle the two peaks were the samples (+-0.707 V for a 1 V
+    12 kHz sine whose samples straddle its crests)."""
+    for f, fft in ((20.3, 32768), (35.7, 32768), (20.3, 131072)):
+        x = 0.5 * math.sqrt(2) * np.sin(2 * np.pi * f * np.arange(fft) / FS)
+        w = E._wideband(x, f, FS)
+        assert w["asym"] == pytest.approx(0.0, abs=0.01) and w["crest"] == pytest.approx(3.01, abs=0.005)
+        assert w["rmsWide"] == pytest.approx(-6.021, abs=0.003) and w["peakPos"] == pytest.approx(0.7071, abs=1e-4)
+    x = np.sin(2 * np.pi * 12000.0 * np.arange(32768) / FS + math.pi / 4)
+    w = E._wideband(x, 12000.0, FS)
+    assert w["peakPos"] == pytest.approx(1.0, abs=1e-3) and w["peakNeg"] == pytest.approx(-1.0, abs=1e-3)
+    # an outside tone, listening only: its frequency, found by resampling, is used as the analyzer's own is
+    raw, r = run(make_qa(seed=1, hum=[(20.3, 0.5)]), cfg(thd={"wave": "Off: listen only", "fft": 32768, "range": 0, "xtalk": "Off",
+                                                               "fund": "Strongest peak"}))
+    L = r["channels"]["L"]
+    assert L["asym"] == pytest.approx(0.0, abs=0.01) and L["crest"] == pytest.approx(3.01, abs=0.01) and L["rmsWide"] == pytest.approx(-6.021, abs=0.005)
