@@ -121,6 +121,8 @@
     const rows = ['L', 'R'].map((c) => {
       const x = C ? C[c] : null;
       if (!x || x.hiss === undefined) return row(c, DASH, 'dBV', '');
+      // bins too coarse to read the multiples apart: hum isn't told from hiss, and the figure beside it is both together
+      if (x.hum === null && x.humCoarse) return row(c, DASH, 'dBV', 'not told apart · hum and hiss ' + m(x.hiss, 1) + ' dBV');
       return row(c, x.hum === null ? DASH : m(x.hum, 1), 'dBV', (x.hum === null ? 'no hum found · ' : '') + 'hiss ' + m(x.hiss, 1) + ' dBV' + (x.hum === null ? '' : ' · hum is ' + (x.humShare >= 0.995 ? '100' : x.humShare < 0.005 ? '<1' : m(100 * x.humShare, 0)) + ' % of the noise' + (x.humPp ? ' · ' + QA.vParts(x.humPp).join(' ') + ' p-p' : '')));
     });
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];
@@ -338,7 +340,7 @@
         oobTile(res, C),
         tile('Noise in three bands', 'noise_bands', lr((c) => (C[c].bands ? m(C[c].bands.audio, 1) + ' / ' + m(C[c].bands.noHum, 1) + ' / ' + m(C[c].bands.wide, 1) : DASH), 'dBV'),
           res && res.bandsWide ? '20 Hz – 20 kHz / 400 Hz – 20 kHz / 10 Hz – ' + res.bandsWide[1] / 1000 + ' kHz · unweighted' : ''),
-        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? 'at ' + QA.hzShort(C[c].biggestLine.hz) : 'no hum line found')),
+        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? 'at ' + QA.hzShort(C[c].biggestLine.hz) : C[c].humCoarse ? 'bins too coarse: a larger FFT' : 'no hum line found')),
           res ? res.mains + ' Hz family · above the noise by ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : ''),
         tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), 'Reference set under Display'),
         ...(res && res.rated ? [tile('SNR against rated output', 'rated', lr((c) => m(res.snrRated[c], 1), 'dB'), res.rated + ' (Project page)')] : []),

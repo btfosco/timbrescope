@@ -2431,6 +2431,13 @@ def _searched(sp: M.Spectrum, half: float) -> float:
     return max(1.0, (2 * int(round(half / sp.bin_hz)) + 1) / one_sided)
 
 
+def _hum_coarse(sp: M.Spectrum, mains: float, lobe: int, half: float) -> bool:
+    """The bins too coarse to read the multiples apart: a line searched within `half` of one multiple, with its lobe,
+    reaches the next multiple's lobe. At 4096 points (11.7 Hz bins, Hann) the search for 240 Hz took the 180 Hz line's
+    skirt and summed its lobe again, the 60 Hz line went missing and hum read 5 dB low, hiss 11 dB high."""
+    return bool(mains) and half + 2 * lobe * sp.bin_hz >= mains
+
+
 def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float) -> Optional[dict]:
     """A line expected at f: {p: its lobe power less the noise expected there (V^2), noise: that noise, ratio: lobe
     power over noise, dbv: the line's level from its lobe, k: the bin}, from the bin nearest its peak within `half`,
@@ -2484,6 +2491,8 @@ def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
         return out
     lobe = M._LOBE.get(sp.window, 2)
     half = max(2.0, (lobe + 0.5) * sp.bin_hz)
+    if _hum_coarse(sp, mains, lobe, half):
+        return out                                     # the multiples can't be read apart: none read (hum_split says coarse)
     mask = _mains_mask(sp, mains, half)
     for h in (1, 2, 3):
         ln = _line_at(sp, h * mains, lobe, mask, half)
@@ -2562,6 +2571,9 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
     half = max(2.0, (lobe + 0.5) * sp.bin_hz)        # the line's main lobe, and the mains a little off its nominal
     out = {"power": 0.0, "lines": [], "odd": 0.0, "even": 0.0, "high": 0.0, "unweighted": 0.0, "tested": 0, "coarse": False}
     if not mains:
+        return out
+    if _hum_coarse(sp, mains, lobe, half):
+        out["coarse"] = True
         return out
     mask = _mains_mask(sp, mains, half, f0)
     multiples = []

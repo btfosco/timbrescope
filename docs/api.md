@@ -1534,8 +1534,10 @@ around), `biggestLine`, `snr` (against `noise.snrRef`), and the noise split in t
 up to 3 kHz that stands 10 dB clear of the noise around it, each less the noise under it, together; dBV, in the band
 and weighting; null: none), `hiss` (the rest, dBV), `humShare` (of the noise's power, 0 to 1), `humLines [{n, hz, dbv,
 above, p}]` (each line's level is its lobe less the noise, `p` that power unweighted; the test is the one `made` describes),
-`humCoarse` (true when the bins are too coarse to read a noise ring beside any multiple: nothing is said about hum
-then, rather than 'none'), `lines` (the first three multiples: `{hz, dbv, above, clear}`, `dbv` null where the line
+`humCoarse` (true when the bins are too coarse to read the multiples apart (a line searched near one multiple, with
+its lobe, reaches the next one's: 4096 points at 48 kHz with Hann) or to read a noise ring beside any: nothing is said
+about hum then, rather than 'none', `lines` and `humLines` are empty, and `hiss` is the whole band, hum and hiss
+together), `lines` (the first three multiples: `{hz, dbv, above, clear}`, `dbv` null where the line
 doesn't stand clear), `humKind {name, text}` (what its make-up usually points to, judged from the lines' unweighted
 powers so the weighting doesn't change it, and named only where hum is a tenth of the noise's power or a line stands
 15 dB clear: the mains frequency itself, twice the mains:

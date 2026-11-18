@@ -186,3 +186,30 @@ def test_live_blocks_that_overlap_count_as_the_averages_they_are_worth(monkeypat
         r = E.analyse_noise(_live_raw(xn, fft, starts, "noise"), ST.validate_patch(ST.defaults(), {"noise": {"fft": fft, "avg": 8}}))
         got.append(r["channels"]["L"]["density"]["at"]["1000"])
     assert 20 * math.log10(np.mean(got) / 20.0) == pytest.approx(0.0, abs=0.25)        # it read -0.67 dB on these
+
+
+def _hum_raw(fft, mains, avg=16, seed=None):
+    rng = np.random.default_rng(fft if seed is None else seed)
+    n = fft * avg
+    t = np.arange(n) / FS
+    x = rng.normal(0, 20e-9 * math.sqrt(FS / 2), n)
+    for f, v in ((mains, 10e-6), (2 * mains, 3e-6), (3 * mains, 5e-6)):
+        x += v * math.sqrt(2) * np.sin(2 * np.pi * f * t + 0.3)
+    blocks = x.reshape(avg, fft)
+    return E.Raw("noise", FS, {"L": blocks, "R": blocks.copy()}, {"input_range": 0, "overloaded": False,
+                 "block_starts": [i * fft for i in range(avg)], "block_segments": [0] * avg})
+
+
+@pytest.mark.parametrize("mains", [60.0, 50.0])
+def test_hum_too_coarse_to_read_the_multiples_apart_says_so(mains):
+    """FFT 4096 at 48 kHz (11.7 Hz bins): a line searched within 29 Hz of a multiple, with its lobe, reaches the next
+    multiple's. The 180 Hz line's skirt was read again as a 240 Hz line that isn't there, the 60 Hz line went missing,
+    hum read 5 dB low and hiss 11 dB high. Nothing is said about hum there now; 8192 reads it right."""
+    s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 4096, "avg": 16, "mains": int(mains)}})
+    L = E.analyse_noise(_hum_raw(4096, mains), s)["channels"]["L"]
+    assert L["humCoarse"] and L["hum"] is None and L["humLines"] == [] and L["biggestLine"] is None and L["humKind"] is None
+    s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 8192, "avg": 16, "mains": int(mains)}})
+    L = E.analyse_noise(_hum_raw(8192, mains), s)["channels"]["L"]
+    assert not L["humCoarse"] and L["biggestLine"]["hz"] == pytest.approx(mains) and L["biggestLine"]["dbv"] == pytest.approx(-100.0, abs=0.1)
+    assert L["hum"] == pytest.approx(-98.73, abs=0.1) and L["hiss"] == pytest.approx(-110.97, abs=0.1)
+    assert [l["n"] for l in L["humLines"]] == [1, 2, 3] and L["humKind"]["name"] == "the mains frequency itself"
