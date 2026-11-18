@@ -967,6 +967,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
                     "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}
+        # the steps read below the noise: each is under its own bound, so all of them under the largest (not the last
+        # step's, which is the loudest's and the lowest: a sweep from -50 dBV stated '< 0.0005 % at worst' where its
+        # quietest step's bound was 0.05 %); null when none, or when one of them has no bound
+        under = [st[c].get("bound") if st[c].get("bound") is not None else st[c].get("floor") for st in every if st[c]["imd"] is None]
+        chans[c]["unseenBound"] = max(under) if under and all(b is not None for b in under) else None
         if meta["mode"] == "Frequency" and rows:
             wst = max(rows, key=lambda st: st[c]["imd"])
             chans[c]["worstAt"] = wst.get("f")
@@ -987,11 +992,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if v is None:
             return "below the noise" + (f" (< {W.pct_of_db(bound)})" if bound is not None else "")
         return W.pct_of_db(v)
+
+    def worst_of(ch):
+        """A sweep's worst, in words: under the largest bound of its steps below the noise when none was seen; with one
+        seen, that bound beside it where a step below the noise could stand higher than the worst read."""
+        v, ub = ch["worst"], ch.get("unseenBound")
+        if v is None:
+            return pct(None, ub)
+        return pct(v) + (f" (< {W.pct_of_db(ub)} where below the noise)" if ub is not None and ub > v else "")
     if std == "NPR" and single:
         summary = "NPR " + " / ".join(f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
     else:
         summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(
-            pct(chans[c]["imd"] if single else chans[c]["worst"], chans[c]["bound"] if chans[c].get("bound") is not None else chans[c]["floor"]) for c in on)
+            (pct(chans[c]["imd"], chans[c]["bound"] if chans[c].get("bound") is not None else chans[c]["floor"]) if single else worst_of(chans[c])) for c in on)
                    + ("" if single else " at worst"))
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
     unit = "dBV" if meta["mode"] == "Sweep" else "Hz"          # a swept pair's points: by level, or by frequency

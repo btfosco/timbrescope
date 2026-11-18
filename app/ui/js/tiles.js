@@ -605,7 +605,7 @@
       if (sweep) {
         const d = res && res.drive, U = d ? d.unit : null;
         return [
-          tile('Worst IMD', 'imd_ratio', lr((c) => val(C[c].worst), (c) => pctOf(C[c].worst) + (across && C[c].worstAt ? ' at ' + QA.hzShort(C[c].worstAt) : ''), v), res ? res.std + ' · across ' + res.steps.length + (across ? ' frequencies' : ' levels') : 'Run to measure', { verdict: v }),
+          tile('Worst IMD', 'imd_ratio', lr((c) => val(C[c].worst, C[c].unseenBound), (c) => pctOf(C[c].worst) + (across && C[c].worstAt ? ' at ' + QA.hzShort(C[c].worstAt) : '') + (ok(C[c].unseenBound) && C[c].unseenBound > C[c].worst ? ' · below the noise: < ' + QA.pct(C[c].unseenBound) : ''), v), res ? res.std + ' · across ' + res.steps.length + (across ? ' frequencies' : ' levels') : 'Run to measure', { verdict: v }),
           tile('Best IMD', 'imd_ratio', lr((c) => val(C[c].best), (c) => pctOf(C[c].best))),
           ...(across ? [] : [tile('Where IMD reaches 1 %', 'imd_ratio', lr((c) => { const x = C[c].levelAt1pct; return !x ? [DASH, '', 'not reached in this sweep'] : U === 'W' && x.watts !== null ? QA.wParts(x.watts) : U === 'V' ? QA.vParts(x.volts) : [m(x.dbv, 1), 'dBV']; }))]),
           tile('At the last step', 'imd_ratio', lr((c) => val(C[c].imd, ok(C[c].bound) ? C[c].bound : C[c].floor), (c) => 'd2 ' + order(c, '2', C[c].d2, 1) + ' · d3 ' + order(c, '3', C[c].d3, 1)), res && res.stopped ? 'Stopped early' : ''),

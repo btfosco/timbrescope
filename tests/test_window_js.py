@@ -662,6 +662,21 @@ def test_the_imd_tile_says_am_only_when_read_so_not_all_added_as_powers(app):
     assert "AM only, each pair as a demodulator reads it" in t and "all added as powers" not in t
 
 
+def test_a_sweep_s_worst_imd_tile_gives_the_bound_of_its_steps_below_the_noise(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    res = got["results"]
+    res["mode"] = "Sweep"
+    res["channels"]["L"].update(worst=None, best=None, unseenBound=-66.0)
+    res["channels"]["R"].update(worst=-93.4, best=-93.4, unseenBound=-66.0)
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
+    assert "&lt; -66.0" in t                                         # nothing seen: under the largest step's bound
+    assert "below the noise: &lt; 0.05" in t                         # seen: a step below the noise could be higher
+
+
 def test_a_step_s_name_that_holds_its_load_isn_t_followed_by_it_again(app):
     c, ctl, tmp = app
     ans = run(tmp, c, ctl, "return [QA.namesLoad('1 kHz into 330 Ω at 1 mW', 330), QA.namesLoad('THD+N into 1 kΩ', 1000), QA.namesLoad('THD+N at 1 mW', 330), QA.namesLoad('Into 33 Ω', 330)];")

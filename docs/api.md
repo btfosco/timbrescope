@@ -2075,8 +2075,9 @@ tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` 
 of nothing is under: each product's detection threshold (3 × its lobe noise) summed as the reading is (the window shows `<` it); in an order with
 one product seen the unseen partner adds its net power to the voltage sum; and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
-range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`
-and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
+range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`,
+`unseenBound` (the largest `bound` among the steps read below the noise, null when none: every such step is under
+it, and the summary gives it beside the worst, or as the worst when nothing was seen) and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
 (swept) against `limits.imd`.
 `Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on a bin twice an odd number, Newman phases, crest factor
 about 12 dB) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per

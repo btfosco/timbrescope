@@ -482,3 +482,19 @@ def test_smpte_s_thirteen_orders_read_right_with_the_low_tone_ten_bins_wide(low)
     assert r["imd"] == pytest.approx(10 * math.log10((mo - 1) * 1e-6), abs=0.05)
     assert all(v == pytest.approx(-60.0, abs=0.1) for v in r["orders"].values())
     assert r["floor"] < -140
+
+
+def test_a_sweep_s_worst_is_under_its_quietest_unseen_step_s_bound_not_the_last_step_s():
+    from app import words as W
+    sweep = dict(std="SMPTE", mode="Sweep", maxOrder="4 pairs (orders 2–5)", step=10.0, fft=32768, floor="Off")
+    sweep["from"], sweep["to"] = -50.0, -10.0
+    r, _ = run(qa_with(), **sweep)
+    ch = r["channels"]["L"]
+    bounds = [st["L"]["bound"] for st in r["steps"]]
+    assert ch["worst"] is None and ch["unseenBound"] == max(bounds) and max(bounds) > bounds[-1] + 30
+    assert f"below the noise (< {W.pct_of_db(max(bounds))})" in r["summary"]
+    assert f"(< {W.pct_of_db(bounds[-1])})" not in r["summary"]
+    r, _ = run(qa_with(distortion=(3e-5, 0.0)), **sweep)     # seen only at the loudest step
+    ch = r["channels"]["L"]
+    assert ch["worst"] is not None and ch["unseenBound"] > ch["worst"]
+    assert f"{W.pct_of_db(ch['worst'])} (< {W.pct_of_db(ch['unseenBound'])} where below the noise)" in r["summary"]
