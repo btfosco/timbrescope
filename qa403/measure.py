@@ -537,6 +537,53 @@ def _peak_offset(amp: np.ndarray, k: int) -> float:
     return float(np.clip(0.5 * (a - c) / den, -0.5, 0.5)) if den < 0 else 0.0
 
 
+_KERNEL_POINTS = 4096                # the window's transform is taken at this length: within (1/4096)^2 of any longer one
+
+
+@functools.lru_cache(maxsize=None)
+def _kernel_window(name: str) -> Tuple[np.ndarray, float]:
+    w = window(name, _KERNEL_POINTS)
+    return w, float(w.sum())
+
+
+def _kernel(name: str, nu: float) -> float:
+    """|W(nu)| / W(0) for the window itself, at any offset nu in bins (its transform taken directly, so exact for every
+    window, Kaiser and the equiripple included)."""
+    w, total = _kernel_window(name)
+    return float(abs(np.dot(w, np.exp(-2j * np.pi * nu * np.arange(len(w)) / len(w)))) / total)
+
+
+def tone_offset(amp: np.ndarray, k: int, window_name: str) -> float:
+    """Where a tone peaking in bin k really is, in bins from k, from the window's own shape: the larger neighbour over
+    the peak bin is |W(1 - u)| / |W(u)| for a tone u bins off, solved for u by bisection. The log-parabola
+    (_peak_offset) assumes a Gaussian lobe: it read a tone 0.353 bin off as 0.189 through Rectangle and 0.456 through
+    Flat top, and the leakage modelled from it was wrong by enough to read THD+N 46 dB high. Through Rectangle a
+    bin-centred tone's neighbours hold only noise, and the parabola through them gave random offsets of up to 0.03 bin,
+    which switched the leakage model on for leakage that wasn't there (SNR 294 dB); here noise that far down moves u by
+    about its own ratio to the tone."""
+    if k < 1 or k + 1 >= len(amp) or amp[k] <= 0:
+        return 0.0
+    a, b, c = float(amp[k - 1]), float(amp[k]), float(amp[k + 1])
+    side = 1.0 if c >= a else -1.0
+    r = max(a, c) / b
+
+    def g(u):
+        return _kernel(window_name, 1.0 - u) / max(_kernel(window_name, u), 1e-300)
+
+    if r <= g(0.0):
+        return 0.0
+    if r >= 1.0:
+        return 0.5 * side
+    lo, hi = 0.0, 0.5
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if g(mid) < r:
+            lo = mid
+        else:
+            hi = mid
+    return side * 0.5 * (lo + hi)
+
+
 def _local_noise(pwr: np.ndarray, k: int, lobe: int, span: int = 16) -> float:
     """Noise power per bin around bin k: the median of `span` bins each side of its lobe."""
     v = np.concatenate([pwr[max(1, k - lobe - 1 - span):max(1, k - lobe - 1)], pwr[k + lobe + 2:k + lobe + 2 + span]])
@@ -565,6 +612,11 @@ class ToneResult:
     leakage_dbc: Optional[float] = None    # the tone's modelled leakage left in the band outside the notch, dBc (None: none)
     thd_floor_db: Optional[float] = None   # the harmonics' floors summed, dBc: what THD is under when none stands clear
     notch_hz: Optional[float] = None       # the half-width of the notch round the fundamental THD+N was read with
+    residual_dbv: float = float("nan")     # the residuals as levels, whatever `ref` the ratios are against: THD+N's (weighted as it is),
+    distortion_dbv: float = float("nan")   # the harmonics THD counts,
+    noise_dbv: float = float("nan")        # and the SNR's noise (NaN where the ratio reads nothing)
+    harmonics_unread: bool = False         # the tone is so few bins up that H2's lobe overlaps its own: THD, THD+N, SNR read nothing
+    leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over LEAK_TRUST times what it left
 
     @property
     def thd_pct(self) -> float:
@@ -590,6 +642,8 @@ def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float 
     return analyse_tone_spectrum(spectrum(x, fs, window_name), f0, lo, hi, weighting, max_harmonic, harm_hi, **kw)
 
 
+LEAK_MODEL_ERR = 1e-3                  # the leakage model taken as good to this share of the leakage in a harmonic's lobe
+LEAK_TRUST = 1.0                       # THD+N and SNR are read where the leakage taken off is at most what it leaves
 HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
 
 
@@ -721,6 +775,83 @@ def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[
     return ratio_gate(round(p, 12), round(nu, 6), round(s, 6))
 
 
+def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_bins: np.ndarray,
+                   refine: int = 5) -> Tuple[Optional[np.ndarray], float]:
+    """(the power a tone k0 + frac bins up puts in every bin through the window, scaled to the tone read (p1, its lobe),
+    the offset refined). A real tone is two: the one at +f and its image at -f, and the image's leakage adds to or takes
+    from the tone's according to the tone's phase, by d / 2 k0 of it d bins away. For a window whose sidelobes fall
+    slowly (Rectangle, Hamming) that is most of what the model has to get right: modelled at one phase it was 10 % out
+    a quarter octave from 1 kHz, and THD+N read 40 dB high. The cross term is linear in exp(2 i phase) (and in its mean
+    over a power average); the image also moves the bins the offset was read from (by 2e-5 to 7e-5 bin at 1 kHz,
+    enough to leave the leakage 35 dB short of the noise). So the phase term and a correction to the offset are fitted
+    together, by least squares on the bins outside the lobe and the harmonics, a few rounds."""
+    nbins = len(s.pwr)
+    n = 2 * (nbins - 1)
+    w = window(s.window, n)
+    scale = 1.0 / (n / 2) ** 2 / 2 / float(np.mean(w ** 2)) / 4      # as spectrum() scales a cosine's power
+    lobe_sl = slice(max(k0 - lobe, 1), k0 + lobe + 1)
+    ramp = np.arange(n)
+
+    memo = {}
+
+    def parts(u):
+        if u in memo:                                     # a bin-centred tone's offset never moves: one transform
+            return memo[u]
+        if len(memo) > 2:
+            memo.clear()
+        memo[u] = _parts(u)
+        return memo[u]
+
+    def _parts(u):
+        X = np.fft.fft(w * np.exp(2j * np.pi * (k0 + u) * ramp / n))
+        pos = X[:nbins]                                   # the tone at +f, at each bin 0 .. n/2
+        img = np.conj(X[(n - np.arange(nbins)) % n])      # its image at -f, at the same bins
+        return (np.abs(pos) ** 2 + np.abs(img) ** 2) * scale, 2 * pos * np.conj(img) * scale
+
+    z, model = 0j, None
+    move = frac != 0.0                                    # a bin-centred tone is where it is: only its phase is fitted
+    # the noise per bin under the leakage: the fit bins' median (most of them lie where the leakage is below it)
+    nfloor = float(np.median(s.pwr[fit_bins])) / _median_factor(s.averages) if fit_bins.any() else 0.0
+    for it in range(refine + 1):
+        p0, cross = parts(frac)                           # the model's power is p0 + Re(cross z), z = exp(2 i phase)
+        mp = float((p0[lobe_sl] + np.real(cross[lobe_sl] * z)).sum())
+        if it < refine and mp > 0 and np.count_nonzero(fit_bins) > 3:
+            g = p1 / mp
+            if move:
+                eps = 1e-4 if frac <= 0 else -1e-4
+                p0e, crosse = parts(frac + eps)
+                de = (p0e + np.real(crosse * z) - p0 - np.real(cross * z)) / eps     # how the model moves with the offset
+            cols = [np.real(cross[fit_bins]), -np.imag(cross[fit_bins])] + ([de[fit_bins]] if move else [])
+            # and a constant: the noise under the leakage, which isn't the model's (without it, the fit bent the phase
+            # to take some of the noise off as leakage, and THD+N read 4 dB too good)
+            y = s.pwr[fit_bins] - g * p0[fit_bins]
+            level = float(np.median(np.abs(y))) or 1.0
+            a = np.concatenate([np.stack(cols, axis=1) * g, np.full((len(y), 1), level)], axis=1)
+            # for a bin-centred tone the cross term is real and the phase's sine undetermined: an unbounded guess at it
+            # threw the cosine off when z was clipped, so that column is left out (its share taken as none)
+            norms = np.linalg.norm(a, axis=0)
+            if norms[1] < 1e-6 * norms[0]:
+                a[:, 1] = 0.0
+            if nfloor > 0:
+                # each bin weighted by its scatter: the noise's own, and its beat with the leakage, 2 sqrt(L N), which
+                # near the tone is far the larger (unweighted, those bins bent the fit and THD+N read 4 dB too good)
+                wt = 1.0 / np.sqrt(nfloor * (nfloor + 2.0 * g * (p0[fit_bins] + np.real(cross[fit_bins] * z))).clip(min=nfloor))
+                sol, *_ = np.linalg.lstsq(a * wt[:, None], y * wt, rcond=None)
+            else:
+                sol, *_ = np.linalg.lstsq(a, y, rcond=None)
+            z = complex(sol[0], sol[1])
+            step = float(np.clip(sol[2], -0.01, 0.01)) if move else 0.0
+            if abs(frac + step) <= 0.5:
+                frac += step
+            continue
+        if abs(z) > 1:                                    # a mean of exp(2 i phase) can't exceed 1
+            z /= abs(z)
+        model = np.maximum(p0 + np.real(cross * z), 0.0)
+        break
+    mp = float(model[lobe_sl].sum()) if model is not None else 0.0
+    return (model * (p1 / mp) if mp > 0 else None), frac
+
+
 def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 20000.0, weighting: str = "none",
                           max_harmonic: Optional[int] = None, harm_hi: Optional[float] = None,
                           notch_width: str = "lobe", ref: str = "fundamental", gated: bool = True) -> ToneResult:
@@ -736,7 +867,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     k0 = int(round(f0 / s.bin_hz))
     a = max(k0 - lobe - 1, 1)                     # near DC a wide window's search would start below bin 1
     k0 = a + int(np.argmax(s.amp[a:k0 + lobe + 2]))
-    frac = _peak_offset(s.amp, k0)                # the tone's offset from bin k0: 0 for a bin-centred tone
+    frac = tone_offset(s.amp, k0, window_name)    # the tone's offset from bin k0: 0 for a bin-centred tone
     if abs(frac) < 1e-3:
         frac = 0.0
     f_fund = (k0 + frac) * s.bin_hz
@@ -752,12 +883,44 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     if max_harmonic:
         top = min(top, max_harmonic)
     orders = range(2, top + 1)
-    if k0 <= 2 * lobe:
+    unread = k0 <= 2 * lobe
+    if unread:
         # The fundamental is so few bins up that H2's lobe overlaps its own: no harmonic can be told apart from the
-        # fundamental (a 17.6 Hz tone in an 8k FFT read THD -7.8 dB before this). THD reads nothing; THD+N stands.
+        # fundamental (a 17.6 Hz tone in an 8k FFT read THD -7.8 dB before this), and any notch wide enough for the
+        # fundamental takes in part of H2 (THD+N read 6 dB low, the SNR counted H2 as noise). THD, THD+N and the SNR read
+        # nothing (harmonics_unread says why: a larger FFT reads them).
         orders = range(0)
     med = _median_factor(s.averages)
     exact = frac == 0.0                           # a bin-centred tone: its harmonics sit exactly on their bins
+    half = max(10.0, (lobe + 1) * s.bin_hz)
+    leak = None
+    hp = s.pwr                                    # what the harmonics are read from: the spectrum less the tone's leakage
+    if frac != 0.0 or window_name not in _COSINE_SUMS:
+        # The tone leaks past its lobe: between bins through any window, and on a bin through a window that isn't a
+        # cosine sum (Kaiser, Bartlett), whose sidelobes never vanish. Model that leakage exactly, as the window's own
+        # spectrum for a tone at this offset scaled to the tone read; notch as far as it stands ten times over the
+        # floor (at most a quarter octave each side) and take what remains of it off the bins outside. The harmonics
+        # are read from the spectrum less it too: through Bartlett the 20 Hz tone's own skirt at 40 Hz, -60 dBc, read
+        # as H2 (THD -61 dB for a true -82.5).
+        fit_bins = band.copy()
+        fit_bins[max(k0 - lobe - 1, 0):k0 + lobe + 2] = False
+        for h in range(2, top + 1):               # the harmonics aren't leakage: left out of the fit
+            c = int(round(h * f_fund / s.bin_hz))
+            fit_bins[max(c - lobe - 2, 0):c + lobe + 3] = False
+        leak, frac = _leakage_model(s, k0, frac, lobe, p1, fit_bins)
+        floor = float(np.median(s.pwr[band])) / med
+        if leak is not None:
+            hp = s.pwr - leak
+            if floor > 0:
+                over = np.flatnonzero(leak > 10 * floor)
+                if len(over):
+                    far = int(np.max(np.abs(over - k0)))
+                    half = max(half, min((far + 1) * s.bin_hz, f_fund * (2 ** 0.25 - 1)))
+    if not unread:
+        # the notch stops short of H2's lobe, whatever the 10 Hz minimum or the leakage asked
+        half = min(half, max((lobe + 1) * s.bin_hz, f_fund - (lobe + 1) * s.bin_hz))
+    wgain = sw.pwr / np.where(s.pwr > 0, s.pwr, 1.0)            # the weighting's gain per bin (1 unweighted)
+    hp_w = hp * wgain
     gate = harmonic_gate(s.averages, lobe, 1 if exact else 5, window_name=s.window)
     harmonics, floors, ph, ph_w = [], [], 0.0, 0.0
     for h in orders:
@@ -768,13 +931,18 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             kh = c
         else:
             lo_k = max(c - 2, 1)
-            kh = lo_k + int(np.argmax(s.amp[lo_k:min(c + 3, nbins)]))
-        raw = lobe_power(s, kh)
-        noise = (2 * lobe + 1) * _local_noise(s.pwr, kh, lobe) / med
+            kh = lo_k + int(np.argmax(hp[lo_k:min(c + 3, nbins)]))
+        raw = float(hp[max(kh - lobe, 1):kh + lobe + 1].sum())
+        # the floor: where the leakage was taken off, what is left scatters either side of the noise, by the
+        # leakage's beat with it, and that scatter is the floor a harmonic has to stand clear of
+        noise = (2 * lobe + 1) * _local_noise(np.abs(hp) if leak is not None else hp, kh, lobe) / med
+        if leak is not None:
+            # and what the leakage model may be out by in this lobe: a harmonic has to stand clear of that as well
+            noise += LEAK_MODEL_ERR * float(leak[max(kh - lobe, 1):kh + lobe + 1].sum())
         if gated:
             p = raw - noise if raw > gate * noise else 0.0    # the floor isn't distortion; one not clear of it reads nothing
         else:
-            p = raw                                       # as measured: the harmonic's bins as they are, noise and all (QA40x)
+            p = max(raw, 0.0)                             # as measured: the harmonic's bins as they are, noise and all (QA40x)
         harmonics.append((h, p))
         floors.append((h, noise))
         ph += p
@@ -784,24 +952,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             # ending at 20 kHz) put nothing there; taking its power off regardless once left less than nothing, and the
             # SNR read 300 dB.
             ka, kb = max(kh - lobe, 1), kh + lobe + 1
-            ph_w += float(sw.pwr[ka:kb][band[ka:kb]].sum()) * p / raw
-    half = max(10.0, (lobe + 1) * s.bin_hz)
-    leak = None
-    if frac != 0.0 or window_name not in _COSINE_SUMS:
-        # The tone leaks past its lobe: between bins through any window, and on a bin through a window that isn't a
-        # cosine sum (Kaiser, Bartlett), whose sidelobes never vanish. Model that leakage exactly, as the window's own
-        # spectrum for a tone at this offset scaled to the tone read; notch as far as it stands ten times over the
-        # floor (at most a quarter octave each side) and take what remains of it off the bins outside, bin by bin.
-        n = 2 * (nbins - 1)
-        model = spectrum(np.cos(2 * np.pi * (k0 + frac) * np.arange(n) / n), s.fs, window_name)
-        mp = lobe_power(model, k0)
-        leak = model.pwr * (p1 / mp) if mp > 0 else None
-        floor = float(np.median(s.pwr[band])) / med
-        if leak is not None and floor > 0:
-            over = np.flatnonzero(leak > 10 * floor)
-            if len(over):
-                far = int(np.max(np.abs(over - k0)))
-                half = max(half, min((far + 1) * s.bin_hz, f_fund * (2 ** 0.25 - 1)))
+            ph_w += float(hp_w[ka:kb][band[ka:kb]].sum()) * p / raw
     notch = (np.abs(s.f - f_fund) <= half) & (s.f > 0)
     if notch_width == "octave":
         # AES17-2015 (as QuantAsylum and REW describe it): the fundamental taken as everything within one octave round
@@ -809,16 +960,35 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         notch |= (s.f >= f_fund / math.sqrt(2)) & (s.f <= f_fund * math.sqrt(2)) & (s.f > 0)
     pn = float(s.pwr[notch].sum())                # the fundamental: unweighted, as is everything but the noise
     outside = band & ~notch
+    thdn_ok = snr_ok = True
+    leak_over = False
     if leak is None:
         rest = float(s.pwr[outside].sum())
         rest_w = float(sw.pwr[outside].sum())
         leak_dbc = None
     else:
-        wgain = sw.pwr / np.where(s.pwr > 0, s.pwr, 1.0)       # the weighting's gain per bin (1 unweighted)
-        rest = float(np.maximum(s.pwr[outside] - leak[outside], 0.0).sum())
-        rest_w = float(np.maximum(sw.pwr[outside] - leak[outside] * wgain[outside], 0.0).sum())
+        # Taken off as a sum, not bin by bin floored at zero: where the leakage stands far over the noise, each bin's
+        # power less the leakage scatters either side of the noise (the two beat), and flooring the negative ones left
+        # a residual that grew with the leakage, not the noise (Kaiser 5 on a bin read THD+N 2 dB high, Rectangle off
+        # a bin 46 dB). What is left of that beat is the reading's scatter: under 0.1 dB through Kaiser 5 or 7 on a
+        # bin, about 1.5 dB through Bartlett, whose leakage past a quarter octave stays 37 dB over the noise.
+        rest = max(float((s.pwr[outside] - leak[outside]).sum()), 0.0)
+        rest_w = max(float((sw.pwr[outside] - leak[outside] * wgain[outside]).sum()), 0.0)
         lk = float(leak[outside].sum())
+        lk_w = float((leak[outside] * wgain[outside]).sum())
         leak_dbc = db_power(lk / p1) if lk > 0 and p1 > 0 else None
+        # For a tone between bins, what is left is read only where the leakage taken off is at most LEAK_TRUST times
+        # it: further over, the model's error (its offset and phase fitted from noisy bins) can be more than what it
+        # leaves, and THD+N read 46 dB high or SNR 300 dB. Those read nothing (NaN) instead. A bin-centred tone's
+        # leakage (Kaiser, Bartlett) is known but for its phase, and is taken off whatever its size.
+        if not exact:
+            thdn_ok = lk_w <= LEAK_TRUST * rest_w
+            snr_ok = lk_w <= LEAK_TRUST * (rest_w - ph_w)
+        leak_over = not (thdn_ok and snr_ok)
+    # The SNR's noise: what is left with the harmonics out. None left (a harmonic's lobe holding the whole residual, or
+    # leakage taken off) is no reading at all; it read 300 dB.
+    snr_ok = snr_ok and rest_w - ph_w > 0 and not unread
+    thdn_ok = thdn_ok and not unread
     # The band filters limit the noise, not the tone: the fundamental counts in full even when its lobe crosses a band
     # edge (a 20.5 Hz tone read with a 20 Hz edge lost two Hann bins, 0.8 dB, before this).
     # the reference: the fundamental alone (IEEE, IEV's total harmonic ratio, QuantAsylum), or the whole signal, the
@@ -827,12 +997,16 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     den_thd = p1 if ref == "fundamental" else pn + rest
     den_thdn = pn if ref == "fundamental" else pn + rest
     return ToneResult(level_dbv=db_power(pn + rest), peak_dbv=dbv(float(s.amp[ipk])), freq_hz=float(s.f[ipk]),
-                      thd_db=db_power(ph / den_thd), thdn_db=db_power(rest_w / den_thdn),
-                      snr_db=db_power(pn / max(rest_w - ph_w, 1e-30)),
+                      thd_db=db_power(ph / den_thd) if not unread else float("nan"), thdn_db=db_power(rest_w / den_thdn) if thdn_ok else float("nan"),
+                      snr_db=db_power(pn / (rest_w - ph_w)) if snr_ok else float("nan"),
                       harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics], fundamental_dbv=db_power(p1),
                       harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc,
                       thd_floor_db=db_power(sum(nz for _, nz in floors) / p1) if floors and p1 > 0 and sum(nz for _, nz in floors) > 0 else None,
-                      notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))))
+                      notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))),
+                      leakage_over=leak_over, harmonics_unread=unread,
+                      residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
+                      distortion_dbv=db_power(ph) if not unread else float("nan"),
+                      noise_dbv=db_power(rest_w - ph_w) if snr_ok else float("nan"))
 
 
 @dataclass

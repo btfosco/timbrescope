@@ -1433,3 +1433,21 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     assert t["hw"] == SEQUENCE[:2] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
         n for n in SEQUENCE if n.startswith(("the recipe creator from", "the overwrite prompt", "a built-in recipe’s name", "export a recipe",
                                              "a level chosen on the Recipes", "the self-test’s recipes deleted"))]
+
+
+def test_a_tone_too_few_bins_up_and_hum_too_coarse_say_why_in_their_tiles(app):
+    """20 Hz in an 8k FFT: THD, THD+N and SNR read nothing and the tiles say a larger FFT reads them (THD said 'no
+    harmonic above the noise'). Noise & hum at 4096 points: the hum tiles say the bins are too coarse, not that no hum
+    line was found."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(thd={"fft": 8192, "freq": 20.0})
+    c.run("thd", wait=True)
+    c.set(noise={"fft": 4096})
+    c.run("noise", wait=True)
+    thd, noise = c.results("thd"), c.results("noise")
+    assert thd["results"]["channels"]["L"]["harmonicsUnread"] and noise["results"]["channels"]["L"]["humCoarse"]
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
+              + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
+    assert ans["thd"].count("too few bins up: a larger FFT reads it") >= 3 and "no harmonic above the noise" not in ans["thd"]
+    assert "bins too coarse: a larger FFT" in ans["noise"] and "not told apart" in ans["noise"] and "no hum line found" not in ans["noise"]

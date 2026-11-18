@@ -169,7 +169,9 @@ def test_a_tone_a_few_bins_from_dc_with_a_wide_window(win):
 
 def test_harmonics_too_close_to_the_fundamental_are_not_counted():
     """A tone only a few bins up (17.6 Hz in an 8k FFT, bin 3 with Hann): H2's lobe overlaps the fundamental's, so
-    THD can't be measured and reads nothing (it read -7.8 dB before); THD+N is still right. A tone 7 bins up is fine."""
+    THD can't be measured and reads nothing (it read -7.8 dB before), and nor can THD+N or the SNR: any notch wide
+    enough for the fundamental takes in part of H2 (THD+N read 6 dB low). harmonics_unread says why. A tone 7 bins up
+    is fine."""
     from qa403.measure import analyse_tone
     fs, n = 48000, 8192
     k = np.arange(n)
@@ -178,10 +180,10 @@ def test_harmonics_too_close_to_the_fundamental_are_not_counted():
         x = np.sin(2 * np.pi * f * k / fs) + 1e-4 * np.sin(2 * np.pi * 2 * f * k / fs)
         r = analyse_tone(x, fs, f, lo=10.0, hi=20000.0, window_name="hann")
         if expect_thd:
-            assert r.thd_db == pytest.approx(-80.0, abs=0.5)
+            assert r.thd_db == pytest.approx(-80.0, abs=0.5) and r.thdn_db < -75 and not r.harmonics_unread
         else:
-            assert r.thd_db == float("-inf") and r.harmonics_dbc == []
-        assert r.thdn_db < -75
+            assert r.harmonics_unread and r.harmonics_dbc == []
+            assert np.isnan(r.thd_db) and np.isnan(r.thdn_db) and np.isnan(r.snr_db)
 
 
 @pytest.mark.parametrize("name,side_db", [("kaiser5", -36), ("kaiser7", -50), ("kaiser14", -100)])
@@ -295,7 +297,9 @@ def test_leaky_windows_and_off_bin_tones_read_thdn_true():
     x = sine(f, 0.0, n) + sine(3 * f, -110.0, n) + 2e-6 * rng.standard_normal(n)
     for w in ("kaiser5", "kaiser7", "bartlett", "kaiser14"):
         r = M.analyse_tone(x, FS, f, window_name=w)
-        assert r.thdn_db == pytest.approx(-108.8, abs=0.6), w         # was -49, -59, -37 for the first three
+        # was -49, -59, -37 for the first three; Bartlett's leakage stays 37 dB over the noise past a quarter octave,
+        # and its beat with the noise scatters the reading about 1.5 dB (the app reads THD+N through Hann for it)
+        assert r.thdn_db == pytest.approx(-108.8, abs=1.5 if w == "bartlett" else 0.6), w
         assert r.leakage_dbc is not None
     y = sine(1000.0, 0.0, n) + sine(3000.0, -110.0, n) + 2e-6 * rng.standard_normal(n)     # between bins
     assert M.analyse_tone(y, FS, 1000.0, window_name="hann").thdn_db == pytest.approx(-108.8, abs=0.6)
