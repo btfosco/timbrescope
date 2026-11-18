@@ -274,3 +274,17 @@ def test_the_csv_puts_each_direction_at_its_own_tones(monkeypatch, tmp_path):
         assert float(by[hz][3]) == v                                  # R→L at its own tone
         if hz != 632.8:
             assert float(by[hz][1]) == v                              # L→R the same leak
+
+
+def test_a_sweep_that_clips_on_a_pinned_range_says_so_rather_than_failing():
+    """channels-4: the left-driven sweep clipped on a pinned range, the right-driven one was never recorded, and the
+    analysis failed with the error "'RR'"; both are recorded now and the clip is a check, as tone by tone."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, crosstalk_db_1k=-80.0, dut_gain_db=12.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"xtalk": {"method": "Sweep", "len": 65536, "level": 0.0, "range": 0}})
+    raw = X.acquire(E.Ctx(qa, s))
+    assert raw.meta["overloaded"] and set(raw.arrays) == {"stim", "LL", "LR", "RL", "RR"}
+    r = X.analyse(raw, s)
+    assert {"level": "bad", "text": "The input clipped: choose a higher input range."} in r["checks"]
