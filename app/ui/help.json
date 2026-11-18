@@ -27,7 +27,7 @@
    "paras": [
     "Run starts the measurement on show. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
     "Beside it: Check shows the hookup without running anything; Once takes a single run where Run would go live; Repeat runs a sweep again and again until Stop; Keep, while live, saves what is on show.",
-    "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once.",
+    "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off at once: a stream fades out there and then, and nothing more is played. A single recording already under way (one block of a sweep or of a one-shot measurement) can’t be cut short and plays out, a few seconds at most at the largest FFT sizes; the run then ends cancelled, and nothing of it is kept but what a sweep, or a measurement that runs for a set time (the Signal generator, Wow & flutter), had already taken.",
     "The output light is also the way to silence the analyzer at any moment: while anything plays (a run, live, the tone kept between runs) pressing it stops that and turns the outputs off."
    ]
   },
@@ -221,7 +221,7 @@
   "ceiling": {
    "title": "Ceiling",
    "paras": [
-    "The most the outputs may play at the device: 0 dBV (1 V RMS) unless this project raises it, on its Project page, for a device that needs more than 1 V in to reach full output (a line stage of little gain, a power amplifier of low sensitivity). It can go to +17.5 dBV (7.5 V RMS), half a dB under the analyzer’s largest output. Every signal is checked against it before it plays, whatever its shape.",
+    "The most the outputs may play at the device, counted at the peak: the peak of a sine at 0 dBV (1 V RMS, 1.41 V peak) unless this project raises it, on its Project page, for a device that needs more than 1 V in to reach full output (a line stage of little gain, a power amplifier of low sensitivity). It can go to +17.5 dBV (a sine of 7.5 V RMS, 10.6 V peak), half a dB under the analyzer’s largest output. Every signal is checked against it before it plays, whatever its shape: its peak may not pass that sine’s. A signal with less crest factor than a sine carries more RMS at the same peak: a square at the 0 dBV ceiling is up to +3 dBV (1.41 V RMS).",
     "A level you type at the generator stays at or under 0 dBV whatever the project allows. Above 1 V the app only goes where it has measured the device’s gain first: a level set at the device’s output (volts or watts), a level sweep set that way, or the Maximum output search, which climbs a step at a time. So it always knows what the level will put on the analyzer’s inputs, and stops short of the 40 V peak it drives them to.",
     "Raising it changes the hookup check: it asks you to confirm that the device’s input takes that voltage, that each output sees 200 Ω or more, and that no terminator or shorting cap is on an output. The outputs are 100 Ω a leg and meant for high-impedance inputs: a short on one costs the analyzer’s output stage eight times the current at +18 dBV that it does at 0 dBV.",
     "Above +7.5 dBV on a leg the analyzer switches to its +18 dBV output range, the noisiest of its four: readings of a quiet device are better taken under it."
@@ -549,7 +549,7 @@
   "idle": {
    "title": "Generator between runs",
    "paras": [
-    "Off: the outputs are silent whenever nothing is being measured; the safe choice. Keep playing: after a run the Level & distortion page’s tone carries on, at that page’s frequency and level, for adjusting a device by ear or on a scope (QuantAsylum’s idle tone). It plays only while that page’s signal is a sine and the hookup stands, and not after a run that stopped to ask something. The output pill stays red while it plays.",
+    "Off: the outputs are silent whenever nothing is being measured; the safe choice. Keep playing: after a run the Level & distortion page’s tone carries on, at that page’s frequency and level, for adjusting a device by ear or on a scope (QuantAsylum’s idle tone). It plays only while that page’s signal is a sine and the hookup stands, and not after a run that stopped to ask something: a change to that page’s signal, frequency or level, or to anything the hookup check covers, stops it until the next run. The output pill stays red while it plays.",
     "To silence it: press the pill beside Run, which reads Output on · … · Stop while anything plays (Output off when nothing does), or set this back to Outputs off. Either stops the tone at once."
    ]
   },
@@ -2121,7 +2121,7 @@
    "title": "The most a divider takes",
    "paras": [
     "The largest voltage, RMS, that the divider or probe before the inputs may have across it: its resistors’ voltage and power ratings set it. 0 means not given, and it only counts while a gain before the inputs is negative (something divides).",
-    "A divider lets the analyzer read outputs above the 40 V its inputs take, so the divider becomes the part that sets the ceiling. With a figure here, sweeps and searches stop short of it and a level beyond it is refused, as for the load’s rating."
+    "A divider lets the analyzer read outputs above the 40 V its inputs take, so the divider becomes the part that sets the ceiling. With a figure here, sweeps and searches stop short of it and a level set at the output beyond it is refused; a level set at the generator that passes it is shown in red after the run, as for the load’s rating."
    ]
   },
   "parts": {

@@ -67,7 +67,7 @@ def test_a_level_sweep_stops_short_of_the_load_s_rating(tmp_path):
     c = controller(tmp_path, dut_gain_db=20.0)                       # a device with 20 dB of gain
     c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 2.0},
                       "tvl": {"drive": "Generator", "from": -30.0, "to": -6.0, "step": 2.0, "fft": 8192, "stopAt": "Off"}})
-    assert "rated for 2 W (the app keeps the output under 4 V RMS)" in " ".join(c.hookup_info()["checks"])
+    assert "rated for 2 W (4 V RMS across it: sweeps and levels set at the output stay under that" in " ".join(c.hookup_info()["checks"])
     confirm(c)
     j = c.wait_job(c.run("tvl")["id"], 120)
     assert j["state"] == "done", j

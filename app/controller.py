@@ -31,6 +31,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 import numpy as np
 
 from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error, Unplugged
+from qa403.errors import NotArmed
 from qa403 import protocol as P
 from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
 from qa403 import measure as M
@@ -478,6 +479,8 @@ class LiveBench:
         top = P.INPUT_RANGES_DBV[-1]
         self.qa.set_input_range((top if self.meas == "thd" else 0) if rng == "Auto" else int(rng)) if not self.session else None
         tone = self._tone(s)
+        if tone and not self.ctl.hookup_holds(s):     # a restart (a new FFT size, the signal turned on) included
+            raise E.MeasureError("the hookup isn't confirmed for these settings: confirm it and start again")
         drive = E.drive_of(self.meas, s) if tone else None       # raises MeasureError before anything plays
         kw = {}
         if tone:
@@ -830,6 +833,9 @@ class LiveBench:
             return "the wiring, channels or device changed: confirm the hookup and start again"
         if E.load_ohms(old) != E.load_ohms(new):
             return "the load changed: confirm the hookup and start again"
+        if self.ctl.hookup_key_of(old) != self.ctl.hookup_key_of(new):
+            return ("the hookup changed (the attenuator after the outputs, the gain before the inputs or the ceiling): "
+                    "confirm the hookup and start again")
         driven = lambda st: self._tone(st) is not None and st["thd"].get("drive", "Generator") != "Generator"  # noqa: E731
         restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop") if k in g0) or old["analyzer"] != new["analyzer"]
         if self.meas == "thd" and (driven(old) or driven(new)) and E.drive_key("thd", old) != E.drive_key("thd", new):
@@ -1468,8 +1474,11 @@ class Controller:
                             running.page_edits.add((g, k))
                             if running.set_edits is not None:
                                 running.set_edits.add((g, k))
-            if self.idle is not None and a1.get("idle") != "Keep playing":
-                self._stop_live_and_idle()            # "Between runs: outputs off" means now, not after the next run
+            if self.idle is not None and (a1.get("idle") != "Keep playing" or self._idle_tone(old) != self._idle_tone(new)
+                                          or not self.hookup_holds(new)):
+                # "Between runs: outputs off" means now, not after the next run; and the tone plays only at the Level &
+                # distortion page's sine, frequency and level, while the hookup stands: a change to either stops it
+                self._stop_live_and_idle()
             if self.qa is not None and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"]):
                 self._apply_unit(self.qa)              # the waits: by hand, or "Measured" from the unit's own figures
             if self.qa is not None and a0.get("outRange") != a1.get("outRange"):
@@ -1811,16 +1820,26 @@ class Controller:
 
     # -- the hookup -----------------------------------------------------------------------------------------------------
     def _hookup_key(self) -> str:
-        w = ST.wiring(self.settings["path"])
-        s = self.settings["session"]
+        return self.hookup_key_of(self.settings)
+
+    @staticmethod
+    def hookup_key_of(settings: dict) -> str:
+        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
+        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs)."""
+        w = ST.wiring(settings["path"])
+        s = settings["session"]
         jig = f"|rs {float(s.get('rs') or 0):g}" if s["dut"] == "jig" else ""
-        ext = E.ext_db(self.settings)
+        ext = E.ext_db(settings)
         before = f"|ext {ext[0]:g} {ext[1]:g}" if any(ext) else ""
-        top = ST.ceiling(self.settings)
+        top = ST.ceiling(settings)
         raised = f"|ceiling {top:g}" if top > ST.CEILING_DBV else ""
-        pad = E.pad_db(self.settings)
+        pad = E.pad_db(settings)
         padded = f"|pad {pad:g}" if pad else ""          # fitted or taken out, the device gets that much less or more: confirm again
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}{jig}{before}{raised}{padded}"
+        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(settings):g}{jig}{before}{raised}{padded}"
+
+    def hookup_holds(self, settings: Optional[dict] = None) -> bool:
+        """(the lock held) Whether the confirmed hookup is the one these settings (the page's, by default) need."""
+        return self.hookup is not None and self.hookup["key"] == self.hookup_key_of(self.settings if settings is None else settings)
 
     def hookup_info(self) -> dict:
         with self.lock:
@@ -1861,8 +1880,9 @@ class Controller:
             if load > 0:
                 watts = float(s["session"].get("loadWatts") or 0.0)
                 checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, "
-                                 + (f"rated for {watts:g} W (the app keeps the output under {math.sqrt(watts * load):.4g} V RMS), "
-                                    if watts > 0 else "rated for the power these tests reach, ")
+                                 + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: sweeps and levels set at the "
+                                    "output stay under that, and a level set at the generator that passes it is shown in red after "
+                                    "the run), " if watts > 0 else "rated for the power these tests reach, ")
                                  + "and the analyzer's inputs are across the load.")
             if dut == "jig":
                 part = s["session"]["device"].strip() or "The part"
@@ -1879,12 +1899,14 @@ class Controller:
             if top > ST.CEILING_DBV:
                 volts = 10 ** (top / 20)
                 checks.append(f"This project's ceiling is raised to {top:+g} dBV: {dev if dut != 'none' else 'whatever the outputs drive'} "
-                              f"takes {volts:.2f} V RMS at its input without harm, each output sees 200 ohms or more, and no "
+                              f"takes {volts * math.sqrt(2):.2f} V peak at its input without harm (a sine of {volts:.2f} V RMS, a "
+                              f"square of {volts * math.sqrt(2):.2f} V RMS), each output sees 200 ohms or more, and no "
                               "terminator or shorting cap is on an output.")
             ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
                     "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
-                    "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device"
+                    "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device, "
+                            f"counted at the peak: no signal goes past {math.sqrt(2) * 10 ** (top / 20):.3g} V peak, a sine's at that level"
                             + (" (half of it on each output leg)." if bal_out else ".")
                             + (f" Above {ST.CEILING_DBV:+.1f} dBV the app goes only where it has measured the gain first."
                                if top > ST.CEILING_DBV else "")}
@@ -2059,6 +2081,10 @@ class Controller:
                     raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, point=lambda p: self._point(job, p)))
                 except E.Cancelled:
                     break
+                except NotArmed:
+                    if job.cancel.is_set() and not job.cancel_why:
+                        break                          # Stop disarmed the outputs mid-pass: the pass before is the last
+                    raise
                 finally:
                     qa.disarm()
                 raw.meta["analyzer"] = self.analyzer_record(qa)
@@ -4994,6 +5020,7 @@ class Controller:
             qa.relock_s = 0.0                              # the readings are what time it
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "The hookup confirmation didn't survive the rate change: confirm it and try again.")
+            self._bench_bare(qa)                           # the loopback: -10 dBV played as asked, read as heard
             qa.arm(-10.0, output=ST.wiring(self.settings["path"])["out"])     # the tone: -10 dBV, as the hookup allows
             t0 = time.monotonic()
             reads: List[dict] = []
@@ -5013,6 +5040,7 @@ class Controller:
                     if left > 0:
                         time.sleep(left)
             finally:
+                qa.disarm()
                 self._apply_unit(qa)                       # the wait as the settings say, until the figure below is in
             serial = qa.info.serial if qa.info else ""
             allb = self.store.baselines()
@@ -5036,6 +5064,17 @@ class Controller:
             self._bump()
             return {"rate": rate0, "relockS": steady_from, "steady": steady_from is not None, "readings": reads, "waitS": qa.relock_s, "by": by}
 
+    def _bench_bare(self, qa) -> None:
+        """(the lock held) Tell the driver nothing sits around the analyzer, no attenuator after its outputs and no gain
+        before its inputs, for a probe whose level and reading are the analyzer's own (measuring the path, timing the
+        relock): not whatever a run last set (E.set_bench), which would play the probe louder by that pad and divide its
+        reading by that gain. The next run sets its own. A simulated analyzer keeps the attenuator the page names, as a
+        bench with it fitted would."""
+        qa.pad_db, qa.ext_db = 0.0, (0.0, 0.0)
+        fake = getattr(qa, "transport", None)
+        if hasattr(fake, "pad_db") and hasattr(fake, "dut_gain"):
+            fake.pad_db = E.pad_db(self.settings)
+
     PATH_PROBE_HZ = 1000.0
     PATH_PROBE_DBV = -20.0
 
@@ -5053,9 +5092,13 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
             qa = self.qa
             w = ST.wiring(self.settings["path"])
+            self._bench_bare(qa)                       # the part is what is measured: the probe plays as asked, read as heard
             qa.arm(self.PATH_PROBE_DBV, output=w["out"])
-            qa.set_input_range(6)
-            rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels="LR")
+            try:
+                qa.set_input_range(6)
+                rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels="LR")
+            finally:
+                qa.disarm()
             gains = {}
             for c, x in (("L", rec.left), ("R", rec.right)):
                 r = M.analyse_tone(x.astype(float), qa.sample_rate, rec.tone_hz or self.PATH_PROBE_HZ, 20.0, 20000.0)
@@ -5272,6 +5315,15 @@ class Controller:
                             with self.lock:
                                 self._new_series(job, m)       # each value of a nested sweep is a curve of its own
                         w = ST.wiring(snap["path"])
+                        if E.needs_tone(m, snap):
+                            with self.lock:            # each measurement of a sequence, as it starts: the hookup it plays by
+                                # (the one confirmed when the job started; a recipe's step has its own, _recipe_step_setup)
+                                same = job.kind == "recipe" or self.hookup is None or self.hookup["key"] == job.hookup_key
+                                if not (self.hookup_holds(snap) and self.hookup_holds() and same):
+                                    raise _HookupLost(f"{ST.TITLES[m]}: the hookup was withdrawn or changed (the wiring, what's "
+                                                      "connected, the attenuator after the outputs, the gain before the inputs "
+                                                      "or the ceiling) before it started, so nothing more was played. Confirm "
+                                                      "the hookup and run it again.")
                         qa.input_wiring = w["in"]
                         E.set_bench(qa, snap)
                         if E.needs_tone(m, snap):
@@ -5304,6 +5356,10 @@ class Controller:
                             qa.disarm()
                             if m == "pop" and hasattr(demo_fake, "thumps"):
                                 demo_fake.thumps = []
+                        if job.cancel.is_set() and not raw.meta.get("cancelled"):
+                            # stopped while its one block played out (Frequency response, Square & triangle): cancelled,
+                            # as every other measurement is, not kept as a whole run (a sweep cut short is kept: below)
+                            raise E.Cancelled("cancelled")
                         if job.note_due is not None:
                             # the measurement never said its level was found: the note it held is asked before the run is
                             # kept, so its answer goes with it (the outputs stay off: it has recorded what it plays)
@@ -5618,7 +5674,18 @@ class Controller:
             if job is None:
                 raise ApiError(404, "no_such_job", f"No job {jid}.")
             job.cancel.set()
+            self._silence_job(job)
             return job.public()
+
+    def _silence_job(self, job: Job) -> None:
+        """(the lock held) A Stop of the job that is playing: the outputs disarmed at once, as withdrawing the hookup does.
+        A stream it plays fades out now rather than at the end of its block, and nothing more it asks plays (a record
+        refused as not armed, which the job takes as the Stop it is). One block already playing plays out."""
+        if job is self.job and job.state in ("running", "waiting") and self.qa is not None:
+            try:
+                self.qa.disarm()
+            except Exception:
+                pass
 
     # -- Bench live mode ----------------------------------------------------------------------------------------------------
     def live_start(self, meas: str, show: Optional[bool] = None) -> dict:
@@ -5653,6 +5720,7 @@ class Controller:
             if job is not None:
                 job.cancel.set()
                 job.resume.set()
+                self._silence_job(job)
             was_live, was_idle = self.live is not None, self.idle is not None
             self._stop_live_and_idle()
             if was_live or was_idle or job is not None:
@@ -5791,6 +5859,12 @@ class Controller:
                 pass
             if self.qa is not None:
                 self.qa.disarm()
+
+    def _idle_tone(self, s: dict) -> tuple:
+        """What the tone kept between runs plays by: the Level & distortion page's signal, frequency, level and how it is
+        set, and the hookup. Any change to it stops the tone (patch_settings); the next run starts it again."""
+        g = s["thd"]
+        return (g.get("wave"), g.get("freq"), g.get("level"), g.get("round"), E.drive_key("thd", s), self.hookup_key_of(s))
 
     def _start_idle(self) -> None:
         """Generator between runs, Keep playing: the Level & distortion tone carries on."""

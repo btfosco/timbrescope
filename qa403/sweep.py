@@ -418,6 +418,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if regulate is not None and not rec.overloaded:
                 reg = {"tries": 1, "held": False, "capped": False}
                 while True:
+                    if should_stop is not None and should_stop():
+                        break                          # Stop: no further try (the step is kept as it got)
                     out = _fundamentals(rec, channels[0])[0]
                     err = regulate["target"] - out
                     if abs(err) <= regulate["tol"]:
@@ -447,6 +449,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 seen = [before]
                 recs = [rec]
                 while tries < settle_tries:
+                    if should_stop is not None and should_stop():
+                        break                          # Stop: no further try (the step is kept as it got, unsettled)
                     rec = record(lvl)
                     tries += 1
                     recs.append(rec)
