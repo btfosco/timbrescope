@@ -988,6 +988,42 @@ def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_nam
     assert _size_row("thd", {"fft": 8192}) == ("FFT size", 8192) and _size_row("wave", {"fft": 4096}) == ("Block", 4096)
 
 
+def test_a_response_s_csv_read_against_the_riaa_curve_says_the_curve_is_taken_out_of_its_gain(ctl):
+    """Audit reports-r1-2: read against the RIAA curve, a response's gain column is the device's departure from the
+    curve (the gain against the generator less the curve, 0 dB at 1 kHz), not its gain against the generator: the
+    details say so, and that the curve's phase is out of the phase; a correction curve and the loopback calibration
+    taken out are named the same way."""
+    import numpy as np
+    from qa403.measure import riaa_response
+    from app.readings import _fr_rows
+    confirm(ctl)
+    rid = ctl.wait_job(ctl.run("fr")["id"], 180)["runIds"][-1]
+
+    def read():
+        rows = list(csv.reader(ctl.run_csv(rid).splitlines()))
+        i = next(k for k, r in enumerate(rows) if r and r[0] == "frequency Hz")
+        return {r[0]: r[1] for r in rows[:i] if len(r) > 1}, np.array([[float(r[0]), float(r[1])] for r in rows[i + 1:] if r and r[0]])
+    ctl.patch_settings({"fr": {"norm": "Absolute"}})
+    details, against = read()
+    assert details["gain against"] == "the generator (absolute)"
+    ctl.patch_settings({"fr": {"target": "RIAA"}})
+    details, riaa = read()
+    assert details["gain against"] == "the generator (absolute), less the RIAA curve (0 dB at 1 kHz)"
+    assert details["phase"] == "the RIAA curve's phase taken out"
+    # the column is what the words say: the gain against the generator less the curve
+    assert np.allclose(riaa[:, 0], against[:, 0])
+    assert np.allclose(riaa[:, 1], against[:, 1] - riaa_response(riaa[:, 0])[0], atol=1e-3)
+    ctl.patch_settings({"fr": {"norm": "1 kHz"}})
+    details = {r[0]: r[1] for r in csv.reader(ctl.run_csv(rid).splitlines()) if len(r) > 1}
+    assert details["gain against"] == "the gain at 1 kHz (0 dB there), after taking out the RIAA curve"
+    ctl.patch_settings({"fr": {"target": "Flat"}})
+    details = {r[0]: r[1] for r in csv.reader(ctl.run_csv(rid).splitlines()) if len(r) > 1}
+    assert details["gain against"] == "the gain at 1 kHz (0 dB there)" and "phase" not in details
+    done = {"target": "RIAA + IEC", "corrected": {"cal": {"runId": "r0001"}, "curve": "mic.txt"}}
+    assert _fr_rows({"norm": "Absolute"}, done)[0][1] == ("the generator (absolute), less the loopback calibration, the "
+                                                         "correction curve mic.txt and the RIAA + IEC curve (0 dB at 1 kHz)")
+
+
 def test_latest_is_the_newest_by_date_and_the_runs_together_list_every_run_they_count(ctl, tmp_path):
     """Audit reports-7: scope "latest" took the highest-numbered run, so a run imported from another project, measured
     earlier, was reported as the latest. Audit reports-8: the runs-together table listed the newest 18 under a heading
