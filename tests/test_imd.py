@@ -464,3 +464,21 @@ def test_each_order_under_the_noise_carries_its_own_bound_and_the_readings_say_l
         if r["channels"][c]["imd"] is None:
             assert by["IMD"][k] == "< " + f"{r['channels'][c]['bound']:.1f} dB"
     assert not any(cell == "—" for row in readings_rows("imd", r) for cell in row[1:] if row[0] in ("IMD", "d2", "d3", "d4", "d5"))
+
+
+@pytest.mark.parametrize("low", [60.0, 50.0])
+def test_smpte_s_thirteen_orders_read_right_with_the_low_tone_ten_bins_wide(low):
+    # 192 kHz on 32k: sidebands 9-10 bins apart. Masked only to order 9, the noise beside a product was read on the
+    # sidebands of order 10 and up, and products 60 dB over the true floor read 'below the noise'
+    from qa403 import signals
+    fs, n = 192000, 32768
+    f1, f2 = signals.bin_centred(low, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    w1 = 2 * np.pi * f1 * t
+    env = 1 + sum(1e-3 * np.cos(k * w1 + 0.3 * k) for k in range(1, 20))      # every order's AM 60 dB down, to order 20
+    x = 0.8 * np.sin(w1) + 0.2 * env * np.sin(2 * np.pi * f2 * t) + 1e-8 * np.random.default_rng(2).standard_normal(n)
+    mo = I.standard_max_order("SMPTE", "Sidebands", f1)
+    r = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", mo, "one", None, "volts")
+    assert r["imd"] == pytest.approx(10 * math.log10((mo - 1) * 1e-6), abs=0.05)
+    assert all(v == pytest.approx(-60.0, abs=0.1) for v in r["orders"].values())
+    assert r["floor"] < -140

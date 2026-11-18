@@ -449,12 +449,20 @@ def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[
     return max(raw - noise, 0.0), noise
 
 
-def _known_mask(sp: M.Spectrum, std: str, f1: float, f2: float, fs: int, kind: Optional[str]) -> np.ndarray:
-    """The bins holding a known component: the two tones, every product to a high order (a reading's neighbours
-    included), and the tones' harmonics, each with its lobe and a bin either side."""
+MASK_ORDERS_OVER = 7           # the known-component mask takes the products this many orders past the highest read
+
+
+def _known_mask(sp: M.Spectrum, std: str, f1: float, f2: float, fs: int, kind: Optional[str],
+                max_order: Optional[int] = None) -> np.ndarray:
+    """The bins holding a known component: the two tones, every product to a high order (MASK_ORDERS_OVER past the
+    highest read, 9 at least: a reading's neighbours included), and the tones' harmonics, each with its lobe and a bin
+    either side. Masked only to order 9 while SMPTE reads to 13 (16 at 50 Hz), at 192 kHz on 32k (the low tone 10 bins
+    wide) the noise window found its clean bins on the sidebands of order 10 and up, and real products read 'below the
+    noise'."""
     lobe = M._LOBE[WINDOW] + 1
     mask = np.zeros(len(sp.pwr), dtype=bool)
-    fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, SIDEBANDS + 5), avoid_harmonics=False)]
+    top = int(max_order or spec(std, None, kind)["max_order"])
+    fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, top + MASK_ORDERS_OVER), avoid_harmonics=False)]
     fr += [m * f1 for m in range(2, HARMONICS_AVOIDED + 1)] + [m * f2 for m in range(2, HARMONICS_AVOIDED + 1)]
     for f in fr:
         if 0 < f < sp.f[-1]:
@@ -469,7 +477,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     how = spec(std, None, kind)
     kind = how["kind"]
     sp = M.spectrum(x, fs, WINDOW)
-    mask = _known_mask(sp, std, f1, f2, fs, kind)
+    mask = _known_mask(sp, std, f1, f2, fs, kind, max_order)
     p1, _ = _read(sp, f1, mask)
     p2, _ = _read(sp, f2, mask)
     # against the high tone (sidebands and DIM), or for difference tones: both tones' RMS sum, their voltages summed,
