@@ -348,3 +348,23 @@ def test_a_mark_is_never_drawn_across_a_wide_gap_out_of_the_band():
     raw, s, r = measure(qa, method="Stepped", ppo="1", start=10.0, stop=23000.0, marks="20k")
     assert r["channels"]["L"]["at"][0]["gain"] is None
 
+
+def test_the_help_names_what_a_2nd_harmonic_does_to_the_group_delay_at_the_bottom():
+    """The help said 'A response flat to the bottom reads true throughout.' A wire with 0.22 % 2nd harmonic (y = x +
+    0.01 x^2 at -10 dBV: its fundamental flat, no delay) reads -13 us of group delay at 20 Hz on a 128k chirp, a level
+    of H2 common in valve stages. The help now says so, with these figures; if the gate is improved, this test and the
+    help change together."""
+    import json
+    from pathlib import Path
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.01, 0.0))
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    raw, s, r = measure(qa, start=10.0, stop=23000.0, len=131072)
+    assert r["channels"]["L"]["gd20us"] == pytest.approx(-13.0, abs=2.0), r["channels"]["L"]["gd20us"]
+    raw, s, r = measure(qa, start=10.0, stop=23000.0, len=524288)
+    assert abs(r["channels"]["L"]["gd20us"]) < 0.5, r["channels"]["L"]["gd20us"]
+    help_ = json.loads((Path(E.__file__).parent / "ui" / "help.json").read_text(encoding="utf-8"))
+    text = help_["topics"]["fr_view"]["paras"][0]
+    assert "A response flat to the bottom reads true throughout." not in text
+    assert "2nd harmonic" in text and "−13 µs" in text and "0.22 %" in text
