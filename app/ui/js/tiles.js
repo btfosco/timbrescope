@@ -21,6 +21,8 @@
   // The load a run was made with (its results say), else today's: watts for a run on show are its own, whatever the Project page says now
   QA.loadOf = (res) => (res && +res.loadOhms > 0 ? +res.loadOhms : res && res.loadOhms === null ? 0 : QA.loadOhms());
   // The sample rate a run was made at (its results say), else the analyzer's now
+  // the target curve a response was read against, in words: null when flat
+  QA.riaaCurve = (res) => (res && String(res.target || '').indexOf('RIAA') === 0 ? (String(res.target).indexOf('RIAA + IEC') === 0 ? 'the RIAA + IEC curve' : 'the RIAA curve') : null);
   QA.rateOf = (res) => (res && +res.fs > 0 ? +res.fs : QA.rate ? QA.rate() : 48000);
   QA.watts = (w) => (w >= 1 ? [m(w, w >= 100 ? 1 : 3), 'W'] : w >= 1e-3 ? [m(w * 1e3, 3), 'mW'] : w >= 1e-6 ? [m(w * 1e6, 3), 'µW'] : w >= 1e-9 ? [m(w * 1e9, 3), 'nW'] : [m(w * 1e12, 3), 'pW']);
   QA.fmtLevel = (dbv, S, res, meas) => {
@@ -382,7 +384,7 @@
         tiles.push(tile('Loop gain at 1 kHz', 'fr_loop', ks.map((c) => row(lab(c), sg(LP[c].loop1k, 1), 'dB', 'feedback ' + m(LP[c].feedback1k, 1))), (LP[ks[0]].inverted ? 'Read as −T, the inversion taken out' : 'Read as T: a broken loop') + (LP[ks[0]].inversionUnclear ? ' · unclear: the band’s phase sits near ±90°, so the inversion may be read wrong' : '')));
         tiles.push(tile('Closest to −1', 'fr_closest', ks.map((c) => row(lab(c), m(LP[c].closest.dist, 2), '', hz(LP[c].closest.hz) + ', ' + sg(LP[c].closest.peakingDb, 0) + ' dB')), 'Over 0.7 is comfortable; under 0.4 rings'));
       }
-      if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt ? 'across the band ±' + m(mt.bandDevDb, 4) + ' dB' : '')], 'Right input as reference'));
+      if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt && ok(mt.bandMaxDb) ? 'largest ' + sg(-mt.bandMaxDb, 4) + ' dB, 20 Hz – 20 kHz' : '')], 'Right input as reference'));
       else tiles.push(tile('Gain at 1 kHz', 'gain', lr((c) => sg(C[c].gain1k, 3), 'dB'), res ? 'Against the generator at ' + m(res.level, 1) + ' dBV' : 'Run to measure'));
       tiles.push(retakeTile(res, 'Hz'));                    // stepped: a point retaken or left out, near the top, since it shapes the curve
       const cn = (k) => (!k || k.hz === null || k.hz === undefined ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz));
@@ -391,8 +393,8 @@
         const hz = K[b] && K[b].hz, big = on && hz ? (K[b].beyond ? '>' : '') + (hz >= 1000 ? m(hz / 1000, hz >= 10000 ? 1 : 2) : m(hz, 0)) : DASH;
         return row(c, big, on && hz ? (hz >= 1000 ? 'kHz' : 'Hz') : '', on ? 'low end ' + cn(K[a]) : C ? 'not playing' : '');
       };
-      tiles.push(tile('Bandwidth, −3 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo3', 'hi3')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at 1 kHz' : 'passband’s median') + ' · >, <: beyond the sweep' : ''));
-      tiles.push(tile('Bandwidth, ±1 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo1', 'hi1')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at 1 kHz' : 'passband’s median') + ': where the gain first strays 1 dB, either way' : ''));
+      tiles.push(tile('Bandwidth, −3 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo3', 'hi3')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at ' + QA.hzShort(res.refHz || 1000) : 'passband’s median') + ' · >, <: beyond the sweep' : ''));
+      tiles.push(tile('Bandwidth, ±1 dB', 'fr_corners', ['L', 'R'].map((c) => hiRow(c, 'lo1', 'hi1')), res ? 'Against the ' + (S.bwRef === '1 kHz' ? 'gain at ' + QA.hzShort(res.refHz || 1000) : 'passband’s median') + ': where the gain first strays 1 dB, either way' : ''));
       if (res && C && (C.L.sweepThd1k !== undefined || C.R.sweepThd1k !== undefined)) {
         // none found at 1 kHz: "<" and the floor it would have had to pass, and why
         const none = (c) => C[c].sweepThd1k === null || C[c].sweepThd1k === undefined, floor = (c) => (C[c].sweepFloor1k === null || C[c].sweepFloor1k === undefined ? null : C[c].sweepFloor1k);
@@ -408,31 +410,35 @@
         const rise = (c) => C[c].stepRiseUs !== null && C[c].stepRiseUs !== undefined;
         tiles.push(tile('Step response', 'fr_step', lr((c) => (rise(c) ? m(C[c].stepRiseUs, 1) : DASH), 'µs',
           (c) => (rise(c) ? 'overshoot ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings at ' + m(C[c].ringKhz, 1) + ' kHz' : '') + (ok(C[c].stepSagPct) && Math.abs(C[c].stepSagPct) >= 1 ? ' · sags ' + m(C[c].stepSagPct, 1) + ' %' : '') : 'no settled step: the response is far from flat')),
-          'Rise time, 10 % to 90 %' + (res.target === 'RIAA' ? ', against the RIAA curve' : '') + ' · a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs' + (ok(res.stepOvershootFloorPct) && res.stepOvershootFloorPct >= 0.5 ? ' and ' + m(res.stepOvershootFloorPct, 1) + ' % overshoot' : '') + ' here'));
+          'Rise time, 10 % to 90 %' + (QA.riaaCurve(res) ? ', against ' + QA.riaaCurve(res) : '') + ' · a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs' + (ok(res.stepOvershootFloorPct) && res.stepOvershootFloorPct >= 0.5 ? ' and ' + m(res.stepOvershootFloorPct, 1) + ' % overshoot' : '') + ' here'));
       }
       const smoothed = res && res.smoothing && res.smoothing !== 'None' ? ', on the curve smoothed to 1/' + res.smoothing + ' octave' : '';
-      tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), '20 Hz – 20 kHz' + smoothed + ': lowest / highest, against ' + QA.hzShort((res && res.refHz) || 1000) + (res && res.reference === 'Right input' ? ' · L: L over R; R: the reference itself, against the generator' : ''), { verdict: v }));
+      tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), (res && res.flatSpan ? QA.hzShort(res.flatSpan[0]) + ' – ' + QA.hzShort(res.flatSpan[1]) : '20 Hz – 20 kHz') + smoothed + ': lowest / highest, against ' + QA.hzShort((res && res.refHz) || 1000) + (res && res.reference === 'Right input' ? ' · L: L over R; R: the reference itself, against the generator' : ''), { verdict: v }));
       if (v && v.within) {
         const W = v.within, e = (k) => (!k ? DASH : (k.beyond ? (k.hz < ((res && res.refHz) || 1000) ? '<' : '>') : '') + QA.hzShort(k.hz));
-        tiles.push(tile('Inside the ±' + m(v.limit, v.limit < 1 ? 2 : 1) + ' dB limit', 'fr_within', ['L', 'R'].map((c) => (W[c] ? row(c, e(W[c].hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(W[c].hi)) ? 'kHz' : 'Hz', 'low end ' + e(W[c].lo)) : row(c, DASH, '', pl.indexOf(c) >= 0 && C ? 'not within it, even at ' + QA.hzShort(res.refHz || 1000) : C ? 'not playing' : ''))), 'The flatness limit, on the curve as drawn: of the gain at ' + QA.hzShort((res && res.refHz) || 1000) + ', outward from it · >, <: beyond the sweep'));
+        tiles.push(tile('Inside the ±' + m(v.limit, v.limit < 1 ? 2 : 1) + ' dB limit', 'fr_within', ['L', 'R'].map((c) => (W[c] ? row(c, e(W[c].hi).replace(/ k?Hz$/, ''), /kHz$/.test(e(W[c].hi)) ? 'kHz' : 'Hz', 'low end ' + e(W[c].lo)) : row(c, DASH, '', c === 'R' && res && res.reference === 'Right input' ? 'the reference: not judged' : pl.indexOf(c) >= 0 && C ? 'not within it, even at ' + QA.hzShort(res.refHz || 1000) : C ? 'not playing' : ''))), 'The flatness limit, on the curve as drawn: of the gain at ' + QA.hzShort((res && res.refHz) || 1000) + ', outward from it · >, <: beyond the sweep'));
       }
-      tiles.push(tile('Phase at 20 Hz / 20 kHz', 'ph', lr((c) => sg(C[c].phase20, 2) + ' / ' + sg(C[c].phase20k, 2), '°'), res && res.reference === 'Right input' ? 'L: L over R · R: the reference, against the generator' : 'Against the generator, delay removed'));
-      tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 3), 'ms'), 'From the phase slope'));
-      tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt ? 'across the band ±' + m(mt.bandDevDb, 4) + ' dB' : '')], mt ? 'At 1 kHz, and across the band' : res ? 'Needs both channels' : ''));
+      // where the 20 Hz and 20 kHz readings were taken when the points don't reach them (a stepped sweep's end tones)
+      const ra = (C && ((C.L && C.L.readAt) || (C.R && C.R.readAt))) || {};
+      const readNote = (keys) => keys.filter((k) => ra[k]).map((k) => 'read at ' + QA.hzShort(ra[k])).join(', ');
+      const withRead = (foot, keys) => (readNote(keys) ? foot + ' · ' + readNote(keys) : foot);
+      tiles.push(tile('Phase at 20 Hz / 20 kHz', 'ph', lr((c) => sg(C[c].phase20, 2) + ' / ' + sg(C[c].phase20k, 2), '°'), withRead(res && res.reference === 'Right input' ? 'L: L over R · R: the reference, against the generator' + (QA.riaaCurve(res) ? ' · against ' + QA.riaaCurve(res) : '') : QA.riaaCurve(res) ? 'Against ' + QA.riaaCurve(res) + ': the deviation’s phase, delay removed' : 'Against the generator, delay removed', ['20', '20000'])));
+      tiles.push(tile('Group delay at 20 Hz', 'fr_view', lr((c) => m(C[c].gd20us / 1000, 2), 'ms'), withRead('From the phase slope', ['20'])));
+      tiles.push(tile('Channel match', 'frmatch', [row('R−L', mt ? sg(mt.at1kDb, 3) : DASH, 'dB', mt && ok(mt.bandMaxDb) ? 'largest ' + sg(mt.bandMaxDb, 3) + ' dB, at ' + QA.hzShort(mt.bandMaxAt) : '')], mt ? 'At 1 kHz, and the largest difference across 20 Hz – 20 kHz' : res ? 'Needs both channels' : ''));
       // the phase between the channels across the band: the largest, where, and at 10 kHz (a stereo spec's "±2° 20 Hz – 20 kHz")
       if (mt && mt.phaseDevDeg !== undefined && mt.phaseDevDeg !== null) tiles.push(tile('Phase between the channels', 'frmatch_phase', [row('R−L', sg(mt.phaseDevDeg, 2), '°', 'largest, at ' + QA.hzShort(mt.phaseDevAt)),
         row('R−L', mt.phase10kDeg === null ? DASH : sg(mt.phase10kDeg, 2), mt.phase10kDeg === null ? '' : '°', 'at 10 kHz')], 'Right against left, 20 Hz – 20 kHz: what sets the stereo image'));
       const stepped = res && res.method === 'Stepped';
       // the time from the analyzer's outputs back to its inputs, as the sweep found it; the analyzer's own part of it is known, and is what
-      // the phase has taken out; the rest is the device's (the stepped and noise methods don't measure it)
-      const assumed = stepped || (res && res.method === 'Noise');
+      // the phase has taken out; the rest is the device's (the stepped method doesn't measure it; the noise method fits it, as the sweep does)
+      const assumed = stepped;
       const found = (c) => (!assumed && C[c].fittedDelayFrames !== null && C[c].fittedDelayFrames !== undefined && res.fs ? C[c].fittedDelayFrames / res.fs * 1000 : null);
       const extra = (c) => C[c].extraDelayUs;
       tiles.push(tile('Delay, outputs to inputs', 'delay', lr((c) => m(found(c) !== null ? found(c) : C[c].delayMs, 3), 'ms',
         (c) => (C[c].delayMs === null || C[c].delayMs === undefined ? '' : found(c) === null ? 'the analyzer’s own, not measured' : extra(c) === null || extra(c) === undefined ? '' : Math.abs(extra(c)) < 2 ? 'the device adds none'
           : 'the device adds ' + (Math.abs(extra(c)) < 1000 ? sg(extra(c), 0) + ' µs' : sg(extra(c) / 1000, 3) + ' ms'))),
-        !res ? '' : assumed ? 'The ' + (stepped ? 'stepped' : 'noise') + ' method takes the analyzer’s own delay as known and doesn’t measure the device’s'
-          : 'Found by the sweep, from the outputs to the inputs' + (C && C.L.delayMs !== null && C.L.delayMs !== undefined ? ' · ' + m(C.L.delayMs, 3) + ' ms of it is the analyzer’s own, which is what the phase has taken out' : '')));
+        !res ? '' : assumed ? 'The stepped method takes the analyzer’s own delay as known and doesn’t measure the device’s'
+          : 'Found by the ' + (res.method === 'Noise' ? 'noise' : 'sweep') + ', from the outputs to the inputs' + (C && C.L.delayMs !== null && C.L.delayMs !== undefined ? ' · ' + m(C.L.delayMs, 3) + ' ms of it is the analyzer’s own, which is what the phase has taken out' : '')));
       return tiles;
     },
     tvf(res, S, v, settings) {

@@ -1,0 +1,68 @@
+"""The frequency response's tiles, hints and marks table say what their figures are: the reference channel isn't
+judged, the channel match's largest difference, the corners' reference frequency, the span flatness read, the RIAA
+target's deviation and its IEC variant, and the noise method's delay (it is measured)."""
+import copy
+import json
+
+import pytest
+
+from tests.test_window_js import app, bench, run  # noqa: F401  (the fixture, used by name)
+
+
+def _fr(c, ctl):
+    bench(c, ctl)
+    c.set(fr={"len": 65536}, limits={"on": True, "fr": 0.5})
+    c.run("fr", wait=True)
+    return c.results("fr")
+
+
+def _tiles(tmp, c, ctl, fr, settings=None):
+    js = "QA.S.results.fr = " + json.dumps(fr) + ";"
+    if settings:
+        js += " Object.assign(QA.S.server.settings.fr, " + json.dumps(settings) + ");"
+    return run(tmp, c, ctl, js + " return { tiles: QA.tiles('fr'), panel: QA.panels('fr') };")
+
+
+def test_the_response_tiles_name_what_they_read(app):  # noqa: F811
+    c, ctl, tmp = app
+    fr = _fr(c, ctl)
+    res = fr["results"]
+    # the right input as reference: R is the reference, not judged (it read 'not within it, even at 1 kHz')
+    a = copy.deepcopy(fr)
+    a["results"]["reference"] = "Right input"
+    a["verdict"] = dict(a.get("verdict") or {"limit": 0.5, "metric": "Deviation from 1 kHz", "values": {}, "pass": True, "perChannel": {}},
+                        within={"L": {"lo": {"hz": 10.5, "beyond": True}, "hi": {"hz": 21900.0, "beyond": True}}})
+    t = _tiles(tmp, c, ctl, a)["tiles"]
+    assert "the reference: not judged" in t
+    # the channel match names its largest difference and where; the flatness its span; the corners their reference
+    b = copy.deepcopy(fr)
+    b["results"]["match"].update(at1kDb=-0.5, bandDevDb=0.0, bandMaxDb=-0.5, bandMaxAt=20.0)
+    b["results"]["flatSpan"] = [21.42, 18885.1]
+    b["results"]["refHz"] = 100.0
+    ans = _tiles(tmp, c, ctl, b, {"bwRef": "1 kHz", "normHz": 100.0})
+    t, p = ans["tiles"].replace(" ", " "), ans["panel"].replace(" ", " ")
+    assert "largest −0.500 dB, at 20 Hz" in t and "across the band ±" not in t
+    assert "21.4 Hz – 18.89 kHz" in t and "Against the gain at 100 Hz" in t and "gain at 1 kHz" not in t
+    assert "against the gain at 100 Hz, the reference frequency" in p and "100 Hz to 10 kHz" not in p
+    # against the RIAA curve (with the IEC pole) the phase is the deviation's, and the target can be chosen
+    d = copy.deepcopy(fr)
+    d["results"]["target"] = "RIAA + IEC 7950 µs"
+    ans = _tiles(tmp, c, ctl, d, {"target": "RIAA + IEC 7950 µs"})
+    assert "Against the RIAA + IEC curve: the deviation’s phase" in ans["tiles"] and "Against the generator, delay removed" not in ans["tiles"]
+    assert "RIAA + IEC 7950 µs" in ans["panel"] and "built to the IEC amendment" in ans["panel"]
+    # the noise method measures the delay: the tile gives the path's whole delay and what the device adds
+    e = copy.deepcopy(fr)
+    e["results"]["method"] = "Noise"
+    for ch in e["results"]["channels"].values():
+        ch.update(fittedDelayFrames=ch["delayFrames"] + 24.0, extraDelayUs=500.0)
+    t = _tiles(tmp, c, ctl, e)["tiles"]
+    assert "the device adds +500 µs" in t and "not measured" not in t and "doesn’t measure" not in t and "Found by the noise" in t
+    assert res["method"] == "Chirp"
+    # the group delay at 20 Hz to the precision it holds near the sweep's start, about 10 us: 0.01 ms
+    g = copy.deepcopy(fr)
+    g["results"]["channels"]["L"]["gd20us"] = 3978.94
+    t = _tiles(tmp, c, ctl, g)["tiles"]
+    assert ">3.98<" in t and "3.979" not in t
+    from app.readings import readings_rows
+    row = [x for x in readings_rows("fr", g["results"]) if x[0] == "Group delay at 20 Hz"][0]
+    assert row[1].replace("\u2009", " ").startswith("3979 ")

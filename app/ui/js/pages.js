@@ -908,10 +908,10 @@
     const cell = (x, c, st) => (pl.indexOf(c) < 0 ? `<span style="${st}">—</span><span style="${st}">—</span><span style="${st}">—</span>`
       : `<span style="${st}">${esc(v(x, 'gain', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'abs', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'phase', 2, '°'))}</span>`);
     const list = [];
-    for (let i = 0; i < n; i++) list.push({ i, L: L[i], R: Rr[i], hz: (L[i] || Rr[i]).hz });
+    for (let i = 0; i < n; i++) list.push({ i, L: L[i], R: Rr[i], hz: (L[i] || Rr[i]).hz, readHz: (L[i] || Rr[i]).readHz });
     const body = QA.sortRows(list, 'marks', (o, k) => (k === 'i' ? o.i : k === 'hz' ? o.hz : o[k[0]] ? o[k[0]][k.slice(1)] : null), 'i', 1)
-      .map((o) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hzShort(o.hz))}</span>${cell(o.L, 'L', cl)}${cell(o.R, 'R', cr)}</div>`).join('');
-    return `<div class="card-head"><b>At your frequencies</b>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">against the gain at ${esc(QA.hzShort(res.refHz || 1000))}, and against the generator · phase with the analyzer’s delay removed</span></div>`
+      .map((o) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hzShort(o.hz) + (o.readHz ? ', read at ' + QA.hzShort(o.readHz) : ''))}</span>${cell(o.L, 'L', cl)}${cell(o.R, 'R', cr)}</div>`).join('');
+    return `<div class="card-head"><b>At your frequencies</b>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">${QA.riaaCurve(res) ? esc('against ' + QA.riaaCurve(res) + ', relative to ' + QA.hzShort(res.refHz || 1000)) : esc('against the gain at ' + QA.hzShort(res.refHz || 1000))}, and the gain ${res.reference === 'Right input' ? 'itself (L: L over R)' : 'against the generator'} · phase ${QA.riaaCurve(res) ? 'against the curve, ' : ''}with the analyzer’s delay removed</span></div>`
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('marks', [['hz', 'Frequency'], ['Lgain', 'L relative', cl], ['Labs', 'L gain', cl], ['Lphase', 'L phase', cl], ['Rgain', 'R relative', cr], ['Rabs', 'R gain', cr], ['Rphase', 'R phase', cr]], 'i', 1)}</div>${body}</div>`;
   }
 

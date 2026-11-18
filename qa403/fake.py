@@ -138,6 +138,12 @@ class FakeAnalyzer(Transport):
     def latency(self, frames: Optional[float]) -> None:
         self._latency = frames
 
+    def latency_frames(self, fs: int) -> float:
+        """The output-to-input delay at the rate fs, frames (whole and fractional), whatever rate is set now."""
+        if self._latency is not None:
+            return float(self._latency)
+        return float(LOOPBACK_DELAY_FRAMES.get(fs, 46))
+
     @property
     def speed(self) -> float:
         """How fast the simulation's time runs against the wall clock: 1.0 at real time (realtime=True), n for realtime=n

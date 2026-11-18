@@ -1586,14 +1586,17 @@ else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off:
 unwrapped, which the `Nyquist` and `Nichols` views draw; with `ref` `Right input`, one entry, L over R; the `Bode` view
 draws `gain` and `phase` on one graph),
 `refHz` (the reference frequency, `fr.normHz`, 1 kHz unless changed: with `fr.norm` `1 kHz`, which reads "relative", the
-graph's gain is against the gain there), `match {at1kDb, bandDevDb, phase1kDeg, phase10kDeg,
-phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz and its largest change across the band; the
+graph's gain is against the gain there), `match {at1kDb, bandDevDb, bandMaxDb, bandMaxAt, phase1kDeg, phase10kDeg,
+phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz, `bandDevDb` its largest change from that
+across 20 Hz – 20 kHz, `bandMaxDb` the largest difference itself across the band, signed, at `bandMaxAt` Hz; the
 phase between the channels at 1, 10 and 20 kHz and its largest across 20 Hz – 20 kHz, with where), `reference` (`Generator`, or `Right input`: then every reading of channel L below, the summary and the verdict are of L over R, the RIAA target when chosen taken out of that ratio, and channel R's are of the reference itself against the generator; each channel's `readOf` says which), and per channel `playing`, `gain1k` (dB against the
-generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz), `at`
-(`[{hz, gain, abs, phase}]`: the response at each frequency listed in `fr.marks`, text, twelve at most; `gain` against
-`gainRef`, `abs` against the generator, null outside the sweep). The verdict adds `within {L, R: {lo, hi: {hz, beyond}}}`:
+generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz, the band's ends included where the sweep reaches them), `flatSpan` (`[lo, hi]` Hz: the part of 20 Hz – 20 kHz the points cover, which the summary and the result's own `flatSpan`, the judged channels' narrowest, name when the sweep doesn't reach the band's ends), `at`
+(`[{hz, gain, abs, phase, readHz?}]`: the response at each frequency listed in `fr.marks`, text, twelve at most;
+`readHz` where no point lies at `hz` and the end point up to 5 % beyond was read instead, as a stepped sweep's first tone at 20.5 Hz is; `gain` against
+`gainRef`, `abs` against the generator, null outside the sweep; with `fr.target` RIAA `gain`, `phase`, `flatMin` / `flatMax`,
+`phase20` and `phase20k` are of the deviation from the curve, while `abs`, `gain1k` and `gainRef` stay the gain itself). The verdict adds `within {L, R: {lo, hi: {hz, beyond}}}`:
 the frequencies between which each channel stays inside ± `limits.fr` of its gain at `refHz`, read outward from there
-(`beyond`: still inside at the sweep's end; null when it is outside at the reference itself). Also `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs) and `pd20kUs` (phase delay at 20 kHz, µs, its 2π branch anchored at `refHz`; both, and the graph's `gd` and `pd`, are read from the phase with every fitted delay taken out, the device's own share, and the analyzer's with `fr.delay` `Included`, added back as time, so they don't alias where a delay left in the phase would turn more than half a cycle between bands), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
+(`beyond`: still inside at the sweep's end; null when it is outside at the reference itself). Also `readAt` (`{"20": hz, "20000": hz}`: where the readings named for 20 Hz and 20 kHz were taken, when no point lies there and the end point was read instead; empty when the points reach them), `phase20`, `phase20k` (degrees, delay removed), `gd20us` (group delay at 20 Hz, µs) and `pd20kUs` (phase delay at 20 kHz, µs, its 2π branch anchored at `refHz`, the phase there taken as between −270° and +90°; both, and the graph's `gd` and `pd`, are read from the phase with every fitted delay taken out, the device's own share, and the analyzer's with `fr.delay` `Included`, added back as time, so they don't alias where a delay left in the phase would turn more than half a cycle between bands; a stepped sweep, which has no fit, finds the delay from its tones' phase, and where the phase still turns more than 120° between neighbouring tones the figures that need that step are null, in the graph too, and a check says so), `delayFrames` and `delayMs` (the analyzer's own calibrated output-to-input delay, which is
 what is removed from the phase, so a device's own lag shows), from a log sweep `stepRiseUs`, `stepOvershootPct`,
 `stepSagPct`, `ringKhz` (the step response through a Gaussian roll-off at 0.15 x the rate; overshoot and ringing are
 read against the step's own top state level, its trend over 1-3 ms extrapolated back to the edge, so a response that
@@ -1611,11 +1614,12 @@ the impulse and step responses and the waterfall (`{times, f, db, windowMs}` per
 every `fr.burstPeriods` / 24 cycles, dB against the largest at time 0)), `fittedDelayFrames` (the delay the data alone suggest: the
 window's Delay tile shows this, in ms) and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay), `corners {ref, refHz, against, lo3,
 hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, read outward from the reference frequency `refHz` against the
-passband's median gain over a decade about it (100 Hz to 10 kHz for 1 kHz), or the gain at the reference frequency with `fr.bwRef` `1 kHz`; the interpolation held to the pair; `beyond` true: not reached, `hz`
+passband's median gain over a decade centred on it (316 Hz to 3.16 kHz for 1 kHz), or the gain at the reference frequency, `refHz`, with `fr.bwRef` `1 kHz` (the value's name; the window names that entry for the reference frequency); the interpolation held to the pair; `beyond` true: not reached, `hz`
 is the sweep's end), and `gated` (true when the
 chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz, 262144 at 96 kHz, 524288 at 192 kHz, the lengths being in frames and the gate's need a time; a check says so when it was not).
 `pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd, pd}` (`pd`: phase
-delay, −phase ÷ 360f, µs, the phase unwrapped from the lowest frequency) with the display settings
+delay, −phase ÷ 360f, µs, the phase unwrapped and its 2π branch anchored at `refHz`, the phase there taken as between
+−270° and +90°, so an inverting device reads half a cycle late) with the display settings
 (normalisation, delay) applied. With `fr.loop` On, `loop` holds a feedback loop's stability, keyed `L` (L over R with
 `fr.ref` Right input: an injection) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted
 (the measurement was −T, as an injection reads; taken out), peak {hz, db}, loop1k, feedback1k (dB, 20 log |1 + T|),
@@ -2187,7 +2191,9 @@ most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
 side of the reference, it stays within the limit, each `{hz, beyond}` (`beyond` true when it is still inside at the
 sweep's end, `hz` then the sweep's end); `null` for a channel where no such band can be read (one already outside
-the limit beside the reference).
+the limit beside the reference). With `fr.ref` `Right input` the verdict judges the device alone: `values`,
+`perChannel` and `within` have only `L`, read of L over R (the graph's `rel` series); channel R, the reference itself
+against the generator, isn't judged. A response's limit curve (`curve` below) is held against L over R the same way.
 
 ### A device's input impedance
 

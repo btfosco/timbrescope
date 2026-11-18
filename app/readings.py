@@ -265,25 +265,30 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         mt = r.get("match") or {}
         if mt.get("phaseDevDeg") is not None:           # one figure for the pair, across both columns (not one under L and again under R)
             pair(rows, "Channel match, R−L, at 1 kHz", mt.get("at1kDb"), 3, "dB")
-            pair(rows, "  largest across 20 Hz – 20 kHz", mt.get("bandDevDb"), 3, "dB")
+            pair(rows, "  largest across 20 Hz – 20 kHz", mt.get("bandMaxDb"), 3, "dB")
+            pair(rows, "  its largest change from 1 kHz", mt.get("bandDevDb"), 3, "dB")
             rows.append(["Phase between the channels, R−L, largest", _fmt(mt["phaseDevDeg"], 1, "°") + " at " + _hz(mt["phaseDevAt"]), ""])
             rows.append(["  at 1 kHz / 10 kHz / 20 kHz", " / ".join(_fmt(mt.get(k), 1, "°") for k in ("phase1kDeg", "phase10kDeg", "phase20kDeg")), ""])
         if (r.get("refHz") or 1000.0) != 1000.0:
             both(f"Gain at {ref}, the reference", "gainRef", 3, "dB")
         if r.get("reference") == "Right input":
             rows.append(["Readings are of", "L over R", "the reference itself, against the generator"])
-        if r.get("target") == "RIAA":
-            both("Against the RIAA curve, lowest", "flatMin", 3, "dB"); both("Against the RIAA curve, highest", "flatMax", 3, "dB")
+        if str(r.get("target") or "").startswith("RIAA"):           # the plain curve, or with the IEC replay pole
+            curve = "the RIAA + IEC curve" if str(r["target"]).startswith("RIAA + IEC") else "the RIAA curve"
+            both(f"Against {curve}, lowest", "flatMin", 3, "dB"); both(f"Against {curve}, highest", "flatMax", 3, "dB")
         else:
             both(f"Flatness against {ref}, low", "flatMin", 3, "dB"); both("Flatness, high", "flatMax", 3, "dB")
         for i, a in enumerate((ch.get("L") or {}).get("at") or (ch.get("R") or {}).get("at") or []):
             def at(c, k, dp, unit):
                 x = ((ch.get(c) or {}).get("at") or [])
                 return _fmt(x[i].get(k) if i < len(x) else None, dp, unit)
-            rows.append([f"At {_hz(a['hz'])}: against {ref}", at("L", "gain", 3, "dB"), at("R", "gain", 3, "dB")])
+            rows.append([f"At {_hz(a.get('readHz') or a['hz'])}: against {ref}", at("L", "gain", 3, "dB"), at("R", "gain", 3, "dB")])
             rows.append(["  phase", at("L", "phase", 1, "°"), at("R", "phase", 1, "°")])
-        both("Phase at 20 Hz", "phase20", 1, "°"); both("Phase at 20 kHz", "phase20k", 1, "°"); both("Group delay at 20 Hz", "gd20us", 1, "µs")
-        both("Phase delay at 20 kHz", "pd20kUs", 2, "µs")
+        # named for where they were read: a stepped sweep's end tone may be 20.5 Hz rather than 20
+        ra = (ch.get("L") or {}).get("readAt") or (ch.get("R") or {}).get("readAt") or {}
+        lo, hi = _hz(ra.get("20") or 20.0), _hz(ra.get("20000") or 20000.0)
+        both(f"Phase at {lo}", "phase20", 1, "°"); both(f"Phase at {hi}", "phase20k", 1, "°"); both(f"Group delay at {lo}", "gd20us", 0, "µs")
+        both(f"Phase delay at {hi}", "pd20kUs", 2, "µs")
         if any((ch.get(c) or {}).get("fittedDelayFrames") is not None for c in "LR"):
             # what the sweep found from the outputs to the inputs; the analyzer's own part of it, which is what the phase has taken out; the rest
             rows.append(["Delay, the analyzer's outputs to its inputs"] + [_fmt(None if (ch.get(c) or {}).get("fittedDelayFrames") is None else ch[c]["fittedDelayFrames"] / r["fs"] * 1000, 4, "ms") for c in "LR"])

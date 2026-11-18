@@ -1,0 +1,215 @@
+"""The frequency response's readings against devices whose response is known exactly: the verdict and the limit curve
+with the right input as the reference, the channel match, delays a stepped sweep can't follow, an inverting device's
+phase delay, the band's ends, the RIAA target's readings, the corners' passband, and the simulator's own latency."""
+import math
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import limits as LM
+from app import settings as ST
+from app.readings import readings_rows
+from qa403 import QA403
+from qa403 import measure as M
+from qa403.fake import FakeAnalyzer
+
+
+class Filter:
+    """A device of known complex response H(f), with an optional extra delay (s), applied to the whole buffer."""
+    def __init__(self, H, delay_s=0.0):
+        self.H, self.delay_s = H, delay_s
+
+    def apply(self, v, fs, carry=None, key=""):
+        v = np.asarray(v, dtype=float)
+        n = len(v)
+        size = 1 << int(np.ceil(np.log2(2 * n)))
+        f = np.fft.rfftfreq(size, 1.0 / fs)
+        return np.fft.irfft(np.fft.rfft(v, size) * self.H(f) * np.exp(-2j * np.pi * f * self.delay_s), size)[:n]
+
+
+class PerChannel:
+    def __init__(self, left, right):
+        self.left, self.right = left, right
+
+    def apply(self, v, fs, carry=None, key=""):
+        return (self.right if key.endswith("IN R") else self.left).apply(v, fs, carry, key)
+
+
+def analyzer(left=None, right=None, noise=True):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=noise)
+    if left is not None:
+        fake.dut_out = PerChannel(left, right or left)
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    return qa
+
+
+def measure(qa, **fr):
+    s = ST.validate_patch(ST.defaults(), {"fr": dict({"level": -10.0, "range": "Auto"}, **fr)})
+    raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+    return raw, s, E.ANALYSE["fr"](raw, s)
+
+
+def sim_offset_us(qa, fs):
+    """What the simulated analyzer's own latency adds over the analyzer's, which the app takes out (µs)."""
+    from qa403.sweep import LOOPBACK_DELAY_FRAMES
+    fake = qa.transport
+    total = fake.latency_frames(fs) if hasattr(fake, "latency_frames") else fake.latency
+    return (total - LOOPBACK_DELAY_FRAMES[fs]) / fs * 1e6
+
+
+def lowpass(hz):
+    return lambda f: 1 / (1 + 1j * np.asarray(f, dtype=float) / hz)
+
+
+def test_with_the_right_input_as_reference_the_verdict_and_the_curve_judge_l_over_r_only():
+    """A flat 6 dB device fed by a source rolled off at 10 kHz: L over R is flat, so the verdict passes, and the
+    'inside the limit' band and the limit curve run to the sweep's ends. Before, R (the reference) failed the verdict
+    and the band stopped at 1.8 kHz, where L against the generator left 0.1 dB."""
+    lp = lowpass(10000.0)
+    qa = analyzer(Filter(lambda f: 2.0 * lp(f)), Filter(lp))
+    raw, s, r = measure(qa, ref="Right input")
+    assert r["reference"] == "Right input" and r["summary"].startswith("Flat within ±0.00")
+    v = E.verdict("fr", r, {"fr": 0.1})
+    assert v["pass"] and set(v["values"]) == {"L"} and set(v["perChannel"]) == {"L"} and v["values"]["L"] < 0.01
+    assert set(v["within"]) == {"L"} and v["within"]["L"]["lo"]["beyond"] and v["within"]["L"]["hi"]["beyond"]
+    curve = {"name": "±0.1 dB", "points": [[20.0, -0.1, 0.1], [20000.0, -0.1, 0.1]]}
+    g = LM.grade_curve("fr", r, curve)
+    assert set(g["channels"]) == {"L"} and g["channels"]["L"]["pass"] and g["pass"]
+    # read against the generator, the same run's left channel is the source's roll-off and fails, both channels judged
+    s2 = ST.validate_patch(s, {"fr": {"ref": "Generator"}})
+    v2 = E.verdict("fr", E.analyse_fr(raw, s2), {"fr": 0.1})
+    assert not v2["pass"] and set(v2["values"]) == {"L", "R"}
+
+
+def test_the_channel_match_names_the_largest_difference_across_the_band():
+    """R 0.5 dB below L at every frequency: the largest R-L across the band is -0.5 dB. Before, the row named 'largest
+    across 20 Hz - 20 kHz' read 0.000 dB (the difference's change from 1 kHz)."""
+    qa = analyzer(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: 10 ** (-0.5 / 20) * np.ones_like(f, dtype=complex)))
+    raw, s, r = measure(qa)
+    mt = r["match"]
+    assert mt["at1kDb"] == pytest.approx(-0.5, abs=0.01) and mt["bandMaxDb"] == pytest.approx(-0.5, abs=0.02) and mt["bandDevDb"] < 0.02
+    assert 20 <= mt["bandMaxAt"] <= 20000
+    rows = {x[0]: x[1:] for x in readings_rows("fr", r)}
+    assert rows["  largest across 20 Hz – 20 kHz"][0].startswith("-0.5") or rows["  largest across 20 Hz – 20 kHz"][0].startswith("−0.5")
+    assert rows["  its largest change from 1 kHz"][0].endswith("dB")
+
+
+def test_an_inverting_device_reads_half_a_cycle_late_whichever_way_a_hair_of_phase_tips_it():
+    """At +/-180 degrees the branch was set by round(phase / 360): a slight lag read half a cycle early (-503 us at
+    1 kHz), a slight lead half a cycle late, and noise picked either from one run to the next."""
+    f = np.geomspace(20, 20000, 300)
+    i1k = int(np.argmin(abs(f - 1000)))
+    for H in (-1 / (1 + 1j * f / 200000), -(1j * f / (1j * f + 0.5)), -np.ones_like(f, dtype=complex)):
+        for wobble in (-0.01, 0.0, 0.01):
+            pd = E._phase_delay(f, np.degrees(np.angle(H)) + wobble, 1000.0)
+            assert pd[i1k] == pytest.approx(0.5e6 / f[i1k], abs=2.0) and pd[-1] == pytest.approx(25.0, abs=1.0)    # +half a cycle
+    # a non-inverting device keeps its own branch: a lag reads late, a lead of under a quarter cycle early
+    assert E._phase_delay(f, -np.degrees(np.arctan(f / 2000.0)), 1000.0)[i1k] > 0
+    assert E._phase_delay(f, np.degrees(np.arctan(500.0 / f)), 1000.0)[i1k] < 0
+
+
+def test_a_stepped_sweep_follows_a_devices_own_delay_and_leaves_out_what_it_cant_follow():
+    """A flat device adding 0.5 ms turns 180 degrees between the 4 and 5 kHz tones of an ISO third series: the plain
+    unwrap read 93.7 us of phase delay at 20 kHz and group delays from -173 to +59 us. The delay is now found from the
+    tones and the phase followed with it."""
+    qa = analyzer(Filter(lambda f: np.ones_like(f, dtype=complex), delay_s=0.5e-3))
+    raw, s, r = measure(qa, method="Stepped", ppo="3", marks="10k")
+    fs = r["fs"]
+    truth = 500.0 + sim_offset_us(qa, fs)
+    L = r["channels"]["L"]
+    assert L["pd20kUs"] == pytest.approx(truth, abs=1.0) and L["gd20us"] == pytest.approx(truth, abs=1.0)
+    gd = [v for v, f in zip(r["graph"]["L"]["gd"], r["graph"]["L"]["f"]) if 100 <= f <= 20000]
+    assert all(v is not None and abs(v - truth) < 2.0 for v in gd), gd
+    a = L["at"][0]
+    want = (-360.0 * 10000.0 * truth * 1e-6 + 180.0) % 360.0 - 180.0
+    assert abs((a["phase"] - want + 180.0) % 360.0 - 180.0) < 2.0, (a["phase"], want)
+    assert not any("can't be followed" in c["text"] for c in r["checks"])
+    # a phase reversal between two tones (as at a notch) can't be followed: dashes and a check, not an aliased figure
+    f = 1000.0 * 2 ** (np.arange(-15, 14) / 3.0)
+    ph = (-360.0 * f * 0.5e-3 + np.where(f > 9000, 170.0, 0.0) + 180.0) % 360.0 - 180.0
+    p = {"f": f.tolist(), "phase": ph.tolist(), "delay": 46.0, "fitted": None, "sparse": True}
+    gd, pd = E._delays_of(p, 48000, False, 1000.0)
+    i = int(np.flatnonzero(f > 9000)[0])
+    assert math.isnan(gd[i]) and math.isnan(pd[-1]) and pd[0] == pytest.approx(500.0, abs=1.0) and gd[3] == pytest.approx(500.0, abs=1.0)
+    assert E._phase_at(p, (f[i - 1] + f[i]) / 2) is None and E._phase_at(p, 1000.0) == pytest.approx(ph[15], abs=0.01)
+
+
+def test_flatness_takes_in_the_bands_ends_and_names_the_span_it_read():
+    """First-order corners at 20 Hz and 20 kHz, -3.0 dB at each. Swept 20 Hz - 20 kHz the points run 21.4 Hz - 18.9
+    kHz: the summary said 'Flat within ±2.756 dB, 20 Hz – 20 kHz'. Swept 10 Hz - 23 kHz the ends were left out between
+    band centres, so the lowest sat above the same table's 'At 20 Hz'."""
+    H = lambda f: (1j * np.asarray(f, float) / (1j * np.asarray(f, float) + 20.0)) / (1 + 1j * np.asarray(f, float) / 20000.0)
+    qa = analyzer(Filter(H))
+    raw, s, r = measure(qa, start=20.0, stop=20000.0)
+    L = r["channels"]["L"]
+    assert r["flatSpan"][0] > 21 and r["flatSpan"][1] < 19000 and "20 Hz – 20 kHz" not in r["summary"]
+    assert r["summary"].endswith("21.4 Hz – 18.9 kHz") and L["flatMin"] > -2.9
+    raw, s, r = measure(qa, start=10.0, stop=23000.0, marks="20, 20k")
+    L = r["channels"]["L"]
+    assert r["flatSpan"] == [20.0, 20000.0] and r["summary"].endswith("20 Hz – 20 kHz")
+    assert L["flatMin"] == pytest.approx(-3.0, abs=0.05) and L["flatMin"] <= min(a["gain"] for a in L["at"]) + 1e-3
+
+
+def test_read_against_the_riaa_curve_the_gain_columns_stay_the_gain_and_the_iec_variant_is_named():
+    """A perfect RIAA stage, 40 dB at 1 kHz: the marks' gain against the generator read 40.007 dB at 20 Hz (the
+    deviation) for 59.27, and 'Gain at 100 Hz, the reference' 40.001 for 53.09."""
+    stage = Filter(lambda f: 100.0 * M.riaa_complex(np.maximum(f, 1e-3)))
+    qa = analyzer(stage)
+    raw, s, r = measure(qa, level=-46.0, emph="RIAA inv", target="RIAA", marks="20, 100, 1k, 10k, 20k")
+    truth = 40.0 + M.riaa_response([20.0, 100.0, 1000.0, 10000.0, 20000.0])[0]
+    L = r["channels"]["L"]
+    assert np.allclose([a["abs"] for a in L["at"]], truth, atol=0.05)
+    assert all(abs(a["gain"]) < 0.05 for a in L["at"]) and L["gain1k"] == pytest.approx(40.0, abs=0.02)
+    r100 = E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"normHz": 100.0}}))
+    assert r100["channels"]["L"]["gainRef"] == pytest.approx(truth[1], abs=0.05)
+    # the IEC variant: its rows and summary name it, not 'Flatness' and the plain curve
+    iec = E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"target": "RIAA + IEC 7950 µs"}}))
+    assert "the RIAA + IEC curve" in iec["summary"]
+    labels = [x[0] for x in readings_rows("fr", iec)]
+    assert "Against the RIAA + IEC curve, lowest" in labels and not any(x.startswith("Flatness") for x in labels)
+
+
+def test_the_sweeps_harmonics_are_corrected_by_the_capped_curve_that_was_played(monkeypatch):
+    """A sweep played with the inverse RIAA curve capped (3.18 us pole) had its harmonics corrected by the uncapped
+    curve: up to 0.72 dB off."""
+    shapes = []
+    real = E.sweep_harmonics
+
+    def spy(*a, **k):
+        shapes.append(k.get("shape"))
+        return real(*a, **k)
+    monkeypatch.setattr(E, "sweep_harmonics", spy)
+    qa = analyzer(Filter(lambda f: 100.0 * M.riaa_complex(np.maximum(f, 1e-3))))
+    measure(qa, level=-46.0, emph="RIAA inv", emphTop="3.18 µs pole")
+    f = np.array([1000.0, 4370.0, 21850.0])
+    capped = E.emphasis_db({"emph": "RIAA inv", "emphTop": "3.18 µs pole"}, f)
+    assert shapes and shapes[0] is not None and np.allclose(shapes[0](f), capped, atol=1e-9)
+
+
+def test_readings_named_for_20_hz_say_where_a_stepped_sweep_read_them():
+    """The ISO third series' 20 Hz tone plays at 20.5 Hz: its gain and phase were shown under 'At 20 Hz' and 'Phase at
+    20 Hz', 0.1 dB and 0.7 degrees from the truth at 20 Hz on a 20 Hz high-pass."""
+    H = lambda f: (1j * np.asarray(f, float) / (1j * np.asarray(f, float) + 20.0))
+    qa = analyzer(Filter(H))
+    raw, s, r = measure(qa, method="Stepped", start=20.0, stop=20000.0, marks="20, 1k")
+    L = r["channels"]["L"]
+    first = r["graph"]["L"]["f"][0]
+    assert 20.2 < first < 21 and L["readAt"] == {"20": pytest.approx(first, abs=0.01)}
+    assert L["at"][0]["readHz"] == pytest.approx(first, abs=0.01) and "readHz" not in L["at"][1]
+    labels = [x[0] for x in readings_rows("fr", r)]
+    assert "Phase at 20.5 Hz" in labels and "Group delay at 20.5 Hz" in labels and "Phase at 20 Hz" not in labels
+    assert any(x.startswith("At 20.5 Hz:") for x in labels) and "Phase delay at 20 kHz" in labels
+
+
+def test_the_simulated_loopback_reads_the_analyzers_own_latency_and_no_phase():
+    """The simulator delayed 46 whole frames while the app takes out 46.3036: its loopback read +45.5 degrees at 20 kHz
+    and a device delay of -6.3 us."""
+    qa = analyzer()
+    assert qa.transport.latency_frames(48000) == pytest.approx(46.3036) and qa.transport.latency_frames(96000) == pytest.approx(46.4913)
+    raw, s, r = measure(qa)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert abs(ch["phase20k"]) < 0.5 and abs(ch["extraDelayUs"]) < 0.5 and abs(ch["pd20kUs"]) < 0.5, ch
