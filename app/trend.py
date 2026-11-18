@@ -281,6 +281,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         cols = {k: raw.arrays[c + k].astype(float) for k in KEYS}
         if not tone or c not in played:             # nothing played (here): no distortion to speak of, the level is what there is;
             cols["thdn"] = cols["thd"] = np.full(len(t), np.nan)      # read against the largest noise bin it read +24 to +30 dB
+        if tone and c not in played:                # nor a tone of its own: its largest bin is the other's crosstalk or noise
+            cols["fund"] = cols["hz"] = np.full(len(t), np.nan)       # (-144 dBV wandering 987 to 1016 Hz), not a frequency
         series[c] = {k: [None if not math.isfinite(v) else round(float(v), DP[k] + 1) for v in cols[k]] for k in KEYS}
         chans[c] = {k: _stats(t, cols[k], DP[k]) for k in KEYS}
         if (c + "glitches") in raw.arrays:

@@ -548,8 +548,9 @@
     trend(res, S, v) {
       const C = res ? res.channels : null;
       const st = (c, k) => (C && C[c] ? C[c][k] : null);
-      const two = (k, fn, unit, sub) => ['L', 'R'].map((c) => { const x = st(c, k); return row(c, x ? fn(x) : DASH, x ? unit : '', x && sub ? sub(x) : ''); });
       const tone = res ? res.signal === 'Tone' : S.signal === 'Tone';
+      const off = (c) => res && tone && played(res).indexOf(c) < 0;             // a channel the tone didn't play: no tone of its own
+      const two = (k, fn, unit, sub) => ['L', 'R'].map((c) => { const x = st(c, k); return row(c, x ? fn(x) : DASH, x ? unit : '', x && sub ? sub(x) : !x && off(c) ? 'not playing' : ''); });
       const B = res && res.balance;
       if (res && res.hand) {
         const H = res.hand;
@@ -566,7 +567,8 @@
         tile('Level, span', 'trend', two('level', (x) => m(x.span, 3), 'dB', (x) => 'jump ' + m(x.step, 3) + ' at ' + QA.clock(x.stepAt) + (x.sd !== undefined ? ' · σ ' + m(x.sd, 3) + ' dB' : '')), 'Highest less lowest · the largest jump between two readings · σ: the standard deviation'),
       ];
       if (tone) tiles.push(tile('THD+N, lowest to highest', 'trend', two('thdn', (x) => m(x.min, 1) + ' / ' + m(x.max, 1), 'dB', (x) => 'last ' + m(x.last, 1)), 'Against the tone'));
-      tiles.push(tile('Frequency', 'trend_show', two('hz', (x) => (x.mean >= 1000 ? m(x.mean / 1000, 5) : m(x.mean, 3)), res && st('L', 'hz') && st('L', 'hz').mean >= 1000 ? 'kHz' : 'Hz', (x) => 'span ' + m(x.span / x.mean * 1e6, 1) + ' ppm'), 'Of the largest tone · how far it wandered'));
+      // each channel in its own unit (one 1.002 kHz, the other 997 Hz)
+      tiles.push(tile('Frequency', 'trend_show', ['L', 'R'].map((c) => { const x = st(c, 'hz'); if (!x) return row(c, DASH, '', off(c) ? 'not playing' : ''); const k = x.mean >= 1000; return row(c, k ? m(x.mean / 1000, 5) : m(x.mean, 3), k ? 'kHz' : 'Hz', 'span ' + m(x.span / x.mean * 1e6, 1) + ' ppm'); }), 'Of the largest tone · how far it wandered'));
       tiles.push(tile('DC, span', 'trend_show', two('dc', (x) => m(x.span * 1000, 3), 'mV', (x) => m(x.first * 1000, 3) + ' → ' + m(x.last * 1000, 3)), 'Through AC-coupled inputs: only a change shows'));
       return tiles;
     },

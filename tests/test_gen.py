@@ -144,6 +144,20 @@ def test_am_and_fm_name_the_modulation_rate_they_play():
     assert "at 93.75 Hz" in r["signal"]["text"] and not any("modulation plays" in c["text"] for c in r["checks"])
 
 
+def test_the_modulation_rate_is_placed_as_a_tone_is_and_the_guide_says_so():
+    """The guide said modHz moves to the nearest multiple of the rate over fft; on a bin that repeats within 256 frames
+    it goes to the one beside it (375 Hz on 131072 at 48 kHz is bin 1024 and plays 374.634 Hz, as a tone would)."""
+    from pathlib import Path
+    step = 48000 / 131072
+    assert 375.0 / step == 1024 and G.played_mod_hz({"modHz": 375.0}, 48000, 131072) == pytest.approx(1023 * step)
+    assert G.played_mod_hz({"modHz": 1500.0}, 48000, 8192) == pytest.approx(1494.140625)
+    assert G.played_mod_hz({"modHz": 1.0}, 48000, 8192) == pytest.approx(48000 / 8192)            # the nearest, a long period
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "api.md").read_text(encoding="utf-8")
+    assert "moved to the nearest multiple of the rate over `fft`" not in guide
+    assert "the one beside it when the nearest would repeat within 256 frames" in guide and "plays 374.634 Hz" in guide
+    assert signals.MIN_PERIOD_FRAMES == 256
+
+
 def test_the_level_says_peak_as_a_sine_and_gives_the_signals_own_rms():
     """Noise at -10 dBV (peak as a sine) is -20.3 dBV RMS: the summary read 'at -10.0 dBV ... back -20.3', a loss that isn't there."""
     qa = bench()

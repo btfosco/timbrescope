@@ -312,6 +312,29 @@ def test_a_trend_whose_thd_stayed_below_the_noise_says_so_not_that_it_only_liste
     assert model is None and "THD and THD+N need a tone playing: this run only listened." in said
 
 
+def test_the_trends_frequency_tile_gives_each_channel_its_own_unit_and_none_to_a_channel_not_played(app):
+    """Tone on the left only: the right read its noise's largest bin as '997.413 kHz span 29017.0 ppm', the unit taken
+    from the left's mean (1.002 kHz) and the figure from its own (997 Hz)."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(trend={"duration": 2, "fft": 8192}, path={"chan": "Left"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("trend", wait=True)
+    res = c.results("trend")
+
+    def freq(r):
+        t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.trend = " + json.dumps(r) + "; QA.S.ui.tilesAll = { trend: true }; return QA.tiles('trend');")))
+        return t[t.find("Frequency"):][:120], t
+    said, t = freq(res)
+    assert re.search(r"L 1\.\d+ kHz span", said) and re.search(r"R — not playing", said) and "ppm" not in said.split(" R ")[1]
+    assert re.search(r"THD\+N, lowest to highest .* R — not playing", t)
+    # two tones a little either side of 1 kHz: each in its own unit
+    R = res["results"]["channels"]["R"]
+    R["hz"] = dict(res["results"]["channels"]["L"]["hz"], mean=997.413, span=0.5)
+    said, _ = freq(res)
+    assert re.search(r"R 997\.413 Hz span", said) and "997.413 kHz" not in said
+
+
 # -- the window's layout and its words, piece by piece ------------------------------------------------------------------------
 RENDER = "QA.renderers.forEach(function (f) { f(); });"
 
@@ -1641,6 +1664,25 @@ def test_the_wow_and_flutter_tiles_name_the_peak_and_the_flutter_band_in_use(app
     tiles = run(tmp, c, ctl, "QA.S.results.wf = { results: " + json.dumps(r) + " }; QA.S.ui.tilesAll = { wf: true }; return QA.tiles('wf');")
     assert "Highest peak, weighted / unweighted" in tiles and "Two-sigma" not in tiles
     assert "flutter 6–100 Hz" in tiles and "6–200" not in tiles
+
+
+def test_the_wow_and_flutter_quote_it_as_hint_follows_the_peak_and_the_average(app):
+    """The hint under Quote it as said 'the two-sigma peak' whatever Peak read as chose, and 'Weighted, RMS.' for NAB and
+    JIS, which quote the weighted average."""
+    c, ctl, tmp = app
+
+    def hint(peak, std):
+        c.set(wf={"peak": peak, "standard": std})
+        p = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "return QA.panels('wf');")))
+        return p[p.find("Quote it as"):][:200]
+    assert "Weighted, the two-sigma peak: the usual figure." in hint("2σ (95th percentile)", "IEC/DIN")
+    assert "Weighted, the highest peak." in hint("Highest peak", "IEC/DIN")
+    assert "The highest peak of everything from 0.3 to 200 Hz." in hint("Highest peak", "Unweighted")
+    assert "Weighted, twice the standard deviation." in hint("2 × standard deviation", "IEC/DIN")
+    assert "The quasi-peak meter’s maximum of everything" in hint("Quasi-peak meter (IEC 60386 Method 2)", "Unweighted")
+    for std in ("NAB", "JIS"):
+        h = hint("Highest peak", std)
+        assert "Weighted, average" in h and "Weighted, RMS" not in h and "peak" not in h.split("Graph")[0]
 
 
 def test_the_wave_and_generator_hints_give_the_frequency_played(app):

@@ -2009,7 +2009,7 @@ blockMs}`; the window draws it under the graph (Spectrum of this stretch, on the
 plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
 (`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise` (to `noiseTop`: 20 kHz, the band's top, or 0.45 × the rate);
 `Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,
-`deviation` (the loop is one `fft` block, so the modulation plays at a whole number of cycles in it: `modHz` moved to the nearest multiple of the rate over `fft`, as `signal.modHz` gives it); `File`: `file`, a WAVE at the analyzer's rate, looped). `level` is the RMS of the sine with the signal's
+`deviation` (the loop is one `fft` block, so the modulation plays at a whole number of cycles in it: `modHz` moved to a multiple of the rate over `fft`: the nearest, or the one beside it when the nearest would repeat within 256 frames, as a tone's frequency is placed (375 Hz on 131072 at 48 kHz plays 374.634 Hz); `signal.modHz` gives the rate played); `File`: `file`, a WAVE at the analyzer's rate, looped). `level` is the RMS of the sine with the signal's
 peak; `phaseR` leads the right channel by that many degrees of the fundamental (exactly) and `polR`
 inverts it. The last `avg` blocks of `fft` frames that came back are kept and analysed as Level & distortion analyses a
 signal it listens to, with this group's own `win`, `band`, `weight`, `fund`, `units`, `view` …: the results are that
@@ -2107,7 +2107,8 @@ Results: `signal`, `freq`, `level`, `points`, `duration` (seconds measured), `as
 `stopped` (`cancelled` when it was stopped early: the readings so far are kept and the job ends cancelled),
 `graph {t, L, R}` with `t` in seconds and per channel the series `level` (dBV, the band), `fund` (the tone, dBV),
 `thdn`, `thd` (dB against the tone; null when listening, and on a channel the tone doesn't play, whose `listening` is true), `hz` (the largest tone's frequency, interpolated between
-bins) and `dc` (volts); and per channel, for each of those, `{first, last, min, max, mean, span, drift, minAt, maxAt,
+bins) and `dc` (volts); `fund` and `hz` are null on a channel the tone doesn't play (its largest bin would be the other
+channel's crosstalk or its own noise), and kept with Listen; and per channel, for each of those, `{first, last, min, max, mean, span, drift, minAt, maxAt,
 step, stepAt}` (`drift` last less first, `step` the largest jump between two readings and `stepAt` when, in seconds).
 No verdict.
 
