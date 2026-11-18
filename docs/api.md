@@ -449,8 +449,11 @@ analyzer's inputs:
    20 dB of the target. So a device with 60 dB of gain is probed 80 dB under its target. Then one longer reading at
    that level on the most sensitive range. Its gain, per playing channel, sets the generator: target minus the larger
    gain. A probe that reads mostly noise or distortion (THD+N above −30 dB) stops the run, nothing louder played.
-3. **The trim** (`thd`, `fr`, `tvf`): one 8k-frame reading at that level, and one correction toward the target (at
-   most +1 dB, −3 dB) for a gain that sags as the level rises. A trim reading that overloads its range (more than 3 dB
+   The readings are 8k frames on the rungs and 32k on the last, longer for a low tone (doubled, to 256k at most,
+   until the tone stands at least 6 bins up, so its THD+N can be read: 64k for 20 Hz at 192 kHz); a tone too low for
+   even that stops the run there, since a probe whose THD+N can't be read can't be told from noise.
+3. **The trim** (`thd`, `fr`, `tvf`): one 8k-frame reading at that level (longer for a low tone, as the probe's), and
+   one correction toward the target (at most +1 dB, −3 dB) for a gain that sags as the level rises. A trim reading that overloads its range (more than 3 dB
    over the target) stops the run. The generator is never set above the ceiling: a target
    that would need more fails the run, after the probe, with the gain in the message.
 4. **A level sweep** steps through output levels from `from…` to `to…`, `step` dB apart, each at target minus the
@@ -463,7 +466,8 @@ The run records it all as `results.drive`: `{by, unit ("V"|"W"), loadOhms, targe
 ("1 W into 8 Ω"), key, probeDbv, probeHz, probeRange, gainDb {L, R}, probeOutDbv {L, R}, generatorDbv, trimDb, trimTries,
 achievedDbv, shortDb, thdnDb}` (the trim reads, corrects and reads again, up to 4 times, until the output is within 0.02 dB;
 `achievedDbv` is what the last reading gave, `shortDb` the target less that, `thdnDb` the THD+N there; a shortfall over 0.25 dB,
-or THD+N over 10 % there, raises a flag on the run, and a level the device gives only by clipping is refused) (a level
+or THD+N over 10 % there, raises a flag on the run, and a level the device gives only by clipping is refused, as is one
+short of the target where THD+N can't be read) (a level
 sweep: `generatorFrom`, `generatorDbv` for its last step, `endsAtCeiling`, and no trim). `results.loadOhms` is the load
 named when the run was taken, and per channel `volts` (RMS) and `watts` (null without a load) go with every Level &
 distortion reading and every step.
