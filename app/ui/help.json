@@ -875,7 +875,7 @@
    "title": "Projects",
    "paras": [
     "A project keeps everything about one device or one investigation: what’s connected and its details, the settings and limits, every run with its raw recordings, the reports and a log of what happened. It is a folder named “Name.qa403”, by default in Documents/Timbrescope, which you can copy, back up or keep beside the schematic.",
-    "Everything is saved as it happens, so there is no Save: Save a copy makes another project from this one and carries on in it, with or without its runs. Without them it is a template for the next unit of the same design.",
+    "Everything is saved as it happens, so there is no Save: Save a copy makes another project from this one and carries on in it, with or without its runs. Without them it is a template for the next unit of the same design, its reference curves kept.",
     "The app starts on the welcome screen: a new project on the left, with what you are testing chosen from a pulldown of the recipes, and on the right a pulldown of the projects opened lately and those in the projects folder, with Open. It can open the last project instead (At start). The analyzer connects without a project, but measuring needs one."
    ]
   },

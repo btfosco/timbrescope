@@ -2537,7 +2537,8 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   runs, its rating, the rating's unit and load, the load and `dut` are held: 409 `busy`, see `PATCH /settings`).
 - `POST /api/v1/project/save-as` `{name?, location? | folder?, includeRuns?: true}` → `{project}`: copy it and continue in the
   copy; the original is left as it was. Without its runs the copy is a template for the next unit of the same design:
-  no runs, log, trash or recipe runs, and the levels each recipe is to run at kept.
+  no runs, log, trash or recipe runs, and the levels each recipe is to run at kept, as are the reference curves
+  (`/references`, the design's simulations), their files with them.
 - `POST /api/v1/project/close`: back to the welcome screen. `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
 - `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched.
