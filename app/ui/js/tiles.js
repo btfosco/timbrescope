@@ -613,7 +613,7 @@
         ];
       }
       const std = res ? res.std : S.std;
-      const lvTile = () => tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].rms !== undefined && C[c].rms !== null ? 'RMS ' + m(C[c].rms, 1) + ' dBV' : QA.volts(C[c].level))), res && res.crestDb ? 'Crest factor ' + m(res.crestDb, 1) + ' dB' + (res.loadOhms ? ' · into ' + res.loadOhms + ' Ω' : '') : '');
+      const lvTile = () => tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].rms !== undefined && C[c].rms !== null ? 'RMS ' + m(C[c].rms, 1) + ' dBV' : QA.volts(C[c].level))), res && res.crestDb ? 'Crest factor ' + m(res.crestDb, 1) + ' dB as played' + (res.loadOhms ? ' · into ' + res.loadOhms + ' Ω' : '') : '');
       if (std === 'Multitone') {
         return [
           tile('TD+N', 'imd_multi', lr((c) => val(C[c].imd), (c) => pctOf(C[c].imd), v), res ? res.tonesN + ' tones, ' + QA.hzShort(res.f1) + ' – ' + QA.hzShort(res.f2) + ': the gaps against the tones' : 'Run to measure', { verdict: v }),

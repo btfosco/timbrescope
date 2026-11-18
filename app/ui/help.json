@@ -1256,7 +1256,7 @@
   "imd_level": {
    "title": "Level, peak as a sine",
    "paras": [
-    "The two tones together peak where a sine of this level would: SMPTE at 0 dBV puts 0.8 × 1.41 V on the 60 Hz tone and 0.2 × 1.41 V on the 7 kHz one. Set at the output, watts and volts mean the same peak: the sine power with that peak."
+    "The two tones together peak where a sine of this level would: SMPTE at 0 dBV puts 0.8 × 1.41 V on the 60 Hz tone and 0.2 × 1.41 V on the 7 kHz one. Set at the output, watts and volts mean the same peak: the sine power with that peak. The tile reads the output’s own peak: for two tones the sum of their measured amplitudes; for a multitone, NPR’s noise and DIM’s square and sine, the signal rebuilt from the recorded block, since a device’s phase and response change a composite’s crest factor (0.8 dB through a one-pole all-pass at 1 kHz). The crest factor beside it is the one played."
    ]
   },
   "imd_ratio": {
@@ -1464,7 +1464,7 @@
    "paras": [
     "Pink noise across the band with three notches cut out of it, a sixth of an octave wide at 250 Hz, 1 kHz and 4 kHz. A linear device leaves the notches empty; a nonlinear one fills them with products of everything else in the band, all orders at once. The NPR is the noise’s density beside a notch over what is inside it: higher is cleaner. The worst notch is the headline.",
     "It comes from telephone and radio links, where many channels share one amplifier; for audio it is a demanding, music-like test. One QA403’s loopback read about 96 dB here. In a level sweep, the IMD curve is −NPR.",
-    "Bins on a multiple of the mains (and one either side) are left out of a notch’s power, so a device’s hum lines inside a notch aren’t read as distortion: on 50 Hz mains the 250 Hz and 1 kHz notches sit on multiples; on 60 Hz, 960 and 1020 Hz lie in the 1 kHz notch. The result counts the bins left out. In a sweep, the grey floor line is each notch’s generator-off noise against the density played beside it, the worst notch’s."
+    "The bins within four bins either side of a multiple of the mains (about nine bins round each) are left out of a notch’s power, so a device’s hum lines inside a notch aren’t read as distortion. Every notch holds some: on 50 Hz mains 250 Hz in the 250 Hz notch, 950 to 1050 Hz in the 1 kHz notch and nine multiples, 3800 to 4200 Hz, in the 4 kHz one; on 60 Hz mains 240 Hz, 960 and 1020 Hz, and eight multiples from 3780 to 4200 Hz. The result counts the bins left out. In a sweep, the grey floor line is each notch’s generator-off noise against the density played beside it, the worst notch’s."
    ]
   },
   "alerts": {

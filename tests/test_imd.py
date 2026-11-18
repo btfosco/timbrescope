@@ -163,7 +163,7 @@ def test_your_own_pair_the_orders_and_the_dfd_reference():
     assert L["d2"] == pytest.approx(20 * math.log10(0.02 * a), abs=0.3)                       # a2 A^2 over A
     assert L["d3"] == pytest.approx(20 * math.log10(0.75 * 0.05 * a * a * math.sqrt(2)), abs=0.3)   # two of 3/4 a3 A^3, as power
     assert set(L["orders"]) == {"2", "3"} and L["orders"]["2"] == L["d2"]
-    # against both tones' voltages summed, the two d3 products added as voltages (Audio Precision's CCIF, REW)
+    # against both tones' voltages summed, the two d3 products added as voltages (Audio Precision's DFD, REW)
     r2 = I.analyse(I.acquire(E.Ctx(qa, s)), ST.validate_patch(s, {"imd": {"ccifRef": "Both tones", "sum": "Voltages", "maxOrder": 5}}))
     L2 = r2["channels"]["L"]
     assert r2["reference"] == "both tones, their voltages summed" and L2["d2"] == pytest.approx(L["d2"] - 6.02, abs=0.1)
@@ -519,3 +519,25 @@ def test_sidebands_on_a_multiple_of_the_mains_are_warned_of_not_only_a_low_tone_
     w = warns(60.0)                                   # the low tone on the mains: the warning there was, alone
     assert len(w) == 1 and "sits on the mains frequency" in w[0]
     assert warns(60.0, std="DIN") == []
+
+
+def test_a_multitone_s_and_dim_s_level_is_the_output_s_peak_through_a_device_that_isn_t_flat():
+    from qa403 import signals
+    def allpass(x, fs):                                # one pole at 1 kHz: the level unchanged, the phases moved
+        f = np.fft.rfftfreq(len(x), 1 / fs)
+        return np.fft.irfft(np.fft.rfft(x) * (1 - 1j * f / 1000) / (1 + 1j * f / 1000), len(x))
+    fs, n = 48000, 65536
+    plan = I.periodic_plan("Multitone", fs, n)
+    unit, rms = I.periodic_wave("Multitone", plan, n)
+    crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
+    y = allpass(unit * math.sqrt(2) * 10 ** (-10.0 / 20), fs)
+    r = I.analyse_periodic(y, fs, "Multitone", plan, rms * math.sqrt(2) * 10 ** (-10.0 / 20), crest)
+    truth = 20 * math.log10(signals.true_peak_of(y) / math.sqrt(2))
+    assert truth > -9.5 and r["level"] == pytest.approx(truth, abs=0.02)        # it read -10.00 before, as played
+    fs = 96000
+    f1, f2, _ = I.tones("DIM30", fs, n)
+    unit, peak_db = I.dim_unit(fs, n, f1, f2, 30000.0)
+    y = allpass(0.5 * unit, fs) + 1e-7 * np.random.default_rng(5).standard_normal(n)
+    r = I.analyse_block(y, fs, "DIM30", f1, f2, "DIM", 3, "one", peak_db)
+    truth = 20 * math.log10(signals.true_peak_of(y) / math.sqrt(2))
+    assert abs(truth - 20 * math.log10(0.5 / math.sqrt(2))) > 0.3 and r["level"] == pytest.approx(truth, abs=0.05)

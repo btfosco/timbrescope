@@ -12,8 +12,8 @@ order's products add (imd.sum): "Voltages", the default, adds an order's two pro
 powers: the modulation depth RP120 describes, what QuantAsylum's application does from release 1.198 and what a
 demodulating analyzer reads; "Powers" adds every product as a power (3.01 dB lower for an equal pair; this app before
 November 2026, QuantAsylum before 1.198). What difference products are read against (imd.ccifRef): "Both, RMS", the
-default, sqrt(V1^2 + V2^2), as QuantAsylum's ITU test has it; "Both tones", V1 + V2, as Audio Precision's CCIF and REW
-have it (3.01 dB lower); "One tone" (3.01 dB higher). The nine products of DIM always add as powers.
+default, sqrt(V1^2 + V2^2), as QuantAsylum's ITU test has it; "Both tones", V1 + V2, as Audio Precision's DFD (IEC
+60268) and REW have it (3.01 dB lower; AP's CCIF is against one tone, 6.02 dB higher than that); "One tone" (3.01 dB higher). The nine products of DIM always add as powers.
 
 The level is the composite's peak, given as the sine with the same peak (as the APx500 sets it): the ceiling is a
 peak, and a two-tone signal at "0 dBV" peaks where a 0 dBV sine does. Every product is read like a harmonic, its lobe's
@@ -167,6 +167,19 @@ def segments(p: np.ndarray, ks, sig: float, hz: float) -> List[dict]:
     return out
 
 
+def _peak_as_sine(X: np.ndarray, bins, n: int) -> Optional[float]:
+    """dBV: the sine with the true peak of the signal on `bins` alone, rebuilt from the block's own transform (the block
+    repeats, so each bin holds its tone or line exactly; the noise and the products left out). The output's peak, not
+    the played crest factor added to the measured RMS: a device's phase and response change the crest factor (0.8 dB
+    through a one-pole all-pass at 1 kHz)."""
+    keep = np.zeros(len(X), dtype=complex)
+    ks = np.asarray(bins, dtype=int)
+    ks = ks[(ks > 0) & (ks < len(X))]
+    keep[ks] = X[ks]
+    peak = signals.true_peak_of(np.fft.irfft(keep, n))
+    return M.dbv(peak / math.sqrt(2)) if peak > 0 else None
+
+
 def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float,
                      mains: Optional[float] = None) -> dict:
     """TD+N and the tones' levels (Multitone), or the NPR in each notch, from one block of a signal that repeats once
@@ -174,13 +187,14 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
     x = np.asarray(x, dtype=float)
     n = len(x)
     hz = fs / n
-    p = np.abs(np.fft.rfft(x - x.mean()) / (n / 2)) ** 2 / 2          # volts squared per bin
+    X = np.fft.rfft(x - x.mean())
+    p = np.abs(X / (n / 2)) ** 2 / 2                                  # volts squared per bin
     ks = np.asarray(plan["bins"])
     k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
     sig = float(p[ks].sum())
     out = {"d2": None, "d3": None, "floor": None, "tone1": None, "tone2": None, "products": [],
            "rms": E.num(M.db_power(sig), 3) if sig > 0 else None,
-           "level": E.num(M.db_power(sig) + crest_db - 10 * math.log10(2), 3) if sig > 0 else None}
+           "level": E.num(_peak_as_sine(X, plan["bins"], n), 3) if sig > 0 else None}
     if std == "Multitone":
         band = np.arange(k0, k1 + 1)
         gap = band[~np.isin(band, ks)]
@@ -213,9 +227,9 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         played = np.zeros(len(p), dtype=bool)
         played[ks] = True
         for fc, a, b in plan["notches"]:
-            # a device's hum lines inside a notch would read as distortion: bins on a mains multiple (and one either
-            # side) are left out of the notch's power (on 50 Hz mains 250 and 1000 Hz are notch centres; on 60 Hz, 960
-            # and 1020 Hz lie in the 1 kHz notch)
+            # a device's hum lines inside a notch would read as distortion: bins within NPR_MAINS_BINS of a mains
+            # multiple (either side) are left out of the notch's power. Every notch holds some: on 50 Hz mains 250 Hz,
+            # 950-1050 Hz and 3800-4200 Hz; on 60 Hz, 240 Hz, 960 and 1020 Hz, and 3780-4200 Hz
             keep = np.ones(b - a + 1, dtype=bool)
             if mains:
                 for k in range(a, b + 1):
@@ -550,8 +564,14 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     def db(p):
         return E.num(M.db_power(p / ref), 3) if ref > 0 and p > 0 else None
     level = M.dbv(math.sqrt(2 * p1) + math.sqrt(2 * p2)) - M.dbv(math.sqrt(2)) if p1 > 0 and p2 > 0 else None
-    if peak_over_tone2_db is not None:                # a composite that isn't two sines: its peak from the sine's level
-        level = M.db_power(p2) + peak_over_tone2_db if p2 > 0 else None
+    if peak_over_tone2_db is not None:
+        # a composite that isn't two sines (DIM's square and sine): the block repeats, so its peak is rebuilt from the
+        # square's odd harmonics and the sine as recorded (the played peak ratio added to the sine's level was the
+        # output's peak only through a flat device)
+        n, b = len(x), fs / len(x)
+        k1, k2 = int(round(f1 / b)), int(round(f2 / b))
+        bins = (list(range(k1, int(0.45 * fs / b), 2 * k1)) if k1 > 0 else []) + [k2]
+        level = _peak_as_sine(np.fft.rfft(np.asarray(x, dtype=float) - float(np.mean(x))), bins, n) if p2 > 0 else None
     # sidebands: the products split into AM and FM, from the orders with a sideband clear of the noise. The split
     # |u + conj l|, |u - conj l| holds with the lower one near nothing: a single sideband is AM and FM of equal size (AM
     # and PM in quadrature cancel one side). Taking only orders whose pair both stood clear dropped such an order, and
@@ -1059,7 +1079,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     extras = multitone_extras(raw, meta["plan"], played) if std == "Multitone" and single and meta.get("plan") else {}
     for c in on:
         if "snr" in extras:
-            chans[c].update(snr=extras["snr"][c], noiseOff=extras["noiseOff"][c], snrSine=(extras.get("snrSine") or {}).get(c))
+            # the SNR of the sine the level tile gives (the output's peak): the SNR plus the output's own crest factor less
+            # 3.01 dB, level - rms; the played crest factor where the level can't be had
+            snr, lvl, rm = extras["snr"][c], chans[c].get("level"), chans[c].get("rms")
+            sine = E.num(snr + lvl - rm, 2) if snr is not None and lvl is not None and rm is not None else (extras.get("snrSine") or {}).get(c)
+            chans[c].update(snr=snr, noiseOff=extras["noiseOff"][c], snrSine=sine)
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"], "preRollS": meta.get("preRollS"),
             "crosstalk": extras.get("crosstalk"),
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
