@@ -4659,7 +4659,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         at1 = [chans[c]["outAt"]["1"] for c in played if chans.get(c)]
         fmt = W.power if unit == "W" else W.volts
         # what the run is graded on first (the worst THD+N short of the stop), then where it reached 1 %
-        summary = (f"{len(steps)} levels · " + (W.minus(f"worst THD+N {max(worst):.1f} dB short of the stop · ") if worst else "")
+        over = "short of the stop" if raw.meta.get("stop_reason") == "thdn" else "over every step"
+        summary = (f"{len(steps)} levels · " + (W.minus(f"worst THD+N {max(worst):.1f} dB {over} · ") if worst else "")
                    + ("1 % THD+N at " + " / ".join("—" if v is None else fmt(v) for v in at1)
                       if any(v is not None for v in at1) else
                       "largest output " + " / ".join("—" if chans[c]["maxOut"] is None else fmt(chans[c]["maxOut"]) for c in played if chans.get(c))))
@@ -4678,6 +4679,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                        "For this view, set Input range to the one the loudest step needs, for every step."})
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
+            # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
+            "stepDb": None if g.get("plan") == "Custom" else float(g["step"]), "stopAt": g["stopAt"],
             "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
             "floors": floors_of(raw, g), "summary": summary, "checks": checks,
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or [])}
@@ -4900,6 +4903,17 @@ def run_flags(meas: str, results: dict) -> List[dict]:
     return out[:6]
 
 
+def tvl_worst_words(results: dict) -> str:
+    """What a level sweep's worst THD+N (worstTopThdn) is taken over, as its verdict and readings name it: set at the
+    output, every step, short of one that tripped a THD+N stop; else the window the channels say (−20 to 0 dBV, or the
+    whole sweep when no step lies there)."""
+    if results.get("drive"):
+        return "Worst THD+N, short of the stop" if results.get("stopReason") == "thdn" else "Worst THD+N, every step"
+    ch = results.get("channels") or {}
+    window = next(((ch.get(c) or {}).get("worstTopWindow") for c in "LR" if (ch.get(c) or {}).get("worstTopWindow")), "-20 to 0 dBV")
+    return W.minus("Worst THD+N, " + window)
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -4947,7 +4961,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
               "wave": "Overshoot to a " + (f"{float(((results.get('stimulus') or {}).get('riseUs') or 0.0)):.0f} µs edge" if (results.get("stimulus") or {}).get("riseUs") else "band-limited edge"),
               "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD", "xtalk": "Worst crosstalk", "pop": "Pop, peak",
               "wf": "Wow & flutter, " + str(results.get("how", "")),
-              "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
+              "tvl": tvl_worst_words(results)}[meas]
     floor_rule = meas == "noise" and results.get("grade") == "S/N against the reference"
     if floor_rule:
         metric = "S/N against " + snr_ref_words(float(results.get("snrRef") or 0.0), results.get("ratedDbv"), results.get("rated"))

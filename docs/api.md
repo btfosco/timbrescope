@@ -1644,7 +1644,7 @@ curve; harmonics above the sweep's top aren't counted) (`target`: the output lev
 early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `floors` (`[{range, outputRange, L, R}]`, the generator-off noise in dBV on each (input range, output range) the steps used, the output range pinned while silent so the generator's own noise on that range is in the floor; null with `floor` Off); `band`, `weighting`,
 `window`; `retaken` and `missing` (below); and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
 phaseLast, thdFirst` (the worst and best, the normalised THD and the gains over the steps that didn't overload the
-analyzer's input, which stay in `steps` and are said in a check; over every step only when all overloaded); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV),
+analyzer's input, which stay in `steps` and are said in a check; over every step only when all overloaded); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
 `regulated {steps, held, capped, missed, tolDb}` (a frequency sweep with `tvf.regulate` On and the level set at the
 output: at how many steps the output was held within `tolDb` of the target; the frequencies where the generator reached
 the ceiling first, or the output wasn't held in four readings; each step's meta carries its own `regulated`), `gainRef` (the gain a linear device would have: the median over the reference stretch, from 3 dB under the loudest
@@ -1711,7 +1711,10 @@ and report plots draw a level sweep against, from the same steps (`dbv`, and per
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
 extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
-and `worstTopThdn` over the steps from −20 to 0 dBV (`worstTopWindow` says so, or `the whole sweep` when none fall there), short of the one that tripped a THD+N stop; `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). `tvf` has `level`; `tvl` has `freq`. `spread` (with settling: how far apart, in dB, the
+and `worstTopThdn` over every step, short of the one that tripped a THD+N stop (no window: the verdict's metric says
+`short of the stop` after such a stop, `every step` otherwise). A `tvl` set by generator level takes `worstTopThdn` over
+the steps from −20 to 0 dBV (`worstTopWindow` says so, or `the whole sweep` when none fall there, and the verdict's
+metric names the same); `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). `tvf` has `level`; `tvl` has `freq`, and the run's own plan: `stepDb` (the step, dB; null for a Custom list) and `stopAt` (the THD+N stop, % or `Off`), as the run was made whatever the page's settings are now. `spread` (with settling: how far apart, in dB, the
 step's readings were, the largest on any input; the last try is kept, or with `settleOn` `Keep the median try` the try
 nearest the tries' median)
 

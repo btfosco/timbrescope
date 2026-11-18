@@ -152,3 +152,26 @@ def test_a_frequency_reading_keeps_its_row_s_one_unit_and_a_label_holds_no_run_s
     assert by["Tones heard"] == ["7", ""] and by["  in"] == ["12.3 s", ""]
     zin = {"meas": "zout", "side": "input", "rs": 10000.0, "rsTotal": 20000.0, "channels": {}}
     assert RD.readings_rows("zout", zin)[:2] == [["Input impedance, by a series resistor, each leg", "10 kΩ", ""], ["  in all", "20 kΩ", ""]]
+
+
+def test_the_level_sweeps_worst_is_named_for_what_it_is_taken_over():
+    """The verdict named '−20 to 0 dBV' when no step lay there and the worst was the whole sweep's; set at the output with
+    no stop, the summary, verdict and readings said 'short of the stop' when there was none."""
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"from": -60, "to": -40, "step": 10, "fft": 8192, "floor": "Off"}})
+    r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa(), s)), s)
+    assert r["channels"]["L"]["worstTopWindow"] == "the whole sweep"
+    assert E.verdict("tvl", r, {"tvl": -85.0})["metric"] == "Worst THD+N, the whole sweep"
+    s2 = ST.validate_patch(ST.defaults(), {"tvl": {"from": -30, "to": -10, "step": 10, "fft": 8192, "floor": "Off"}})
+    r2 = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa(), s2)), s2)
+    assert E.verdict("tvl", r2, {"tvl": -85.0})["metric"] == "Worst THD+N, −20 to 0 dBV"
+    s3 = ST.validate_patch(ST.defaults(), {"tvl": {"drive": "Output volts", "fromV": 0.05, "toV": 5.0, "step": 6.0, "fft": 8192,
+                                                   "floor": "Off", "stopAt": "Off"}})
+    r3 = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa(20.0, dut_clip_v=8.0), s3)), s3)
+    assert r3["stopReason"] is None
+    assert " over every step · " in r3["summary"] and "short of the stop" not in r3["summary"], r3["summary"]
+    assert E.verdict("tvl", r3, {"tvl": -85.0})["metric"] == "Worst THD+N, every step"
+    labels = [row[0] for row in RD.readings_rows("tvl", r3)]
+    assert "Worst THD+N, every step" in labels and "Worst THD+N, short of the stop" not in labels
+    r3["stopReason"] = "thdn"                                        # after a THD+N stop it is short of that step
+    assert E.verdict("tvl", r3, {"tvl": -85.0})["metric"] == "Worst THD+N, short of the stop"
+    assert "Worst THD+N, short of the stop" in [row[0] for row in RD.readings_rows("tvl", r3)]

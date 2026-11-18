@@ -636,7 +636,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         for pct in ("1", "3", "10"):
             rows.append([f"Output at {pct} % THD+N"] + [_fmt(((ch.get(c) or {}).get("outAt") or {}).get(pct), 4, u) for c in "LR"])
         both("Largest output", "maxOut", 4, u); both(f"THD+N at 1 {u}", "thdnAtOne", 1, "dB")
-        both("Worst THD+N, short of the stop", "worstTopThdn", 1, "dB"); both("Gain, largest change", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
+        both("Worst THD+N, short of the stop" if r.get("stopReason") == "thdn" else "Worst THD+N, every step", "worstTopThdn", 1, "dB"); both("Gain, largest change", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
     if m == "tvl" and r.get("noiseMod"):
         nm = r["noiseMod"]
         rows.append(["Noise modulation, the band that moved most"] + [(f"{nm[c]['worst']['db']:.2f} dB at {_hz(nm[c]['worst']['hz'])}" if nm.get(c) and nm[c].get("worst") else "—") for c in "LR"])

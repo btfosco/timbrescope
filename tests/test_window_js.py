@@ -1433,3 +1433,42 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     assert t["hw"] == SEQUENCE[:2] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
         n for n in SEQUENCE if n.startswith(("the recipe creator from", "the overwrite prompt", "a built-in recipe’s name", "export a recipe",
                                              "a level chosen on the Recipes", "the self-test’s recipes deleted"))]
+
+
+def _steps_tile(html):
+    txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    i = txt.find("Steps L R")
+    return txt[i:i + 120]
+
+
+def test_the_steps_tiles_read_the_run_not_the_page_and_plan_as_the_engine_plays(app):
+    """A finished sweep's Steps tile said 'Every step settled' (no step was tested) and '2 dB apart · 2 kHz · stops above
+    10 %' (the run was 5 dB at 1 kHz with no stop) once the page's settings changed: it took them from the page. Before a
+    run it counted tones the engine drops (above 0.45 × the rate) and left averages out of the time."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(tvf={"settle": None, "pts": "1", "floor": "Off"}, tvl={"freq": 1000.0, "step": 5.0, "stopAt": "Off", "floor": "Off", "from": -20.0})
+    c.run("tvf", wait=True)
+    c.run("tvl", wait=True)
+    tvf, tvl = c.results("tvf"), c.results("tvl")
+    assert {st["settled"] for st in tvf["results"]["steps"]} == {None}
+    c.set(tvf={"settle": 0.05}, tvl={"freq": 2000.0, "step": 2.0, "stopAt": 10})
+    ans = run(tmp, c, ctl, "QA.S.results.tvf = " + json.dumps(tvf) + "; QA.S.results.tvl = " + json.dumps(tvl) + "; return { tvf: QA.tiles('tvf'), tvl: QA.tiles('tvl') };")
+    t, lv = _steps_tile(ans["tvf"]), _steps_tile(ans["tvl"])
+    assert "Every step read once" in t and "settled" not in t, t
+    assert "5 dB apart · 1 kHz" in lv and "2 kHz" not in lv and "stops above" not in lv, lv
+    # the At −20 dBV tile says when the limit's window held no step and the whole sweep is graded
+    for ch in tvl["results"]["channels"].values():
+        if ch:
+            ch["worstTopWindow"] = "the whole sweep"
+    t20 = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(tvl) + "; return QA.tiles('tvl');")
+    assert "No step from −20 to 0 dBV: the limit applies to the whole sweep" in t20
+    # before a run: 734 Hz to 23.5 kHz by octaves at 48 kHz plays five tones, not the sixth (above 21.6 kHz)
+    c.set(tvf={"pts": "1", "start": 734.0, "stop": 23488.0, "avg": 1, "settle": None})
+    js = "QA.S.results.tvf = null; return QA.tiles('tvf');"
+    one = _steps_tile(run(tmp, c, ctl, js))
+    c.set(tvf={"avg": 16})
+    many = _steps_tile(run(tmp, c, ctl, js))
+    assert one.startswith("Steps L R 5 ≈"), one
+    secs = lambda s: float(re.search(r"≈ ([\d.]+) s", s).group(1))                     # noqa: E731
+    assert secs(many) > 8 * secs(one), (one, many)                                       # 16 averages: about 16 times as long
