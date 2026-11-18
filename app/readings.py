@@ -3,6 +3,7 @@ Plain Python, so the API's readings work without the plotting extras."""
 from __future__ import annotations
 
 import csv
+import datetime as _dt
 from pathlib import Path
 import math
 from typing import List, Optional
@@ -158,9 +159,57 @@ def _driver_rows(rows: list, ts: dict) -> None:
         one("Driver: Vas", ts.get("vas"), W.sig(ts["vas"]) + " litres" if ts.get("vas") is not None else "—", how.get("vas"))
 
 
-def readings_rows(m: str, r: dict) -> List[List[str]]:
+DBU = 2.2185                           # 0 dBu is 0.775 V: +2.2185 dB on dBV
+
+
+def as_window(m: str, g: Optional[dict]) -> Optional[tuple]:
+    """(units, external gain dB) where the window shows a run's level reading (Level & distortion's and the generator
+    page's Level, Noise & hum's Noise) otherwise than as dBV at the analyzer's inputs: in the Units chosen, less the
+    External gain (input-referred); None where it shows it as it is."""
+    if m not in ("thd", "gen", "noise") or not g:
+        return None
+    u, eg = str(g.get("units") or "dBV"), float(g.get("extGain") or 0.0)
+    return None if u == "dBV" and not eg else (u, eg)
+
+
+def _window_row(rows: list, m: str, r: dict, ch: dict, key: str, g: dict) -> None:
+    """The level reading just added as the window's tile shows it (tiles.js QA.fmtLevel): in the Units chosen and less
+    the External gain, a row of its own under it that says so; dBW into the run's load, a dash where it named none."""
+    u, eg = as_window(m, g)
+    unit = "dBqps" if u == "dBu" and key == "detected" and r.get("detector") == "Quasi-peak" else u    # BS.468-4, as the tile
+    label = f"  in {unit}" + (f", input-referred (less the {W.sig(eg, 4).replace(W.MINUS, '-')} dB external gain)" if eg else "")
+    load = r.get("loadOhms") if isinstance(r.get("loadOhms"), (int, float)) and r.get("loadOhms") > 0 else None
+    if u == "dBr":
+        typed = g.get("dbrRef") == "Typed" or m == "noise"
+        ref = g.get("dbrVal") if typed else (ch.get("L") or {}).get(key)
+        label += f" (0 dBr is {W.sig(float(ref or 0.0), 4).replace(W.MINUS, '-')} dBV" + (")" if typed else ", the left channel's level)")
+    cells = []
+    for c in "LR":
+        v = (ch.get(c) or {}).get(key)
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+            cells.append("—")
+            continue
+        x = float(v) - eg
+        if u == "V":
+            _keep(rows, label, c, 10 ** (x / 20))
+            cells.append(_sig3(10 ** (x / 20), "V"))
+        elif u == "W":
+            if load is None:
+                cells.append("— (the run named no load)")
+                continue
+            _keep(rows, label, c, 10 ** (x / 10) / load)
+            cells.append(_sig3(10 ** (x / 10) / load, "W"))
+        else:
+            x = x + DBU if u == "dBu" else x - float(ref or 0.0) if u == "dBr" else x
+            _keep(rows, label, c, x)
+            cells.append(_fmt(x, 1, unit))
+    rows.append([label] + cells)
+
+
+def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     """The run's readings as rows of [reading, L, R]. A row with nothing under R holds one figure for the pair of
-    channels, or for the run (the report prints it across both columns); a channel with no reading has a dash."""
+    channels, or for the run (the report prints it across both columns); a channel with no reading has a dash. g: the
+    run's settings of its measurement, for its level reading as the window shows it besides (as_window), marked so."""
     ch = r.get("channels") or {}
     rows = []
     _RAW.clear()
@@ -175,8 +224,11 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     if m == "gen":
         sg = r.get("signal") or {}
         rows.append(["Played", f"{sg.get('text', '')}, {sg.get('dbv', 0):+.1f} dBV for {W.sig(sg.get('playedS', 0))} s", ""])
+    win = as_window(m, g)
     if m in ("thd", "gen"):
         both("Level", "level", 1, "dBV")
+        if win:
+            _window_row(rows, m, r, ch, "level", g)
         if r.get("loadOhms"):
             both(f"Output power into {W.ohms(r['loadOhms'])} (the nominal load, as typed" + (f", ±{r['loadTolPct']:g} %: ±{abs(10 * math.log10(1 + r['loadTolPct'] / 100)):.2f} dB" if r.get("loadTolPct") else "") + ")", "watts", "sig", "W")
         if d or r.get("loadOhms"):
@@ -231,9 +283,14 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             rows.append(["Read with"] + [r["inputCondition"]] * 2)
         if any((ch.get(c) or {}).get("detected") is not None for c in "LR"):
             both(f"Noise, {str(r.get('detector', '')).lower()} detector" + (", highest" if r.get("qpRead") == "Highest" else ""), "detected", 1, "dBV")
+            if win:                              # the figure the Noise tile shows, with a detector chosen
+                _window_row(rows, m, r, ch, "detected", g)
             if r.get("detector") == "Quasi-peak":
                 both("  its mean reading", "detectedMean", 1, "dBV"); both("  the most it reached", "detectedHighest", 1, "dBV")
-        both("Noise (band, weighting)", "rms", 1, "dBV"); both("Unweighted", "unweighted", 1, "dBV"); both("A-weighted", "a", 1, "dBV")
+        both("Noise (band, weighting)", "rms", 1, "dBV")
+        if win and not any((ch.get(c) or {}).get("detected") is not None for c in "LR"):
+            _window_row(rows, m, r, ch, "rms", g)
+        both("Unweighted", "unweighted", 1, "dBV"); both("A-weighted", "a", 1, "dBV")
         both("C-weighted", "c", 1, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
         if any((ch.get(c) or {}).get("blocks") for c in "LR"):
             def bs(c, k, dp, unit):
@@ -666,6 +723,20 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
     return rows
 
 
+def as_measured_words(created, why: str = "") -> str:
+    """How a run given as it was made says so: its figures and verdict with the settings and limits of its time."""
+    try:
+        when = _dt.datetime.fromisoformat(str(created)).strftime("%d %b %Y %H:%M")
+    except ValueError:
+        when = str(created or "its time")
+    return f"As measured: analysed and graded on {when}, with the analysis settings and limits then in force" + (f" ({why})" if why else "")
+
+
+def as_now_words(made) -> str:
+    """How a run analysed again as the window shows it says so (made: when)."""
+    return f"Analysed again on {made.strftime('%d %b %Y %H:%M')} with the analysis settings and limits then in force, as the window shows it"
+
+
 def levels_text(levels) -> str:
     """A recipe run's levels in words, as its record keeps them ({level: words}): "1 W", "1 W, 8 Ω"."""
     return ", ".join(str(v) for v in (levels or {}).values() if str(v).strip()) if isinstance(levels, dict) else ""
@@ -701,9 +772,12 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
         pth = (rec.get("settings") or {}).get("path") or {}
         ext = f"{pth.get('extL') or 0:g} / {pth.get('extR') or 0:g}" if pth.get("extL") or pth.get("extR") else None
         answers = "; ".join(f"{k}: {v}" for k, v in (rec.get("answers") or {}).items() if str(v).strip())     # typed at a recipe's step
+        win = as_window(m, g)
+        shown = None if not win else (f"in {win[0]}" + (f", less the {win[1]:g} dB external gain (input-referred)" if win[1] else "")
+                                      + "; every other reading at the analyzer's inputs, in its own unit")
         for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
                            ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
-                           ("gain before IN L / IN R dB", ext),
+                           ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")),
                            ("FFT size", g.get("fft") or g.get("len")), ("window", g.get("win")),
@@ -714,7 +788,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                 w.writerow([key, value])
         w.writerow([])
         w.writerow(["reading", "L", "R"])
-        w.writerows(readings_rows(m, r))
+        w.writerows(readings_rows(m, r, g))
         w.writerow([])
         if m in ("tvf", "tvl"):
             w.writerow(["step", "set", "frequency Hz", "level at its input dBV", "target at output dBV", "input range"] +

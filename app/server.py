@@ -540,7 +540,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_results_readings(self, m):
         from .readings import readings_rows
         res = self.ctl.results(m)
-        rows = readings_rows(m, res["results"]) if res["results"] else []
+        rows = readings_rows(m, res["results"], self.ctl.settings.get(m)) if res["results"] else []
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
@@ -608,10 +608,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_run(self, rid):
         self._json(200, self._strip(self.ctl.run_record(rid)))
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/data\.csv", "A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds).")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/data\.csv", "A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds): ?analysis=now (as the window shows it, the default) or measured.")
     def get_run_csv(self, rid):
         rec = self.ctl.run_record(rid)
-        self._send(200, self.ctl.run_csv(rid).encode("utf-8"), "text/csv; charset=utf-8",
+        self._send(200, self.ctl.run_csv(rid, self.query.get("analysis") or "now").encode("utf-8"), "text/csv; charset=utf-8",
                    {"Content-Disposition": f'attachment; filename="{rid}_{rec["meas"]}.csv"'})
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/plot\.png", "A PNG of one run as it was taken: ?view=&width=&height=&theme=.")

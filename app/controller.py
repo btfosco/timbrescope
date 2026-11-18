@@ -6201,12 +6201,27 @@ class Controller:
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
 
-    def run_csv(self, rid: str) -> str:
-        """A run's data as the report's CSV has it: its details, every reading, then every point of its graphs."""
+    def run_csv(self, rid: str, analysis: str = "now") -> str:
+        """A run's data as the report's CSV has it: its details, every reading, then every point of its graphs. analysis:
+        "now", as the window shows it (analysed again with the analysis settings and limits in force, as the report's
+        default), or "measured", as it was made; its `analysis` row says which."""
         import tempfile
-        from .readings import write_csv
+        from .readings import as_measured_words, as_now_words, write_csv
+        if analysis not in ("now", "measured"):
+            raise ApiError(400, "bad_analysis", 'analysis is "now" (as the window shows the run) or "measured" (as it was made).')
         with self.lock:
             rec = self.run_record(rid)
+            rec["analysis"] = as_measured_words(rec.get("created"))
+            if analysis == "now":
+                settings = self._analysis_settings(rec["meas"], rid)
+        if analysis == "now":
+            try:
+                got = self.run_results(rid)
+                rec.update(results=got["results"], verdict=got["verdict"], settings=settings,
+                           analysis=as_now_words(_dt.datetime.now()))
+            except ApiError as e:                      # its recording unreadable, or an analysis that fails now: as made, saying why
+                rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
+        with self.lock:
             q = rec["recipe"].get("run") if isinstance(rec.get("recipe"), dict) else None       # its recipe run: the round reads "1 of 3" as the report's CSV has it
             entry = copy.deepcopy(next((e for e in (self.session.data.get("recipeRuns") or []) if q and e.get("id") == q), None)) if self.session is not None else None
         with tempfile.TemporaryDirectory(prefix="qa403-csv-") as d:

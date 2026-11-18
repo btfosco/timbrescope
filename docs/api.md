@@ -1398,6 +1398,12 @@ below say, measurement by measurement, what is in it and which settings shape it
   columns: `Channel match, R−L` (R less L), the phase between the channels on its own row, the analyzer's settings a
   reading was made with; a channel with no reading has `—`. A reading below the noise is `<` the bound it is under
   (Intermodulation's IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
+  Every reading is at the analyzer's inputs, in the unit its row names. With `units` other than dBV or an `extGain`
+  (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row
+  on one of its own: `  in dBu, input-referred (less the 34 dB external gain)` under `Noise (band, weighting)` (or
+  under the detector's row), `  in V`, `  in W` (into the run's load; `—` where it named none), `  in dBr (0 dBr is
+  …)` under `Level`. The report and the run's CSV have the same row, the CSV a `level reading as the window shows it`
+  row among its details, and the report's settings line says which readings Units and External gain apply to.
 
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
 ok|warn|bad, text}]`, for example whether a loopback reads like one), `channels` (per channel, below) and `graph`.
@@ -2348,7 +2354,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
   limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
 - A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details, every
-  reading, then every point of its graphs (the client's `run_csv`). With `GET /api/v1/runs/{id}` (the record: settings,
+  reading, then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
+  the run as the window shows it, analysed again with the analysis settings and limits in force; `?analysis=measured`
+  as it was made; its `analysis` row says which. With `GET /api/v1/runs/{id}` (the record: settings,
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the

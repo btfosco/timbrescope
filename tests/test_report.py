@@ -907,3 +907,35 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     with pytest.raises(ApiError) as e:
         RP.make_report(ctl, "pdf", recipe_run="q0001", analysis="now")
     assert e.value.code == "bad_analysis" and "as measured" in e.value.message
+
+
+def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_too_and_says_which_readings_have_them(ctl, monkeypatch):
+    """Audit reports-2: with External gain 34 dB and units dBu the window's Noise tile shows the noise less the gain, in
+    dBu, input-referred. The report and the CSV give that figure too, on a row that says so, beside the readings at the
+    analyzer's inputs in dBV; the settings line and the CSV say which readings the units and the gain apply to."""
+    confirm(ctl)
+    ctl.patch_settings({"noise": {"extGain": 34.0, "units": "dBu"}})
+    rid = ctl.wait_job(ctl.run("noise")["id"], 180)["runIds"][-1]
+    rms = {c: ctl.run_record(rid)["results"]["channels"][c]["rms"] for c in "LR"}
+    label = "  in dBu, input-referred (less the 34 dB external gain)"
+    res, got = pages(monkeypatch, ctl, "both", [rid])
+    text = [t[2] for p in got for t in p[0]]
+    assert label in text
+    for c in "LR":
+        assert f"{rms[c] - 34 + 2.2185:.1f} dBu" in text
+    foot = " ".join(text)
+    assert "Units dBu (the readings marked “in dBu” only)" in foot and "External gain 34 dB (taken off only the readings marked input-referred" in foot
+    rows = {r[0]: r for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if r}
+    assert rows[label][1] == f"{rms['L'] - 34 + 2.2185:.1f} dBu" and rows["Noise (band, weighting)"][1].endswith(" dBV")
+    assert rows["level reading as the window shows it"][1].startswith("in dBu, less the 34 dB external gain (input-referred)")
+    # volts, watts into the run's load (a dash without one) and dBr, as the tiles' QA.fmtLevel works them out
+    r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}, "loadOhms": 8.0}
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "V", "extGain": 20.0})}
+    assert rows["  in V, input-referred (less the 20 dB external gain)"] == ["1 V", "0.501 V"]
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "W", "extGain": 0.0})}
+    assert rows["  in W"] == ["12.5 W", "3.14 W"]
+    rows = {x[0]: x[1:] for x in readings_rows("thd", dict(r, loadOhms=None), {"units": "W", "extGain": 0.0})}
+    assert rows["  in W"][0].startswith("—")
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "dBr", "dbrRef": "Left level", "extGain": 0.0})}
+    assert rows["  in dBr (0 dBr is 20 dBV, the left channel's level)"] == ["0.0 dBr", "-6.0 dBr"]
+    assert not any(x[0].startswith("  in ") for x in readings_rows("thd", r, {"units": "dBV", "extGain": 0.0}))

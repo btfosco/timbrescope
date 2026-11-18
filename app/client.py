@@ -616,9 +616,11 @@ class Client:
         """Have the app write a WAV file of the frequency sweep's tones, for an outside source to play (tvf.file* settings)."""
         return self.request("POST", "/api/v1/tvf/testfile", {"path": path} if path else {})
 
-    def run_csv(self, run_id: str, out: Optional[str] = None) -> str:
-        """A run's data as CSV text (details, readings, every graph point); out: also written there."""
-        text = self.request("GET", f"/api/v1/runs/{run_id}/data.csv", raw=True, timeout=120).decode("utf-8")
+    def run_csv(self, run_id: str, out: Optional[str] = None, analysis: Optional[str] = None) -> str:
+        """A run's data as CSV text (details, readings, every graph point); out: also written there. analysis: "now" (as
+        the window shows it, the default) or "measured" (as it was made)."""
+        text = self.request("GET", f"/api/v1/runs/{run_id}/data.csv", query={"analysis": analysis} if analysis else None,
+                            raw=True, timeout=120).decode("utf-8")
         if out:
             Path(out).write_text(text, encoding="utf-8")
         return text

@@ -31,7 +31,7 @@ from . import plots                                                        # noq
 from . import settings as ST                                               # noqa: E402
 from . import words as W                                                   # noqa: E402
 from .controller import ApiError                                           # noqa: E402
-from .readings import analyzer_line as _analyzer_line, drive_line, levels_text, readings_rows, write_csv   # noqa: E402,F401
+from .readings import analyzer_line as _analyzer_line, as_measured_words, as_now_words, as_window, drive_line, levels_text, readings_rows, write_csv   # noqa: E402,F401
 
 
 
@@ -997,16 +997,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
 
 
 def _as_measured(rec: dict, why: str = "") -> str:
-    """How a run reported as made says so: its figures and verdict with the settings and limits of its time."""
-    return (f"As measured: analysed and graded on {_when(rec.get('created'))}, with the analysis settings and limits then in force"
-            + (f" ({why})" if why else ""))
-
-
-def _when(created) -> str:
-    try:
-        return _dt.datetime.fromisoformat(str(created)).strftime("%d %b %Y %H:%M")
-    except ValueError:
-        return str(created or "its time")
+    return as_measured_words(rec.get("created"), why)
 
 
 def _as_now(ctl, recs: List[dict], made) -> List[dict]:
@@ -1033,8 +1024,7 @@ def _as_now(ctl, recs: List[dict], made) -> List[dict]:
     return again
 
 
-def _as_now_words(made) -> str:
-    return f"Analysed again on {made.strftime('%d %b %Y %H:%M')} with the analysis settings and limits then in force, as the window shows it"
+_as_now_words = as_now_words
 
 
 def _analyse_again(ctl, rec: dict, made) -> None:
@@ -1459,7 +1449,15 @@ def _settings_text(rec: dict, m: str) -> str:
     s = rec["settings"]
     g = s.get(m, {})
     keys = [k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and (f.relevant is None or f.relevant(g))]
-    setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], g.get(k))}" for k in keys)
+    win = as_window(m, g)
+
+    def said(k):                                        # Units and External gain: which readings they apply to
+        if win and k == "units" and win[0] != "dBV":
+            return f" (the readings marked “in {win[0]}” only)"
+        if win and k == "extGain" and win[1]:
+            return " (taken off only the readings marked input-referred; the rest are at the analyzer’s inputs)"
+        return ""
+    setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], g.get(k))}{said(k)}" for k in keys)
     w = ST.wiring(s["path"])
     return f"Wiring: outputs {w['out']}, inputs {w['in']}, channels {w['channels']}.  Settings: " + setting + "."
 
@@ -1557,7 +1555,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     rest = []
     on_page = BOTTOM + below < y - 0.15                # room for them at the foot of this page, under some readings
     if sec["readings"]:
-        rows = readings_rows(m, r)
+        rows = readings_rows(m, r, s.get(m))
         y -= 0.01
         _reading_head(fig, y)
         y, rest = _reading_rows_drawn(fig, y, rows, BOTTOM + below if on_page else BOTTOM)
