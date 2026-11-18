@@ -37,6 +37,19 @@ def test_the_noise_headline_quotes_the_detected_figure_and_takes_the_external_ga
     t = HL.headline("noise", r)["text"]
     assert "−69.4" in t and "quasi-peak" in t and "468-weighted" in t and "−73.5" not in t
     t2 = HL.headline("noise", r, ext_db=20.0)["text"]
-    assert "−89.4" in t2 and "at the device" in t2
+    assert "−89.4" in t2 and "input-referred" in t2 and "output" not in t2
+
+
+def test_with_external_gain_the_headlines_say_the_figures_are_input_referred():
+    """window-1: less the external gain a noise figure is the device's input noise, not its output's; the THD headline
+    quoted the analyzer's level beside a Level tile showing it less the gain, and named no point."""
+    n = HL.headline("noise", {"weighting": "None", "channels": {"L": {"rms": -97.0, "humShare": 0.5}}}, ext_db=20.0)["text"]
+    assert n.startswith("Noise is −117.0 dBV (1.41 µV), unweighted, input-referred:") and "device's output" not in n
+    ch = {"thdn": -60.0, "level": 6.0206, "watts": None}
+    t = HL.headline("thd", {"channels": {"L": ch}}, ext_db=20.0)["text"]
+    assert "at 200 mV input-referred (2 V at the analyzer)" in t
+    t = HL.headline("thd", {"channels": {"L": dict(ch, watts=0.5)}}, ext_db=20.0)["text"]
+    assert "at 200 mV input-referred (2 V at the analyzer, 500 mW)" in t
+    assert "at 2 V." in HL.headline("thd", {"channels": {"L": ch}})["text"]          # no gain: as before
     r3 = {"channels": {"L": {"rms": -73.5, "detected": None, "humShare": 0.01}, "R": {"rms": -73.7, "detected": None, "humShare": 0.01}}, "weighting": "A", "detector": "RMS"}
     assert "−73.5" in HL.headline("noise", r3)["text"] and "rms" not in HL.headline("noise", r3)["text"].lower()
