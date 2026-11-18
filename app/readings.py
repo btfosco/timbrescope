@@ -265,7 +265,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         mt = r.get("match") or {}
         if mt.get("phaseDevDeg") is not None:           # one figure for the pair, across both columns (not one under L and again under R)
             pair(rows, "Channel match, R−L, at 1 kHz", mt.get("at1kDb"), 3, "dB")
-            pair(rows, "  largest across 20 Hz – 20 kHz", mt.get("bandDevDb"), 3, "dB")
+            pair(rows, "  largest across " + W.hz_span(r.get("flatBand")), mt.get("bandDevDb"), 3, "dB")
             rows.append(["Phase between the channels, R−L, largest", _fmt(mt["phaseDevDeg"], 1, "°") + " at " + _hz(mt["phaseDevAt"]), ""])
             rows.append(["  at 1 kHz / 10 kHz / 20 kHz", " / ".join(_fmt(mt.get(k), 1, "°") for k in ("phase1kDeg", "phase10kDeg", "phase20kDeg")), ""])
         if (r.get("refHz") or 1000.0) != 1000.0:
@@ -302,7 +302,7 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         for key, label in (("lo3", "−3 dB, low"), ("hi3", "−3 dB, high"), ("lo1", "±1 dB, low"), ("hi1", "±1 dB, high")):
             rows.append([label] + [corner(c, key, label) for c in "LR"])
         if any((ch.get(c) or {}).get("cohMean") is not None for c in "LR"):
-            both("Coherence, mean 20 Hz – 20 kHz", "cohMean", 3, ""); both("  lowest", "cohMin", 3, ""); both("  at", "cohMinAt", 1, "Hz")
+            both("Coherence, mean " + W.hz_span(r.get("flatBand")), "cohMean", 3, ""); both("  lowest", "cohMin", 3, ""); both("  at", "cohMinAt", 1, "Hz")
         lp = r.get("loop") or {}
         if lp:
             rel = any(v.get("label") != c for c, v in lp.items())

@@ -3092,6 +3092,23 @@ def _interp_phase(f, phase_deg, at, reach: float = 1.05):
     return None if v is None else float((v + 180.0) % 360.0 - 180.0)
 
 
+def flat_band(f, swept=None, reach: float = 1.05) -> Optional[List[float]]:
+    """What a sweep's band readings (flatness, the channel match, coherence) cover, [lo, hi] Hz: 20 Hz - 20 kHz, or the
+    part of it the sweep covered. A swept run (`swept`: its start and stop) is read inside them, so they are its span;
+    stepped tones are their own points, an end within 5 % of the band's edge taken as the edge (as _interp reads one).
+    None when nothing lies inside the band."""
+    f = [float(x) for x in f]
+    inb = [x for x in f if 20.0 <= x <= 20000.0]
+    if not inb:
+        return None
+    if swept:
+        lo, hi = max(20.0, float(swept[0])), min(20000.0, float(swept[1]))
+    else:
+        lo = 20.0 if min(f) <= 20.0 * reach else min(inb)
+        hi = 20000.0 if max(f) * reach >= 20000.0 else max(inb)
+    return [num(lo, 4), num(hi, 4)]
+
+
 def _interp(f, y, at, reach: float = 1.05):
     """y at frequency `at`, log-interpolated; a point up to 5 % beyond the ends takes the end's value (a stepped
     sweep's tones sit on FFT bins, so its first tone may be 20.5 Hz rather than 20)."""
@@ -3847,6 +3864,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         stepFloor = ideal_read.get("stepRiseUs")
         stepOverFloor = ideal_read.get("stepOvershootPct")
     judged = "L" if rel_ref else played                 # the summary and the verdict: the device's response only
+    # the span the flatness was read over: the band's part the sweep covered, named so (a 200 Hz - 10 kHz sweep isn't 20 Hz - 20 kHz)
+    swept = None if stepped else (meta.get("f1"), meta.get("f2")) if meta.get("f1") and meta.get("f2") else None
+    spans = [b for b in (flat_band(read[c]["f"], swept) for c in judged if len(read[c]["f"])) if b]
+    fband = [min(b[0] for b in spans), max(b[1] for b in spans)] if spans else None
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in judged if chans[c]["flatMin"] is not None]
     gains = [v for v in (_interp(per[c]["f"], per[c]["gain"], 1000.0) for c in played if len(per[c]["f"])) if v is not None]   # against the generator: the path's
     delays = [per[c].get("fitted") for c in played if per[c].get("fitted") is not None]
@@ -3883,7 +3904,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "stepOvershootFloorPct": stepOverFloor if not stepped else None,
             "target": (g.get("target") or "RIAA") if riaa else "Flat", "emphasis": meta.get("emph") or "None", "emphasisTop": meta.get("emph_top") or "Unlimited",
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
-            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", 20 Hz – 20 kHz"
+            "flatBand": fband,                                # [lo, hi] Hz: the part of 20 Hz - 20 kHz the flatness, match and coherence cover
+            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", " + W.hz_span(fband)
             + (", L over R" if rel_ref else "") + proof_note(meta),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
             "checks": checks}
