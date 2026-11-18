@@ -395,7 +395,8 @@ def dim_unit(fs: int, n: int, f1: float, f2: float, corner: float) -> Tuple[np.n
     """(one block of the DIM signal with its peak at 1, the composite's peak over the sine's peak in dB): a square at
     f1 through a single-pole low-pass at `corner`, built from its odd harmonics below 0.45 x the rate, and a sine at f2
     a quarter of the square's size (4:1 peak to peak, the square before its roll-off). Both bin-centred, so the block
-    repeats."""
+    repeats. The peak is the one between samples (signals.true_peak_of, the block read as the loop it is): scaled by
+    its largest sample, the block ran up to 0.002 dB over it, and a level at the ceiling was refused."""
     t = np.arange(n) / fs
     sq = np.zeros(n)
     k = 1
@@ -404,7 +405,7 @@ def dim_unit(fs: int, n: int, f1: float, f2: float, corner: float) -> Tuple[np.n
         sq += 4 / (np.pi * k) * np.sin(2 * np.pi * k * f1 * t - math.atan(x)) / math.sqrt(1 + x * x)
         k += 2
     x = sq + 0.25 * np.sin(2 * np.pi * f2 * t)
-    peak = float(np.max(np.abs(x)))
+    peak = float(signals.true_peak_of(x))         # the block repeats: its true peak, not its largest sample
     return x / peak, 20 * math.log10(peak / 0.25)
 
 
