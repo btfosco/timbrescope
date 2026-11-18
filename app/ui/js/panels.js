@@ -177,7 +177,9 @@
 
   // -- shared pieces ------------------------------------------------------------------------------------------------------
   const vt = (dbv) => QA.volts(dbv);
-  const ceilLine = () => (QA.ceiling() > 0 ? '+' : '') + QA.ceiling().toFixed(1) + ' dBV at the device (' + vt(QA.ceiling()) + ' RMS)' + (QA.ceiling() > 0 ? ', raised for this project on its Project page' : '');
+  // the ceiling is a peak: a sine's at that level (a square at the same peak carries up to 3 dB more RMS)
+  const PEAK_DB = 20 * Math.log10(Math.SQRT2);
+  const ceilLine = () => (QA.ceiling() > 0 ? '+' : '') + QA.ceiling().toFixed(1) + ' dBV at the device, counted at the peak (' + vt(QA.ceiling() + PEAK_DB) + ' peak, a sine’s at ' + vt(QA.ceiling()) + ' RMS)' + (QA.ceiling() > 0 ? ', raised for this project on its Project page' : '');
   // The project's ceiling, on its Project page: 0 dBV unless raised for a device that needs more than 1 V in
   // The bench's own parts: choose one (its values go onto the page), keep the page's values as one, or remove one.
   const partsRow = (kind) => {
@@ -189,8 +191,8 @@
       + `<button type="button" class="tool" data-act="part-keep" data-kind="${kind}" ${can && now < 0 ? '' : 'disabled'} title="Keep the values on this page in the list">Keep</button><button type="button" class="tool" data-act="part-remove" data-kind="${kind}" data-i="${now}" ${now >= 0 ? '' : 'disabled'} title="Take the chosen one off the list">Remove</button></div></div>`;
   };
   const ceilRow = () => { const top = +QA.settings().session.ceiling || 0; return R.inp('session', 'ceiling', 'Ceiling: the most the outputs may play', 'dBV', 'ceiling',
-    top > 0 ? '+' + top + ' dBV is ' + vt(top) + ' RMS at the device. Above 1 V the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it.'
-      : '1 V RMS at the device: the usual. Raise it (+17.5 dBV at most) only for a device that needs more than 1 V in to reach full output.', top > 0 ? 'warn' : '', false, (v) => (v > 0 ? '+' + v : '0')); };
+    top > 0 ? '+' + top + ' dBV is ' + vt(top + PEAK_DB) + ' peak at the device, a sine’s at ' + vt(top) + ' RMS (a square at that peak carries up to 3 dB more). Above 0 dBV the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it.'
+      : '1.414 V peak at the device, a sine’s at 1 V RMS (a square at that peak carries up to 3 dB more): the usual. Raise it (+17.5 dBV at most) only for a device that needs more than 1 V in to reach full output.', top > 0 ? 'warn' : '', false, (v) => (v > 0 ? '+' + v : '0')); };
   function common() {
     const w = QA.wiring(S.path);
     const rate = QA.rate();

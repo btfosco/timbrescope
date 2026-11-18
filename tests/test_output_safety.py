@@ -233,6 +233,31 @@ def test_a_sweep_step_takes_no_further_try_once_stopped():
         assert len(n) == 1 and len(res.steps) == 1, kw              # the one step taken, as it got; nothing after Stop
 
 
+def test_a_sweep_stopped_while_a_step_overloads_keeps_the_steps_before_it():
+    """Stop (which disarms) landing on a step whose recording overloads: the retry on a higher range is not taken, that
+    step is dropped and the steps before it are kept (safety-r1-4: the NotArmed of the retry lost the whole sweep)."""
+    for kw in ({}, {"regulate": {"target": -9.0, "tol": 1e-9, "tries": 5}}):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"})
+        qa = QA403(fake, settle_s=0.0, via6_s=0.0)
+        qa.connect()
+        qa.arm(0.0)
+        at, stop = [], []
+        record = qa.record
+
+        def spy(*a, **k):
+            rec = record(*a, **k)
+            if at and at[-1] == 2 and not stop:                    # the third step's first recording: Stop as it plays, and it clipped
+                stop.append(1)
+                qa.disarm()
+                rec.overloaded = True
+            return rec
+        qa.record = spy
+        res = SW.frequency_sweep(qa, [1000.0, 2000.0, 3000.0, 4000.0], -10.0, channels="L", delay_frames=fake.latency,
+                                 input_range="auto", should_stop=lambda: bool(stop), progress=lambda k, m, v: at.append(k), **kw)
+        assert res.stop_reason == "cancelled" and res.stopped.startswith("cancelled during step"), (kw, res.stopped)
+        assert len(res.steps) == 2 and not any(st.overloaded for st in res.steps), kw
+
+
 # -- the words (safety-1, safety-7) -----------------------------------------------------------------------------------
 
 def test_the_load_rating_check_says_what_the_app_keeps_to(ctl):
@@ -248,3 +273,19 @@ def test_the_ceiling_is_stated_as_a_peak(ctl):
     ctl.patch_settings({"session": {"ceiling": 6.0}})
     raised = ctl.hookup_info()["checks"][-1]
     assert "2.82 V peak" in raised and "a sine of 2.00 V RMS" in raised and "square of 2.82 V RMS" in raised   # +6 dBV: 1.995 V RMS
+
+
+def test_the_help_states_what_stop_and_the_ceiling_keep_to():
+    """safety-r1-3: a recording under way at Stop plays out for as long as it lasts, which can be far more than a few
+    seconds (Level & distortion's one recording of 4194304 frames is 87 s at 48 kHz); safety-r1-6: the handbook states
+    the ceiling as a peak."""
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    topics = json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+    run = " ".join(topics["run"]["paras"])
+    assert "a few seconds at most" not in run and f"{(1 << 22) / 48000:.0f} s" in run
+    docs = (root / "docs" / "api.md").read_text(encoding="utf-8")
+    assert "a few seconds at most" not in docs and "one recording of 87 s" in docs
+    safety = " ".join(topics["hb_safety"]["paras"])
+    assert "1 V RMS at most" not in safety and "1.41 V peak" in safety

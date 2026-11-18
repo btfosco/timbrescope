@@ -216,9 +216,12 @@ The app enforces these; a script must also respect them in what it asks for.
    A script may send that confirmation only after the person has said, in their own words, how the analyzer is wired,
    and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`).
    If the wiring or what's connected changes (an attenuator after the outputs fitted or taken out, `path.pad`,
-   among them), the confirmation lapses by itself and must be given again. Whatever plays then stops: live mode
+   among them), the confirmation lapses by itself and must be given again. What plays by it then stops: live mode
    (`liveStopped` says why), the tone kept between runs, and a sequence, which plays none of its later measurements
-   (it ends `failed`, its error saying the hookup changed).
+   (it ends `failed`, its error saying the hookup changed). A measurement already running (a sequence's current one
+   among them) plays on to its end by the hookup it started with: the attenuator, the gain before the inputs and the
+   ceiling it was confirmed with, whatever the settings now say. If the bench itself changed under it, stop it
+   (`POST /api/v1/outputs/off`).
 2. **The ceiling.** Nothing plays above 0.0 dBV at the device, counted at the peak: no signal's peak goes past a
    sine's at that level (1.41 V peak, 1.00 V RMS; on balanced outputs, half on each leg). A signal with less crest
    factor than a sine carries more RMS at the same peak: a square at the ceiling is up to 3 dB above it (1.41 V RMS).
@@ -1747,7 +1750,8 @@ drive's unit ("39.8 mV"). A sweep whose every point is left out fails with the f
 nothing was retaken, and in runs kept before this existed.
 
 A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
-is saved with what it measured, `stopped` reading `cancelled before step k of n`, and the job still ends `cancelled`
+is saved with what it measured, `stopped` reading `cancelled before step k of n` (or `cancelled during step k of n`,
+where Stop came while step k was being taken: that step is left out), and the job still ends `cancelled`
 with the run in its `runIds`. Such a run has no verdict, in any job (a measurement, a sequence, a repeat, a recipe's
 step): `verdict` is null in its record, in `GET /results/{m}` while it is on show and in `GET /runs/{id}/results`, so it
 never counts as passed. The view setting `dist` (`dB`, `%`; in `tvf`, `tvl` and `imd`) labels the distortion views' axis in percent on a log scale, in the
@@ -2331,9 +2335,11 @@ continuously, and every block is analysed as a run would be, averaged over the l
   `SEQ`. Each result is a full `thd` or `noise` result plus `live {seq, index, averaged, of, segment}` and `verdict`.
 - `POST /api/v1/live/keep`: keep the current average as a run (film strip, on show).
 - `POST /api/v1/live/stop`.
-- `POST /api/v1/outputs/off`: silence the analyzer now, whatever is playing. A running job is cancelled (the outputs
-  disarmed at once, as `POST /api/v1/jobs/{id}/cancel` does too: a stream fades out there and then, and a single
-  recording already under way plays out, a few seconds at most at the largest FFT sizes; the job ends `cancelled`, a
+- `POST /api/v1/outputs/off`: silence the analyzer, whatever is playing. A running job is cancelled (the outputs
+  disarmed at once, as `POST /api/v1/jobs/{id}/cancel` does too: a stream fades out there and then, and nothing more
+  is played, but a single recording already under way plays out to its end, as long as its settings make it: 65536
+  frames are 1.4 s at 48 kHz, Level & distortion at `fft` 1048576 with 4 averages is one recording of 87 s, a
+  Frequency response by noise up to about three minutes; the job ends `cancelled` when it has, a
   Repeat `done`), live stops, and so does the tone kept between runs (`analyzer.idle` `Keep playing`). That tone also
   stops when `analyzer.idle` goes back to `Off`, when Level & distortion's signal, frequency or level changes, and when
   the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, outputOn}`: what it stopped. Safe to call when nothing

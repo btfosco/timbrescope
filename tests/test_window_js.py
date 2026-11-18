@@ -1643,3 +1643,23 @@ def test_the_square_waves_period_view_scales_the_stimulus_by_the_flat_tops_gain(
     top = max(p[1] for p in dashed["pts"])
     assert r["channels"]["L"]["overshootPct"] > 30
     assert top == pytest.approx(r["graph"]["stimScale"] * max(r["graph"]["stim"]), rel=1e-3) and top < 0.8 * max(r["graph"]["L"])
+
+
+def test_the_ceiling_is_shown_as_a_peak_and_the_load_rating_hint_says_what_is_kept(app):
+    """safety-r1-6: the Analyzer and Signal path pages' Ceiling row and the Project page's ceiling hint state the ceiling
+    as the peak it is counted at, not as RMS (a square at the 0 dBV ceiling plays 1.35 V RMS); safety-r1-1: the load's
+    rating hint says what the app does with it."""
+    c, ctl, tmp = app
+    ctl.new_project("Ceiling words")
+    for top, peak, rms in ((0, "1.414 V peak", "1.000 V RMS"), (6, "2.822 V peak", "1.995 V RMS")):
+        c.set(session={"ceiling": top})
+        ans = run(tmp, c, ctl, "return { an: QA.panels('analyzer'), pa: QA.panels('path'), se: QA.panels('session') };")
+        for k, v in ans.items():
+            assert "V RMS at the device" not in v and "dBV at the device (" not in v, (top, k)
+        assert f"dBV at the device, counted at the peak ({peak}, a sine’s at {rms})" in ans["an"], top
+    assert "+6 dBV is 2.822 V peak at the device, a sine’s at 1.995 V RMS" in ans["se"]
+    c.set(session={"ceiling": 0, "dut": "device", "device": "Amp", "load": 8, "loadWatts": 1})
+    se = run(tmp, c, ctl, "return QA.panels('session');")
+    assert ("A level set at the output beyond 2.83 V RMS is refused; a sweep stops before a step that would pass it or once "
+            "one has; a level set at the generator that passes it shows in red after the run.") in se
+    assert "Sweeps stop short" not in se

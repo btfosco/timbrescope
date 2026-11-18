@@ -269,7 +269,7 @@ def _wav_header(fs: int, frames: int) -> bytes:
 
 
 def _cut_short(results: Optional[dict]) -> bool:
-    """A run a cancel cut short (a sweep kept as far as it got: `stopped` reads "cancelled before step k of n"): it has
+    """A run a cancel cut short (a sweep kept as far as it got: `stopped` reads "cancelled before step k of n", or "during"): it has
     no verdict, wherever it is shown, and never counts as passed."""
     stopped = (results or {}).get("stopped")
     return isinstance(stopped, str) and stopped.startswith("cancelled")

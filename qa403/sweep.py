@@ -336,6 +336,10 @@ def _check_plan(qa, levels: Iterable[float]) -> None:
                            f"ceiling; nothing was played")
 
 
+class _StopNow(Exception):
+    """Stop asked for while a step is being taken: the step is dropped and the sweep ends cancelled (_sweep)."""
+
+
 def _where_level(qa, dbv: float) -> str:
     """A level the readings give (at the device's output: the recordings are divided by the gain before the inputs) in
     words: "+49.0 dBV at the device's output (+29.0 dBV on the analyzer's inputs)", or "+9.0 dBV on the inputs" with
@@ -421,6 +425,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             rec = record(lvl)
             retried = False
             while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                if should_stop is not None and should_stop():
+                    raise _StopNow()                   # Stop: no retry of an overloaded block (the step is dropped)
                 qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
                 rec = record(lvl)
                 retried = True
@@ -445,6 +451,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                             qa.set_input_range(r)
                     rec = record(lvl)
                     while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                        if should_stop is not None and should_stop():
+                            raise _StopNow()
                         qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
                         rec = record(lvl)
                     reg["tries"] += 1
@@ -507,7 +515,15 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             return readings, proofs
 
         lvl0 = lvl
-        rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s)
+        try:
+            rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s)
+        except (_StopNow, NotArmed):
+            # Stop during the step (the outputs disarmed: a further recording of it is refused): the step is dropped,
+            # the steps before it kept, as a Stop between steps keeps them
+            if should_stop is None or not should_stop():
+                raise
+            stopped, reason = f"cancelled during step {k + 1} of {len(plan)}", "cancelled"
+            break
         readings, proofs = read(rec, lvl)
         why = proof_why(proofs)
         if why is not None:
@@ -516,7 +532,13 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
                 break
             first = proofs
-            rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s + max(dwell_s, RETAKE_DWELL_S))
+            try:
+                rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s + max(dwell_s, RETAKE_DWELL_S))
+            except (_StopNow, NotArmed):
+                if should_stop is None or not should_stop():
+                    raise
+                stopped, reason = f"cancelled during step {k + 1} of {len(plan)}", "cancelled"
+                break
             readings, proofs = read(rec, lvl)
             why = proof_why(proofs)
             if why is not None and not takes_agree(first, proofs):
