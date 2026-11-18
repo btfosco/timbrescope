@@ -37,6 +37,6 @@ def test_the_noise_headline_quotes_the_detected_figure_and_takes_the_external_ga
     t = HL.headline("noise", r)["text"]
     assert "−69.4" in t and "quasi-peak" in t and "468-weighted" in t and "−73.5" not in t
     t2 = HL.headline("noise", r, ext_db=20.0)["text"]
-    assert "−89.4" in t2 and "at the device" in t2
+    assert "−89.4" in t2 and "input-referred (less the 20 dB external gain)" in t2 and "output" not in t2     # audit reports-10: the tile's word
     r3 = {"channels": {"L": {"rms": -73.5, "detected": None, "humShare": 0.01}, "R": {"rms": -73.7, "detected": None, "humShare": 0.01}}, "weighting": "A", "detector": "RMS"}
     assert "−73.5" in HL.headline("noise", r3)["text"] and "rms" not in HL.headline("noise", r3)["text"].lower()
