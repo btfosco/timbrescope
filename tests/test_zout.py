@@ -269,10 +269,10 @@ def test_the_inputs_capacitance_is_part_of_each_load_when_typed():
 def test_the_swap_prompt_is_worded_for_the_kind_of_device_in_plain_figures():
     # a power amplifier into a loudspeaker's load: its terminals and the speaker cable
     amp_text = Z.swap_text(8.0, 4.0, 0.5)
-    assert "the 8 Ω load for the 4 Ω load (rated for at least 500 mW)" in amp_text and "speaker-cable" in amp_text
+    assert "the 8 Ω load for the 4 Ω load (rated for at least 1 W: it takes about 500 mW at this level" in amp_text and "speaker-cable" in amp_text
     # a line stage into kilohms: its output connector and the load resistor, figures with SI prefixes, no exponents
     line = Z.swap_text(10000.0, 100000.0, 5e-6)
-    assert "the 10 kΩ load for the 100 kΩ load (rated for at least 5 µW)" in line
+    assert "the 10 kΩ load for the 100 kΩ load (rated for at least 10 µW: it takes about 5 µW at this level" in line
     assert "output connector" in line and "load resistor" in line
     assert not any(w in line for w in ("speaker", "amplifier", "e-0", "10000", "Ω typed as"))
     # a headphone stage (32 Ω, a second load a tenth of it) is worded as a stage too
@@ -286,8 +286,9 @@ def test_the_swap_prompt_is_worded_for_the_kind_of_device_in_plain_figures():
     assert "speaker-cable" in Z.swap_text(16.0, 8.0, 0.5, None)                  # none named: the load says it
     # the pause has nowhere to type a measured load (decision W-35): it says the values given are used, and what a
     # load's error puts into the figure, rather than asking for measured resistances
-    for text in (amp_text, line):
-        assert "The result uses the loads as given" in text and "a load 2 % off its value puts about 2 % into the figure" in text
+    for text, k in ((amp_text, "2"), (line, "1.1")):
+        # Z read over Z is about (1/R1 - 1/R2) true over typed: 4 Ω 2 % off against 8 Ω reads about 4 % off
+        assert "The result uses the loads as given" in text and f"a load a few % off its value puts about {k} times that into the figure" in text
         assert "use the loads' measured" not in text and "measured resistances" not in text
     assert "8 Ω and 4 Ω" in amp_text and "10 kΩ and 100 kΩ" in line
 
@@ -330,3 +331,31 @@ def test_the_readings_at_the_ends_are_named_for_the_tones_played():
     # a run kept before the ends were: its readings at 20 Hz and 20 kHz, as read then
     old = dict(r, ends=None)
     assert [row[0] for row in readings_rows("zout", old)][:3] == ["|Z| at 20 Hz", "|Z| at 1 kHz", "|Z| at 20 kHz"]
+
+
+def test_the_swap_asks_for_twice_what_the_second_load_takes_and_says_what_it_takes():
+    stage = OutputStage(r_ohm=1.2, l_h=40e-6, load_ohm=8.0, input_ohm=100e3)
+    qa, fake = amp(stage)
+    r, prompts = run(qa, stage, zsettings(), 4.0)
+    v8 = 10 ** (r["channels"]["L"]["level"] / 20)                     # the first pass's output on the 8 Ω load
+    assert v8 == pytest.approx(0.869, rel=0.01)                        # 0 dBV from a 1.2 Ω + 40 µH output into 8 Ω
+    takes = v8 * v8 / 4.0                                              # V² ÷ R2, as the recipe card and Your loads' check
+    text = prompts[0][0]
+    assert f"it takes about {E.W.power(takes)} at this level" in text and f"rated for at least {E.W.power(2 * takes)}" in text, text
+    assert r["channels"]["L"]["watts2"] <= takes * 1.001               # into the smaller load the voltage only falls
+
+
+def test_a_generator_level_past_the_loads_rating_stops_before_the_sweeps():
+    stage = OutputStage(r_ohm=1.0, l_h=20e-6, load_ohm=8.0, input_ohm=100e3)
+    qa, fake = amp(stage)
+    s = zsettings(level=-10.0)                                         # +10 dBV at the output: about 1 W into 8 Ω
+    s["session"]["loadWatts"] = 0.5
+    with pytest.raises(E.MeasureError) as e:
+        run(qa, stage, s, 4.0)
+    assert "more than the 0.5 W the 8 Ω load is rated for" in str(e.value) and "0.987 W into the 8 Ω load" in str(e.value)
+    s["zout"]["level"] = -20.0                                         # 0.1 W: within it, and the result carries the level read
+    r, prompts = run(qa, stage, s, 4.0)
+    assert r["channels"]["L"]["level"] == pytest.approx(20 * np.log10(8 / 9), abs=0.05)
+    assert not [c for c in r["checks"] if c["level"] == "bad"]
+    over = E.parts_checks({"channels": {"L": dict(r["channels"]["L"], level=7.0)}}, s)      # past 2 V (+6.02 dBV) on the 8 Ω load
+    assert over and over[0]["level"] == "bad"

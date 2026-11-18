@@ -481,14 +481,19 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
                 return "—"
             v = _sig3(x.get("watts"), "W") if r.get("loadOhms") else _sig3(x.get("volts"), "V")
             why = str(x.get("why", ""))
-            # a search the gain's fall stopped: the maximum is at most that; one a limit stopped: more than that
-            return v if x.get("reached") else ("at most " if why == "compression" else "over " if why.startswith("over") else "more than ") + v
+            # a search the gain's fall stopped: the maximum is at most that; one a limit stopped: more than that; one over
+            # the target at every level found none
+            if not x.get("reached") and why.startswith("over"):
+                return "over the target at every level"
+            return v if x.get("reached") else ("at most " if why == "compression" else "more than ") + v
         rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {W.ohms(r['loadOhms'])}" if r.get("loadOhms") else ""), out("L"), out("R")])
         both("  as a level", "dbv", 1, "dBV"); both("Input for it", "genDbv", 1, "dBV"); both("Gain there", "gain", 2, "dB")
         if any(pt(c).get("againstRatedDb") is not None for c in "LR"):
             both("  against the rated output", "againstRatedDb", 2, "dB")
         if r.get("burst"):
-            rows.append([f"Burst output ({r['burst']['cyclesOn']} cycles in {r['burst']['cyclesPeriod']})", out("L", "burst"), out("R", "burst")])
+            b = r["burst"]
+            rows.append([f"Burst output ({b['cyclesOn']} cycles" + (f" after {b['cyclesBefore']} at −{b['downDb']:g} dB)" if b.get("cyclesBefore") else
+                                                                    ", one an acquisition)"), out("L", "burst"), out("R", "burst")])
             rows.append(["Dynamic headroom"] + [_fmt(pt(c, "burst").get("headroomDb"), 2, "dB") for c in "LR"])
             if any(pt(c, "burst").get("headroomRatedDb") is not None for c in "LR"):
                 rows.append(["  against the rated output"] + [_fmt(pt(c, "burst").get("headroomRatedDb"), 2, "dB") for c in "LR"])

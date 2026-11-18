@@ -85,3 +85,9 @@ def test_the_project_s_loudspeaker_through_the_controller(ctl, tmp_path):
     assert e.value.code == "no_such_run"
     assert c.set_speaker(points=[[20, 8, 0], [1000, 8, 0], [20000, 8, 0]], name="A resistor, really")["speaker"]["name"] == "A resistor, really"
     assert c.set_speaker() == {"speaker": None} and "speaker" not in c.get_settings()
+
+
+def test_whole_numbers_separated_by_commas_are_not_decimal_commas():
+    assert SPK.parse_text("20,8,1\n30,9,2\n") == [[20.0, 8.0, 1.0], [30.0, 9.0, 2.0]]           # 20 Hz, 8 Ω, 1°: not 20.8 Hz, 0.1 Ω
+    assert SPK.parse_text("20;8,1;-12\n30;9,5;3\n") == [[20.0, 8.1, -12.0], [30.0, 9.5, 3.0]]  # decimal commas, as before
+    assert SPK.parse_text("20 8,1 -12\n30\t9,5\t3\n") == [[20.0, 8.1, -12.0], [30.0, 9.5, 3.0]]

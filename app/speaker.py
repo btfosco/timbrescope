@@ -67,10 +67,14 @@ def check_points(points) -> List[List[float]]:
 def parse_text(text: str) -> List[List[float]]:
     """Points from a ZMA-style text file: frequency, ohms, degrees on each line (degrees may be missing); lines that
     don't start with a number are skipped. A file written with decimal commas ("20;8,1;-12") is read as such: a comma
-    between digits with no decimal point anywhere in the file is a decimal mark, not a separator ("8,1" was 8 and 1)."""
+    between digits with no decimal point anywhere in the file is a decimal mark, not a separator ("8,1" was 8 and 1),
+    where every line also separates its numbers some other way (a semicolon, a tab or a space). Commas alone between
+    whole numbers ("20,8,1") separate them: 20 Hz, 8 Ω, 1° (read as 20.8 and 0.1 before)."""
     pts = []
-    body = "\n".join(ln for ln in text.splitlines() if re.match(r"^\s*[-+.\d]", ln))
-    decimal_comma = "." not in body and re.search(r"\d,\d", body) is not None
+    lines = [ln for ln in text.splitlines() if re.match(r"^\s*[-+.\d]", ln)]
+    body = "\n".join(lines)
+    decimal_comma = ("." not in body and re.search(r"\d,\d", body) is not None
+                     and all(re.search(r"[\d,]\s*[;\t ]\s*[-+\d]", ln.strip()) for ln in lines))
     for ln in text.splitlines():
         if not re.match(r"^\s*[-+.\d]", ln):
             continue

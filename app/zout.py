@@ -69,23 +69,36 @@ def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[s
     """The pause between the passes, worded for the kind of device: a power amplifier into a loudspeaker's load (its
     output terminals, the speaker cable), or a line or headphone stage into a load resistor (its output connector, the
     lead to the resistor). device: the project's kind (device_of); none known, the first load says it (16 Ω or less
-    stands for a loudspeaker)."""
+    stands for a loudspeaker). power_w: the power the second load takes at the voltage the first pass reads (V² ÷ R2,
+    as the recipe card and the check of Your loads have it); the load asked for is rated for twice that, the common
+    derating of a resistor without a heatsink."""
     def name(r):
         return "no load (the analyzer's inputs only)" if r <= 0 else f"the {W.ohms(r)} load"
-    p = f" (rated for at least {W.power(power_w)})" if power_w else ""
+    p = (f" (rated for at least {W.power(2 * power_w)}: it takes about {W.power(power_w)} at this level, and a load is best run at "
+         "half its rating)") if power_w else ""
     if r2 <= 0:
         return f"Take {name(r1)} off each measured output, leaving the analyzer's inputs across it, then Continue."
     if r1 <= 0:
         return f"Connect {name(r2)}{p} across each measured output, with the analyzer's inputs across it, then Continue."
     power_amp = (device == "amp") if device else (r1 <= SPEAKER_LOAD_MAX_OHM)
-    nominal = (f"The result uses the loads as given, {W.ohms(r1)} and {W.ohms(r2)}, not their measured values: a load 2 % off its "
-               "value puts about 2 % into the figure.")
+    nominal = (f"The result uses the loads as given, {W.ohms(r1)} and {W.ohms(r2)}, not their measured values: a load a few % off its "
+               f"value puts {_load_error_words(r1, r2)} into the figure, more when both are off in opposite directions.")
     if power_amp:
         return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the amplifier's own output "
                 "terminals, with separate wires to the load (speaker-cable resistance in the sensing path reads as output impedance). " + nominal)
     return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the device's own output "
             "connector, with a separate lead from there to the load resistor (a lead's resistance in the sensing path reads as output impedance). "
             + nominal)
+
+
+def _load_error_words(r1: float, r2: float) -> str:
+    """How far a load's error carries into the output impedance read, in words. Z read against Z is about
+    (1/R1 - 1/R2) true over (1/R1 - 1/R2) typed, so a load off by x % moves the figure by x % times that load's
+    conductance over the difference of the two (8 and 4 Ω: 2 times for the 4 Ω); both off in opposite directions add."""
+    if r1 <= 0 or r2 <= 0 or abs(1 / r1 - 1 / r2) < 1e-15:
+        return "as much or more"
+    k = max(1 / r1, 1 / r2) / abs(1 / r1 - 1 / r2)
+    return f"about {k:.2g} times that" if k >= 1.05 else "about as much"
 
 
 SOURCE_OHM_PER_LEG = 100.0       # the analyzer's own output impedance, each leg (the QA403's)
@@ -245,6 +258,14 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         E._set_range(ctx, 42)
         rec = qa.record(8192, tone_hz=E.PROBE_HZ, tone_dbv=gen, channels=chans)
         gain = max(E.M.dbv(float(np.sqrt(np.mean((x - x.mean()) ** 2)))) for x in (rec.left, rec.right)) - gen
+    lim, lim_why = E.parts_limit(s)
+    if lim is not None and gen + gain > lim + 0.1:
+        # a level set at the generator turns out to drive the first load past what the bench's parts are rated for:
+        # refused before the sweeps play it at every frequency (and the second load gets as much again)
+        vo = 10 ** ((gen + gain) / 20)
+        raise E.MeasureError(f"At {gen:+.1f} dBV from the generator the output reads {vo:.3g} V RMS"
+                             + (f", {vo * vo / r1:.3g} W into the {W.ohms(r1)} load" if r1 > 0 else "")
+                             + f": more than {lim_why}. Lower the level, or fit a part rated for it.")
     # The second pass reads higher when its load is larger: at most by the ratio of the loads (an output impedance far
     # above both), so leave that much room on the range both passes share.
     rin = float(g["rin"])
@@ -255,7 +276,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     for k, load in enumerate((r1, r2)):
         if k == 1:
             v1 = 10 ** ((gen + gain) / 20)
-            ctx.pause(swap_text(r1, r2, v1 * v1 / r2 * 2 if r2 > 0 else None, device_of((s.get("session") or {}).get("kind"))),
+            ctx.pause(swap_text(r1, r2, v1 * v1 / r2 if r2 > 0 else None, device_of((s.get("session") or {}).get("kind"))),
                       {"from": r1, "to": r2, "measurement": "zout"})
             E._set_range(ctx, rng)
         # each pass proves its tones (the first against the gain read at 1 kHz, the second, whose level the load swap
@@ -329,6 +350,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         v1 = np.array([_phasor(raw.arrays[c + "1"][i].astype(float), st["f"], fs, st["start1"]) for i, st in enumerate(steps)])
         v2 = np.array([_phasor(raw.arrays[c + "2"][i].astype(float), st["f"], fs, st["start2"]) for i, st in enumerate(steps)])
         z = (v2 - v1) / (v1 * y1 - v2 * y2)
+        top1 = float(np.max(np.abs(v1))) / math.sqrt(2)          # the highest output on the first load, volts RMS
         mag, ph = np.abs(z), np.degrees(np.angle(z))
         change = 20 * np.log10(np.abs(v2) / np.abs(v1))
         df = nominal / np.maximum(mag, 1e-12)
@@ -363,7 +385,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                     "zScalar1k": E.num(zs1k, 5), "dfForm": "scalar" if scalar_form else "complex",
                     "seriesR": E.num(fit_r, 5), "seriesLuH": E.num(fit_l * 1e6, 4),
                     "change1k": E.num(E._interp(f, change, 1000.0), 5), "changeMin": E.num(float(np.min(np.abs(change))), 5),
-                    "watts2": E.num(float(np.max(np.abs(v2) ** 2 / 2 / r2)), 5) if r2 > 0 else None}
+                    "watts2": E.num(float(np.max(np.abs(v2) ** 2 / 2 / r2)), 5) if r2 > 0 else None,
+                    # the first pass's output on the first load (the one the Project page names and rates), dBV: the
+                    # run's check against the load's rating reads it
+                    "level": E.num(20 * math.log10(top1), 3) if top1 > 0 else None}
         graph[c] = {"mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in ph], "r": [E.num(x, 6) for x in z.real],
                     "x": [E.num(x, 6) for x in z.imag], "df": [E.num(x, 4) for x in df], "change": [E.num(x, 5) for x in change]}
         if zs is not None:

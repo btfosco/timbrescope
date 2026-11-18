@@ -1544,3 +1544,14 @@ def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(a
     assert "R — not playing" in pol and "differ" not in pol and "Inverted" not in pol
     mt = text[text.find("Channel match"):text.find("Crosstalk", text.find("Channel match"))]
     assert "R−L — no reading Needs both channels playing" in mt and "dB +" not in mt
+
+
+def test_a_maximum_output_over_the_target_at_every_level_shows_a_dash_and_why(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ch = {"reached": False, "dbv": -1.0, "volts": 0.891, "watts": 0.0993, "genDbv": -21.0, "gain": 20.0, "at": -50.0,
+          "why": "over the target at every level tried", "hz": 1000.0}
+    res = {"target": 0.1, "metric": "THD+N", "freq": 1000.0, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
+           "steps": [], "points": [], "checks": [], "mode": "One frequency"}
+    t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
+    assert "over the target at every level tried" in t and "99.3" not in t and "&lt;" not in t, t

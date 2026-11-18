@@ -5053,9 +5053,16 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
             qa = self.qa
             w = ST.wiring(self.settings["path"])
-            qa.arm(self.PATH_PROBE_DBV, output=w["out"])
-            qa.set_input_range(6)
-            rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels="LR")
+            # The part alone is in the loop: the figures already set for it (or for the other part) must not be applied
+            # to the probe, or it would read the difference between the part and the figure set, not the part.
+            was_pad, was_ext = qa.pad_db, qa.ext_db
+            qa.pad_db, qa.ext_db = 0.0, (0.0, 0.0)
+            try:
+                qa.arm(self.PATH_PROBE_DBV, output=w["out"])
+                qa.set_input_range(6)
+                rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels="LR")
+            finally:
+                qa.pad_db, qa.ext_db = was_pad, was_ext
             gains = {}
             for c, x in (("L", rec.left), ("R", rec.right)):
                 r = M.analyse_tone(x.astype(float), qa.sample_rate, rec.tone_hz or self.PATH_PROBE_HZ, 20.0, 20000.0)

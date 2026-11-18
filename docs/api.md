@@ -1351,7 +1351,8 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 - `POST /api/v1/path/measure` `{what: "pad" | "divider", by?}` measures the attenuator after the outputs or the divider
   before the inputs instead of typing it: with that part alone in the loop (the device out, the hookup confirmed so), a
   1 kHz tone at −20 dBV plays on both outputs and each input's level against the generator is its gain (the wiring's own
-  6 dB for balanced outputs into unbalanced inputs taken out). `pad` becomes `path.pad` (the channels' mean, as
+  6 dB for balanced outputs into unbalanced inputs taken out; the `path.pad`, `extL` and `extR` already set are not
+  applied to the probe, so it reads the part itself). `pad` becomes `path.pad` (the channels' mean, as
   attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and `extR`. Returns `{what, at,
   gainsDb, probeDbv, hz, applied}`, kept in the project as `pathMeasured`. `session.loadTol` (%) is the typed load's
   tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
@@ -1746,7 +1747,10 @@ generator level (or `drive`, set into the first load: a level in watts is that p
 second takes what that level puts into it, twice the power into half the load) on the same input range: first into the load named on the
 Project page (`session.load`), then, after a pause for the person to swap it, into `zout.load2` (0 is no load, allowed
 only with `zout.openOk`). Refused before anything plays (`400 zout_setup`) without a device, with the same load twice,
-or with no load unless allowed. From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
+or with no load unless allowed. With the level set at the generator, the output is read once at 1 kHz before the
+sweeps; where it passes what the bench's parts allow (the load's rating `session.loadWatts`, a divider's
+`path.extMaxV`) the run fails there, saying so. The pause before the second pass says what the second load takes at
+the level the first pass read (V² ÷ R2, as the recipe card has it) and asks for one rated for twice that. From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
 load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced) and, where `zout.cin` is typed (pF, 0 unless typed: the analyzer's sheet gives none and cables differ), the input's and cable's capacitance, as an admittance per frequency; a check asks for it where the output impedance reads over 5 kΩ at the top of the band (200 pF reads 38 kΩ 10 % low at 10 kHz, 28 % at 20 kHz). The impedance jig takes `imp.cin` at its node the same way. Results:
 `loads [R1, R2]`, `inputOhms`, `nominal` (`zout.nominal`, the damping factor's reference), `level`, `drive`,
 `inputRange`, `ends {lo, hi}` (the series' first and last tones in Hz, named as set: 25 and 16 kHz for `ISO`'s two-thirds
@@ -1754,7 +1758,8 @@ of an octave, anchored on 1 kHz; the played tone sits on an FFT bin near it), pe
 two tones: the readings and the window name them for `ends`), `z20`, `z1k`, `z20k` (read at 20 Hz, 1 kHz and 20 kHz,
 `null` where no tone lies within 5 % of it), `worst`, `worstAt` (|Z|, Ω), `df1k`, `dfMin` (damping factor in the form `zout.dfForm` chooses, `dfForm` saying which; `dfComplex1k`, `dfComplexMin` from the complex |Z|, `dfScalar1k`, `dfScalarMin`, `zScalar1k` from the two levels alone as Audio Precision derives it),
 `seriesR` (Ω) and `seriesLuH` (the best series R + L), `change1k` and `changeMin` (dB: the level change the
-reading comes from), `watts2` (the most power into the second load); and `graph {f, L, R}` with per channel `mag`,
+reading comes from), `watts2` (the most power into the second load), `level` (the highest output on the first load,
+dBV: the check against the load's rating reads it); and `graph {f, L, R}` with per channel `mag`,
 `phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.003 dB (the load was probably not swapped)
 and a change the wrong way (the loads swapped the other way round). Both passes prove their tones as a stepped sweep's
 points do (the first against the gain read at 1 kHz, the second against its own steps, since the swap moves its
@@ -1840,27 +1845,31 @@ tone left out one way is missing from that direction's `f` alone.
 
 a search for the output where `maxout.metric` (`THD+N` or `THD`) reaches
 `maxout.target` percent: the generator rises from `startLevel` in 3 dB steps until it is passed (never above `top`, nor above the project's
-ceiling, which `top` equals by default), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
-`pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a burst after CEA-2006, 20
-cycles at full level in every 500 and 20 dB down between, read from 16 whole cycles inside the burst). Results:
+ceiling, which `top` equals by default, nor above what the outputs can give through a pinned output range or an
+attenuator after them), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
+`pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a burst after CEA-2006:
+the tone 20 dB down with one burst of 20 cycles at full level in the middle of each acquisition, faded in from silence,
+read from 16 whole cycles inside the burst; the standards repeat 20 cycles in every 500). Results:
 `mode`, `metric`, `target`, `targetDb`, `holdS` (`maxout.hold`: how long each level played before it was read; `shortTerm` true at 0, about a block), `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
 `grp`, its frequency's index), `points` (`[{f, played, L, R}]`, one per frequency: as asked for, and as played, bin-centred) and `channels`, each point and channel
 `{reached, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
 side), the generator level that gave it (the sensitivity) and the gain there; with `reached` false the same at the
-last level tried, `at` (the metric there, dB) and `why`: `the generator's limit`, `the inputs' limit`, `over the target
-at every level tried`, or `compression`, with `compressedDb`: the search also stops at the first level where a channel's
-gain has fallen 1 dB under its largest value at that frequency (the device compressing or clipping where the metric can't
+highest level tried, `at` (the metric there, dB) and `why`: `the generator's limit`, `the inputs' limit`, `the load's
+rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`), `over the target at every level
+tried` (the summary then gives no figure), or `compression`, with `compressedDb`: the search also stops at the first
+level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
 see it), and the figures are then that level's, an upper bound. The metric sees only harmonics within its reach (THD+N's
 band top; 0.45 × the rate for THD): a frequency whose second harmonic lies beyond it is refused (One frequency, Burst) or
 left out (Across frequency, listed in a check, and in the results' `skipped`); one whose third harmonic does is run with a
 check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. For THD the FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC; where THD still can't be resolved the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
 beyond, over?, unknown?}}` (where maximum output is 3 dB under its value at the reference frequency `refHz`, the point nearest 1 kHz, which the list always holds; read outward from it on the frequencies played: `over` places the edge between a frequency over the target at every level and its neighbour, `unknown` ends the walk where a limit stopped the search; `{lo: null, hi: null, underAtRef, refDbv, atRefDbv}` when the output at 1 kHz is already 3 dB under the reference) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
-cyclesPeriod, downDb, steps, waveform {dt, t0, L, R}}` and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
+cyclesPeriod, downDb, cyclesBefore, steps, waveform {dt, t0, L, R}}` (`cyclesPeriod` the standards' 500; `cyclesBefore`
+the cycles 20 dB down that played before the burst in each acquisition) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
 With a rated output given (`session.rated`, `session.ratedUnit`: watts or milliwatts into the load the Project page
 names, never one a recipe's step connected with none named, or volts), each channel also has
-`againstRatedDb` (how far the maximum output is over it), across frequency `ratedBandwidth {lo, hi}` (the power
+`againstRatedDb` (how far the maximum output is over it; only where the maximum was reached, `reached` true), across frequency `ratedBandwidth {lo, hi}` (the power
 bandwidth: where the maximum output falls to half the rated power), and the burst `headroomRatedDb` (dynamic headroom
 against rated, as the standards set it). All three are against the rating's own voltage, into the load the Project page
 named with it (`session.ratedLoad`), whatever load a recipe's step has connected: with a rating of 50 W into 8 Ω, a
