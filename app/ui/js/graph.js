@@ -2024,7 +2024,13 @@
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method, or two or more log sweeps to compare: set either under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';
-    if (page === 'trend') return 'THD and THD+N need a tone playing: this run only listened.';
+    if (page === 'trend') {
+      // a tone played, yet no reading had what this view draws (THD with every harmonic below the noise, on a quiet
+      // device): say that, not that it only listened
+      const t = QA.S.results.trend && QA.S.results.trend.results;
+      if (t && t.signal === 'Tone') return (QA.settings().trend || {}).show === 'THD' ? 'THD needs a harmonic above the noise: in every reading of this run they were all below it.' : 'THD+N needs the tone heard at the inputs: no reading of this run heard it.';
+      return 'THD and THD+N need a tone playing: this run only listened.';
+    }
     if (page === 'imd' && v === 'Distortion against frequency') return 'Distortion against frequency is worked out from a multitone run made by this version of the app: press Run.';
     if ((QA.isThd(page) || page === 'noise') && v === 'Envelope') return 'The envelope is worked out from a run made by this version of the app: press Run.';
     if (page === 'tvf' && (QA.settings().tvf || {}).show === 'Phase') return 'Phase needs the analyzer’s own generator to measure against: the tones of this run came from an outside source.';

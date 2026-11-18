@@ -262,6 +262,30 @@ def test_the_verdict_on_an_at_least_limit_says_at_least(app):
     assert " ≥ 60.0" in head and " ≤ " not in head and "at least 60" in head
 
 
+def test_a_trend_whose_thd_stayed_below_the_noise_says_so_not_that_it_only_listened(app):
+    """Readings over time with a tone playing, every THD reading below the noise (a quiet device, a loopback): the THD
+    view has nothing to draw and says it needs a harmonic above the noise, not that the run only listened; a run that
+    only listened still says that."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(trend={"duration": 2, "fft": 8192, "show": "THD"})
+    c.run("trend", wait=True)
+    res = c.results("trend")
+    g = res["results"]["graph"]
+    for ch in ("L", "R"):
+        g[ch]["thd"] = [None] * len(g["t"])
+
+    def empty(r):
+        return run(tmp, c, ctl, "QA.S.results.trend = " + json.dumps(r) + "; QA.S.server.view.page = 'trend';"
+                   " document.getElementById('plot').clientWidth = 0; QA.graph.render('trend');"
+                   " return [QA.graph.model(), document.getElementById('plotEmpty').innerHTML];")
+    model, said = empty(res)
+    assert model is None and "THD needs a harmonic above the noise" in said and "only listened" not in said
+    res["results"]["signal"] = "Listen"
+    model, said = empty(res)
+    assert model is None and "THD and THD+N need a tone playing: this run only listened." in said
+
+
 # -- the window's layout and its words, piece by piece ------------------------------------------------------------------------
 RENDER = "QA.renderers.forEach(function (f) { f(); });"
 
@@ -1272,3 +1296,140 @@ def test_the_creator_shows_and_sets_a_step_s_place_in_a_series_and_an_ask_that_u
         assert chk["ok"] is True and chk["problem"] is None, chk["problem"]
     saved = c.save_recipe(ans["off"])
     assert c.recipe(saved["id"], raw=True)["steps"][4]["series"] == "first"
+
+
+# -- the self-test's shards (python -m app --smoke) ---------------------------------------------------------------------------
+PAGES = ["page " + p for p in ("session", "analyzer", "signal", "thd", "fr", "noise", "tvf", "tvl", "xtalk", "zout", "cmrr",
+                               "wave", "imd", "maxout", "trend", "pop", "gen", "imp", "wf")]
+# The demo sequence's steps as they were when it was split into shards (17 Nov 2026), in its order: a step added to it, or
+# renamed, is added here too, and to a shard.
+SEQUENCE = [
+    "what are you testing: every recipe in a pulldown on the welcome screen",
+    "a new project from the welcome screen",
+    "connect (demo)",
+    *PAGES,
+    "Level & distortion, once, through the hookup sheet",
+    "the spectrum on a linear frequency axis, and back",
+    "the harmonics as bars over their table",
+    "a harmonic marker and its card",
+    "a note on the graph, a PNG of it, then delete the note",
+    "zoom the graph by a drag, then Back",
+    "the cursor snaps to a peak; two pins and the difference between them",
+    "Applied (blue) and Undo",
+    "Next run (amber) and Undo",
+    "waveform view",
+    "a limit on another reading: added, failed by asking for gain, marginal, removed",
+    "live, Keep, Stop",
+    "a diagnostics bundle",
+    "Noise & hum, once, averaged",
+    "Frequency response, log sweep, all three views",
+    "an LTspice simulation over the response: import, show, hide, delete",
+    "Frequency response, stepped",
+    "Frequency response, noise",
+    "stepped frequency sweep",
+    "a sweep draws itself as it runs: the curve grows point by point, then the finished result takes its place",
+    "the graph’s ranges typed: Axes, four fields, Apply; Back and Reset undo it as they do a drag",
+    "stepped level sweep",
+    "the level set at the output: volts, a level sweep in volts, watts refused without a load",
+    "impedance: the jig on the Project page, unbalanced, a sweep",
+    "crosstalk sweep: each channel alone",
+    "repeat: the square wave again and again, Stop keeps the last pass",
+    "signal generator: a square wave for two seconds, then what came back",
+    "overload recovery: a burst with a quieter tone after it, read on a loopback",
+    "switching transients: the demo thumps while the app listens",
+    "frequency sweep from an outside source: the panels listen instead of play, and say when a test file’s tones are too short",
+    "wow & flutter: the analyzer’s own tone, swung ±0.1 % at 4 Hz, read back",
+    "readings over time: a tone logged for three seconds",
+    "a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back",
+    "an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device",
+    "maximum output: the search for 1 % THD+N",
+    "intermodulation: SMPTE at one level, CCIF against level",
+    "square and triangle: a period, the edges, the readings",
+    "an overlay on the square wave: an earlier run under the one on show",
+    "output impedance: the load swap waits for Continue, then the hookup lapses",
+    "an overlay on the spectrum",
+    "an LTspice transient beside the measured harmonics: ticks on the spectrum, a column in the table",
+    "a recipe of your own into two loads: it stops for each, the outputs off, and its card has a row for each step",
+    "nothing to tick: Run runs the page; several measurements started from outside run as one job, and a report of them",
+    "the report builder: every run, black and white, with the log",
+    "Explain, the guide and a topic",
+    "the graph taller by its handle, then filling the window, then as it was",
+    "theme: light, auto, dark again; a date form; a panel folded and back",
+    "every view of every page with a run draws, or says what it needs",
+    "save a copy, close, open again from the recent list",
+    "the recipe creator from the welcome screen, no project open: a copy of a built-in recipe changed and saved",
+    "the overwrite prompt: change the name, or overwrite it",
+    "a built-in recipe’s name refused: read-only, change the name",
+    "export a recipe to a file and import it again: its name is taken, so the creator asks",
+    "a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it",
+    "the self-test’s recipes deleted: the lists no longer have them",
+    "a template: save it, apply it, delete it",
+    "a setup saved under a name, a setting changed, the setup applied, then deleted",
+    "runs out to a file and back in as copies",
+    "a run’s recording as a WAV file; a run with nothing to spare is marked suspect",
+    "a run started from outside: the window goes to it, or stays when told to",
+    "384 kHz capture: greyed out, and refused if asked for all the same",
+    "384 kHz capture: off until asked for, listens to 192 kHz, refuses to play, and back",
+    "a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops",
+    "the tone kept between runs: the output light stops it, and so does its setting",
+    "recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted",
+    "the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused",
+    "readings by hand: three typed and read, the balance, the table, and nothing typed ends it",
+    "a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed",
+    "undo and redo of settings; a panel’s Defaults as one step",
+    "what the menu bar is told: the commands that would do nothing, and those in force",
+    "typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason",
+    "the Guide: searched, browsed, the tutorial and the glossary",
+    "the list: Find narrows it by name and by setting; a recipe opens from it",
+    "Check: the hookup drawn and confirmed without running anything",
+    "the three arrangements: settings on the right, on the left, above",
+    "tiles: one hidden, remembered, and all back",
+    "the steps table sorted by a heading, and back",
+    "a name for a run: on its card, in the title, and off again",
+    "a note on a run, delete it, Undo, delete, restore from the trash, empty it",
+    "more than 60 runs: every one still within reach (the strip, the report, the export)",
+    "every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash",
+]
+# The steps that watch the clock: their shards run at real time
+CLOCKED = ["live, Keep, Stop",
+           "a sweep draws itself as it runs: the curve grows point by point, then the finished result takes its place",
+           "a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back",
+           "nothing to tick: Run runs the page; several measurements started from outside run as one job, and a report of them"]
+
+
+def selftest_table(tmp_path: Path) -> dict:
+    """selftest.js's sequence and shards as it holds them (?selftest=table), its scripts loaded as the window loads them."""
+    src = PAGE + "\n".join((JS / f).read_text(encoding="utf-8") for f in FILES)
+    src += ("\nvar URLSearchParams = function (q) { var m = {}; String(q).replace(/^\\?/, '').split('&').forEach(function (kv) {"
+            " var i = kv.indexOf('='); if (i > 0) m[kv.slice(0, i)] = kv.slice(i + 1); }); return { get: function (k) { return k in m ? m[k] : null; } }; };"
+            "\nlocation.search = '?selftest=table';\n" + (JS / "selftest.js").read_text(encoding="utf-8")
+            + "\n;JSON.stringify(window.QA_SELFTEST_TABLE)")
+    f = tmp_path / "selftest.js"
+    f.write_text(src, encoding="utf-8")
+    p = subprocess.run(["osascript", "-l", "JavaScript", str(f)], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)
+
+
+def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_order(tmp_path):
+    """python -m app --smoke runs the demo sequence in shards, at once: every step of the sequence is in exactly one shard,
+    under its own name, and each shard runs its steps in the sequence's order; the shards are the ones app/__main__.py
+    starts, in its order, the steps that watch the clock in shards at real time and the rest sped up; every shard but
+    the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
+    from app.__main__ import SMOKE_SHARDS
+    t = selftest_table(tmp_path)
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 103
+    flat = [n for s in t["shards"] for n in s["steps"]]
+    assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
+    for s in t["shards"]:
+        at = [SEQUENCE.index(n) for n in s["steps"]]
+        assert at == sorted(at), s["name"]
+        assert (s["setup"] is None) == (s["name"] == "start") and not any(n.startswith("set up") for n in s["steps"])
+    assert [s["name"] for s in t["shards"]] == list(SMOKE_SHARDS)
+    shard_of = {n: s["name"] for s in t["shards"] for n in s["steps"]}
+    assert {SMOKE_SHARDS[shard_of[n]] for n in CLOCKED} == {1.0}
+    assert all(SMOKE_SHARDS[shard_of[n]] > 1 for n in SEQUENCE if shard_of[n] not in {shard_of[c] for c in CLOCKED})
+    # the analyzer's sequence (--smoke-hw) is as it was: one sequence, in one window
+    assert t["hw"] == SEQUENCE[:2] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
+        n for n in SEQUENCE if n.startswith(("the recipe creator from", "the overwrite prompt", "a built-in recipe’s name", "export a recipe",
+                                             "a level chosen on the Recipes", "the self-test’s recipes deleted"))]

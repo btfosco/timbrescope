@@ -237,9 +237,11 @@ window.QA = (() => {
   };
 
   // -- render scheduling and actions ------------------------------------------------------------------------------------------
-  let pending = false;
+  let pending = false, due = null;
   QA.renderers = [];
-  // On the next frame, or after 80 ms when frames don't come (a hidden or occluded window gets none).
+  // On the next frame, or after renderWait ms when frames don't come (a hidden or occluded window gets none). The hidden
+  // self-test window, which nobody looks at, sets it shorter (selftest.js).
+  QA.renderWait = 80;
   QA.render = () => {
     if (pending) return;
     pending = true;
@@ -247,15 +249,20 @@ window.QA = (() => {
     const run = () => {
       if (!pending) return;
       pending = false;
+      due = null;
       cancelAnimationFrame(raf);
       clearTimeout(tm);
       for (const fn of QA.renderers) {
         try { fn(); } catch (e) { console.error(e); QA.report('render', e); }
       }
     };
+    due = run;
     raf = requestAnimationFrame(run);
-    tm = setTimeout(run, 80);
+    tm = setTimeout(run, QA.renderWait);
   };
+  // A draw asked for and not yet done, done now (the self-test looks at the window only once it shows what it was told):
+  // true if there was one
+  QA.renderNow = () => { if (!pending || !due) return false; due(); return true; };
   QA.actions = {};
   QA.on = (name, fn) => { QA.actions[name] = fn; };
   QA.errors = [];

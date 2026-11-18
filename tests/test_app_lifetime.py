@@ -4,6 +4,7 @@ odd types and paths on the recipe routes answered 400, the listen queue, and the
 of log lines. All on the simulated analyzer, on free ports, in temp folders."""
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -845,7 +846,8 @@ def test_a_start_with_a_window_says_so_from_the_moment_its_api_answers(how, tmp_
     monkeypatch.setattr(M, "Controller", Connecting)
     monkeypatch.setattr(M, "_window", opened)
     monkeypatch.setattr(M, "_headless", opened)
-    argv = {"window": [], "headless": ["--headless"], "self-test": ["--smoke"]}[how]
+    # (a self-test in this process: one shard of it; --smoke alone starts every shard, each a process of its own)
+    argv = {"window": [], "headless": ["--headless"], "self-test": ["--smoke", "--smoke-shard", "start"]}[how]
     assert M.main(argv + ["--demo", "--port", "0", "--projects-dir", str(tmp_path / "projects")]) == 0
     if how == "window":
         assert seen["answer"] == {"window": True, "front": True} and seen["second"] == 0 and "alerts" not in seen
@@ -1124,3 +1126,157 @@ def test_a_busy_app_is_found_running_though_it_can_t_say_its_project_in_time(app
     assert r == {"pid": os.getpid(), "port": srv.port, "named": True, "project": None}
     words = M._already_running_words(r)
     assert f"(pid {os.getpid()}, port {srv.port})" in words and "python -m app.client quit" in words
+
+
+class _Shard:
+    """A shard's process as python -m app --smoke starts it, stood in for: it writes its result as the window would have
+    posted it (the steps, ok or not) and its output, and ends with its exit code."""
+    failing: set = set()
+
+    def __init__(self, cmd, stdout=None, **kw):
+        type(self).started.append(cmd)
+        name, report = cmd[cmd.index("--smoke-shard") + 1], cmd[cmd.index("--smoke-report") + 1]
+        ok = name not in self.failing
+        steps = [{"name": "set up: a project", "ok": True, "ms": 300, "detail": ""},
+                 dict({"name": name + ": a step", "ok": ok, "ms": 2500}, **({"detail": "fine"} if ok else {"error": "it broke"}))]
+        Path(report).write_text(json.dumps({"report": {"mode": "demo", "done": True, "ok": ok, "steps": steps, "errors": []}}), encoding="utf-8")
+        stdout.write("the window's own output\n")
+        self.code = 0 if ok else 1
+
+    def poll(self):
+        return self.code
+
+    def wait(self):
+        return self.code
+
+    def kill(self):
+        pass
+
+
+@pytest.mark.parametrize("failing", [set(), {"two"}])
+def test_the_self_test_runs_its_shards_at_once_and_says_each_one_s_steps_then_one_result(failing, monkeypatch, capsys):
+    """python -m app --smoke: every shard at once, each a process of its own (python -m app --smoke --smoke-shard NAME,
+    this same code), their steps grouped by shard with how fast each one's analyzer ran, then one result line (the
+    failures with their shard), the wall time and each shard's; 0 only if every shard passed, and a failing shard's
+    output kept and said where."""
+    monkeypatch.setattr(M, "SMOKE_SHARDS", {"one": 64.0, "two": 1.0})
+    monkeypatch.setattr(_Shard, "failing", failing)
+    monkeypatch.setattr(_Shard, "started", [], raising=False)
+    monkeypatch.setattr(M.subprocess, "Popen", _Shard)
+    assert M.main(["--smoke"]) == (1 if failing else 0)
+    out = capsys.readouterr().out
+    cmds = _Shard.started
+    assert [c[c.index("--smoke-shard") + 1] for c in cmds] == ["one", "two"]
+    assert all(c[0] == sys.executable and c[1:4] == ["-m", "app", "--smoke"] and "--smoke-timeout" in c for c in cmds)
+    one, two = out.index("Shard one (the simulated analyzer 64 times faster)"), out.index("Shard two (real time)")
+    assert one < out.index("  ok   one: a step") < two < out.index("two: a step")
+    assert out.count("set up: a project") == 2
+    assert re.search(r"Wall time [\d.]+ s · one [\d.]+ s, two [\d.]+ s", out)
+    if failing:
+        assert "  FAIL two: a step" in out and "Self-test FAILED (demo), in 1 of 2 shards:\n  two: two: a step: it broke" in out
+        kept = re.search(r"its whole output: (\S+two\.log)", out).group(1)
+        assert Path(kept).read_text(encoding="utf-8") == "the window's own output\n" and "    | the window's own output" in out
+        import shutil
+        shutil.rmtree(Path(kept).parent, ignore_errors=True)
+    else:
+        assert "Self-test passed (demo)" in out and "FAIL" not in out and "its whole output" not in out
+
+
+def test_a_shard_of_the_self_test_is_named_and_only_of_the_demo(capsys):
+    """--smoke-shard takes the shards' names only, and isn't a part of --smoke-hw or --smoke-serial."""
+    with pytest.raises(SystemExit):
+        M._args(["--smoke-shard", "no-such-shard"])
+    assert "invalid choice" in capsys.readouterr().err
+    assert M.main(["--smoke-hw", "--smoke-shard", "start"]) == 2 and M.main(["--smoke", "--smoke-serial", "--smoke-shard", "start"]) == 2
+    assert "--smoke-shard is a shard of the demo self-test" in capsys.readouterr().err
+    a = M._args(["--smoke", "--smoke-serial"])
+    assert a.smoke_serial and a.smoke_shard is None and a.smoke_timeout is None
+
+
+class _Running:
+    """A shard's process that runs until it is told to stop: told (SIGTERM, as the runner passes a stop on), it writes how
+    far it got, as the window would have posted it, into its result file, clears away the folder it made in its TMPDIR,
+    and ends; killed, it just ends. The first one to be looked at asks the runner itself to stop (`signal`)."""
+    signal = signal.SIGTERM
+    told: list = []
+    looked = False
+
+    def __init__(self, cmd, stdout=None, env=None, **kw):
+        self.name, self.report = cmd[cmd.index("--smoke-shard") + 1], cmd[cmd.index("--smoke-report") + 1]
+        self.own = Path(env["TMPDIR"]) / ("qa403-smoke-" + self.name)
+        self.own.mkdir()                                   # as a shard's mkdtemp makes its throwaway folder
+        self.code = None
+
+    def poll(self):
+        if not _Running.looked:
+            _Running.looked = True
+            if _Running.signal == signal.SIGINT:           # Ctrl-C, as Python raises it (a test worker may ignore the signal)
+                raise KeyboardInterrupt
+            os.kill(os.getpid(), _Running.signal)          # SIGTERM to the runner
+        return self.code
+
+    def send_signal(self, sig):
+        type(self).told.append((self.name, sig))
+        steps = [{"name": "set up: a project", "ok": True, "ms": 300, "detail": ""}]
+        Path(self.report).write_text(json.dumps({"report": {"mode": "demo", "done": False, "ok": None, "steps": steps, "errors": [], "visibility": "hidden"}}), encoding="utf-8")
+        self.own.rmdir()
+        self.code = 1
+
+    def wait(self):
+        return self.code
+
+    def kill(self):
+        self.code = -9
+
+
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
+def test_the_self_test_stopped_stops_its_shards_says_how_far_they_got_and_leaves_nothing_behind(sig, monkeypatch, capsys, tmp_path):
+    """Ctrl-C, or SIGTERM to python -m app --smoke: every shard still running is told to stop as that signal tells the app
+    (SIGTERM: it says how far it got and clears its folder away), then the runner says how far each got and that it was
+    stopped, removes its own folder (the shards' throwaway folders were made inside it: TMPDIR), exits 1, and gives its
+    signals back as they were."""
+    monkeypatch.setattr(M, "SMOKE_SHARDS", {"one": 64.0, "two": 1.0})
+    monkeypatch.setattr(_Running, "signal", sig)
+    monkeypatch.setattr(_Running, "told", [])
+    monkeypatch.setattr(_Running, "looked", False)
+    monkeypatch.setattr(M.subprocess, "Popen", _Running)
+
+    def mkdtemp(prefix=""):                                  # the runner's own folder, where it can be seen
+        (tmp_path / prefix).mkdir()
+        return str(tmp_path / prefix)
+    monkeypatch.setattr(M.tempfile, "mkdtemp", mkdtemp)
+    before = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT)
+    assert M.main(["--smoke"]) == 1
+    out = capsys.readouterr().out
+    assert sorted(_Running.told) == [("one", signal.SIGTERM), ("two", signal.SIGTERM)]
+    words = M.SIGNAL_WORDS[sig]
+    assert f"Stopping: {words}; telling the 2 shards still running to stop" in out
+    assert "Shard one (the simulated analyzer 64 times faster)" in out and "Self-test didn't finish; it got this far" in out
+    assert f"Self-test stopped (demo): {words}, with 2 of 2 shards not through:\n  one: stopped with the rest ({words})\n  two: stopped with the rest ({words})" in out
+    assert "its whole output" not in out and list(tmp_path.iterdir()) == []          # nothing left behind
+    assert (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT)) == before
+
+
+def test_a_shard_whose_steps_passed_but_whose_window_reported_an_error_says_so():
+    """A shard's every step passed, yet its window reported an error outside them: the result line says that, not that
+    it didn't finish; one stopped for its time, one stopped with the rest and one that ended with an error of its own say
+    so too."""
+    ok = [{"name": "a step", "ok": True, "ms": 10}]
+    rep = {"done": True, "ok": False, "steps": ok, "errors": ["render: TypeError: x is undefined", "another"]}
+    assert M._shard_failure(rep, {"code": 1}) == "every step passed, but the window reported an error outside them: render: TypeError: x is undefined (and 1 more)"
+    assert M._shard_failure({"done": True, "ok": True, "steps": ok, "errors": []}, {"code": 3}) == "every step passed, but its process ended with exit 3"
+    assert M._shard_failure({"done": False, "steps": ok}, {"code": 1}) == "didn't finish"
+    assert M._shard_failure(None, {"code": -9, "killed": True}) == "stopped, it took too long"
+    assert M._shard_failure(None, {"code": 1, "stopped": True}, "Ctrl-C (SIGINT)") == "stopped with the rest (Ctrl-C (SIGINT))"
+    assert M._shard_failure(None, {"code": 1}) == "no result (the window never reported; exit 1)"
+    bad = {"done": True, "ok": False, "steps": ok + [{"name": "b", "ok": False, "error": "it broke"}], "errors": ["x"]}
+    assert M._shard_failure(bad, {"code": 1}) == "b: it broke"
+
+
+def test_the_analyzer_s_self_test_keeps_its_own_time():
+    """--smoke-hw is as it was: the whole of it may take 900 s unless told otherwise; the demo's sequence in one window
+    (--smoke-serial) 1500 s, a shard 300 s; --smoke-timeout is each one's own."""
+    assert M._smoke_timeout(M._args(["--smoke-hw"]), "hw") == 900.0
+    assert M._smoke_timeout(M._args(["--smoke", "--smoke-serial"]), "demo") == 1500.0
+    assert M._smoke_timeout(M._args(["--smoke-shard", "start"]), "demo") == 300.0
+    assert M._smoke_timeout(M._args(["--smoke-hw", "--smoke-timeout", "60"]), "hw") == 60.0

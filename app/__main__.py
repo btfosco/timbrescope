@@ -3,9 +3,11 @@
   python -m app               open the window; connect to the QA403 if it's plugged in
   python -m app --demo        a simulated QA403 (a balanced stereo loopback): no hardware needed
   python -m app --headless    no window, the API only: for scripts (docs/api.md)
-  python -m app --smoke       hidden window, demo mode, a throwaway data folder: the window clicks through every page
-                              and measurement by itself (app/ui/js/selftest.js); exits 0 if everything passed
-  python -m app --smoke-hw    the same on the QA403 with the outputs off: no tone plays, so no hookup is needed
+  python -m app --smoke       the window clicks through every page and measurement by itself on the demo (app/ui/js/
+                              selftest.js), in shards run all at once, each in a process with a hidden window and a
+                              throwaway data folder of its own; exits 0 if everything passed (--smoke-serial: the whole
+                              sequence in one window, as it was; --smoke-shard NAME: one shard)
+  python -m app --smoke-hw    the same on the QA403 with the outputs off, in one window: no tone plays, so no hookup is needed
 
 The window opens on the welcome screen (recent projects, New, Open) unless a project is given or the preference to
 reopen the last one is on. Options: --port N (default 8403, or a free one if a program other than Timbrescope holds
@@ -62,22 +64,211 @@ def _args(argv):
     ap.add_argument("--smoke-hw", action="store_true", help="hidden self-test on the QA403 with the outputs off, then exit")
     ap.add_argument("--standard-title-bar", action="store_true", help="keep the window's standard title bar (the close, minimise and zoom buttons are otherwise in the app's own bar)")
     ap.add_argument("--front-if-running", action="store_true", help="when Timbrescope already runs with its window, bring that window to the front and exit 0, with no alert, rather than refuse to start (Timbrescope.app starts the app this way)")
-    ap.add_argument("--smoke-timeout", type=float, default=900.0, help="seconds the self-test may take (default 900: it takes about ten minutes)")
+    ap.add_argument("--smoke-serial", action="store_true", help="the demo self-test as one sequence in one window, at real time, as it ran before it was split into shards (about fifteen minutes)")
+    ap.add_argument("--smoke-shard", metavar="NAME", choices=tuple(SMOKE_SHARDS), help="only this shard of the demo self-test, in this process: " + ", ".join(SMOKE_SHARDS))
+    ap.add_argument("--smoke-timeout", type=float, default=None, help=f"seconds each shard of the self-test may take (default {SMOKE_SHARD_TIMEOUT:g}); with --smoke-serial, the whole of it (default {SMOKE_TIMEOUT:g}); with --smoke-hw, the whole of it (default {SMOKE_HW_TIMEOUT:g})")
+    ap.add_argument("--smoke-report", help=argparse.SUPPRESS)       # a shard's result, as JSON, for the run that started it
     return ap.parse_args(argv)
+
+
+# The demo self-test's shards (app/ui/js/selftest.js, shards()), started all at once, each in a process of its own, and
+# how fast each one's simulated analyzer runs against the clock: real time (1) for the shards whose steps watch it (live
+# mode, a sweep seen growing, a measurement's own progress, a sequence's progress line), SMOKE_FAST times faster for the
+# rest. Sped up, the analyzer gives the same data, only sooner, and the waits for it to settle shorten with it
+# (qa403.fake, QA403.pace).
+SMOKE_FAST = 64.0
+SMOKE_SHARDS = {"start": SMOKE_FAST, "live": 1.0, "progress": 1.0, "sweeps": SMOKE_FAST, "more": SMOKE_FAST,
+                "report": SMOKE_FAST, "views": SMOKE_FAST, "recipes": SMOKE_FAST, "readings": SMOKE_FAST, "files": SMOKE_FAST,
+                "window": SMOKE_FAST}
+SMOKE_SHARD_TIMEOUT = 300.0         # seconds a shard may take (the longest takes about a minute, all of them at once)
+SMOKE_TIMEOUT = 1500.0              # seconds the whole sequence in one window may take (--smoke-serial)
+SMOKE_HW_TIMEOUT = 900.0            # seconds the analyzer's own sequence may take (--smoke-hw), as it always had
+SMOKE_GRACE_S = 60.0                # and a shard's process this much longer to report and end, before it is stopped
+SMOKE_STOP_S = 30.0                 # seconds the shards have, once told to stop, to say how far they got and clear away
+
+
+def _step_lines(report) -> list:
+    """A self-test's steps, a line each (ok or FAIL, the step, its seconds, what it found or why it failed), and the
+    window's errors; first a line saying so when it didn't finish."""
+    if not report:
+        return []
+    out = [] if report.get("done", True) else ["Self-test didn't finish; it got this far (page " + str(report.get("visibility")) + "):"]
+    for s in report.get("steps", []):
+        mark = "ok  " if s.get("ok") else "FAIL"
+        out.append(f"  {mark} {s['name']:<55} {s.get('ms', 0) / 1000:6.1f} s  {s.get('detail') or s.get('error', '')}")
+    out.extend(f"  window error: {e}" for e in report.get("errors", []))
+    return out
 
 
 def _print_selftest(report) -> None:
     if not report:
         print("Self-test: no result (the window never reported).")
         return
-    if not report.get("done", True):
-        print("Self-test didn't finish; it got this far (page " + str(report.get("visibility")) + "):")
-    for s in report.get("steps", []):
-        mark = "ok  " if s.get("ok") else "FAIL"
-        print(f"  {mark} {s['name']:<55} {s.get('ms', 0) / 1000:6.1f} s  {s.get('detail') or s.get('error', '')}")
-    for e in report.get("errors", []):
-        print("  window error:", e)
+    for line in _step_lines(report):
+        print(line)
     print("Self-test", "passed" if report.get("ok") else "FAILED", f"({report.get('mode')})")
+
+
+def _smoke_parallel(args) -> int:
+    """python -m app --smoke: every shard of the demo self-test at once, each a process of its own (python -m app --smoke
+    --smoke-shard NAME, its own throwaway data and config folders, a free port, a hidden window), then their steps grouped
+    by shard, one result line, the wall time and each shard's. A shard that fails doesn't stop the others; exits 0 only
+    if every shard passed. The shards' logs and results are kept in a folder
+    (said) when one fails, else thrown away; each shard removes its own data folder as it ends.
+
+    Stopped (Ctrl-C, or SIGTERM or SIGHUP to it), it tells every shard still running to stop as that signal tells the
+    app (each says how far it got and clears its folder away), gives them SMOKE_STOP_S to do so (told again, it doesn't
+    wait), stops any left, then says how far each got and clears its own folder away, theirs inside it: nothing is left
+    behind. Exits 1."""
+    import time
+    timeout = args.smoke_timeout or SMOKE_SHARD_TIMEOUT
+    work = Path(tempfile.mkdtemp(prefix="qa403-smoke-shards-"))
+    env = dict(os.environ)          # the shards run this same code, wherever it was started from
+    here = str(Path(__file__).resolve().parents[1])
+    env["PYTHONPATH"] = here + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["TMPDIR"] = str(work)       # a shard's throwaway folders inside this run's: whatever a shard leaves goes with it
+    print(f"{APP_NAME} {APP_VERSION} · self-test (demo): {len(SMOKE_SHARDS)} shards at once, each in a hidden window of its own", flush=True)
+    t0 = time.monotonic()
+    runs, left, stopped = {}, set(), None
+
+    def ended(name, code):
+        r = runs[name]
+        r.update(code=code, seconds=time.monotonic() - r["start"])
+        r["log"].close()
+        left.discard(name)
+        print(f"  shard {name} ended in {r['seconds']:.0f} s" + ("" if code == 0 else f" (exit {code})"), flush=True)
+
+    class Stop(Exception):
+        pass
+
+    def on_signal(signum, frame):
+        raise Stop(SIGNAL_WORDS.get(signum, f"signal {signum}"))
+
+    def handle(sig, how):                            # (only the main thread may: elsewhere the signals stay as they are)
+        try:
+            before.setdefault(sig, signal.signal(sig, how))
+        except ValueError:
+            pass
+
+    caught = [sig for sig in (signal.SIGTERM, signal.SIGHUP) if signal.getsignal(sig) is not signal.SIG_IGN]
+    before = {}
+    for sig in caught:                               # (Ctrl-C: Python's KeyboardInterrupt, as ever)
+        handle(sig, on_signal)
+    try:
+        try:
+            for name in SMOKE_SHARDS:
+                log = open(work / f"{name}.log", "w", encoding="utf-8")
+                cmd = [sys.executable, "-m", "app", "--smoke", "--smoke-shard", name, "--smoke-timeout", f"{timeout:g}",
+                       "--smoke-report", str(work / f"{name}.json")]
+                runs[name] = {"log": log, "start": time.monotonic()}
+                runs[name]["proc"] = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, cwd=here)
+                left.add(name)
+            while left:
+                for name in sorted(left):
+                    r = runs[name]
+                    code = r["proc"].poll()
+                    if code is None and time.monotonic() - r["start"] > timeout + SMOKE_GRACE_S:
+                        r["proc"].kill()                 # it didn't end, even after its own time ran out
+                        code, r["killed"] = r["proc"].wait(), True
+                    if code is not None:
+                        ended(name, code)
+                if left:
+                    time.sleep(0.2)
+        except (KeyboardInterrupt, Stop) as e:
+            stopped = str(e) if isinstance(e, Stop) else SIGNAL_WORDS[signal.SIGINT]
+        if stopped:                                  # every shard still running told to stop, as the signal tells the app
+            again = []
+            for sig in [signal.SIGINT] + caught:     # told again: no more waiting
+                handle(sig, lambda signum, frame: again.append(signum))
+            left.update(n for n in runs if "proc" in runs[n] and "code" not in runs[n])   # (one started as it was stopped)
+            print(f"Stopping: {stopped}; telling the {len(left)} shards still running to stop", flush=True)
+            for name in [n for n in runs if "proc" not in runs[n]]:      # (one stopped as it was being started)
+                runs[name]["log"].close()
+                runs[name].update(code=None, seconds=0.0)
+            for name in sorted(left):
+                runs[name]["stopped"] = True
+                try:
+                    runs[name]["proc"].send_signal(signal.SIGTERM)
+                except OSError:
+                    pass
+            end = time.monotonic() + SMOKE_STOP_S
+            while left and not again and time.monotonic() < end:
+                for name in sorted(left):
+                    code = runs[name]["proc"].poll()
+                    if code is not None:
+                        ended(name, code)
+                time.sleep(0.1)
+            for name in sorted(left):                # still not ended: stopped at once
+                runs[name]["proc"].kill()
+                ended(name, runs[name]["proc"].wait())
+    finally:
+        for sig, was in before.items():
+            signal.signal(sig, was)
+    wall = time.monotonic() - t0
+    failed = []
+    for name, r in runs.items():
+        try:
+            got = json.loads((work / f"{name}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            got = {}
+        rep = got.get("report")
+        speed = SMOKE_SHARDS[name]
+        print(f"Shard {name} ({'real time' if speed == 1 else f'the simulated analyzer {speed:g} times faster'}) · {r['seconds']:.1f} s")
+        for line in _step_lines(rep):
+            print(line)
+        ok = bool(rep and rep.get("ok")) and r["code"] == 0
+        if not ok:
+            failed.append(f"  {name}: {_shard_failure(rep, r, stopped)}")
+            if stopped:
+                continue                             # (its output goes with the rest)
+            print(f"  (its whole output: {work / (name + '.log')})")
+            tail = [ln.rstrip() for ln in (work / f"{name}.log").read_text(encoding="utf-8", errors="replace").splitlines()]
+            for ln in [ln for ln in tail if not ln.startswith(("  ok ", "  FAIL "))][-14:]:
+                print("    |", ln)
+    if stopped:
+        print(f"Self-test stopped (demo): {stopped}, with {len(failed)} of {len(runs)} shards not through" + (":" if failed else ""))
+        for line in failed:
+            print(line)
+    elif failed:
+        print("Self-test FAILED (demo), in", len(failed), "of", len(runs), "shards:")
+        for line in failed:
+            print(line)
+    else:
+        print("Self-test passed (demo)")
+    if stopped or not failed:
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"Wall time {wall:.1f} s · " + ", ".join(f"{n} {r['seconds']:.1f} s" for n, r in runs.items()), flush=True)
+    return 1 if failed or stopped else 0
+
+
+def _smoke_timeout(args, smoke) -> float:
+    """Seconds a self-test in this process may take: --smoke-timeout, else a shard's (SMOKE_SHARD_TIMEOUT), the
+    analyzer's sequence's as it always was (--smoke-hw, SMOKE_HW_TIMEOUT), or the whole demo sequence's (--smoke-serial)."""
+    return args.smoke_timeout or (SMOKE_SHARD_TIMEOUT if args.smoke_shard else SMOKE_HW_TIMEOUT if smoke == "hw" else SMOKE_TIMEOUT)
+
+
+def _shard_failure(rep, r, stopped=None) -> str:
+    """Why a shard didn't pass, in words: its failing step and why, else what ended it (`r`: its process's code, killed
+    for taking too long, stopped with the rest), else the window's error outside any step, else that it didn't finish."""
+    bad = [s for s in (rep or {}).get("steps", []) if not s.get("ok")]
+    if bad:
+        return "; ".join(f"{s['name']}: {s.get('error', '')}" for s in bad)
+    if r.get("stopped"):
+        return f"stopped with the rest ({stopped})" if stopped else "stopped with the rest"
+    if r.get("killed"):
+        return "stopped, it took too long"
+    if r.get("code") is None:
+        return "not started"
+    if rep and rep.get("done", True):
+        errors = rep.get("errors") or []
+        if errors:
+            more = f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""
+            return f"every step passed, but the window reported an error outside them: {str(errors[0])[:200]}{more}"
+        if r.get("code"):
+            return f"every step passed, but its process ended with exit {r['code']}"
+    if rep:
+        return "didn't finish"
+    return f"no result (the window never reported; exit {r.get('code')})"
 
 
 def _dress_as_app() -> None:
@@ -95,13 +286,19 @@ def _dress_as_app() -> None:
         pass
 
 
-def _keep_running_hidden(window) -> None:
+def _keep_running_hidden(window, early: bool = True) -> None:
     """A self-test runs in a hidden window. WebKit throttles a hidden page's timers to about a second, and now and then
     stops them altogether: the heartbeat went 1 s, 2 s, then quiet, and the test timed out (10 Nov 2026, about one run in
     four, then every hw run; sampled, the web content process sat idle: its timers had stopped, nothing was looping).
     So the self-test window turns off WebKit's hidden-page timer throttling, its growing throttling and its process
-    suppression (WKPreferences SPI, guarded), and the public inactiveSchedulingPolicy = none, once the page has loaded.
+    suppression (WKPreferences SPI, guarded), and the public inactiveSchedulingPolicy = none: before the page loads, and
+    again once it has. Set only once it had loaded, the page could still be suspended a few seconds in (17 Nov 2026,
+    shards of the self-test started from a program in the background, the app never active: WKWebView._isSuspended
+    turned true about 7 s in, and the page never ran again); set before it loads, it isn't. early False: once it has
+    loaded only (the analyzer's self-test, --smoke-hw, as it always had).
     Only the hidden self-test window: a window someone looks at keeps WebKit's defaults."""
+    said = []
+
     def apply():
         try:
             from webview.platforms.cocoa import BrowserView
@@ -119,7 +316,9 @@ def _keep_running_hidden(window) -> None:
                     if prefs.respondsToSelector_(sel):
                         getattr(prefs, sel.replace(":", "_"))(False)
                         done.append(label)
-                print("Self-test window:", ", ".join(done) or "no WebKit switches available", flush=True)
+                if not said:                              # (said once: the same again once the page has loaded)
+                    said.append(True)
+                    print("Self-test window:", ", ".join(done) or "no WebKit switches available", flush=True)
             if not views:
                 print("Self-test window: no web view to keep running", flush=True)
         except Exception as e:
@@ -132,6 +331,8 @@ def _keep_running_hidden(window) -> None:
         except Exception:
             pass
 
+    if early:
+        window.events.before_show += apply         # on the main thread, the web view made, its page not yet asked for
     window.events.loaded += loaded
 
 
@@ -259,12 +460,33 @@ def _every_quit_closes_the_window(window, close, ctl, report=print, end_now=None
     AppHelper.callAfter(MachSignals.signal, signal.SIGINT, on_signal)
 
 
-def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True) -> int:
+def _self_test_stays_out_of_the_way() -> None:
+    """A self-test's hidden window takes no place in the Dock and never comes to the front (several run at once, while
+    someone may be at work in another app), and its process isn't put to sleep while it runs in the background (App Nap
+    slows a background app's timers: the self-test waits on them)."""
+    try:
+        import AppKit
+        import webview.platforms.cocoa  # noqa: F401  (pywebview sets an ordinary app's policy as it loads: first, then this)
+        from Foundation import NSActivityUserInitiatedAllowingIdleSystemSleep, NSProcessInfo
+        AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
+        _activity.append(NSProcessInfo.processInfo().beginActivityWithOptions_reason_(
+            NSActivityUserInitiatedAllowingIdleSystemSleep, "the self-test runs"))
+    except Exception as e:                               # noqa: BLE001  (it runs all the same, as before)
+        print("Self-test window: left as it was:", e, flush=True)
+
+
+_activity: list = []                # a self-test's hold on App Nap (kept for the life of the process)
+
+
+def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True, shard: str | None = None) -> int:
     import webview
 
-    _dress_as_app()
+    if smoke == "demo":                            # (the analyzer's self-test, --smoke-hw, as it always had)
+        _self_test_stays_out_of_the_way()
+    else:
+        _dress_as_app()
 
-    url = srv.url + (f"/?selftest={smoke}" if smoke else "/")
+    url = srv.url + (f"/?selftest={smoke}" + (f"&shard={shard}" if shard else "") if smoke else "/")
     # The window comes back where it was left and as large (a self-test's window is always the same size).
     place_file = CONFIG_DIR / "window.json"
     place = {}
@@ -301,7 +523,7 @@ def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True) ->
 
     srv.on_quit = close
     if smoke:
-        _keep_running_hidden(window)
+        _keep_running_hidden(window, early=smoke == "demo")
 
     def choose_folder(start: str, kind: str = "folder", types=None, name=None):
         """A native dialog: choose a folder, a file to open, or where to save one (with a name to suggest)."""
@@ -354,6 +576,12 @@ def _window(srv: AppServer, smoke, timeout: float, merged_title: bool = True) ->
     webview.start(private_mode=bool(smoke), storage_path=None if smoke else str(storage), **({"menu": menu} if menu else {}))
     if smoke:
         _print_selftest(srv.selftest)
+        report_file = getattr(srv, "selftest_report_file", None)
+        if report_file:                              # a shard's result, for the run that started it (its trace is in its output)
+            try:
+                Path(report_file).write_text(json.dumps({"report": srv.selftest}, default=str), encoding="utf-8")
+            except OSError as e:
+                print("Self-test: couldn't write its result:", e, flush=True)
         if srv.selftest and not srv.selftest.get("done", True) and srv.selftest_trace:
             print("Last progress posts (time, heartbeat, step, steps done):")
             for row in srv.selftest_trace[-6:]:
@@ -645,6 +873,13 @@ def _crash_log(folder: Path) -> None:
 
 def main(argv=None) -> int:
     args = _args(argv)
+    if args.smoke_shard and (args.smoke_hw or args.smoke_serial):
+        print("--smoke-shard is a shard of the demo self-test: not with --smoke-hw or --smoke-serial.", file=sys.stderr)
+        return 2
+    if args.smoke_shard:
+        args.smoke = True
+    if args.smoke and not args.smoke_hw and not args.smoke_serial and not args.smoke_shard:
+        return _smoke_parallel(args)                 # every shard at once, each a process of its own (this one starts none)
     smoke = "hw" if args.smoke_hw else "demo" if args.smoke else None
     if not smoke:                                    # (a self-test keeps everything to itself)
         ended = _second_start(args, API_FILE, CONFIG_DIR)
@@ -659,7 +894,9 @@ def main(argv=None) -> int:
     # A self-test keeps everything, its recent list included, in a throwaway folder.
     store = Store(Path(tmp) if tmp else Path(args.data_dir).expanduser() if args.data_dir else None,
                   config_dir=Path(tmp) / "config" if tmp else CONFIG_DIR)
-    ctl = Controller(store, demo=bool(args.demo or smoke == "demo"), project=args.project)
+    # a shard's simulated analyzer runs as fast as its steps allow (SMOKE_SHARDS); otherwise at real time
+    speed = SMOKE_SHARDS[args.smoke_shard] if args.smoke_shard else 1.0
+    ctl = Controller(store, demo=bool(args.demo or smoke == "demo"), project=args.project, fake_realtime=True if speed == 1 else speed)
     if args.project and ctl.session is None:
         print(f"Couldn't open the project {args.project}.", file=sys.stderr)
         return 2
@@ -674,6 +911,7 @@ def main(argv=None) -> int:
     srv.request_trace = {"inflight": {}, "done": []}           # the last 40 requests: for the diagnostics bundle too
     if smoke:
         srv.selftest_trace = []
+        srv.selftest_report_file = args.smoke_report
     print(f"{APP_NAME} {APP_VERSION} · API {srv.url}/api/v1 · data {store.root}" + ("" if smoke else f" · token in {API_FILE}"), flush=True)
     ctl.log_started(srv.port)
     if not args.no_connect:
@@ -687,7 +925,7 @@ def main(argv=None) -> int:
             print("Not connected:", ctl.error, flush=True)
     code = 1                                         # (an error out of the window or the API's loop: Python's own exit code)
     try:
-        code = _headless(srv) if args.headless else _window(srv, smoke, args.smoke_timeout, not args.standard_title_bar)
+        code = _headless(srv) if args.headless else _window(srv, smoke, _smoke_timeout(args, smoke), not args.standard_title_bar, args.smoke_shard)
     finally:
         # (the cause is said only if nothing said why before: pywebview's own Cmd-Q, when the page took the key, stops
         # the run loop without a word)

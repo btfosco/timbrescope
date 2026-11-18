@@ -3,24 +3,33 @@
 // the window as a person would, through the real server, and posts what it found to /api/v1/selftest.
 //   demo: every page, connect (demo), the hookup sheet, a run of each measurement, markers, Applied and Next run with
 //         Undo, the waveform, live with Keep, overlays, several measurements as one job and its report, Explain and the guide, a delete.
+//         With &shard=NAME, only that shard of it, with a setup of its own (shards(), below): python -m app --smoke
+//         runs every shard at once, each in a window of its own.
 //   hw:   every page, then Level & distortion listening only and Noise & hum on the real QA403: no tone plays. Then the
 //         recipe files and the recipe creator, as in demo (they play nothing either).
 (() => {
   const QA = window.QA;
-  const mode = new URLSearchParams(location.search).get('selftest');
+  const query = new URLSearchParams(location.search), mode = query.get('selftest'), shardName = query.get('shard');
   if (!mode) return;
   const steps = [];
   let current = 'starting', beats = 0;
+  // The window is hidden, so it gets no frames and draws on a timer instead (QA.render): a short one in the demo's
+  // self-test, since nobody looks at it and every step waits on what it draws. A frame (below) waits a little longer than
+  // that; a condition is looked at again every POLL ms, and what it reads is drawn first. The analyzer's sequence (hw)
+  // keeps the window's own pace, as it always had.
+  const quick = mode !== 'hw';
+  if (quick) QA.renderWait = 15;
+  const POLL = quick ? 25 : 80;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // A heartbeat, so a stall can be told apart: beats that stop mean the page stopped running; beats that go on mean a
   // step is waiting on something.
-  setInterval(() => {
+  const heartbeat = () => setInterval(() => {
     beats += 1;
     const peek = { page: QA.page(), panels: document.querySelectorAll('#panels .panel').length, renders: QA.S.renders || 0,
                    welcome: !!(QA.S.server && !QA.S.server.project), errors: QA.errors.slice(-3) };
     QA.post('/api/v1/selftest', { mode, done: false, ok: null, steps, beat: beats, current, peek, visibility: document.visibilityState }).catch(() => null);
   }, 1000);
-  const frame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(f); setTimeout(f, 90); });
+  const frame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(f); setTimeout(f, QA.renderWait + 10); });
   const progress = () => QA.post('/api/v1/selftest', { mode, done: false, ok: null, steps, errors: QA.errors.slice(0, 50), visibility: document.visibilityState }).catch(() => null);
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.prototype.slice.call(document.querySelectorAll(sel));
@@ -29,9 +38,11 @@
     for (;;) {
       let v = null;
       try { v = fn(); } catch (e) { v = null; }
+      // what the state says is drawn before it is looked at: a draw still to come is done now, and it is asked again
+      if (quick && v && QA.renderNow()) { try { v = fn(); } catch (e) { v = null; } }
       if (v) return v;
       if (Date.now() > end) throw new Error('timed out waiting for ' + what);
-      await sleep(80);
+      await sleep(POLL);
     }
   }
   async function step(name, fn) {
@@ -97,8 +108,8 @@
   };
 
   // The app starts on the welcome screen: make a project there, as a person would.
-  async function makeProject(name) {
-    await step('what are you testing: every recipe in a pulldown on the welcome screen', async () => {
+  function welcome(def, name) {
+    def('what are you testing: every recipe in a pulldown on the welcome screen', async () => {
       const sel = await until('the welcome screen', () => $('#welcome:not(.hidden) select#wKind'));
       const canned = (QA.S.server.recipes || []).filter((r) => r.kind === 'builtin').map((r) => r.id);
       const offered = $$('#wKind optgroup[label="Built in"] option').map((o) => o.value);
@@ -111,7 +122,7 @@
       await until('something else again', () => !QA.S.ui.wKind && !/Its recipe opens/.test($('#welcome').textContent) && !$('#welcome .wabout'));
       return canned.length + ' built-in recipes and Manual mode; choosing one shows what it is about and needs';
     });
-    await step('a new project from the welcome screen', async () => {
+    def('a new project from the welcome screen', async () => {
       await until('the welcome screen', () => $('#welcome .welcome') && !QA.S.server.project);
       await type('#wName', name);
       QA.S.ui.wName = name;
@@ -122,9 +133,9 @@
     });
   }
 
-  async function pages() {
+  function pageSteps(def) {
     for (const p of ['session', 'analyzer', 'signal'].concat(QA.MEAS)) {
-      await step('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
+      def('page ' + p, async () => { await nav(p); return $$('#panels .panel').length + ' panels'; });
     }
   }
 
@@ -139,8 +150,9 @@
   // Recipe files and the recipe creator (none of it plays a tone): the creator from the welcome screen with no project
   // open, a copy changed and saved, the overwrite prompt, a built-in name refused, export and import, a level chosen on
   // the Recipes page, and the self-test's recipes deleted again.
-  async function recipeFiles() {
-    const first = QA.S.server.project, DATA = QA.S.server.app.dataDir;
+  function recipeFileSteps(def) {
+    let first = null;                     // the project open as these steps begin: the first closes it, a later one opens it again
+    const DATA = () => QA.S.server.app.dataDir;
     const mineNamed = (name) => (QA.S.server.recipes || []).find((r) => r.kind === 'user' && r.name === name) || null;
     const openBlank = async () => {
       await click('#welcome [data-act="creator-open"]');
@@ -152,7 +164,8 @@
     };
     // what the change summary counts against the recipe copied, its steps only (the copy's own name always differs)
     const stepChanges = (c) => { const fo = c.check && c.check.changes && c.check.changes.fromOriginal; return fo ? (fo.steps || []).reduce((n, e) => n + (e.change === 'changed' ? (e.fields || []).length : 1), 0) : null; };
-    await step('the recipe creator from the welcome screen, no project open: a copy of a built-in recipe changed and saved', async () => {
+    def('the recipe creator from the welcome screen, no project open: a copy of a built-in recipe changed and saved', async () => {
+      first = QA.S.server.project;
       await nav('session');
       await click('[data-act="project-close"]');
       await until('the welcome screen', () => !QA.S.server.project && $('#welcome .welcome'));
@@ -162,6 +175,8 @@
       await choose('#creator select[data-creator="copyFrom"]', 'line-solid');
       const c = await until('the copy in the creator', () => { const x = QA.S.ui.creator; return x && x.originalId === 'line-solid' && x.draft.steps.length === src.steps.length ? x : null; });
       const lv = c.draft.levels && c.draft.levels.level;
+      // (the draft can be ready a frame before its level panel is drawn: wait for the panel, then judge both)
+      if (src.levels) await until('the level panel drawn', () => $('#creator [data-cl="label"][data-l="level"]'), 5000);
       if (src.levels && (!lv || lv.default !== src.levels.level.default || !$('#creator [data-cl="label"][data-l="level"]'))) throw new Error('the level panel: ' + JSON.stringify(lv));
       if (lv && !/^1 V/.test((lv.choices.find((x) => x.id === lv.default) || {}).label || '')) throw new Error('the default level isn’t 1 V: ' + JSON.stringify(lv));
       await until('its change summary: settings away from the defaults, no step changed from the original', () => { const k = QA.creator.checked() && c.check.changes && c.check.changes.counts; return k && k.fromDefaults > 0 && stepChanges(c) === 0 && $('#creator [data-act="creator-summary"][data-v="original"]'); });
@@ -185,7 +200,7 @@
       await until('chosen in the welcome pulldown, under Yours', () => $('#wKind') && $('#wKind').value === mine.id && $(`#wKind optgroup[label="Yours"] option[value="${CSS.escape(mine.id)}"]`));
       return mine.id + ', ' + mine.steps.length + ' steps' + (lv ? ', its level at ' + lv.default : '');
     });
-    await step('the overwrite prompt: change the name, or overwrite it', async () => {
+    def('the overwrite prompt: change the name, or overwrite it', async () => {
       await openBlank();
       await type('#crName', 'Self-test line stage');
       await save();
@@ -205,7 +220,7 @@
       });
       return 'asked twice; ' + mine.id + ' overwritten';
     });
-    await step('a built-in recipe’s name refused: read-only, change the name', async () => {
+    def('a built-in recipe’s name refused: read-only, change the name', async () => {
       const canned = QA.recipeOf('line-solid');
       await openBlank();
       await type('#crName', canned.name);
@@ -217,8 +232,8 @@
       await until('the creator closed, nothing saved', () => !QA.S.ui.creator && $('#creator.hidden') && !mineNamed(canned.name));
       return '“' + canned.name + '” refused';
     });
-    await step('export a recipe to a file and import it again: its name is taken, so the creator asks', async () => {
-      const mine = mineNamed('Self-test line stage'), path = DATA + '/selftest-recipe.json';
+    def('export a recipe to a file and import it again: its name is taken, so the creator asks', async () => {
+      const mine = mineNamed('Self-test line stage'), path = DATA() + '/selftest-recipe.json';
       const out = await QA.exportRecipe(mine.id, path);              // the API's way, no native dialog (as the runs' export)
       if (!out || !(out.bytes > 0)) throw new Error('the export: ' + JSON.stringify(out));
       const r = await QA.importRecipe(path);
@@ -232,7 +247,7 @@
       const got = await until('imported under its new name', () => !QA.S.ui.creator && mineNamed('Self-test imported'));
       return out.bytes + ' bytes out; in again as ' + got.id;
     });
-    await step('a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it', async () => {
+    def('a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it', async () => {
       await openRecent(first.path);
       await nav('recipes');
       const r = QA.recipeOf('line-solid'), lv = r.levels && r.levels.level;
@@ -254,7 +269,7 @@
       await until('nothing kept for it', () => kept() === undefined && !(QA.S.ui.recipeLevel || {})['line-solid']);
       return 'at 0.5 V, kept through closing and opening the project, then at ' + lv.default + ' again';
     });
-    await step('the self-test’s recipes deleted: the lists no longer have them', async () => {
+    def('the self-test’s recipes deleted: the lists no longer have them', async () => {
       const mine = (QA.S.server.recipes || []).filter((r) => r.kind === 'user' && /^Self-test (line stage|line stage 2|imported)$/.test(r.name));
       if (mine.length !== 3) throw new Error('the self-test’s recipes: ' + mine.map((r) => r.name).join(', '));
       for (const r of mine) {
@@ -269,8 +284,8 @@
     });
   }
 
-  async function projectRoundTrip() {
-    await step('save a copy, close, open again from the recent list', async () => {
+  function roundTrip(def) {
+    def('save a copy, close, open again from the recent list', async () => {
       const first = QA.S.server.project;
       await nav('session');
       await type('#sName', first.name + ' template');
@@ -287,9 +302,12 @@
     });
   }
 
-  async function demo() {
-    await makeProject('Self-test');
-    await step('connect (demo)', async () => {
+  // The whole sequence on the demo, every step in its order, in one project (python -m app --smoke --smoke-serial): a list
+  // of [name, what it does]. The shards (shards(), below) run these same steps, a few each, every one with a setup of its own.
+  function demoSteps() {
+    const list = [], def = (name, fn) => { list.push([name, fn]); };
+    welcome(def, 'Self-test');
+    def('connect (demo)', async () => {
       if (!QA.S.server.analyzer.connected || !QA.S.server.analyzer.demo) {
         await nav('analyzer');
         const b = $('[data-act="connect-demo"]');
@@ -298,8 +316,8 @@
       await until('connected', () => QA.S.server.analyzer.connected, 20000);
       return QA.S.server.analyzer.demo ? 'demo' : 'real';
     });
-    await pages();
-    await step('Level & distortion, once, through the hookup sheet', async () => {
+    pageSteps(def);
+    def('Level & distortion, once, through the hookup sheet', async () => {
       await nav('thd');
       if (QA.S.server.hookup.confirmed) await QA.post('/api/v1/hookup/revoke', {});
       await until('hookup withdrawn', () => !QA.S.server.hookup.confirmed);
@@ -315,7 +333,7 @@
       if (!made || Math.abs(made.share.thd + made.share.hum + made.share.noise - 1) > 0.02 || !mt || !/%\s*(noise|distortion|hum)/.test(mt.textContent)) throw new Error('what THD+N is made of: ' + JSON.stringify(made) + ' · ' + (mt && mt.textContent));
       return r.results.summary;
     });
-    await step('the spectrum on a linear frequency axis, and back', async () => {
+    def('the spectrum on a linear frequency axis, and back', async () => {
       const M0 = QA.graph.model();
       if (!M0 || M0.kind !== 'spectrum' || !M0.x.log) throw new Error('the spectrum starts on a log axis');
       await click('#graph [data-set="thd.fscale"][data-v="Linear"]');
@@ -329,7 +347,7 @@
       await until('log again, the readings as they were', () => { const M = QA.graph.model(); return M && M.x.log && !QA.S.results.thd.results.graph.spectrum.lin && QA.S.results.thd.results.channels.L.thdn === thdn; }, 15000);
       return 'linear from ' + Math.round(M1.x.lo) + ' Hz to ' + Math.round(M1.x.hi) + ' Hz, then log again';
     });
-    await step('the harmonics as bars over their table', async () => {
+    def('the harmonics as bars over their table', async () => {
       await until('bars for the harmonics', () => $('#steps .harm-bars') && $$('#steps .hb-col').length >= 4);
       const res = QA.S.results.thd.results, hs = res.channels.L.harmonics.filter((h) => h.n <= 12);
       const withBar = hs.filter((h) => h.dbc !== null).length, drawn = $$('#steps .hb-bar.l').length;
@@ -338,7 +356,7 @@
       if (!/^H2/.test(cols[0].title) || !/dBc|—/.test(cols[0].title)) throw new Error('the first column: ' + cols[0].title);
       return cols.length + ' harmonics, ' + drawn + ' with a bar on the left';
     });
-    await step('a harmonic marker and its card', async () => {
+    def('a harmonic marker and its card', async () => {
       const mk = await until('markers', () => $('.marker[data-id="H2"]') || $('.marker[data-id="H3"]'));
       mk.click();
       await until('the card', () => $('.mcard'));
@@ -346,7 +364,7 @@
       await click('[data-act="marker-close"]');
       return text.slice(0, 60);
     });
-    await step('a note on the graph, a PNG of it, then delete the note', async () => {
+    def('a note on the graph, a PNG of it, then delete the note', async () => {
       await click('[data-act="annot-toggle"]');
       const cv = $('#plot'), rc = cv.getBoundingClientRect(), P = QA.graph.PAD, pw = rc.width - P.l - P.r;
       const fire = (type, x, y, on) => (on || cv).dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: rc.left + x, clientY: rc.top + y }));
@@ -363,7 +381,7 @@
       await until('the note gone', () => (QA.S.results.thd.annotations || []).length === 0 && !$('.annot-text'));
       return 'noted, saved black and white, deleted';
     });
-    await step('zoom the graph by a drag, then Back', async () => {
+    def('zoom the graph by a drag, then Back', async () => {
       const cv = $('#plot'), rc = cv.getBoundingClientRect(), P = QA.graph.PAD, pw = rc.width - P.l - P.r;
       const fire = (type, x, y, on) => (on || cv).dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: rc.left + x, clientY: rc.top + y }));
       const lo = QA.graph.model().x.lo;
@@ -377,7 +395,7 @@
       await until('the whole graph', () => QA.graph.model() && !QA.graph.model().zoomed && !QA.graph.model().fine && !$('[data-act="zoom-back"]'));
       return 'zoomed to ' + QA.hzShort(z.lo) + ' – ' + QA.hzShort(z.hi) + ' at full resolution, and back';
     });
-    await step('the cursor snaps to a peak; two pins and the difference between them', async () => {
+    def('the cursor snaps to a peak; two pins and the difference between them', async () => {
       const cv = $('#plot'), rc = cv.getBoundingClientRect(), P = QA.graph.PAD, pw = rc.width - P.l - P.r;
       const M = QA.graph.model(), f0 = QA.S.results.thd.results.fundamentalHz;
       const near = M.cursor(M.x.map(f0 * 1.03));                      // a little to the side of the tone
@@ -396,7 +414,7 @@
       await until('no pins', () => !$('.pin'));
       return 'snapped to ' + QA.hzShort(near.x) + '; pinned, measured, removed';
     });
-    await step('Applied (blue) and Undo', async () => {
+    def('Applied (blue) and Undo', async () => {
       await choose('#tiles select[data-set="thd.weight"]', 'A');
       await until('the blue note', () => $('.note.blue'));
       await until('the A-weighted reading', () => QA.S.results.thd && QA.S.results.thd.results.weighting === 'A');
@@ -404,14 +422,14 @@
       await until('the blue note gone', () => !$('.note.blue'));
       return 'ok';
     });
-    await step('Next run (amber) and Undo', async () => {
+    def('Next run (amber) and Undo', async () => {
       await click('[data-set="thd.range"][data-v="12"]');
       await until('the amber note', () => $('.note.amber'));
       await click('.note.amber [data-act="revert"]');
       await until('the amber note gone', () => !$('.note.amber'));
       return 'ok';
     });
-    await step('waveform view', async () => {
+    def('waveform view', async () => {
       await click('[data-set="thd.view"][data-v="Waveform"]');
       await until('the waveform', () => QA.graph.model() && QA.graph.model().kind === 'wave');
       await click('[data-set="thd.view"][data-v="Residual"]');
@@ -445,7 +463,7 @@
       if (!pol || !/Normal/.test(pol.textContent) || !pk || !/dB/.test(pk.textContent)) throw new Error('polarity and peaks: ' + (pol && pol.textContent) + ' · ' + (pk && pk.textContent));
       return 'ok';
     });
-    await step('a limit on another reading: added, failed by asking for gain, marginal, removed', async () => {
+    def('a limit on another reading: added, failed by asking for gain, marginal, removed', async () => {
       await nav('thd');
       if (!QA.settings().limits.on) await QA.set('limits', 'on', true);
       await until('the limits card and the readings to choose from', () => $('#moreLimits:not(.hidden) [data-act="rule-add"]:not([disabled])'));
@@ -469,7 +487,7 @@
       await until('the limit gone, the verdict as it was', () => !QA.settings().moreLimits && QA.S.results.thd.verdict && !QA.S.results.thd.verdict.more);
       return 'gain at least 6 dB failed the loopback; ±0.1 with a margin read marginal';
     });
-    await step('live, Keep, Stop', async () => {
+    def('live, Keep, Stop', async () => {
       const runs0 = QA.S.server.session.runs;
       await click('[data-act="run"]');
       await until('the sheet or live mode', () => $('#sheet:not(.hidden) .dialog') || QA.S.live, 20000);
@@ -488,14 +506,14 @@
       await until('live stopped', () => !QA.S.server.live && !QA.S.server.analyzer.outputOn, 10000);
       return 'kept; recorded and stopped';
     });
-    await step('a diagnostics bundle', async () => {
+    def('a diagnostics bundle', async () => {
       await nav('analyzer');
       QA.S.ui.toast = null;
       await click('[data-act="diag-bundle"]');
       await until('the bundle', () => QA.S.ui.toast && /^Saved .*diagnostics_/.test(QA.S.ui.toast.text), 30000);
       return QA.S.ui.toast.text;
     });
-    await step('Noise & hum, once, averaged', async () => {
+    def('Noise & hum, once, averaged', async () => {
       await nav('noise');
       await choose('select[data-set="noise.avg"]', 2);
       await settled('noise.avg');
@@ -512,7 +530,7 @@
       await choose('select[data-set="noise.avg"]', 1);
       return r.results.summary + ' · ' + r.results.averages + ' averages';
     });
-    await step('Frequency response, log sweep, all three views', async () => {
+    def('Frequency response, log sweep, all three views', async () => {
       await nav('fr');
       const r = await runOnce('fr');
       for (const v of ['Phase', 'Group delay', 'Gain']) {
@@ -536,7 +554,7 @@
       QA.render();
       return r.results.summary + ' · none found reads "< −80 dB, below this sweep’s noise"';
     });
-    await step('an LTspice simulation over the response: import, show, hide, delete', async () => {
+    def('an LTspice simulation over the response: import, show, hide, delete', async () => {
       await nav('fr');
       let text = 'Freq.\tV(out)\n';
       for (let i = 0; i <= 60; i++) { const f = 10 * Math.pow(10, i / 15), g = -10 * Math.log10(1 + Math.pow(f / 20000, 2)); text += f.toExponential(6) + '\t(' + g.toExponential(6) + 'dB,' + (-Math.atan(f / 20000) * 180 / Math.PI).toExponential(6) + '°)\n'; }
@@ -549,7 +567,7 @@
       await until('deleted', () => !(QA.S.server.references || []).length);
       return 'imported ' + r.traces.length + ' trace, drawn, hidden, deleted';
     });
-    await step('Frequency response, stepped', async () => {
+    def('Frequency response, stepped', async () => {
       await click('[data-set="fr.method"][data-v="Stepped"]');
       await choose('select[data-set="fr.ppo"]', '1');
       await settled('fr.ppo');
@@ -557,7 +575,7 @@
       await click('[data-set="fr.method"][data-v="Chirp"]');
       return r.results.method + ' · ' + r.results.graph.L.f.length + ' tones';
     });
-    await step('Frequency response, noise', async () => {
+    def('Frequency response, noise', async () => {
       await click('[data-set="fr.method"][data-v="Noise"]');
       await choose('select[data-set="fr.navg"]', 4);
       await settled('fr.navg');
@@ -569,7 +587,7 @@
       if (!(r.results.channels.L.cohMean > 0.99)) throw new Error('loopback coherence ' + r.results.channels.L.cohMean);
       return r.results.method + ' · coherence ' + r.results.channels.L.cohMean;
     });
-    await step('stepped frequency sweep', async () => {
+    def('stepped frequency sweep', async () => {
       await nav('tvf');
       await choose('select[data-set="tvf.pts"]', '1');
       await choose('select[data-set="tvf.fft"]', 8192);
@@ -597,7 +615,7 @@
       await QA.set('limits', 'tvf', before);
       return r.results.summary + ' · limit dragged ' + before + ' to ' + after + ' dB';
     });
-    await step('a sweep draws itself as it runs: the curve grows point by point, then the finished result takes its place', async () => {
+    def('a sweep draws itself as it runs: the curve grows point by point, then the finished result takes its place', async () => {
       await nav('tvf');
       await choose('select[data-set="tvf.pts"]', '6');
       await until('six steps to the octave', () => QA.settings().tvf.pts === '6');
@@ -630,7 +648,7 @@
       await until('one step to the octave again', () => QA.settings().tvf.pts === '1');
       return 'seen at ' + sizes.join(', ') + ' of ' + r.results.steps.length + ' points';
     });
-    await step('the graph’s ranges typed: Axes, four fields, Apply; Back and Reset undo it as they do a drag', async () => {
+    def('the graph’s ranges typed: Axes, four fields, Apply; Back and Reset undo it as they do a drag', async () => {
       await nav('tvf');
       await until('the sweep’s graph, not zoomed', () => { const M = QA.graph.model(); return M && !M.growing && !M.zoomed && $('[data-act="axes-toggle"]'); });
       await click('[data-act="axes-toggle"]');
@@ -655,7 +673,7 @@
       await until('the fields away', () => !$('.axes-row'));
       return '100 Hz to 10 kHz, then −120 to −80 dB, typed; Back and Reset undid them';
     });
-    await step('stepped level sweep', async () => {
+    def('stepped level sweep', async () => {
       await nav('tvl');
       await type('input[data-set="tvl.from"]', '-20');
       await type('input[data-set="tvl.step"]', '5');
@@ -667,7 +685,7 @@
       for (const v of ['Output level', 'Gain', 'THD+N']) { await choose('select[data-set="tvl.show"]', v); await until(v, () => QA.settings().tvl.show === v); }
       return r.results.summary;
     });
-    await step('the level set at the output: volts, a level sweep in volts, watts refused without a load', async () => {
+    def('the level set at the output: volts, a level sweep in volts, watts refused without a load', async () => {
       // The demo is a loopback, so the probe reads 0 dB of gain and 0.5 V out takes -6.02 dBV from the generator.
       await click('[data-set="tvl.drive"][data-v="Output volts"]');
       await type('input[data-set="tvl.fromV"]', '0.05');
@@ -691,7 +709,7 @@
       await until('back to the generator', () => QA.settings().thd.drive === 'Generator');
       return r.results.summary + ' · ' + M.xUnit + ' · generator ' + d.generatorDbv.toFixed(2) + ' dBV for ' + d.text;
     });
-    await step('impedance: the jig on the Project page, unbalanced, a sweep', async () => {
+    def('impedance: the jig on the Project page, unbalanced, a sweep', async () => {
       // The demo is a loopback, not a jig: the reading is meaningless, but the page, the hookup and the graph are real.
       await QA.set('session', 'dut', 'jig');
       await QA.set('session', 'device', 'Demo part');
@@ -703,7 +721,7 @@
       await QA.set('session', 'dut', 'none');
       return r.results.summary.slice(0, 50);
     });
-    await step('crosstalk sweep: each channel alone', async () => {
+    def('crosstalk sweep: each channel alone', async () => {
       await nav('xtalk');
       await choose('select[data-set="xtalk.pts"]', '1');
       await choose('select[data-set="xtalk.fft"]', 8192);
@@ -712,7 +730,7 @@
       await until('the crosstalk graph', () => QA.graph.model() && QA.graph.model().kind === 'xtalk');
       return r.results.summary;
     });
-    await step('repeat: the square wave again and again, Stop keeps the last pass', async () => {
+    def('repeat: the square wave again and again, Stop keeps the last pass', async () => {
       await nav('wave');
       const before = QA.S.server.session.runs;
       const job0 = QA.S.server.job ? QA.S.server.job.id : null;
@@ -725,7 +743,7 @@
       await until('the last pass kept', () => QA.S.server.job.state === 'done' && QA.S.server.session.runs === before + 1 && QA.S.results.wave && QA.S.results.wave.runId, 30000);
       return QA.S.server.job.cycle + ' passes, the last kept as ' + QA.S.results.wave.runId;
     });
-    await step('signal generator: a square wave for two seconds, then what came back', async () => {
+    def('signal generator: a square wave for two seconds, then what came back', async () => {
       await nav('gen');
       await choose('select[data-set="gen.signal"]', 'Square');
       await QA.set('gen', 'duration', 2);
@@ -737,7 +755,7 @@
       if (!h3 || h3.dbc === null || Math.abs(h3.dbc + 9.54) > 1) throw new Error('a square wave’s third harmonic should be 9.5 dB down, not ' + (h3 && h3.dbc));
       return r.results.summary;
     });
-    await step('overload recovery: a burst with a quieter tone after it, read on a loopback', async () => {
+    def('overload recovery: a burst with a quieter tone after it, read on a loopback', async () => {
       await nav('gen');
       await choose('select[data-set="gen.signal"]', 'Burst');
       await QA.set('gen', 'down', 20);
@@ -758,7 +776,7 @@
       await until('a sine again', () => QA.settings().gen.signal === 'Sine' && QA.settings().gen.fft === 8192);
       return rv.text;
     });
-    await step('switching transients: the demo thumps while the app listens', async () => {
+    def('switching transients: the demo thumps while the app listens', async () => {
       await nav('pop');
       await QA.set('pop', 'duration', 3);
       await click('[data-set="pop.range"][data-v="0"]');
@@ -771,7 +789,7 @@
       await click('#graph [data-set="pop.view"][data-v="The pop"]');
       return r.results.summary;
     });
-    await step('frequency sweep from an outside source: the panels listen instead of play, and say when a test file’s tones are too short', async () => {
+    def('frequency sweep from an outside source: the panels listen instead of play, and say when a test file’s tones are too short', async () => {
       await nav('tvf');
       await click('[data-set="tvf.source"][data-v="Outside source"]');
       await until('the listening panels', () => QA.settings().tvf.source === 'Outside source' && /Listen for at most/.test($('#panels').textContent) && /A test file to match/.test($('#panels').textContent));
@@ -783,7 +801,7 @@
       await until('back to playing its own tones', () => QA.settings().tvf.source === 'The analyzer' && !/Listen for at most/.test($('#panels').textContent));
       return 'listen, silence, reference and the test file’s fields shown; a 1 s tone flagged';
     });
-    await step('wow & flutter: the analyzer’s own tone, swung ±0.1 % at 4 Hz, read back', async () => {
+    def('wow & flutter: the analyzer’s own tone, swung ±0.1 % at 4 Hz, read back', async () => {
       await nav('wf');
       await click('[data-set="wf.source"][data-v="The analyzer"]');
       await QA.set('wf', 'duration', 8);
@@ -800,7 +818,7 @@
       await click('[data-set="wf.source"][data-v="Outside source"]');
       return r.results.summary;
     });
-    await step('readings over time: a tone logged for three seconds', async () => {
+    def('readings over time: a tone logged for three seconds', async () => {
       await nav('trend');
       await QA.set('trend', 'duration', 3);
       await choose('select[data-set="trend.fft"]', 8192);
@@ -810,7 +828,7 @@
       if (r.results.points < 5) throw new Error('only ' + r.results.points + ' readings');
       return r.results.summary;
     });
-    await step('a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back', async () => {
+    def('a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back', async () => {
       const box = () => $('#plotEmpty');
       // a noise reading has no steps to count: its bar runs on the time it is expected to take
       await nav('noise');
@@ -850,7 +868,7 @@
       await until('the response’s settings back', () => QA.settings().fr.sweeps === fwas.sweeps && QA.settings().fr.len === fwas.len);
       return 'noise: in progress, ' + timed + ', then the new run; response: cancelled (' + j.state + '), the run before back';
     });
-    await step('an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device', async () => {
+    def('an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device', async () => {
       await nav('signal');
       await type('input[data-set="path.pad"]', '40');
       await until('40 dB, and what it means said under it', () => QA.settings().path.pad === 40 && /analyzer plays 40 dB more, 100 times the voltage/.test($('#panels').textContent) && /can give the device/.test($('#panels').textContent));
@@ -877,7 +895,7 @@
       await until('the level as it was', () => QA.settings().thd.level === lv);
       return 'through 40 dB: gain ' + QA.sg(ch.gain, 3) + ' dB at ' + QA.m(ch.level, 2) + ' dBV at the device';
     });
-    await step('maximum output: the search for 1 % THD+N', async () => {
+    def('maximum output: the search for 1 % THD+N', async () => {
       await nav('maxout');
       await choose('select[data-set="maxout.fft"]', 8192);
       await until('settings', () => QA.settings().maxout.fft === 8192);
@@ -886,7 +904,7 @@
       if (!r.results.steps.length || !r.results.channels.L) throw new Error('no search steps');
       return r.results.summary;
     });
-    await step('intermodulation: SMPTE at one level, CCIF against level', async () => {
+    def('intermodulation: SMPTE at one level, CCIF against level', async () => {
       await nav('imd');
       await click('[data-set="imd.std"][data-v="SMPTE"]');
       await choose('select[data-set="imd.fft"]', 32768);
@@ -913,7 +931,7 @@
       await click('[data-set="imd.std"][data-v="SMPTE"]');
       return r.results.summary + ' · ' + s.results.summary;
     });
-    await step('square and triangle: a period, the edges, the readings', async () => {
+    def('square and triangle: a period, the edges, the readings', async () => {
       await nav('wave');
       await choose('select[data-set="wave.fft"]', 16384);
       await choose('select[data-set="wave.avg"]', 2);
@@ -927,7 +945,7 @@
       await click('[data-set="wave.shape"][data-v="Square"]');
       return r.results.summary + ' · ' + t.results.summary;
     });
-    await step('an overlay on the square wave: an earlier run under the one on show', async () => {
+    def('an overlay on the square wave: an earlier run under the one on show', async () => {
       await nav('wave');
       const shown = QA.S.server.current.wave, other = (QA.S.server.runs || []).filter((r) => r.meas === 'wave' && r.id !== shown).map((r) => r.id).pop();
       if (!shown || !other) throw new Error('needs two square-wave runs');
@@ -939,7 +957,7 @@
       await until('the overlay gone', () => QA.graph.model() && QA.graph.model().series.length === n0);
       return other + ' under ' + shown;
     });
-    await step('output impedance: the load swap waits for Continue, then the hookup lapses', async () => {
+    def('output impedance: the load swap waits for Continue, then the hookup lapses', async () => {
       // The demo is a loopback, so nothing changes between the loads: the run warns that the load wasn't swapped.
       await QA.set('session', 'dut', 'device');
       await QA.set('session', 'device', 'Demo amplifier');
@@ -997,7 +1015,7 @@
       await QA.set('session', 'dut', 'none');
       return r.results.summary.slice(0, 60);
     });
-    await step('an overlay on the spectrum', async () => {
+    def('an overlay on the spectrum', async () => {
       await nav('thd');
       await runOnce('thd');
       const b = await until('an overlay button', () => $('[data-act="film-overlay"]:not([disabled])'));
@@ -1014,7 +1032,7 @@
       await until('the overlay gone', () => !(QA.S.server.overlays.thd || []).length);
       return 'ok';
     });
-    await step('an LTspice transient beside the measured harmonics: ticks on the spectrum, a column in the table', async () => {
+    def('an LTspice transient beside the measured harmonics: ticks on the spectrum, a column in the table', async () => {
       await nav('thd');
       await click('#graph [data-set="thd.view"][data-v="Spectrum"]');
       let text = 'time\tV(out)\n';
@@ -1036,7 +1054,7 @@
       await until('deleted', () => !(QA.S.server.references || []).length);
       return 'THD ' + r.traces[0].thd + ' dB, H2 ' + h2;
     });
-    await step('a recipe of your own into two loads: it stops for each, the outputs off, and its card has a row for each step', async () => {
+    def('a recipe of your own into two loads: it stops for each, the outputs off, and its card has a row for each step', async () => {
       await QA.set('session', 'dut', 'device');
       await QA.set('session', 'device', 'Demo amplifier');
       await QA.set('session', 'load', 8);
@@ -1082,7 +1100,7 @@
       await QA.set('session', 'dut', 'none');
       return asked.length + ' stops for a load, runs ' + j.runIds.join(', ');
     });
-    await step('nothing to tick: Run runs the page; several measurements started from outside run as one job, and a report of them', async () => {
+    def('nothing to tick: Run runs the page; several measurements started from outside run as one job, and a report of them', async () => {
       await nav('fr');
       if ($('[data-act="run"]').textContent.trim() !== 'Run') throw new Error('Run says ' + $('[data-act="run"]').textContent);
       if ($('.nav-meas input') || $('[data-act="ticks-toggle"]') || $('#sequence')) throw new Error('something to tick is still in the window');
@@ -1099,7 +1117,7 @@
       await until('the report', () => QA.S.ui.toast && /^Saved/.test(QA.S.ui.toast.text), 60000);
       return j.runIds.join(', ');
     });
-    await step('the report builder: every run, black and white, with the log', async () => {
+    def('the report builder: every run, black and white, with the log', async () => {
       await click('[data-act="report-open"]');
       await click('[data-act="rs-set"][data-k="scope"][data-v="all"]');
       await click('[data-act="rs-set"][data-k="theme"][data-v="bw"]');
@@ -1118,7 +1136,7 @@
       await click('[data-act="rs-cancel"]');
       return text;
     });
-    await step('Explain, the guide and a topic', async () => {
+    def('Explain, the guide and a topic', async () => {
       await click('[data-act="explain"]');
       await until('badges', () => $$('.badge').length >= 5);
       await click('#tiles .info');
@@ -1127,7 +1145,7 @@
       await click('[data-act="topic-close"]');
       return $$('#guide .gsec').length + ' guide sections';
     });
-    await step('the graph taller by its handle, then filling the window, then as it was', async () => {
+    def('the graph taller by its handle, then filling the window, then as it was', async () => {
       await nav('thd');
       const box = $('#plotBox'), grip = $('#plotGrip'), h0 = box.offsetHeight, rc = grip.getBoundingClientRect();
       grip.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: rc.left + 20, clientY: rc.top + 4 }));
@@ -1142,7 +1160,7 @@
       await until('as it was', () => !QA.S.ui.plotFill && Math.abs($('#plotBox').offsetHeight - h0) <= 2);
       return h0 + ' px, ' + (h0 + 120) + ' px, filling at ' + filled + ' px, back';
     });
-    await step('theme: light, auto, dark again; a date form; a panel folded and back', async () => {
+    def('theme: light, auto, dark again; a date form; a panel folded and back', async () => {
       const was = QA.S.ui.theme;
       await click('.bar [data-act="theme"]');
       await until('another appearance', () => QA.S.ui.theme !== was && $('#app').classList.contains(QA.theme()));
@@ -1160,7 +1178,7 @@
       await until('and back', () => !$('#panels .panel.folded') && $$('#panels .panel .row').length === n0);
       return QA.S.ui.theme + ', dates ' + QA.S.ui.dates;
     });
-    await step('every view of every page with a run draws, or says what it needs', async () => {
+    def('every view of every page with a run draws, or says what it needs', async () => {
       const done = [];
       for (const page of QA.MEAS) {
         if (!QA.S.results[page]) continue;
@@ -1182,9 +1200,9 @@
       }
       return done.length + ' views';
     });
-    await projectRoundTrip();
-    await recipeFiles();
-    await step('a template: save it, apply it, delete it', async () => {
+    roundTrip(def);
+    recipeFileSteps(def);
+    def('a template: save it, apply it, delete it', async () => {
       await nav('session');
       await type('#tName', 'Self-test design');
       QA.S.ui.tName = 'Self-test design';
@@ -1197,7 +1215,7 @@
       await until('the template gone', () => !(QA.S.server.templates || []).some((t) => t.name === 'Self-test design'));
       return 'saved, applied (' + QA.S.ui.toast.text + '), deleted';
     });
-    await step('a setup saved under a name, a setting changed, the setup applied, then deleted', async () => {
+    def('a setup saved under a name, a setting changed, the setup applied, then deleted', async () => {
       await nav('thd');
       const f0 = QA.settings().thd.freq;
       const box = await until('the name box', () => $('#pName'));
@@ -1213,7 +1231,7 @@
       await until('the setup gone', () => !(QA.S.server.presets.thd || []).some((p) => p.name === 'Self-test setup') && !$('.preset-row'));
       return 'saved, applied, deleted at ' + f0 + ' Hz';
     });
-    await step('runs out to a file and back in as copies', async () => {
+    def('runs out to a file and back in as copies', async () => {
       await nav('session');
       const n0 = QA.S.server.session.runs;
       await click('[data-act="xfer-export"]');
@@ -1240,7 +1258,7 @@
       await until('the copy on show, with its graph', () => QA.S.server.current[got.meas] === got.id && QA.S.results[got.meas] && QA.S.results[got.meas].runId === got.id && QA.graph.model());
       return ids.join(', ') + ' out; ' + got.importedFrom.id + ' back in as ' + got.id;
     });
-    await step('a run’s recording as a WAV file; a run with nothing to spare is marked suspect', async () => {
+    def('a run’s recording as a WAV file; a run with nothing to spare is marked suspect', async () => {
       await nav('thd');
       await click('#graph [data-set="thd.view"][data-v="Spectrum"]');
       await click('[data-act="run-wav"]');
@@ -1256,7 +1274,7 @@
       await QA.set('thd', 'level', was.level);
       return saved.slice(0, 40) + '… · ' + run.flags[0].code;
     });
-    await step('a run started from outside: the window goes to it, or stays when told to', async () => {
+    def('a run started from outside: the window goes to it, or stays when told to', async () => {
       await nav('analyzer');
       const sel = (v) => '[data-act="pref-follow"][data-v="' + v + '"]';
       await until('the choice, set to show it here', () => $(sel(true)) && $(sel(true)).getAttribute('aria-pressed') === 'true' && /\/api\/v1/.test($('#panels').textContent));
@@ -1280,7 +1298,7 @@
       await until('following again', () => QA.S.server.prefs.followRuns === true);
       return 'went to Noise & hum, stayed on Analyzer when told to, went when the call asked';
     });
-    await step('384 kHz capture: greyed out, and refused if asked for all the same', async () => {
+    def('384 kHz capture: greyed out, and refused if asked for all the same', async () => {
       if (QA.S.server.capture384Available) return 'available in this build: see the next step';
       await nav('analyzer');
       const rate0 = QA.settings().analyzer.rate;
@@ -1296,7 +1314,7 @@
       if (QA.settings().analyzer.rate !== rate0 || QA.settings().analyzer.capture384 !== 'Off' || QA.S.server.analyzer.rate !== rate0) throw new Error('the rate or the capture changed');
       return 'greyed out · refused: ' + QA.S.ui.toast.text.slice(0, 50);
     });
-    await step('384 kHz capture: off until asked for, listens to 192 kHz, refuses to play, and back', async () => {
+    def('384 kHz capture: off until asked for, listens to 192 kHz, refuses to play, and back', async () => {
       if (!QA.S.server.capture384Available) return 'greyed out in this build: not run';
       await nav('analyzer');
       const rate0 = QA.settings().analyzer.rate;
@@ -1321,7 +1339,7 @@
       await until('the rate it had', () => QA.settings().analyzer.rate === rate0 && QA.S.server.analyzer.connected && QA.S.server.analyzer.rate === rate0, 20000);
       return 'noise at 384 kHz: ' + r.results.summary;
     });
-    await step('a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops', async () => {
+    def('a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops', async () => {
       const was = { ceiling: QA.settings().session.ceiling, top: QA.settings().maxout.top, start: QA.settings().maxout.startLevel };
       await nav('session');
       await type('input[data-set="session.ceiling"]', '6');
@@ -1347,7 +1365,7 @@
       await until('the ceiling back at 0 dBV', () => QA.ceiling() === 0);
       return 'searched to ' + top.toFixed(1) + ' dBV under a +6 dBV ceiling';
     });
-    await step('the tone kept between runs: the output light stops it, and so does its setting', async () => {
+    def('the tone kept between runs: the output light stops it, and so does its setting', async () => {
       const was = QA.settings().analyzer.idle;
       await QA.set('analyzer', 'idle', 'Keep playing');
       await nav('thd');
@@ -1362,7 +1380,7 @@
       if (was !== 'Off') await QA.set('analyzer', 'idle', was);
       return 'stopped by the light, and by the setting';
     });
-    await step('recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted', async () => {
+    def('recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted', async () => {
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load };
       await QA.set('session', 'dut', 'none');
       await click('[data-act="nav"][data-page="recipes"]');
@@ -1424,7 +1442,7 @@
       if (was.dut === 'device') { await QA.set('session', 'device', was.device); await QA.set('session', 'load', was.load); }
       return 'Check the analyzer: 4 of 4 pass · a copy changed in the recipe creator asked, noted “42” and ran';
     });
-    await step('the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused', async () => {
+    def('the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused', async () => {
       const was = { dut: QA.settings().session.dut, device: QA.settings().session.device, load: QA.settings().session.load, watts: QA.settings().session.loadWatts };
       await QA.set('session', 'dut', 'device');
       await QA.set('session', 'device', 'Demo amplifier');
@@ -1458,7 +1476,7 @@
       await QA.set('session', 'dut', was.dut);
       return 'an 8 Ω, 2 W load kept and chosen; 4 W into it refused: ' + String(refused.message).slice(0, 80);
     });
-    await step('readings by hand: three typed and read, the balance, the table, and nothing typed ends it', async () => {
+    def('readings by hand: three typed and read, the balance, the table, and nothing typed ends it', async () => {
       await nav('trend');
       await click('[data-set="trend.by"][data-v="By hand"]');
       await type('input[data-set="trend.what"]', 'Volume, o’clock');
@@ -1489,7 +1507,7 @@
       await until('by the clock again, the hookup withdrawn', () => QA.settings().trend.by === 'Time' && !QA.S.server.hookup.confirmed);
       return r.results.summary;
     });
-    await step('a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed', async () => {
+    def('a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed', async () => {
       await nav('fr');
       if (!QA.settings().limits.on) await QA.set('limits', 'on', true);
       if (QA.settings().fr.view !== 'Gain') await click('[data-set="fr.view"][data-v="Gain"]');
@@ -1535,7 +1553,7 @@
       await until('the curve gone', () => !QA.settings().moreLimits && QA.S.results.fr.verdict && !QA.S.results.fr.verdict.curve, 15000);
       return n + ' points from the run at ±0.3 dB passed it; a point clicked in on the graph and its corner dragged; 3 dB asked at 5 kHz failed it';
     });
-    await step('undo and redo of settings; a panel’s Defaults as one step', async () => {
+    def('undo and redo of settings; a panel’s Defaults as one step', async () => {
       await nav('thd');
       const f0 = QA.settings().thd.freq, fft0 = QA.settings().thd.fft;
       await type('input[data-set="thd.freq"]', '333');
@@ -1560,7 +1578,7 @@
       await QA.set('thd', 'freq', f0);
       return 'a frequency undone and made again with the view left alone; Defaults undone in one step';
     });
-    await step('what the menu bar is told: the commands that would do nothing, and those in force', async () => {
+    def('what the menu bar is told: the commands that would do nothing, and those in force', async () => {
       await nav('thd');
       const u = QA.usable();
       const bad = ['run', 'check', 'guide', 'find', 'page-thd', 'page-session', 'page-recipes'].filter((c) => u.off.indexOf(c) >= 0);
@@ -1580,7 +1598,7 @@
       QA.command('mono-toggle');
       return u.off.length + ' greyed out (' + u.off.filter((c) => !/^page-/.test(c)).join(', ') + '), ' + u.on.join(' and ') + ' ticked';
     });
-    await step('typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason', async () => {
+    def('typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason', async () => {
       const P = QA.parseTyped, near = (a, b) => Math.abs(a - b) < 1e-9;
       const cases = [['1k', 'Hz', 1000], ['1.5 kHz', 'Hz', 1500], ['20', 'Hz', 20], ['100 mV', 'V', 0.1], ['2.83 V', 'V', 2.83], ['0 dBV', 'V', 1], ['1 V', 'dBV', 0], ['100 mV', 'dBV', -20], ['−10', 'dBV', -10],
         ['500 mW', 'W', 0.5], ['4k7', 'Ω', 4700], ['10k', 'Ω', 10000], ['8 ohm', 'Ω', 8], ['500 ms', 's', 0.5], ['2 min', 's', 120], ['-3 dB', 'dB', -3]];
@@ -1600,7 +1618,7 @@
       await until('a good value clears it', () => QA.settings().thd.freq === f0 && !$('input[data-set="thd.freq"]').closest('.field').classList.contains('bad'));
       return cases.length + ' ways of writing a value read; 90k refused: ' + why;
     });
-    await step('the Guide: searched, browsed, the tutorial and the glossary', async () => {
+    def('the Guide: searched, browsed, the tutorial and the glossary', async () => {
       if (!QA.S.ui.guide) await click('.bar [data-act="guide"]');
       const box = await until('the Guide with its search', () => $('#guide:not(.hidden) #guideFind'));
       box.value = 'damping factor';
@@ -1620,7 +1638,7 @@
       await click('.bar [data-act="guide"]');
       return found + ' topics for “damping factor”; ' + Object.keys(QA.S.help.topics).length + ' in all';
     });
-    await step('the list: Find narrows it by name and by setting; a recipe opens from it', async () => {
+    def('the list: Find narrows it by name and by setting; a recipe opens from it', async () => {
       await nav('thd');
       const all = $$('.nav .nav-meas').length;
       const box = $('#navFind');
@@ -1641,7 +1659,7 @@
       await nav('thd');
       return all + ' measurements; “dwell” finds ' + few + '; ' + rid + ' opened from the list';
     });
-    await step('Check: the hookup drawn and confirmed without running anything', async () => {
+    def('Check: the hookup drawn and confirmed without running anything', async () => {
       await nav('thd');
       if (QA.S.server.hookup.confirmed) await QA.post('/api/v1/hookup/revoke', {});
       await until('the hookup withdrawn, Check offered', () => !QA.S.server.hookup.confirmed && $('.bar [data-act="check"]') && /^Check$/.test($('.bar [data-act="check"]').textContent.trim()));
@@ -1671,7 +1689,7 @@
       await until('confirmed as before', () => QA.S.server.hookup.confirmed && !$('#sheet:not(.hidden) .dialog'));
       return 'drawn with ' + wires + ' wires; confirmed without a run; unbalanced, two terminators drawn and ticked';
     });
-    await step('the three arrangements: settings on the right, on the left, above', async () => {
+    def('the three arrangements: settings on the right, on the left, above', async () => {
       await nav('thd');
       const box = (id) => document.getElementById(id).getBoundingClientRect();
       const wide = window.innerWidth >= 1240;
@@ -1692,7 +1710,7 @@
       if (kept !== null && kept !== 'A') throw new Error('the window kept ' + kept);
       return said.join(' · ') + (wide ? '' : ' (a narrow window: stacked)');
     });
-    await step('tiles: one hidden, remembered, and all back', async () => {
+    def('tiles: one hidden, remembered, and all back', async () => {
       await nav('thd');
       // the run on show may still be arriving (its tile against the analyzer's baseline with it): count once it has stood still
       let n0 = -1, since = 0;
@@ -1716,7 +1734,7 @@
       await until('all back', () => !/hidden/.test(($('#tiles .tiles-choose') || {}).textContent || '') && $$('#tiles .tile').length >= n0 - 1);
       return key + ' hidden and back' + (kept ? ', kept as ' + kept.join() : '');
     });
-    await step('the steps table sorted by a heading, and back', async () => {
+    def('the steps table sorted by a heading, and back', async () => {
       await nav('tvf');
       await until('the steps', () => $$('#steps .table-row').length > 3 && $('#steps [data-act="sort"][data-key="Lthdn"]'));
       const order = () => $$('#steps .table-row').map((e) => +e.dataset.i);
@@ -1732,7 +1750,7 @@
       await until('as played', () => order().join() === played.join());
       return played.length + ' steps';
     });
-    await step('a name for a run: on its card, in the title, and off again', async () => {
+    def('a name for a run: on its card, in the title, and off again', async () => {
       const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';
       await nav(page);
       const id = QA.S.server.current[page] || (await until('a card', () => $('#film:not(.hidden) [data-act="note-edit"]'))).dataset.id;
@@ -1752,7 +1770,7 @@
       await until('the name gone', () => !(QA.S.server.runs.find((r) => r.id === id) || {}).name && !$('.fcard .fname') && !$('#nameInput'));
       return id;
     });
-    await step('a note on a run, delete it, Undo, delete, restore from the trash, empty it', async () => {
+    def('a note on a run, delete it, Undo, delete, restore from the trash, empty it', async () => {
       const n = QA.S.server.session.runs;
       const page = (QA.S.server.runs[QA.S.server.runs.length - 1] || {}).meas || 'thd';
       await nav(page);                                         // the film strip shows on measurement pages only
@@ -1787,7 +1805,7 @@
       await until('the trash empty', () => !(QA.S.server.trash || []).length);
       return (n - 1) + ' runs left; the note, Undo, restore and emptying all work';
     });
-    await step('more than 60 runs: every one still within reach (the strip, the report, the export)', async () => {
+    def('more than 60 runs: every one still within reach (the strip, the report, the export)', async () => {
       // the state carries the latest 60; a project with more used to lose sight of the rest
       const first = QA.S.server.runs[0].id, n0 = QA.S.server.session.runs;
       const some = QA.S.server.runs.filter((r) => r.meas === 'noise' || r.meas === 'thd').slice(0, 12).map((r) => r.id);
@@ -1810,7 +1828,7 @@
       await click('[data-act="rs-cancel"]');
       return total + ' runs; the oldest, ' + first + ', opened from the strip';
     });
-    await step('every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash', async () => {
+    def('every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash', async () => {
       const pages = $$('.nav-meas [data-act="nav"][data-page]').map((b) => b.getAttribute('data-page')).filter((pg, i, a) => a.indexOf(pg) === i);
       let n = 0;
       const bad = [];
@@ -1829,17 +1847,20 @@
       if (bad.length) throw new Error(bad.slice(0, 6).join(' · ') + (bad.length > 6 ? ' · and ' + (bad.length - 6) + ' more' : ''));
       return n + ' tiles on ' + pages.length + ' pages';
     });
+    return list;
   }
 
-  async function hw() {
-    await makeProject('Self-test (QA403)');
-    await step('connect (QA403)', async () => {
+  // On the QA403 with the outputs off (python -m app --smoke-hw): one sequence, in one project
+  function hwSteps() {
+    const list = [], def = (name, fn) => { list.push([name, fn]); };
+    welcome(def, 'Self-test (QA403)');
+    def('connect (QA403)', async () => {
       if (!QA.S.server.analyzer.connected) await QA.post('/api/v1/connect', { demo: false });
       await until('connected', () => QA.S.server.analyzer.connected && !QA.S.server.analyzer.demo, 20000);
       return 'serial ' + QA.S.server.analyzer.serial;
     });
-    await pages();
-    await step('Level & distortion, listening only (outputs off)', async () => {
+    pageSteps(def);
+    def('Level & distortion, listening only (outputs off)', async () => {
       await nav('thd');
       await choose('select[data-set="thd.wave"]', 'Off: listen only');
       await choose('select[data-set="thd.fft"]', 32768);
@@ -1849,23 +1870,378 @@
       await choose('select[data-set="thd.wave"]', 'Sine');
       return r.results.summary;
     });
-    await step('Noise & hum (outputs off)', async () => {
+    def('Noise & hum (outputs off)', async () => {
       await nav('noise');
       const r = await runOnce('noise');
       return r.results.summary;
     });
-    await recipeFiles();
+    recipeFileSteps(def);
+    return list;
+  }
+
+  // -- the shards -----------------------------------------------------------------------------------------------------------
+  // python -m app --smoke runs the demo's steps in shards, all at once, each in a process and a hidden window of its own
+  // (?selftest=demo&shard=NAME). A shard sets up only what its steps lean on, through the API as a script would (a
+  // project, the demo, the hookup, and the runs and settings the sequence's earlier steps would have left them), then runs
+  // its steps in the sequence's order, the steps themselves unchanged. Every step of demoSteps() is in exactly one shard
+  // (tests/test_window_js.py checks it). How fast each shard's simulated analyzer runs is app/__main__.py's SMOKE_SHARDS:
+  // real time for the steps that watch the clock (live, a sweep seen growing, a measurement's own progress).
+
+  // The hookup confirmed, every check ticked, as the person at the bench would after looking
+  async function confirmHookup() {
+    const h = await QA.get('/api/v1/hookup');
+    await QA.post('/api/v1/hookup/confirm', { checks: h.checks.map(() => true), by: 'the self-test' });
+    await until('the hookup confirmed', () => QA.S.server.hookup.confirmed);
+  }
+  // A project of its own on the demo analyzer, the hookup confirmed, limits on: as the sequence's first steps leave it
+  // (its limit on another reading turns them on, and they stay on: the sweep's limit handle and the reports lean on that)
+  async function bench() {
+    await until('the welcome screen', () => QA.S.server && !QA.S.server.project && $('#welcome .welcome'), 20000);
+    await QA.post('/api/v1/projects', { name: 'Self-test' });
+    await until('the project', () => QA.S.server.project && QA.S.server.project.name === 'Self-test' && $('#nav .nav-item'), 20000);
+    if (!QA.S.server.analyzer.connected || !QA.S.server.analyzer.demo) await QA.post('/api/v1/connect', { demo: true });
+    await until('connected to the demo', () => QA.S.server.analyzer.connected && QA.S.server.analyzer.demo, 20000);
+    await settings({ limits: { on: true } });
+    await confirmHookup();
+  }
+  // A job to its end, Continue said wherever it stops for the bench (with `answer` where a step asks for a note)
+  async function finished(j, answer) {
+    for (;;) {
+      j = await QA.get('/api/v1/jobs/' + j.id + '/wait', { timeout: 30 });
+      if (j.state === 'waiting') await QA.post('/api/v1/jobs/' + j.id + '/continue', { by: 'the self-test', answer: j.prompt && j.prompt.note ? answer : undefined });
+      else if (j.state !== 'running') break;
+    }
+    if (j.state !== 'done') throw new Error('job ' + j.id + ' ' + j.state + ': ' + (j.error || ''));
+    return j;
+  }
+  // A run made as a script makes one, then on show on its page with its results, as a step's run before would be
+  async function made(meas) {
+    const j = await finished(await QA.post('/api/v1/run', { measurement: meas, show: false }));
+    await nav(meas);
+    await resultsFor(meas, j.runIds[j.runIds.length - 1]);
+  }
+  const settings = async (patch) => { await QA.api('PATCH', '/api/v1/settings', patch); };
+  // The analyzer's baseline, kept as Check the analyzer keeps it (its runs among the project's, as in the sequence)
+  async function baseline() {
+    const j = await finished(await QA.post('/api/v1/recipes/analyzer/run', { show: false }));
+    await until('the baseline kept', () => QA.S.server.baseline);
+    await confirmHookup();
+    return j.runIds;
+  }
+  // The runs the whole sequence has made by the time it builds its report of every run (36 of them), made again as a
+  // script would make them, in its order and with the settings its steps chose: a run of every kind it makes, the last
+  // run of each page the same kind as there (a response by noise, a sweep of six points to the octave, a level sweep in
+  // volts, a triangle, a burst, a CCIF sweep, an input impedance, ...). For the step that looks at every run (the report);
+  // with all false, only the last run of each page (its settings as the steps before left them), for the steps that look
+  // at the run on show of every page (every view, every page's readings); with oldest, the sequence's first run as well,
+  // before them (a Level & distortion at FFT 32768: the project's oldest run, r0001, which every page's readings open).
+  async function sequenceRuns(all, oldest) {
+    const runs = [];
+    const run = async (meas, patch, last) => {               // last: the last run the sequence makes of its page
+      if (patch) await settings(patch);
+      if (all || last) runs.push((await finished(await QA.post('/api/v1/run', { measurement: meas, show: false }))).runIds);
+    };
+    const bench2 = async (session, path) => { await settings(Object.assign({ session }, path ? { path } : {})); await confirmHookup(); };
+    await run('thd', { thd: { fft: 32768 } }, oldest);                               // Level & distortion, through the hookup sheet
+    if (all) {                                                                       // live, Keep, Stop
+      await QA.post('/api/v1/live/start', { measurement: 'thd', show: false });
+      await until('a second live block', () => QA.S.server.live && QA.S.server.live.seq >= 2, 20000);
+      await QA.post('/api/v1/live/keep', {});
+      await QA.post('/api/v1/live/stop', {});
+      await until('live stopped', () => !QA.S.server.live, 10000);
+    }
+    await run('noise', { noise: { avg: 2 } });                                       // Noise & hum, averaged
+    await settings({ noise: { avg: 1 } });
+    await run('fr');                                                                 // the response: log sweep, stepped, by noise
+    await run('fr', { fr: { method: 'Stepped', ppo: '1' } });
+    await run('fr', { fr: { method: 'Noise', navg: 4 } }, true);
+    await settings({ fr: { method: 'Chirp' } });
+    await run('tvf', { tvf: { pts: '1', fft: 8192, settle: null } });                 // the stepped sweep, then six points to the octave
+    await run('tvf', { tvf: { pts: '6' } }, true);
+    await settings({ tvf: { pts: '1' } });
+    await run('tvl', { tvl: { from: -20, step: 5, fft: 8192 } });                     // the level sweep, then set at the output in volts
+    await run('tvl', { tvl: { drive: 'Output volts', fromV: 0.05, toV: 0.5 } }, true);
+    await settings({ tvl: { drive: 'Generator' } });
+    await run('thd', { thd: { drive: 'Output volts', outV: 0.5 } });
+    await settings({ thd: { drive: 'Generator' } });
+    await bench2({ dut: 'jig', device: 'Demo part' }, { mode: 'Unbalanced' });       // the impedance jig
+    await run('imp', null, true);
+    await bench2({ dut: 'none' }, { mode: 'Balanced' });
+    await run('xtalk', { xtalk: { pts: '1', fft: 8192 } }, true);                     // crosstalk
+    await run('wave');                                                               // the square wave's repeat, its last pass kept
+    await run('gen', { gen: { signal: 'Square', duration: 2, fft: 8192 } });          // the generator: a square, then a burst
+    await run('gen', { gen: { signal: 'Burst', down: 20, on: 20, period: 200, fft: 65536 } }, true);
+    await settings({ gen: { signal: 'Sine', fft: 8192 } });
+    await run('pop', { pop: { duration: 3, range: 0 } }, true);                       // switching transients
+    await run('wf', { wf: { source: 'The analyzer', duration: 8, depth: 0.1 } }, true);   // wow & flutter
+    await settings({ wf: { depth: 0, source: 'Outside source' } });
+    await run('trend', { trend: { duration: 3, fft: 8192 } }, true);                  // readings over time
+    const was = { fft: QA.settings().noise.fft, avg: 1 };
+    await run('noise', { noise: { fft: 65536, avg: 8 } });                           // the measurement seen in progress
+    await settings({ noise: was });
+    const level = QA.settings().thd.level;                                           // through a 40 dB attenuator
+    await settings({ path: { pad: 40 }, thd: { level: -30 } });
+    await confirmHookup();
+    await run('thd');
+    await settings({ path: { pad: 0 }, thd: { level } });
+    await confirmHookup();
+    await run('maxout', { maxout: { fft: 8192 } }, true);                             // maximum output
+    await run('imd', { imd: { std: 'SMPTE', fft: 32768 } });                         // intermodulation: SMPTE, multitone, CCIF against level
+    await run('imd', { imd: { std: 'Multitone', mtExtra: 'Off' } });
+    await run('imd', { imd: { mtExtra: 'On', std: 'CCIF', mode: 'Sweep', from: -30, step: 10 } }, true);
+    await settings({ imd: { mode: 'Single', std: 'SMPTE' } });
+    await run('wave', { wave: { fft: 16384, avg: 2 } });                              // square and triangle
+    await run('wave', { wave: { shape: 'Triangle' } }, true);
+    await settings({ wave: { shape: 'Square' } });
+    await bench2({ dut: 'device', device: 'Demo amplifier', load: 8 });              // output impedance (Continue for the swap), then input
+    await run('zout', { zout: { load2: 4, pts: '1', fft: 8192 } });
+    await confirmHookup();
+    await run('zout', { zout: { side: 'Input', rs: 22000 } }, true);
+    await settings({ zout: { side: 'Output' } });
+    await bench2({ load: 0, dut: 'none' });
+    await run('thd');                                                                // the overlay on the spectrum
+    await bench2({ dut: 'device', device: 'Demo amplifier', load: 8 });              // a recipe of your own into two loads
+    if (all) {
+      const mine = await QA.post('/api/v1/recipes', { name: 'Self-test, two loads', about: 'Made by the self-test.', steps: [
+        { meas: 'thd', name: 'Distortion into 4 Ω', load: 4 }, { meas: 'noise', name: 'Noise, the 4 Ω on' },
+        { meas: 'thd', name: 'Distortion into 8 Ω', load: 8 }, { meas: 'noise', name: 'Noise, the 8 Ω on' }] });
+      runs.push((await finished(await QA.post('/api/v1/recipes/' + mine.id + '/run', { show: false }))).runIds);
+      await QA.del('/api/v1/recipes/' + mine.id);
+    }
+    await bench2({ load: 0, dut: 'none' });
+    runs.push((await finished(await QA.post('/api/v1/sequence', { measurements: ['thd', 'noise'], show: false }))).runIds);   // the last of both
+    const made = runs.reduce((n, ids) => n + ids.length, 0) + (all ? 1 : 0);          // (and the run kept from live)
+    const want = all ? 36 : oldest ? 16 : 15;
+    if (made !== want) throw new Error(made + ' runs made, not the sequence’s ' + want);
+    await told(made, runs);
+    return made + (all ? ' runs' : oldest ? ' runs, the oldest and the last of each page' : ' runs, the last of each page');
+  }
+  // The window told of the project's runs, `made` of them, the last of `runs` (lists of run ids) among them
+  async function told(made, runs) {
+    const last = runs[runs.length - 1][runs[runs.length - 1].length - 1];
+    await until('the window told of them all', () => QA.S.server.session.runs >= made && QA.S.server.runs.some((r) => r.id === last));
+  }
+  // The runs the sequence makes after every view and before every page's readings, as a script would make them, in its
+  // order and with its settings: a Level & distortion within 1 dB of clipping (marked suspect), three noise readings
+  // started from outside, the search for maximum output under a +6 dBV ceiling, Level & distortion twice with the tone
+  // kept between them, Check the analyzer (its baseline kept), a noise reading against that baseline, and a copy of the
+  // quick recipe that asks first and notes what it is told: its Level & distortion, then its response, a log sweep with
+  // the page's settings. The last of these are the last runs of their pages when every page's readings are read (the
+  // baseline's tiles on Level & distortion and Noise & hum, a log sweep's on the response). Left out: the run imported as
+  // a copy, and the readings by hand, which a later step deletes.
+  async function laterRuns() {
+    const runs = [], before = QA.S.server.session.runs;
+    const run = async (meas) => { runs.push((await finished(await QA.post('/api/v1/run', { measurement: meas, show: false }))).runIds); };
+    const thd = { level: QA.settings().thd.level, range: QA.settings().thd.range };
+    await settings({ thd: { level: 0, range: 0 } });                                 // 0 dBV on the 0 dBV range: near clipping
+    await run('thd');
+    await settings({ thd });
+    for (let k = 0; k < 3; k++) await run('noise');                                  // started from outside
+    const was = { ceiling: QA.settings().session.ceiling, top: QA.settings().maxout.top, startLevel: QA.settings().maxout.startLevel };
+    await settings({ session: { ceiling: 6 } });                                     // a raised ceiling, the search up to it
+    await settings({ maxout: { startLevel: -6, top: 12 } });
+    await confirmHookup();
+    await run('maxout');
+    await settings({ session: { ceiling: was.ceiling } });
+    await settings({ maxout: { top: was.top, startLevel: was.startLevel } });
+    await confirmHookup();
+    await run('thd');                                                                // the tone kept between runs
+    await run('thd');
+    runs.push(await baseline());                                                     // Check the analyzer
+    await settings({ noise: { floors: 'Off' } });                                    // a noise reading against the baseline
+    await run('noise');
+    const groups = QA.S.schema.groups.fr, fr = {};                                   // the recipe copy: its response takes the page's settings
+    Object.keys(QA.settings().fr).forEach((k) => { if (groups[k] && (groups[k].kind === 'run' || groups[k].kind === 'analysis')) fr[k] = QA.settings().fr[k]; });
+    const mine = await QA.post('/api/v1/recipes', { name: 'Self-test recipe', about: 'Made by the self-test.', steps: [
+      { meas: 'thd', name: 'Level and distortion', ask: 'Is the self-test ready?', note: 'Bias, mA', limit: -60 },
+      { meas: 'fr', name: 'Response', settings: { fr } }] });
+    const j = await finished(await QA.post('/api/v1/recipes/' + mine.id + '/run', { show: false }), '42');
+    runs.push(j.runIds);
+    await QA.del('/api/v1/recipes/' + mine.id);
+    await confirmHookup();                                                           // (withdrawn after it asked)
+    const made = runs.reduce((n, ids) => n + ids.length, 0);
+    await told(before + made, runs);
+    return made + ' after them, Check the analyzer’s among them';
+  }
+  // Every page with a run opened in turn, its run on show in the window (as the steps that made them would leave them)
+  async function onShowEverywhere() {
+    const pages = QA.MEAS.filter((p) => QA.S.server.current[p]), want = QA.MEAS.filter((p) => p !== 'cmrr');   // (all but common-mode rejection)
+    if (pages.join() !== want.join()) throw new Error('runs on ' + pages.join(', ') + ': not every page the sequence measures');
+    for (const p of pages) {
+      await nav(p);
+      await until(p + ' results on show', () => { const r = QA.S.results[p]; return r && r.results && r.runId === QA.S.server.current[p]; });
+    }
+    return pages.length + ' pages with a run';
+  }
+
+  // Each shard: its setup (what it is, then what it does; none for the shard that starts as the sequence does) and its
+  // steps, in the sequence's order. Built once the window is ready (the page steps follow QA.MEAS).
+  function shards() {
+    const pagesOf = ['session', 'analyzer', 'signal'].concat(QA.MEAS).map((p) => 'page ' + p);
+    return {
+      start: { setup: null, steps: [
+        'what are you testing: every recipe in a pulldown on the welcome screen',
+        'a new project from the welcome screen',
+        'connect (demo)',
+        ...pagesOf,
+        'Level & distortion, once, through the hookup sheet',
+        'the spectrum on a linear frequency axis, and back',
+        'the harmonics as bars over their table',
+        'a harmonic marker and its card',
+        'a note on the graph, a PNG of it, then delete the note',
+        'zoom the graph by a drag, then Back',
+        'the cursor snaps to a peak; two pins and the difference between them',
+        'Applied (blue) and Undo',
+        'Next run (amber) and Undo',
+        'waveform view',
+        'a limit on another reading: added, failed by asking for gain, marginal, removed',
+        'a diagnostics bundle',
+        'Noise & hum, once, averaged',
+        'Frequency response, log sweep, all three views',
+        'an LTspice simulation over the response: import, show, hide, delete',
+        'Frequency response, stepped',
+        'Frequency response, noise',
+      ] },
+      live: { setup: ['a project, the demo, the hookup, a noise reading and a response on show, then Level & distortion at the sequence’s FFT size',
+                      async () => { await bench(); await settings({ thd: { fft: 32768 } }); await made('noise'); await made('fr'); await nav('thd'); }], steps: [
+        'live, Keep, Stop',
+        'a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back',
+      ] },
+      progress: { setup: ['a project, the demo, the hookup, the stepped sweep’s quick settings',
+                          async () => { await bench(); await settings({ tvf: { pts: '1', fft: 8192, settle: null } }); }], steps: [
+        'a sweep draws itself as it runs: the curve grows point by point, then the finished result takes its place',
+        'nothing to tick: Run runs the page; several measurements started from outside run as one job, and a report of them',
+      ] },
+      sweeps: { setup: ['a project, the demo, the hookup', bench], steps: [
+        'stepped frequency sweep',
+        'the graph’s ranges typed: Axes, four fields, Apply; Back and Reset undo it as they do a drag',
+        'stepped level sweep',
+        'the level set at the output: volts, a level sweep in volts, watts refused without a load',
+        'impedance: the jig on the Project page, unbalanced, a sweep',
+        'crosstalk sweep: each channel alone',
+        'repeat: the square wave again and again, Stop keeps the last pass',
+        'signal generator: a square wave for two seconds, then what came back',
+        'overload recovery: a burst with a quieter tone after it, read on a loopback',
+        'switching transients: the demo thumps while the app listens',
+        'frequency sweep from an outside source: the panels listen instead of play, and say when a test file’s tones are too short',
+        'wow & flutter: the analyzer’s own tone, swung ±0.1 % at 4 Hz, read back',
+        'readings over time: a tone logged for three seconds',
+      ] },
+      more: { setup: ['a project, the demo, the hookup', bench], steps: [
+        'an attenuator after the outputs: typed on the Signal path page, levels stay the device’s, the hookup asked again, a run reads the device',
+        'maximum output: the search for 1 % THD+N',
+        'intermodulation: SMPTE at one level, CCIF against level',
+        'square and triangle: a period, the edges, the readings',
+        'an overlay on the square wave: an earlier run under the one on show',
+        'output impedance: the load swap waits for Continue, then the hookup lapses',
+        'an overlay on the spectrum',
+        'an LTspice transient beside the measured harmonics: ticks on the spectrum, a column in the table',
+        'a recipe of your own into two loads: it stops for each, the outputs off, and its card has a row for each step',
+      ] },
+      report: { setup: ['a project, the demo, the hookup, the runs the sequence has made by then, then Noise & hum on show',
+                        async () => { await bench(); const n = await sequenceRuns(true); await nav('noise'); await resultsFor('noise', QA.S.server.current.noise); return n; }], steps: [
+        'the report builder: every run, black and white, with the log',
+        'Explain, the guide and a topic',
+        'the graph taller by its handle, then filling the window, then as it was',
+        'theme: light, auto, dark again; a date form; a panel folded and back',
+      ] },
+      views: { setup: ['a project, the demo, the hookup, the last run the sequence has made of each page by then, on show',
+                       async () => { await bench(); return (await sequenceRuns(false)) + ', ' + (await onShowEverywhere()); }], steps: [
+        'every view of every page with a run draws, or says what it needs',
+      ] },
+      recipes: { setup: ['a project, the demo, the hookup, a response on show', async () => { await bench(); await made('fr'); }], steps: [
+        'recipes: a built-in one run through, a copy changed and run with a question and a note, and deleted',
+        'the bench’s parts: a load with its rating kept, chosen, and a level beyond it refused',
+        'readings by hand: three typed and read, the balance, the table, and nothing typed ends it',
+        'a limit curve made by hand: from the run on show, a point changed until it fails, saved, removed',
+      ] },
+      // (by then the sequence has run Check the analyzer and kept its baseline, then a noise reading and a recipe's
+      // response after it: the tiles against the baseline, and a log sweep's, are among every page's readings)
+      readings: { setup: ['a project, the demo, the hookup, its oldest run and the last the sequence has made of each page by every view, then the runs after it to every page’s readings, Check the analyzer’s and its baseline among them, on show',
+                          async () => { await bench(); const n = await sequenceRuns(false, true); return n + ', ' + (await laterRuns()) + ', ' + (await onShowEverywhere()); }], steps: [
+        'more than 60 runs: every one still within reach (the strip, the report, the export)',
+        'every page’s readings, all of them, at the narrowest a tile gets: nothing cut off, every figure a number or a dash',
+      ] },
+      files: { setup: ['a project, the demo, the hookup, a noise reading, then Level & distortion at the sequence’s FFT size on show',
+                       async () => { await bench(); await made('noise'); await settings({ thd: { fft: 32768 } }); await made('thd'); }], steps: [
+        'save a copy, close, open again from the recent list',
+        'the recipe creator from the welcome screen, no project open: a copy of a built-in recipe changed and saved',
+        'the overwrite prompt: change the name, or overwrite it',
+        'a built-in recipe’s name refused: read-only, change the name',
+        'export a recipe to a file and import it again: its name is taken, so the creator asks',
+        'a level chosen on the Recipes page: the steps’ names follow it, and the project keeps it',
+        'the self-test’s recipes deleted: the lists no longer have them',
+        'a template: save it, apply it, delete it',
+        'a setup saved under a name, a setting changed, the setup applied, then deleted',
+        'runs out to a file and back in as copies',
+        'a run’s recording as a WAV file; a run with nothing to spare is marked suspect',
+        'a run started from outside: the window goes to it, or stays when told to',
+        '384 kHz capture: greyed out, and refused if asked for all the same',
+        '384 kHz capture: off until asked for, listens to 192 kHz, refuses to play, and back',
+        'a raised ceiling: on the Project page, asked about in the hookup check, where the search for maximum output stops',
+        'the tone kept between runs: the output light stops it, and so does its setting',
+      ] },
+      // (by then the sequence has made several Level & distortion runs, the newest on show, and its last stepped sweep
+      // took six points to the octave: the menu bar's Older, and a long steps table to sort)
+      window: { setup: ['a project, the demo, the hookup, a stepped sweep of six points to the octave, then Level & distortion twice, the newer on show',
+                        async () => {
+                          await bench();
+                          await settings({ tvf: { pts: '6', fft: 8192, settle: null } });
+                          await made('tvf');
+                          await settings({ tvf: { pts: '1' } });
+                          await made('thd');
+                          await made('thd');
+                        }], steps: [
+        'undo and redo of settings; a panel’s Defaults as one step',
+        'what the menu bar is told: the commands that would do nothing, and those in force',
+        'typing: 2k, 100 mV and 0 dBu understood; a value refused stays, marked, with its reason',
+        'the Guide: searched, browsed, the tutorial and the glossary',
+        'the list: Find narrows it by name and by setting; a recipe opens from it',
+        'Check: the hookup drawn and confirmed without running anything',
+        'the three arrangements: settings on the right, on the left, above',
+        'tiles: one hidden, remembered, and all back',
+        'the steps table sorted by a heading, and back',
+        'a name for a run: on its card, in the title, and off again',
+        'a note on a run, delete it, Undo, delete, restore from the trash, empty it',
+      ] },
+    };
+  }
+
+  // A list of steps, in order: the first that fails ends it
+  async function runAll(list) {
+    for (const [name, fn] of list) await step(name, fn);
+  }
+  // One shard: its setup (a step of its own, named "set up: ..."), then its steps
+  async function runShard(name) {
+    const sh = shards()[name], byName = new Map(demoSteps());
+    if (!sh) {
+      await step('set up: the shard “' + name + '”', async () => { throw new Error('no shard of that name; the shards are ' + Object.keys(shards()).join(', ')); });
+      return;
+    }
+    if (sh.setup) await step('set up: ' + sh.setup[0], sh.setup[1]);
+    await runAll(sh.steps.map((n) => [n, byName.get(n)]));
   }
 
   async function main() {
     await until('the window', () => QA.ready && QA.S.server && QA.S.schema, 20000);
     let ok = true;
-    try { if (mode === 'hw') await hw(); else await demo(); } catch (e) { ok = false; }
+    try {
+      if (mode === 'hw') await runAll(hwSteps());
+      else if (shardName) await runShard(shardName);
+      else await runAll(demoSteps());
+    } catch (e) { ok = false; }
     ok = ok && steps.every((s) => s.ok) && QA.errors.length === 0;
     const report = { mode, done: true, ok, steps, errors: QA.errors.slice(0, 50), visibility: document.visibilityState, userAgent: navigator.userAgent };
     try { await QA.post('/api/v1/selftest', report); } catch (e) { console.error(e); }
     window.QA_SELFTEST = report;
   }
+  if (mode === 'table') {            // what the sequence and the shards hold, for the test suite (tests/test_window_js.py)
+    const sh = shards();
+    window.QA_SELFTEST_TABLE = { demo: demoSteps().map((s) => s[0]), hw: hwSteps().map((s) => s[0]),
+                                 shards: Object.keys(sh).map((k) => ({ name: k, setup: sh[k].setup ? sh[k].setup[0] : null, steps: sh[k].steps })) };
+    return;
+  }
+  heartbeat();
   progress();
   if (document.readyState === 'complete') main(); else window.addEventListener('load', () => { main(); });
 })();

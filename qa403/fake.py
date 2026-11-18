@@ -2,7 +2,10 @@
 same scaling as the real analyzer, with its 46-frame latency, an input noise floor per range, optional distortion, an
 optional device with gain that clips softly and an output impedance into a load (an amplifier), and the burst the real one gives about a second after a change from an attenuated range straight to 0 dBV.
 It also logs every register write, and can be absent, busy or unplugged. Continuous streams (open_stream) carry the
-latency across chunks, so a continuous tone comes back continuous; they can log what they played (keep_stream_out)."""
+latency across chunks, so a continuous tone comes back continuous; they can log what they played (keep_stream_out).
+Paced (realtime), a stream takes as long as the real analyzer's would; realtime=n paces it n times faster (the self-test's
+shards that don't watch the clock), with the same data: only the waits shorten (see speed). Each stream's noise is its
+own (from the seed and the stream's number), so what one holds never depends on how long the streams before it ran."""
 from __future__ import annotations
 
 import math
@@ -24,7 +27,7 @@ class FakeAnalyzer(Transport):
     def __init__(self, *, adc_db: float = 9.6, dac_db: float = -1.2, latency: int = 46,  # wiring: {"IN L": "OUT L"}
                                                                                       # unbalanced, "OUT L±" balanced
                  wiring: Optional[Dict[str, Optional[str]]] = None, distortion: Tuple[float, float] = (0.0, 0.0),
-                 noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime: bool = False,
+                 noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime=False,
                  dut_gain_db: float = 0.0, dut_clip_v: Optional[float] = None, dut_out=None,
                  crosstalk_db_1k: Optional[float] = None, jig=None, hum=None, dut_hp=None, dut_noise: float = 0.0,
                  dut_knee: Optional[float] = None, input_coupling_hz: Optional[float] = None, dut_in=None):
@@ -73,8 +76,10 @@ class FakeAnalyzer(Transport):
         self._last_out: Optional[bytes] = None
         self.thumps: list = []              # [(input frame of a stream, volts, seconds)]: decaying steps (app/pop.py)
         self.noise = noise
-        self.realtime = realtime                # pace streams to the sample rate, as the real analyzer does (demo mode)
-        self.rng = np.random.default_rng(seed)
+        # Pace streams to the sample rate, as the real analyzer does (demo mode): True at real time, a number n > 0 that
+        # many times faster, False not at all (each stream returns as soon as it is worked out). See speed.
+        self.realtime = realtime
+        self.seed = seed                    # each stream's noise comes from a generator of its own (see _noise_for)
         self.present, self.busy = present, busy
         self.registers: Dict[int, int] = {}
         self.writes: List[Tuple[int, int]] = []
@@ -98,6 +103,38 @@ class FakeAnalyzer(Transport):
         self.status = {P.REG_FIRMWARE: 60, P.REG_USB_MV: 4850, P.REG_USB_MA: 870, P.REG_TEMPERATURE: 315,
                        P.REG_SERIAL: 0}
 
+    @property
+    def speed(self) -> float:
+        """How fast the simulation's time runs against the wall clock: 1.0 at real time (realtime=True), n for realtime=n
+        (a stream of one second's frames then takes 1/n s), 0.0 unpaced (realtime=False)."""
+        r = self.realtime
+        if r is True:
+            return 1.0
+        if not r:
+            return 0.0
+        return float(r)
+
+    def _clock(self) -> float:
+        """The simulation's own clock, in its seconds: the wall clock, sped up as the streams are (speed), so whatever
+        it times (the burst about a second after a risky range change) falls at the same place in the data at any speed.
+        Unpaced, the wall clock."""
+        return time.monotonic() * (self.speed or 1.0)
+
+    def _noise_for(self, stream: int) -> np.random.Generator:
+        """The noise generator of one stream, from the seed and the stream's number: a stream (one acquisition, or a
+        continuous one) draws only from its own, so its noise is the same whatever came before it. With one generator
+        for all, a live stream that ran on a little longer (as it does sped up, or under load: its producer runs ahead of
+        its reader by its queue) shifted the noise of every capture after it."""
+        return np.random.default_rng([int(self.seed), int(stream)])
+
+    def _pace(self, started: float, seconds: float) -> None:
+        """Wait until `seconds` of the simulation's time have passed since `started` (its clock), when paced."""
+        speed = self.speed
+        if speed > 0:
+            wait = (started + seconds - self._clock()) / speed
+            if wait > 0:
+                time.sleep(wait)
+
     # -- the Transport interface ------------------------------------------------------------------------------------
     def open(self) -> DeviceInfo:
         if not self.present:
@@ -118,7 +155,7 @@ class FakeAnalyzer(Transport):
         self._check()
         P.pack_write(reg, value)                    # refuses unpublished registers, as the real transport does
         if reg == P.REG_INPUT_RANGE:
-            now = time.monotonic()
+            now = self._clock()
             was_in = P.INPUT_RANGES_DBV[self.registers.get(reg, 7)] >= P.ATTENUATOR_FROM_DBV
             if was_in and P.INPUT_RANGES_DBV[value] < P.ATTENUATOR_FROM_DBV:
                 self._attenuator_out_at = now
@@ -162,20 +199,18 @@ class FakeAnalyzer(Transport):
         if self.unplug_after_streams is not None and self.streams > self.unplug_after_streams:
             self.is_open = False
             raise Unplugged("The analyzer was unplugged during an acquisition (simulated).")
-        started = time.monotonic()
+        started = self._clock()
         played = self._spoilt(out) if self.spoil else out
         self._last_out = played                  # as played: a stale block twice is the tone before, twice
-        data = self._process(played, {}, started, 0)
-        if self.realtime:
-            fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
-            wait = started + len(out) / P.FRAME_BYTES / fs - time.monotonic()
-            if wait > 0:
-                time.sleep(wait)
+        data = self._process(played, {}, started, 0, self._noise_for(self.streams))
+        self._pace(started, len(out) / P.FRAME_BYTES / P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)])
         return data
 
-    def _process(self, out: bytes, delay: Dict[str, np.ndarray], started: float, frames_before: int) -> bytes:
+    def _process(self, out: bytes, delay: Dict[str, np.ndarray], started: float, frames_before: int,
+                 rng: np.random.Generator) -> bytes:
         """Outputs -> inputs for one buffer. `delay` holds the last `latency` volts at each input from the previous
-        buffer of the same stream (empty: silence before), and is updated, so a stream comes back continuous."""
+        buffer of the same stream (empty: silence before), and is updated, so a stream comes back continuous. `rng`:
+        the stream's own noise (_noise_for)."""
         fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
         if fs == P.CAPTURE_RATE and out.count(0) != len(out):          # the driver's promise: only zeros go out at the capture-only rate
             self.voiced_at_384 += 1
@@ -218,7 +253,7 @@ class FakeAnalyzer(Transport):
             if self.dut_hp is not None and src is not None:
                 v = self.dut_hp.apply(v, fs, delay, "hp " + name)
             if self.dut_noise and src is not None:
-                v = v + self.rng.normal(0.0, self.dut_noise * np.sqrt((fs / 2) / 19980.0), n)
+                v = v + rng.normal(0.0, self.dut_noise * np.sqrt((fs / 2) / 19980.0), n)
             if self.dut_clip_v and self.dut_knee:
                 c, k = self.dut_clip_v, self.dut_knee
                 a = np.abs(v) / c
@@ -238,7 +273,7 @@ class FakeAnalyzer(Transport):
                 for hz, rms in self.hum:
                     v = v + rms * np.sqrt(2) * np.sin(2 * np.pi * hz * t + (0.7 if name == "IN R" else 0.0))
             if self.noise:
-                v = v + self.rng.normal(0.0, 10 ** (FLOOR_DBV[in_range] / 20) * np.sqrt((fs / 2) / 19980.0), n)
+                v = v + rng.normal(0.0, 10 ** (FLOOR_DBV[in_range] / 20) * np.sqrt((fs / 2) / 19980.0), n)
             if self._risky_switch_at is not None:
                 k = int((self._risky_switch_at + 1.0 - started) * fs) - frames_before   # about 1 s after the change
                 if -2048 < k < n:
@@ -312,7 +347,7 @@ class FakeAnalyzer(Transport):
         if self.unplug_after_streams is not None and self.streams > self.unplug_after_streams:
             self.is_open = False
             raise Unplugged("The analyzer was unplugged during an acquisition (simulated).")
-        return _FakeStream(self, depth)
+        return _FakeStream(self, depth, self._noise_for(self.streams))
 
     # -- for tests ------------------------------------------------------------------------------------------------------
     def unplug_during_next_stream(self) -> None:
@@ -320,14 +355,15 @@ class FakeAnalyzer(Transport):
 
 
 class _FakeStream(Stream):
-    """A continuous stream through the simulated analyzer: each put() is processed at once, with no pacing."""
+    """A continuous stream through the simulated analyzer: each put() is processed at once, paced as the analyzer is
+    (once `depth` chunks are queued, each further one waits for a chunk's worth of playing)."""
 
-    def __init__(self, fake: FakeAnalyzer, depth: int):
-        self.fake, self.depth = fake, depth
+    def __init__(self, fake: FakeAnalyzer, depth: int, rng: np.random.Generator):
+        self.fake, self.depth, self.rng = fake, depth, rng
         self.stats = StreamStats()
         self.inputs: List[bytes] = []
         self.delay: Dict[str, np.ndarray] = {}
-        self.started = time.monotonic()
+        self.started = fake._clock()
         self.frames = 0
         self.closed = False
         with fake._io:
@@ -346,13 +382,10 @@ class _FakeStream(Stream):
             raise Unplugged("The analyzer was unplugged during a live acquisition (simulated).")
         if f.keep_stream_out:
             f.stream_out.append(chunk)
-        if f.realtime and self.frames >= self.depth * P.CHUNK_FRAMES:
-            # Real time: the queue holds `depth` chunks; each further one waits for a chunk's worth of playing.
-            fs = P.RATE_CODES[f.registers.get(P.REG_SAMPLE_RATE, 0)]
-            wait = self.started + (self.frames - self.depth * P.CHUNK_FRAMES) / fs - time.monotonic()
-            if wait > 0:
-                time.sleep(wait)
-        self.inputs.append(f._process(chunk, self.delay, self.started, self.frames))
+        if f.speed and self.frames >= self.depth * P.CHUNK_FRAMES:
+            # Paced: the queue holds `depth` chunks; each further one waits for a chunk's worth of playing.
+            f._pace(self.started, (self.frames - self.depth * P.CHUNK_FRAMES) / P.RATE_CODES[f.registers.get(P.REG_SAMPLE_RATE, 0)])
+        self.inputs.append(f._process(chunk, self.delay, self.started, self.frames, self.rng))
         self.frames += P.CHUNK_FRAMES
         self.stats.chunks += 1
 

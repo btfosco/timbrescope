@@ -489,6 +489,7 @@ WINDOW_BODIES_BY_HAND = {
     ("creator.js", "C.body(c)"): "the recipe draft (asDraft: the recipe as read, the app's own fields taken off)",
     ("creator.js", "Object.assign(C.body(c), { ifExists: how })"): "the recipe draft, and ifExists",
     ("selftest.js", "body"): "outside(body): {measurement, show} as a script would send",
+    ("selftest.js", "patch"): "settings(patch): a shard's setup, settings groups as PATCH /settings takes them",
     ("main.js", "p"): "partsNow(): a copy of the state's parts, {loads, dividers}",
 }
 

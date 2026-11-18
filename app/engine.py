@@ -2281,16 +2281,19 @@ def wait_settled(ctx: Ctx, min_s: float, cap_s: float, what: str = "The inputs s
     qa = ctx.qa
     t0 = float(getattr(qa, "input_changed_at", 0.0) or 0.0)
     import time as _time
+    # timed on the analyzer's clock, as the range change was (a simulated analyzer sped up waits that much less)
+    clock = qa.clock if callable(getattr(qa, "clock", None)) else _time.monotonic
+    pace = float(getattr(qa, "pace", 1.0) or 1.0) if callable(getattr(qa, "clock", None)) else 1.0
     while True:
-        left = t0 + min_s - _time.monotonic()
+        left = t0 + min_s - clock()
         if left <= 0:
             break
         ctx.check()
         ctx.progress(0, 1, f"{what}, {math.ceil(left):.0f} s: don't switch yet")
-        _time.sleep(min(0.25, left))
+        _time.sleep(min(0.25, left) / pace)
     n = 1 << int(math.ceil(math.log2(max(2048, WATCH_WINDOW_S * qa.sample_rate))))
     last = None
-    start = _time.monotonic()
+    start = clock()
     settled, capped = False, False
     while True:
         ctx.check()
@@ -2302,11 +2305,11 @@ def wait_settled(ctx: Ctx, min_s: float, cap_s: float, what: str = "The inputs s
             settled = True
             break
         last = now
-        if _time.monotonic() - start >= cap_s:
+        if clock() - start >= cap_s:
             capped = True
             break
-        ctx.progress(0, 1, f"{what}: watching for the inputs to stop moving ({_time.monotonic() - start:.0f} s)")
-    return {"waitedS": round(max(0.0, _time.monotonic() - t0), 2), "settled": settled, "capped": capped}
+        ctx.progress(0, 1, f"{what}: watching for the inputs to stop moving ({clock() - start:.0f} s)")
+    return {"waitedS": round(max(0.0, clock() - t0), 2), "settled": settled, "capped": capped}
 
 
 SETTLE_RECORD_S = 8.0              # the inputs' settling after a range change is timed over at least this long (the fine ranges took

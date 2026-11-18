@@ -141,7 +141,7 @@ class QA403:
             self.transport.close()
             raise
         self.info, self.connected = info, True
-        self._input_changed_at = time.monotonic()
+        self._input_changed_at = self.clock()
         self._read_identity()
         if self.keepalive_s:
             self._ka_stop.clear()
@@ -315,18 +315,16 @@ class QA403:
         if dbv == 0 and self.via6_s is not None:
             if self.attenuator_in:
                 self._write_input(6)
-            wait = self.via6_s - (time.monotonic() - self._attenuator_out_at)
-            if wait > 0:
-                time.sleep(wait)
+            self._sleep(self.via6_s - (self.clock() - self._attenuator_out_at))
         self._write_input(dbv)
-        self._input_changed_at = time.monotonic()
+        self._input_changed_at = self.clock()
 
     def _write_input(self, dbv: int) -> None:
         was_in = self.attenuator_in
         self.transport.write_register(P.REG_INPUT_RANGE, P.input_range_index(dbv))
         self.input_range = dbv
         if was_in and not self.attenuator_in:
-            self._attenuator_out_at = time.monotonic()
+            self._attenuator_out_at = self.clock()
 
     @property
     def attenuator_in(self) -> bool:
@@ -372,8 +370,27 @@ class QA403:
 
     @property
     def input_changed_at(self) -> float:
-        """time.monotonic() when the input range last changed (or the analyzer connected)."""
+        """When the input range last changed (or the analyzer connected), on the analyzer's clock (clock())."""
         return self._input_changed_at
+
+    # -- the analyzer's own time ----------------------------------------------------------------------------------------
+    @property
+    def pace(self) -> float:
+        """How many times faster than the wall clock the analyzer's time runs: 1 for the real one. A simulated analyzer
+        sped up (qa403.fake with realtime=n: the self-test's shards that don't watch the clock) runs n times faster, and
+        so do the waits for it to settle after a range change: only the waits (what they wait for, and the data, are the
+        same). An unpaced one (realtime=False) waits them out in full, as the real one does."""
+        return max(1.0, float(getattr(self.transport, "speed", 1.0) or 1.0))
+
+    def clock(self) -> float:
+        """The analyzer's time, in seconds: time.monotonic(), sped up by pace. The waits after a range change are timed
+        on it (settle_s, via6_s, and the app's own watching for the inputs to settle)."""
+        return time.monotonic() * self.pace
+
+    def _sleep(self, seconds: float) -> None:
+        """Wait `seconds` of the analyzer's time (see pace); nothing when it is not more than 0."""
+        if seconds > 0:
+            time.sleep(seconds / self.pace)
 
     @property
     def armed(self) -> bool:
@@ -480,9 +497,7 @@ class QA403:
             # on -12 dBV, -111.3 on -2, -106.7 on +8, -98.3 on +18; 10 Nov 2026), so a noise reading mustn't depend
             # on what the last tone needed.
             self._set_output_range(REST_OUTPUT_DBV if self.output_pin is None else self.output_pin)
-        wait = self.settle_s - (time.monotonic() - self._input_changed_at)
-        if wait > 0:
-            time.sleep(wait)
+        self._sleep(self.settle_s - (self.clock() - self._input_changed_at))
         self.wait_for_clock()
         self.keepalive_if_due()
         cal = self.calibration
@@ -531,6 +546,10 @@ class QA403:
         if tone_hz is not None or waveform is not None:
             self._no_playing()
         from .live import LiveSession
+        # A simulated analyzer sped up (pace) stands in for real time, where the reader keeps up: it waits for its reader
+        # rather than drop a block, so what is read is the same at any speed (a queue of one is the idle tone's: never read)
+        if not wait_when_full and queue_blocks > 1 and self.pace > 1.0:
+            wait_when_full = True
         session = LiveSession(self, block, tone_hz, tone_dbv, channels, queue_blocks, wait_when_full, hop, waveform, waveform_hz, round_to_bin=round_to_bin)
         self._live = session
         session.start()

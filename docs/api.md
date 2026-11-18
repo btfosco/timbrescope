@@ -133,8 +133,8 @@ Only one Timbrescope runs at a time. A start while another runs (the one `~/.tim
 Timbrescope holds the port asked for) is refused: it says which one runs (its pid, port and the project it has open)
 and how to quit it, on stderr and, for a start with the window, in an alert, adds a line to `events.log`, and exits
 with code 3, touching nothing (the analyzer, `api.json` and the running app are left alone). Headless or not, the
-same. An `api.json` whose app no longer answers is stale and ignored. A self-test (`--smoke`, `--smoke-hw`) keeps to a
-throwaway folder and a free port, and runs beside an app in use.
+same. An `api.json` whose app no longer answers is stale and ignored. A self-test (`--smoke`, each of its shards, `--smoke-hw`) keeps
+to a throwaway folder and a free port of its own, and runs beside an app in use.
 
 Opening Timbrescope.app (built by `scripts/make_app.py`) while the app runs is no refusal. Its launcher starts the app
 with `--front-if-running` (and the app also tells its launcher by the process that started it, the bundle's
@@ -152,10 +152,23 @@ default `~/Documents/Timbrescope`; `--data-dir` is the same option's older name,
 the app's bar), `--front-if-running` (when the app already runs with its window, bring that window to the front and
 exit 0 rather than be refused: see above).
 
-Self-tests: `--smoke` opens the window hidden, in demo mode with a throwaway data folder, lets the window click through
-every page and measurement by itself (`app/ui/js/selftest.js`), prints each step and exits 0 if all passed (about
-ten minutes; `--smoke-timeout S` allows it more than the default 900 s). `--smoke-hw` does the same on the real QA403
-with the outputs off: no tone plays, so it needs no hookup.
+Self-tests: `--smoke` lets the window click through every page and measurement by itself on the demo
+(`app/ui/js/selftest.js`), prints each step and exits 0 if all passed. It runs in shards, all at once: each a process of
+its own (`python -m app --smoke --smoke-shard NAME`) with a hidden window, a throwaway data and config folder and a free
+port, set up with only what its steps lean on (a project, the demo, the hookup, and the runs and settings the steps
+before them would have left), then its steps in the sequence's order. The output groups the steps by shard (each with
+its time, and how fast its analyzer ran), then one result line, `Self-test passed (demo)` or the failures with their
+shard, then the wall time and each shard's: about a minute in all. The simulated analyzer runs 64 times faster in the
+shards whose steps don't watch the clock (the same data, sooner: only the waits shorten, the driver's waits for the
+inputs to settle with them; each of its streams has noise of its own, so what one holds never depends on how long the
+streams before it ran), at real time in those that do (live mode, a sweep seen growing, a measurement's own progress,
+a sequence's progress line). A shard that fails doesn't stop the others; every shard's log and result are then kept in
+one folder, and said where (each shard's own data folder is still removed as it ends). Stopped (Ctrl-C, or SIGTERM or
+SIGHUP to it), it stops every shard as that signal stops the app, says how far each got, and leaves nothing behind. `--smoke-timeout S` is each shard's (default 300 s).
+`--smoke-serial` runs the whole sequence in one window at real time, as before the shards (about fifteen minutes;
+`--smoke-timeout` is then the whole of it, default 1500 s), and `--smoke-shard NAME` runs one shard in this process.
+`--smoke-hw` runs its own sequence in one window on the real QA403 with the outputs off, as it always has (no tone
+plays, so it needs no hookup; `--smoke-timeout` is the whole of it, default 900 s).
 
 Only one program can hold the QA403's USB at a time: quit the app (or `POST /api/v1/disconnect`) before running a
 script that opens the analyzer itself, and see that neither QuantAsylum's application nor a virtual machine has it.
@@ -2812,7 +2825,8 @@ for w in ("Hann", "Blackman-Harris", "Flat top"):
 ### A testing iteration after a code change
 
 1. `POST /api/v1/quit` (or quit the window), restart the app with the new code (`python -m app --headless`).
-2. `python -m pytest -q -n 6` (the tests on six workers) and `python -m app --smoke` (demo, no hardware).
+2. `python -m pytest -q -n 6` (the tests on six workers) and `python -m app --smoke` (demo, no hardware: its shards at
+   once, about a minute).
 3. On the bench, with the hookup the person has confirmed: `python scripts/app_api_check.py --by "<who, how>"
    --out captures/<date>_<name>` runs every measurement through the API and writes `summary.txt`, `results.json` and
    PNGs to compare with the last capture (for example `captures/2026-11-10_app_api_hw`).

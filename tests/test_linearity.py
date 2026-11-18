@@ -33,4 +33,6 @@ def test_noise_at_the_bottom_doesnt_bend_the_tone():
     q = r["steps"][0]
     assert q["L"]["level"] - q["dbv"] > 3.0                  # the RMS in the band is mostly noise at -60 dBV ...
     assert abs(q["L"]["fundamental"] - q["dbv"]) < 0.5       # ... the tone alone isn't
-    assert abs(L["gainDeparture"]) < 0.5
+    # (noise 10 dB over the tone moves its fundamental a little: up to 0.68 dB at the bottom step over twenty seeds of the
+    # simulated analyzer; the band RMS, which this must not follow, is more than 3 dB off there)
+    assert abs(L["gainDeparture"]) < 1.0

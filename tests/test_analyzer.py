@@ -436,3 +436,85 @@ def test_a_block_s_start_and_end_are_told_with_how_long_it_should_take():
     assert told[0] >= 4 * 2048 / qa.sample_rate and told[0] < 4 * 2048 / qa.sample_rate + 2.0     # the block and its lead-in
     qa.on_capture = None
     qa.record(2048)                                                                                # nobody listening: no fuss
+
+
+# -- the simulated analyzer sped up (the self-test's shards) -------------------------------------------------------------
+def test_a_simulated_analyzer_sped_up_gives_the_same_data_only_sooner():
+    """realtime=n paces the simulation n times faster than the real analyzer (python -m app --smoke runs most of its
+    shards so): a recording is the same, sample for sample, unpaced, at real time or sped up; only the wait shortens."""
+    assert (FakeAnalyzer(realtime=False).speed, FakeAnalyzer(realtime=True).speed, FakeAnalyzer(realtime=8).speed) == (0.0, 1.0, 8.0)
+    got, took = {}, {}
+    for r in (False, True, 50.0):
+        qa, fake = connected(FakeAnalyzer(realtime=r, seed=3))
+        qa.arm(0.0)
+        t0 = time.monotonic()
+        rec = qa.record(16384, tone_hz=1000.0, tone_dbv=-10.0, channels="LR")
+        took[r] = time.monotonic() - t0
+        got[r] = np.concatenate([rec.left, rec.right])
+        qa.close()
+    assert np.array_equal(got[False], got[True]) and np.array_equal(got[True], got[50.0])
+    assert took[True] >= 16384 / 48000 and took[50.0] < took[True] / 4
+
+
+def test_what_a_live_stream_used_up_never_shifts_the_captures_after_it():
+    """Each stream of the simulated analyzer has noise of its own: a live session read for three blocks and left
+    running a moment (how many chunks it makes meanwhile depends on its pace: its producer runs ahead of its reader by
+    the queue), then a recording, give the same blocks and the same recording, sample for sample, unpaced, at real time
+    and sped up. With one generator for all streams, the recording after it differed with the pace (and with the load)."""
+    blocks, got, made = {}, {}, {}
+    for r in (False, True, 50.0):
+        qa, fake = connected(FakeAnalyzer(realtime=r, seed=3))
+        qa.arm(0.0)
+        with qa.live(block=4096, tone_hz=1000.0, tone_dbv=-10.0, channels="LR", queue_blocks=4, wait_when_full=True) as sess:
+            read = [sess.next_block() for _ in range(3)]
+            time.sleep(0.2)                                   # the producer runs on meanwhile, as far as its pace lets it
+        made[r] = fake.stream_chunks
+        blocks[r] = np.concatenate([np.concatenate([b.left, b.right]) for b in read])
+        rec = qa.record(16384, tone_hz=1000.0, tone_dbv=-10.0, channels="LR")
+        got[r] = np.concatenate([rec.left, rec.right])
+        qa.close()
+    assert len(set(made.values())) > 1                        # the live sessions did make different amounts
+    assert np.array_equal(blocks[False], blocks[True]) and np.array_equal(blocks[True], blocks[50.0])
+    assert np.array_equal(got[False], got[True]) and np.array_equal(got[True], got[50.0])
+
+
+def test_the_waits_after_a_range_change_follow_a_sped_up_simulation():
+    """QA403.pace: a simulated analyzer sped up n times waits out settle_s n times sooner, timed on its own clock, and the
+    app's watching for the inputs to settle says the wait in the analyzer's seconds; the real one, or an unpaced
+    simulation, waits it in full."""
+    from app import engine as E
+    from app import settings as ST
+    qa, _ = connected(FakeAnalyzer(realtime=40.0), settle_s=2.0)
+    assert qa.pace == 40.0
+    qa.set_input_range(6)
+    t0 = time.monotonic()
+    qa.record(4096)
+    assert time.monotonic() - t0 < 1.0                       # 2 s of settling at 40 times: 50 ms, and the record itself
+    qa.set_input_range(12)
+    t0 = time.monotonic()
+    got = E.wait_settled(E.Ctx(qa, ST.defaults()), 4.0, 20.0)
+    assert got["waitedS"] >= 4.0 and got["settled"] and time.monotonic() - t0 < 1.5
+    slow, _ = connected(FakeAnalyzer(realtime=False), settle_s=0.3)
+    assert slow.pace == 1.0
+    slow.set_input_range(6)
+    t0 = time.monotonic()
+    slow.record(4096)
+    assert time.monotonic() - t0 >= 0.29
+
+
+def test_a_sped_up_simulation_waits_for_its_live_reader_rather_than_drop_a_block():
+    """Sped up, a live session's blocks come faster than real time: it waits for a slow reader instead of dropping
+    blocks (what is read is the same at any speed), except a queue of one, which nobody reads (the idle tone's)."""
+    qa, _ = connected(FakeAnalyzer(realtime=50.0))
+    with qa.live(block=4096, queue_blocks=2) as sess:
+        assert sess.wait_when_full
+        for _ in range(6):
+            assert sess.next_block() is not None
+            time.sleep(0.03)                                  # a reader slower than the blocks come
+        assert sess.stats.dropped == 0
+    idle = qa.live(block=4096, queue_blocks=1)
+    assert not idle.wait_when_full
+    idle.stop()
+    real, _ = connected(FakeAnalyzer(realtime=True))
+    with real.live(block=4096, queue_blocks=2) as sess:
+        assert not sess.wait_when_full                        # at real time, as the real analyzer: never held up

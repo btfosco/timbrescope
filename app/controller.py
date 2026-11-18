@@ -885,8 +885,10 @@ class LiveBench:
 
 
 class Controller:
-    def __init__(self, store: Store, demo: bool = False, fake_realtime: bool = True, project: Optional[str] = None,
+    def __init__(self, store: Store, demo: bool = False, fake_realtime=True, project: Optional[str] = None,
                  fake_factory=None, capture_384: Optional[bool] = None, reconnect_demo: bool = False):
+        # fake_realtime: the demo analyzer's pace (qa403.fake): True at real time, a number n that many times faster
+        # (the self-test's shards that don't watch the clock: the same data, sooner), False not paced at all (the tests)
         # reconnect_demo: look for a lost analyzer again in demo mode too (the tests' simulated one comes back)
         self.reconnect_demo = bool(reconnect_demo)
         self._reconnect: Optional[threading.Thread] = None

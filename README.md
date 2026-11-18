@@ -280,9 +280,15 @@ These need a device, loads or a jig on the bench, which a loopback is not:
 
 ```sh
 .venv/bin/python -m pytest -q -n 10                  # the unit tests: no hardware, a couple of minutes on ten workers (about ten in one)
-.venv/bin/python -m app --smoke                      # the window clicks through every page by itself, on the demo: about ten minutes
+.venv/bin/python -m app --smoke                      # the window clicks through every page by itself, on the demo, in shards at once: about a minute
 .venv/bin/python scripts/window_follows_api.py       # the real window, kept off screen, driven over HTTP
 ```
+
+The self-test runs in shards, all at once, each a process with a hidden window and a throwaway folder of its own, set up
+with only what its steps need; the simulated analyzer runs 64 times faster in the shards whose steps don't watch the
+clock (the same data, sooner: each capture as at real time). Ctrl-C stops every shard and leaves nothing behind.
+`--smoke-serial` runs it as one sequence in one window at real time, as it ran before (about fifteen minutes);
+`--smoke-shard NAME` runs one shard.
 
 On the analyzer: `python -m app --smoke-hw` is the window's self-test with the outputs off (it needs no hookup);
 `scripts/window_follows_api.py --hw` listens only. Everything that plays a tone takes `--by "who confirmed the

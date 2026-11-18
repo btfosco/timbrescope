@@ -29,14 +29,14 @@ class Filtered(FakeAnalyzer):
         super().__init__(**kw)
         self.h = h
 
-    def _process(self, out, delay, started, frames_before):
+    def _process(self, out, delay, started, frames_before, rng):
         got = self._played(out)
         if got is not None:
             mag, bin_hz, _ = got
             g = float(self.h((int(np.argmax(mag[1:])) + 1) * bin_hz))
             l, r = P.deinterleave_out(out)
             out = P.interleave_out(l * g, r * g)
-        return super()._process(out, delay, started, frames_before)
+        return super()._process(out, delay, started, frames_before, rng)
 
 
 def bench(balanced=False, **fake_kw):
