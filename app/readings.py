@@ -165,10 +165,13 @@ DBU = 2.2185                           # 0 dBu is 0.775 V: +2.2185 dB on dBV
 def as_window(m: str, g: Optional[dict]) -> Optional[tuple]:
     """(units, external gain dB) where the window shows a run's level reading (Level & distortion's and the generator
     page's Level, Noise & hum's Noise) otherwise than as dBV at the analyzer's inputs: in the Units chosen, less the
-    External gain (input-referred); None where it shows it as it is."""
+    External gain (input-referred); None where it shows it as it is. In dBr against the left channel's level (tiles.js
+    QA.unitOff) both sides of the ratio have the gain in them, so none is taken off: the gain given is 0."""
     if m not in ("thd", "gen", "noise") or not g:
         return None
     u, eg = str(g.get("units") or "dBV"), float(g.get("extGain") or 0.0)
+    if u == "dBr" and not (g.get("dbrRef") == "Typed" or m == "noise"):
+        eg = 0.0
     return None if u == "dBV" and not eg else (u, eg)
 
 

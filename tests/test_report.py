@@ -941,6 +941,27 @@ def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_t
     assert not any(x[0].startswith("  in ") for x in readings_rows("thd", r, {"units": "dBV", "extGain": 0.0}))
 
 
+def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_tile_does(ctl):
+    """Audit reports-r1-1: in dBr against the left channel's level the tile (tiles.js QA.unitOff) takes nothing off for
+    an External gain, since both sides of the ratio have it: the left level reads 0 dBr, the right R less L. The report's
+    and the CSV's row gave every cell the gain too low and called a ratio input-referred."""
+    r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}, "loadOhms": 8.0}
+    for m in ("thd", "gen"):
+        rows = {x[0]: x[1:] for x in readings_rows(m, r, {"units": "dBr", "dbrRef": "Left level", "extGain": 20.0})}
+        assert rows["  in dBr (0 dBr is 20 dBV, the left channel's level)"] == ["0.0 dBr", "-6.0 dBr"]
+        assert not any("input-referred" in k for k in rows)
+    # a typed reference is a level of its own: the gain still comes off the reading (the tile's -dbrVal - eg)
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "dBr", "dbrRef": "Typed", "dbrVal": -10.0, "extGain": 20.0})}
+    assert rows["  in dBr, input-referred (less the 20 dB external gain) (0 dBr is -10 dBV)"] == ["10.0 dBr", "4.0 dBr"]
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192, "xtalk": "Off", "extGain": 20.0, "units": "dBr", "dbrRef": "Left level"}})
+    rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    rows = {x[0]: x for x in csv.reader(ctl.run_csv(rid).splitlines()) if x}
+    win = next(v for k, v in rows.items() if k.startswith("  in dBr"))
+    assert "input-referred" not in win[0] and win[1] == "0.0 dBr"
+    assert rows["level reading as the window shows it"][1].startswith("in dBr; ")
+
+
 def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_named_by_its_setting(ctl):
     """Audit reports-6 and reports-9: the gain column of a response's CSV is against the gain at 1 kHz by default and
     its heading and details say so (and whether the analyzer's delay is in the phase); the size the run was read with
