@@ -544,7 +544,7 @@
    "paras": [
     "48, 96 or 192 kHz. The analyzer captures up to half the rate: 24, 48 or 96 kHz.",
     "48 kHz covers the audio band and the second harmonic of a 10 kHz tone, with the most resolution per second. 96 kHz shows the harmonics of high tones, and ultrasonic junk from class-D amps and switching supplies. 192 kHz is for wide-band checks, such as an amplifier’s response to 80 kHz. If unsure, 48 kHz is right for nearly everything in the audio band.",
-    "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. 384 kHz is greyed out: see 384 kHz capture."
+    "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. Changed while live mode runs, live stops and says so: start it again at the new rate. 384 kHz is greyed out: see 384 kHz capture."
    ]
   },
   "idle": {

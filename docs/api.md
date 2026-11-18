@@ -2380,7 +2380,9 @@ pauses the stream for a moment, an analysis setting is applied to the next resul
 The average restarts whenever the tone or the range changes. A change of wiring, channels, what's connected or its load
 stops live, as does any other change the hookup check covers (the attenuator after the outputs, the gain before the
 inputs, a raised ceiling); and live never starts a tone without the hookup confirmed for the settings it restarts with
-(a listen-only Level & distortion turned to a sine, say). `liveStopped` in the PATCH reply says why. State's `live`
+(a listen-only Level & distortion turned to a sine, say). A change that connects the analyzer again (`analyzer.rate`,
+`analyzer.demo`, `analyzer.demoDevice`) stops live too, and it isn't started again at the new rate: start it again.
+`liveStopped` in the PATCH reply says why, and so do the state's `error` (`Live stopped: …`) and the log. State's `live`
 has `blocks`, `dropped` and `underruns`.
 
 Set at the output, live probes first (single acquisitions, a second or two) and then streams at the level it found:

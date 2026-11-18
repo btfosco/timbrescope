@@ -1468,7 +1468,11 @@ class Controller:
                 # recorded with: the change reaches the driver when it ends (_job_main, _repeat_main, measure_relock)
                 self._driver_from(self.qa, new)
             stop_reason = None
-            if self.live is not None:
+            if self.live is not None and reconnect:   # live isn't started again on the connection about to be let go of
+                stop_reason = ("the sample rate changed" if a0["rate"] != a1["rate"] else
+                               "the analyzer changed" if a0["demo"] != a1["demo"] else "the demo device changed") + ": start live again"
+                self._stop_live_and_idle()
+            elif self.live is not None:
                 try:
                     stop_reason = self.live.apply(old, new)
                 except (QA403Error, ValueError) as e:
@@ -1508,6 +1512,9 @@ class Controller:
                 self._stop_live_and_idle()
             if reconnect:
                 self.connect()
+                if stop_reason:                        # said once connected again (connecting clears the error line)
+                    self.error = "Live stopped: " + stop_reason
+                    self._log("live", self.error)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
                 if self.current[m] and (self._analysis_changed(m, old, new) or old[m].get("fscale") != new[m].get("fscale")):
                     self._reanalyse(m)                 # (the spectrum's columns are made for its frequency axis: log or linear)

@@ -3760,3 +3760,21 @@ def test_a_new_project_starts_without_the_last_project_s_alerts_and_error(tmp_pa
         assert c.state()["error"] == lost                                # about the analyzer: still so
     finally:
         c.shutdown()
+
+
+def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
+    """state2-14: live ended without a word (liveStopped null): it was started again on the old connection, which
+    connecting at the new rate then closed."""
+    c = _on_loopback(tmp_path, realtime=8)
+    try:
+        c.patch_settings({"thd": {"fft": 8192}})
+        c.live_start("thd")
+        assert _until(lambda: c.live is not None and c.live.seq > 2, 30)
+        out = c.patch_settings({"analyzer": {"rate": 96000}})
+        st = c.state()
+        assert out["liveStopped"] and "sample rate" in out["liveStopped"]
+        assert st["live"] is None and st["error"].startswith("Live stopped:") and "sample rate" in st["error"]
+        assert c.status()["rate"] == 96000 and c.status()["outputOn"] is None
+        assert any(e["text"].startswith("Live stopped:") for e in c.log())
+    finally:
+        c.shutdown()
