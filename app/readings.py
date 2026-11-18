@@ -359,6 +359,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return _fmt(x[i].get(k) if i < len(x) else None, dp, unit)
             rows.append([f"At {_hz(a.get('readHz') or a['hz'])}: against {ref}", at("L", "gain", 3, "dB"), at("R", "gain", 3, "dB")])
             rows.append(["  phase", at("L", "phase", 1, "°"), at("R", "phase", 1, "°")])
+            gap = next((x[i]["between"] for x in ((ch.get(c) or {}).get("at") or [] for c in "LR") if i < len(x) and x[i].get("between")), None)
+            if gap:                                     # a line across a wide gap out of the band is no reading
+                rows.append([f"  not read: the nearest points, {_hz(gap[0])} and {_hz(gap[1])}, are too far apart", "", ""])
         # named for where they were read: a stepped sweep's end tone may be 20.5 Hz rather than 20
         ra = (ch.get("L") or {}).get("readAt") or (ch.get("R") or {}).get("readAt") or {}
         lo, hi = _hz(ra.get("20") or 20.0), _hz(ra.get("20000") or 20000.0)

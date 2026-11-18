@@ -144,6 +144,46 @@ def test_a_high_pass_leading_more_than_a_quarter_cycle_at_the_reference_reads_it
         assert np.interp(1000.0, g["f"], g["pd"]) == pytest.approx(-379.4, abs=10.0)
 
 
+def test_a_resonance_just_below_the_reference_keeps_its_phase_delay_on_its_own_branch():
+    """The branch was judged from the level's slope at the reference alone. A resonance is far steeper than the phase
+    it carries: a +12 dB bell of Q 2 at 700 Hz falls 32 dB a decade at 1 kHz (161 degrees by that rule) but lags 35,
+    so its phase delay read a whole cycle late, +50.2 us at 20 kHz for +0.21 and 1.1 ms at 1 kHz for 97 us; a notch
+    and a resonant low-pass the same. The branch now comes from Bode's gain-phase integral over the whole sweep."""
+    f = np.geomspace(10, 23000, 400)
+    i1k = int(np.argmin(abs(f - 1000)))
+    s = 1j * f
+
+    def bell(f0, db, q):
+        a = 10 ** (db / 40)
+        return ((s / f0) ** 2 + (s / f0) * a / q + 1) / ((s / f0) ** 2 + (s / f0) / (a * q) + 1)
+
+    lp2 = lambda fc, q: 1 / ((s / fc) ** 2 + (s / fc) / q + 1)
+    cases = [bell(700, 12, 2), bell(800, 9, 3), bell(800, 15, 4), bell(1400, 12, 2), bell(700, -12, 2),
+             ((s / 1200) ** 2 + 1) / ((s / 1200) ** 2 + (s / 1200) / 2 + 1), lp2(870, 5), lp2(1150, 5), lp2(900, 1)]
+    for H in cases:
+        cont = np.degrees(np.unwrap(np.angle(H)))
+        cont = cont - 360.0 * np.round(cont[0] / 360.0)                 # 0 at the bottom, where each passes
+        k = int(np.argmin(abs(f - 1000)))
+        assert E._bode_phase(f, 20 * np.log10(abs(H)), k) == pytest.approx(cont[k], abs=3.0)
+        for sign, shift in ((1, 0.0), (-1, -180.0)):                    # as it is, and inverted (half a cycle late)
+            pd = E._phase_delay(f, np.degrees(np.angle(sign * H)), 1000.0, 20 * np.log10(abs(H)))
+            want = -(cont + shift) / (360.0 * f) * 1e6
+            assert pd[i1k] == pytest.approx(want[i1k], abs=0.5) and pd[-1] == pytest.approx(want[-1], abs=0.05), (sign, pd[i1k], want[i1k])
+    # through the app: the bell and the notch, chirp and periodic noise alike
+    a = 10 ** (12 / 40)
+    for f0, kind, truth in ((700.0, "bell", 0.21), (1200.0, "notch", -0.24)):
+        if kind == "bell":
+            dev = Filter(lambda x, f0=f0: (lambda q: (q * q + q * a / 2 + 1) / (q * q + q / (a * 2) + 1))(1j * np.asarray(x, float) / f0))
+        else:
+            dev = Filter(lambda x, f0=f0: (lambda q: (q * q + 1) / (q * q + q / 2 + 1))(1j * np.asarray(x, float) / f0))
+        qa = analyzer(dev)
+        for kw in ({}, {"method": "Noise", "periodic": "Periodic"}):
+            raw, st, r = measure(qa, start=10.0, stop=23000.0, **kw)
+            assert r["channels"]["L"]["pd20kUs"] == pytest.approx(truth, abs=0.1), (kind, kw, r["channels"]["L"]["pd20kUs"])
+            g = r["graph"]["L"]
+            assert abs(np.interp(1000.0, g["f"], g["pd"])) < 200.0, (kind, kw)
+
+
 def test_a_stepped_sweep_follows_a_devices_own_delay_and_leaves_out_what_it_cant_follow():
     """A flat device adding 0.5 ms turns 180 degrees between the 4 and 5 kHz tones of an ISO third series: the plain
     unwrap read 93.7 us of phase delay at 20 kHz and group delays from -173 to +59 us. The delay is now found from the
@@ -278,3 +318,53 @@ def test_the_simulated_loopback_reads_the_analyzers_own_latency_and_no_phase():
         ch = r["channels"][c]
         assert abs(ch["phase20k"]) < 0.5 and abs(ch["extraDelayUs"]) < 0.5 and abs(ch["pd20kUs"]) < 0.5, ch
         assert abs(ch["gd20us"]) < 1.0, ch["gd20us"]               # read -9.9 us: the harmonic gate cut the DC notch's offset
+
+
+def test_a_mark_is_never_drawn_across_a_wide_gap_out_of_the_band():
+    """A flat wire stepped at 3 points an octave from 10 Hz to 23 kHz: its top tones are 18.3 and 23 kHz, a third of an
+    octave apart, and the 23 kHz one carries the converters' roll-off. The flatness already left 20 kHz out, but the
+    'At 20 kHz' mark drew a line between the two and read -0.295 dB (a 60 kHz low-pass -0.761 for -0.456), right under
+    'Flatness, high 0.000 dB'. It now reads a dash and says why; at 20 Hz the 20.5 Hz tone, within 5 %, is read and
+    named; a chirp of the same wire reads both ends as before."""
+    qa = analyzer(Filter(lambda f: np.ones_like(f, dtype=complex)))
+    raw, s, r = measure(qa, method="Stepped", ppo="3", start=10.0, stop=23000.0, marks="20, 1k, 20k")
+    for c in "LR":
+        lo, mid, hi = r["channels"][c]["at"]
+        assert hi["gain"] is None and hi["abs"] is None and hi["phase"] is None, hi
+        assert hi["between"][0] == pytest.approx(18316, rel=0.01) and hi["between"][1] == pytest.approx(23000, rel=0.01)
+        assert lo["gain"] == pytest.approx(0.0, abs=0.01) and 20.0 < lo["readHz"] <= 21.0, lo
+        assert mid["gain"] == pytest.approx(0.0, abs=0.01) and "between" not in mid
+    rows = [x for x in readings_rows("fr", r)]
+    i = next(j for j, x in enumerate(rows) if x[0].startswith("At 20 kHz"))
+    assert rows[i][1:] == ["—", "—"], rows[i]
+    assert rows[i + 2][0].startswith("  not read: the nearest points, 18.3 kHz and 23 kHz"), rows[i + 2]
+    assert any(x[0].startswith("At 20.5 Hz") for x in rows)
+    # the same wire by chirp: dense points, read where they are
+    raw, s, r = measure(qa, start=10.0, stop=23000.0, marks="20, 20k")
+    for a in r["channels"]["L"]["at"]:
+        assert a["gain"] == pytest.approx(0.0, abs=0.01) and "between" not in a and "readHz" not in a, a
+    # the 60 kHz low-pass at 1 point an octave: no line from 11.4 to 22.8 kHz either
+    qa = analyzer(Filter(lowpass(60000.0)))
+    raw, s, r = measure(qa, method="Stepped", ppo="1", start=10.0, stop=23000.0, marks="20k")
+    assert r["channels"]["L"]["at"][0]["gain"] is None
+
+
+def test_the_help_names_what_a_2nd_harmonic_does_to_the_group_delay_at_the_bottom():
+    """The help said 'A response flat to the bottom reads true throughout.' A wire with 0.22 % 2nd harmonic (y = x +
+    0.01 x^2 at -10 dBV: its fundamental flat, no delay) reads -13 us of group delay at 20 Hz on a 128k chirp, a level
+    of H2 common in valve stages. The help now says so, with these figures; if the gate is improved, this test and the
+    help change together."""
+    import json
+    from pathlib import Path
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.01, 0.0))
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    raw, s, r = measure(qa, start=10.0, stop=23000.0, len=131072)
+    assert r["channels"]["L"]["gd20us"] == pytest.approx(-13.0, abs=2.0), r["channels"]["L"]["gd20us"]
+    raw, s, r = measure(qa, start=10.0, stop=23000.0, len=524288)
+    assert abs(r["channels"]["L"]["gd20us"]) < 0.5, r["channels"]["L"]["gd20us"]
+    help_ = json.loads((Path(E.__file__).parent / "ui" / "help.json").read_text(encoding="utf-8"))
+    text = help_["topics"]["fr_view"]["paras"][0]
+    assert "A response flat to the bottom reads true throughout." not in text
+    assert "2nd harmonic" in text and "−13 µs" in text and "0.22 %" in text
