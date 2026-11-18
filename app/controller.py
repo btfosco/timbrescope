@@ -181,10 +181,6 @@ class Job:
         # the step now running leaves its limit to the project, whose noise limit is the other quantity: a level in dBV
         # where the step grades the S/N, or an S/N floor where it grades the level (_recipe_step_setup): not graded
         self.limit_unfit = False
-        # what the project's noise limit was set as, while the job runs: (its value, True where it is a level in dBV, False
-        # an S/N floor in dB): the page's grade when it was last set (by hand, a step's own limit or its saved setup), not
-        # whatever grade the step before left the page at (_recipe_step_setup)
-        self.noise_limit_as: Optional[tuple] = None
         # the device's gain as the job's steps read it, in the order they read it: {load, hz, gain} (ohms, 0 for none; the
         # frequency read at; dB, the channel with more), a probe's reading kept whether or not its level could be reached
         # (_gain_so_far)
@@ -965,6 +961,7 @@ class Controller:
         self._asks: Dict[int, list] = {}              # asks waiting for the window's answer: n -> [event, done]
         self._results: Dict[str, Optional[dict]] = Shown(self._stamps, ST.MEASUREMENTS)
         self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
+        self._no_project: dict = {}                    # what a project keeps of its own beyond its settings, with none open (noiseLimitAs)
         self._undo: List[dict] = []                    # settings changes to step back through, oldest first, and those undone
         self._redo: List[dict] = []
         # settings a recipe's step set ({(group, key): {recipe, id, name, step, stepName}}), until the person changes them:
@@ -1475,7 +1472,11 @@ class Controller:
                     self.error = "Live stopped: " + stop_reason
             by_recipe = self._setting_for is not None
             touched = self._undo_keys(old, new) if record and not by_recipe else []
+            if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
+                self._noise_limit_as()
             self.settings = new
+            if not by_recipe and isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
+                self._noise_limit_as(retag=True)       # set by hand: as the page now grades
             if touched:                                # one step for Undo: the values these settings had
                 self._undo.append(self._undo_entry(touched, old))
                 del self._undo[:-self.UNDO_DEPTH]
@@ -1600,6 +1601,24 @@ class Controller:
 
     def _analysis_changed(self, m: str, old: dict, new: dict) -> bool:
         return any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]
+
+    def _noise_limit_as(self, retag: bool = False, save: bool = False) -> bool:
+        """What the project's noise limit was set as (the lock held): True a level in dBV, False an S/N floor in dB. It is
+        the Noise & hum page's grade when the limit was last set, by hand (Undo too), or by a recipe's step (its own limit,
+        or its saved setup's: as the step grades), kept in the project (`noiseLimitAs`) so it holds across runs and a
+        grade switched since, by hand or by a step. `retag`: set now, as the page grades now. A limit the project holds
+        no record of (one made before it was kept, or changed some other way) is read as the page grades when first
+        looked at, and kept so (with no project open, while the app runs). `save`: the project saved where it changed."""
+        keep = self.session.data if self.session is not None else self._no_project
+        nl = self.settings["limits"].get("noise")
+        rec = keep.get("noiseLimitAs")
+        if retag or not isinstance(rec, dict) or rec.get("limit") != nl or not isinstance(rec.get("level"), bool):
+            now = {"limit": nl, "level": self.settings["noise"].get("grade") == "Level"}
+            if now != rec:
+                keep["noiseLimitAs"] = rec = now
+                if save:
+                    self._save_settings()
+        return rec["level"]
 
     def _save_settings(self) -> None:
         if self.session is not None:
@@ -4112,10 +4131,8 @@ class Controller:
             try:
                 with self._set_by(job, i, st):         # the page says the recipe set them, and Undo doesn't step back through them
                     # the project's noise limit means what the page graded by when it was set: a level (dBV) or an S/N
-                    # floor (dB). One set since the job last looked (by hand, at a stop) was set as the page now grades
-                    nl = self.settings["limits"].get("noise")
-                    if job.noise_limit_as is None or job.noise_limit_as[0] != nl:
-                        job.noise_limit_as = (nl, self.settings["noise"].get("grade") == "Level")
+                    # floor (dB), as the project keeps it (_noise_limit_as), across runs and a grade switched since
+                    self._noise_limit_as(save=True)
                     reset = RC.defaults_patch(m) if st.get("base") == "defaults" else {}
                     if st["preset"]:
                         if reset:                      # the defaults first, then the saved setup, then the step's own
@@ -4137,14 +4154,12 @@ class Controller:
                     if patch:
                         self.patch_settings(patch)
                         self._save_settings()
-                    nl = self.settings["limits"].get("noise")
-                    if nl != job.noise_limit_as[0] or (m == "noise" and st["limit"] not in (None, False)):
-                        # set by this step (its own limit, or its saved setup's): set as the step grades
-                        job.noise_limit_as = (nl, self.settings["noise"].get("grade") == "Level")
+                    # set by this step (its own limit, or its saved setup's, the value changed): set as the step grades
+                    level = self._noise_limit_as(retag=m == "noise" and st["limit"] not in (None, False), save=True)
                     # a step that grades by the other quantity and sets no limit of its own has none, never one read as
-                    # the other quantity (whatever grade the step before left the page at)
+                    # the other quantity (whatever grade a step before, in this run or an earlier one, left the page at)
                     job.limit_unfit = (m == "noise" and st["limit"] is None
-                                       and job.noise_limit_as[1] != (self.settings["noise"].get("grade") == "Level"))
+                                       and level != (self.settings["noise"].get("grade") == "Level"))
                     job.set_edits = set()              # set up: what is changed by hand from here is said as such (N1)
                     why = self._set_up_otherwise(job, i, st)
                     if why:                            # changed while it waited at its own stops: never other than checked
@@ -7363,8 +7378,11 @@ class Controller:
                 raise ApiError(409, "project_exists", str(e))
             except OSError as e:
                 raise ApiError(400, "bad_location", f"Couldn't make the project there: {e}")
+            self._noise_limit_as()                     # the limits carried over keep what the noise limit was set as
+            carried = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
             self.settings = settings
             self._switch(sess, keep_settings=True)
+            sess.data["noiseLimitAs"] = carried
             if tpl is not None:
                 self.apply_setup(tpl)
             return self.project_info()

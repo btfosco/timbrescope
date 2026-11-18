@@ -734,6 +734,45 @@ def test_a_noise_step_after_one_that_switched_the_grade_never_takes_the_project_
     c.shutdown()
 
 
+def test_the_project_keeps_what_its_noise_limit_was_set_as_across_runs_and_a_grade_switched_since(tmp_path):
+    """What the project's noise limit was set as lasts beyond one run: an S/N floor of 90 dB, a run whose step switches the
+    page to the level (No limit), and the same recipe run again with nothing touched in between: still No limit, never
+    "noise at most 90 dBV". The same where the grade was switched by hand after the floor was set, and in the project
+    opened again. Setting the limit by hand while the page grades the level makes it a level, and a level step takes it."""
+    c = _demo(tmp_path, dut="none")
+    confirm(c)
+    c.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": 0.0}, "limits": {"noise": 90.0, "on": True}})
+    r = c.save_recipe({"name": "Level, then as it stands", "steps": [
+        {"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}},
+        {"name": "As the page stands", "meas": "noise", "settings": {"noise": {"avg": 2}}}]})
+    for _ in range(2):                                 # run again: the page left grading the level, its limit still 90
+        j, _x = through(c, c.run_recipe(r["id"], show=False))
+        assert [x["verdict"] for x in j["results"]] == [None, None]
+        assert [(s["pass"], s["graded"]) for s in c.recipe_runs()[-1]["steps"]] == [(None, True), (None, True)]
+    assert c.get_settings()["noise"]["grade"] == "Level" and c.get_settings()["limits"]["noise"] == 90.0
+    # the floor set by hand, then the grade switched by hand, the limit untouched: still a floor
+    lvl = c.save_recipe({"name": "Level", "steps": [{"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}}]})
+    c.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 80.0}})
+    c.patch_settings({"noise": {"grade": "Level"}})
+    j, _x = through(c, c.run_recipe(lvl["id"], show=False))
+    assert j["results"][0]["verdict"] is None
+    # and in the project opened again
+    where = c.project_info()["path"]
+    c.shutdown()
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.open_project(where)
+    c.connect()
+    confirm(c)
+    j, _x = through(c, c.run_recipe(lvl["id"], show=False))
+    assert j["results"][0]["verdict"] is None
+    # set by hand while the page grades the level: a level in dBV, and the level step takes it
+    c.patch_settings({"limits": {"noise": -100.0}})
+    j, _x = through(c, c.run_recipe(lvl["id"], show=False))
+    v = j["results"][0]["verdict"]
+    assert v["limit"] == -100.0 and v["atLeast"] is False and v["pass"] is True
+    c.shutdown()
+
+
 def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_make_it_so():
     """'No effect as set' is said where it is known: a step that starts from the app's defaults, or one whose own settings
     leave the setting unused. A step that leaves the rest to the page, whose page decides (Set the level by), isn't
