@@ -79,7 +79,7 @@
    "title": "Why the hookup check",
    "paras": [
     "The analyzer can’t see what its connectors are wired to. A tone into the wrong place (a device’s output, a powered circuit, the high-voltage side of a valve stage, a bridged amplifier’s live terminal) can damage the device or the analyzer. So the outputs stay off until you’ve ticked every line.",
-    "The list follows Signal path and the Project page: change the wiring or what’s connected and the check comes up again before the next tone.",
+    "The list follows Signal path and the Project page: change the wiring or what’s connected and the check comes up again before the next tone. Putting the setting back, by hand or with Undo, doesn’t bring the confirmation back: tick the lines again.",
     "One line is about the inputs that carry no signal: wired unbalanced, IN L− and IN R− each want a 50 Ω terminator (or the device’s ground), or they pick up hum and noise that is read as the device’s. The drawing shows them."
    ]
   },

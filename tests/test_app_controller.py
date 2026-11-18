@@ -64,7 +64,10 @@ def test_no_tone_without_the_hookup_and_the_confirmation_follows_the_wiring(ctl)
     with pytest.raises(ApiError):
         ctl.run("thd")
     ctl.patch_settings({"path": {"chan": "Both"}})
-    assert ctl.hookup_info()["confirmed"]                              # the confirmed hookup again
+    assert not ctl.hookup_info()["confirmed"]                          # put back: the lapsed confirmation stays lapsed
+    with pytest.raises(ApiError):
+        ctl.run("thd")
+    assert confirm(ctl)["confirmed"]                                   # only a new confirmation brings it back
     finish(ctl, ctl.run("noise"))                                      # no tone: no hookup needed either way
 
 

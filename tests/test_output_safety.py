@@ -57,6 +57,31 @@ def test_live_stops_when_the_hookup_lapses(ctl, patch):
     assert ctl.live is None and not ctl.qa.armed
 
 
+@pytest.mark.parametrize("group,key,away", [("session", "device", "Another amplifier"), ("path", "chan", "Left"),
+                                             ("path", "mode", "Unbalanced"), ("session", "load", 8.0)])
+@pytest.mark.parametrize("back", ["by hand", "by undo"])
+def test_a_setting_put_back_doesnt_bring_the_confirmation_back(ctl, group, key, away, back):
+    # the confirmation covers the hookup it was given for: once the settings need another it is gone, and putting the
+    # setting back, by hand or by Undo, needs a new one before anything plays
+    ctl.patch_settings({"session": {"dut": "device", "device": "Phono stage"}})
+    confirm(ctl)
+    was = ctl.settings[group][key]
+    ctl.patch_settings({group: {key: away}})
+    assert not ctl.hookup_info()["confirmed"]
+    if back == "by hand":
+        ctl.patch_settings({group: {key: was}})
+    else:
+        ctl.undo()
+    assert ctl.settings[group][key] == was
+    h = ctl.hookup_info()
+    assert h["confirmed"] is False and h["confirmedBy"] is None
+    with pytest.raises(Exception) as e:
+        ctl.run("thd")
+    assert getattr(e.value, "code", None) == "hookup_not_confirmed"
+    lapsed = [x["text"] for x in ctl.log() if x["kind"] == "hookup" and "Hookup confirmation lapsed" in x["text"]]
+    assert len(lapsed) == 1, lapsed
+
+
 def test_live_listening_never_starts_a_tone_without_the_hookup(ctl):
     ctl.patch_settings({"thd": {"wave": "Off: listen only"}})
     ctl.live_start("thd")                                          # listening needs no hookup
