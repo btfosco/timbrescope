@@ -3284,24 +3284,44 @@ def _read_at(f, nominal) -> dict:
     return out
 
 
-def _phase_delay(f, phase_deg, anchor_hz: float = 1000.0) -> list:
+def _bode_phase(f, gain_db, k: int) -> float:
+    """The phase a minimum-phase response would have at point k, from its level's slope there (Bode: 20 dB a decade is
+    90 degrees, a rising level a lead), the slope fitted over half an octave either side. 0 without a level."""
+    if gain_db is None:
+        return 0.0
+    f, g = np.asarray(f, dtype=float), np.asarray(gain_db, dtype=float)
+    if len(f) < 2 or len(g) != len(f):
+        return 0.0
+    x = np.log10(np.maximum(f, 1e-9))
+    near = np.flatnonzero((np.abs(x - x[k]) <= 0.5 * math.log10(2.0)) & np.isfinite(g))
+    if len(near) < 2:
+        near = np.array([i for i in (k - 1, k, k + 1) if 0 <= i < len(f) and np.isfinite(g[i])])
+    if len(near) < 2 or np.ptp(x[near]) <= 0:
+        return 0.0
+    return float(np.polyfit(x[near], g[near], 1)[0]) * 90.0 / 20.0
+
+
+def _phase_delay(f, phase_deg, anchor_hz: float = 1000.0, gain_db=None) -> list:
     """Phase delay in microseconds, -phi / omega: how late each frequency's own cycle arrives. The phase is unwrapped
-    and its 2 pi branch anchored at the reference frequency: the point nearest anchor_hz is taken as between -270 and
-    +90 degrees (a lag of up to three quarters of a cycle, a lead of up to a quarter). Anchored at the lowest frequency,
-    a high-pass whose phase sat near +180 there fell on one branch or the other by chance; anchored within +/-180, an
-    inverting stage (its phase right at the cut) read half a cycle late or early on a hair of phase or of noise. Unlike
-    group delay it counts a constant phase shift too: an inverting stage reads as half a cycle late at every frequency."""
+    and its 2 pi branch anchored at the reference frequency: the point nearest anchor_hz is taken as within a lag of
+    three quarters of a cycle and a lead of a quarter of the phase a minimum-phase response would have there, judged
+    from the level's slope (_bode_phase; 0 where the level is flat or not given). So an inverting stage (its phase
+    right at the cut) reads half a cycle late whatever a hair of phase or of noise does, and a high-pass whose phase
+    leads by more than a quarter cycle at the reference (a 2nd-order one below its corner) reads as the lead it is: a
+    fixed window put the cut at +90 degrees and read it a whole cycle late. Unlike group delay it counts a constant
+    phase shift too: an inverting stage reads as half a cycle late at every frequency."""
     f = np.asarray(f, dtype=float)
     if len(f) == 0:
         return []
     ph = np.degrees(np.unwrap(np.radians(np.asarray(phase_deg, dtype=float))))
     k = int(np.argmin(np.abs(np.log(np.maximum(f, 1e-9) / anchor_hz))))
-    ph = ph - 360.0 * np.floor((ph[k] + 270.0) / 360.0)
+    est = _bode_phase(f, gain_db, k)
+    ph = ph - 360.0 * np.floor((ph[k] - est + 270.0) / 360.0)
     return [float(v) for v in -ph / (360.0 * np.maximum(f, 1e-9)) * 1e6]
 
 
 def _delays_of(p: dict, fs: int, included: bool, anchor_hz: float = 1000.0) -> Tuple[list, list]:
-    """(group delay, phase delay), microseconds per band, for a channel's response p ({f, phase, delay, fitted}). The
+    """(group delay, phase delay), microseconds per band, for a channel's response p ({f, phase, gain, delay, fitted}; the gain in dB sets the phase delay's branch). The
     stored phase keeps the device's own share of the delay (fitted less the analyzer's, which was removed), and a
     delay left in the phase aliases once it exceeds 1/(2 df) between bands (1 ms: 500 Hz; a bare loop with the delay
     Included read 765 us at 20 kHz for 965, a 1 ms device -731 us of group delay). So both are read from the phase with
@@ -3318,7 +3338,7 @@ def _delays_of(p: dict, fs: int, included: bool, anchor_hz: float = 1000.0) -> T
         own = tau * fs
     res = (ph + 360.0 * f * own / fs + 180.0) % 360.0 - 180.0
     back = own / fs * 1e6 + ((p["delay"] or 0.0) / fs * 1e6 if included else 0.0)
-    gd, pd = [v + back for v in _group_delay(f, res)], [v + back for v in _phase_delay(f, res, anchor_hz)]
+    gd, pd = [v + back for v in _group_delay(f, res)], [v + back for v in _phase_delay(f, res, anchor_hz, p.get("gain"))]
     if followed is not None and not followed.all():
         # where the phase turns too far between neighbouring tones to be followed: NaN, not an aliased figure; the
         # group delay beside such a step, the phase delay beyond the first one out from the reference
@@ -4043,7 +4063,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     if rel is not None:
         r1 = _interp(rel["f"], rel["gain"], ref_hz) or 0.0
         # L over R's delay is what L's fit holds over R's; the analyzer's own cancels
-        rel_p = {"f": rel["f"], "phase": rel["phase"], "delay": 0.0, "sparse": stepped,
+        rel_p = {"f": rel["f"], "phase": rel["phase"], "gain": rel["gain"], "delay": 0.0, "sparse": stepped,
                  "fitted": (per["L"]["fitted"] - per["R"]["fitted"]) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None}
         rgd, rpd = _delays_of(rel_p, fs, False, ref_hz)
         graph["rel"] = {"f": [round(float(v), 3) for v in rel["f"]],
