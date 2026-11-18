@@ -336,14 +336,18 @@ def _check_plan(qa, levels: Iterable[float]) -> None:
                            f"ceiling; nothing was played")
 
 
-def _where_level(qa, dbv: float) -> str:
+def _where_level(qa, dbv: float, chans: str = "LR") -> str:
     """A level the readings give (at the device's output: the recordings are divided by the gain before the inputs) in
     words: "+49.0 dBV at the device's output (+29.0 dBV on the analyzer's inputs)", or "+9.0 dBV on the inputs" with
-    nothing before them."""
-    ext = max(getattr(qa, "ext_db", (0.0, 0.0)))
-    if abs(ext) < 1e-9:
+    nothing before them. With unequal gains before the inputs, by the input it came from (chans one channel): "+31.0 dBV
+    at the device's output on L (+11.0 dBV on IN L)", or each input's in chans when none is known yet."""
+    ext = tuple(getattr(qa, "ext_db", (0.0, 0.0)))
+    if all(abs(e) < 1e-9 for e in ext):
         return f"{dbv:+.1f} dBV on the inputs"
-    return f"{dbv:+.1f} dBV at the device's output ({dbv + ext:+.1f} dBV on the analyzer's inputs)"
+    if abs(ext[0] - ext[1]) < 1e-9:
+        return f"{dbv:+.1f} dBV at the device's output ({dbv + ext[0]:+.1f} dBV on the analyzer's inputs)"
+    on = ", ".join(f"{dbv + ext[0 if c == 'L' else 1]:+.1f} dBV on IN {c}" for c in chans)
+    return f"{dbv:+.1f} dBV at the device's output{' on ' + chans if len(chans) == 1 else ''} ({on})"
 
 
 def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: int, channels: str,
@@ -377,6 +381,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     steps: List[Step] = []
     stopped = reason = None
     expected = None
+    expected_ch = channels                           # the input `expected` was read on (none yet: every one measured)
     worst_hist = []                                  # (level, worst THD+N) of the steps so far, for the stop's trend
     worst_before = None
     retaken: List[float] = []
@@ -395,7 +400,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # The level at the inputs this step should reach, from the step before (the first: the gain guess).
             ahead = lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
             if ahead > stop_level_dbv + 1e-9:
-                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead)}, above the "
+                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, expected_ch)}, above the "
                                    f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
                 break
         if progress is not None:
@@ -536,7 +541,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                           None if spread is None else float(spread)))
         if on_step is not None:
             on_step(steps[-1])                     # each step as it is measured, for whoever draws the sweep while it runs
-        expected = max(r.level_dbv for r in readings.values())
+        expected_ch = max(readings, key=lambda c: readings[c].level_dbv)
+        expected = readings[expected_ch].level_dbv
         if rec.overloaded:
             stopped, reason = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}", "overload"
             break
@@ -585,7 +591,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 break
             worst_before = worst
         if stop_level_dbv is not None and expected > stop_level_dbv + 1e-9:
-            stopped, reason = (f"step {len(steps)} put {_where_level(qa, expected)}, above the "
+            stopped, reason = (f"step {len(steps)} put {_where_level(qa, expected, expected_ch)}, above the "
                                f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
             break
     return SweepResult(variable, steps, stopped, reason, retaken, missing)

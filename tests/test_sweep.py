@@ -359,3 +359,23 @@ def test_the_reach_checks_band_takes_in_every_listed_steps_harmonic():
     # steps it covers
     out = [c["text"] for c in E._sweep_checks([st(f) for f in (12600.0, 20000.0, 30000.0, 42000.0)], "L", 60.0, 20000.0, 86400.0)]
     assert out[0].endswith("The 20-80k band takes it into THD+N for the steps to 30 kHz."), out
+
+
+def test_the_level_stop_places_its_level_by_the_input_it_came_from():
+    """A 20 dB divider before IN L only: the stop said 'about +31.0 dBV on the inputs' of L's level at the device's
+    output, when IN L would get about +11 dBV. With unequal gains before the inputs it says which input, and that input's
+    level beside it; before the first step (no channel read yet) each input's."""
+    qa, _ = armed(dut_gain_db=35.0)
+    qa.ext_db = (-20.0, 0.0)
+    res = S.level_sweep(qa, [-30.0, -28.0, -26.0, -24.0, -22.0], 1000.0, n=8192, channels="LR", stop_level_dbv=30.0,
+                        gain_guess_db=35.0)
+    assert res.stop_reason == "level" and "on the inputs" not in res.stopped, res.stopped
+    assert "at the device's output on L (" in res.stopped and " dBV on IN L)" in res.stopped, res.stopped
+    lvl = float(res.stopped.split("about ")[1].split(" dBV")[0])
+    on = float(res.stopped.split("(")[1].split(" dBV")[0])
+    assert on == pytest.approx(lvl - 20.0, abs=0.05) and lvl > 30.0, res.stopped
+    qa2, _ = armed(dut_gain_db=35.0)
+    qa2.ext_db = (-20.0, 0.0)
+    res2 = S.level_sweep(qa2, [-30.0, -20.0], 1000.0, n=8192, channels="LR", stop_level_dbv=4.0, gain_guess_db=35.0)
+    assert res2.stop_reason == "level" and res2.stopped.startswith(
+        "step 1 would put about +5.0 dBV at the device's output (-15.0 dBV on IN L, +5.0 dBV on IN R), above"), res2.stopped
