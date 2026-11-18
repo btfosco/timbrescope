@@ -1312,3 +1312,44 @@ def test_low_fixes_a105_a106_a112_a113_a125(qa):
     s2 = cfg(thd={"freq": 1000.0, "fft": 32768, "level": -10.0})
     raw2, r2 = run(qa, "thd", s2)
     assert not any("moved onto an FFT bin" in c["text"] for c in r2["checks"])
+
+
+def test_the_demo_amplifiers_give_the_power_their_descriptions_name_before_they_clip():
+    # the output stage comes after the clipping: the push-pull amp clips from about 8 W (it said 12 W, where it reads
+    # 10 % THD), the single-ended from about 3 W (it said near 6 W, where it reads 16 %)
+    from qa403.dut import DEMO_DEVICES, demo_fake_kwargs
+
+    def thd(x, f, fs):
+        n = len(x)
+        X = np.abs(np.fft.rfft(x * np.blackman(n)))
+        k = int(round(f * n / fs))
+        a = lambda kk: np.sqrt(np.sum(X[kk - 4:kk + 5] ** 2))       # noqa: E731
+        return 100 * np.sqrt(sum(a(m * k) ** 2 for m in range(2, 10))) / a(k)
+
+    for name, said, clean, clean_pct, clipped, clipped_pct in (("Push-pull amp", "about 8 W before it clips", 8.0, 1.0, 9.0, 2.0),
+                                                                 ("Single-ended amp", "softer clipping from about 3 W", 3.0, 3.0, 4.5, 5.0)):
+        assert said in DEMO_DEVICES[name]["about"]
+        kw, _ = demo_fake_kwargs(name)
+        q = QA403(FakeAnalyzer(**dict(kw, noise=False, hum=[], dut_noise=0.0)), relock_s=0, settle_s=0, via6_s=None)
+        q.connect()
+        q.arm(6.0, output="balanced")
+        q.set_input_range(30)
+        read = []
+        for gen in np.arange(-6.0, 3.01, 0.5):
+            rec = q.record(16384, tone_hz=1000, tone_dbv=float(gen), channels="L")
+            read.append((float(np.mean(rec.left ** 2)) / 8.0, thd(rec.left, rec.tone_hz, 48000)))
+        under = max((r for r in read if r[0] <= clean), key=lambda r: r[0])
+        over = min((r for r in read if r[0] >= clipped), key=lambda r: r[0])
+        assert under[0] > 0.85 * clean and under[1] < clean_pct and over[1] > clipped_pct, (name, under, over)
+        q.close()
+
+
+def test_the_output_stage_s_warping_is_as_its_notes_say():
+    # the module's notes give the inductor's reactance warping at 48 kHz (they said 2 % and 15 %: it is 1.3 and 17.2)
+    import re
+    from qa403 import dut
+    st = dut.OutputStage(r_ohm=0.0, l_h=1e-3)
+    said = re.search(r"\((\d+(?:\.\d+)?) % high at 3 kHz, (\d+(?:\.\d+)?) % at 10 kHz at 48 kHz\)", " ".join(dut.__doc__.split()))
+    for f, pct in ((3000.0, float(said.group(1))), (10000.0, float(said.group(2)))):
+        high = 100 * (st.z_seen(f, 48000).imag / (2 * math.pi * f * 1e-3) - 1)
+        assert high == pytest.approx(pct, abs=0.5 if pct >= 10 else 0.05)
