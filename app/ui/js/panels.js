@@ -537,6 +537,8 @@
     },
     wf(c) {
       const X = S.wf, own = X.source === 'The analyzer';
+      // the peak as Peak read as reads it (IEC/DIN and Unweighted quote it); NAB and JIS quote the average
+      const pk = { '2σ (95th percentile)': 'the two-sigma peak', '2 × standard deviation': 'twice the standard deviation', 'Highest peak': 'the highest peak', 'Quasi-peak meter (IEC 60386 Method 2)': 'the quasi-peak meter’s maximum' }[X.peak] || 'the peak, as Peak read as reads it';
       return [
         panel('The test tone', 'wf', [R.seg('wf', 'source', 'The tone comes from', ['Outside source', 'The analyzer'], 'wf_source', own ? 'The analyzer plays it, with a flutter of its own added if asked: a check of the reading through cables, or of the bench.' : 'A test record’s or tape’s wow-and-flutter band, played into the inputs. Nothing plays from the analyzer.'),
           R.seg('wf', 'carrier', 'Test tone', [{ v: 3150, label: '3150 Hz' }, { v: 3000, label: '3000 Hz' }], 'wf', X.carrier === 3150 ? 'IEC 386 and DIN 45507.' : 'NAB and JIS.'),
@@ -544,7 +546,7 @@
           .concat(own ? [R.inp('wf', 'level', 'Level at its input', 'dBV', 'gen_level'), R.inp('wf', 'depth', 'Flutter added, peak', '%', 'wf_source', +X.depth > 0 ? 'The tone’s frequency swings ±' + X.depth + ' %: what a check should read back.' : '0: a steady tone, to see the bench’s own.'),
             R.seg('wf', 'rate', 'Flutter added, at', [0.5, 1, 2, 4, 10, 20].map((v) => ({ v, label: v + ' Hz' })), 'wf_source', 'The weighting is 0 dB at 4 Hz.')] : [])
           .concat([c.rangeRow('wf')])),
-        panel('Reading', 'wf_standard', [R.seg('wf', 'standard', 'Quote it as', ['IEC/DIN', 'NAB', 'JIS', 'Unweighted'], 'wf_standard', { 'IEC/DIN': 'Weighted, the two-sigma peak: the usual figure.', NAB: 'Weighted, RMS.', JIS: 'Weighted, RMS.', Unweighted: 'The two-sigma peak of everything from 0.3 to 200 Hz.' }[X.standard]),
+        panel('Reading', 'wf_standard', [R.seg('wf', 'standard', 'Quote it as', ['IEC/DIN', 'NAB', 'JIS', 'Unweighted'], 'wf_standard', { 'IEC/DIN': 'Weighted, ' + pk + (X.peak === '2σ (95th percentile)' ? ': the usual figure.' : '.'), NAB: 'Weighted, average: a meter that responds to the average, calibrated to read a sine’s RMS.', JIS: 'Weighted, average, as the slower JIS meter reads it (a “WRMS” figure).', Unweighted: pk.charAt(0).toUpperCase() + pk.slice(1) + ' of everything from 0.3 to 200 Hz.' }[X.standard]),
           R.seg('wf', 'view', 'Graph', ['Deviation', 'Spectrum'], 'wf_view', X.view === 'Deviation' ? 'The speed’s departure against time, in %.' : 'Which rates the speed wanders at: each line names a part that turns.')]),
       ];
     },

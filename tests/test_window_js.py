@@ -1624,6 +1624,25 @@ def test_the_wow_and_flutter_tiles_name_the_peak_and_the_flutter_band_in_use(app
     assert "flutter 6–100 Hz" in tiles and "6–200" not in tiles
 
 
+def test_the_wow_and_flutter_quote_it_as_hint_follows_the_peak_and_the_average(app):
+    """The hint under Quote it as said 'the two-sigma peak' whatever Peak read as chose, and 'Weighted, RMS.' for NAB and
+    JIS, which quote the weighted average."""
+    c, ctl, tmp = app
+
+    def hint(peak, std):
+        c.set(wf={"peak": peak, "standard": std})
+        p = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "return QA.panels('wf');")))
+        return p[p.find("Quote it as"):][:200]
+    assert "Weighted, the two-sigma peak: the usual figure." in hint("2σ (95th percentile)", "IEC/DIN")
+    assert "Weighted, the highest peak." in hint("Highest peak", "IEC/DIN")
+    assert "The highest peak of everything from 0.3 to 200 Hz." in hint("Highest peak", "Unweighted")
+    assert "Weighted, twice the standard deviation." in hint("2 × standard deviation", "IEC/DIN")
+    assert "The quasi-peak meter’s maximum of everything" in hint("Quasi-peak meter (IEC 60386 Method 2)", "Unweighted")
+    for std in ("NAB", "JIS"):
+        h = hint("Highest peak", std)
+        assert "Weighted, average" in h and "Weighted, RMS" not in h and "peak" not in h.split("Graph")[0]
+
+
 def test_the_wave_and_generator_hints_give_the_frequency_played(app):
     """The square's hint said 'Plays 1500.0 Hz' where acquire plays 1497.07 Hz (off a short-period bin); AM at 1 Hz on
     an 8k block plays 5.86 Hz; the Between bursts control lacked the 35 dB the ANSI check asks for."""
