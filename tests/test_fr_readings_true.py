@@ -186,6 +186,25 @@ def test_flatness_takes_in_the_bands_ends_and_names_the_span_it_read():
     assert L["flatMin"] == pytest.approx(-3.0, abs=0.05) and L["flatMin"] <= min(a["gain"] for a in L["at"]) + 1e-3
 
 
+def test_a_stepped_sweeps_band_end_is_not_drawn_from_a_tone_beyond_the_band():
+    """Stepped at 3 points an octave, 10 Hz - 23 kHz, its top tones 18.3 and 23 kHz: a device flat to 20.5 kHz and
+    6 dB down above read 'Flat within ±2.62 dB, 20 Hz – 20 kHz', the value at 20 kHz a straight line to the 23 kHz tone,
+    and failed a 0.1 dB limit. Nothing was measured at 20 kHz: the flatness now stops at the last tone inside."""
+    qa = analyzer(Filter(lambda f: np.where(np.asarray(f, float) < 20500.0, 1.0, 0.5).astype(complex)))
+    raw, s, r = measure(qa, method="Stepped", ppo="3", start=10.0, stop=23000.0)
+    L = r["channels"]["L"]
+    assert abs(L["flatMin"]) < 0.02 and abs(L["flatMax"]) < 0.02, (L["flatMin"], L["flatMax"])
+    assert 18000 < L["flatSpan"][1] < 18500 and 20.4 < L["flatSpan"][0] < 20.6
+    assert r["summary"].endswith("20.5 Hz – 18.3 kHz") and "20 kHz" not in r["summary"]
+    # close points still give the band's end itself: the chirp's bands 1/24 octave apart
+    f = 1000.0 * 2 ** (np.arange(-240, 110) / 24.0)
+    assert E._flat_span(f) == [20.0, 20000.0] and set(E._edge_values(f, np.zeros_like(f))) == {20.0, 20000.0}
+    fn = np.array([17.578, 20.508, 1000.0, 19728.5, 20901.9])           # the noise method's FFT bins at the bottom
+    assert E._flat_span(fn) == [20.0, 20000.0]
+    f3 = np.array([16.1, 20.5, 1000.0, 18316.0, 23000.0])
+    assert E._edge_values(f3, np.zeros_like(f3)) == {} and E._flat_span(f3) == [20.5, 18316.0]
+
+
 def test_read_against_the_riaa_curve_the_gain_columns_stay_the_gain_and_the_iec_variant_is_named():
     """A perfect RIAA stage, 40 dB at 1 kHz: the marks' gain against the generator read 40.007 dB at 20 Hz (the
     deviation) for 59.27, and 'Gain at 100 Hz, the reference' 40.001 for 53.09."""

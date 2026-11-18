@@ -3351,14 +3351,42 @@ def _delays_of(p: dict, fs: int, included: bool, anchor_hz: float = 1000.0) -> T
     return gd, pd
 
 
+EDGE_NEAR = 1.005                  # a point this close to 20 Hz or 20 kHz is read as at it (a stepped tone on an FFT bin)
+EDGE_GAP_OCT = 0.25                # the band's end is interpolated only between points no further apart than this (octaves)
+
+
+def _edge_values(f, y) -> dict:
+    """{edge: y there} for the band's ends (20 Hz, 20 kHz) that lie between two neighbouring points no more than
+    EDGE_GAP_OCT apart (the noise method's lowest FFT bins are 1/5 octave apart at 20 Hz): there the interpolation is a
+    reading of the curve. Across a wider gap (a stepped sweep's 18.3 and 23 kHz tones, a third of an octave apart,
+    where the converters roll off) it would be a straight line to a point outside the band, so the end is left out."""
+    f = np.asarray(f, dtype=float)
+    out = {}
+    if len(f) < 2:
+        return out
+    for edge in (20.0, 20000.0):
+        j = int(np.searchsorted(f, edge))
+        if 0 < j < len(f) and f[j] / f[j - 1] <= 2.0 ** EDGE_GAP_OCT * (1 + 1e-9):
+            out[edge] = float(np.interp(np.log(edge), np.log(f[j - 1:j + 1]), np.asarray(y, dtype=float)[j - 1:j + 1]))
+    return out
+
+
+def _in_band(x: float) -> bool:
+    """A point read as inside 20 Hz - 20 kHz: inside it, or within EDGE_NEAR of an end."""
+    return 20.0 / EDGE_NEAR <= x <= 20000.0 * EDGE_NEAR
+
+
 def _flat_span(f) -> Optional[list]:
-    """The part of 20 Hz - 20 kHz a response's points cover, [lo, hi] Hz: the band's ends where the points reach them (or
-    come within 0.5 % of them, as a stepped tone on an FFT bin does), else the first and last point inside. None: none."""
-    f = [x for x in f]
-    if not f or f[0] > 20000.0 * 1.005 or f[-1] < 20.0 / 1.005:
+    """The part of 20 Hz - 20 kHz a response's points are read over, [lo, hi] Hz: an end itself where a point comes
+    within 0.5 % of it, or where it lies between two points close enough to interpolate (_edge_values), else the first
+    and last point inside. None: none."""
+    f = [float(x) for x in f]
+    inside = [x for x in f if _in_band(x)]
+    if not inside:
         return None
-    lo = 20.0 if f[0] <= 20.0 * 1.005 else float(f[0])
-    hi = 20000.0 if f[-1] >= 20000.0 / 1.005 else float(f[-1])
+    edges = _edge_values(f, f)
+    lo = 20.0 if (20.0 in edges or abs(math.log(inside[0] / 20.0)) <= math.log(EDGE_NEAR)) else inside[0]
+    hi = 20000.0 if (20000.0 in edges or abs(math.log(inside[-1] / 20000.0)) <= math.log(EDGE_NEAR)) else inside[-1]
     return [num(lo, 4), num(hi, 4)]
 
 
@@ -3981,14 +4009,13 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     for c in "LR":
         p = read[c]
         g1 = _interp(p["f"], p["gain"], ref_hz)
-        band = [(f, v) for f, v in zip(p["f"], p["gain"]) if 20 <= f <= 20000]
-        # the band's ends themselves, where the curve reaches them (a band centre seldom falls on 20 Hz or 20 kHz: the
-        # lowest read -2.906 dB while the same table's 'At 20 Hz' read -3.020)
+        band = [(f, v) for f, v in zip(p["f"], p["gain"]) if _in_band(f)]
+        # the band's ends themselves, where the curve reaches them between close points (a band centre seldom falls on
+        # 20 Hz or 20 kHz: the lowest read -2.906 dB while the same table's 'At 20 Hz' read -3.020); never across a gap
+        # as wide as a stepped sweep's, where a tone at 23 kHz, beyond the band, set the figure at 20 kHz
         span = None
         if len(p["f"]):
-            for edge in (20.0, 20000.0):
-                if p["f"][0] <= edge <= p["f"][-1]:
-                    band.append((edge, float(np.interp(np.log(edge), np.log(p["f"]), p["gain"]))))
+            band += list(_edge_values(p["f"], p["gain"]).items())
             span = _flat_span(p["f"])
         flat = (min(v for _, v in band) - g1, max(v for _, v in band) - g1) if band and g1 is not None else (None, None)
         gd, pd = _delays_of(p, fs, False, ref_hz)
