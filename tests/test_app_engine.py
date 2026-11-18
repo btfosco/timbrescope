@@ -98,6 +98,62 @@ def test_noise_with_floors(qa):
     assert [l["hz"] for l in r["channels"]["L"]["lines"]] == [60, 120, 180]
 
 
+def test_settling_is_timed_from_a_change_on_every_range_the_runs_own_too():
+    # the floors start with 0 dBV, the range the run is already on: its settling record must follow a change of its own,
+    # not count from the change before the main reading, seconds earlier (it read 0.1 s where every range took seconds)
+    class Logged(FakeAnalyzer):
+        def __init__(self, **k):
+            super().__init__(**k)
+            self.changed, self.log = False, []
+        def write_register(self, reg, value):
+            if reg == E.P.REG_INPUT_RANGE and self.registers.get(reg) != value:
+                self.changed = True
+            super().write_register(reg, value)
+        def _stream(self, out):
+            self.log.append((len(out) // E.P.FRAME_BYTES, E.P.INPUT_RANGES_DBV[self.registers.get(E.P.REG_INPUT_RANGE, 7)], self.changed))
+            self.changed = False
+            return super()._stream(out)
+    fake = Logged(wiring={"IN L": None, "IN R": None})
+    q = QA403(fake, settle_s=0.0, relock_s=0)
+    q.connect()
+    s = cfg(noise={"fft": 8192, "avg": 1, "floors": "Every range", "settleTime": "Measure", "range": 0, "outputs": "Off"})
+    raw, r = run(q, "noise", s)
+    timed = [(rng, changed) for n, rng, changed in fake.log if n > 1 << 18]          # the settling records
+    assert [rng for rng, _ in timed] == list(ST.RANGES) and all(changed for _, changed in timed)
+    assert set(r["settleS"]) == {str(x) for x in ST.RANGES} and q.input_range == 0
+    # each counted from its own change: the driver's wait, and the lead-in before the record's first frame
+    assert all(E.TIMING_WAIT_S + 2048 / 48000 <= v < E.TIMING_WAIT_S + 2048 / 48000 + 0.05 for v in raw.meta["settle_since_s"].values())
+
+
+def test_the_attenuator_s_release_is_counted_from_leaving_it():
+    # a simulated attenuator reading 24 dB low for 0.62 s after leaving +24 dBV and up: the release reads 0.62 s or a
+    # window more, never less (counting only the driver's wait, it read 0.60 s: the lead-in was left out)
+    class SlowRelease(FakeAnalyzer):
+        RELEASE_S, out_at = 0.62, None
+        def write_register(self, reg, value):
+            if reg == E.P.REG_INPUT_RANGE and E.P.INPUT_RANGES_DBV[self.registers.get(reg, 7)] >= 24 > E.P.INPUT_RANGES_DBV[value]:
+                self.out_at = self._clock()
+            super().write_register(reg, value)
+        def _process(self, out, delay, started, frames_before, rng):
+            data = super()._process(out, delay, started, frames_before, rng)
+            if self.out_at is None:
+                return data
+            fs = E.P.RATE_CODES[self.registers.get(E.P.REG_SAMPLE_RATE, 0)]
+            l, r = E.P.deinterleave_in(data)
+            t = started + (frames_before + np.arange(len(l))) / fs - self.out_at
+            g = np.where((t >= 0) & (t < self.RELEASE_S), 10 ** (-24 / 20), 1.0)
+            return E.P.interleave_in(np.round(l * g).astype(np.int64), np.round(r * g).astype(np.int64))
+    for rng in (6, 0):                                   # 0 dBV by way of +6 dBV and the wait there
+        fake = SlowRelease(wiring={"IN L": "OUT L", "IN R": "OUT R"})
+        q = QA403(fake, relock_s=0, settle_s=0.3)
+        q.connect()
+        q.arm(0.0)
+        s = cfg(path={"mode": "Unbalanced"}, thd={"level": -6.0, "fft": 16384, "avg": 1, "range": rng, "release": "Measure", "freq": 1000.0})
+        raw, r = run(q, "thd", s)
+        for c in "LR":
+            assert 0.62 <= r["releaseS"][c] <= 0.62 + E.RELEASE_WINDOW_S + 0.02
+
+
 def test_frequency_response_by_log_sweep_and_its_display_options(qa):
     s = cfg(fr={"len": 65536, "level": -6.0, "range": 0})
     raw, r = run(qa, "fr", s)
@@ -106,7 +162,8 @@ def test_frequency_response_by_log_sweep_and_its_display_options(qa):
         assert ch["gain1k"] == pytest.approx(0.0, abs=0.02)        # a gain: output against the generator
         assert abs(ch["flatMin"]) < 0.02 and abs(ch["flatMax"]) < 0.02
         assert ch["delayFrames"] == pytest.approx(46.3036, abs=1e-3)   # the analyzer's calibrated delay, taken out
-        assert ch["fittedDelayFrames"] == pytest.approx(46, abs=0.05)  # what the simulated analyzer's data say
+        assert ch["fittedDelayFrames"] == pytest.approx(46.3036, abs=0.01)  # what the simulated analyzer's data say: the same
+        assert abs(ch["phase20k"]) < 0.05 and abs(ch["extraDelayUs"]) < 0.05    # a straight loopback: no phase, no extra delay
         assert not ch["gated"]                                          # 65536 frames: too short a sweep to gate
     assert r["checks"][0]["level"] == "ok"
     assert abs(r["match"]["at1kDb"]) < 0.05
@@ -117,8 +174,7 @@ def test_frequency_response_by_log_sweep_and_its_display_options(qa):
     assert r2["graph"]["L"]["gain"][len(r2["graph"]["L"]["gain"]) // 2] == pytest.approx(0.0, abs=0.05)
 
 
-def test_stepped_response_and_sweeps(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)    # the simulated analyzer's whole-frame latency
+def test_stepped_response_and_sweeps(qa):
     s = cfg(fr={"method": "Stepped", "ppo": "1", "start": 20, "stop": 20000, "level": -10.0},
             tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None},
             tvl={"from": -40, "to": -10, "step": 10, "fft": 8192})
@@ -528,8 +584,7 @@ def test_snr_measured_with_the_generator_off_ein_and_dynamic_range():
     assert "snrMeasured" not in r2["channels"]["L"]
 
 
-def test_the_sweeps_read_the_noise_floor_with_the_generator_off(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)
+def test_the_sweeps_read_the_noise_floor_with_the_generator_off(qa):
     s = cfg(tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None, "start": 100, "stop": 5000},
             tvl={"from": -40, "to": 0, "step": 10, "fft": 8192})
     raw, r = run(qa, "tvf", s)
@@ -583,8 +638,7 @@ def test_distortion_axis_in_percent(qa):
     plt.close(fig)
 
 
-def test_sweep_averages_and_adaptive_fft(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)
+def test_sweep_averages_and_adaptive_fft(qa):
     assert SW.adaptive_n(20.0, 48000, 8192) == 131072 and SW.adaptive_n(1000.0, 48000, 8192) == 8192
     assert SW.adaptive_n(5.0, 48000, 8192) == SW.ADAPT_MAX
     s = cfg(tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None, "start": 20, "stop": 5000, "fftMode": "Adaptive", "avg": 2})
@@ -612,8 +666,7 @@ def test_sweep_averages_and_adaptive_fft(qa, monkeypatch):
     assert scatter(8) < scatter(1) * 0.7
 
 
-def test_sweep_points_any_number_and_your_own_list(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)
+def test_sweep_points_any_number_and_your_own_list(qa):
     assert ST.parse_list("20, 50  100;1k 2.5k, 100m") == [20, 50, 100, 1000, 2500, 0.1]
     for bad in ("20, abc", "1k2", "20,, x"):
         with pytest.raises(ValueError):
@@ -666,8 +719,7 @@ def test_response_against_any_frequency_with_limit_crossings_and_marks():
         ST.validate_patch(s, {"fr": {"marks": "20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140"}})
 
 
-def test_bode_nyquist_and_nichols_of_a_plain_response(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)    # the simulated analyzer's whole-frame latency
+def test_bode_nyquist_and_nichols_of_a_plain_response(qa):
     s = cfg(fr={"level": -10.0})
     raw, r = run(qa, "fr", s)
     p = r["graph"]["plane"]["L"]
@@ -1260,3 +1312,44 @@ def test_low_fixes_a105_a106_a112_a113_a125(qa):
     s2 = cfg(thd={"freq": 1000.0, "fft": 32768, "level": -10.0})
     raw2, r2 = run(qa, "thd", s2)
     assert not any("moved onto an FFT bin" in c["text"] for c in r2["checks"])
+
+
+def test_the_demo_amplifiers_give_the_power_their_descriptions_name_before_they_clip():
+    # the output stage comes after the clipping: the push-pull amp clips from about 8 W (it said 12 W, where it reads
+    # 10 % THD), the single-ended from about 3 W (it said near 6 W, where it reads 16 %)
+    from qa403.dut import DEMO_DEVICES, demo_fake_kwargs
+
+    def thd(x, f, fs):
+        n = len(x)
+        X = np.abs(np.fft.rfft(x * np.blackman(n)))
+        k = int(round(f * n / fs))
+        a = lambda kk: np.sqrt(np.sum(X[kk - 4:kk + 5] ** 2))       # noqa: E731
+        return 100 * np.sqrt(sum(a(m * k) ** 2 for m in range(2, 10))) / a(k)
+
+    for name, said, clean, clean_pct, clipped, clipped_pct in (("Push-pull amp", "about 8 W before it clips", 8.0, 1.0, 9.0, 2.0),
+                                                                 ("Single-ended amp", "softer clipping from about 3 W", 3.0, 3.0, 4.5, 5.0)):
+        assert said in DEMO_DEVICES[name]["about"]
+        kw, _ = demo_fake_kwargs(name)
+        q = QA403(FakeAnalyzer(**dict(kw, noise=False, hum=[], dut_noise=0.0)), relock_s=0, settle_s=0, via6_s=None)
+        q.connect()
+        q.arm(6.0, output="balanced")
+        q.set_input_range(30)
+        read = []
+        for gen in np.arange(-6.0, 3.01, 0.5):
+            rec = q.record(16384, tone_hz=1000, tone_dbv=float(gen), channels="L")
+            read.append((float(np.mean(rec.left ** 2)) / 8.0, thd(rec.left, rec.tone_hz, 48000)))
+        under = max((r for r in read if r[0] <= clean), key=lambda r: r[0])
+        over = min((r for r in read if r[0] >= clipped), key=lambda r: r[0])
+        assert under[0] > 0.85 * clean and under[1] < clean_pct and over[1] > clipped_pct, (name, under, over)
+        q.close()
+
+
+def test_the_output_stage_s_warping_is_as_its_notes_say():
+    # the module's notes give the inductor's reactance warping at 48 kHz (they said 2 % and 15 %: it is 1.3 and 17.2)
+    import re
+    from qa403 import dut
+    st = dut.OutputStage(r_ohm=0.0, l_h=1e-3)
+    said = re.search(r"\((\d+(?:\.\d+)?) % high at 3 kHz, (\d+(?:\.\d+)?) % at 10 kHz at 48 kHz\)", " ".join(dut.__doc__.split()))
+    for f, pct in ((3000.0, float(said.group(1))), (10000.0, float(said.group(2)))):
+        high = 100 * (st.z_seen(f, 48000).imag / (2 * math.pi * f * 1e-3) - 1)
+        assert high == pytest.approx(pct, abs=0.5 if pct >= 10 else 0.05)

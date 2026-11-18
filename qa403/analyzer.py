@@ -5,8 +5,9 @@
 - a tone needs the output armed, and arming is for the caller to do only after the hookup has been confirmed,
   including how the output is wired: unbalanced (OUT+ only) or balanced (OUT+ and OUT-, which the analyzer drives
   180 degrees apart, so the device sees twice either leg);
-- every level is the voltage at the device, and a signal above the ceiling there (0 dBV unless armed higher) is
-  refused, whatever its shape; with a balanced output each leg plays half;
+- every level is the voltage at the device, and a signal whose peak there, between its samples too, is above the
+  ceiling's (a sine's at 0 dBV unless armed higher) is refused, whatever its shape; with a balanced output each leg
+  plays half;
 - after any error during a tone the output is flushed with silence where possible and disarmed;
 - the input never reaches 0 dBV within VIA6_S of the attenuator coming out: from an attenuated range (+24 dBV and up)
   it goes through +6 dBV and waits there, and from a lower range it waits out what is left. Otherwise the analyzer
@@ -35,6 +36,8 @@ from .transport import DeviceInfo, Transport, UsbTransport, stream_depth
 REST_INPUT_DBV = 42
 REST_OUTPUT_DBV = -12
 OUTPUT_MARGIN_DB = 0.5          # a tone's peak stays at least this far below the output range's full-scale peak
+CEILING_TOLERANCE = 1e-6       # a peak this much over the ceiling (relative) is at it: the true-peak estimates of one waveform
+                                # (looped or not) agree within it; 0.00001 dB
 OVERLOAD_FRACTION = 0.999       # ADC counts this close to full scale mean the input clipped
 WIRINGS = ("unbalanced", "balanced")
 RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
@@ -51,11 +54,13 @@ class Recording:
     tone_hz: Optional[float]     # the bin-centred frequency actually played
     tone_dbv: Optional[float]
     seconds: float
-    overloaded: bool
-    adc_peak_fraction: float
+    overloaded: bool             # the ADC reached full scale within what is returned (the block, or all of it with keep_all)
+    adc_peak_fraction: float     # the largest ADC count there, a fraction of full scale
     output_wiring: Optional[str] = None   # "unbalanced" or "balanced" when a signal played
     input_wiring: str = "unbalanced"      # as the caller described it: the analyzer always reads IN+ minus IN-
     block_start: int = 0                  # where the block starts in the played stream, in frames (for phase readings)
+    since_change_s: Optional[float] = None  # from the last input-range change to the stream's start, seconds on the analyzer's
+                                            # clock: the block's first frame came this plus block_start / fs after the change
 
 
 class QA403:
@@ -118,6 +123,7 @@ class QA403:
         self._last_telemetry = -1e9
         self._ka_thread: Optional[threading.Thread] = None
         self._ka_stop = threading.Event()
+        self._pings_off_in = None             # the live session in which a ping failed: no more pings during it
 
     # -- connection -------------------------------------------------------------------------------------------------
     def connect(self) -> DeviceInfo:
@@ -194,11 +200,13 @@ class QA403:
     def keepalive(self) -> bool:
         """One keepalive: the LINK ping (the scratch register written and read back, transport.ping) and, once a second,
         the status registers. It runs during a continuous stream too when the transport allows it (ping_in_streams),
-        as QuantAsylum's application pings during measurements; otherwise it is skipped there, returning False."""
+        as QuantAsylum's application pings during measurements; otherwise it is skipped there, returning False: where the
+        transport doesn't allow it, or for the rest of a live session in which a ping failed (the next one pings again)."""
         with self.transport.io_lock():
             if not self.connected:
                 return False
-            if self.transport.is_streaming() and not self.transport.ping_in_streams:
+            if self.transport.is_streaming() and (not self.transport.ping_in_streams
+                                                  or (self._pings_off_in is not None and self._pings_off_in is self._live)):
                 return False
             ok = self.transport.ping()
             self.link_error = None if ok else "the analyzer's scratch register read back wrong"
@@ -235,8 +243,8 @@ class QA403:
                 return
             except QA403Error as e:
                 self.link_error = str(e)
-                if self.transport.is_streaming():
-                    self.transport.ping_in_streams = False      # a ping failed during a stream: stop pinging in them
+                if self.transport.is_streaming() and self._live is not None:
+                    self._pings_off_in = self._live             # a ping failed during a live stream: none for the rest of it
 
     def _stop_keepalive(self) -> None:
         t, self._ka_thread = self._ka_thread, None
@@ -373,6 +381,12 @@ class QA403:
         """When the input range last changed (or the analyzer connected), on the analyzer's clock (clock())."""
         return self._input_changed_at
 
+    @property
+    def attenuator_out_at(self) -> float:
+        """When the input last left an attenuated range (+24 dBV and up), on the analyzer's clock (clock()); on the way
+        to 0 dBV that is the change to +6 dBV, VIA6_S before the input changed."""
+        return self._attenuator_out_at
+
     # -- the analyzer's own time ----------------------------------------------------------------------------------------
     @property
     def pace(self) -> float:
@@ -396,12 +410,15 @@ class QA403:
     def armed(self) -> bool:
         return self.ceiling_dbv is not None
 
-    def _check_ceiling(self, at_device: np.ndarray) -> None:
+    def _check_ceiling(self, *at_device: np.ndarray, periodic: bool = False) -> None:
+        """Refuse anything whose peak at the device, between its samples too (signals.true_peak_of: a waveform held to
+        the ceiling on its samples alone runs up to 3 dB over it between them), is above the ceiling. One array per
+        channel; periodic: each loops round and round (a live session's waveform)."""
         if self.ceiling_dbv is None:
             raise NotArmed("The output isn't armed. Confirm the hookup, then arm it.")
         limit = np.sqrt(2) * 10 ** (self.ceiling_dbv / 20)   # the peak of a sine at the ceiling
-        peak = float(np.abs(at_device).max(initial=0.0))
-        if peak > limit * (1 + 1e-9):
+        peak = max((float(signals.true_peak_of(np.asarray(x, dtype=float), periodic=periodic)) for x in at_device), default=0.0)
+        if peak > limit * (1 + CEILING_TOLERANCE):
             raise AboveCeiling(f"the device would see {peak:.3f} V peak, above the {self.ceiling_dbv:+.1f} dBV ceiling "
                                f"({limit:.3f} V peak)")
 
@@ -486,7 +503,7 @@ class QA403:
         freq = tone_hz
         if playing:
             self._no_playing()
-            self._check_ceiling(np.concatenate([out_l, out_r]))
+            self._check_ceiling(out_l, out_r)
             out_l, out_r = out_l * self.out_scale, out_r * self.out_scale       # volts on each leg, ahead of any attenuator
             # the range from the waveform's true peak: a stimulus held to the ceiling on its samples still runs higher
             # between them, and the margin was set against samples
@@ -507,6 +524,7 @@ class QA403:
         else:
             data_out = P.interleave_out(P.volts_to_dac(out_l, self.output_range, dac_l_db),
                                         P.volts_to_dac(out_r, self.output_range, dac_r_db))
+        since_change = self.clock() - self._input_changed_at
         t0 = time.monotonic()
         told = self.on_capture
         if told is not None:
@@ -522,16 +540,17 @@ class QA403:
                 told(None)
         seconds = time.monotonic() - t0
         raw_l, raw_r = P.deinterleave_in(data_in)
-        peak = float(max(np.abs(raw_l).max(), np.abs(raw_r).max()) / P.FULL_SCALE)
         adc_l_db, adc_r_db = cal.adc_db[self.input_range]
         start = lead if skip is None else skip
         keep = slice(None) if keep_all else slice(start, start + n)
+        # overload in what is returned: a spike in the lead-in or the dwell, thrown away, doesn't make a clean block clipped
+        peak = float(max(np.abs(raw_l[keep]).max(initial=0), np.abs(raw_r[keep]).max(initial=0)) / P.FULL_SCALE)
         left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep] * 10 ** (-self.ext_db[0] / 20)
         right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep] * 10 ** (-self.ext_db[1] / 20)
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
                          self.output_wiring if playing else None, self.input_wiring,
-                         block_start=0 if keep_all else start)
+                         block_start=0 if keep_all else start, since_change_s=since_change)
 
     def live(self, block: int = 32768, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
              channels: str = "L", queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,

@@ -5,7 +5,7 @@ winding resistance and leakage inductance, or a valve's plate resistance seen th
 analyzer's own input across the load. It is a causal first-order filter (the bilinear transform of
 load' / (load' + R + sL), load' = load || input), the same whether a buffer comes whole or in stream chunks, so what the
 analyzer sees is exactly z_seen(f): R + j X with X = 2 fs L tan(pi f / fs), the inductor's reactance warped toward
-the Nyquist limit (2 % high at 3 kHz, 15 % at 10 kHz at 48 kHz). Change `load_ohm` between acquisitions to swap the
+the Nyquist limit (1.3 % high at 3 kHz, 17 % at 10 kHz at 48 kHz). Change `load_ohm` between acquisitions to swap the
 load, as a person at the bench would."""
 from __future__ import annotations
 
@@ -213,15 +213,15 @@ DEMO_DEVICES = {
                    "fake": {"dut_gain_db": 0.0, "distortion": (4.5e-4, 6e-5), "dut_clip_v": 25.0, "dut_knee": 0.8, "dut_hp_hz": 3.0,
                             "dut_noise": 6e-6, "hum": [(60.0, 1e-6), (120.0, 1.8e-6)]},
                    "stage": (300.0, 0.0, None)},
-    "Push-pull amp": {"about": "An EL84 push-pull amplifier into 8 ohms: 20 dB of gain, third harmonic first, about 12 W "
+    "Push-pull amp": {"about": "An EL84 push-pull amplifier into 8 ohms: 20 dB of gain, third harmonic first, about 8 W "
                                "before it clips, rectifier ripple at twice the mains.",
                       "session": {"dut": "device", "device": "Simulated EL84 push-pull amp", "model": "8 ohm tap",
                                   "tubes": "2 x EL84, ECC83", "load": 8.0},
                       "fake": {"dut_gain_db": 20.0, "distortion": (1e-4, 2.8e-4), "dut_clip_v": 13.5, "dut_knee": 0.75, "dut_hp_hz": 8.0,
                                "dut_noise": 5.6e-5, "hum": [(120.0, 1e-4), (60.0, 1.8e-5), (180.0, 1e-5)]},
                       "stage": (1.1, 10e-6, 8.0)},
-    "Single-ended amp": {"about": "A 300B single-ended amplifier into 8 ohms: second harmonic first, softer clipping near "
-                                  "6 W, a higher output impedance, more hum.",
+    "Single-ended amp": {"about": "A 300B single-ended amplifier into 8 ohms: second harmonic first, softer clipping from "
+                                  "about 3 W, a higher output impedance, more hum.",
                          "session": {"dut": "device", "device": "Simulated 300B single-ended amp", "model": "8 ohm tap",
                                      "tubes": "300B, 6SN7, 5U4", "load": 8.0},
                          "fake": {"dut_gain_db": 18.0, "distortion": (5e-3, 1.5e-4), "dut_clip_v": 11.0, "dut_knee": 0.65, "dut_hp_hz": 15.0,

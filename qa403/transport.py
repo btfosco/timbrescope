@@ -115,8 +115,9 @@ class UsbTransport(Transport):
         self._io = threading.RLock()      # one register exchange or acquisition at a time, from any thread
         self.continuous = False           # a continuous stream (live, idle tone) is open
         # QuantAsylum's application writes the scratch register during measurements (qa40x-rs's captures), and so does
-        # this transport, to keep LINK lit. Tested on the bench 10 Nov 2026; a ping that fails during a stream turns it
-        # off for the rest of that stream.
+        # this transport, to keep LINK lit. Tested on the bench 10 Nov 2026; a ping that fails during an acquisition
+        # turns it off for the rest of that acquisition (_stream), and the keepalive's for the rest of a live session
+        # (QA403.keepalive): this switch stays as it is.
         self.ping_in_streams = True
 
     # -- open and close ---------------------------------------------------------------------------------------------

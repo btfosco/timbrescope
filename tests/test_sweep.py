@@ -45,6 +45,34 @@ def test_frequency_sweep_of_a_loopback_reads_flat_gain_and_zero_phase():
     assert {s.input_range for s in res.steps} == {0}                           # -6 dBV + 3 dB headroom: the 0 dBV range
 
 
+@pytest.mark.parametrize("fs", [48000, 96000, 192000])
+def test_the_simulated_analyzer_delays_as_the_real_one_does(fs):
+    # the real unit's delay at each rate, a fraction of a frame included: a straight loopback, read with the delay the
+    # app takes off (LOOPBACK_DELAY_FRAMES), reads 0 degrees up to 20 kHz (it read +45.5 degrees at 20 kHz at 48 kHz
+    # when the simulation delayed by 46 whole frames), and continuous streams carry the fraction across their chunks
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, noise=False)
+    qa = QA403(fake, sample_rate=fs, settle_s=0.0, via6_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(0.0)
+    assert fake.latency == S.LOOPBACK_DELAY_FRAMES[fs]
+    res = S.frequency_sweep(qa, [20.0, 1000.0, 10000.0, 20000.0], -6.0, channels="LR", delay_frames=S.LOOPBACK_DELAY_FRAMES[fs])
+    for c in "LR":
+        assert np.nanmax(np.abs(res.series(c, "phase_deg"))) < 0.01 and np.nanmax(np.abs(res.series(c, "gain_db"))) < 0.002
+    f, n = 20000.0, 8 * P.CHUNK_FRAMES
+    st = fake.open_stream(4)
+    t = np.arange(n) / fs
+    x = np.sin(2 * np.pi * f * t)
+    got = []
+    for k in range(0, n, P.CHUNK_FRAMES):
+        st.put(P.interleave_out(P.volts_to_dac(x[k:k + P.CHUNK_FRAMES], 8, fake.cal.dac_db[8][1]), np.zeros(P.CHUNK_FRAMES)))
+        got.append(P.deinterleave_in(st.get())[0])
+    st.close()
+    y = np.concatenate(got)[n // 2:]
+    want = np.sin(2 * np.pi * f * (t[n // 2:] - fake.latency / fs))
+    y = y / (y @ want / (want @ want))                     # the amplitude aside: the output range's scale isn't under test
+    assert np.max(np.abs(y - want)) < 0.001
+
+
 def test_phase_reads_the_analyzer_delay_when_it_is_not_removed():
     qa, fake = armed()
     res = S.frequency_sweep(qa, [1000.0], -6.0, delay_frames=0.0)
