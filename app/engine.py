@@ -3899,7 +3899,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
         stim = raw.arrays["stim"].astype(float)
         ideal = M.impulse_response(stim, stim, fs, 0.0, None, taper=0.0)      # a perfect wire: the sweep's own leavings
-        meta_emph = {"emph": meta.get("emph") or "None"}                       # the shape the sweep was played with
+        # the shape the sweep was played with, its cap too (left out, a capped curve's harmonics were corrected as if unlimited)
+        meta_emph = {"emph": meta.get("emph") or "None", "emphTop": meta.get("emph_top") or "Unlimited"}
         for c, r in reads.items():
             h_full = r.pop("_ungated")
             # against the device's gain as it was measured, before a calibration, a correction curve or a target curve

@@ -170,3 +170,20 @@ def test_read_against_the_riaa_curve_the_gain_columns_stay_the_gain_and_the_iec_
     assert "the RIAA + IEC curve" in iec["summary"]
     labels = [x[0] for x in readings_rows("fr", iec)]
     assert "Against the RIAA + IEC curve, lowest" in labels and not any(x.startswith("Flatness") for x in labels)
+
+
+def test_the_sweeps_harmonics_are_corrected_by_the_capped_curve_that_was_played(monkeypatch):
+    """A sweep played with the inverse RIAA curve capped (3.18 us pole) had its harmonics corrected by the uncapped
+    curve: up to 0.72 dB off."""
+    shapes = []
+    real = E.sweep_harmonics
+
+    def spy(*a, **k):
+        shapes.append(k.get("shape"))
+        return real(*a, **k)
+    monkeypatch.setattr(E, "sweep_harmonics", spy)
+    qa = analyzer(Filter(lambda f: 100.0 * M.riaa_complex(np.maximum(f, 1e-3))))
+    measure(qa, level=-46.0, emph="RIAA inv", emphTop="3.18 µs pole")
+    f = np.array([1000.0, 4370.0, 21850.0])
+    capped = E.emphasis_db({"emph": "RIAA inv", "emphTop": "3.18 µs pole"}, f)
+    assert shapes and shapes[0] is not None and np.allclose(shapes[0](f), capped, atol=1e-9)
