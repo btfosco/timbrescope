@@ -2130,8 +2130,11 @@ The results also say `kind` and `maxOrder`.
 
 with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
 multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
-The results add `crosstalk {LR, RL: {f, db, floor, worst {db, hz}, floorWorst}}` (the listening input at each tone
-against the driven one, null within 9 dB of the noise round it) and per channel `snrSine` (the SNR a sine with the multitone's peak would have: `snr` plus the crest factor less 3.01 dB) and `snr` (the tones' total over the noise in
+The results add `crosstalk {LR, RL: {f, db, floor, bound, worst {db, hz, bound}, floorWorst}}` (the listening input at each tone
+against the driven one, its bin's power less the noise round it, null within 9 dB of that noise; `bound` per tone the noise with
+that threshold on it, what an uncounted tone is under; `worst` the largest reading, or the highest uncounted bound where that
+stands over it, with `bound` true where it is a bound: a reading under 30 dB clear of the noise is one too, since a single bin's
+noise added to the leak and the largest of the tones then stood over it; `floorWorst` the highest uncounted bound) and per channel `snrSine` (the SNR a sine with the multitone's peak would have: `snr` plus the crest factor less 3.01 dB) and `snr` (the tones' total over the noise in
 the band with the generator off, dB) and `noiseOff` (dBV).
 
 ### DIM (dynamic intermodulation)
