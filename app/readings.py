@@ -431,6 +431,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
             if any((ch.get(c) or {}).get(key) for c in "LR"):
                 rows.append([label, cm("L", key), cm("R", key)])
+        # which figure this is: the IEC 10 ohm imbalance reads some 20 dB under the balanced source on the same input
+        rows.append(["Method", str(r.get("method") or "Balanced source"), ""])
     elif m == "trend" and r.get("hand"):
         h = r["hand"]
         rows.append(["Readings by hand", str(r.get("points")), ""])

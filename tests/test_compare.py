@@ -100,3 +100,15 @@ def test_runs_side_by_side_through_the_controller(tmp_path):
     assert b["noHum"] < b["audio"] < b["wide"] and b["audio"] - b["noHum"] < 0.3 and c.results("noise")["results"]["bandsWide"] == [10.0, 21000.0]
     names = [r["reading"] for r in c.compare("noise")["rows"]]
     assert "Noise, 400 Hz – 20 kHz (hum left out)" in names and "Noise, 10 Hz – 21 kHz" in names
+
+
+def test_two_cmrr_runs_by_different_methods_say_which_is_which():
+    """channels-10: a balanced-source run and an IEC 10 ohm run compared as a 26 dB 'change' with no row naming the
+    method; the readings (and so the table, the report and the CSV) now lead with it."""
+    def rec(i, method, worst):
+        return {"id": f"r000{i}", "created": f"2026-11-18T10:0{i}:00", "name": None,
+                "results": {"meas": "cmrr", "method": method, "channelsPlayed": "L", "summary": "",
+                            "channels": {"L": {"worst": {"db": worst, "hz": 10025.4, "bound": False}, "counted": 10, "floorWorst": None}, "R": None}}}
+    t = CP.table("cmrr", [rec(1, "Balanced source", 92.0), rec(2, "IEC 60268-3, 10 Ω imbalance", 66.0)])
+    row = next(r for r in t["rows"] if r["reading"] == "Method")
+    assert row["L"] == ["Balanced source", "IEC 60268-3, 10 Ω imbalance"] and row["deltaL"] is None
