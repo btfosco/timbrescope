@@ -708,6 +708,32 @@ def test_a_noise_step_graded_on_its_s_n_never_takes_the_project_s_noise_level_fo
     c.shutdown()
 
 
+def test_a_noise_step_after_one_that_switched_the_grade_never_takes_the_project_s_floor_for_a_level(tmp_path):
+    """The project's noise limit means what the page graded by when it was set, not what the step before left the page
+    grading: an S/N floor of 90 dB, a step that switches the page to the level, and a step after it that leaves the grade
+    and the limit as the page stands: neither is graded "noise at most 90 dBV". A limit a step sets itself, on the level,
+    is a level, and the step after it takes it."""
+    c = _demo(tmp_path, dut="none")
+    confirm(c)
+    c.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": 0.0}, "limits": {"noise": 90.0, "on": True}})
+    r = c.save_recipe({"name": "Level, then as it stands", "steps": [
+        {"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}},
+        {"name": "As the page stands", "meas": "noise", "settings": {"noise": {"avg": 2}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    assert [x["verdict"] for x in j["results"]] == [None, None]
+    assert c.get_settings()["noise"]["grade"] == "Level" and c.get_settings()["limits"]["noise"] == 90.0
+    assert [(s["pass"], s["graded"]) for s in c.recipe_runs()[-1]["steps"]] == [(None, True), (None, True)]
+    # a level limit set by a step on the level: the step after it, grading the level as the page stands, takes it
+    c.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 90.0}})
+    r = c.save_recipe({"name": "Level with a limit, then as it stands", "steps": [
+        {"name": "Noise level", "meas": "noise", "limit": -100.0, "settings": {"noise": {"grade": "Level"}}},
+        {"name": "As the page stands", "meas": "noise", "settings": {"noise": {"avg": 2}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    v = [x["verdict"] for x in j["results"]]
+    assert v[0]["limit"] == -100.0 and v[1]["limit"] == -100.0 and v[1]["atLeast"] is False
+    c.shutdown()
+
+
 def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_make_it_so():
     """'No effect as set' is said where it is known: a step that starts from the app's defaults, or one whose own settings
     leave the setting unused. A step that leaves the rest to the page, whose page decides (Set the level by), isn't

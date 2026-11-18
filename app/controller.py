@@ -181,6 +181,10 @@ class Job:
         # the step now running leaves its limit to the project, whose noise limit is the other quantity: a level in dBV
         # where the step grades the S/N, or an S/N floor where it grades the level (_recipe_step_setup): not graded
         self.limit_unfit = False
+        # what the project's noise limit was set as, while the job runs: (its value, True where it is a level in dBV, False
+        # an S/N floor in dB): the page's grade when it was last set (by hand, a step's own limit or its saved setup), not
+        # whatever grade the step before left the page at (_recipe_step_setup)
+        self.noise_limit_as: Optional[tuple] = None
         # the device's gain as the job's steps read it, in the order they read it: {load, hz, gain} (ohms, 0 for none; the
         # frequency read at; dB, the channel with more), a probe's reading kept whether or not its level could be reached
         # (_gain_so_far)
@@ -4104,6 +4108,11 @@ class Controller:
         with self.lock:
             try:
                 with self._set_by(job, i, st):         # the page says the recipe set them, and Undo doesn't step back through them
+                    # the project's noise limit means what the page graded by when it was set: a level (dBV) or an S/N
+                    # floor (dB). One set since the job last looked (by hand, at a stop) was set as the page now grades
+                    nl = self.settings["limits"].get("noise")
+                    if job.noise_limit_as is None or job.noise_limit_as[0] != nl:
+                        job.noise_limit_as = (nl, self.settings["noise"].get("grade") == "Level")
                     reset = RC.defaults_patch(m) if st.get("base") == "defaults" else {}
                     if st["preset"]:
                         if reset:                      # the defaults first, then the saved setup, then the step's own
@@ -4122,14 +4131,17 @@ class Controller:
                         patch = dict(patch, **{m: dict(reset[m], **patch.get(m, {}))})
                     if st["limit"] not in (None, False):
                         patch = dict(patch, limits={m: st["limit"], "on": True})
-                    graded_by = self.settings["noise"].get("grade") if m == "noise" else None
                     if patch:
                         self.patch_settings(patch)
                         self._save_settings()
-                    # the project's noise limit means what its page grades by: a level (dBV) or an S/N floor (dB); a step
-                    # that grades by the other and sets no limit of its own has none, never one read as the other quantity
+                    nl = self.settings["limits"].get("noise")
+                    if nl != job.noise_limit_as[0] or (m == "noise" and st["limit"] not in (None, False)):
+                        # set by this step (its own limit, or its saved setup's): set as the step grades
+                        job.noise_limit_as = (nl, self.settings["noise"].get("grade") == "Level")
+                    # a step that grades by the other quantity and sets no limit of its own has none, never one read as
+                    # the other quantity (whatever grade the step before left the page at)
                     job.limit_unfit = (m == "noise" and st["limit"] is None
-                                       and (graded_by == "Level") != (self.settings["noise"].get("grade") == "Level"))
+                                       and job.noise_limit_as[1] != (self.settings["noise"].get("grade") == "Level"))
                     job.set_edits = set()              # set up: what is changed by hand from here is said as such (N1)
                     why = self._set_up_otherwise(job, i, st)
                     if why:                            # changed while it waited at its own stops: never other than checked

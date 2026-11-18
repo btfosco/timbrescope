@@ -793,7 +793,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   A placeholder (`{level}`) in `name` or `ask` names one of the recipe's levels, and `note` takes none (it is the name
   the reading is kept under, never filled in): either is refused otherwise, as the recipe's `about` and `needs` are.
 - `limit`: a number in the measurement's unit to grade the step against (it becomes the project's limit for that
-  measurement); left out: the project's limit as it is (a noise step's only where the Noise & hum page grades as the step does, the S/N or the level: the project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step is not graded); `false`: not graded. `marginal`: `false` grades the step pass
+  measurement); left out: the project's limit as it is (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by an earlier step's own limit or saved setup, whatever grade an earlier step left the page at; the project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
   or fail only, never marginal (a production test's verdict); left out (or `true`), a pass close to its limit reads
   marginal as anywhere else. Anything but `true`, `false` or nothing is refused. The step's run record and its entry in
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
