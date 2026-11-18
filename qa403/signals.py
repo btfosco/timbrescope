@@ -70,6 +70,9 @@ def silence(fs: int, n: int) -> np.ndarray:
 
 NOISE_CREST = 4.5                     # noise peaks are held to 4.5 x its RMS (13 dB); a sine's are 1.41 x (3 dB)
 PEAK_OVERSAMPLE = 8                   # the true peak of a periodic signal: its samples interpolated this many times over
+PEAK_REFINE_WITHIN = 0.97              # ... and every crest of that copy within 3 % of its largest (an 8x copy reads a crest
+                                      # under its top by 1.9 % at most) looked between, finer ...
+PEAK_REFINE_CANDIDATES = 256          # ... at most this many of them
 NOISE_CLIP_ROUNDS = 4                 # the noise clipped on an oversampled copy and band-limited back this many times
 
 
@@ -93,10 +96,49 @@ def true_peak_of(x: np.ndarray, periodic: bool = True) -> float:
     if len(x) < 16:
         return float(np.max(np.abs(x))) if len(x) else 0.0
     if periodic and len(x) <= (1 << 21):
-        return float(max(np.max(np.abs(_oversampled(x, PEAK_OVERSAMPLE))), np.max(np.abs(x))))
+        return _periodic_peak(x)
     from .measure import true_peak
     return float(true_peak(x)[0])
 
+
+def _periodic_peak(x: np.ndarray) -> float:
+    """A periodic signal's peak between its samples: its samples interpolated PEAK_OVERSAMPLE times over (exact at those
+    points), then each crest of that copy near its largest looked between with a band-limited interpolation, a sixteenth
+    of its spacing apart and then a sixteenth of that, the copy read round and round. The 8x copy alone read white noise
+    to 20 kHz at 48 kHz 0.28 % under its peak, under the ceiling check's own estimate, so a loop scaled by it was refused."""
+    from .measure import sinc_at
+    y = _oversampled(x, PEAK_OVERSAMPLE)
+    a = np.abs(y)
+    top = float(a.max())
+    if top <= 0:
+        return float(np.max(np.abs(x)))
+    loc = np.flatnonzero((a >= np.roll(a, 1)) & (a >= np.roll(a, -1)) & (a >= top * PEAK_REFINE_WITHIN))
+    loc = loc[np.argsort(-a[loc], kind="stable")][:PEAK_REFINE_CANDIDATES]
+    reach = 64                                       # sinc_at's: the copy is extended that far round each end
+    pad = reach + 2
+    ext = np.concatenate([y[-pad:], y, y[:pad]])
+    off = np.arange(-16, 17) / 16.0
+    p = loc[:, None] + pad + off[None, :]            # a sample of the copy either side, a sixteenth apart
+    v = np.abs(sinc_at(ext, p.ravel(), reach=reach)).reshape(p.shape)
+    at = p[np.arange(len(loc)), np.argmax(v, axis=1)]
+    p2 = at[:, None] + off[None, :] / 16.0          # then a sixteenth either side of the best, a 256th apart
+    v2 = np.abs(sinc_at(ext, p2.ravel(), reach=reach))
+    return float(max(top, float(v.max()), float(v2.max()), float(np.max(np.abs(x)))))
+
+
+PLAYED_SILENCE = 4096                 # played_peak: frames of silence after the buffer when it is read as a loop
+
+
+def played_peak(x: np.ndarray) -> float:
+    """The peak, between samples too, of a buffer played once from silence into silence: the larger of the ceiling
+    check's own estimate (true_peak_of, not periodic) and the buffer with PLAYED_SILENCE frames of silence after it
+    read as a loop (_periodic_peak, finer, and it reads the crests at the ends, where a waveform starting or stopping
+    off zero rings). A stimulus held to its peak by this both passes the check and stays under the ceiling."""
+    x = np.asarray(x, dtype=float)
+    tp = true_peak_of(x, periodic=False)
+    if 16 <= len(x) and len(x) + PLAYED_SILENCE <= (1 << 21):
+        tp = max(tp, _periodic_peak(np.concatenate([x, np.zeros(PLAYED_SILENCE)])))
+    return float(tp)
 
 def noise(kind: str, dbv: float, fs: int, n: int, f_lo: float, f_hi: float, seed: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
     """Gaussian noise for a frequency response: "Pink" (equal energy per octave, falling 3 dB an octave) or "White"
@@ -142,7 +184,8 @@ def periodic_noise(kind: str, dbv: float, fs: int, period: int, f_lo: float, f_h
     is exact. A new noise for each reading lets what isn't the response (hum, noise, distortion) average out, which
     the same noise every period would not do for hum nearly in step with it. Of `tries` draws for each, the one with
     the lowest crest factor is kept, scaled so its peaks reach a sine's at `dbv` and no further (no clipping: that
-    would put energy between the bins). Returns (the whole buffer, lead-in and tail included, n frames between them
+    would put energy between the bins); the buffer as played, its steps from one noise to the next included, is then
+    held to that peak too (played_peak). Returns (the whole buffer, lead-in and tail included, n frames between them
     from the first period on; the n-frame block the analysis uses; the noises, count x period)."""
     if not 0 < f_lo < f_hi:
         raise ValueError("noise band: f_lo must be below f_hi")
@@ -174,7 +217,16 @@ def periodic_noise(kind: str, dbv: float, fs: int, period: int, f_lo: float, f_h
     full = np.zeros(n + 2 * lead)
     m = min(len(body), n + lead)
     full[lead:lead + m] = body[:m]
-    full[:lead] = noises[0][period - lead:] if lead <= period else 0.0   # the lead-in already the first noise, in step
+    # the lead-in already the first noise, in step (round and round when the lead-in is longer than a period, 4096
+    # frames at 192 kHz: left silent, the noise started off zero there, and a step rings past the peak)
+    full[:lead] = noises[0][np.arange(-lead, 0) % period]
+    # where one noise gives way to the next, and where the buffer stops, the waveform steps and rings past the noises'
+    # own peaks (by 5 %, 0.45 dB, at one step of a pink draw of 4096 frames x 16); the whole is held so its peaks stay
+    # at the sine's
+    tp = played_peak(fade_ends(full, fs))            # as played: record_waveform fades the ends
+    if tp > peak:
+        full *= peak / tp
+        noises *= peak / tp
     return full, full[lead:lead + n].copy(), noises
 
 

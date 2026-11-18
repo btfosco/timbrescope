@@ -12,6 +12,7 @@ from app import imd as I
 from app import settings as ST
 from app.readings import readings_rows, write_csv
 from qa403 import QA403
+from qa403 import signals
 from qa403.fake import FakeAnalyzer
 
 
@@ -103,7 +104,8 @@ def test_multitone_separates_the_orders_and_reads_the_response():
     plan = I.periodic_plan("Multitone", 48000, 65536)
     assert len(plan["bins"]) == 31 and all(k % 4 == 2 for k in plan["bins"]) and plan["bins"] == sorted(set(plan["bins"]))
     x, rms = I.periodic_wave("Multitone", plan, 65536)
-    assert np.max(np.abs(x)) == pytest.approx(1.0) and np.allclose(rms, rms[0])           # equal tones, peak 1 V
+    # equal tones, peak 1 V between the samples (the largest sample a hair under it)
+    assert signals.true_peak_of(x) == pytest.approx(1.0) and 0.9999 < np.max(np.abs(x)) <= 1.0 and np.allclose(rms, rms[0])
     clean = _periodic("Multitone")
     L = clean["channels"]["L"]
     assert L["imd"] < -95 and L["even"] is None and L["odd"] is None and L["td"] is None      # just the floor: no products clear of it

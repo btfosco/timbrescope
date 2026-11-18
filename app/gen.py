@@ -60,7 +60,9 @@ def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray,
                                  "to the file's, or convert the file.")
         if len(fl) < 256:
             raise E.MeasureError(f"{p.name} holds under 256 frames.")
-        top = float(max(signals.true_peak_of(fl, periodic=False), signals.true_peak_of(fr, periodic=False)))   # between the samples too
+        # between the samples too, read as the loop it plays (the step from its end back to its start included), as
+        # the live session's ceiling check reads it
+        top = float(max(signals.true_peak_of(fl), signals.true_peak_of(fr)))
         if top <= 0:
             raise E.MeasureError(f"{p.name} is silent.")
         left, right, hz = fl / top, fr / top, None
