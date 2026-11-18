@@ -46,7 +46,10 @@ def _both(vals, fmt) -> str:
 
 
 def _thd(r: dict, own: Optional[dict]) -> str:
-    ch = [c for c in (r.get("channels") or {}).values() if c and c.get("thdn") is not None]
+    # only the channels the generator played into: the other input holds noise, its THD+N and polarity no reading
+    played = (r.get("tone") or {}).get("channels") or "LR"
+    named = {k: c for k, c in (r.get("channels") or {}).items() if k in played and c and c.get("thdn") is not None}
+    ch = list(named.values())
     if not ch:
         return r.get("summary") or ""
     worst = max(ch, key=lambda c: c["thdn"])
@@ -73,8 +76,14 @@ def _thd(r: dict, own: Optional[dict]) -> str:
         text += " That is the analyzer’s own floor: the device is at least this good."
     elif own and own.get("close"):
         text += f" Only {own['least']:.0f} dB above the analyzer’s own: part of it is the analyzer’s."
-    if any(c.get("polarity") == "inverted" for c in ch):
-        text += " The output is inverted." if all(c.get("polarity") == "inverted" for c in ch) else " One channel is inverted against the other."
+    inv = [k for k, c in named.items() if c.get("polarity") == "inverted"]
+    if inv:
+        if len(inv) == len(named):
+            text += " The output is inverted."
+        elif any(c.get("polarity") == "same" for c in named.values()):
+            text += " One channel is inverted against the other."
+        else:                                      # the other's polarity unclear (or unread): name the one that is inverted
+            text += f" The {'left' if inv[0] == 'L' else 'right'} channel is inverted."
     return text
 
 

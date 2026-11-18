@@ -2052,7 +2052,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                 for h, v in rh.harmonics_dbc]
         hg = harmonic_groups(rh.harmonics_dbc, int(g.get("hFrom", 2)), int(g.get("hTo", 5)), maxh)
         ph = None
-        if tone and meta.get("f") and abs(f0 - meta["f"]) < fs / len(blocks[0]):
+        # a phase (and so a polarity) only where the generator played into this channel: an input with no tone of its
+        # own read its noise's phase at the tone, normal one run and inverted the next
+        if tone and meta.get("f") and c in (meta.get("channels") or "LR") and abs(f0 - meta["f"]) < fs / len(blocks[0]):
             ph = phase_against_generator(blocks[newest], meta["f"], fs, meta["block_starts"][newest], loop_delay(raw),
                                          meta.get("phase0", 0.0))
         volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
@@ -2078,8 +2080,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
     xl, xr = dft_at(raw.arrays["L"][newest].astype(float), f0, fs), dft_at(raw.arrays["R"][newest].astype(float), f0, fs)
-    match = {"db": num(20 * math.log10(abs(xr) / abs(xl)) if abs(xl) > 0 and abs(xr) > 0 else None, 4),
-             "deg": num(math.degrees(np.angle(xr / xl)) if abs(xl) > 0 else None, 4)}
+    # R against L: only where both channels carry the signal (with the generator on one channel the other input holds noise)
+    match = ({"db": num(20 * math.log10(abs(xr) / abs(xl)) if abs(xl) > 0 and abs(xr) > 0 else None, 4),
+              "deg": num(math.degrees(np.angle(xr / xl)) if abs(xl) > 0 else None, 4)}
+             if (meta.get("channels") or "LR") == "LR" else None)
     xtalk = None
     if "xLL" in raw.arrays:
         # the listening input's tone as the Crosstalk page reads it: its lobe less the noise beside it, counted only

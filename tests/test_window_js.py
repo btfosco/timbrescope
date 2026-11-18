@@ -1433,3 +1433,20 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     assert t["hw"] == SEQUENCE[:2] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
         n for n in SEQUENCE if n.startswith(("the recipe creator from", "the overwrite prompt", "a built-in recipe’s name", "export a recipe",
                                              "a level chosen on the Recipes", "the self-test’s recipes deleted"))]
+
+
+def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(app):
+    """channels-2: the silent input's polarity read 'Inverted · the two channels differ' and the match -154 dB."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(path={"chan": "Left"}, thd={"fft": 16384})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    assert thd["results"]["match"] is None and thd["results"]["channels"]["R"]["polarity"] is None
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+    pol = text[text.find("Polarity"):text.find("Gain and phase")]
+    assert "R — not playing" in pol and "differ" not in pol and "Inverted" not in pol
+    mt = text[text.find("Channel match"):text.find("Crosstalk", text.find("Channel match"))]
+    assert "R−L — no reading Needs both channels playing" in mt and "dB +" not in mt
