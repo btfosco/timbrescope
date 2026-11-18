@@ -1968,7 +1968,7 @@
   "run_wav": {
    "title": "A run’s recording as a WAV file",
    "paras": [
-    "WAV, beside PNG, writes what the inputs recorded for the run on show to a WAV file in the project’s recordings folder: left and right as they were captured, 32-bit float, 1.0 for one volt at the analyzer’s input, at the run’s sample rate. Runs made of several blocks or steps have them one after another.",
+    "WAV, beside PNG, writes what the inputs recorded for the run on show to a WAV file in the project’s recordings folder: left and right as they were captured, 32-bit float, 1.0 for one volt at the device, as the readings are (Gain before IN L and IN R taken out: behind a −20 dB divider 1.0 is 0.1 V at the analyzer’s input), at the run’s sample rate. Runs made of several blocks or steps have them one after another.",
     "Open it in an editor to listen, or in another analysis program to check a reading against this one. A run that keeps readings rather than a recording (Readings over time) has none."
    ]
   },

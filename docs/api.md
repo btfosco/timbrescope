@@ -2360,13 +2360,14 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the
-  run's rate, 1.0 for 1 V at the analyzer's input (`?normalise=1`: 1.0 for the recording's peak), the blocks or steps
+  run's rate, 1.0 for 1 V at the device, as the readings are (any gain before the inputs, `path.extL`/`extR`, taken
+  out: behind a −20 dB divider 1.0 is 0.1 V at the analyzer's input; `?normalise=1`: 1.0 for the recording's peak), the blocks or steps
   of a run one after another. `?part=`: `main` (the default), or another pair the run kept (a `thd` run's `n` noise
   and `d` generator-off passes and `xL`/`xR` crosstalk passes, a sweep's `f` floor blocks, a response's `sweeps`...).
   A measurement with no `main` gives its first: crosstalk has `L` and `R` (the channel driven), output impedance `1`
   and `2` (each load), common-mode rejection its two passes.
   `POST /api/v1/runs/{id}/audio` `{path?, part?, normalise?}` → `{path, bytes, rate, frames, seconds, part, parts,
-  peakV, fullScaleV}` writes it (into the project's `recordings/` without a path); `parts` lists what the run has. A
+  peakV, fullScaleV, extDb}` writes it (`extDb`: the gain before IN L, IN R taken out, dB) (into the project's `recordings/` without a path); `parts` lists what the run has. A
   run that keeps readings, not a recording (`trend`), answers 409 `no_recording`.
 - `PUT /api/v1/runs/{id}/name` `{name}`: a run's own name beside its number (one line, 60 characters; empty removes
   it), in its record, the runs list, overlays' labels, the report and its CSV. The number stays the run's identity.

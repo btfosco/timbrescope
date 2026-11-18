@@ -5917,7 +5917,8 @@ class Controller:
 
     def run_audio(self, rid: str, part: Optional[str] = None, normalise: bool = False):
         """(WAV bytes, what it is) for a run's recording: 2 channels (IN L, IN R), 32-bit float at the run's rate, 1.0
-        for 1 V at the analyzer's input (or for the recording's peak, normalised). part: "main" or another pair the
+        for 1 V at the device, as the readings are: any gain before the inputs (path.extL, extR: `extDb`) taken out, so
+        behind a -20 dB divider 1.0 is 0.1 V at the analyzer's input (or 1.0 for the recording's peak, normalised). part: "main" or another pair the
         run kept (without it: "main", or the first there is); blocks and steps follow one another."""
         with self.lock:
             rec = self.run_record(rid)
@@ -5938,7 +5939,8 @@ class Controller:
         scale = 1.0 / peak if normalise and peak > 0 else 1.0
         data = (np.stack([left, right], axis=1) * scale).astype("<f4")
         info = {"runId": rid, "measurement": rec["meas"], "part": name, "parts": sorted(parts), "rate": int(raw.fs), "frames": int(len(left)),
-                "seconds": round(len(left) / raw.fs, 4), "peakV": E.num(peak, 6), "fullScaleV": E.num(peak if normalise and peak > 0 else 1.0, 6)}
+                "seconds": round(len(left) / raw.fs, 4), "peakV": E.num(peak, 6), "fullScaleV": E.num(peak if normalise and peak > 0 else 1.0, 6),
+                "extDb": [float(x) for x in (raw.meta.get("ext_db") or [0.0, 0.0])]}      # the gain before IN L, IN R the samples were divided by
         return _wav_header(int(raw.fs), len(left)) + data.tobytes(), info
 
     def export_run_audio(self, rid: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False) -> dict:
