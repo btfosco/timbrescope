@@ -708,6 +708,32 @@ def test_a_noise_step_graded_on_its_s_n_never_takes_the_project_s_noise_level_fo
     c.shutdown()
 
 
+def test_a_noise_step_after_one_that_switched_the_grade_never_takes_the_project_s_floor_for_a_level(tmp_path):
+    """The project's noise limit means what the page graded by when it was set, not what the step before left the page
+    grading: an S/N floor of 90 dB, a step that switches the page to the level, and a step after it that leaves the grade
+    and the limit as the page stands: neither is graded "noise at most 90 dBV". A limit a step sets itself, on the level,
+    is a level, and the step after it takes it."""
+    c = _demo(tmp_path, dut="none")
+    confirm(c)
+    c.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": 0.0}, "limits": {"noise": 90.0, "on": True}})
+    r = c.save_recipe({"name": "Level, then as it stands", "steps": [
+        {"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}},
+        {"name": "As the page stands", "meas": "noise", "settings": {"noise": {"avg": 2}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    assert [x["verdict"] for x in j["results"]] == [None, None]
+    assert c.get_settings()["noise"]["grade"] == "Level" and c.get_settings()["limits"]["noise"] == 90.0
+    assert [(s["pass"], s["graded"]) for s in c.recipe_runs()[-1]["steps"]] == [(None, True), (None, True)]
+    # a level limit set by a step on the level: the step after it, grading the level as the page stands, takes it
+    c.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 90.0}})
+    r = c.save_recipe({"name": "Level with a limit, then as it stands", "steps": [
+        {"name": "Noise level", "meas": "noise", "limit": -100.0, "settings": {"noise": {"grade": "Level"}}},
+        {"name": "As the page stands", "meas": "noise", "settings": {"noise": {"avg": 2}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    v = [x["verdict"] for x in j["results"]]
+    assert v[0]["limit"] == -100.0 and v[1]["limit"] == -100.0 and v[1]["atLeast"] is False
+    c.shutdown()
+
+
 def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_make_it_so():
     """'No effect as set' is said where it is known: a step that starts from the app's defaults, or one whose own settings
     leave the setting unused. A step that leaves the rest to the page, whose page decides (Set the level by), isn't
@@ -724,7 +750,7 @@ def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_m
 def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
     """A step's name is cut to 80 characters when a recipe is checked: a built-in name never is (the analyzer's first
     step lost its last word). The amplifiers' noise step names the reference it falls back to with no rating given, as
-    their across-the-band step does; the power bandwidth's instruction doesn't promise octaves the sample rate can't read."""
+    their across-the-band step does; the power bandwidth's instruction doesn't promise octaves the sample rate and band can't read."""
     for raw in RC.canned_raw():
         for st in raw["steps"]:
             assert len(st["name"]) <= 80, (raw["id"], st["name"])
@@ -735,7 +761,27 @@ def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
         noise = by[rid]["steps"][0]
         assert noise["settings"]["noise"]["snrRef"]["else"] == pytest.approx(9.03) and noise["name"].endswith("(2.83 V if none is given)")
         pb = next(st for st in by[rid]["steps"] if st["name"] == "Power bandwidth")
-        assert "at 48 kHz the top two are left out" in pb["ask"]
+        # the rate alone doesn't reach the top octaves: the band must be widened too, and the ask says so
+        assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both" in pb["ask"]
+
+
+@pytest.mark.parametrize("rate,band,left", [(48000, "20-20k", ["10 kHz", "20 kHz"]), (96000, "20-20k", ["10 kHz", "20 kHz"]),
+                                             (96000, "20-80k", []), (192000, "20-80k", [])])
+def test_the_power_bandwidth_step_reaches_its_top_octaves_as_its_ask_says(rate, band, left):
+    """The Power bandwidth step's ask: 10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both. A higher
+    rate alone (the step leaves the band to the page, 20-20k by default) still leaves them out."""
+    from app import engine as E, maxout as MO
+    from qa403 import QA403
+    st = next(x for x in next(r for r in RC.canned_raw() if r["id"] == "amp-solid")["steps"] if x["name"] == "Power bandwidth")
+    g = dict(st["settings"]["maxout"], top=17.0, fft=8192, band=band)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0)
+    qa = QA403(fake, relock_s=0, sample_rate=rate)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Test amp", "load": 8.0}, "analyzer": {"rate": rate}, "maxout": g})
+    r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
+    said = r["summary"].split(" · left out: ")[1].split(" (")[0].split(", ") if " · left out: " in r["summary"] else []
+    assert said == left, r["summary"]
 
 
 def test_the_change_summary_against_the_original_states_a_limit_with_its_unit():
