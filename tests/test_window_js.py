@@ -1468,3 +1468,30 @@ def test_the_wave_and_generator_hints_give_the_frequency_played(app):
     c.set(gen={"signal": "Sine", "phaseR": 90.0})
     g = run(tmp, c, ctl, "return QA.panels('gen');")
     assert "leads by 90°, exactly" in g and "nearest sample" not in g
+
+
+def test_the_square_waves_period_view_scales_the_stimulus_by_the_flat_tops_gain(app):
+    """The window's One period view scaled the dashed stimulus by the output's peak to peak (1.72 x for a 36 % overshoot)."""
+    import numpy as np
+
+    from app import engine as E
+    from app import settings as ST
+    from app import wave as W
+    c, ctl, tmp = app
+    fs, n, f0, z = 192000, 65536, 8000.0, 0.3
+    k = 171
+    blk = W.stimulus_block("Square", k, n, fs, 1.0)
+    fk = np.maximum(np.fft.rfftfreq(n, 1 / fs), 1e-9)
+    H = f0 ** 2 / (f0 ** 2 - fk ** 2 + 2j * z * f0 * fk)
+    H[0] = 0
+    arr = np.tile(np.fft.irfft(np.fft.rfft(blk) * H, n), (2, 1)).astype(np.float32)
+    r = W.analyse(E.Raw("wave", fs, {"L": arr, "R": arr, "stim": blk.astype(np.float32)},
+                        {"shape": "Square", "f": k * fs / n, "k": k, "vpp": 2.0, "channels": "LR", "drive": None, "input_range": 0,
+                         "overloaded": False, "out_wiring": "unbalanced", "in_wiring": "unbalanced", "load_ohms": 0}), ST.defaults())
+    c.set(wave={"view": "One period"})
+    m = run(tmp, c, ctl, "QA.S.results.wave = { results: " + json.dumps(r) + " }; QA.S.server.view.page = 'wave';"
+                    " try { QA.graph.render('wave'); } catch (e) {} return QA.graph.model();")      # no canvas here: the model is made first
+    dashed = [s for s in m["series"] if s.get("dash")][0]
+    top = max(p[1] for p in dashed["pts"])
+    assert r["channels"]["L"]["overshootPct"] > 30
+    assert top == pytest.approx(r["graph"]["stimScale"] * max(r["graph"]["stim"]), rel=1e-3) and top < 0.8 * max(r["graph"]["L"])

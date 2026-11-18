@@ -1030,13 +1030,13 @@
   "wave_view": {
    "title": "The waveform graph",
    "paras": [
-    "One averaged period, or zoomed on the rising or falling edge. The stimulus is dashed behind it, scaled to the output, so what the device adds stands out."
+    "One averaged period, or zoomed on the rising or falling edge. The stimulus is dashed behind it, scaled by the device’s gain at the flat tops, so what the device adds (overshoot, ringing, tilt) stands out."
    ]
   },
   "plot_sqwave": {
    "title": "The waveform graph",
    "paras": [
-    "Volts against time, one period averaged from every period recorded: noise and hum that aren’t locked to the generator average away. The dashed trace is the stimulus, scaled to the output’s height."
+    "Volts against time, one period averaged from every period recorded: noise and hum that aren’t locked to the generator average away. The dashed trace is the stimulus, scaled by the device’s gain at the flat tops (not by the output’s peak to peak, which would hide the overshoot)."
    ]
   },
   "wave_rise": {
