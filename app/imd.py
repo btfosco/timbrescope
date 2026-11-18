@@ -1093,7 +1093,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "
                                                 "lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains "
                                                 "plays 50 Hz instead; a pass with the high tone alone shows the ripple sidebands by themselves."})
-    elif mains and raw.arrays["L"].shape[-1] > 0:
+    elif mains and std not in PERIODIC and raw.arrays["L"].shape[-1] > 0:      # Multitone and NPR have no sidebands
         hit = mains_orders(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how["kind"], how["max_order"], mains)
         if hit:
             ords = ", ".join(str(o) for o, _ in hit[:-1]) + (" and " if len(hit) > 1 else "") + str(hit[-1][0])

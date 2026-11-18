@@ -557,6 +557,22 @@ def test_sidebands_on_a_multiple_of_the_mains_are_warned_of_not_only_a_low_tone_
     assert warns(60.0, std="DIN") == []
 
 
+@pytest.mark.parametrize("std", ["Multitone", "NPR"])
+@pytest.mark.parametrize("mains", [50.0, 60.0])
+def test_multitone_and_npr_have_no_sidebands_to_warn_of_on_the_mains(std, mains):
+    # read from gap bins and notches, they have no sidebands, orders or high tone: the check spoke of 'Order 4 of the
+    # sidebands (60.0 Hz from the high tone)', (order - 1) x 20 Hz, on every default run on 60 Hz mains
+    for rate, fft in ((48000, 65536), (192000, 32768)):
+        s = ST.defaults()
+        s["imd"].update(dict(std=std, fft=fft))
+        s["noise"]["mains"] = mains
+        qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}), sample_rate=rate, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+        assert not [ch["text"] for ch in r["checks"] if "sidebands" in ch["text"] or "high tone" in ch["text"]]
+
+
 def test_a_multitone_s_and_dim_s_level_is_the_output_s_peak_through_a_device_that_isn_t_flat():
     from qa403 import signals
     def allpass(x, fs):                                # one pole at 1 kHz: the level unchanged, the phases moved
