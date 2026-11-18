@@ -667,9 +667,59 @@ def test_multitone_crosstalk_near_the_noise_is_a_bound_and_the_floor_carries_the
                                     "xRR": drive.astype(np.float32), "xRL": vic.astype(np.float32)}, {})
             x = IM.multitone_extras(raw, {"bins": ks}, "LR")["crosstalk"]["LR"]
             w = x["worst"]
-            if over_db is None:                                              # nothing leaks: under the bound, 9 dB over the floor
-                assert w is None and x["floorWorst"] == pytest.approx(max(x["floor"]) + 9.0, abs=0.1)
+            if over_db is None:
+                # nothing leaks: under the bound, which leaves room for one bin's noise (10 times its power) on the bin
+                assert w is None and max(x["floor"]) + 10.0 - 0.05 <= x["floorWorst"] <= max(x["floor"]) + 16.0
             elif over_db < 10:                                               # near the noise: never a figure over the leak
                 assert w is None or (w["bound"] and w["db"] >= leak_db)
             else:                                                            # well clear: the leak itself
                 assert not w["bound"] and w["db"] == pytest.approx(leak_db, abs=0.5)
+
+
+def _xtalk_crafted(tones):
+    """A multitone's crosstalk blocks built bin by bin: the driven channel's 31 tones at 0.1 V, the listening channel's
+    noise of a set power per bin (every bin round a tone the same size, random phase) and, at chosen tones, a leak and
+    the noise in the tone's own bin at a set size and sign. tones: {index: (leak dB, noise dB, own-bin noise as a multiple
+    of the noise's amplitude, +1 with the leak or -1 against it)}, dB against the driven tone; every other tone has no
+    leak and noise 140 dB under it. Returns the readings and each tone's frequency."""
+    from app import imd as IM
+    fs, n = 48000, 65536
+    ks = np.unique(np.round(np.geomspace(20.0, 20000.0, 31) * n / fs).astype(int))
+    rng = np.random.default_rng(0)
+    D = np.zeros(n // 2 + 1, complex)
+    D[ks] = 0.1 * (n / 2) * np.exp(1j * 0.7 * ks)
+    a = lambda db: 0.1 * (n / 2) * 10 ** (db / 20)                         # noqa: E731
+    V = a(-140.0) * np.exp(2j * np.pi * rng.random(n // 2 + 1))
+    V[0] = V[-1] = 0.0
+    for i, (leak, noise, own, sign) in tones.items():
+        k = ks[i]
+        V[k - 12:k + 13] = a(noise) * np.exp(2j * np.pi * rng.random(25))
+        V[k] = (a(leak) + sign * own * a(noise)) * np.exp(1j * 0.7 * k)
+    drive, vic = np.fft.irfft(D, n), np.fft.irfft(V, n)
+    raw = E.Raw("imd", fs, {"L": drive[None, :], "R": vic[None, :], "xLL": drive, "xLR": vic, "xRR": drive, "xRL": vic}, {})
+    return IM.multitone_extras(raw, {"bins": ks}, "LR")["crosstalk"]["LR"], ks * fs / n
+
+
+def test_multitone_crosstalk_bound_holds_at_an_uncounted_tone_and_names_the_tone_that_sets_it():
+    """channels-r2-1 and r2-2: a leak 11 dB over the noise at 6.32 kHz with that bin's noise against it read under the
+    9 dB threshold, so the tone went uncounted and its bound was the threshold alone, 2 dB under its leak; a tone at
+    5.02 kHz in quieter noise, its noise with its leak, set a margin bound over that and named 5.02 kHz, where the leak
+    was 17 dB less. Now an uncounted tone's bound leaves room for one bin's noise as a counted one's does: the worst is
+    no less than the leak at any tone, and the tone it names is the one whose bound sets it."""
+    i5, i6 = 24, 25                                                          # 5.02 kHz and 6.32 kHz
+    x, hz = _xtalk_crafted({i6: (-110.0, -121.0, 2.0, -1), i5: (-127.0, -127.0, 2.0, +1)})
+    assert hz[i5] == pytest.approx(5022.9, abs=1) and hz[i6] == pytest.approx(6323.7, abs=1)
+    assert x["db"][i6] is None and x["db"][i5] is not None                   # 6.32 kHz uncounted, 5.02 kHz counted near the noise
+    w = x["worst"]
+    assert w["bound"] and w["db"] >= -110.0 and w["hz"] == pytest.approx(hz[i6], abs=1)
+    assert x["bound"][i6] >= -110.0                                          # the tone's own bound holds its leak
+    assert all(b is None or b >= f + 10.0 - 0.05 for b, f in zip(x["bound"], x["floor"]))
+    row = [r for r in readings_rows("imd", {"std": "Multitone", "mode": "Single", "crosstalk": {"LR": x, "RL": x}, "channels": {}})
+           if r[0].startswith("Crosstalk at the tones")][0]
+    assert row[1] == f"< {w['db']:.1f} dB, a bound set at 6.32 kHz: too near the noise to read closer"
+    # nothing counted: the bound below the noise holds the uncounted tone's leak too, and is printed rounded up
+    x, hz = _xtalk_crafted({i6: (-110.0, -121.0, 2.0, -1)})
+    assert x["worst"] is None and x["floorWorst"] >= -110.0
+    row = [r for r in readings_rows("imd", {"std": "Multitone", "mode": "Single", "crosstalk": {"LR": x, "RL": x}, "channels": {}})
+           if r[0].startswith("Crosstalk at the tones")][0]
+    assert row[1] == f"< {math.ceil(x['floorWorst']):.0f} dB, below the noise"

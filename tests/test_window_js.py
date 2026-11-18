@@ -1769,3 +1769,23 @@ def test_the_ceiling_is_shown_as_a_peak_and_the_load_rating_hint_says_what_is_ke
     assert ("A level set at the output beyond 2.83 V RMS is refused; a sweep stops before a step that would pass it or once "
             "one has; a level set at the generator that passes it shows in red after the run.") in se
     assert "Sweeps stop short" not in se
+
+
+def test_imd_multitone_crosstalk_bound_says_where_it_is_set_and_rounds_up(app):
+    """channels-r2-1: a bound's frequency is the tone that sets it, not always the tone that leaks most, yet the tile gave
+    it as 'at 5.02 kHz' under 'Crosstalk, worst tone'; and the bound below the noise was rounded to the nearer whole dB,
+    tighter than it is. Now a bound says 'a bound set at', and the one below the noise rounds up."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "Multitone", "mode": "Single", "mtExtra": "On"})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    x = got["results"]["crosstalk"]
+    x["LR"].update(worst={"db": -111.16, "hz": 5022.9, "bound": True}, floorWorst=-113.0)
+    x["RL"].update(worst=None, floorWorst=-107.6)
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("−", "-").replace(" ", " ")))
+    one = t[t.find("Crosstalk, worst tone"):]
+    assert "L→R &lt; -111.1 dB a bound set at 5.02 kHz" in one, one
+    assert "R→L &lt; -107 dB" in one, one
+    assert "no tone leaks more than this" in one, one

@@ -653,9 +653,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 def xt(d):
                     x = r["crosstalk"][d]
                     if x.get("worst"):
-                        return (("< " if x["worst"].get("bound") else "") + _fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])
-                                + (" (a bound: too near the noise to read closer)" if x["worst"].get("bound") else ""))
-                    return "< " + _fmt(x.get("floorWorst"), 0, "dB") + ", below the noise"
+                        if x["worst"].get("bound"):          # where the bound is set, not where the leak leads: it may lead elsewhere
+                            return "< " + _fmt(_outward(x["worst"]["db"], 1, True), 1, "dB") + ", a bound set at " + _hz(x["worst"]["hz"]) + ": too near the noise to read closer"
+                        return _fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])
+                    return "< " + _fmt(_outward(x.get("floorWorst"), 0, True), 0, "dB") + ", below the noise"
                 rows.append(["Crosstalk at the tones, worst, L→R / R→L", xt("LR"), xt("RL")])
         elif std == "NPR":
             both("NPR, worst notch", "npr", 2, "dB")
