@@ -277,3 +277,4 @@ def test_the_simulated_loopback_reads_the_analyzers_own_latency_and_no_phase():
     for c in "LR":
         ch = r["channels"][c]
         assert abs(ch["phase20k"]) < 0.5 and abs(ch["extraDelayUs"]) < 0.5 and abs(ch["pd20kUs"]) < 0.5, ch
+        assert abs(ch["gd20us"]) < 1.0, ch["gd20us"]               # read -9.9 us: the harmonic gate cut the DC notch's offset
