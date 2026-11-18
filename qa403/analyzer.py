@@ -419,7 +419,10 @@ class QA403:
         limit = np.sqrt(2) * 10 ** (self.ceiling_dbv / 20)   # the peak of a sine at the ceiling
         peak = max((float(signals.true_peak_of(np.asarray(x, dtype=float), periodic=periodic)) for x in at_device), default=0.0)
         if peak > limit * (1 + CEILING_TOLERANCE):
-            raise AboveCeiling(f"the device would see {peak:.3f} V peak, above the {self.ceiling_dbv:+.1f} dBV ceiling "
+            # the excess in dB too: a few hundredths of a percent over read the same volts either side of "above"
+            ex = 20 * float(np.log10(peak / limit))
+            by = "under 0.001 dB" if ex < 0.001 else f"{ex:.3g} dB" if ex < 100 else f"{ex:.0f} dB"
+            raise AboveCeiling(f"the device would see {peak:.3f} V peak, {by} above the {self.ceiling_dbv:+.1f} dBV ceiling "
                                f"({limit:.3f} V peak)")
 
     @property
