@@ -788,7 +788,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   A placeholder (`{level}`) in `name` or `ask` names one of the recipe's levels, and `note` takes none (it is the name
   the reading is kept under, never filled in): either is refused otherwise, as the recipe's `about` and `needs` are.
 - `limit`: a number in the measurement's unit to grade the step against (it becomes the project's limit for that
-  measurement); left out: the project's limit as it is; `false`: not graded. `marginal`: `false` grades the step pass
+  measurement); left out: the project's limit as it is (a noise step's only where the Noise & hum page grades as the step does, the S/N or the level: the project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step is not graded); `false`: not graded. `marginal`: `false` grades the step pass
   or fail only, never marginal (a production test's verdict); left out (or `true`), a pass close to its limit reads
   marginal as anywhere else. Anything but `true`, `false` or nothing is refused. The step's run record and its entry in
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
@@ -1080,11 +1080,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `by`, recorded as the project's operator, else this computer's user). A load the step connects is confirmed by that
   Continue, under the same name.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
-  state, note, answers, passed, failed, steps: [{name, meas, runId, summary, pass, graded, load, state, why?, round?, after?, referred?, trashed?}]}` (and,
+  state, note, answers, passed, failed, marginal, steps: [{name, meas, runId, summary, pass, marginal?, graded, load, state, why?, round?, after?, referred?, runs?, checks?, trashed?}]}` (and,
   for a recipe with levels, `levels` in words and `picks`; for a round of a run at every level, `series {level, index,
   of, skipped?}`). `job` is the id of the job that ran it: the rounds of a run at every level share it, and each round has its own
   `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the recipe said), `failed` (not one
-  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `pass` is `null` where it had no verdict,
+  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the recipe run counts those steps, which `passed` counts too); a step that ran at more than one level (its page's Also at these levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
   `load` is the load it ran into (ohms, `null` with none named), its `state` is `done`, `cancelled` (its sweep was cut
   short by a cancel: kept as far as it got, with no verdict, never counted as passed), `failed` (it couldn't run:
   `why` says why), `once` (a step that doesn't follow the level, run in the round `round` of the series) or
@@ -1160,7 +1160,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   follows a level or the project (`relative`), a step not graded (`ungraded`) or graded against another limit, a step
   graded pass or fail only (`passfail`, its `marginal` false), a saved setup it takes first (`preset`) and a step that leaves the rest as the page stands (`page`), each `{step, stepName,
   meas, group, key, label, unit, kind, value, default, inEffect, text}` (`inEffect` false: the setting does nothing as
-  the step sets the rest); `fromOriginal`, given `original` (a recipe's id, read as written, or a recipe), what changed
+  the step sets the rest: by the app's defaults for a step that starts from them, else by the step's own settings alone,
+  since what it leaves to the page is known only when it runs); `fromOriginal`, given `original` (a recipe's id, read as written, or a recipe), what changed
   from it: the name (when editing), about, needs, what it runs with and its levels, then steps `added`, `removed` and
   `changed` with their `fields`, steps paired by measurement and name. `steps` gives each step's level and relative
   values in words, with what they work out at now (`preview`, against the open project, or the app's settings with

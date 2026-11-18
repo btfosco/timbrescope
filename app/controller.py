@@ -178,6 +178,9 @@ class Job:
         # (askAfterPrevious) and its ask, shown before anything else runs (_recipe_step_setup)
         self.owed: Optional[dict] = None
         self.step_meta: dict = {}                      # what the step now running set up that its run says (_recipe_step_setup)
+        # the step now running leaves its limit to the project, whose noise limit is the other quantity: a level in dBV
+        # where the step grades the S/N, or an S/N floor where it grades the level (_recipe_step_setup): not graded
+        self.limit_unfit = False
         # the device's gain as the job's steps read it, in the order they read it: {load, hz, gain} (ohms, 0 for none; the
         # frequency read at; dB, the channel with more), a probe's reading kept whether or not its level could be reached
         # (_gain_so_far)
@@ -3889,6 +3892,7 @@ class Controller:
         device can't reach asks nothing, (c)."""
         m, where = st["meas"], f"Step {i + 1}, {st['name']}"
         owed, job.step_meta, job.note_due, job.set_edits = job.owed, {}, None, None
+        job.limit_unfit = False
         out = ST.wiring(self.settings["path"])["out"]
         carried = owed is not None and i not in (owed["step"], owed["after"])
         with self.lock:
@@ -4101,9 +4105,14 @@ class Controller:
                         patch = dict(patch, **{m: dict(reset[m], **patch.get(m, {}))})
                     if st["limit"] not in (None, False):
                         patch = dict(patch, limits={m: st["limit"], "on": True})
+                    graded_by = self.settings["noise"].get("grade") if m == "noise" else None
                     if patch:
                         self.patch_settings(patch)
                         self._save_settings()
+                    # the project's noise limit means what its page grades by: a level (dBV) or an S/N floor (dB); a step
+                    # that grades by the other and sets no limit of its own has none, never one read as the other quantity
+                    job.limit_unfit = (m == "noise" and st["limit"] is None
+                                       and (graded_by == "Level") != (self.settings["noise"].get("grade") == "Level"))
                     job.set_edits = set()              # set up: what is changed by hand from here is said as such (N1)
                     why = self._set_up_otherwise(job, i, st)
                     if why:                            # changed while it waited at its own stops: never other than checked
@@ -4231,7 +4240,8 @@ class Controller:
         level. Nothing is asked and nothing plays. Its record says so (recipe.referred {round, run}, and a check: "The
         noise recorded in round 1 (run r0003), referred to this round's level"), and the page's analysis settings follow
         it, as a step's settings would. Returns the verdict of its last run (None: not graded, or nothing to refer:
-        the recording was never made, and the round reads the step as run once)."""
+        the recording was never made, and the round reads the step as run once); of a nested sweep, the verdict of a run
+        that failed where one did."""
         m = rstep["meas"]
         recs = job.recorded.get(i)
         if not recs:
@@ -4247,7 +4257,7 @@ class Controller:
             except RC.RecipeError as e:
                 raise E.MeasureError(f"{where}: {e}") from None
         own = {k: v for k, v in (patch.get(m) or {}).items() if k in ST.SCHEMA[m] and ST.SCHEMA[m][k].kind in ("analysis", "view")}
-        verdict = None
+        worst: Optional[dict] = None
         for rec in recs:
             with self.lock:
                 try:
@@ -4269,6 +4279,8 @@ class Controller:
             twin = E.Raw(raw.meas, raw.fs, raw.arrays, dict(raw.meta, referred=dict(ref, meas=m)))
             results = E.ANALYSE[m](twin, self._paired(m, snap))
             verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
+            if verdict is not None and (worst is None or worst["pass"] or not verdict["pass"]):
+                worst = verdict                        # the last, unless an earlier level failed
             with self.lock:
                 extra: Dict[str, Any] = {"analyzer": record.get("analyzer") or raw.meta.get("analyzer")}
                 if rec.get("nest"):
@@ -4300,7 +4312,7 @@ class Controller:
                                  + f" in round {r0 + 1} ({rec['run']}), referred to this round's level; nothing was asked or played.",
                           job=job.id)
                 self._bump()
-        return verdict
+        return worst
 
     def _stop_round(self, job: Job, pi: int, i: int, rstep: dict) -> None:
         """A step failed its limit and the recipe says to stop there (the lock held): the rest of its round is skipped;
@@ -4889,9 +4901,14 @@ class Controller:
         for i, st in enumerate(job.recipe["steps"]):
             rows = [r for r in mine if r.get("step") == i]
             r = rows[-1] if rows else None
-            v = (r or {}).get("verdict")
-            step = {"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": (r or {}).get("summary"),
-                    "pass": None if v is None else bool(v["pass"]), "graded": st["limit"] is not False, "load": (r or {}).get("load")}
+            # a step that ran at more than one level (a nested sweep, Also at these levels) is graded on all of them: it
+            # fails if any of its runs failed, and its result names each level's (_step_outcome)
+            out = self._step_outcome(rows)
+            step = {"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": out["summary"],
+                    "pass": out["pass"], "graded": st["limit"] is not False, "load": (r or {}).get("load")}
+            for k in ("marginal", "runs", "checks"):
+                if out.get(k):
+                    step[k] = out[k]
             if r is not None:
                 step["state"] = "cancelled" if r.get("cancelled") else "done"
                 if r.get("referred"):                  # the recording of another round, referred to this round's level
@@ -4913,7 +4930,8 @@ class Controller:
             note = " ".join(x for x in (note, job.error) if x)      # ended by something other than a step that couldn't run
         entry = {"id": job.recipe_run, "recipe": job.recipe["id"], "name": job.recipe["name"], "job": job.id, "started": job.pass_started or job.created,
                  "finished": finished or job.finished, "state": state, "note": note, "answers": dict(job.answers), "steps": steps,
-                 "passed": sum(1 for s in steps if s["pass"] is True), "failed": sum(1 for s in steps if s["pass"] is False)}
+                 "passed": sum(1 for s in steps if s["pass"] is True), "failed": sum(1 for s in steps if s["pass"] is False),
+                 "marginal": sum(1 for s in steps if s["pass"] is True and s.get("marginal"))}
         if job.recipe.get("levels"):                   # only a recipe that offers levels: which were chosen, and their words
             entry["levels"] = dict(job.recipe.get("levelText") or {})
             entry["picks"] = copy.deepcopy(job.recipe.get("picks") or {})
@@ -4928,6 +4946,25 @@ class Controller:
         job.kept.append({"id": entry["id"], "state": entry["state"], "passed": entry["passed"], "failed": entry["failed"],
                          "run": sum(1 for x in steps if x["state"] in ("done", "cancelled")), "of": len(planned if planned is not None else steps),
                          "level": (entry.get("levels") or {}).get(job.every, "") if job.every else ""})
+
+    @staticmethod
+    def _step_outcome(rows: List[dict]) -> dict:
+        """A recipe step's outcome from its runs' rows (one, or one for each level of a nested sweep): {pass: false if any
+        run failed its limit, true if every graded run passed, None with no verdict; marginal: true where it passed and a
+        run passed inside its margin; summary: its run's, or each level's in turn, "; " between; runs: every run id where
+        there is more than one; checks: its runs' warnings ({level: warn or bad, text}, each once)}."""
+        vs = [r["verdict"] for r in rows if r.get("verdict") is not None]
+        ok = None if not vs else all(bool(v.get("pass")) for v in vs)
+        summary = "; ".join(r["summary"] for r in rows if r.get("summary")) if len(rows) > 1 else (rows[0].get("summary") if rows else None)
+        checks: List[dict] = []
+        for r in rows:
+            for c in r.get("checks") or []:
+                if isinstance(c, dict) and c.get("level") in ("warn", "bad") and c.get("text"):
+                    item = {"level": c["level"], "text": str(c["text"])}
+                    if item not in checks:
+                        checks.append(item)
+        return {"pass": ok, "marginal": ok is True and any(v.get("marginal") for v in vs), "summary": summary or None,
+                "runs": [r.get("runId") for r in rows] if len(rows) > 1 else None, "checks": checks}
 
     @staticmethod
     def _step_reason(e: Exception, i: int, name: str) -> str:
@@ -5289,6 +5326,8 @@ class Controller:
                         if rstep is not None and rstep["limit"] is False:
                             snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
                             snap.pop("moreLimits", None)
+                        elif rstep is not None and job.limit_unfit:
+                            snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
 
                     def progress(k, n, msg, m=m, i=i, of=of):
                         with self.lock:
@@ -5306,6 +5345,7 @@ class Controller:
                     # for the level sweep), the value in the settings last, the earlier runs overlaid on its graph.
                     variants = E.nest_plan(m, snap)
                     base, nested = snap, []
+                    failed_any = False                     # a level of a nested sweep failed its limit: the step failed
                     for vi, (vlabel, patch) in enumerate(variants):
                         if job.cancel.is_set():
                             raise E.Cancelled("cancelled")
@@ -5376,6 +5416,7 @@ class Controller:
                         # a step marked marginal false is graded pass or fail only
                         verdict = None if cut else LM.grade(m, results, snap["limits"], snap.get("moreLimits"),
                                                             marginal=rstep is None or rstep.get("marginal") is not False)
+                        failed_any = failed_any or (verdict is not None and not verdict["pass"])
                         with self.lock:
                             extra = {"analyzer": raw.meta["analyzer"]}
                             if job.kind == "sequence":
@@ -5429,7 +5470,7 @@ class Controller:
                         for r in range(len(job.passes)):
                             if r != pi and job.stopped_at.get(r, len(job.recipe["steps"])) > i and not (job.stop_once is not None and i > job.stop_once):
                                 self._refer_step(job, r, i, job.passes[r]["steps"][i], upto=r)
-                    if rstep is not None and rstep["onFail"] == "stop" and verdict is not None and not verdict["pass"]:
+                    if rstep is not None and rstep["onFail"] == "stop" and failed_any:
                         with self.lock:
                             self._stop_round(job, pi, i, rstep)
                         continue                           # the rest of this round is skipped; the next round still runs

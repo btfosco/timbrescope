@@ -195,6 +195,32 @@ def test_a_step_run_older_than_the_state_s_list_still_opens_and_a_unit_stays_wit
     assert QA_UNITS_KEPT == run(tmp, c, ctl, "return " + json.dumps([x.replace("\u00a0", " ") for x in QA_UNITS_KEPT]) + ".map(QA.unitsWhole);")
 
 
+def test_the_recipe_card_says_a_marginal_pass_a_step_s_warnings_and_a_fail_at_any_of_its_levels(app):
+    """A step that passed inside its margin reads Marginal (amber), not Pass, and the counts say it apart; the warnings its
+    run carries are a tag beside its result, their words in its title; a step with a run at each of several levels (a
+    nested sweep) reads Fail when any of them failed, its result naming each level's, on the live card as on the kept."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ctl.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -0.1, "max": 0.1, "margin": 0.5}])     # a loopback's 0 dB, inside the margin
+    rid = c.save_recipe(dict(TWO, steps=[dict(TWO["steps"][0], limit=-60)]))["id"]
+    c.run_recipe(rid, wait=True, timeout=120, show=False)
+    assert c.recipe_runs()[-1]["steps"][0]["marginal"] is True
+    ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
+    assert 'var(--warn)" title="It passed, inside its margin">Marginal</span>' in ans["card"] and "✓ Pass" not in ans["card"]
+    assert "0 passed, 1 marginal, 0 failed" in ans["card"] and ans["line"].endswith("· 0 passed, 1 marginal, 0 failed")
+    card = run(tmp, c, ctl, "var st = QA.S.server, k = st.recipeRuns[st.recipeRuns.length - 1]; k.steps[0].checks = [{ level: 'warn', text: 'A warning of its run.' }];"
+                            " return QA.recipeRunCard(st);")
+    assert 'var(--warn)" title="A warning of its run.">1 warning</span>' in card
+    live = run(tmp, c, ctl, """var st = QA.S.server, j = st.job, r = j.results[0];
+      st.recipeRuns = [];                                              // drawn from the job's own rows, as while it runs
+      j.results = [Object.assign({}, r, { summary: '+0 dBV: worst THD+N -30.9 dB', verdict: Object.assign({}, r.verdict, { pass: false, marginal: false }),
+                                          checks: [{ level: 'bad', text: 'The input clipped.' }] }),
+                   Object.assign({}, r, { summary: '-20 dBV: worst THD+N -74.9 dB' })];
+      return QA.recipeRunCard(st);""")
+    assert "✕ Fail" in live and "Marginal<" not in live and "+0 dBV: worst THD+N -30.9 dB; -20 dBV: worst THD+N -74.9 dB" in live.replace("\u00a0", " ")
+    assert 'var(--danger)" title="The input clipped.">1 warning</span>' in live
+
+
 # a number and its unit kept together; a word that only starts like a unit, or a lone number, left as it is
 QA_UNITS_KEPT = ["1\u00a0W into 8\u00a0Ω", "10\u00a0kHz", "0.5\u00a0%", "step 1 stage", "pass 1 of 2", "3\u00a0dBV and 2 Amps"]
 

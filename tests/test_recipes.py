@@ -613,3 +613,136 @@ def test_an_amplifier_recipe_into_8_ohms_with_a_4_ohm_step_plays_the_same_power_
     assert noise["settings"]["noise"]["snrRef"] == pytest.approx(round(10 * math.log10(12.0 * 8.0), 3), abs=0.001)
     assert noise["results"]["rated"] == "12 W into 8 Ω" and c.settings["session"]["ratedLoad"] == 8.0
     c.shutdown()
+
+
+def _demo(tmp_path, device=None, dut="device"):
+    """A demo controller with its own config folder, on a simulated device of the demo (None: the loopback)."""
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Outcomes", {"dut": dut})
+    c.connect()
+    c.patch_settings({"analyzer": dict({"settle": 0.1}, **({"demoDevice": device} if device else {}))})
+    return c
+
+
+def test_a_step_run_at_more_than_one_level_fails_if_any_of_them_failed_and_stops_where_it_says(tmp_path):
+    """A step that leaves its level to the page, whose page nests a second level (Also at these levels), makes a run at
+    each: it is graded on every one of them (a fail at one is the step's fail, and onFail stop stops there), and its
+    result names each level's, never only the last's."""
+    c = _demo(tmp_path, "Push-pull amp")
+    c.patch_settings({"session": {"load": 8.0}})
+    c.patch_settings({"tvf": {"drive": "Generator", "level": -20.0, "nest": "0", "pts": "1", "start": 1000.0, "stop": 2000.0}})
+    confirm(c)
+    r = c.save_recipe({"name": "Nest check", "session": {"dut": "device"},
+                       "steps": [{"name": "Band sweep", "meas": "tvf", "limit": -50, "onFail": "stop", "settings": {"tvf": {"fft": 16384}}},
+                                 {"name": "Then distortion", "meas": "thd", "settings": {"thd": {"drive": "Generator", "level": -20.0}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    rows = [x for x in j["results"] if x["step"] == 0]
+    assert [x["verdict"]["pass"] for x in rows] == [False, True]          # +0 dBV clips the amplifier, -20 dBV doesn't
+    assert not any(x["step"] == 1 for x in j["results"])                  # stopped after the step, as the recipe says
+    assert "Stopped after step 1" in j["recipe"]["note"]
+    kept = c.recipe_runs()[-1]
+    st = kept["steps"][0]
+    assert kept["state"] == "stopped" and st["pass"] is False and kept["failed"] == 1 and kept["passed"] == 0
+    assert st["runs"] == [x["runId"] for x in rows] and st["runId"] == rows[-1]["runId"]
+    assert st["summary"].startswith("+0 dBV: ") and "; -20 dBV: " in st["summary"]
+    assert kept["steps"][1]["state"] == "not run"
+    c.shutdown()
+
+
+def test_a_step_that_passed_inside_its_margin_is_kept_marginal(tmp_path):
+    """A step whose run passed inside a margin (a limit on the Gain reading, ±0.1 dB with 0.5 dB of margin, on a
+    loopback) is kept marginal, as its run's own page heads it; counted among the passed, and as marginal."""
+    c = _demo(tmp_path, dut="none")
+    confirm(c)
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -0.1, "max": 0.1, "margin": 0.5}])
+    r = c.save_recipe({"name": "Marginal check", "steps": [
+        {"name": "Distortion", "meas": "thd", "limit": -60, "settings": {"thd": {"drive": "Generator", "level": -10.0}}},
+        {"name": "Pass or fail only", "meas": "thd", "limit": -60, "marginal": False, "settings": {"thd": {"drive": "Generator", "level": -10.0}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    assert j["results"][0]["verdict"]["marginal"] is True
+    kept = c.recipe_runs()[-1]
+    assert [(s["pass"], s.get("marginal")) for s in kept["steps"]] == [(True, True), (True, None)]
+    assert kept["passed"] == 2 and kept["marginal"] == 1 and kept["failed"] == 0
+    c.shutdown()
+
+
+def test_a_step_keeps_its_run_s_warnings(tmp_path):
+    """The warnings a step's run carries (its checks at warn or bad) go with the step in the kept recipe run, so the card
+    can say them: here an amplifier's output read on an input range too low for it, which clips."""
+    c = controller(tmp_path, dut_gain_db=20.0)
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})
+    confirm(c)
+    r = c.save_recipe({"name": "Too low a range", "steps": [
+        {"name": "Clipped", "meas": "thd", "settings": {"thd": {"drive": "Generator", "level": -10.0, "range": 0, "fft": 8192}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    run_checks = [x for x in j["results"][0]["checks"] if x["level"] in ("warn", "bad")]
+    assert any("input clipped" in x["text"] for x in run_checks)
+    st = c.recipe_runs()[-1]["steps"][0]
+    assert st["checks"] == [{"level": x["level"], "text": x["text"]} for x in run_checks]
+    c.shutdown()
+
+
+def test_a_noise_step_graded_on_its_s_n_never_takes_the_project_s_noise_level_for_its_floor(tmp_path):
+    """The project's noise limit is a level in dBV while its page grades the level (Noise at most −110 dBV): a step that
+    grades the S/N and leaves its limit to the project isn't graded against it (an S/N of at least −110 dB passes every
+    device), and reads no limit. Where the page grades the S/N too, the project's limit is an S/N floor, and is taken."""
+    c = _demo(tmp_path, dut="none")
+    confirm(c)
+    snr = {"name": "Noise as S/N", "meas": "noise", "settings": {"noise": {"grade": "S/N against the reference", "snrRef": 0.0}}}
+    r = c.save_recipe({"name": "S/N, the project's limit", "steps": [snr]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    assert c.get_settings()["limits"]["noise"] == -110.0
+    assert j["results"][0]["verdict"] is None
+    st = c.recipe_runs()[-1]["steps"][0]
+    assert st["pass"] is None and st["graded"] is True                    # the card's "No limit"
+    # the page grading the S/N, its limit an S/N floor: the step takes it
+    c.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 130.0}})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    v = j["results"][0]["verdict"]
+    assert v["limit"] == 130.0 and v["atLeast"] is True and v["pass"] is False
+    # and the other way about: a step grading the level, with the page's limit an S/N floor, isn't graded against it
+    lvl = c.save_recipe({"name": "Level, the project's limit", "steps": [{"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}}]})
+    c.patch_settings({"noise": {"grade": "S/N against the reference"}, "limits": {"noise": 90.0}})
+    j, _ = through(c, c.run_recipe(lvl["id"], show=False))
+    assert j["results"][0]["verdict"] is None
+    c.shutdown()
+
+
+def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_make_it_so():
+    """'No effect as set' is said where it is known: a step that starts from the app's defaults, or one whose own settings
+    leave the setting unused. A step that leaves the rest to the page, whose page decides (Set the level by), isn't
+    marked: with the page on Output volts its output level plays."""
+    def mark(st):
+        e = next(x for x in RC.changes(RC.check({"name": "x", "steps": [st]}))["fromDefaults"] if x["key"] == "outV")
+        return e["inEffect"], e["text"].endswith("(no effect as set)")
+    assert mark({"meas": "thd", "settings": {"thd": {"outV": 2.0}}}) == (True, False)                          # the page's drive decides
+    assert mark({"meas": "thd", "base": "page", "settings": {"thd": {"outV": 2.0, "drive": "Generator"}}}) == (False, True)
+    assert mark({"meas": "thd", "base": "defaults", "settings": {"thd": {"outV": 2.0}}}) == (False, True)       # the defaults' drive: Generator
+    assert mark({"meas": "thd", "base": "page", "settings": {"thd": {"outV": 2.0, "drive": "Output volts"}}}) == (True, False)
+
+
+def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
+    """A step's name is cut to 80 characters when a recipe is checked: a built-in name never is (the analyzer's first
+    step lost its last word). The amplifiers' noise step names the reference it falls back to with no rating given, as
+    their across-the-band step does; the power bandwidth's instruction doesn't promise octaves the sample rate can't read."""
+    for raw in RC.canned_raw():
+        for st in raw["steps"]:
+            assert len(st["name"]) <= 80, (raw["id"], st["name"])
+            assert len(st.get("ask") or "") <= 300, (raw["id"], st["name"])
+    by = {r["id"]: r for r in RC.canned_raw()}
+    assert by["analyzer"]["steps"][0]["name"].endswith("the inputs' settling")
+    for rid in ("amp-solid", "amp-valve"):
+        noise = by[rid]["steps"][0]
+        assert noise["settings"]["noise"]["snrRef"]["else"] == pytest.approx(9.03) and noise["name"].endswith("(2.83 V if none is given)")
+        pb = next(st for st in by[rid]["steps"] if st["name"] == "Power bandwidth")
+        assert "at 48 kHz the top two are left out" in pb["ask"]
+
+
+def test_the_change_summary_against_the_original_states_a_limit_with_its_unit():
+    def said(o, d):
+        return [x["text"] for x in RC._pair_changes(o, d) if x["field"] == "limit"]
+    assert said({"meas": "thd", "limit": -80}, {"meas": "thd", "limit": -70}) == ["Limit: was -80 dB, now -70 dB"]
+    assert said({"meas": "wave", "limit": 10}, {"meas": "wave", "limit": 5}) == ["Limit: was 10 %, now 5 %"]
+    snr = {"noise": {"grade": "S/N against the reference"}}
+    assert said({"meas": "noise", "limit": -110}, {"meas": "noise", "limit": 90, "settings": snr}) == ["Limit: was -110 dBV, now 90 dB"]
+    assert said({"meas": "thd", "limit": None}, {"meas": "thd", "limit": False}) == ["Limit: was the project’s, now not graded"]

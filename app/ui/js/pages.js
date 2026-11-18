@@ -1159,6 +1159,24 @@
     if (r === null || r === undefined || r === '' || typeof r === 'boolean' || !isFinite(+r)) return null;
     return v !== null && typeof v === 'object' && typeof v.after === 'boolean' ? { round: +r, after: v.after } : { round: +r };
   };
+  // A step's outcome from the job's rows of it (one, or one for each level of a nested sweep), as the kept run keeps it:
+  // failed if any run failed, marginal where it passed and a run passed inside its margin, each level's result in turn,
+  // and the warnings its runs carry, each once
+  const rowsOutcome = (rs) => {
+    const vs = rs.filter((y) => y.verdict).map((y) => y.verdict), r = rs[rs.length - 1];
+    const pass = vs.length ? vs.every((v) => !!v.pass) : null, checks = [];
+    rs.forEach((y) => (y.checks || []).forEach((c) => {
+      if (c && (c.level === 'warn' || c.level === 'bad') && c.text && !checks.some((z) => z.level === c.level && z.text === c.text)) checks.push({ level: c.level, text: c.text });
+    }));
+    return { pass, marginal: pass === true && vs.some((v) => !!v.marginal), checks,
+             summary: rs.length > 1 ? rs.map((y) => y.summary).filter(Boolean).join('; ') : r ? r.summary || '' : '' };
+  };
+  // Its verdicts in words, a marginal pass said apart: "2 passed, 1 marginal, 0 failed"; '' with none
+  const verdictWords = (steps) => {
+    const marginal = steps.filter((x) => x.pass === true && x.marginal).length, passed = steps.filter((x) => x.pass === true).length - marginal;
+    const failed = steps.filter((x) => x.pass === false).length;
+    return passed || failed || marginal ? passed + ' passed, ' + (marginal ? marginal + ' marginal, ' : '') + failed + ' failed' : '';
+  };
   // A step of the run, whichever it is drawn from: its name and measurement, the load, the result, its outcome, its run
   const shownSteps = (job, kept) => {
     if (kept) return kept.steps.map((x, i) => Object.assign({ i }, x));
@@ -1167,13 +1185,13 @@
     // (as a kept round keeps it: the load is the round's that runs it). Never one of the round now running.
     const mine = job.results.filter((y) => !job.series || y.pass === undefined || y.pass === job.series.index);
     return job.recipe.steps.map((x, i) => {
-      const r = mine.filter((y) => y.step === i).pop();
+      const rs = mine.filter((y) => y.step === i), r = rs[rs.length - 1], out = rowsOutcome(rs);
       const o = job.series ? onceAt(job.series.once, i) : null;
       if (!r && o && o.round !== job.series.index) return Object.assign({ i, name: x.name, meas: x.meas, load: null, summary: '', runId: null, pass: null, state: 'once', round: o.round, now: false }, 'after' in o ? { after: o.after } : {});
       const now = QA.jobActive(job) && job.progress.index === i;
       const failed = !r && job.state === 'failed' && job.progress.index === i;
-      return { i, name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: r ? r.summary || '' : '', runId: r ? r.runId : null,
-               pass: r && r.verdict ? !!r.verdict.pass : null, graded: r ? r.graded : undefined, state: r ? 'done' : failed ? 'failed' : 'not run', now };
+      return { i, name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: out.summary, runId: r ? r.runId : null,
+               pass: out.pass, marginal: out.marginal, checks: out.checks, graded: r ? r.graded : undefined, state: r ? 'done' : failed ? 'failed' : 'not run', now };
     });
   };
   // Its level and round, in words: "round 2 of 3 · at 1 W"
@@ -1236,10 +1254,10 @@
     if (se && se.rounds.length) { const e = se.active ? null : seriesEnd(se); return name + ' · ' + (e && e.tone !== 'ok' ? e.words + ' · ' : '') + QA.seriesWords(se.rounds, se.of); }
     const steps = shownSteps(job, kept), { ran, of, couldnt } = counted(steps);
     if (state && state !== 'done') return name + ' · ' + (STATE_WORDS[state] || state) + ', ' + ran + ' of ' + of + ' steps run';
-    const passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
+    const verdicts = verdictWords(steps);
     // done with steps that couldn't run reads "done, 6 of 8 ran" (R5), never as if it ran through
-    if (ran < of) return name + ' · done, ' + ran + ' of ' + of + ' ran' + (couldnt ? ', ' + couldnt + ' couldn’t run' : '') + (passed || failed ? ' · ' + passed + ' passed, ' + failed + ' failed' : '');
-    return name + ' · ' + (passed || failed ? passed + ' passed, ' + failed + ' failed' : ran + ' of ' + of + ' steps run');
+    if (ran < of) return name + ' · done, ' + ran + ' of ' + of + ' ran' + (couldnt ? ', ' + couldnt + ' couldn’t run' : '') + (verdicts ? ' · ' + verdicts : '');
+    return name + ' · ' + (verdicts || ran + ' of ' + of + ' steps run');
   };
   // The left list's mark beside Recipes for the run on show once it ended: green Done only when every step it was to run
   // ran, else amber (done with some that couldn't run, stopped, cancelled, couldn't run through); none while it runs
@@ -1296,23 +1314,31 @@
     const mark = (x) => (x.now ? '<span class="status-tag pulse" style="background: var(--accent-weak); color: var(--accent)">' + (job.state === 'waiting' ? 'Waiting' : 'Running') + '</span>'
       : x.state === 'not run' || x.state === 'once' ? '<span class="muted">—</span>' : x.state === 'failed' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Couldn’t run</span>'
         : x.state === 'cancelled' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Cancelled</span>'
+        : x.pass === true && x.marginal ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)" title="It passed, inside its margin">Marginal</span>'
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
           : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
     const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="film-open" data-id="${esc(x.runId)}" title="Put this step’s run on show"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
+    // the warnings a step's run carries, as a tag after its result, their words in its title (open the run for them)
+    const warned = (x) => {
+      const cs = x.now ? [] : x.checks || [];
+      if (!cs.length) return '';
+      const bad = cs.some((c) => c.level === 'bad');
+      return ` <span class="status-tag" style="background: var(--${bad ? 'danger' : 'warn'}-weak); color: var(--${bad ? 'danger' : 'warn'})" title="${esc(cs.map((c) => c.text).join(' '))}">${cs.length} warning${cs.length === 1 ? '' : 's'}</span>`;
+    };
     const steps = shownSteps(job, kept);
     // every step of the recipe has its row in every round, so the recipe keeps its shape: one the series runs once, in
     // another round, is a muted row saying where (R3)
     const rows = steps.map((x, i) => `<div class="table-row rr${x.now ? ' current' : ''}${x.state === 'once' ? ' once' : ''}"><span class="num muted rr-n">${i + 1}</span><span class="rr-name">${nameOf(x)}</span><span class="rr-meas">${esc(QA.titles[x.meas] || x.meas)}</span>`
-      + `<span class="num rr-load">${x.load ? esc(x.load + ' Ω') : ''}</span><span class="num rr-res">${x.now ? esc(job.state === 'waiting' ? 'Waiting for you' : QA.progressWords(job.progress) || 'Running') : esc(QA.unitsWhole(stepResult(x, se)))}</span><span class="rr-out">${mark(x)}</span></div>`).join('');
-    const k = counted(steps), passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
+      + `<span class="num rr-load">${x.load ? esc(x.load + ' Ω') : ''}</span><span class="num rr-res">${x.now ? esc(job.state === 'waiting' ? 'Waiting for you' : QA.progressWords(job.progress) || 'Running') : esc(QA.unitsWhole(stepResult(x, se)))}${warned(x)}</span><span class="rr-out">${mark(x)}</span></div>`).join('');
+    const k = counted(steps);
     const end = live ? null : QA.runEnd(state, k.ran, k.of);
     const started = kept ? kept.started : job.created;
     const when = (iso) => (iso ? (QA.fmtDay(iso) + ' ' + time(iso)).replace(/ /g, '\u00a0') : '');     // never split between the date and the time
     // what the table shows: its level (and round), how far it got, when; how it ended is its mark ("Done, 6 of 8 ran")
-    const verdicts = passed || failed ? passed + ' passed, ' + failed + ' failed' : '';
+    const verdicts = verdictWords(steps);
     const stepLine = live ? 'step ' + (job.progress.index + 1) + ' of ' + job.progress.of
       : state === 'done' ? [k.couldnt ? k.couldnt + ' couldn’t run' : '', verdicts].filter(Boolean).join(' · ') || (k.ran < k.of ? k.ran + ' of ' + k.of + ' steps run' : k.of + ' step' + (k.of === 1 ? '' : 's') + ' run')
         : k.ran + ' of ' + k.of + ' steps run' + (k.couldnt ? ', ' + k.couldnt + ' couldn’t run' : '') + (verdicts ? ' · ' + verdicts : '');
