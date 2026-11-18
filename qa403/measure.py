@@ -792,7 +792,17 @@ def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_
     lobe_sl = slice(max(k0 - lobe, 1), k0 + lobe + 1)
     ramp = np.arange(n)
 
+    memo = {}
+
     def parts(u):
+        if u in memo:                                     # a bin-centred tone's offset never moves: one transform
+            return memo[u]
+        if len(memo) > 2:
+            memo.clear()
+        memo[u] = _parts(u)
+        return memo[u]
+
+    def _parts(u):
         X = np.fft.fft(w * np.exp(2j * np.pi * (k0 + u) * ramp / n))
         pos = X[:nbins]                                   # the tone at +f, at each bin 0 .. n/2
         img = np.conj(X[(n - np.arange(nbins)) % n])      # its image at -f, at the same bins
