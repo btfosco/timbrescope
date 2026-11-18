@@ -1405,6 +1405,12 @@ below say, measurement by measurement, what is in it and which settings shape it
   columns: `Channel match, R−L` (R less L), the phase between the channels on its own row, the analyzer's settings a
   reading was made with; a channel with no reading has `—`. A reading below the noise is `<` the bound it is under
   (Intermodulation's IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
+  Every reading is at the analyzer's inputs, in the unit its row names. With `units` other than dBV or an `extGain`
+  (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row
+  on one of its own: `  in dBu, input-referred (less the 34 dB external gain)` under `Noise (band, weighting)` (or
+  under the detector's row), `  in V`, `  in W` (into the run's load; `—` where it named none), `  in dBr (0 dBr is
+  …)` under `Level`. The report and the run's CSV have the same row, the CSV a `level reading as the window shows it`
+  row among its details, and the report's settings line says which readings Units and External gain apply to.
 
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
 ok|warn|bad, text}]`, for example whether a loopback reads like one), `channels` (per channel, below) and `graph`.
@@ -2415,17 +2421,24 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
   limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
 - A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details, every
-  reading, then every point of its graphs (the client's `run_csv`). With `GET /api/v1/runs/{id}` (the record: settings,
+  reading, then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
+  the run as the window shows it, analysed again with the analysis settings and limits in force; `?analysis=measured`
+  as it was made; its `analysis` row says which. The details name the size the run was read with by its setting
+  (`FFT size`, `FFT size per step`, a sweep's `Length`, a block's `Block`; none where none applies, as a stepped
+  response); a response's say what its gain is against (`gain against`: the gain at `fr.normHz`, 0 dB there, which its
+  gain columns' heading names, `L gain dB against 1 kHz`, or the generator) and whether the analyzer's delay is in its
+  phase and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the
-  run's rate, 1.0 for 1 V at the analyzer's input (`?normalise=1`: 1.0 for the recording's peak), the blocks or steps
+  run's rate, 1.0 for 1 V at the device, as the readings are (any gain before the inputs, `path.extL`/`extR`, taken
+  out: behind a −20 dB divider 1.0 is 0.1 V at the analyzer's input; `?normalise=1`: 1.0 for the recording's peak), the blocks or steps
   of a run one after another. `?part=`: `main` (the default), or another pair the run kept (a `thd` run's `n` noise
   and `d` generator-off passes and `xL`/`xR` crosstalk passes, a sweep's `f` floor blocks, a response's `sweeps`...).
   A measurement with no `main` gives its first: crosstalk has `L` and `R` (the channel driven), output impedance `1`
   and `2` (each load), common-mode rejection its two passes.
   `POST /api/v1/runs/{id}/audio` `{path?, part?, normalise?}` → `{path, bytes, rate, frames, seconds, part, parts,
-  peakV, fullScaleV}` writes it (into the project's `recordings/` without a path); `parts` lists what the run has. A
+  peakV, fullScaleV, extDb}` writes it (`extDb`: the gain before IN L, IN R taken out, dB) (into the project's `recordings/` without a path); `parts` lists what the run has. A
   run that keeps readings, not a recording (`trend`), answers 409 `no_recording`.
 - `PUT /api/v1/runs/{id}/name` `{name}`: a run's own name beside its number (one line, 60 characters; empty removes
   it), in its record, the runs list, overlays' labels, the report and its CSV. The number stays the run's identity.
@@ -2460,10 +2473,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   inputRange, overloaded, window, fundamentalHz, spectrum, waveform}`, the spectrum as `graph.spectrum` and the
   waveform triggered on the tone with each channel's residual, as Level & distortion's.
 - `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds? | scope?: "shown"|"latest"|"all" | recipeRun?: "q0003" |
-  series?: "j0004", sections?, views?, marginDb?, theme?: "light"|"bw", title?}` → `{dir, files, runs, recipeRuns, pages,
-  grades, views}`: a PDF and/or a CSV per run (with `series_summary.csv` beside them for a report that covers a series,
+  series?: "j0004", sections?, views?, analysis?: "now"|"measured", marginDb?, theme?: "light"|"bw", title?}` → `{dir,
+  files, runs, recipeRuns, pages, grades, views, analysis}`: a PDF and/or a CSV per run (with `series_summary.csv` beside them for a report that covers a series,
   below), in a new folder under the project's `reports/` (never written over: two in the same second get `-2`). The runs: `runIds`, or `scope` (the runs on show, the
-  default; the latest of each measurement; every run), or `recipeRun` (one recipe run's: its steps' runs, a nested
+  default; the latest of each measurement, the newest by when it was made, an imported run by its own date; every run), or `recipeRun` (one recipe run's: its steps' runs, a nested
   sweep's every value among them), or `series` (a run at every level in turn: the job id its rounds were kept under,
   each recipe run's `job`; every round's runs). One of them only: two give 400 `bad_request`. A run moved to the trash
   since is left out of a recipe run's or a series' report. An empty `runIds` is refused with 409 `nothing_to_report` (leave it
@@ -2472,6 +2485,15 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   doesn't have with 404 `no_such_recipe_run` or `no_such_series`, as is the job of a recipe run on its own given as
   `series` (the message names the recipe run to give as `recipeRun`); and a job id that a project from before job ids
   were kept across launches used for two series with 409 `ambiguous_series` (name one of their recipe runs instead).
+  `analysis`: what each run's figures, verdict, settings and graph are. `now` (the default for `runIds` and `scope`):
+  as the window shows the run, analysed again from its recording with the analysis settings, view and limits in force
+  when the report is made (the run on show is the window's own; any other as opening it or laying it over the graph
+  would show it, `GET /runs/{id}/results`); `measured`: as the run was made and graded. A report of a `recipeRun` or a
+  `series` is always as measured (its steps were graded against the recipe's own limits; `analysis` `now` with them
+  gives 400 `bad_analysis`). Each run's page says which, under its title ("Analysed again on 18 Nov 2026 14:02 with the
+  analysis settings and limits then in force, as the window shows it", "As measured: analysed and graded on …"), as do
+  the cover or summary and its CSV's `analysis` row; a run that can't be analysed again is given as measured and says
+  why. The response's `analysis` is the one used.
   A recipe run still in progress (a report made while a recipe waits at a prompt between its steps) is reported as it
   stands: its runs so far, under its heading, which says it is in progress and at which step; in a series it is one of
   the rounds ("2 of 3 rounds, 1 ran through, 1 in progress"), and `recipeRun` or `series` may name it.
@@ -2540,7 +2562,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `harmonics` (for `thd` and `gen` runs: bars against the tone and the table) and `combined` (the report's runs of one
   measurement on one chart: the newest as itself, up to four before it laid on it). What was typed at a recipe's step
   (the run's `answers`) is printed under the run's title, and is the `answers` row of its CSV. `views`: which graphs a run gets:
-  `"shown"` (the default: the view its settings show), `"all"` (every view the measurement has, the others two to a
+  `"shown"` (the default: the view its settings show, which with `analysis` `now` is the view the window shows for its
+  measurement, and as measured the view it was made with), `"all"` (every view the measurement has, the others two to a
   page after the run's own), a list of views (wherever they apply), or `{measurement: [views]}` (by the plot's name,
   as `plot.png?view=` takes, or the setting's label); the response's `views` says what each run got. A view a run has
   no data for says so in its place. `theme` `bw`: black and white, the right channel dashed. `GET /api/v1/files?path=` downloads one; `POST /api/v1/reveal {path}` shows it in the Finder.
@@ -2585,7 +2608,8 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   runs, its rating, the rating's unit and load, the load and `dut` are held: 409 `busy`, see `PATCH /settings`).
 - `POST /api/v1/project/save-as` `{name?, location? | folder?, includeRuns?: true}` → `{project}`: copy it and continue in the
   copy; the original is left as it was. Without its runs the copy is a template for the next unit of the same design:
-  no runs, log, trash or recipe runs, and the levels each recipe is to run at kept.
+  no runs, log, trash or recipe runs, and the levels each recipe is to run at kept, as are the reference curves
+  (`/references`, the design's simulations), their files with them.
 - `POST /api/v1/project/close`: back to the welcome screen. `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
 - `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched.

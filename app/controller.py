@@ -6032,7 +6032,8 @@ class Controller:
 
     def run_audio(self, rid: str, part: Optional[str] = None, normalise: bool = False):
         """(WAV bytes, what it is) for a run's recording: 2 channels (IN L, IN R), 32-bit float at the run's rate, 1.0
-        for 1 V at the analyzer's input (or for the recording's peak, normalised). part: "main" or another pair the
+        for 1 V at the device, as the readings are: any gain before the inputs (path.extL, extR: `extDb`) taken out, so
+        behind a -20 dB divider 1.0 is 0.1 V at the analyzer's input (or 1.0 for the recording's peak, normalised). part: "main" or another pair the
         run kept (without it: "main", or the first there is); blocks and steps follow one another."""
         with self.lock:
             rec = self.run_record(rid)
@@ -6053,7 +6054,8 @@ class Controller:
         scale = 1.0 / peak if normalise and peak > 0 else 1.0
         data = (np.stack([left, right], axis=1) * scale).astype("<f4")
         info = {"runId": rid, "measurement": rec["meas"], "part": name, "parts": sorted(parts), "rate": int(raw.fs), "frames": int(len(left)),
-                "seconds": round(len(left) / raw.fs, 4), "peakV": E.num(peak, 6), "fullScaleV": E.num(peak if normalise and peak > 0 else 1.0, 6)}
+                "seconds": round(len(left) / raw.fs, 4), "peakV": E.num(peak, 6), "fullScaleV": E.num(peak if normalise and peak > 0 else 1.0, 6),
+                "extDb": [float(x) for x in (raw.meta.get("ext_db") or [0.0, 0.0])]}      # the gain before IN L, IN R the samples were divided by
         return _wav_header(int(raw.fs), len(left)) + data.tobytes(), info
 
     def export_run_audio(self, rid: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False) -> dict:
@@ -6316,12 +6318,27 @@ class Controller:
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
 
-    def run_csv(self, rid: str) -> str:
-        """A run's data as the report's CSV has it: its details, every reading, then every point of its graphs."""
+    def run_csv(self, rid: str, analysis: str = "now") -> str:
+        """A run's data as the report's CSV has it: its details, every reading, then every point of its graphs. analysis:
+        "now", as the window shows it (analysed again with the analysis settings and limits in force, as the report's
+        default), or "measured", as it was made; its `analysis` row says which."""
         import tempfile
-        from .readings import write_csv
+        from .readings import as_measured_words, as_now_words, write_csv
+        if analysis not in ("now", "measured"):
+            raise ApiError(400, "bad_analysis", 'analysis is "now" (as the window shows the run) or "measured" (as it was made).')
         with self.lock:
             rec = self.run_record(rid)
+            rec["analysis"] = as_measured_words(rec.get("created"))
+            if analysis == "now":
+                settings = self._analysis_settings(rec["meas"], rid)
+        if analysis == "now":
+            try:
+                got = self.run_results(rid)
+                rec.update(results=got["results"], verdict=got["verdict"], settings=settings,
+                           analysis=as_now_words(_dt.datetime.now()))
+            except ApiError as e:                      # its recording unreadable, or an analysis that fails now: as made, saying why
+                rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
+        with self.lock:
             q = rec["recipe"].get("run") if isinstance(rec.get("recipe"), dict) else None       # its recipe run: the round reads "1 of 3" as the report's CSV has it
             entry = copy.deepcopy(next((e for e in (self.session.data.get("recipeRuns") or []) if q and e.get("id") == q), None)) if self.session is not None else None
         with tempfile.TemporaryDirectory(prefix="qa403-csv-") as d:

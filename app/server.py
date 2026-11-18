@@ -540,7 +540,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_results_readings(self, m):
         from .readings import readings_rows
         res = self.ctl.results(m)
-        rows = readings_rows(m, res["results"]) if res["results"] else []
+        rows = readings_rows(m, res["results"], self.ctl.settings.get(m)) if res["results"] else []
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
@@ -570,12 +570,12 @@ class Handler(BaseHTTPRequestHandler):
     def get_runs(self):
         self._json(200, {"runs": self.ctl.runs(self.query.get("suspect", "") not in ("", "0", "false"))})
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1.")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out): ?part= (main, or another pair the run kept), ?normalise=1.")
     def get_run_audio(self, rid):
         wav, info = self.ctl.run_audio(rid, self.query.get("part") or None, self.query.get("normalise", "") not in ("", "0", "false"))
         self._send(200, wav, "audio/wav", {"Content-Disposition": f'attachment; filename="{rid}_{info["measurement"]}.wav"'})
 
-    @route("POST", r"/api/v1/runs/(r[0-9]+)/audio", "Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}.")
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/audio", "Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV, extDb}.")
     def post_run_audio(self, rid):
         b = self._body()
         self._json(200, self.ctl.export_run_audio(rid, b.get("path"), b.get("part"), bool(b.get("normalise"))))
@@ -608,10 +608,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_run(self, rid):
         self._json(200, self._strip(self.ctl.run_record(rid)))
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/data\.csv", "A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds).")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/data\.csv", "A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds): ?analysis=now (as the window shows it, the default) or measured.")
     def get_run_csv(self, rid):
         rec = self.ctl.run_record(rid)
-        self._send(200, self.ctl.run_csv(rid).encode("utf-8"), "text/csv; charset=utf-8",
+        self._send(200, self.ctl.run_csv(rid, self.query.get("analysis") or "now").encode("utf-8"), "text/csv; charset=utf-8",
                    {"Content-Disposition": f'attachment; filename="{rid}_{rec["meas"]}.csv"'})
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/plot\.png", "A PNG of one run as it was taken: ?view=&width=&height=&theme=.")
@@ -887,13 +887,13 @@ class Handler(BaseHTTPRequestHandler):
     def get_log(self):
         self._json(200, {"log": self.ctl.log(self._int("after", 0), self.query.get("all", "") not in ("", "0", "false"))})
 
-    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all | recipeRun?: q id | series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, marginDb?, theme?: light|bw, title?}.")
+    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all | recipeRun?: q id | series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, analysis?: now|measured, marginDb?, theme?: light|bw, title?}.")
     def post_report(self):
         from .report import make_report
         b = self._body()
         self._json(200, make_report(self.ctl, b.get("format", "both"), b.get("runIds"), b.get("scope"), b.get("sections"),
                                     str(b.get("theme", "light")), b.get("title"), b.get("views"), b.get("marginDb"),
-                                    b.get("recipeRun"), b.get("series")))
+                                    b.get("recipeRun"), b.get("series"), b.get("analysis")))
 
     @route("GET", r"/api/v1/files", "Download a file the app made (a report): ?path= (inside the projects folder or the open project).")
     def get_file(self):
@@ -1070,7 +1070,7 @@ BODY: Dict[str, tuple] = {
     "post_templates": ("name",),
     "post_project_export": ("path",),
     "post_projects_import": ("path", "folder"),
-    "post_report": ("format", "runIds", "scope", "sections", "views", "marginDb", "theme", "title", "recipeRun", "series"),
+    "post_report": ("format", "runIds", "scope", "sections", "views", "marginDb", "theme", "title", "recipeRun", "series", "analysis"),
     "post_reveal": ("path",),
     "post_selftest": ("mode", "done", "ok", "steps", "errors", "beat", "current", "peek", "visibility", "userAgent"),
     "post_quit_answer": ("answer",),

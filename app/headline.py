@@ -97,7 +97,7 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     if not ch:
         return r.get("summary") or ""
     # the figure the tiles and the verdict use: the chosen meter's reading where there is one (quasi-peak for 468,
-    # average for ARM), else the RMS; less the external gain the tiles take off: then referred to the device's input
+    # average for ARM), else the RMS; less the external gain the tiles take off: input-referred, as the tile says
     read = lambda c: (c["detected"] if c.get("detected") is not None else c["rms"]) - ext_db        # noqa: E731
     worst = max(ch, key=read)
     volts = W.volts(10 ** (read(worst) / 20))
@@ -105,7 +105,7 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     det = r.get("detector") if any(c.get("detected") is not None for c in ch) else None
     text = (f"Noise is {_both([read(c) for c in ch], lambda v: f'{v:.1f} dBV')} ({volts}), {wt}"
             + (f", {det.lower()}" + (", highest" if r.get("qpRead") == "Highest" else "") if det and det != "RMS" else "")
-            + (", input-referred" if ext_db else ""))
+            + (f", input-referred (less the {W.sig(ext_db, 4)} dB external gain)" if ext_db else ""))
     share = worst.get("humShare")
     if share is not None:
         if share > 0.5:

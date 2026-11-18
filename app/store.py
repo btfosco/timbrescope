@@ -594,6 +594,11 @@ class Store:
             # the levels each recipe is to run at (recipeLevels) are settings, and stay
             data.update(runs=[], runCount=0, log=[], logCount=0, trash=[], recipeRuns=[], recipeRunCount=0)
             data.pop("jobCount", None)
+            # the reference curves (LTspice: the design's, not this unit's) go with their index, their files too; one
+            # whose file is gone isn't listed (it couldn't be drawn)
+            if (sess.path / "refs").is_dir():
+                shutil.copytree(sess.path / "refs", dest / "refs")
+            data["references"] = [r for r in data.get("references") or [] if (dest / "refs" / f"{r.get('id')}.json").exists()]
         new = Session(dest, data)
         new.log("project", f"Saved as a copy of {sess.name} ({sess.path})" + ("" if include_runs else ", without its runs"))
         self.remember(new)

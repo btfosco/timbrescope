@@ -2817,6 +2817,17 @@ def test_a_run_s_recording_as_a_wav_file(ctl):
     for bad in (lambda: ctl.run_audio(rid, "nope"), lambda: ctl.run_audio("r9999")):
         with pytest.raises(ApiError):
             bad()
+    assert info["extDb"] == [0.0, 0.0]
+    # audit reports-4: behind a gain before the inputs (a 10:1 divider before IN L) the samples are volts at the device, as
+    # the readings are, not at the analyzer's input; the info names the gain taken out
+    ctl.patch_settings({"path": {"extL": -20.0}})
+    confirm(ctl)
+    rid = finish(ctl, ctl.run("thd"))["runIds"][0]
+    wav, info = ctl.run_audio(rid)
+    x = np.frombuffer(wav[44:], "<f4").reshape(-1, 2).astype(float)
+    level = ctl.run_record(rid)["results"]["channels"]["L"]["level"]
+    assert 20 * np.log10(np.sqrt(np.mean(x[:, 0] ** 2))) == pytest.approx(level, abs=0.1) and level > 10.0
+    assert info["extDb"] == [-20.0, 0.0]
 
 
 def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):

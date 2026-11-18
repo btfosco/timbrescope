@@ -92,6 +92,21 @@ def test_a_recipe_s_runs_say_so_in_the_index_and_a_template_starts_without_recip
     assert len(full.data["recipeRuns"]) == 1 and full.data["recipeRunCount"] == 1
 
 
+def test_a_template_keeps_its_reference_curves_with_their_files(tmp_path):
+    """Audit reports-5: a template (saved without its runs) listed the LTspice references but had none of their files, so
+    each listed curve answered 404. The curves are the design's: they go with it, files and all."""
+    st = Store(tmp_path / "projects", config_dir=tmp_path / "cfg")
+    s = st.new_project("Amp", ST.defaults())
+    ref = s.add_reference("a filter", "pasted", [{"name": "V(out)", "f": [100.0, 1000.0], "db": [0.0, -1.0], "deg": [0.0, -10.0]}])
+    tpl = st.save_as(s, None, "Template", include_runs=False)
+    assert [r["id"] for r in tpl.references] == [ref["id"]] and tpl.reference(ref["id"])["traces"][0]["f"] == [100.0, 1000.0]
+    assert [r["id"] for r in st.open_project(tpl.path).references] == [ref["id"]]
+    tpl.add_reference("another", "pasted", [{"name": "V(out)", "f": [100.0], "db": [0.0], "deg": [0.0]}])
+    assert [r["id"] for r in tpl.references] == [ref["id"], "x0002"]               # numbered on from the curves it took
+    bare = st.new_project("Bare", ST.defaults())
+    assert st.save_as(bare, None, "Bare template", include_runs=False).references == []
+
+
 def test_a_trashed_step_run_is_marked_on_its_recipe_run_and_an_imported_run_keeps_its_recipe_run_as_where_it_came_from(tmp_path):
     st = Store(tmp_path / "projects", config_dir=tmp_path / "cfg")
     s = _recipe_project(st)
