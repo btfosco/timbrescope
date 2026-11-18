@@ -70,6 +70,28 @@ def test_a_tone_needs_arming_and_respects_the_ceiling():
     assert analyse_tone(rec.left, rec.fs, rec.tone_hz).level_dbv == pytest.approx(3.0, abs=0.02)
 
 
+def test_the_ceiling_holds_between_the_samples_too():
+    # a 16 kHz sine at 48 kHz sampled at 0 and +-0.866 of its peak: scaled so its samples just reach the 0 dBV ceiling's
+    # peak it would play 1.25 dB over the ceiling; refused, played or looped (it was accepted on its samples)
+    qa, fake = connected(via6_s=None)
+    qa.set_input_range(6)
+    qa.arm(0.0)
+    n = 16384
+    x = np.sin(2 * np.pi * 16000 * np.arange(2 * 2048 + n) / 48000)
+    over = x / np.abs(x).max() * np.sqrt(2)
+    with pytest.raises(AboveCeiling):
+        qa.record_waveform(n, left=over)
+    loop = over[:3 * 64]                                         # 64 cycles: a loop of whole cycles
+    with pytest.raises(AboveCeiling):
+        qa.live(block=2048, waveform=(loop, np.zeros_like(loop)))
+    assert fake.streams == 0                                     # nothing was played
+    fits = x * np.sqrt(2)                                        # its true peak at the ceiling's: plays
+    rec = qa.record_waveform(n, left=fits)
+    assert analyse_tone(rec.left, rec.fs, 16000.0).level_dbv == pytest.approx(0.0, abs=0.05)
+    with qa.live(block=2048, waveform=(fits[:3 * 64], np.zeros(3 * 64))) as live:
+        live.next_block()
+
+
 def test_loopback_reads_the_level_played():
     qa, fake = connected()
     qa.set_input_range(6)

@@ -238,7 +238,7 @@ class LiveSession:
             wl, wr = np.asarray(waveform[0], dtype=float), np.asarray(waveform[1], dtype=float)
             if len(wl) != len(wr) or len(wl) < 16:
                 raise ValueError("a looped waveform is the same length on both channels, 16 frames or more")
-            qa._check_ceiling(np.concatenate([wl, wr]))
+            qa._check_ceiling(wl, wr, periodic=True)                 # the loop's peak between its samples too
             peak = float(max(signals.true_peak_of(wl), signals.true_peak_of(wr)))      # the loop's true peak
             self._wave = (wl, wr, waveform_hz, tone_dbv, ("L" if np.any(wl) else "") + ("R" if np.any(wr) else ""))
             self._tone = (waveform_hz or 0.0, tone_dbv if tone_dbv is not None else 0.0, self._wave[4] or "L")   # "something plays"

@@ -5,8 +5,9 @@
 - a tone needs the output armed, and arming is for the caller to do only after the hookup has been confirmed,
   including how the output is wired: unbalanced (OUT+ only) or balanced (OUT+ and OUT-, which the analyzer drives
   180 degrees apart, so the device sees twice either leg);
-- every level is the voltage at the device, and a signal above the ceiling there (0 dBV unless armed higher) is
-  refused, whatever its shape; with a balanced output each leg plays half;
+- every level is the voltage at the device, and a signal whose peak there, between its samples too, is above the
+  ceiling's (a sine's at 0 dBV unless armed higher) is refused, whatever its shape; with a balanced output each leg
+  plays half;
 - after any error during a tone the output is flushed with silence where possible and disarmed;
 - the input never reaches 0 dBV within VIA6_S of the attenuator coming out: from an attenuated range (+24 dBV and up)
   it goes through +6 dBV and waits there, and from a lower range it waits out what is left. Otherwise the analyzer
@@ -35,6 +36,8 @@ from .transport import DeviceInfo, Transport, UsbTransport, stream_depth
 REST_INPUT_DBV = 42
 REST_OUTPUT_DBV = -12
 OUTPUT_MARGIN_DB = 0.5          # a tone's peak stays at least this far below the output range's full-scale peak
+CEILING_TOLERANCE = 1e-6       # a peak this much over the ceiling (relative) is at it: the true-peak estimates of one waveform
+                                # (looped or not) agree within it; 0.00001 dB
 OVERLOAD_FRACTION = 0.999       # ADC counts this close to full scale mean the input clipped
 WIRINGS = ("unbalanced", "balanced")
 RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
@@ -404,12 +407,15 @@ class QA403:
     def armed(self) -> bool:
         return self.ceiling_dbv is not None
 
-    def _check_ceiling(self, at_device: np.ndarray) -> None:
+    def _check_ceiling(self, *at_device: np.ndarray, periodic: bool = False) -> None:
+        """Refuse anything whose peak at the device, between its samples too (signals.true_peak_of: a waveform held to
+        the ceiling on its samples alone runs up to 3 dB over it between them), is above the ceiling. One array per
+        channel; periodic: each loops round and round (a live session's waveform)."""
         if self.ceiling_dbv is None:
             raise NotArmed("The output isn't armed. Confirm the hookup, then arm it.")
         limit = np.sqrt(2) * 10 ** (self.ceiling_dbv / 20)   # the peak of a sine at the ceiling
-        peak = float(np.abs(at_device).max(initial=0.0))
-        if peak > limit * (1 + 1e-9):
+        peak = max((float(signals.true_peak_of(np.asarray(x, dtype=float), periodic=periodic)) for x in at_device), default=0.0)
+        if peak > limit * (1 + CEILING_TOLERANCE):
             raise AboveCeiling(f"the device would see {peak:.3f} V peak, above the {self.ceiling_dbv:+.1f} dBV ceiling "
                                f"({limit:.3f} V peak)")
 
@@ -494,7 +500,7 @@ class QA403:
         freq = tone_hz
         if playing:
             self._no_playing()
-            self._check_ceiling(np.concatenate([out_l, out_r]))
+            self._check_ceiling(out_l, out_r)
             out_l, out_r = out_l * self.out_scale, out_r * self.out_scale       # volts on each leg, ahead of any attenuator
             # the range from the waveform's true peak: a stimulus held to the ceiling on its samples still runs higher
             # between them, and the margin was set against samples
