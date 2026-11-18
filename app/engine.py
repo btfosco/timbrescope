@@ -4922,7 +4922,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
               "wave": "Overshoot to a " + (f"{float(((results.get('stimulus') or {}).get('riseUs') or 0.0)):.0f} µs edge" if (results.get("stimulus") or {}).get("riseUs") else "band-limited edge"),
               "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD", "xtalk": "Worst crosstalk", "pop": "Pop, peak",
               "wf": "Wow & flutter, " + str(results.get("how", "")),
-              "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
+              # the window the worst was taken over, as the run found it (no step from -20 to 0 dBV: the whole sweep)
+              "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, " + W.minus(
+                  next(((ch.get(c) or {}).get("worstTopWindow") for c in "LR" if (ch.get(c) or {}).get("worstTopWindow")), "-20 to 0 dBV"))}[meas]
     floor_rule = meas == "noise" and results.get("grade") == "S/N against the reference"
     if floor_rule:
         metric = "S/N against " + snr_ref_words(float(results.get("snrRef") or 0.0), results.get("ratedDbv"), results.get("rated"))

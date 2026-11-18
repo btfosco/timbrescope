@@ -463,7 +463,7 @@
         res && res.outside ? tile('Tones heard', 'st_outside', [row('L R', String(steps.length), '', res.stopped ? 'stopped' : 'in ' + QA.secs(res.outside.heardS))], 'Each recorded once it held steady')
           : tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
             res ? [steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled'
-              : S.settle ? 'Every step settled' : (res.retaken || []).length ? '' : 'Every step read once', retakeFoot(res, 'Hz')].filter(Boolean).join(' · ') : 'Planned'),
+              : steps.length && steps.every((s) => s.settled === true) ? 'Every step settled' : (res.retaken || []).length ? '' : 'Every step read once', retakeFoot(res, 'Hz')].filter(Boolean).join(' · ') : 'Planned'),
       ];
     },
     imp(res) {
@@ -739,15 +739,24 @@
       return [
         tile('THD+N at 0 dBV', 'at0', at(0), res ? 'At ' + QA.hzShort(res.freq) + wtText(res.weighting) : 'Run to measure', { menus: menus('tvl', S) }),
         tile('At −10 dBV (316 mV)', 'at10', at(-10)),
-        tile('At −20 dBV (100 mV)', 'at20', at(-20), 'The limit applies from −20 to 0 dBV', { verdict: v }),
+        // the window the limit was graded over, as the run found it: no step from −20 to 0 dBV and it is the whole sweep
+        tile('At −20 dBV (100 mV)', 'at20', at(-20), C && ['L', 'R'].some((c) => C[c] && C[c].worstTopWindow === 'the whole sweep') ? 'No step from −20 to 0 dBV: the limit applies to the whole sweep' : 'The limit applies from −20 to 0 dBV', { verdict: v }),
         tile('At −40 dBV (10 mV)', 'at40', at(-40)),
         dynTile(res),
         nmTile(res),
         tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Against the gain in the middle of the sweep, across all ' + steps.length + ' levels' + (C && C.L && C.L.departureAt !== undefined && C.L.departureAt !== null ? ' · the largest at ' + m(C.L.departureAt, 1) + ' dBV' : '') : ''),
         tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
-          [retakeFoot(res, 'dBV'), (isFinite(S.step) ? S.step + ' dB apart' : ''), QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')].filter(Boolean).join(' · ')),
+          tvlStepsFoot(res, S)),
       ];
     },
+  };
+
+  // A level sweep's Steps foot: the run on show from its result (its frequency, its steps' spacing when even); the plan before one
+  const tvlStepsFoot = (res, S) => {
+    if (!res) return [S.plan !== 'Custom' && isFinite(S.step) ? S.step + ' dB apart' : '', QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')].filter(Boolean).join(' · ');
+    const lv = (res.steps || []).map((st) => st.dbv).filter(ok), d = lv.slice(1).map((x, i) => x - lv[i]);
+    const even = d.length && d.every((x) => Math.abs(x - d[0]) < 0.05);
+    return [retakeFoot(res, 'dBV'), even ? m(Math.abs(d[0]), Math.abs(d[0] - Math.round(d[0])) < 0.05 ? 0 : 1) + ' dB apart' : '', QA.hzShort(res.freq)].filter(Boolean).join(' · ');
   };
 
   // A level sweep set at the device's output: where THD+N rises through 1, 3 and 10 %, in watts or volts out.
@@ -774,7 +783,7 @@
       dynTile(res),
       nmTile(res),
       tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)) + ' at most')],
-        [retakeFoot(res, 'dBV'), (isFinite(S.step) ? S.step + ' dB apart' : ''), QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')].filter(Boolean).join(' · ')),
+        tvlStepsFoot(res, S)),
     ];
   }
 

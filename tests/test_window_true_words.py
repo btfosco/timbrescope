@@ -119,3 +119,47 @@ def test_with_an_attenuator_the_volts_on_the_outputs_are_what_they_play(app):
     c.set(path={"pad": 0.0, "mode": "Unbalanced"})
     t = run(tmp, c, ctl, "return QA.playText('thd');")
     assert t.endswith("501 mV on each OUT+ that plays"), t
+
+
+def test_a_level_sweep_with_no_step_from_minus_20_to_0_dbv_says_its_whole_sweep_was_graded_and_steps_come_from_the_run(app):
+    """window-7: a plan of -60, -45, -30 dBV was graded on 'Worst THD+N, −20 to 0 dBV' (the -60 dBV step's figure) and the
+    At −20 dBV tile said the limit applies there. window-8: the Steps foot read today's settings ('2 dB apart', a frequency
+    the run wasn't made at, a stop it didn't have)."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP, distortion=(2e-3, 0.0))
+    c.set(tvl={"plan": "Custom", "list": "-60, -45, -30", "freq": 1000.0, "fft": 8192}, limits={"on": True})
+    c.run("tvl", wait=True)
+    r = c.results("tvl")
+    assert r["results"]["channels"]["L"]["worstTopWindow"] == "the whole sweep"
+    assert r["verdict"]["metric"] == "Worst THD+N, the whole sweep"
+    t = tiles(tmp, c, ctl, "tvl", r)
+    assert "whole sweep" in t["At −20 dBV (100 mV)"][1] and "applies from −20" not in t["At −20 dBV (100 mV)"][1]
+    assert t["Steps"][1] == "15 dB apart · 1 kHz", t["Steps"]
+    c.set(tvl={"freq": 100.0, "stopAt": "1"})                         # changed after the run: the run on show is unchanged
+    t = tiles(tmp, c, ctl, "tvl", c.results("tvl"))
+    assert t["Steps"][1] == "15 dB apart · 1 kHz", t["Steps"]
+    # a sweep with steps from -20 to 0 dBV keeps the window's name
+    c.set(tvl={"plan": "Custom", "list": "-30, -20, -10, 0", "freq": 1000.0})
+    c.run("tvl", wait=True)
+    r = c.results("tvl")
+    assert r["verdict"]["metric"] == "Worst THD+N, −20 to 0 dBV"
+    t = tiles(tmp, c, ctl, "tvl", r)
+    assert t["At −20 dBV (100 mV)"][1] == "The limit applies from −20 to 0 dBV" and t["Steps"][1] == "10 dB apart · 1 kHz"
+
+
+def test_a_frequency_sweep_s_steps_foot_says_settled_only_when_its_steps_did(app):
+    """window-8, the tvf foot: 'Every step settled' came from the Settling setting now, not from the steps of the run."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP)
+    c.set(tvf={"pts": "3", "fft": 8192, "settle": None})
+    c.run("tvf", wait=True)
+    r = c.results("tvf")
+    assert all(st.get("settled") is None for st in r["results"]["steps"])
+    c.set(tvf={"settle": 0.05})                                        # changed after the run
+    t = tiles(tmp, c, ctl, "tvf", c.results("tvf"))
+    assert t["Steps"][1].startswith("Every step read once"), t["Steps"]
+    c.run("tvf", wait=True)
+    r = c.results("tvf")
+    assert all(st.get("settled") is True for st in r["results"]["steps"])
+    c.set(tvf={"settle": None})
+    assert tiles(tmp, c, ctl, "tvf", r)["Steps"][1].startswith("Every step settled")
