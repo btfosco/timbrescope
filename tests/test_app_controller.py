@@ -3564,3 +3564,81 @@ def test_a_two_load_headphone_recipe_copied_with_more_entries_asks_for_a_load_le
                    "the device to its limit), in place of the 33 Ω one.")]
     finally:
         c.shutdown()
+
+
+# -- the analyzer plays and records by the settings a run is recorded with (state2-9, state2-11, state2-13, state2-14) ----
+def _until(pred, timeout=60.0):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout:
+        if pred():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def _on_loopback(tmp_path, realtime=False, factory=None, name="P"):
+    from qa403.fake import FakeAnalyzer
+    if factory is None:
+        factory = lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=realtime)      # noqa: E731
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=realtime, fake_factory=factory)
+    c.new_project(name)
+    c.patch_settings({"analyzer": {"settle": 0.1}, "path": {"mode": "Unbalanced"}})
+    c.connect(demo=True)
+    confirm(c)
+    return c
+
+
+@pytest.mark.parametrize("pin", [-12, 18])
+def test_the_output_range_set_while_a_sweep_runs_waits_for_it_to_end(tmp_path, pin):
+    """state2-9: Output range pinned mid-sweep went to the driver at once: on -12 dBV the sweep failed and its steps were
+    lost; on +18 dBV the rest played there while its record said Auto. It applies when the run ends."""
+    c = _on_loopback(tmp_path, realtime=4)
+    try:
+        job = c.run("tvl")
+        assert _until(lambda: len(c.job.points) >= 6)
+        c.patch_settings({"analyzer": {"outRange": pin}})
+        assert c.qa.output_pin is None                                   # the run plays by what it is recorded with
+        j = c.wait_job(job["id"], 120)
+        assert j["state"] == "done", j
+        rec = c.run_record(j["runIds"][-1])
+        assert rec["settings"]["analyzer"]["outRange"] == "Auto"
+        if pin == 18:                                                    # no step on a range its record denies
+            assert 18 not in {s.get("outputRange") for s in c.results("tvl")["results"]["steps"]}
+        assert c.qa.output_pin == pin                                    # and the change is in force once it ended
+    finally:
+        c.shutdown()
+
+
+def test_the_output_range_set_during_a_floor_pass_is_not_lost(tmp_path):
+    """state2-9: set while the sweep read its noise floor, the pin was put back to the one saved: the page said +18 and
+    the next run played on -12."""
+    c = _on_loopback(tmp_path, realtime=4)
+    try:
+        job = c.run("tvl")
+        assert _until(lambda: "Noise floor" in (c.job.step.get("message") or "") or c.job.state != "running", 120)
+        assert c.job.state == "running"
+        c.patch_settings({"analyzer": {"outRange": 18}})
+        assert c.wait_job(job["id"], 120)["state"] == "done"
+        assert c.qa.output_pin == 18
+        confirm(c)
+        c.patch_settings({"thd": {"level": -30.0, "fft": 8192}})
+        j = finish(c, c.run("thd"))
+        assert c.run_record(j["runIds"][0])["settings"]["analyzer"]["outRange"] == 18
+        assert c.results("thd")["results"]["outputRange"] == 18
+    finally:
+        c.shutdown()
+
+
+def test_the_wait_after_a_range_change_set_while_a_run_runs_applies_when_it_ends(tmp_path):
+    from app import baseline as BL
+    c = _on_loopback(tmp_path, realtime=4)
+    try:
+        before = c.qa.settle_s
+        job = c.run("tvl")
+        assert _until(lambda: len(c.job.points) >= 3)
+        c.patch_settings({"analyzer": {"settle": 1.0}})
+        assert c.qa.settle_s == before
+        assert c.wait_job(job["id"], 120)["state"] == "done"
+        assert c.qa.settle_s == BL.settle_wait(1.0, c.qa.unit) != before
+    finally:
+        c.shutdown()

@@ -1614,7 +1614,8 @@
    "title": "Output range",
    "paras": [
     "The analyzer’s outputs have four ranges: −12, −2, +8 and +18 dBV full scale. Auto picks the smallest that fits each signal, which gives the lowest output noise, and goes back to −12 when nothing plays. Each change of range clicks a relay, and the outputs’ own noise changes with it (about −112 dBV on −12, −98 dBV on +18).",
-    "Pin a range to keep it where it is: no relay clicks during a level sweep, and the same output noise at every step, so a curve doesn’t step where the range would have changed. A signal that doesn’t fit the pinned range is refused, with a note saying so. With the ceiling at 0 dBV, +8 covers every unbalanced level and −2 every balanced one; a project with a raised ceiling can need +18."
+    "Pin a range to keep it where it is: no relay clicks during a level sweep, and the same output noise at every step, so a curve doesn’t step where the range would have changed. A signal that doesn’t fit the pinned range is refused, with a note saying so. With the ceiling at 0 dBV, +8 covers every unbalanced level and −2 every balanced one; a project with a raised ceiling can need +18.",
+    "Changed while a measurement runs, it takes effect when that measurement ends: the run plays on the range its record says. The same holds for the waits after a range or a rate change."
    ]
   },
   "snr_measured": {

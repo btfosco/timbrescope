@@ -1461,6 +1461,12 @@ class Controller:
                                                  or (a1["demo"] and device_changed))
             if reconnect or (self.qa is None and a0["demo"] != a1["demo"]):
                 self._need_idle_analyzer("change the analyzer")
+            if (self.qa is not None and not reconnect and not self._acquiring()
+                    and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"] or a0.get("outRange") != a1.get("outRange"))):
+                # the output range pinned or Auto, and the waits (by hand, or "Measured" from the unit's own figures): onto
+                # the driver now, before live starts again on them. While a measurement runs it plays by the settings it is
+                # recorded with: the change reaches the driver when it ends (_job_main, _repeat_main, measure_relock)
+                self._driver_from(self.qa, new)
             stop_reason = None
             if self.live is not None:
                 try:
@@ -1500,10 +1506,6 @@ class Controller:
                 # "Between runs: outputs off" means now, not after the next run; and the tone plays only at the Level &
                 # distortion page's sine, frequency and level, while the hookup stands: a change to either stops it
                 self._stop_live_and_idle()
-            if self.qa is not None and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"]):
-                self._apply_unit(self.qa)              # the waits: by hand, or "Measured" from the unit's own figures
-            if self.qa is not None and a0.get("outRange") != a1.get("outRange"):
-                self.qa.output_pin = None if a1["outRange"] == "Auto" else int(a1["outRange"])
             if reconnect:
                 self.connect()
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
@@ -2115,6 +2117,8 @@ class Controller:
                 w = ST.wiring(snap["path"])
                 qa.input_wiring = w["in"]
                 E.set_bench(qa, snap)
+                with self.lock:                          # the output range and the waits as this pass is recorded with
+                    self._driver_from(qa, snap)
                 with self.lock:                          # a setting changed between passes may need what a first run needs
                     if E.needs_tone(m, snap) and (self.hookup is None or self.hookup["key"] != self._hookup_key()):
                         raise E.MeasureError("The hookup changed or was withdrawn: confirm it and start Repeat again.")
@@ -2176,6 +2180,8 @@ class Controller:
                 pass
         finally:
             with self.lock:
+                if self.qa is qa and qa is not None and qa.connected:
+                    self._driver_from(qa)              # a change made while it ran reaches the driver now
                 job.finished = _now()
                 job.done.set()
                 self._bump()
@@ -5147,7 +5153,10 @@ class Controller:
             with self.lock:
                 self._relocking = None
                 qa.disarm()                                # nothing left playing, whatever ended it
-                self._apply_unit(qa)                       # the wait as the settings say, until the figure below is in
+                if self.qa is qa and qa.connected:         # the output range and the waits as the settings now say (a
+                    self._driver_from(qa)                  # change meanwhile included), until the figure below is in
+                else:
+                    self._apply_unit(qa)
                 self._bump()
         with self.lock:
             if stop.is_set():
@@ -5238,25 +5247,47 @@ class Controller:
             self._bump()
             return rec_out
 
-    def _apply_unit(self, qa=None) -> None:
+    def _apply_unit(self, qa=None, s: Optional[dict] = None) -> None:
         """The unit's own figures (from every baseline kept for its serial) onto the driver: its waits after a range
         change and a rate change where the settings say "Measured" (cautious until measured), and the figures the
-        measurements read (qa.unit)."""
+        measurements read (qa.unit). By the settings `s` (a run's own), else those in force."""
         qa = qa or self.qa
         if qa is None:
             return
+        s = s or self.settings
         if getattr(self, "_baselines", None) is None:
             self._baselines = self.store.baselines()
         serial = qa.info.serial if qa.info else ""
-        wiring = ST.wiring(self.settings["path"])["in"]
+        wiring = ST.wiring(s["path"])["in"]
         unit = BL.unit_of(self._baselines.get(serial or "") or {}, qa.sample_rate, wiring)
         qa.unit = unit
-        a = self.settings["analyzer"]
+        a = s["analyzer"]
         qa.settle_s = BL.settle_wait(a.get("settle", "Measured"), unit)
         if not a.get("demo") and getattr(self, "_relocking", None) is None:
             # while the relock is measured its readings time the clock, so no wait is put back on the driver (a settings
             # change meanwhile takes effect when it ends)
             qa.relock_s = BL.relock_wait(a.get("relock", "Measured"), unit)
+
+    def _driver_from(self, qa, s: Optional[dict] = None) -> None:
+        """The Analyzer page's run settings onto the driver (the lock held): the output range pinned or Auto, and the
+        waits after a range and a rate change. By the settings a run is recorded with: between runs those in force, during
+        a run its own snapshot (`s`)."""
+        s = s or self.settings
+        a = s["analyzer"]
+        qa.output_pin = None if a.get("outRange", "Auto") == "Auto" else int(a["outRange"])
+        self._apply_unit(qa, s)
+
+    def _acquiring(self) -> bool:
+        """A measurement holds the analyzer (a job running or waiting at a stop, or the relock being measured): it plays
+        by its own settings, and the driver follows the page's when it ends."""
+        return (self.job is not None and self.job.state in ("running", "waiting")) or self._relocking is not None
+
+    def _need_rate_in_force(self) -> None:
+        """Nothing plays or records at a rate other than the one the settings name (the lock held, the analyzer connected)."""
+        qa, want = self.qa, int(self.settings["analyzer"]["rate"])
+        if qa is not None and qa.sample_rate != want:
+            raise ApiError(409, "rate_mismatch", f"The analyzer runs at {qa.sample_rate / 1000:g} kHz but the Analyzer page says "
+                                                 f"{want / 1000:g} kHz: connect again before anything plays or records.")
 
     def _baseline_of(self, serial: str, rate, wiring: str) -> Optional[dict]:
         if getattr(self, "_baselines", None) is None:
@@ -5444,6 +5475,8 @@ class Controller:
                                                       "and run it again.")
                         qa.input_wiring = w["in"]
                         E.set_bench(qa, snap)
+                        with self.lock:                # the output range and the waits as this run is recorded with
+                            self._driver_from(qa, snap)
                         if E.needs_tone(m, snap):
                             qa.arm(E.arm_dbv(m, snap), output=w["out"])
 
@@ -5640,6 +5673,8 @@ class Controller:
                               "then confirm the hookup again." if job.asked_step == "series" else
                               "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
                               "then confirm the hookup again.", job=job.id)
+                if self.qa is qa and qa is not None and qa.connected:
+                    self._driver_from(qa)              # a change made while it ran reaches the driver now
                 job.done.set()
                 if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing" and not job.asked:
                     self._start_idle()

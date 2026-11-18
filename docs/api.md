@@ -2404,7 +2404,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
 - `analyzer.outRange`: `Auto` (the smallest output range that fits each signal, −12 dBV when silent) or −12, −2, 8, 18
-  to pin one; a signal that doesn't fit a pinned range is refused (`AboveCeiling`).
+  to pin one; a signal that doesn't fit a pinned range is refused (`AboveCeiling`). Like `analyzer.settle` and
+  `analyzer.relock`, it goes to the analyzer at once between measurements (live included, which starts again on it);
+  changed while a job runs or the relock is measured, the measurement plays on as its record says and the change
+  takes effect when it ends (the next measurement of a sequence or recipe, and the next pass of a Repeat, take it up).
 - `path.pad` (dB, 0 to 60): an attenuator between each output and the device, fitted at the device's end of the lead.
   Every level, the ceiling and every reading stay the device's; the analyzer plays that much more (through 40 dB,
   −66 dBV at the device is −26 dBV at the outputs), so what its outputs add of their own, hum and noise, comes down
