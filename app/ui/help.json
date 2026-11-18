@@ -1573,7 +1573,7 @@
   "residual_levels": {
    "title": "Residual levels",
    "paras": [
-    "THD+N, THD and the noise as levels in dBV rather than ratios to the tone: the tone’s level plus each ratio. Against level, a ratio falls as the tone rises while the noise stays put; as levels, the noise is a flat line and the distortion is what climbs, so the point where distortion overtakes noise is easy to see.",
+    "THD+N, THD and the noise as levels in dBV rather than ratios to the tone: each residual’s own power, so they read the same whether the ratios are against the fundamental or the whole signal. Against level, a ratio falls as the tone rises while the noise stays put; as levels, the noise is a flat line and the distortion is what climbs, so the point where distortion overtakes noise is easy to see.",
     "The noise alone is THD+N less the harmonics. Its density at 1 kHz is read with the tone playing, from the median of the bins around 1 kHz, so the tone and its harmonics don’t count: a device whose noise rises with signal (some valves, some class-D stages) shows it here against Noise & hum’s reading with no signal."
    ]
   },
