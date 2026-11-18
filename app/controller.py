@@ -7158,6 +7158,9 @@ class Controller:
         self._undo, self._redo = [], []                # another project: its settings have no history here
         self.recipe_set = {}
         self.hookup = None
+        self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
+        if self.qa is not None and self.qa.connected:  # (while it isn't, the error says why, and is so in this project too)
+            self.error = None
         self._analyzer_follows(a_old)
         self._bump()
 

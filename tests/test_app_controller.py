@@ -3732,3 +3732,31 @@ def test_nothing_plays_or_records_at_a_rate_the_settings_do_not_name(tmp_path):
     finally:
         c.qa.sample_rate = 48000
         c.shutdown()
+
+
+def test_a_new_project_starts_without_the_last_project_s_alerts_and_error(tmp_path):
+    """state2-13: 'The input clipped once, last in Level & distortion, run r0001' showed in a new project with no runs,
+    and the last project's error line with it. One about the analyzer itself (lost, not connected) stays: it is true."""
+    from qa403.fake import FakeAnalyzer
+    c = _on_loopback(tmp_path, name="A", factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"},
+                                                                      dut_gain_db=20.0, realtime=False))
+    try:
+        c.patch_settings({"thd": {"level": 0.0, "range": 0, "fft": 8192}})
+        confirm(c)
+        finish(c, c.run("thd"))                                          # 20 dB of gain into the 0 dBV range: clips
+        assert "clipped" in c.state()["alerts"]
+        with c.lock:
+            c.error = "Level & distortion failed: as a run of A's might"
+        c.new_project("B")
+        st = c.state()
+        assert st["alerts"] == {} and st["error"] is None and c.status()["connected"]
+        c.patch_settings({"session": {"dut": "none"}})
+        confirm(c)
+        c.qa.transport.unplug_during_next_stream()
+        assert c.wait_job(c.run("fr")["id"], 60)["state"] == "failed"
+        lost = c.state()["error"]
+        assert "stopped answering" in lost and not c.status()["connected"]
+        c.new_project("C")
+        assert c.state()["error"] == lost                                # about the analyzer: still so
+    finally:
+        c.shutdown()
