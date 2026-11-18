@@ -750,7 +750,7 @@ def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_m
 def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
     """A step's name is cut to 80 characters when a recipe is checked: a built-in name never is (the analyzer's first
     step lost its last word). The amplifiers' noise step names the reference it falls back to with no rating given, as
-    their across-the-band step does; the power bandwidth's instruction doesn't promise octaves the sample rate can't read."""
+    their across-the-band step does; the power bandwidth's instruction doesn't promise octaves the sample rate and band can't read."""
     for raw in RC.canned_raw():
         for st in raw["steps"]:
             assert len(st["name"]) <= 80, (raw["id"], st["name"])
@@ -761,7 +761,27 @@ def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
         noise = by[rid]["steps"][0]
         assert noise["settings"]["noise"]["snrRef"]["else"] == pytest.approx(9.03) and noise["name"].endswith("(2.83 V if none is given)")
         pb = next(st for st in by[rid]["steps"] if st["name"] == "Power bandwidth")
-        assert "at 48 kHz the top two are left out" in pb["ask"]
+        # the rate alone doesn't reach the top octaves: the band must be widened too, and the ask says so
+        assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both" in pb["ask"]
+
+
+@pytest.mark.parametrize("rate,band,left", [(48000, "20-20k", ["10 kHz", "20 kHz"]), (96000, "20-20k", ["10 kHz", "20 kHz"]),
+                                             (96000, "20-80k", []), (192000, "20-80k", [])])
+def test_the_power_bandwidth_step_reaches_its_top_octaves_as_its_ask_says(rate, band, left):
+    """The Power bandwidth step's ask: 10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both. A higher
+    rate alone (the step leaves the band to the page, 20-20k by default) still leaves them out."""
+    from app import engine as E, maxout as MO
+    from qa403 import QA403
+    st = next(x for x in next(r for r in RC.canned_raw() if r["id"] == "amp-solid")["steps"] if x["name"] == "Power bandwidth")
+    g = dict(st["settings"]["maxout"], top=17.0, fft=8192, band=band)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0)
+    qa = QA403(fake, relock_s=0, sample_rate=rate)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Test amp", "load": 8.0}, "analyzer": {"rate": rate}, "maxout": g})
+    r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
+    said = r["summary"].split(" · left out: ")[1].split(" (")[0].split(", ") if " · left out: " in r["summary"] else []
+    assert said == left, r["summary"]
 
 
 def test_the_change_summary_against_the_original_states_a_limit_with_its_unit():
