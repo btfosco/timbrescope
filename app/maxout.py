@@ -188,7 +188,8 @@ def burst_frequency(f: float, fs: int) -> Tuple[float, int]:
 def burst_wave(fs: int, n: int, spc: int, dbv: float) -> Tuple[np.ndarray, int]:
     """(lead-in + n + tail frames of the burst signal with its peak level `dbv` RMS as a sine, the frame within the
     block where the burst starts): the tone 20 dB down throughout, at full level for BURST_ON cycles from a zero
-    crossing near the block's middle."""
+    crossing near the block's middle. Its peak between samples is held to the sine's: the burst's edges ring past it
+    (by 0.6 % at 10 kHz, 8 frames a cycle at 48 kHz), and scaled on its samples it was refused at the ceiling."""
     lead = signals.lead_frames(fs)
     t = np.arange(2 * lead + n) - lead
     a = math.sqrt(2) * 10 ** (dbv / 20)
@@ -196,7 +197,9 @@ def burst_wave(fs: int, n: int, spc: int, dbv: float) -> Tuple[np.ndarray, int]:
     s0 = (n // 2 // spc) * spc
     on = (t >= s0) & (t < s0 + BURST_ON * spc)
     x[on] *= 10 ** (BURST_DOWN_DB / 20)
-    return signals.fade_ends(x, fs), s0
+    x = signals.fade_ends(x, fs)
+    tp = signals.played_peak(x)
+    return (x * (a / tp) if tp > a else x), s0
 
 
 def read_burst(x: np.ndarray, s0: int, spc: int, delay: float) -> dict:

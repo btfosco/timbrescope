@@ -52,7 +52,8 @@ def _gauss(f: np.ndarray, fs: int) -> np.ndarray:
 
 
 def stimulus_block(shape: str, k: int, n: int, fs: int, amp: float) -> np.ndarray:
-    """One n-frame block (k periods) of the band-limited square or triangle, `amp` volts peak; it repeats every n."""
+    """One n-frame block (k periods) of the band-limited square or triangle, `amp` volts peak between its samples too;
+    it repeats every n."""
     spec = np.zeros(n // 2 + 1, dtype=complex)
     f0 = k * fs / n
     for h in range(1, (n // 2) // k + 1, 2):
@@ -61,7 +62,7 @@ def stimulus_block(shape: str, k: int, n: int, fs: int, amp: float) -> np.ndarra
         a = 4 / (math.pi * h) if shape == "Square" else 8 / (math.pi ** 2 * h * h) * (-1) ** ((h - 1) // 2)
         spec[h * k] = -1j * a * amp * n / 2 * _gauss(np.array(h * f0), fs)
     x = np.fft.irfft(spec, n)
-    peak = float(np.abs(x).max())
+    peak = signals.true_peak_of(x)                                   # the block repeats: its peak between samples
     return x * (amp / peak) if peak > 0 else x                      # exactly `amp` peak, whatever the rounding
 
 

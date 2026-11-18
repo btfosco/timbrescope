@@ -51,6 +51,41 @@ def test_every_signal_is_a_loop_with_its_peak_at_one():
         signals.loop_wave("Chirp", fs, n)
 
 
+def exact_loop_peak(x):
+    """A loop's peak between its samples by brute force: its trigonometric interpolant summed directly, finely round
+    the crests of a 64x copy."""
+    n = len(x)
+    X = np.fft.rfft(x)
+    w = np.full(len(X), 2.0)
+    w[0] = 1.0
+    if n % 2 == 0:
+        w[-1] = 1.0
+    k = np.arange(len(X))
+    a = np.abs(signals._oversampled(x, 64))
+    best = float(a.max())
+    for c in np.argsort(-a)[:40]:
+        t = c / 64 + np.linspace(-1 / 64, 1 / 64, 41)
+        best = max(best, float(np.abs(np.real(np.exp(2j * np.pi * np.outer(t, k) / n) @ (X * w)) / n).max()))
+    return best
+
+
+def test_a_loop_s_peak_between_samples_is_read_finely_enough_for_the_ceiling():
+    # white noise to 20 kHz at 48 kHz: an 8x copy alone read its peak 0.28 % low, under the ceiling check's own reading,
+    # so the generator's noise at 0 dBV was refused on Auto
+    for kind, n in (("White noise", 8192), ("White noise", 32768), ("Pink noise", 16384)):
+        x, _ = signals.loop_wave(kind, 48000, n, noise_top_hz=20000.0)
+        assert exact_loop_peak(x) == pytest.approx(1.0, abs=1e-6), (kind, n)
+        assert signals.true_peak_of(x, periodic=False) <= 1.0 + 1e-9, (kind, n)   # the check's estimate, never over it
+
+
+def test_noise_at_the_ceiling_plays_on_auto():
+    for kind, fft in (("White noise", 8192), ("White noise", 32768), ("Pink noise", 16384)):
+        # the loop is scaled to the ceiling's peak by the estimate the check uses (or finer): it was refused on Auto
+        # (the first look on +42 dBV) by a few hundredths of a dB
+        raw, r, s = play(bench(realtime=50), signal=kind, level=ST.CEILING_DBV, range="Auto", fft=fft, noiseTop="20 kHz")
+        assert raw.meta["played_s"] > 0 and raw.meta["input_range"] < 42 and np.max(np.abs(raw.arrays["L"])) > 0.5, (kind, fft)
+
+
 def test_the_live_generator_plays_a_loop_without_a_break():
     qa = bench()
     n = 4096

@@ -10,6 +10,7 @@ from app import maxout as MO
 from app import settings as ST
 from app.readings import readings_rows
 from qa403 import QA403
+from qa403 import signals
 from qa403.fake import FakeAnalyzer
 
 
@@ -329,6 +330,29 @@ def test_the_burst_says_what_played():
     rows = [row[0] for row in readings_rows("maxout", r)]
     assert "Burst output (20 cycles after 212 at −20 dB)" in rows, rows
     assert not any("cycles in 500" in x for x in rows)
+
+
+def test_the_burst_at_the_ceiling_plays_and_stays_under_it():
+    # the burst's edges ring past the sine's peak (0.017 % at 1 kHz, 0.6 % at 10 kHz, 8 frames a cycle): scaled on its
+    # samples, the burst at 0 dBV was refused by the ceiling check, and the search, which climbs to 0 dBV, stopped there
+    qa = QA403(FakeAnalyzer(), relock_s=0, settle_s=0)
+    qa.connect()
+    qa.arm(0.0)
+    for f in (1000.0, 10000.0):
+        _, spc = MO.burst_frequency(f, 48000)
+        x, s0 = MO.burst_wave(48000, 16384, spc, 0.0)
+        qa._check_ceiling(x)
+        fine = np.abs(signals._oversampled(np.concatenate([x, np.zeros(4096)]), 16)).max()
+        assert math.sqrt(2) * 0.99 < fine <= math.sqrt(2) * (1 + 1e-6), f
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=50)
+    qa = QA403(fake, relock_s=0, settle_s=0.05)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV)
+    s = ST.validate_patch(ST.defaults(), {"path": {"mode": "Unbalanced"}, "session": {"dut": "none"},
+                                          "maxout": {"mode": "Burst", "freq": 1000.0, "startLevel": -6.0}})
+    r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
+    assert r["burst"] and "more than 1 V" in r["summary"], r["summary"]
+
 
 
 def test_a_pinned_output_range_stops_the_search_at_the_generators_limit(tmp_path):

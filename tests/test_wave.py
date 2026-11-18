@@ -9,6 +9,7 @@ from app import engine as E
 from app import settings as ST
 from app import wave as W
 from qa403 import QA403
+from qa403 import signals
 from qa403.fake import FakeAnalyzer
 
 
@@ -30,6 +31,15 @@ def test_the_stimulus_is_clean():
     r = W.analyse_square(y, T)
     assert r["overshootPct"] < 0.1 and r["riseUs"] == pytest.approx(0.34 / (W.EDGE_FRACTION * fs) * 1e6, rel=0.05)
     assert abs(r["tiltPct"]) < 0.1 and r["lfCornerHz"] is None
+
+
+def test_the_stimulus_peak_is_its_peak_between_samples_too():
+    # scaled on its samples, a 3 kHz square at 48 kHz ran 0.038 % over its peak between them, so a level at the
+    # ceiling was refused
+    fs, n = 48000, 16384
+    x = W.stimulus_block("Square", int(round(3000 * n / fs)), n, fs, 1.0)
+    assert np.abs(signals._oversampled(x, 64)).max() == pytest.approx(1.0, abs=1e-6)
+
 
 
 def test_tilt_reads_a_low_frequency_corner():

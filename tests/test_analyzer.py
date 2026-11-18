@@ -92,6 +92,24 @@ def test_the_ceiling_holds_between_the_samples_too():
         live.next_block()
 
 
+def test_a_refusal_by_a_hair_says_by_how_much():
+    # a peak 0.02 % over the ceiling read "1.414 V peak, above the +0.0 dBV ceiling (1.414 V peak)": the same figure
+    # either side of "above"
+    qa, fake = connected(via6_s=None)
+    qa.set_input_range(6)
+    qa.arm(0.0)
+    n = 16384
+    x = np.sqrt(2) * np.sin(2 * np.pi * 1000 * np.arange(2 * 2048 + n) / 48000)    # 48 frames a cycle: a sample on each crest
+    with pytest.raises(AboveCeiling, match=r"1\.414 V peak, 0\.00174 dB above the \+0\.0 dBV ceiling \(1\.414 V peak\)"):
+        qa.record_waveform(n, left=x * 1.0002)
+    with pytest.raises(AboveCeiling, match=r"under 0\.001 dB above"):
+        qa.record_waveform(n, left=x * 1.00005)
+    with pytest.raises(AboveCeiling, match=r"1\.587 V peak, 1 dB above"):
+        qa.record_waveform(n, left=x * 10 ** (1 / 20))
+    assert fake.streams == 0
+
+
+
 def test_loopback_reads_the_level_played():
     qa, fake = connected()
     qa.set_input_range(6)

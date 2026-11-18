@@ -1605,7 +1605,8 @@ noise that never repeats, Hann blocks overlapping by half (Welch), H1 = Gxy / Gx
 are held to a sine's at `level`, its RMS about 10 dB lower. `Periodic` (the default): periodic random noise, `navg`
 noises of `nfft` frames, each with every FFT bin from `start` to `stop` at the same level (white) or falling 3 dB an
 octave (pink) and random phases (the lowest crest factor of four draws), scaled so its peaks reach a sine's at `level`
-with no clipping, each played twice over: the first time to settle, the second read whole with no window (nothing
+and no further, between the samples and where one noise steps to the next (a draw whose step rings over is played that
+much lower), with no clipping, each played twice over: the first time to settle, the second read whole with no window (nothing
 leaks, every bin is exact), H1 summed over them; a new noise each time lets hum and distortion average out and show in
 the coherence. It takes about four times as long. Either way the analyzer's delay is taken out first,
 `corrected` (`{cal, curve}`: what was taken out of the response. With `fr.cal` `On`, the stored loopback calibration,
