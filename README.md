@@ -147,7 +147,8 @@ and its recording as a WAV file. LTspice simulations can be laid beside the meas
   starts it: input range +42 dBV (attenuator in), output range −12 dBV, streaming off.
 - A signal plays only after the person at the bench has confirmed the hookup, including whether the output is wired
   unbalanced or balanced. Changing the wiring or what is connected withdraws the confirmation.
-- Output level has a ceiling: 0 dBV (1 V RMS; dBV is decibels against 1 V) unless a project raises its own (Project
+- Output level has a ceiling: 0 dBV, counted at the peak (1.41 V peak, a sine's at 1 V RMS; dBV is decibels against
+  1 V) unless a project raises its own (Project
   page, up to +17.5 dBV) for a device that needs more than 1 V in. A level typed at the generator stays at or under
   0 dBV whatever the project allows; above it the generator only goes where the device's gain has been measured
   first. Levels and the ceiling are the voltage at the device: with a balanced output that is twice either leg, so
@@ -177,6 +178,7 @@ Everything the window does goes through a local HTTP API, so a script can do the
 
 ```sh
 .venv/bin/python -m app --demo --headless &            # no window: the API only
+until .venv/bin/python -m app.client status >/dev/null 2>&1; do sleep 0.5; done     # until it answers
 .venv/bin/python -m app.client new-project "From the shell"
 .venv/bin/python -m app.client confirm --by "the simulated analyzer: no bench to ask"
 .venv/bin/python -m app.client run thd --wait

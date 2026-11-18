@@ -31,6 +31,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 import numpy as np
 
 from qa403 import QA403, AnalyzerBusy, AnalyzerNotFound, QA403Error, Unplugged
+from qa403.errors import NotArmed
 from qa403 import protocol as P
 from qa403.dut import DEMO_DEVICES as DEMO_DEVICE_PRESETS, demo_fake_kwargs
 from qa403 import measure as M
@@ -177,6 +178,9 @@ class Job:
         # (askAfterPrevious) and its ask, shown before anything else runs (_recipe_step_setup)
         self.owed: Optional[dict] = None
         self.step_meta: dict = {}                      # what the step now running set up that its run says (_recipe_step_setup)
+        # the step now running leaves its limit to the project, whose noise limit is the other quantity: a level in dBV
+        # where the step grades the S/N, or an S/N floor where it grades the level (_recipe_step_setup): not graded
+        self.limit_unfit = False
         # the device's gain as the job's steps read it, in the order they read it: {load, hz, gain} (ohms, 0 for none; the
         # frequency read at; dB, the channel with more), a probe's reading kept whether or not its level could be reached
         # (_gain_so_far)
@@ -265,7 +269,7 @@ def _wav_header(fs: int, frames: int) -> bytes:
 
 
 def _cut_short(results: Optional[dict]) -> bool:
-    """A run a cancel cut short (a sweep kept as far as it got: `stopped` reads "cancelled before step k of n"): it has
+    """A run a cancel cut short (a sweep kept as far as it got: `stopped` reads "cancelled before step k of n", or "during"): it has
     no verdict, wherever it is shown, and never counts as passed."""
     stopped = (results or {}).get("stopped")
     return isinstance(stopped, str) and stopped.startswith("cancelled")
@@ -478,6 +482,8 @@ class LiveBench:
         top = P.INPUT_RANGES_DBV[-1]
         self.qa.set_input_range((top if self.meas == "thd" else 0) if rng == "Auto" else int(rng)) if not self.session else None
         tone = self._tone(s)
+        if tone and not self.ctl.hookup_holds(s):     # a restart (a new FFT size, the signal turned on) included
+            raise E.MeasureError("the hookup isn't confirmed for these settings: confirm it and start again")
         drive = E.drive_of(self.meas, s) if tone else None       # raises MeasureError before anything plays
         kw = {}
         if tone:
@@ -830,6 +836,9 @@ class LiveBench:
             return "the wiring, channels or device changed: confirm the hookup and start again"
         if E.load_ohms(old) != E.load_ohms(new):
             return "the load changed: confirm the hookup and start again"
+        if self.ctl.hookup_key_of(old) != self.ctl.hookup_key_of(new):
+            return ("the hookup changed (the attenuator after the outputs, the gain before the inputs or the ceiling): "
+                    "confirm the hookup and start again")
         driven = lambda st: self._tone(st) is not None and st["thd"].get("drive", "Generator") != "Generator"  # noqa: E731
         restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop") if k in g0) or old["analyzer"] != new["analyzer"]
         if self.meas == "thd" and (driven(old) or driven(new)) and E.drive_key("thd", old) != E.drive_key("thd", new):
@@ -952,6 +961,7 @@ class Controller:
         self._asks: Dict[int, list] = {}              # asks waiting for the window's answer: n -> [event, done]
         self._results: Dict[str, Optional[dict]] = Shown(self._stamps, ST.MEASUREMENTS)
         self.overlays: Dict[str, List[str]] = {m: [] for m in ST.MEASUREMENTS}
+        self._no_project: dict = {}                    # what a project keeps of its own beyond its settings, with none open (noiseLimitAs)
         self._undo: List[dict] = []                    # settings changes to step back through, oldest first, and those undone
         self._redo: List[dict] = []
         # settings a recipe's step set ({(group, key): {recipe, id, name, step, stepName}}), until the person changes them:
@@ -967,6 +977,8 @@ class Controller:
         self.job: Optional[Job] = None
         self.jobs: Dict[str, Job] = {}
         self.job_count = 0
+        self.reports_writing = 0                       # reports being written of the open project: it stays open meanwhile
+        self._relocking: Optional[threading.Event] = None    # the relock being measured: set to stop it
         if self.session is not None:                   # a project opened at launch: its jobs' ids go on from its count
             self.job_count = self._jobs_used(self.session)
         self.live: Optional[LiveBench] = None
@@ -1064,8 +1076,10 @@ class Controller:
         with self.lock:
             self._need_idle_analyzer("connect")
             patch = {}
+            if demo is not None and not isinstance(demo, bool):    # "false" is not false: only true or false is taken
+                raise ApiError(400, "bad_request", "demo is true (the simulated analyzer) or false (the real one).")
             if demo is not None:
-                patch["demo"] = bool(demo)
+                patch["demo"] = demo
             if rate is not None:
                 patch["rate"] = rate
             new = self.settings
@@ -1233,6 +1247,13 @@ class Controller:
     def _need_idle_analyzer(self, what: str) -> None:
         if self.job is not None and self.job.state in ("running", "waiting"):
             raise ApiError(409, "busy", f"A measurement is running (job {self.job.id}): wait for it or cancel it before you {what}.")
+        if self._relocking is not None:
+            raise ApiError(409, "busy", f"The relock is being measured: wait for it, or turn the outputs off to stop it, before you {what}.")
+
+    def _need_no_report(self, what: str) -> None:
+        """Refused while a report of the open project is being written: the report and its log line are that project's."""
+        if self.reports_writing:
+            raise ApiError(409, "busy", f"A report of this project is being written: wait for it before you {what}.")
 
     def status(self) -> dict:
         qa = self.qa
@@ -1260,6 +1281,8 @@ class Controller:
             return "idle tone"
         if self.job is not None and self.job.state in ("running", "waiting") and self.qa is not None and self.qa.armed:
             return f"measuring · {ST.TITLES.get(self.job.step.get('measurement') or '', '')}"
+        if self._relocking is not None and self.qa is not None and self.qa.armed:
+            return "relock · 1000 Hz · -10.0 dBV"         # the tone measure_relock plays
         return None
 
     def calibration(self) -> dict:
@@ -1449,7 +1472,11 @@ class Controller:
                     self.error = "Live stopped: " + stop_reason
             by_recipe = self._setting_for is not None
             touched = self._undo_keys(old, new) if record and not by_recipe else []
+            if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
+                self._noise_limit_as()
             self.settings = new
+            if not by_recipe and isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
+                self._noise_limit_as(retag=True)       # set by hand: as the page now grades
             if touched:                                # one step for Undo: the values these settings had
                 self._undo.append(self._undo_entry(touched, old))
                 del self._undo[:-self.UNDO_DEPTH]
@@ -1468,8 +1495,11 @@ class Controller:
                             running.page_edits.add((g, k))
                             if running.set_edits is not None:
                                 running.set_edits.add((g, k))
-            if self.idle is not None and a1.get("idle") != "Keep playing":
-                self._stop_live_and_idle()            # "Between runs: outputs off" means now, not after the next run
+            if self.idle is not None and (a1.get("idle") != "Keep playing" or self._idle_tone(old) != self._idle_tone(new)
+                                          or not self.hookup_holds(new)):
+                # "Between runs: outputs off" means now, not after the next run; and the tone plays only at the Level &
+                # distortion page's sine, frequency and level, while the hookup stands: a change to either stops it
+                self._stop_live_and_idle()
             if self.qa is not None and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"]):
                 self._apply_unit(self.qa)              # the waits: by hand, or "Measured" from the unit's own figures
             if self.qa is not None and a0.get("outRange") != a1.get("outRange"):
@@ -1571,6 +1601,24 @@ class Controller:
 
     def _analysis_changed(self, m: str, old: dict, new: dict) -> bool:
         return any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]
+
+    def _noise_limit_as(self, retag: bool = False, save: bool = False) -> bool:
+        """What the project's noise limit was set as (the lock held): True a level in dBV, False an S/N floor in dB. It is
+        the Noise & hum page's grade when the limit was last set, by hand (Undo too), or by a recipe's step (its own limit,
+        or its saved setup's: as the step grades), kept in the project (`noiseLimitAs`) so it holds across runs and a
+        grade switched since, by hand or by a step. `retag`: set now, as the page grades now. A limit the project holds
+        no record of (one made before it was kept, or changed some other way) is read as the page grades when first
+        looked at, and kept so (with no project open, while the app runs). `save`: the project saved where it changed."""
+        keep = self.session.data if self.session is not None else self._no_project
+        nl = self.settings["limits"].get("noise")
+        rec = keep.get("noiseLimitAs")
+        if retag or not isinstance(rec, dict) or rec.get("limit") != nl or not isinstance(rec.get("level"), bool):
+            now = {"limit": nl, "level": self.settings["noise"].get("grade") == "Level"}
+            if now != rec:
+                keep["noiseLimitAs"] = rec = now
+                if save:
+                    self._save_settings()
+        return rec["level"]
 
     def _save_settings(self) -> None:
         if self.session is not None:
@@ -1811,16 +1859,26 @@ class Controller:
 
     # -- the hookup -----------------------------------------------------------------------------------------------------
     def _hookup_key(self) -> str:
-        w = ST.wiring(self.settings["path"])
-        s = self.settings["session"]
+        return self.hookup_key_of(self.settings)
+
+    @staticmethod
+    def hookup_key_of(settings: dict) -> str:
+        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
+        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs)."""
+        w = ST.wiring(settings["path"])
+        s = settings["session"]
         jig = f"|rs {float(s.get('rs') or 0):g}" if s["dut"] == "jig" else ""
-        ext = E.ext_db(self.settings)
+        ext = E.ext_db(settings)
         before = f"|ext {ext[0]:g} {ext[1]:g}" if any(ext) else ""
-        top = ST.ceiling(self.settings)
+        top = ST.ceiling(settings)
         raised = f"|ceiling {top:g}" if top > ST.CEILING_DBV else ""
-        pad = E.pad_db(self.settings)
+        pad = E.pad_db(settings)
         padded = f"|pad {pad:g}" if pad else ""          # fitted or taken out, the device gets that much less or more: confirm again
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(self.settings):g}{jig}{before}{raised}{padded}"
+        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(settings):g}{jig}{before}{raised}{padded}"
+
+    def hookup_holds(self, settings: Optional[dict] = None) -> bool:
+        """(the lock held) Whether the confirmed hookup is the one these settings (the page's, by default) need."""
+        return self.hookup is not None and self.hookup["key"] == self.hookup_key_of(self.settings if settings is None else settings)
 
     def hookup_info(self) -> dict:
         with self.lock:
@@ -1861,7 +1919,9 @@ class Controller:
             if load > 0:
                 watts = float(s["session"].get("loadWatts") or 0.0)
                 checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, "
-                                 + (f"rated for {watts:g} W (the app keeps the output under {math.sqrt(watts * load):.4g} V RMS), "
+                                 + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: a level set at the output "
+                                    "beyond that is refused, a sweep or a search stops before a step that would pass it or once one "
+                                    "has, and a level set at the generator that passes it is shown in red after the run), "
                                     if watts > 0 else "rated for the power these tests reach, ")
                                  + "and the analyzer's inputs are across the load.")
             if dut == "jig":
@@ -1879,12 +1939,14 @@ class Controller:
             if top > ST.CEILING_DBV:
                 volts = 10 ** (top / 20)
                 checks.append(f"This project's ceiling is raised to {top:+g} dBV: {dev if dut != 'none' else 'whatever the outputs drive'} "
-                              f"takes {volts:.2f} V RMS at its input without harm, each output sees 200 ohms or more, and no "
+                              f"takes {volts * math.sqrt(2):.2f} V peak at its input without harm (a sine of {volts:.2f} V RMS, a "
+                              f"square of {volts * math.sqrt(2):.2f} V RMS), each output sees 200 ohms or more, and no "
                               "terminator or shorting cap is on an output.")
             ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
                     "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
-                    "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device"
+                    "lead": f"Tones play only after every check is confirmed, and never above {top:+.1f} dBV at the device, "
+                            f"counted at the peak: no signal goes past {math.sqrt(2) * 10 ** (top / 20):.3g} V peak, a sine's at that level"
                             + (" (half of it on each output leg)." if bal_out else ".")
                             + (f" Above {ST.CEILING_DBV:+.1f} dBV the app goes only where it has measured the gain first."
                                if top > ST.CEILING_DBV else "")}
@@ -1958,8 +2020,14 @@ class Controller:
                 job.resume.set()                       # a job waiting at a prompt wakes, to end
                 if self.qa is not None:
                     self.qa.disarm()                   # nothing more is allowed to play from here
+            relock = self._relocking
+            if relock is not None:                     # the relock measurement's tone stops too
+                relock.set()
+                if self.qa is not None:
+                    self.qa.disarm()
             self._stop_live_and_idle()
-            self._log("hookup", "Hookup confirmation withdrawn" + (f": job {job.id} stopped" if job is not None else ""))
+            self._log("hookup", "Hookup confirmation withdrawn" + (f": job {job.id} stopped" if job is not None else "")
+                      + ("; the relock measurement stopped" if relock is not None else ""))
             self._bump()
             return self.hookup_info()
 
@@ -2059,6 +2127,10 @@ class Controller:
                     raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, point=lambda p: self._point(job, p)))
                 except E.Cancelled:
                     break
+                except NotArmed:
+                    if job.cancel.is_set() and not job.cancel_why:
+                        break                          # Stop disarmed the outputs mid-pass: the pass before is the last
+                    raise
                 finally:
                     qa.disarm()
                 raw.meta["analyzer"] = self.analyzer_record(qa)
@@ -3863,6 +3935,7 @@ class Controller:
         device can't reach asks nothing, (c)."""
         m, where = st["meas"], f"Step {i + 1}, {st['name']}"
         owed, job.step_meta, job.note_due, job.set_edits = job.owed, {}, None, None
+        job.limit_unfit = False
         out = ST.wiring(self.settings["path"])["out"]
         carried = owed is not None and i not in (owed["step"], owed["after"])
         with self.lock:
@@ -4057,6 +4130,9 @@ class Controller:
         with self.lock:
             try:
                 with self._set_by(job, i, st):         # the page says the recipe set them, and Undo doesn't step back through them
+                    # the project's noise limit means what the page graded by when it was set: a level (dBV) or an S/N
+                    # floor (dB), as the project keeps it (_noise_limit_as), across runs and a grade switched since
+                    self._noise_limit_as(save=True)
                     reset = RC.defaults_patch(m) if st.get("base") == "defaults" else {}
                     if st["preset"]:
                         if reset:                      # the defaults first, then the saved setup, then the step's own
@@ -4078,6 +4154,12 @@ class Controller:
                     if patch:
                         self.patch_settings(patch)
                         self._save_settings()
+                    # set by this step (its own limit, or its saved setup's, the value changed): set as the step grades
+                    level = self._noise_limit_as(retag=m == "noise" and st["limit"] not in (None, False), save=True)
+                    # a step that grades by the other quantity and sets no limit of its own has none, never one read as
+                    # the other quantity (whatever grade a step before, in this run or an earlier one, left the page at)
+                    job.limit_unfit = (m == "noise" and st["limit"] is None
+                                       and level != (self.settings["noise"].get("grade") == "Level"))
                     job.set_edits = set()              # set up: what is changed by hand from here is said as such (N1)
                     why = self._set_up_otherwise(job, i, st)
                     if why:                            # changed while it waited at its own stops: never other than checked
@@ -4205,7 +4287,8 @@ class Controller:
         level. Nothing is asked and nothing plays. Its record says so (recipe.referred {round, run}, and a check: "The
         noise recorded in round 1 (run r0003), referred to this round's level"), and the page's analysis settings follow
         it, as a step's settings would. Returns the verdict of its last run (None: not graded, or nothing to refer:
-        the recording was never made, and the round reads the step as run once)."""
+        the recording was never made, and the round reads the step as run once); of a nested sweep, the verdict of a run
+        that failed where one did."""
         m = rstep["meas"]
         recs = job.recorded.get(i)
         if not recs:
@@ -4221,7 +4304,7 @@ class Controller:
             except RC.RecipeError as e:
                 raise E.MeasureError(f"{where}: {e}") from None
         own = {k: v for k, v in (patch.get(m) or {}).items() if k in ST.SCHEMA[m] and ST.SCHEMA[m][k].kind in ("analysis", "view")}
-        verdict = None
+        worst: Optional[dict] = None
         for rec in recs:
             with self.lock:
                 try:
@@ -4243,6 +4326,8 @@ class Controller:
             twin = E.Raw(raw.meas, raw.fs, raw.arrays, dict(raw.meta, referred=dict(ref, meas=m)))
             results = E.ANALYSE[m](twin, self._paired(m, snap))
             verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
+            if verdict is not None and (worst is None or worst["pass"] or not verdict["pass"]):
+                worst = verdict                        # the last, unless an earlier level failed
             with self.lock:
                 extra: Dict[str, Any] = {"analyzer": record.get("analyzer") or raw.meta.get("analyzer")}
                 if rec.get("nest"):
@@ -4274,7 +4359,7 @@ class Controller:
                                  + f" in round {r0 + 1} ({rec['run']}), referred to this round's level; nothing was asked or played.",
                           job=job.id)
                 self._bump()
-        return verdict
+        return worst
 
     def _stop_round(self, job: Job, pi: int, i: int, rstep: dict) -> None:
         """A step failed its limit and the recipe says to stop there (the lock held): the rest of its round is skipped;
@@ -4811,17 +4896,23 @@ class Controller:
                 if i not in job.refer or st.get("runId") or st.get("state") not in ("once", "not run"):
                     continue
                 # recorded after the last round and referred to this round's level then: its run is this round's
-                row = next((x for x in reversed(job.results) if x.get("step") == i and x.get("pass", 0) == pi and x.get("referred")), None)
-                if row is not None:
-                    v = row.get("verdict")
-                    st.update({"runId": row["runId"], "summary": row.get("summary"), "pass": None if v is None else bool(v["pass"]),
+                # (graded as _keep_recipe_run grades the other rounds' steps: marginal, warnings and every run kept)
+                rows = [x for x in job.results if x.get("step") == i and x.get("pass", 0) == pi and x.get("referred")]
+                if rows:
+                    row = rows[-1]
+                    out = self._step_outcome(rows)
+                    st.update({"runId": row["runId"], "summary": out["summary"], "pass": out["pass"],
                                "load": row.get("load"), "state": "done", "referred": dict(row["referred"])})
+                    for key in ("marginal", "runs", "checks"):
+                        if out.get(key):
+                            st[key] = out[key]
                     st.pop("round", None)
                     fill.append(i)
             if fill:
                 steps = entry["steps"]
                 entry["passed"] = sum(1 for x in steps if x["pass"] is True)
                 entry["failed"] = sum(1 for x in steps if x["pass"] is False)
+                entry["marginal"] = sum(1 for x in steps if x["pass"] is True and x.get("marginal"))
                 # the round now has those steps too: what its note counts, and how it ended (a round none of whose own
                 # steps could run ran these: done, its note still saying what couldn't)
                 before = self._couldnt_words(job, pi)
@@ -4863,9 +4954,14 @@ class Controller:
         for i, st in enumerate(job.recipe["steps"]):
             rows = [r for r in mine if r.get("step") == i]
             r = rows[-1] if rows else None
-            v = (r or {}).get("verdict")
-            step = {"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": (r or {}).get("summary"),
-                    "pass": None if v is None else bool(v["pass"]), "graded": st["limit"] is not False, "load": (r or {}).get("load")}
+            # a step that ran at more than one level (a nested sweep, Also at these levels) is graded on all of them: it
+            # fails if any of its runs failed, and its result names each level's (_step_outcome)
+            out = self._step_outcome(rows)
+            step = {"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": out["summary"],
+                    "pass": out["pass"], "graded": st["limit"] is not False, "load": (r or {}).get("load")}
+            for k in ("marginal", "runs", "checks"):
+                if out.get(k):
+                    step[k] = out[k]
             if r is not None:
                 step["state"] = "cancelled" if r.get("cancelled") else "done"
                 if r.get("referred"):                  # the recording of another round, referred to this round's level
@@ -4887,7 +4983,8 @@ class Controller:
             note = " ".join(x for x in (note, job.error) if x)      # ended by something other than a step that couldn't run
         entry = {"id": job.recipe_run, "recipe": job.recipe["id"], "name": job.recipe["name"], "job": job.id, "started": job.pass_started or job.created,
                  "finished": finished or job.finished, "state": state, "note": note, "answers": dict(job.answers), "steps": steps,
-                 "passed": sum(1 for s in steps if s["pass"] is True), "failed": sum(1 for s in steps if s["pass"] is False)}
+                 "passed": sum(1 for s in steps if s["pass"] is True), "failed": sum(1 for s in steps if s["pass"] is False),
+                 "marginal": sum(1 for s in steps if s["pass"] is True and s.get("marginal"))}
         if job.recipe.get("levels"):                   # only a recipe that offers levels: which were chosen, and their words
             entry["levels"] = dict(job.recipe.get("levelText") or {})
             entry["picks"] = copy.deepcopy(job.recipe.get("picks") or {})
@@ -4902,6 +4999,25 @@ class Controller:
         job.kept.append({"id": entry["id"], "state": entry["state"], "passed": entry["passed"], "failed": entry["failed"],
                          "run": sum(1 for x in steps if x["state"] in ("done", "cancelled")), "of": len(planned if planned is not None else steps),
                          "level": (entry.get("levels") or {}).get(job.every, "") if job.every else ""})
+
+    @staticmethod
+    def _step_outcome(rows: List[dict]) -> dict:
+        """A recipe step's outcome from its runs' rows (one, or one for each level of a nested sweep): {pass: false if any
+        run failed its limit, true if every graded run passed, None with no verdict; marginal: true where it passed and a
+        run passed inside its margin; summary: its run's, or each level's in turn, "; " between; runs: every run id where
+        there is more than one; checks: its runs' warnings ({level: warn or bad, text}, each once)}."""
+        vs = [r["verdict"] for r in rows if r.get("verdict") is not None]
+        ok = None if not vs else all(bool(v.get("pass")) for v in vs)
+        summary = "; ".join(r["summary"] for r in rows if r.get("summary")) if len(rows) > 1 else (rows[0].get("summary") if rows else None)
+        checks: List[dict] = []
+        for r in rows:
+            for c in r.get("checks") or []:
+                if isinstance(c, dict) and c.get("level") in ("warn", "bad") and c.get("text"):
+                    item = {"level": c["level"], "text": str(c["text"])}
+                    if item not in checks:
+                        checks.append(item)
+        return {"pass": ok, "marginal": ok is True and any(v.get("marginal") for v in vs), "summary": summary or None,
+                "runs": [r.get("runId") for r in rows] if len(rows) > 1 else None, "checks": checks}
 
     @staticmethod
     def _step_reason(e: Exception, i: int, name: str) -> str:
@@ -4975,8 +5091,9 @@ class Controller:
         wait skipped), then a 1 kHz tone at -10 dBV is read every second or so until THD+N has held steady for
         RELOCK_STEADY_N readings; the time to the first of those is the relock. Kept with the analyzer's baseline for
         this rate (a stub where none is kept yet), and the driver's wait follows it on "Measured" (half again over,
-        never under 45 s). The loopback, hookup confirmed (a tone plays); not in demo mode. The lock is held throughout,
-        so nothing else runs: a minute or two."""
+        never under 45 s). The loopback, hookup confirmed (a tone plays); not in demo mode. A minute or two: the lock is
+        held only to start and to keep the figure, so the rest of the app answers meanwhile; other uses of the analyzer
+        are refused (busy), and Outputs off or withdrawing the hookup stops it (409 relock_stopped, nothing kept)."""
         with self.lock:
             self._need_idle_analyzer("measure the relock")
             a = self.settings["analyzer"]
@@ -4994,26 +5111,49 @@ class Controller:
             qa.relock_s = 0.0                              # the readings are what time it
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "The hookup confirmation didn't survive the rate change: confirm it and try again.")
+            self._bench_bare(qa)                           # the loopback: -10 dBV played as asked, read as heard
             qa.arm(-10.0, output=ST.wiring(self.settings["path"])["out"])     # the tone: -10 dBV, as the hookup allows
-            t0 = time.monotonic()
-            reads: List[dict] = []
-            steady_from = None
-            try:
-                qa.set_input_range(0)
-                while time.monotonic() - t0 < self.RELOCK_MAX_S:
-                    rec = qa.record(32768, tone_hz=1000.0, tone_dbv=-10.0, channels="LR")
-                    r = M.analyse_tone(rec.left.astype(float), qa.sample_rate, rec.tone_hz or 1000.0, 20.0, 20000.0)
-                    v = float(r.thdn_db) if r.thdn_db is not None and math.isfinite(r.thdn_db) else None
-                    reads.append({"t": round(time.monotonic() - t0, 2), "thdn": None if v is None else round(v, 2)})
-                    last = [x["thdn"] for x in reads[-self.RELOCK_STEADY_N:] if x["thdn"] is not None]
-                    if len(last) == self.RELOCK_STEADY_N and max(last) - min(last) < self.RELOCK_STEADY_DB:
-                        steady_from = reads[-self.RELOCK_STEADY_N]["t"]
+            stop = self._relocking = threading.Event()     # the analyzer busy; Outputs off and the hookup withdrawn set it
+            self._bump()
+        t0 = time.monotonic()                              # the readings without the lock: the rest of the app answers meanwhile
+        reads: List[dict] = []
+        steady_from = None
+        try:
+            qa.set_input_range(0)
+            while time.monotonic() - t0 < self.RELOCK_MAX_S and not stop.is_set():
+                with self.lock:                            # a hookup no longer confirmed (a path setting changed) ends it too
+                    if not self.hookup_info()["confirmed"]:
+                        stop.set()
                         break
-                    left = self.RELOCK_READ_S - (time.monotonic() - t0 - reads[-1]["t"])
-                    if left > 0:
-                        time.sleep(left)
-            finally:
+                try:
+                    rec = qa.record(32768, tone_hz=1000.0, tone_dbv=-10.0, channels="LR")
+                except Exception:
+                    if stop.is_set():                      # disarmed by Outputs off as it began: stopped, not failed
+                        break
+                    raise
+                if stop.is_set():
+                    break
+                r = M.analyse_tone(rec.left.astype(float), qa.sample_rate, rec.tone_hz or 1000.0, 20.0, 20000.0)
+                v = float(r.thdn_db) if r.thdn_db is not None and math.isfinite(r.thdn_db) else None
+                reads.append({"t": round(time.monotonic() - t0, 2), "thdn": None if v is None else round(v, 2)})
+                last = [x["thdn"] for x in reads[-self.RELOCK_STEADY_N:] if x["thdn"] is not None]
+                if len(last) == self.RELOCK_STEADY_N and max(last) - min(last) < self.RELOCK_STEADY_DB:
+                    steady_from = reads[-self.RELOCK_STEADY_N]["t"]
+                    break
+                left = self.RELOCK_READ_S - (time.monotonic() - t0 - reads[-1]["t"])
+                if left > 0:
+                    stop.wait(left)
+        finally:
+            with self.lock:
+                self._relocking = None
+                qa.disarm()                                # nothing left playing, whatever ended it
                 self._apply_unit(qa)                       # the wait as the settings say, until the figure below is in
+                self._bump()
+        with self.lock:
+            if stop.is_set():
+                raise ApiError(409, "relock_stopped", f"The relock measurement was stopped (the outputs turned off, or the hookup "
+                                                      f"withdrawn) after {len(reads)} reading{'s' if len(reads) != 1 else ''}: "
+                                                      "nothing was kept. The wait after a rate change is as it was.")
             serial = qa.info.serial if qa.info else ""
             allb = self.store.baselines()
             mine = allb.setdefault(serial or "", {})
@@ -5036,6 +5176,17 @@ class Controller:
             self._bump()
             return {"rate": rate0, "relockS": steady_from, "steady": steady_from is not None, "readings": reads, "waitS": qa.relock_s, "by": by}
 
+    def _bench_bare(self, qa) -> None:
+        """(the lock held) Tell the driver nothing sits around the analyzer, no attenuator after its outputs and no gain
+        before its inputs, for a probe whose level and reading are the analyzer's own (measuring the path, timing the
+        relock): not whatever a run last set (E.set_bench), which would play the probe louder by that pad and divide its
+        reading by that gain. The next run sets its own. A simulated analyzer keeps the attenuator the page names, as a
+        bench with it fitted would."""
+        qa.pad_db, qa.ext_db = 0.0, (0.0, 0.0)
+        fake = getattr(qa, "transport", None)
+        if hasattr(fake, "pad_db") and hasattr(fake, "dut_gain"):
+            fake.pad_db = E.pad_db(self.settings)
+
     PATH_PROBE_HZ = 1000.0
     PATH_PROBE_DBV = -20.0
 
@@ -5051,11 +5202,16 @@ class Controller:
             self._need_idle_analyzer("measure the path")
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
-            qa = self.qa
+            qa = self._need_qa()                       # 409 not_connected with none, as a run says
+            self._stop_live_and_idle()                 # live and the tone between runs stop first, as for a run
             w = ST.wiring(self.settings["path"])
+            self._bench_bare(qa)                       # the part is what is measured: the probe plays as asked, read as heard
             qa.arm(self.PATH_PROBE_DBV, output=w["out"])
-            qa.set_input_range(6)
-            rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels="LR")
+            try:
+                qa.set_input_range(6)
+                rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels="LR")
+            finally:
+                qa.disarm()
             gains = {}
             for c, x in (("L", rec.left), ("R", rec.right)):
                 r = M.analyse_tone(x.astype(float), qa.sample_rate, rec.tone_hz or self.PATH_PROBE_HZ, 20.0, 20000.0)
@@ -5097,7 +5253,9 @@ class Controller:
         qa.unit = unit
         a = self.settings["analyzer"]
         qa.settle_s = BL.settle_wait(a.get("settle", "Measured"), unit)
-        if not a.get("demo"):
+        if not a.get("demo") and getattr(self, "_relocking", None) is None:
+            # while the relock is measured its readings time the clock, so no wait is put back on the driver (a settings
+            # change meanwhile takes effect when it ends)
             qa.relock_s = BL.relock_wait(a.get("relock", "Measured"), unit)
 
     def _baseline_of(self, serial: str, rate, wiring: str) -> Optional[dict]:
@@ -5246,6 +5404,8 @@ class Controller:
                         if rstep is not None and rstep["limit"] is False:
                             snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
                             snap.pop("moreLimits", None)
+                        elif rstep is not None and job.limit_unfit:
+                            snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
 
                     def progress(k, n, msg, m=m, i=i, of=of):
                         with self.lock:
@@ -5263,6 +5423,7 @@ class Controller:
                     # for the level sweep), the value in the settings last, the earlier runs overlaid on its graph.
                     variants = E.nest_plan(m, snap)
                     base, nested = snap, []
+                    failed_any = False                     # a level of a nested sweep failed its limit: the step failed
                     for vi, (vlabel, patch) in enumerate(variants):
                         if job.cancel.is_set():
                             raise E.Cancelled("cancelled")
@@ -5272,6 +5433,15 @@ class Controller:
                             with self.lock:
                                 self._new_series(job, m)       # each value of a nested sweep is a curve of its own
                         w = ST.wiring(snap["path"])
+                        if E.needs_tone(m, snap):
+                            with self.lock:            # each measurement of a sequence, as it starts: the hookup it plays by
+                                # (the one confirmed when the job started; a recipe's step has its own, _recipe_step_setup)
+                                same = job.kind == "recipe" or self.hookup is None or self.hookup["key"] == job.hookup_key
+                                if not (self.hookup_holds(snap) and self.hookup_holds() and same):
+                                    raise _HookupLost("The hookup was withdrawn or changed (the wiring, what's connected, the "
+                                                      "attenuator after the outputs, the gain before the inputs or the ceiling) "
+                                                      "before this measurement started, so it didn't play. Confirm the hookup "
+                                                      "and run it again.")
                         qa.input_wiring = w["in"]
                         E.set_bench(qa, snap)
                         if E.needs_tone(m, snap):
@@ -5304,6 +5474,10 @@ class Controller:
                             qa.disarm()
                             if m == "pop" and hasattr(demo_fake, "thumps"):
                                 demo_fake.thumps = []
+                        if job.cancel.is_set() and not raw.meta.get("cancelled"):
+                            # stopped while its one block played out (Frequency response, Square & triangle): cancelled,
+                            # as every other measurement is, not kept as a whole run (a sweep cut short is kept: below)
+                            raise E.Cancelled("cancelled")
                         if job.note_due is not None:
                             # the measurement never said its level was found: the note it held is asked before the run is
                             # kept, so its answer goes with it (the outputs stay off: it has recorded what it plays)
@@ -5320,6 +5494,7 @@ class Controller:
                         # a step marked marginal false is graded pass or fail only
                         verdict = None if cut else LM.grade(m, results, snap["limits"], snap.get("moreLimits"),
                                                             marginal=rstep is None or rstep.get("marginal") is not False)
+                        failed_any = failed_any or (verdict is not None and not verdict["pass"])
                         with self.lock:
                             extra = {"analyzer": raw.meta["analyzer"]}
                             if job.kind == "sequence":
@@ -5373,7 +5548,7 @@ class Controller:
                         for r in range(len(job.passes)):
                             if r != pi and job.stopped_at.get(r, len(job.recipe["steps"])) > i and not (job.stop_once is not None and i > job.stop_once):
                                 self._refer_step(job, r, i, job.passes[r]["steps"][i], upto=r)
-                    if rstep is not None and rstep["onFail"] == "stop" and verdict is not None and not verdict["pass"]:
+                    if rstep is not None and rstep["onFail"] == "stop" and failed_any:
                         with self.lock:
                             self._stop_round(job, pi, i, rstep)
                         continue                           # the rest of this round is skipped; the next round still runs
@@ -5618,7 +5793,18 @@ class Controller:
             if job is None:
                 raise ApiError(404, "no_such_job", f"No job {jid}.")
             job.cancel.set()
+            self._silence_job(job)
             return job.public()
+
+    def _silence_job(self, job: Job) -> None:
+        """(the lock held) A Stop of the job that is playing: the outputs disarmed at once, as withdrawing the hookup does.
+        A stream it plays fades out now rather than at the end of its block, and nothing more it asks plays (a record
+        refused as not armed, which the job takes as the Stop it is). One block already playing plays out."""
+        if job is self.job and job.state in ("running", "waiting") and self.qa is not None:
+            try:
+                self.qa.disarm()
+            except Exception:
+                pass
 
     # -- Bench live mode ----------------------------------------------------------------------------------------------------
     def live_start(self, meas: str, show: Optional[bool] = None) -> dict:
@@ -5653,13 +5839,21 @@ class Controller:
             if job is not None:
                 job.cancel.set()
                 job.resume.set()
+                self._silence_job(job)
             was_live, was_idle = self.live is not None, self.idle is not None
+            relock = self._relocking
+            if relock is not None:                     # the relock measurement's tone: no further reading plays it
+                relock.set()
+                if self.qa is not None:
+                    self.qa.disarm()
             self._stop_live_and_idle()
-            if was_live or was_idle or job is not None:
+            if was_live or was_idle or job is not None or relock is not None:
                 self._log("outputs", "Outputs off: " + ", ".join(x for x, on in (("the run cancelled", job is not None), ("live stopped", was_live),
-                                                                                ("the tone between runs stopped", was_idle)) if on))
+                                                                                ("the tone between runs stopped", was_idle),
+                                                                                ("the relock measurement stopped", relock is not None)) if on))
             self._bump()
-            return {"job": job.id if job is not None else None, "live": was_live, "idle": was_idle, "outputOn": self._output_on()}
+            return {"job": job.id if job is not None else None, "live": was_live, "idle": was_idle, "relock": relock is not None,
+                    "outputOn": self._output_on()}
 
     def live_stop(self) -> dict:
         with self.lock:
@@ -5672,8 +5866,15 @@ class Controller:
 
     def live_record(self, seconds: float) -> dict:
         """Record what the inputs hear while live, to a WAV file in the project's recordings folder (32-bit float, two
-        channels, 1.0 = 1 V at the inputs)."""
-        seconds = float(seconds)
+        channels, 1.0 = 1 V at the device: any gain before the inputs taken out)."""
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float, str)):
+            raise ApiError(400, "bad_request", "seconds is a number, from 0.5 to 600.")
+        try:
+            seconds = float(seconds)
+        except ValueError:
+            raise ApiError(400, "bad_request", "seconds is a number, from 0.5 to 600.") from None
+        if not math.isfinite(seconds):
+            raise ApiError(400, "bad_request", "seconds is a number, from 0.5 to 600.")
         if not 0.5 <= seconds <= 600:
             raise ApiError(400, "bad_request", "seconds is from 0.5 to 600.")
         with self.lock:
@@ -5791,6 +5992,12 @@ class Controller:
                 pass
             if self.qa is not None:
                 self.qa.disarm()
+
+    def _idle_tone(self, s: dict) -> tuple:
+        """What the tone kept between runs plays by: the Level & distortion page's signal, frequency, level and how it is
+        set, and the hookup. Any change to it stops the tone (patch_settings); the next run starts it again."""
+        g = s["thd"]
+        return (g.get("wave"), g.get("freq"), g.get("level"), g.get("round"), E.drive_key("thd", s), self.hookup_key_of(s))
 
     def _start_idle(self) -> None:
         """Generator between runs, Keep playing: the Level & distortion tone carries on."""
@@ -5917,7 +6124,8 @@ class Controller:
 
     def run_audio(self, rid: str, part: Optional[str] = None, normalise: bool = False):
         """(WAV bytes, what it is) for a run's recording: 2 channels (IN L, IN R), 32-bit float at the run's rate, 1.0
-        for 1 V at the analyzer's input (or for the recording's peak, normalised). part: "main" or another pair the
+        for 1 V at the device, as the readings are: any gain before the inputs (path.extL, extR: `extDb`) taken out, so
+        behind a -20 dB divider 1.0 is 0.1 V at the analyzer's input (or 1.0 for the recording's peak, normalised). part: "main" or another pair the
         run kept (without it: "main", or the first there is); blocks and steps follow one another."""
         with self.lock:
             rec = self.run_record(rid)
@@ -5938,7 +6146,8 @@ class Controller:
         scale = 1.0 / peak if normalise and peak > 0 else 1.0
         data = (np.stack([left, right], axis=1) * scale).astype("<f4")
         info = {"runId": rid, "measurement": rec["meas"], "part": name, "parts": sorted(parts), "rate": int(raw.fs), "frames": int(len(left)),
-                "seconds": round(len(left) / raw.fs, 4), "peakV": E.num(peak, 6), "fullScaleV": E.num(peak if normalise and peak > 0 else 1.0, 6)}
+                "seconds": round(len(left) / raw.fs, 4), "peakV": E.num(peak, 6), "fullScaleV": E.num(peak if normalise and peak > 0 else 1.0, 6),
+                "extDb": [float(x) for x in (raw.meta.get("ext_db") or [0.0, 0.0])]}      # the gain before IN L, IN R the samples were divided by
         return _wav_header(int(raw.fs), len(left)) + data.tobytes(), info
 
     def export_run_audio(self, rid: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False) -> dict:
@@ -6201,12 +6410,27 @@ class Controller:
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid} in this project.")
 
-    def run_csv(self, rid: str) -> str:
-        """A run's data as the report's CSV has it: its details, every reading, then every point of its graphs."""
+    def run_csv(self, rid: str, analysis: str = "now") -> str:
+        """A run's data as the report's CSV has it: its details, every reading, then every point of its graphs. analysis:
+        "now", as the window shows it (analysed again with the analysis settings and limits in force, as the report's
+        default), or "measured", as it was made; its `analysis` row says which."""
         import tempfile
-        from .readings import write_csv
+        from .readings import as_measured_words, as_now_words, write_csv
+        if analysis not in ("now", "measured"):
+            raise ApiError(400, "bad_analysis", 'analysis is "now" (as the window shows the run) or "measured" (as it was made).')
         with self.lock:
             rec = self.run_record(rid)
+            rec["analysis"] = as_measured_words(rec.get("created"))
+            if analysis == "now":
+                settings = self._analysis_settings(rec["meas"], rid)
+        if analysis == "now":
+            try:
+                got = self.run_results(rid)
+                rec.update(results=got["results"], verdict=got["verdict"], settings=settings,
+                           analysis=as_now_words(_dt.datetime.now()))
+            except ApiError as e:                      # its recording unreadable, or an analysis that fails now: as made, saying why
+                rec["analysis"] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
+        with self.lock:
             q = rec["recipe"].get("run") if isinstance(rec.get("recipe"), dict) else None       # its recipe run: the round reads "1 of 3" as the report's CSV has it
             entry = copy.deepcopy(next((e for e in (self.session.data.get("recipeRuns") or []) if q and e.get("id") == q), None)) if self.session is not None else None
         with tempfile.TemporaryDirectory(prefix="qa403-csv-") as d:
@@ -6873,6 +7097,7 @@ class Controller:
     def _switch(self, sess: Optional[Session], keep_settings: bool = False) -> None:
         """Make `sess` the open project (None: close it), with its settings, its runs on show and a fresh hookup check."""
         self._need_idle_analyzer("change projects")
+        self._need_no_report("change projects")
         self._stop_live_and_idle()
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
         self.session = sess
@@ -7111,21 +7336,27 @@ class Controller:
             src.close()
 
     def import_project(self, path: str, folder: Optional[str] = None) -> dict:
-        try:
-            dest = self.store.import_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)
-        except (OSError, ValueError) as e:
-            raise ApiError(400, "bad_archive", f"Couldn't import {path}: {e}")
-        return self.open_project(str(dest))
+        with self.lock:
+            self._need_idle_analyzer("open another project")     # checked before the archive is unpacked: a refusal leaves nothing
+            self._need_no_report("open another project")
+            try:
+                dest = self.store.import_project(Path(str(path)).expanduser(), Path(folder).expanduser() if folder else None)
+            except (OSError, ValueError) as e:
+                raise ApiError(400, "bad_archive", f"Couldn't import {path}: {e}")
+            return self.open_project(str(dest))
 
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
                     folder: Optional[str] = None, template: Optional[str] = None) -> dict:
         with self.lock:
+            if name is not None and not isinstance(name, str):
+                raise ApiError(400, "bad_request", "name is the project's name, as text.")
             name = (name or "").strip()
             if not name:
                 raise ApiError(400, "bad_request", "A new project needs a name.")
             if folder and not location:
                 location = str(Path(folder).expanduser() / project_folder_name(name))
             self._need_idle_analyzer("start a new project")
+            self._need_no_report("start a new project")
             tpl = None
             if template:                               # checked first: a project isn't made from a template that isn't there
                 tpl = self.store.templates().get(template)
@@ -7147,8 +7378,11 @@ class Controller:
                 raise ApiError(409, "project_exists", str(e))
             except OSError as e:
                 raise ApiError(400, "bad_location", f"Couldn't make the project there: {e}")
+            self._noise_limit_as()                     # the limits carried over keep what the noise limit was set as
+            carried = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
             self.settings = settings
             self._switch(sess, keep_settings=True)
+            sess.data["noiseLimitAs"] = carried
             if tpl is not None:
                 self.apply_setup(tpl)
             return self.project_info()
@@ -7156,6 +7390,7 @@ class Controller:
     def open_project(self, path: str) -> dict:
         with self.lock:
             self._need_idle_analyzer("open another project")
+            self._need_no_report("open another project")
             self._save_log_now()                       # the open project's waiting lines in its file before any is read (it may be this one)
             try:
                 sess = self.store.open_project(path)
@@ -7171,9 +7406,13 @@ class Controller:
                         folder: Optional[str] = None) -> dict:
         with self.lock:
             sess = self._need_project("save it under another name")
+            if name is not None and not isinstance(name, str):
+                raise ApiError(400, "bad_request", "name is the copy's name, as text.")
             name = (name or "").strip() or sess.name
             if folder and not location:
                 location = str(Path(folder).expanduser() / project_folder_name(name))
+            self._need_idle_analyzer("change projects")     # checked before the copy is made: a refusal leaves nothing
+            self._need_no_report("change projects")
             self._save_settings()
             try:
                 new = self.store.save_as(sess, location, name, include_runs)
@@ -7187,6 +7426,7 @@ class Controller:
     def close_project(self) -> dict:
         with self.lock:
             self._need_idle_analyzer("close the project")
+            self._need_no_report("close the project")
             if self.session is not None:
                 self._log("project", "Closed")
                 self._save_settings()
@@ -7207,7 +7447,9 @@ class Controller:
 
     def forget_recent(self, path: str) -> dict:
         with self.lock:
-            self.store.forget(path)
+            if not self.store.forget(path):
+                raise ApiError(404, "no_such_project", f"No project at {path or '(no path given)'} is on the recent list: "
+                                                       "nothing was taken off it. Send the path as the list gives it.")
             self._bump()
             return {"recent": self.store.recent()}
 

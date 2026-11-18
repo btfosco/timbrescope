@@ -244,7 +244,9 @@
     const harm = (c) => (C[c].harmonics || []).filter((h) => h.n <= 5).map((h) => m(h.dbc, 1)).join(', ');
     M.title = 'Spectrum';
     M.peak = S.peak === 'On' && (QA.isThd(page) || page === 'noise') && !!(sp.Lpk || sp.Rpk);
-    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + ' · log frequency · ' + win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
+    // the external gain named only where the drawing takes it off (not in V, W with no load, IMD, or dBr against the measured left level)
+    const egOff = !!S.extGain && !(imd || S.units === 'V' || (S.units === 'W' && !watts)) && QA.unitOff(Object.assign({}, S, { extGain: 0 }), res, page) !== QA.unitOff(S, res, page);
+    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + (sp.lin ? ' · linear frequency · ' : ' · log frequency · ') + win + ' window' + (egOff ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     M.chip = (QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones on bins twice an odd number: the gaps between them hold the distortion and noise'
@@ -718,14 +720,14 @@
       more: [{ key: (r, c) => (r[c].floor === undefined ? null : r[c].floor), dash: [1, 3], width: 1.2, alpha: 0.8, grey: true }] },
     Level: { key: (r, c) => r[c].level, unit: 'dBV', min: 0.05, title: 'Level', hint: 'dBV at the input' },
     // the tone alone (read selectively: it holds down into the noise, where the RMS in the band would flatten), against a slope-1 line
-    // through the gain a linear device would have, taken from the middle of the sweep (results.channels[c].gainRef)
-    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level against level', hint: 'the tone alone, dBV at the inputs, against dBV at the device', chip: 'Dashed: slope 1 through the gain in the middle of the sweep. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
+    // through the gain a linear device would have, taken where the sweep is cleanest (results.channels[c].gainRef)
+    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level against level', hint: 'the tone alone, dBV at the inputs, against dBV at the device', chip: 'Dashed: slope 1 through the gain where the sweep is cleanest. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
     // the noise read with the tone playing (the residual less the harmonics), as a level, beside the floor with the generator off: a rise
     // with level is noise that comes with the signal (noise modulation: Metzler, AMH pp.130, 136)
     Noise: { key: (r, c) => (r[c].noise === null || r[c].noise === undefined || r[c].fundamental === null || r[c].fundamental === undefined ? null : r[c].fundamental + r[c].noise), unit: 'dBV', min: 6, title: 'Noise with the tone playing', hint: 'dBV in the band, the harmonics left out',
       chip: 'Solid: the noise while the tone plays · grey dots: the floor with the generator off. Level with the floor: the device’s noise doesn’t care what it plays; rising with level: noise that comes with the signal.',
       more: [{ key: (r, c) => (r[c].floorLevel === undefined ? null : r[c].floorLevel), dash: [1, 3], width: 1.2, alpha: 0.8, grey: true }] },
-    Linearity: { key: (r, c) => (r[c].linDev === undefined ? null : r[c].linDev), unit: 'dB', min: 0.05, title: 'Departure from a straight line', hint: 'dB: the gain at each level against the gain in the middle of the sweep', fmt: sgFmt, chip: '0: perfectly linear. Below 0 near the top: compression or clipping; a rise at the bottom: expansion, or noise in the tone’s own bin.' },
+    Linearity: { key: (r, c) => (r[c].linDev === undefined ? null : r[c].linDev), unit: 'dB', min: 0.05, title: 'Departure from a straight line', hint: 'dB: the gain at each level against the gain where the sweep is cleanest', fmt: sgFmt, chip: '0: perfectly linear. Below 0 near the top: compression or clipping; a rise at the bottom: expansion, or noise in the tone’s own bin.' },
     Gain: { key: (r, c) => r[c].gain, unit: 'dB', min: 0.05, title: 'Gain', hint: 'dB against the generator', fmt: sgFmt },
     Phase: { key: (r, c) => r[c].phase, unit: 'degrees', min: 1, title: 'Phase', hint: 'degrees against the generator, the analyzer’s delay removed', fmt: degFmt },
     SNR: { key: (r, c) => r[c].snr, unit: 'dB', min: 10, title: 'SNR', hint: 'dB, the tone against the noise in the band, harmonics left out' },
@@ -892,7 +894,8 @@
     const ref = src.stim.slice();
     if (chans.length && !edge) {
       const ys = g[chans[0]], mx = (v) => Math.max.apply(null, v), mn = (v) => Math.min.apply(null, v);
-      const k = (mx(ref) - mn(ref)) > 0 ? (mx(ys) - mn(ys)) / (mx(ref) - mn(ref)) : 1;
+      // by the flat tops' gain, as the edges are, so overshoot and ringing stand out (a run kept before stimScale: by the peak to peak)
+      const k = g.stimScale ? g.stimScale : (mx(ref) - mn(ref)) > 0 ? (mx(ys) - mn(ys)) / (mx(ref) - mn(ref)) : 1;
       for (let i = 0; i < ref.length; i++) ref[i] *= k;
     }
     const vals = [];

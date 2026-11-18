@@ -45,7 +45,7 @@
  },
  "steps": [
   {
-   "name": "Noise and hum, as SNR against the rated output",
+   "name": "Noise and hum, as SNR against the rated output (2.83 V if none is given)",
    "meas": "noise",
    "settings": {
     "noise": {
@@ -266,7 +266,7 @@
    },
    "preset": "",
    "load": null,
-   "ask": "Next the amplifier is driven to 3 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each: its load must take the full power. Let a hot amplifier rest first.",
+   "ask": "Next the amplifier is driven to 3 % distortion at each octave from 20 Hz to 20 kHz, a few seconds at each (10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both, or the run leaves them out and says so): its load must take the full power. Let a hot amplifier rest first.",
    "note": "",
    "limit": null,
    "onFail": "continue"

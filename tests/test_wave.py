@@ -9,6 +9,7 @@ from app import engine as E
 from app import settings as ST
 from app import wave as W
 from qa403 import QA403
+from qa403 import signals
 from qa403.fake import FakeAnalyzer
 
 
@@ -30,6 +31,15 @@ def test_the_stimulus_is_clean():
     r = W.analyse_square(y, T)
     assert r["overshootPct"] < 0.1 and r["riseUs"] == pytest.approx(0.34 / (W.EDGE_FRACTION * fs) * 1e6, rel=0.05)
     assert abs(r["tiltPct"]) < 0.1 and r["lfCornerHz"] is None
+
+
+def test_the_stimulus_peak_is_its_peak_between_samples_too():
+    # scaled on its samples, a 3 kHz square at 48 kHz ran 0.038 % over its peak between them, so a level at the
+    # ceiling was refused
+    fs, n = 48000, 16384
+    x = W.stimulus_block("Square", int(round(3000 * n / fs)), n, fs, 1.0)
+    assert np.abs(signals._oversampled(x, 64)).max() == pytest.approx(1.0, abs=1e-6)
+
 
 
 def test_tilt_reads_a_low_frequency_corner():
@@ -171,3 +181,48 @@ def test_a_square_on_the_mains_multiples_is_warned(amp):
     s2 = ST.validate_patch(s, {"wave": {"freq": 47.0}})
     r2 = W.analyse(W.acquire(E.Ctx(amp, s2)), s2)
     assert not any("multiple of the mains" in c["text"] for c in r2["checks"])
+
+
+def raw_through(shape, f, fs, n, H, avg=2, amp=1.0):
+    """A recording of the stimulus through a device with response H(f), as acquire hands it to analyse."""
+    from qa403 import signals
+    f = signals.bin_centred(f, fs, n)
+    k = int(round(f * n / fs))
+    blk = W.stimulus_block(shape, k, n, fs, amp)
+    Hk = H(np.maximum(np.fft.rfftfreq(n, 1 / fs), 1e-9))
+    Hk[0] = 0
+    arr = np.tile(np.fft.irfft(np.fft.rfft(blk) * Hk, n), (avg, 1)).astype(np.float32)
+    return E.Raw("wave", fs, {"L": arr, "R": arr, "stim": blk.astype(np.float32)},
+                 {"shape": shape, "f": f, "k": k, "vpp": 2 * amp, "channels": "LR", "drive": None, "input_range": 0,
+                  "overloaded": False, "out_wiring": "unbalanced", "in_wiring": "unbalanced", "load_ohms": 0})
+
+
+def test_the_edge_speed_at_192_khz_is_said_against_this_rate():
+    """At 96 kHz the check said '192 kHz gives edges four times faster': it is twice."""
+    flat = lambda f: np.ones_like(f, dtype=complex)                                   # noqa: E731
+    for fs, said in ((48000, "four times"), (96000, "twice")):
+        r = W.analyse(raw_through("Square", 1000, fs, 65536, flat), ST.defaults())
+        t = [c["text"] for c in r["checks"] if "stimulus's own edges" in c["text"]][0]
+        assert f"192 kHz gives edges {said} as fast ({r['stimulus']['riseUs'] * fs / 192000:.1f} µs)." in t
+    r = W.analyse(raw_through("Square", 1000, 192000, 65536, flat), ST.defaults())
+    assert "192 kHz gives" not in [c["text"] for c in r["checks"] if "stimulus's own edges" in c["text"]][0]
+
+
+def test_the_period_view_scales_the_stimulus_by_the_flat_tops_gain():
+    """The One period view scaled the dashed stimulus by the output's peak to peak: 1.72 x for a 36 % overshoot, its flat
+    top on the overshoot's peak. It is drawn by the flat tops' gain, as the edges are."""
+    from app import plots
+    f0, z = 8000.0, 0.3
+    r = W.analyse(raw_through("Square", 500, 192000, 65536, lambda f: f0 ** 2 / (f0 ** 2 - f ** 2 + 2j * z * f0 * f)), ST.defaults())
+    g = r["graph"]
+    assert r["channels"]["L"]["overshootPct"] > 30
+    assert g["stimScale"] == pytest.approx(r["channels"]["L"]["vpp"] / r["stimulus"]["vpp"], rel=1e-4)
+    assert g["stimScale"] == pytest.approx(10 ** (r["channels"]["L"]["gainDb"] / 20), rel=1e-3) and g["stimScale"] < 1.01
+    # the report's picture draws it so: its dashed line peaks at the flat top, under the output's overshoot
+    pytest.importorskip("matplotlib")
+    from matplotlib.figure import Figure
+    ax = Figure().add_subplot()
+    plots.draw(ax, "wave", r, ST.defaults(), view="period")
+    dashed = [ln for ln in ax.lines if ln.get_linestyle() == "--"][0]
+    top = max(dashed.get_ydata())
+    assert top == pytest.approx(g["stimScale"] * max(g["stim"]), rel=1e-3) and top < 0.8 * max(g["L"])

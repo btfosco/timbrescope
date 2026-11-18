@@ -1,4 +1,5 @@
-"""Crosstalk against frequency, against a simulated capacitive leak (-80 dB at 1 kHz, rising 6 dB an octave)."""
+"""Crosstalk against frequency, against a simulated capacitive leak (-80 dB at 1 kHz, rising with a central difference:
+6 dB an octave at low frequencies, sin(wT)/(wT) of that higher up)."""
 import math
 import re
 
@@ -23,7 +24,7 @@ def run(**fake_kw):
     return X.analyse(X.acquire(E.Ctx(qa, s)), s)
 
 
-def test_a_capacitive_leak_rises_six_db_an_octave():
+def test_a_capacitive_leak_rises_as_the_simulator_s_central_difference():
     r = run(crosstalk_db_1k=-80.0)
     for d in ("LR", "RL"):
         D = r["directions"][d]
@@ -219,3 +220,115 @@ def test_the_schema_hands_out_the_iso_series_the_server_plays(tmp_path):
     finally:
         srv.stop()
         ctl.shutdown()
+
+
+def _synthetic(monkeypatch, table, f=(316.4, 632.8, 1259.8, 2519.5), lr=None):
+    """A stepped result from a table of (power less floor, floor) per (array, tone), so the readings are exact: the
+    driven arrays (LL, RR) hold 1, the listening ones (LR, RL) 2."""
+    monkeypatch.setattr(X, "_tone", lambda x, hz, fs: table[(int(round(float(x[0]))), hz)])
+    arr = lambda k, n: np.full((n, 16), float(k), dtype=np.float32)
+    fl = {"L": list(lr if lr is not None else f), "R": list(f)}
+    raw = E.Raw("xtalk", 48000, {"LL": arr(1, len(fl["L"])), "LR": arr(2, len(fl["L"])), "RR": arr(1, len(fl["R"])), "RL": arr(2, len(fl["R"]))},
+                {"dbv": 0.0, "drive": None, "steps": {c: [{"f": hz, "input_range": 0, "overloaded": False} for hz in fl[c]] for c in "LR"},
+                 "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR", "moved": [],
+                 "retaken": [], "retakenDriven": [], "missing": []})
+    s = ST.defaults()
+    return X.analyse(raw, s)
+
+
+def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_reading(monkeypatch):
+    """channels-1: 'At 1 kHz' between 632.8 Hz (uncounted, bound -131 dB) and 1259.8 Hz (counted, -126.6 dB) read
+    '< -131 dB', the counted tone's own bound, where the leak there was -128 dB: the bound is now the larger of the
+    uncounted tone's bound and the counted tone's reading."""
+    fl = 1e-14                                                                   # the floor: -140 dB against the driven tone
+    table = {(1, hz): (1.0, 1e-20) for hz in (316.4, 632.8, 1259.8, 2519.5)}
+    table.update({(2, 316.4): (1e-14, fl), (2, 632.8): (5e-14, fl),           # under 7 x the floor: uncounted
+                  (2, 1259.8): (10 ** (-126.55 / 10), fl), (2, 2519.5): (10 ** (-120.3 / 10), fl)})
+    r = _synthetic(monkeypatch, table)
+    D = r["directions"]["LR"]
+    assert D["db"][1] is None and D["db"][2] == pytest.approx(-126.55, abs=0.01)
+    assert D["bound"][1] == pytest.approx(-131.0, abs=0.1)
+    at = D["at1k"]
+    assert at["db"] is None and at["bound"] and at["floor"] == pytest.approx(-126.55, abs=0.01)
+    from app.readings import readings_rows
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
+    # channels-r1-2, r1-3: the bound is the counted reading, over the noise, so the words don't say the leak is under it;
+    # and it is rounded up (outward), never to the tighter -127
+    assert at["mixed"]
+    assert by["At 1 kHz, L→R / R→L"][0] == "< -126.5 dB (a bound: the leak at one tone beside it is below the noise)"
+
+
+def test_a_mark_between_two_uncounted_tones_says_below_the_noise_rounded_outward(monkeypatch):
+    """channels-r1-3: a mark's noise bound was rounded to the nearest whole dB, which could claim 0.5 dB more than the
+    bound: -130.6 printed '< -131'. Rounded up it is '< -130'; between two uncounted tones the words still say below the
+    noise, and the mark is not flagged mixed."""
+    fl = 10 ** (-140.0 / 10)
+    table = {(1, hz): (1.0, 1e-20) for hz in (316.4, 632.8, 1259.8, 2519.5)}
+    b = 10 ** (-130.6 / 10) / (1 + X.SEEN)                                       # the floor whose bound (threshold on) is -130.6 dB
+    table.update({(2, 316.4): (1e-16, b), (2, 632.8): (1e-16, b), (2, 1259.8): (1e-16, b), (2, 2519.5): (10 ** (-110 / 10), fl)})
+    r = _synthetic(monkeypatch, table)
+    D = r["directions"]["LR"]
+    at = D["at1k"]
+    assert at["db"] is None and at["bound"] and not at["mixed"] and at["floor"] == pytest.approx(-130.6, abs=0.01)
+    from app.readings import readings_rows
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
+    assert by["At 1 kHz, L→R / R→L"][0] == "< -130 dB, below the noise (a bound)"
+
+
+def test_the_csv_puts_each_direction_at_its_own_tones(monkeypatch, tmp_path):
+    """channels-3: with 632.8 Hz left out of L→R only, the CSV walked L→R's tones and took R→L's readings by index, so
+    every R→L reading from there on sat one row early and the last was dropped."""
+    F = (316.4, 632.8, 1259.8, 2519.5)
+    table = {(1, hz): (1.0, 1e-20) for hz in F}
+    table.update({(2, hz): (10 ** (v / 10), 1e-14) for hz, v in zip(F, (-100.0, -94.0, -88.0, -82.0))})
+    r = _synthetic(monkeypatch, table, F, lr=(316.4, 1259.8, 2519.5))
+    assert r["directions"]["LR"]["f"] == [316.4, 1259.8, 2519.5] and r["directions"]["RL"]["f"] == list(F)
+    from app import readings as RD
+    path = tmp_path / "x.csv"
+    RD.write_csv(path, "xtalk", {"id": "r0001", "created": "2026-11-18T10:00:00", "results": r, "settings": ST.defaults()})
+    text = path.read_text(encoding="utf-8")
+    rows = [line.split(",") for line in text[text.index("frequency Hz"):].strip().splitlines()[1:]]
+    by = {float(row[0]): row for row in rows}
+    assert sorted(by) == list(F)
+    assert by[632.8][1:3] == ["", ""] and float(by[632.8][3]) == -94.0
+    for hz, v in zip(F, (-100.0, -94.0, -88.0, -82.0)):
+        assert float(by[hz][3]) == v                                  # R→L at its own tone
+        if hz != 632.8:
+            assert float(by[hz][1]) == v                              # L→R the same leak
+
+
+def test_a_sweep_that_clips_on_a_pinned_range_says_so_rather_than_failing():
+    """channels-4: the left-driven sweep clipped on a pinned range, the right-driven one was never recorded, and the
+    analysis failed with the error "'RR'"; both are recorded now and the clip is a check, as tone by tone."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, crosstalk_db_1k=-80.0, dut_gain_db=12.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"xtalk": {"method": "Sweep", "len": 65536, "level": 0.0, "range": 0}})
+    raw = X.acquire(E.Ctx(qa, s))
+    assert raw.meta["overloaded"] and set(raw.arrays) == {"stim", "LL", "LR", "RL", "RR"}
+    r = X.analyse(raw, s)
+    assert {"level": "bad", "text": "The input clipped: choose a higher input range."} in r["checks"]
+
+
+def test_a_worst_that_is_a_bound_keeps_its_less_than_in_the_reports_figure(monkeypatch):
+    """channels-5: an uncounted tone's bound standing over every counted reading was printed in the report's figure as
+    a plain '−81.0 dB', where the summary and the readings say '< −81.0 dB (a bound)'."""
+    F = (316.4, 632.8, 1259.8, 2519.5)
+    table = {(1, hz): (1.0, 1e-20) for hz in F}
+    table.update({(2, 316.4): (10 ** -10.3, 1e-14), (2, 632.8): (1e-9, 1e-9),           # the second under a high floor
+                  (2, 1259.8): (10 ** -10.3, 1e-14), (2, 2519.5): (10 ** -10.3, 1e-14)})
+    r = _synthetic(monkeypatch, table, F)
+    assert r["directions"]["LR"]["worst"] == {"hz": 632.8, "db": -81.0, "bound": True} and r["channels"]["L"]["worstIsBound"]
+    from app import report as RP
+    assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"}) == ("Worst crosstalk", "< −81.0 dB")
+
+
+def test_the_help_says_the_live_points_have_no_threshold():
+    """channels-14: the help said the live points 'keep the looser 6 dB'; feed() draws the reading or the floor,
+    whichever is larger, with no threshold at all."""
+    import json
+    from pathlib import Path
+    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    text = " ".join(help_["topics"]["xtalk"]["paras"])
+    assert "looser 6 dB" not in text and "have no threshold" in text

@@ -45,21 +45,29 @@ def _both(vals, fmt) -> str:
     return fmt(vals[0]) if len(vals) == 1 or abs(vals[0] - vals[1]) < 0.05 else " / ".join(fmt(v) for v in vals)
 
 
-def _thd(r: dict, own: Optional[dict]) -> str:
-    ch = [c for c in (r.get("channels") or {}).values() if c and c.get("thdn") is not None]
+def _thd(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
+    # only the channels the generator played into: the other input holds noise, its THD+N and polarity no reading
+    played = (r.get("tone") or {}).get("channels") or "LR"
+    named = {k: c for k, c in (r.get("channels") or {}).items() if k in played and c and c.get("thdn") is not None}
+    ch = list(named.values())
     if not ch:
         return r.get("summary") or ""
     worst = max(ch, key=lambda c: c["thdn"])
     text = f"THD+N is {_both([c['thdn'] for c in ch], lambda v: f'{v:.1f} dB')} ({_pct(worst['thdn'])})"
     lv = worst.get("level")
-    if lv is not None:
+    if lv is not None and ext_db:
+        # the level as the Level tile shows it: less the external gain, so referred to the device's input; the analyzer's
+        # own figure (and the power, which is into the load at the analyzer's input) beside it
+        text += f" at {W.volts(10 ** ((lv - ext_db) / 20))} input-referred ({W.volts(10 ** (lv / 20))} at the analyzer"
+        text += (f", {W.power(worst['watts'])})" if worst.get("watts") else ")")
+    elif lv is not None:
         text += f" at {W.volts(10 ** (lv / 20))}"
         if worst.get("watts"):
             text += f", {W.power(worst['watts'])}"
     made = worst.get("made")
     if made:
         share = made["share"][made["most"]]
-        what = {"thd": "distortion", "hum": "hum", "noise": "noise"}[made["most"]]
+        what = {"thd": "distortion", "hum": "hum", "noise": "noise", "humNoise": "hum and noise (the bins too coarse to tell them apart)"}[made["most"]]
         text += f": {'nearly all' if share > 0.9 else 'mostly' if share > 0.6 else 'the largest part'} {what}"
         if made["most"] == "thd":
             hs = [h for h in (worst.get("harmonics") or []) if h.get("dbc") is not None]
@@ -73,8 +81,14 @@ def _thd(r: dict, own: Optional[dict]) -> str:
         text += " That is the analyzer’s own floor: the device is at least this good."
     elif own and own.get("close"):
         text += f" Only {own['least']:.0f} dB above the analyzer’s own: part of it is the analyzer’s."
-    if any(c.get("polarity") == "inverted" for c in ch):
-        text += " The output is inverted." if all(c.get("polarity") == "inverted" for c in ch) else " One channel is inverted against the other."
+    inv = [k for k, c in named.items() if c.get("polarity") == "inverted"]
+    if inv:
+        if len(inv) == len(named):
+            text += " The output is inverted."
+        elif any(c.get("polarity") == "same" for c in named.values()):
+            text += " One channel is inverted against the other."
+        else:                                      # the other's polarity unclear (or unread): name the one that is inverted
+            text += f" The {'left' if inv[0] == 'L' else 'right'} channel is inverted."
     return text
 
 
@@ -83,7 +97,7 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     if not ch:
         return r.get("summary") or ""
     # the figure the tiles and the verdict use: the chosen meter's reading where there is one (quasi-peak for 468,
-    # average for ARM), else the RMS; less the external gain the tiles take off, as a level at the device's output
+    # average for ARM), else the RMS; less the external gain the tiles take off: input-referred, as the tile says
     read = lambda c: (c["detected"] if c.get("detected") is not None else c["rms"]) - ext_db        # noqa: E731
     worst = max(ch, key=read)
     volts = W.volts(10 ** (read(worst) / 20))
@@ -91,7 +105,7 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     det = r.get("detector") if any(c.get("detected") is not None for c in ch) else None
     text = (f"Noise is {_both([read(c) for c in ch], lambda v: f'{v:.1f} dBV')} ({volts}), {wt}"
             + (f", {det.lower()}" + (", highest" if r.get("qpRead") == "Highest" else "") if det and det != "RMS" else "")
-            + (" at the device's output" if ext_db else ""))
+            + (f", input-referred (less the {W.sig(ext_db, 4)} dB external gain)" if ext_db else ""))
     share = worst.get("humShare")
     if share is not None:
         if share > 0.5:
@@ -112,7 +126,7 @@ def headline(m: str, results: Optional[dict], own: Optional[dict] = None, ext_db
     if not results:
         return None
     try:
-        text = _thd(results, own) if m == "thd" else _noise(results, own, ext_db) if m == "noise" else (results.get("summary") or "")
+        text = _thd(results, own, ext_db) if m == "thd" else _noise(results, own, ext_db) if m == "noise" else (results.get("summary") or "")
     except (KeyError, TypeError, ValueError):
         text = results.get("summary") or ""
     if text and not text.endswith((".", "?", "!")):

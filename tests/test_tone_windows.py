@@ -1,0 +1,403 @@
+"""Level & distortion through every window: the tone's offset, its leakage, low tones and leaky windows (the 18 Nov
+audit's "tones" findings)."""
+import math
+
+import numpy as np
+import pytest
+
+from app import engine as E
+from app import settings as ST
+from qa403 import QA403
+from qa403 import measure as M
+from qa403.fake import FakeAnalyzer
+
+FS = 48000
+
+
+def make_qa(**kw):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **kw)
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    return q
+
+
+def cfg(**groups):
+    s = ST.defaults()
+    for g, kv in groups.items():
+        s = ST.validate_patch(s, {g: kv})
+    return s
+
+
+def run(qa, s):
+    raw = E.ACQUIRE["thd"](E.Ctx(qa, s))
+    return raw, E.ANALYSE["thd"](raw, s)
+
+
+@pytest.mark.parametrize("w", ["rect", "hamming", "hann", "flattop", "bartlett", "blackmanharris", "kaiser5", "kaiser14", "equiripple"])
+def test_the_tones_offset_is_read_from_the_windows_own_shape(w):
+    """The log-parabola read a tone 0.353 bin off as 0.189 through Rectangle and 0.456 through Flat top; the window's
+    own shape reads it to a ten-thousandth of a bin, and a bin-centred tone in noise through Rectangle as on its bin."""
+    n = 65536
+    for f in (997.3, 1000.0, 20.5):
+        true = f * n / FS - round(f * n / FS)
+        x = np.sin(2 * np.pi * f * np.arange(n) / FS + 0.7)
+        s = M.spectrum(x, FS, w)
+        k = int(round(f * n / FS))
+        k = k - 1 + int(np.argmax(s.amp[k - 1:k + 2]))
+        assert M.tone_offset(s.amp, k, w) == pytest.approx(true + round(f * n / FS) - k, abs=1e-4)
+    rng = np.random.default_rng(3)
+    k = 1361
+    x = np.sin(2 * np.pi * k * np.arange(n) / n + 0.4) + 1e-5 * rng.standard_normal(n)
+    assert abs(M.tone_offset(M.spectrum(x, FS, w).amp, k, w)) < 1e-3
+
+
+def test_rectangle_reads_the_analyzers_own_tone_as_hann_does():
+    """Rectangle on the analyzer's bin-centred tone: the parabola through two bins of noise gave the tone an offset,
+    the leakage model took off leakage that wasn't there, and SNR read 294 dB, the noise -300 dBV."""
+    s = cfg(thd={"level": -6.0, "fft": 65536, "range": 0, "xtalk": "Off"})
+    for seed in (2, 3, 4, 5):
+        for a3 in (0.0, 2e-4):
+            raw, r = run(make_qa(seed=seed, distortion=(0.0, a3)), s)
+            rr = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Rectangle"}}))
+            a, b = r["channels"]["L"], rr["channels"]["L"]
+            assert b["snr"] == pytest.approx(a["snr"], abs=0.3) and b["thdn"] == pytest.approx(a["thdn"], abs=0.3)
+            assert b["noiseLevel"] == pytest.approx(a["noiseLevel"], abs=0.3)
+            assert b["noiseWindow"] == "Rectangle"
+
+
+def _outside(seed):
+    qa = make_qa(seed=seed, hum=[(997.3, 0.5), (3 * 997.3, 0.5e-4)])          # 997.3 Hz from outside, H3 -80 dBc
+    s = cfg(thd={"wave": "Off: listen only", "fft": 65536, "range": 0, "xtalk": "Off", "fund": "Strongest peak"})
+    return run(qa, s)[0], s
+
+
+@pytest.mark.parametrize("win", ["Rectangle", "Hamming"])
+def test_a_tone_between_bins_through_rectangle_or_hamming_is_read_through_hann(win):
+    """Read the tone by Window, an outside tone between bins: Rectangle read THD+N -34 dB and Hamming -57.5 for a true
+    -80 (their sidelobes fall too slowly for the leakage to be taken off). Every reading but the spectrum is taken
+    through Hann from the same blocks, and a check says so."""
+    raw, s = _outside(1)
+    hann = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))["channels"]["L"]
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": win, "fit": "Window"}}))
+    L = r["channels"]["L"]
+    assert L["thdn"] == pytest.approx(-80.0, abs=0.2) and L["thd"] == pytest.approx(-80.0, abs=0.2)
+    assert L["snr"] == pytest.approx(hann["snr"], abs=0.1) and L["noiseWindow"] == "Hann" and r["window"] == win
+    assert any(win in c["text"] and "taken through Hann" in c["text"] for c in r["checks"])
+    res = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": win, "fit": "Resample"}}))["channels"]["L"]
+    assert res["noiseWindow"] == win and res["thdn"] == pytest.approx(-80.0, abs=0.2)          # resampled onto a bin: its own window
+
+
+def test_flat_top_between_bins_says_less_rather_than_an_snr_11_db_low():
+    """Flat top, the tone between bins: its leakage (-92 dBc) stood over the SNR's noise (-110.7 dBc) and the SNR read
+    99.3 dB, with no check. It now reads nothing, and a check says why; THD+N, which the leakage is well under, stands."""
+    raw, s = _outside(2)
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Flat top", "fit": "Window"}}))
+    L = r["channels"]["L"]
+    assert L["snr"] is None and L["leakageOver"] and L["thdn"] == pytest.approx(-80.0, abs=0.2)
+    assert L["made"] is None
+    assert any("stands too far over what is left" in c["text"] and "SNR" in c["text"] for c in r["checks"])
+
+
+def test_the_residual_isnt_floored_bin_by_bin_where_the_leakage_is_taken_off():
+    """Taken off bin by bin and floored at zero, a tone's leakage left a residual that grew with the leakage: Kaiser 5
+    on a bin read THD+N up to 1.2 dB high, Kaiser 7 0.7 dB."""
+    n = 32768
+    f = round(1000 * n / FS) * FS / n
+    t = np.arange(n) / FS
+    for seed in range(1, 6):
+        rng = np.random.default_rng(seed)
+        x = (np.sqrt(2) * np.sin(2 * np.pi * f * t + 0.3 + seed) + np.sqrt(2) * 10 ** (-110 / 20) * np.sin(2 * np.pi * 3 * f * t)
+             + 2e-6 * rng.standard_normal(n))
+        hann = M.analyse_tone(x, FS, f, window_name="hann").thdn_db
+        for w in ("kaiser5", "kaiser7"):
+            assert M.analyse_tone(x, FS, f, window_name=w).thdn_db == pytest.approx(hann, abs=0.2), (w, seed)
+
+
+def test_bartlett_reads_thd_and_the_harmonics_through_hann():
+    """Bartlett's skirt falls 12 dB an octave: at H2 of a 20 Hz tone it stood at -60 dBc and read as H2 (THD -61.3 dB for
+    a true -82.5). THD and the harmonics are read through Hann as THD+N already was, and the check says so."""
+    for freq, fft in ((20.0, 65536), (40.0, 16384)):
+        s = cfg(thd={"level": -6.0, "fft": fft, "range": 0, "xtalk": "Off", "freq": freq})
+        raw, r = run(make_qa(seed=2, distortion=(2e-4, 2e-4)), s)
+        b = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Bartlett"}}))
+        hann, L = r["channels"]["L"], b["channels"]["L"]
+        assert L["thd"] == pytest.approx(hann["thd"], abs=0.1)
+        assert {h["n"]: h["dbc"] for h in L["harmonics"][:2]} == {h["n"]: h["dbc"] for h in hann["harmonics"][:2]}
+        assert any("Bartlett" in c["text"] and "THD, the harmonics" in c["text"] for c in b["checks"])
+
+
+def test_a_tone_too_few_bins_up_reads_no_thd_thdn_or_snr_and_says_why():
+    """20 Hz in an 8k FFT (played at 17.58 Hz, bin 3): H2's lobe overlaps the fundamental's. THD showed a dash with 'no
+    harmonic above the noise' for a true -62.5 dB, the SNR counted H2 as noise (68.3 dB for about 110), made-of said
+    100 % noise and the ±17.6 Hz notch took in H2. All read nothing, the tile and a check say why."""
+    s = cfg(thd={"level": -6.0, "fft": 8192, "range": 0, "xtalk": "Off", "freq": 20.0})
+    raw, r = run(make_qa(seed=2, distortion=(2e-3, 2e-3)), s)
+    L = r["channels"]["L"]
+    assert L["harmonicsUnread"] and L["thd"] is None and L["thdn"] is None and L["snr"] is None and L["made"] is None
+    assert L["sinad"] is None and L["noiseLevel"] is None and L["thdnLevel"] is None
+    assert any("so few FFT bins up" in c["text"] and "larger FFT" in c["text"] for c in r["checks"])
+    big = run(make_qa(seed=2, distortion=(2e-3, 2e-3)), cfg(thd={"level": -6.0, "fft": 65536, "range": 0, "xtalk": "Off", "freq": 20.0}))[1]
+    assert not big["channels"]["L"]["harmonicsUnread"] and big["channels"]["L"]["thd"] == pytest.approx(-62.5, abs=0.5)
+
+
+def test_the_notch_stops_short_of_h2():
+    """An 11 Hz tone read from 10 Hz: the ±10 Hz notch reached 21 Hz and took in most of H2's lobe at 22 Hz, so THD+N read
+    the H2 of -60 dBc as -64 dB. The notch now stops short of H2's lobe."""
+    n = 65536
+    k = round(11.0 * n / FS)
+    f = k * FS / n
+    t = np.arange(n) / FS
+    x = np.sin(2 * np.pi * f * t) + 1e-3 * np.sin(2 * np.pi * 2 * f * t) + 1e-7 * np.random.default_rng(1).standard_normal(n)
+    r = M.analyse_tone(x, FS, f, lo=10.0, hi=20000.0)
+    assert r.thdn_db == pytest.approx(-60.0, abs=0.1) and r.thd_db == pytest.approx(-60.0, abs=0.1)
+    assert f + r.notch_hz < 2 * f - 2 * FS / n
+
+
+def _live_raw(x, fft, starts, meas):
+    blocks = np.stack([x[s:s + fft] for s in starts]).astype(np.float64)
+    meta = {"live": True, "tone": meas == "thd", "f": round(1000 * fft / FS) * FS / fft, "dbv": -3.0, "channels": "L", "fft": fft,
+            "avg": len(starts), "exact": False, "drive": None, "load_ohms": 0, "ext_db": [0, 0], "input_range": 0, "output_range": 8,
+            "overloaded": False, "block_starts": list(starts), "block_segments": [0] * len(starts)}
+    return E.Raw(meas, FS, {"L": blocks, "R": blocks.copy()}, meta)
+
+
+def test_live_blocks_that_overlap_count_as_the_averages_they_are_worth(monkeypatch):
+    """Live mode's Faster hop overlaps the blocks 87.5 %: 8 of them are worth about 2 independent averages. Only the
+    resampled path said so; the analyzer's own tone and Noise & hum took 8, so 17 % of absent harmonics read as figures
+    (for a stated 1 %) and the noise density read 0.5 dB low at 128k."""
+    fft, hop = 16384, 2048
+    starts = [i * hop for i in range(8)]
+    rng = np.random.default_rng(4)
+    n = hop * 7 + fft
+    f0 = round(1000 * fft / FS) * FS / fft
+    x = 0.7 * math.sqrt(2) * np.sin(2 * np.pi * f0 * np.arange(n) / FS) + rng.normal(0, 1e-6, n)
+    seen = []
+    real = M.analyse_tone_spectrum
+    monkeypatch.setattr(M, "analyse_tone_spectrum", lambda sp, *a, **k: (seen.append(sp.averages), real(sp, *a, **k))[1])
+    E.analyse_thd(_live_raw(x, fft, starts, "thd"), ST.validate_patch(ST.defaults(), {"thd": {"fft": fft, "avg": 8, "xtalk": "Off"}}))
+    assert seen and set(seen) == {2}
+    monkeypatch.setattr(M, "analyse_tone_spectrum", real)
+    dens, fft, hop = 20e-9, 131072, 16384
+    starts = [i * hop for i in range(8)]
+    got = []
+    for seed in range(4):
+        xn = np.random.default_rng(seed).normal(0, dens * math.sqrt(FS / 2), hop * 7 + fft)
+        r = E.analyse_noise(_live_raw(xn, fft, starts, "noise"), ST.validate_patch(ST.defaults(), {"noise": {"fft": fft, "avg": 8}}))
+        got.append(r["channels"]["L"]["density"]["at"]["1000"])
+    assert 20 * math.log10(np.mean(got) / 20.0) == pytest.approx(0.0, abs=0.25)        # it read -0.67 dB on these
+
+
+def _hum_raw(fft, mains, avg=16, seed=None):
+    rng = np.random.default_rng(fft if seed is None else seed)
+    n = fft * avg
+    t = np.arange(n) / FS
+    x = rng.normal(0, 20e-9 * math.sqrt(FS / 2), n)
+    for f, v in ((mains, 10e-6), (2 * mains, 3e-6), (3 * mains, 5e-6)):
+        x += v * math.sqrt(2) * np.sin(2 * np.pi * f * t + 0.3)
+    blocks = x.reshape(avg, fft)
+    return E.Raw("noise", FS, {"L": blocks, "R": blocks.copy()}, {"input_range": 0, "overloaded": False,
+                 "block_starts": [i * fft for i in range(avg)], "block_segments": [0] * avg})
+
+
+@pytest.mark.parametrize("mains", [60.0, 50.0])
+def test_hum_too_coarse_to_read_the_multiples_apart_says_so(mains):
+    """FFT 4096 at 48 kHz (11.7 Hz bins): a line searched within 29 Hz of a multiple, with its lobe, reaches the next
+    multiple's. The 180 Hz line's skirt was read again as a 240 Hz line that isn't there, the 60 Hz line went missing,
+    hum read 5 dB low and hiss 11 dB high. Nothing is said about hum there now; 8192 reads it right."""
+    s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 4096, "avg": 16, "mains": int(mains)}})
+    L = E.analyse_noise(_hum_raw(4096, mains), s)["channels"]["L"]
+    assert L["humCoarse"] and L["hum"] is None and L["humLines"] == [] and L["biggestLine"] is None and L["humKind"] is None
+    s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 8192, "avg": 16, "mains": int(mains)}})
+    L = E.analyse_noise(_hum_raw(8192, mains), s)["channels"]["L"]
+    assert not L["humCoarse"] and L["biggestLine"]["hz"] == pytest.approx(mains) and L["biggestLine"]["dbv"] == pytest.approx(-100.0, abs=0.1)
+    assert L["hum"] == pytest.approx(-98.73, abs=0.1) and L["hiss"] == pytest.approx(-110.97, abs=0.1)
+    assert [l["n"] for l in L["humLines"]] == [1, 2, 3] and L["humKind"]["name"] == "the mains frequency itself"
+
+
+def _clipped_raw(f0_hz=1000.0, fft=65536, h=None):
+    k = round(f0_hz * fft / FS)
+    f0 = k * FS / fft
+    t = np.arange(fft) / FS
+    if h is None:
+        x = 0.8 * np.tanh(1.5 * np.sin(2 * np.pi * f0 * t))
+    else:
+        x = 0.5 * np.sin(2 * np.pi * f0 * t) + sum(0.5 * 10 ** (v / 20) * np.sin(2 * np.pi * n * f0 * t) for n, v in h)
+    x = x + np.random.default_rng(1).normal(0, 1e-6, fft)
+    return E.Raw("thd", FS, {"L": x[None, :], "R": x[None, :]}, {"tone": True, "f": f0, "dbv": -3.0, "channels": "L", "fft": fft, "avg": 1,
+                 "exact": False, "drive": None, "load_ohms": 0, "ext_db": [0, 0], "input_range": 6, "output_range": 8, "overloaded": False,
+                 "block_starts": [0]})
+
+
+def test_the_harmonic_group_is_its_own_range_whatever_thd_counts():
+    """Harmonics counted H5, group H7 to H11: the group read nothing ('below the noise') while H7 stood at -50 dBc."""
+    raw = _clipped_raw()
+    for harm in ("H5", "H10"):
+        L = E.analyse_thd(raw, ST.validate_patch(ST.defaults(), {"thd": {"xtalk": "Off", "fft": 65536, "harm": harm, "hFrom": 7, "hTo": 11}}))["channels"]["L"]
+        hs = {x["n"]: x["dbc"] for x in L["harmonics"]}
+        own = 10 * math.log10(sum(10 ** (hs[n] / 10) for n in range(7, 12) if hs.get(n) is not None))
+        assert L["thdGroup"] == pytest.approx(own, abs=0.05)
+
+
+@pytest.mark.parametrize("harm", ["Band", "H5", "H10"])
+def test_even_and_odd_add_up_to_thd_whatever_it_counts(harm):
+    """A 7 kHz tone, H2 -63 dBc (14 kHz) and H3 -72 dBc (21 kHz), Harmonics counted Band: THD counted H2 alone (-63.0)
+    while even and odd ran to H20 and half the rate (-63.0 and -72.0): they added up to -62.5, not THD."""
+    raw = _clipped_raw(7000.0, h=[(2, -63.0), (3, -72.0)])
+    L = E.analyse_thd(raw, ST.validate_patch(ST.defaults(), {"thd": {"xtalk": "Off", "fft": 65536, "harm": harm}}))["channels"]["L"]
+    parts = [v for v in (L["thdEven"], L["thdOdd"]) if v is not None]
+    assert 10 * math.log10(sum(10 ** (v / 10) for v in parts)) == pytest.approx(L["thd"], abs=0.01)
+    if harm == "Band":
+        assert L["thd"] == pytest.approx(-63.0, abs=0.05) and L["thdOdd"] is None
+
+
+def test_the_residual_levels_dont_move_with_what_the_ratios_are_against():
+    """A hard-clipped sine: thdnLevel read -20.141 dBV against the fundamental and -20.471 against the whole signal, on
+    the same recording; the residual's level is -20.141 either way (summed outside a 10 Hz notch by hand)."""
+    fft = 32768
+    f0 = round(1000 * fft / FS) * FS / fft
+    t = np.arange(fft) / FS
+    x = np.clip(np.sin(2 * np.pi * f0 * t), -0.4, 0.4) + np.random.default_rng(1).normal(0, 1e-6, fft)
+    raw = E.Raw("thd", FS, {"L": x[None, :], "R": x[None, :]}, {"tone": True, "f": f0, "dbv": -3.0, "channels": "L", "fft": fft,
+                 "avg": 1, "exact": False, "drive": None, "load_ohms": 0, "ext_db": [0, 0], "input_range": 6, "output_range": 8,
+                 "overloaded": False, "block_starts": [0]})
+    sp = M.spectrum(x, FS, "hann")
+    band = (sp.f >= 20) & (sp.f <= 20000) & (np.abs(sp.f - f0) > 10.0)
+    truth = 10 * math.log10(sp.pwr[band].sum())
+    for ref in ("Fundamental (IEEE)", "Whole signal (IEC, AP)"):
+        L = E.analyse_thd(raw, ST.validate_patch(ST.defaults(), {"thd": {"thdRef": ref, "xtalk": "Off", "fft": fft}}))["channels"]["L"]
+        assert L["thdnLevel"] == pytest.approx(truth, abs=0.01), ref
+        assert L["thdLevel"] == pytest.approx(-20.174, abs=0.01) and L["noiseLevel"] is not None
+
+
+def test_a_perfect_sine_reads_level_both_peaks_and_crest_true_off_whole_cycles():
+    """The block's mean over a part cycle isn't the DC: taking it off shifted a pure 20.3 Hz sine, the peaks read
+    0.17 dB apart and the crest 3.13 dB. And under 16 samples a cycle the two peaks were the samples (+-0.707 V for a 1 V
+    12 kHz sine whose samples straddle its crests)."""
+    for f, fft in ((20.3, 32768), (35.7, 32768), (20.3, 131072)):
+        x = 0.5 * math.sqrt(2) * np.sin(2 * np.pi * f * np.arange(fft) / FS)
+        w = E._wideband(x, f, FS)
+        assert w["asym"] == pytest.approx(0.0, abs=0.01) and w["crest"] == pytest.approx(3.01, abs=0.005)
+        assert w["rmsWide"] == pytest.approx(-6.021, abs=0.003) and w["peakPos"] == pytest.approx(0.7071, abs=1e-4)
+    x = np.sin(2 * np.pi * 12000.0 * np.arange(32768) / FS + math.pi / 4)
+    w = E._wideband(x, 12000.0, FS)
+    assert w["peakPos"] == pytest.approx(1.0, abs=1e-3) and w["peakNeg"] == pytest.approx(-1.0, abs=1e-3)
+    # an outside tone, listening only: its frequency, found by resampling, is used as the analyzer's own is
+    raw, r = run(make_qa(seed=1, hum=[(20.3, 0.5)]), cfg(thd={"wave": "Off: listen only", "fft": 32768, "range": 0, "xtalk": "Off",
+                                                               "fund": "Strongest peak"}))
+    L = r["channels"]["L"]
+    assert L["asym"] == pytest.approx(0.0, abs=0.01) and L["crest"] == pytest.approx(3.01, abs=0.01) and L["rmsWide"] == pytest.approx(-6.021, abs=0.005)
+
+
+@pytest.mark.parametrize("fm", [60.0, 59.95, 50.03])
+def test_the_mains_frequency_has_no_bias_from_its_own_multiples(fm):
+    """Exactly 60 Hz hum with its 2nd and 3rd multiples on one 32k block read 59.9868 Hz ('59.99') every time: the
+    untapered search was pulled by the other multiples' skirts and the line's mirror image."""
+    fft = 32768
+    t = np.arange(fft) / FS
+    x = np.random.default_rng(1).normal(0, 2e-9 * math.sqrt(FS / 2), fft)
+    for m, v in ((1, 10e-6), (2, 3e-6), (3, 5e-6)):
+        x += v * math.sqrt(2) * np.sin(2 * np.pi * m * fm * t + 0.3 * m)
+    raw = E.Raw("noise", FS, {"L": x[None, :], "R": x[None, :].copy()}, {"input_range": 0, "overloaded": False,
+                 "block_starts": [0], "block_segments": [0]})
+    r = E.analyse_noise(raw, ST.validate_patch(ST.defaults(), {"noise": {"fft": fft, "avg": 1, "mains": 50 if fm < 55 else 60}}))
+    assert r["mainsHz"] == pytest.approx(fm, abs=0.002)
+
+
+def _outside_at(f, seed=1):
+    qa = make_qa(seed=seed, hum=[(f, 0.5), (3 * f, 0.5e-4)])                    # from outside, between bins, H3 -80 dBc
+    s = cfg(thd={"wave": "Off: listen only", "fft": 65536, "range": 0, "xtalk": "Off", "fund": "Strongest peak"})
+    return run(qa, s)[0], s
+
+
+def test_hann_reads_a_low_outside_tone_where_its_leakage_model_is_good_and_the_check_names_what_reads_the_rest():
+    """One bound for every window (the leakage taken off at most what it leaves) had Hann's THD+N read nothing for a
+    31.3 Hz tone it reads to 0.01 dB (H3 -80 dBc, the leakage 2.4 times the residual) and its SNR nothing at 20.5 Hz,
+    read within 0.1 dB (the leakage 4 times the noise). Hann's skirt is a curve its model follows closely; its SNR at
+    31.3 Hz, the leakage 3000 times the noise, still reads nothing (it read 0.5 dB out). The check named Round to the
+    FFT, which can't put an outside tone on a bin, and Hann, the window already chosen."""
+    raw, s = _outside_at(31.3)
+    ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Resample"}}))["channels"]["L"]
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))
+    L = r["channels"]["L"]
+    assert L["thdn"] == pytest.approx(ref["thdn"], abs=0.05) and L["thdn"] == pytest.approx(-80.0, abs=0.1)
+    assert L["snr"] is None and L["leakageOver"]
+    text = [c["text"] for c in r["checks"] if "stands too far over" in c["text"]]
+    assert len(text) == 1 and "so SNR read nothing" in text[0]
+    assert text[0].endswith("Read the tone by Resample reads them.") and "Equiripple" not in text[0]
+    assert "Round to the FFT" not in text[0] and "Hann window" not in text[0]
+    raw, s = _outside_at(20.5)
+    ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Resample"}}))["channels"]["L"]
+    L = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))["channels"]["L"]
+    assert L["snr"] == pytest.approx(ref["snr"], abs=0.2) and not L["leakageOver"]
+
+
+def test_blackman_harris_says_less_where_its_leakage_model_is_out():
+    """Blackman-Harris's sidelobes are tiny but hard to fit: a 31.3 Hz tone between bins with its leakage at about
+    the noise's level read SNR 2.4 dB out in one of four. Its SNR reads nothing there; THD+N, which the leakage is far
+    under, stands."""
+    raw, s = _outside_at(31.3)
+    L = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Blackman-Harris", "fit": "Window"}}))["channels"]["L"]
+    assert L["snr"] is None and L["leakageOver"] and L["thdn"] == pytest.approx(-80.0, abs=0.1)
+    assert M.leak_trust("hann") > 1 > M.leak_trust("blackmanharris")
+
+
+def _outside_8192(f, seed, h3=0.5e-4, wiring=None):
+    fake = FakeAnalyzer(wiring=wiring or {"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed, hum=[(f, 0.5)] + ([(3 * f, h3)] if h3 else []))
+    qa = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = cfg(thd={"wave": "Off: listen only", "fft": 8192, "range": 0, "xtalk": "Off", "fund": "Strongest peak"})
+    return run(qa, s)[0], s
+
+
+@pytest.mark.parametrize("f,seed,h3", [(29.88, 1, 0.5e-4), (31.29, 1, 0.5e-4), (31.29, 2, 0.5e-4), (36.91, 1, 0.5e-4),
+                                       (43.36, 1, 0.5e-4), (42.58, 2, 0.0), (46.95, 3, 0.5e-4)])
+def test_hann_says_less_where_its_leakage_model_walked_off_or_cant_be_checked(f, seed, h3):
+    """An outside tone a few bins up at 8192 points (H3 -80 dBc, or none), read by Window through Hann: its harmonics'
+    lobes leave only far bins to fit the leakage model to, and the fit walked off (the model twice or half the bins it
+    was fitted to) or, with too few bins to tell, went unseen. What it left read THD+N 25 to 59 dB high, THD 51 dB high
+    and SNR 37 dB low, while the bound of ten times what it leaves passed on the model's own error, and a check said
+    THD+N read nothing while it read, and that harmonics fell above the band (H10 of 31 Hz is at 313 Hz). Every figure
+    shown now stands within 1 dB of Resample's on the same record, or reads nothing and the check says why."""
+    raw, s = _outside_8192(f, seed, h3)
+    ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Resample"}}))["channels"]["L"]
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))
+    L = r["channels"]["L"]
+    for k in ("thdn", "snr", "thd"):
+        if L[k] is not None:
+            assert L[k] == pytest.approx(ref[k], abs=1.0), k
+    assert not any("THD reads above THD+N" in c["text"] for c in r["checks"])
+    if L["thdn"] is None and not L["harmonicsUnread"]:
+        assert L["leakageOver"]
+        text = [c["text"] for c in r["checks"] if c["text"].startswith("The tone's leakage through Hann")]
+        assert len(text) == 1 and "THD+N and SNR read nothing" in text[0] and "Equiripple" not in text[0]
+
+
+def test_a_walked_off_leakage_model_is_named_as_such_and_its_harmonics_stand_clear_of_its_error():
+    raw, s = _outside_8192(31.29, 1)
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))
+    L = r["channels"]["L"]
+    assert L["thdn"] is None and L["snr"] is None and L["leakageOver"]
+    assert L["thd"] is None or L["thd"] < -79                         # H3 -80 dBc: no harmonic read out of the model's error
+    text = [c["text"] for c in r["checks"] if c["text"].startswith("The tone's leakage through Hann")]
+    assert len(text) == 1 and "missed the bins it was fitted to" in text[0]
+    assert text[0].endswith("Read the tone by Resample reads them.")
+    sp = M.spectrum(raw.arrays["L"][0].astype(float), FS, "hann")
+    t = M.analyse_tone_spectrum(sp, 31.29, max_harmonic=10)
+    assert t.leakage_misfit is not None and abs(t.leakage_misfit) > M.LEAK_MISFIT and t.leakage_over
+
+
+def test_the_leakage_check_names_the_channel_whose_reading_it_took_away():
+    """With the tone on the left input only, the check said "so SNR read nothing" of both inputs; the right input's
+    SNR (of its noise) still read. It names the left."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±"}, seed=1, hum=[(31.3, 0.5), (93.9, 0.5e-4)])
+    qa = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = cfg(thd={"wave": "Off: listen only", "fft": 65536, "range": 0, "xtalk": "Off", "fund": "Strongest peak", "win": "Hann", "fit": "Window"})
+    r = run(qa, s)[1]
+    C = r["channels"]
+    assert C["L"]["leakageOver"] and C["L"]["snr"] is None and not C["R"]["leakageOver"]
+    text = [c["text"] for c in r["checks"] if c["text"].startswith("The tone's leakage through Hann")]
+    assert len(text) == 1 and "so the left input's SNR read nothing" in text[0]

@@ -82,6 +82,13 @@ class Handler(BaseHTTPRequestHandler):
     def _read_body(self) -> None:
         """Read the whole body before anything else, so a handler that ignores it can't leave it on a kept-alive
         connection (where it would be taken for the start of the next request)."""
+        te = (self.headers.get("Transfer-Encoding") or "").strip().lower()
+        if te:                                         # a chunked body is read, never left on the connection unread
+            if te != "chunked":
+                self.close_connection = True
+                raise ApiError(400, "bad_request", f"Transfer-Encoding {te} isn't read: send the body with a Content-Length, or chunked.")
+            self._raw_body = self._read_chunked()
+            return
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -90,6 +97,31 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             raise ApiError(413, "too_large", "Request body too large.")
         self._raw_body = self.rfile.read(n) if n > 0 else b""
+
+    def _read_chunked(self) -> bytes:
+        """A body sent with Transfer-Encoding: chunked, its chunks joined (2 MB at most, as any body)."""
+        parts, total = [], 0
+        while True:
+            line = self.rfile.readline(1026)
+            try:
+                size = int(line.split(b";")[0].strip(), 16)
+            except ValueError:
+                self.close_connection = True
+                raise ApiError(400, "bad_request", "The chunked body can't be read: a chunk's size isn't a number.") from None
+            if size == 0:
+                while self.rfile.readline(1026) not in (b"\r\n", b"\n", b""):     # the trailer, to its blank line
+                    pass
+                return b"".join(parts)
+            total += size
+            if total > 2_000_000:
+                self.close_connection = True
+                raise ApiError(413, "too_large", "Request body too large.")
+            chunk = self.rfile.read(size)
+            if len(chunk) < size:
+                self.close_connection = True
+                raise ApiError(400, "bad_request", "The chunked body ended before its last chunk.")
+            parts.append(chunk)
+            self.rfile.readline(1026)                  # the chunk's closing CRLF
 
     def _body(self) -> dict:
         raw = getattr(self, "_raw_body", b"")
@@ -130,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization") or ""
         if auth.startswith("Bearer "):
             tok = auth[7:].strip()
-        return secrets.compare_digest(tok, self.app.token)
+        return secrets.compare_digest(tok.encode("utf-8"), self.app.token.encode("utf-8"))    # bytes: any character is compared, none crashes
 
     def _origin_ok(self) -> bool:
         origin = self.headers.get("Origin")
@@ -320,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.confirm_hookup(b.get("checks"), b.get("by")))
 
-    @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped|glitch} (none: all of them).")
+    @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped|glitch|ranged} (none: all of them).")
     def post_alerts_clear(self):
         self._json(200, self.ctl.clear_alerts(self._body().get("kind")))
 
@@ -437,7 +469,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.measure_path(str(b.get("what") or "pad"), b.get("by")))
 
-    @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured.")
+    @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout, Outputs off stops it: 409 relock_stopped): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured.")
     def post_relock(self):
         self._json(200, self.ctl.measure_relock(self._body().get("by")))
 
@@ -540,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_results_readings(self, m):
         from .readings import readings_rows
         res = self.ctl.results(m)
-        rows = readings_rows(m, res["results"]) if res["results"] else []
+        rows = readings_rows(m, res["results"], self.ctl.settings.get(m)) if res["results"] else []
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
@@ -570,12 +602,12 @@ class Handler(BaseHTTPRequestHandler):
     def get_runs(self):
         self._json(200, {"runs": self.ctl.runs(self.query.get("suspect", "") not in ("", "0", "false"))})
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V): ?part= (main, or another pair the run kept), ?normalise=1.")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/audio\.wav", "A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out): ?part= (main, or another pair the run kept), ?normalise=1.")
     def get_run_audio(self, rid):
         wav, info = self.ctl.run_audio(rid, self.query.get("part") or None, self.query.get("normalise", "") not in ("", "0", "false"))
         self._send(200, wav, "audio/wav", {"Content-Disposition": f'attachment; filename="{rid}_{info["measurement"]}.wav"'})
 
-    @route("POST", r"/api/v1/runs/(r[0-9]+)/audio", "Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV}.")
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/audio", "Write a run's recording to a WAV file: {path?, part?, normalise?} (the project's recordings folder without a path). Returns {path, bytes, rate, frames, seconds, part, parts, peakV, fullScaleV, extDb}.")
     def post_run_audio(self, rid):
         b = self._body()
         self._json(200, self.ctl.export_run_audio(rid, b.get("path"), b.get("part"), bool(b.get("normalise"))))
@@ -608,10 +640,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_run(self, rid):
         self._json(200, self._strip(self.ctl.run_record(rid)))
 
-    @route("GET", r"/api/v1/runs/(r[0-9]+)/data\.csv", "A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds).")
+    @route("GET", r"/api/v1/runs/(r[0-9]+)/data\.csv", "A run's data as CSV: its details, every reading, every point of its graphs (what a report's CSV holds): ?analysis=now (as the window shows it, the default) or measured.")
     def get_run_csv(self, rid):
         rec = self.ctl.run_record(rid)
-        self._send(200, self.ctl.run_csv(rid).encode("utf-8"), "text/csv; charset=utf-8",
+        self._send(200, self.ctl.run_csv(rid, self.query.get("analysis") or "now").encode("utf-8"), "text/csv; charset=utf-8",
                    {"Content-Disposition": f'attachment; filename="{rid}_{rec["meas"]}.csv"'})
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/plot\.png", "A PNG of one run as it was taken: ?view=&width=&height=&theme=.")
@@ -626,8 +658,12 @@ class Handler(BaseHTTPRequestHandler):
     @route("POST", r"/api/v1/export/png", "Save a graph as a PNG in the project's reports/graphs folder: {runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text}.")
     def post_export_png(self):
         b = self._body()
+        width, height = b.get("width", 1800), b.get("height", 780)
+        for k, v in (("width", width), ("height", height)):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not float(v).is_integer():
+                raise ApiError(400, "bad_request", f"{k} is a whole number of pixels.")
         self._json(200, self.ctl.export_png(b.get("runId"), b.get("measurement"), b.get("view"), str(b.get("theme", "light")),
-                                            int(b.get("width", 1800)), int(b.get("height", 780)), b.get("overlays"), b.get("zoom"),
+                                            int(width), int(height), b.get("overlays"), b.get("zoom"),
                                             b.get("title"), b.get("stamp")))
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/steps/([0-9]+)", "A stepped sweep's step (from 0): its spectrum and triggered waveform.")
@@ -773,7 +809,7 @@ class Handler(BaseHTTPRequestHandler):
     def delete_project(self):
         self._json(200, self.ctl.delete_project(str(self._body().get("confirm", ""))))
 
-    @route("DELETE", r"/api/v1/projects/recent", "Take a project off the recent list (nothing on disk is touched): {path}.")
+    @route("DELETE", r"/api/v1/projects/recent", "Take a project off the recent list (nothing on disk is touched): {path}, as the list gives it or one that comes to the same place (404 no_such_project: none on the list is there).")
     def delete_recent(self):
         self._json(200, self.ctl.forget_recent(str(self._body().get("path", ""))))
 
@@ -887,13 +923,13 @@ class Handler(BaseHTTPRequestHandler):
     def get_log(self):
         self._json(200, {"log": self.ctl.log(self._int("after", 0), self.query.get("all", "") not in ("", "0", "false"))})
 
-    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all | recipeRun?: q id | series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, marginDb?, theme?: light|bw, title?}.")
+    @route("POST", r"/api/v1/report", "Make a report: {format: pdf|csv|both, runIds? | scope?: shown|latest|all | recipeRun?: q id | series?: job id, sections?: {cover, summary, grades, contents, graph, harmonics, readings, checks, settings, notes, combined, log}, views?: shown|all|[view]|{measurement: [view]}, analysis?: now|measured, marginDb?, theme?: light|bw, title?}.")
     def post_report(self):
         from .report import make_report
         b = self._body()
         self._json(200, make_report(self.ctl, b.get("format", "both"), b.get("runIds"), b.get("scope"), b.get("sections"),
                                     str(b.get("theme", "light")), b.get("title"), b.get("views"), b.get("marginDb"),
-                                    b.get("recipeRun"), b.get("series")))
+                                    b.get("recipeRun"), b.get("series"), b.get("analysis")))
 
     @route("GET", r"/api/v1/files", "Download a file the app made (a report): ?path= (inside the projects folder or the open project).")
     def get_file(self):
@@ -965,10 +1001,15 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, p.read_bytes() if p.exists() else b"{}", "application/json; charset=utf-8")
 
     def _png(self, m: str, results: dict, annotations=None) -> None:
-        from .plots import render_png
+        from .plots import VIEW_MAP, VIEWS, render_png
         with self.ctl.lock:
             settings = self.ctl.get_settings()
         view = self.query.get("view") or None
+        if view is not None and view not in VIEWS[m]:  # the setting's label (Spectrum) is taken for the view's name, as export/png takes it
+            if VIEW_MAP[m].get(view) is None:
+                raise ApiError(400, "bad_view", f"view for {m} is one of {', '.join(VIEWS[m])} (or the setting's label: "
+                                                f"{', '.join(VIEW_MAP[m])}).")
+            view = VIEW_MAP[m][view]
         png = render_png(m, results, settings, view=view, width=self._int("width", 1200), height=self._int("height", 520),
                          theme=self.query.get("theme", "light"), annotations=annotations)
         self._send(200, png, "image/png")
@@ -1070,7 +1111,7 @@ BODY: Dict[str, tuple] = {
     "post_templates": ("name",),
     "post_project_export": ("path",),
     "post_projects_import": ("path", "folder"),
-    "post_report": ("format", "runIds", "scope", "sections", "views", "marginDb", "theme", "title", "recipeRun", "series"),
+    "post_report": ("format", "runIds", "scope", "sections", "views", "marginDb", "theme", "title", "recipeRun", "series", "analysis"),
     "post_reveal": ("path",),
     "post_selftest": ("mode", "done", "ok", "steps", "errors", "beat", "current", "peek", "visibility", "userAgent"),
     "post_quit_answer": ("answer",),

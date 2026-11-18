@@ -10,6 +10,7 @@ from app import maxout as MO
 from app import settings as ST
 from app.readings import readings_rows
 from qa403 import QA403
+from qa403 import signals
 from qa403.fake import FakeAnalyzer
 
 
@@ -191,6 +192,27 @@ def test_both_channels_reach_their_own_maximum():
     assert rb["channels"]["L"]["burst"]["reached"] and rb["channels"]["R"]["burst"]["reached"]
 
 
+def test_the_help_says_how_far_the_channel_that_crosses_first_is_driven_past_it():
+    """loads-r1-1: the help said a device started under the target is never driven more than one 3 dB step past it;
+    with channels 6 dB apart the search for the second drove the first 6.5 dB past its own 1 % point."""
+    import json
+    import os
+    import app as A
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R"}, dut_gain_db=20.0, dut_clip_v=12.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, startLevel=-40.0, top=6.0)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    past = max(st["dbv"] for st in r["steps"]) - L["genDbv"]
+    assert past > MO.COARSE_DB                                          # more than one step past L's own target
+    assert past <= (R["genDbv"] - L["genDbv"]) + MO.COARSE_DB + 0.01      # at most the gap and one step more
+    help_ = json.load(open(os.path.join(A.__path__[0], "ui", "help.json"), encoding="utf-8"))
+    para = help_["topics"]["maxout"]["paras"][0]
+    assert "the device is never driven more than one 3 dB step past it" not in para
+    assert "the gap between the two channels’ maxima" in para and "one 3 dB step more" in para
+
+
 def test_the_iso_list_holds_1_khz_and_a_search_over_at_the_start_climbs_through_noise():
     """A87: the 'ISO' list skipped 1 kHz (800 Hz stood in); A88: over at the first level the search went down to -80 dBV."""
     assert 1000.0 in E.step_points({"start": 20.0, "stop": 20000.0, "pts": "ISO", "spacing": "Log"}, "tvf")
@@ -242,3 +264,151 @@ def test_a_compression_stop_reads_at_most_and_a_small_power_in_milliwatts():
     r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
     assert re.search(r": (more than )?\d+(\.\d+)? (mW|µW) / ", r["summary"]), r["summary"]
     assert not re.search(r"\d\.\d{4,} W|e-0", r["summary"])
+
+
+def go_session(qa, session, **g):
+    s = ST.validate_patch(ST.defaults(), {"session": dict({"dut": "device", "device": "Test amp", "load": 8.0}, **session),
+                                          "maxout": dict({"fft": 8192}, **g)})
+    raw = MO.acquire(E.Ctx(qa, s))
+    return raw, MO.analyse(raw, s), s
+
+
+def test_a_search_the_loads_rating_stopped_names_the_rating_not_the_inputs():
+    raw, r, s = go_session(amp(), {"loadWatts": 0.5})
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["why"] == "the load's rating" and L["dbv"] <= E.parts_limit(s)[0] + 0.01
+    texts = [c["text"] for c in r["checks"]]
+    assert any("stopped short of the 0.5 W the 8 Ω load is rated for" in t and "at the highest level" in t for t in texts), texts
+    assert not any("inputs' limit" in t for t in texts)
+    assert MO._status(L) == "limit"
+    assert MO.limit_reason(ST.validate_patch(ST.defaults(), {"path": {"extL": -20.0, "extR": -20.0, "extMaxV": 2.0}}))[0] == "the divider's limit"
+    assert MO.limit_reason(ST.defaults()) == ("the inputs' limit", "")
+
+
+def test_a_device_over_the_target_at_every_level_gets_no_figure():
+    # second harmonic rising with the level, noise falling: never as low as 0.1 % THD+N
+    raw, r, s = go_session(amp(dut_clip_v=None, dut_noise=3e-4, distortion=(0.006, 0.0)), {}, target=0.1)
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["why"].startswith("over the target")
+    assert r["summary"] == "Maximum output at 0.1 % THD+N: over the target at every level / over the target at every level"
+    row = readings_rows("maxout", r)[0]
+    assert row[1] == row[2] == "over the target at every level"
+    assert any("at the highest level" in c["text"] for c in r["checks"])
+
+
+def test_the_rated_margin_is_given_only_for_a_maximum_found():
+    raw, r, s = go_session(amp(dut_clip_v=None), {"rated": 50, "ratedUnit": "W"})
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["why"] == "the generator's limit" and "againstRatedDb" not in L
+    assert not any(row[0].strip() == "against the rated output" for row in readings_rows("maxout", r))
+    raw, r, s = go_session(amp(), {"rated": 1, "ratedUnit": "W"})        # one that clips: reached, so a margin
+    assert r["channels"]["L"]["reached"] and r["channels"]["L"]["againstRatedDb"] is not None
+
+
+def test_the_short_term_time_follows_the_fft_size():
+    raw, r, s = go(amp(), fft=8192)
+    texts = [c["text"] for c in r["checks"] if c["text"].startswith("Short-term")]
+    assert texts and "about 0.26 s" in texts[0], texts                   # (8192 + 2 × 2048 lead-in and tail) / 48 kHz
+
+
+def test_a_gain_that_rises_with_the_level_is_not_compression():
+    # noise at the bottom, a cubic term at the top that expands the gain: over 1 % everywhere, and nothing compresses
+    raw, r, s = go_session(amp(dut_clip_v=None, dut_noise=0.003, distortion=(0.0, 0.5)), {})
+    L = r["channels"]["L"]
+    assert L["why"] == "over the target at every level tried", L
+    assert not any(st.get("compressed") for st in raw.meta["steps"])
+    assert not any("compressing" in c["text"] for c in r["checks"])
+    seen = []
+    assert MO._drop(seen, -10.0, 21.0) == 0.0 and MO._drop(seen, -20.0, 20.0) == 0.0     # a lower level after a higher: no fall
+    assert MO._drop(seen, -5.0, 18.5) == pytest.approx(2.5)                               # a higher level, gain under the lower ones'
+
+
+def test_the_burst_says_what_played():
+    raw, r, s = go(amp(), mode="Burst")
+    b = r["burst"]
+    assert b["cyclesOn"] == 20 and b["cyclesBefore"] == 212                # (2048 lead-in + 8160) / 48 frames a cycle
+    rows = [row[0] for row in readings_rows("maxout", r)]
+    assert "Burst output (20 cycles after 212 at −20 dB)" in rows, rows
+    assert not any("cycles in 500" in x for x in rows)
+
+
+def test_the_burst_at_the_ceiling_plays_and_stays_under_it():
+    # the burst's edges ring past the sine's peak (0.017 % at 1 kHz, 0.6 % at 10 kHz, 8 frames a cycle): scaled on its
+    # samples, the burst at 0 dBV was refused by the ceiling check, and the search, which climbs to 0 dBV, stopped there
+    qa = QA403(FakeAnalyzer(), relock_s=0, settle_s=0)
+    qa.connect()
+    qa.arm(0.0)
+    for f in (1000.0, 10000.0):
+        _, spc = MO.burst_frequency(f, 48000)
+        x, s0 = MO.burst_wave(48000, 16384, spc, 0.0)
+        qa._check_ceiling(x)
+        fine = np.abs(signals._oversampled(np.concatenate([x, np.zeros(4096)]), 16)).max()
+        assert math.sqrt(2) * 0.99 < fine <= math.sqrt(2) * (1 + 1e-6), f
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=50)
+    qa = QA403(fake, relock_s=0, settle_s=0.05)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV)
+    s = ST.validate_patch(ST.defaults(), {"path": {"mode": "Unbalanced"}, "session": {"dut": "none"},
+                                          "maxout": {"mode": "Burst", "freq": 1000.0, "startLevel": -6.0}})
+    r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
+    assert r["burst"] and "more than 1 V" in r["summary"], r["summary"]
+
+
+
+def test_a_pinned_output_range_stops_the_search_at_the_generators_limit(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Pin")
+        c.patch_settings({"analyzer": {"settle": 0.1, "outRange": -2}, "path": {"mode": "Unbalanced"},
+                          "maxout": {"startLevel": -12.0, "top": 0.0, "fft": 8192}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        j = c.wait_job(c.run("maxout")["id"], 120)
+        assert j["state"] == "done", j
+        r = c.results("maxout")["results"]
+        L = r["channels"]["L"]
+        assert not L["reached"] and L["why"] == "the generator's limit" and L["genDbv"] <= -2.0 - 0.5 + 1e-6
+    finally:
+        c.shutdown()
+
+
+def test_across_frequency_the_summary_says_its_frequency_its_power_bandwidth_and_what_was_left_out():
+    """Across frequency, the summary's figure is the one at 1 kHz, and says so; then the power bandwidth it found (a
+    band edge at the end of what was measured reads 'or lower' / 'or higher'), and the frequencies left out (beyond the
+    reach of the metric at this sample rate): never only the 1 kHz figure, as if it were a bandwidth."""
+    raw, r, s = go(amp(), mode="Across frequency", start=20.0, stop=20000.0, pts="1")
+    bw = r["channels"]["L"]["bandwidth"]
+    assert bw["lo"]["beyond"] and bw["hi"]["beyond"]
+    lead = r["summary"].split(" · ")[0]
+    assert lead.startswith("Maximum output at 1 % THD+N at 1 kHz: ")
+    from app import words as W
+    assert f"power bandwidth {W.hz(bw['lo']['hz'])} or lower to {W.hz(bw['hi']['hz'])} or higher (−3 dB against its maximum at 1 kHz)" in r["summary"]
+    assert "left out: 10 kHz, 20 kHz (beyond the reach of THD+N)" in r["summary"]
+    one = go(amp(), freq=1000.0)[1]                                       # one frequency: as it was
+    assert one["summary"].startswith("Maximum output at 1 % THD+N: ") and "bandwidth" not in one["summary"]
+
+
+def test_the_summary_gives_the_input_that_reaches_the_target():
+    """A phono stage's overload is quoted as its input at the target: the summary gives the input for it beside the
+    output (where every channel reached the target; one that didn't has no input for it)."""
+    from app import words as W
+    raw, r, s = go(amp())
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    want = " / ".join(W.volts(10 ** (ch["genDbv"] / 20)) for ch in (L, R))
+    assert f" · input for it {want}" in r["summary"] and r["summary"].split(" · ")[0].startswith("Maximum output at 1 % THD+N: ")
+    never = go(amp(dut_gain_db=0.0, dut_clip_v=None))[1]
+    assert "input for it" not in never["summary"]
+
+
+def test_a_search_that_can_t_read_its_metric_refuses_rather_than_climb(monkeypatch):
+    """A tone too few FFT bins up reads no THD+N: judged as -300 dB the search climbed until the gain fell 3 dB into
+    clipping and quoted 'at most' a figure at 1 % THD+N it never read (20 Hz on an 8k FFT did). The FFT now grows for
+    THD+N as for THD; where it couldn't, the search refuses."""
+    raw, r, s = go(amp(dut_clip_v=4.0, dut_knee=0.9), freq=20.0, startLevel=-30.0)
+    assert r["channels"]["L"]["reached"] and raw.meta["blocks"][0] > 8192
+    from qa403 import sweep as SW
+    monkeypatch.setattr(SW, "adaptive_n", lambda f, fs, n: n)            # an FFT that can't grow
+    with pytest.raises(E.MeasureError, match=r"at 20 Hz THD\+N reads nothing on an FFT of 8192 points.*larger FFT"):
+        go(amp(dut_clip_v=4.0, dut_knee=0.9), freq=20.0, startLevel=-30.0)

@@ -51,6 +51,41 @@ def test_every_signal_is_a_loop_with_its_peak_at_one():
         signals.loop_wave("Chirp", fs, n)
 
 
+def exact_loop_peak(x):
+    """A loop's peak between its samples by brute force: its trigonometric interpolant summed directly, finely round
+    the crests of a 64x copy."""
+    n = len(x)
+    X = np.fft.rfft(x)
+    w = np.full(len(X), 2.0)
+    w[0] = 1.0
+    if n % 2 == 0:
+        w[-1] = 1.0
+    k = np.arange(len(X))
+    a = np.abs(signals._oversampled(x, 64))
+    best = float(a.max())
+    for c in np.argsort(-a)[:40]:
+        t = c / 64 + np.linspace(-1 / 64, 1 / 64, 41)
+        best = max(best, float(np.abs(np.real(np.exp(2j * np.pi * np.outer(t, k) / n) @ (X * w)) / n).max()))
+    return best
+
+
+def test_a_loop_s_peak_between_samples_is_read_finely_enough_for_the_ceiling():
+    # white noise to 20 kHz at 48 kHz: an 8x copy alone read its peak 0.28 % low, under the ceiling check's own reading,
+    # so the generator's noise at 0 dBV was refused on Auto
+    for kind, n in (("White noise", 8192), ("White noise", 32768), ("Pink noise", 16384)):
+        x, _ = signals.loop_wave(kind, 48000, n, noise_top_hz=20000.0)
+        assert exact_loop_peak(x) == pytest.approx(1.0, abs=1e-6), (kind, n)
+        assert signals.true_peak_of(x, periodic=False) <= 1.0 + 1e-9, (kind, n)   # the check's estimate, never over it
+
+
+def test_noise_at_the_ceiling_plays_on_auto():
+    for kind, fft in (("White noise", 8192), ("White noise", 32768), ("Pink noise", 16384)):
+        # the loop is scaled to the ceiling's peak by the estimate the check uses (or finer): it was refused on Auto
+        # (the first look on +42 dBV) by a few hundredths of a dB
+        raw, r, s = play(bench(realtime=50), signal=kind, level=ST.CEILING_DBV, range="Auto", fft=fft, noiseTop="20 kHz")
+        assert raw.meta["played_s"] > 0 and raw.meta["input_range"] < 42 and np.max(np.abs(raw.arrays["L"])) > 0.5, (kind, fft)
+
+
 def test_the_live_generator_plays_a_loop_without_a_break():
     qa = bench()
     n = 4096
@@ -127,3 +162,48 @@ def test_the_right_channels_phase_is_exact_and_reported_and_noise_has_no_tone_re
     r2 = G.analyse(G.acquire(E.Ctx(qa, s2)), s2)
     assert r2["toneless"] and r2["channels"]["L"]["thdn"] is None and r2["channels"]["L"]["snr"] is None and r2["channels"]["L"]["harmonics"] == []
     assert r2["channels"]["L"]["level"] is not None and any("No tone" in c["text"] for c in r2["checks"])
+
+
+def test_am_and_fm_name_the_modulation_rate_they_play():
+    """The loop is one block long, so 1 Hz asked played 5.86 Hz with an 8k block while the text said 'at 1 Hz'."""
+    qa = bench()
+    raw, r, s = play(qa, signal="AM", freq=1000.0, modHz=1.0, depth=50.0, fft=8192)
+    x, _ = signals.loop_wave("AM", 48000, 8192, f=1000.0, mod_hz=1.0, depth=50.0)
+    X = np.abs(np.fft.rfft(x))
+    k = int(np.argmax(X))
+    played = (int(np.argmax(X[k + 1:k + 200])) + 1) * 48000 / 8192                 # the sideband's distance from the carrier
+    assert r["signal"]["modHz"] == pytest.approx(played, rel=1e-3)
+    assert f"AM 50 % at {played:.4g} Hz" in r["signal"]["text"] and " at 1 Hz" not in r["summary"]
+    assert any(c["text"].startswith(f"The modulation plays at {played:.4g} Hz") for c in r["checks"])
+    raw, r, s = play(qa, signal="FM", freq=1000.0, modHz=93.75, deviation=100.0, fft=8192)     # on a bin: as typed, nothing said
+    assert "at 93.75 Hz" in r["signal"]["text"] and not any("modulation plays" in c["text"] for c in r["checks"])
+
+
+def test_the_modulation_rate_is_placed_as_a_tone_is_and_the_guide_says_so():
+    """The guide said modHz moves to the nearest multiple of the rate over fft; on a bin that repeats within 256 frames
+    it goes to the one beside it (375 Hz on 131072 at 48 kHz is bin 1024 and plays 374.634 Hz, as a tone would)."""
+    from pathlib import Path
+    step = 48000 / 131072
+    assert 375.0 / step == 1024 and G.played_mod_hz({"modHz": 375.0}, 48000, 131072) == pytest.approx(1023 * step)
+    assert G.played_mod_hz({"modHz": 1500.0}, 48000, 8192) == pytest.approx(1494.140625)
+    assert G.played_mod_hz({"modHz": 1.0}, 48000, 8192) == pytest.approx(48000 / 8192)            # the nearest, a long period
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "api.md").read_text(encoding="utf-8")
+    assert "moved to the nearest multiple of the rate over `fft`" not in guide
+    assert "the one beside it when the nearest would repeat within 256 frames" in guide and "plays 374.634 Hz" in guide
+    assert signals.MIN_PERIOD_FRAMES == 256
+
+
+def test_the_level_says_peak_as_a_sine_and_gives_the_signals_own_rms():
+    """Noise at -10 dBV (peak as a sine) is -20.3 dBV RMS: the summary read 'at -10.0 dBV ... back -20.3', a loss that isn't there."""
+    qa = bench()
+    for kind, kw in (("White noise", {}), ("Square", {"freq": 1000.0}), ("Burst", {"freq": 1000.0, "on": 10, "period": 100, "down": "Silent"})):
+        raw, r, s = play(qa, signal=kind, **kw)
+        x = raw.arrays["L"].astype(float).ravel()
+        back = 20 * math.log10(float(np.sqrt(np.mean((x - x.mean()) ** 2))))
+        # a straight loopback returns what played; a burst on in 10 of 100 cycles is 10 dB under its sine (the block
+        # isn't a whole number of its periods, so it is held to that instead)
+        assert r["signal"]["rmsDbv"] == pytest.approx(-20.0 if kind == "Burst" else back, abs=0.2)
+        said = f"-10.0 dBV peak as a sine ({r['signal']['rmsDbv']:+.1f} dBV RMS)"
+        assert said in r["summary"] and said in readings_rows("gen", r)[0][1]
+    raw, r, s = play(qa, signal="Sine", freq=1000.0)
+    assert "at -10.0 dBV for" in r["summary"] and "peak as a sine" not in r["summary"]

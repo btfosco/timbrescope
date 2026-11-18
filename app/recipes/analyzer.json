@@ -12,7 +12,7 @@
  },
  "steps": [
   {
-   "name": "Its noise, the floor of every input range, the outputs' own noise, the inputs' settling",
+   "name": "Its noise: each input range's floor, the outputs' noise, the inputs' settling",
    "meas": "noise",
    "settings": {
     "noise": {

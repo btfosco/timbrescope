@@ -103,3 +103,18 @@ def test_attack_and_release_by_each_rule():
     flat = np.sin(2 * np.pi * 1000 * np.arange(3 * FS) / FS) * np.where(((np.arange(3 * FS) // 48) % 1000) < 200, 1.0, 0.1)
     q = RV.analyse({"L": np.array([flat]), "R": np.array([flat])}, FS, 1000.0, 200, 1000, 20.0, rule="Time constant")["channels"]["L"]
     assert q["attackMs"] is None and q["releaseMs"] is None                                                      # no change to time
+
+
+def test_a_stage_swept_into_clipping_is_not_read_as_a_compressor():
+    """A plain 20 dB stage with no compressor, swept past clipping, read 'compresses 1.42 : 1 above -10.4 dBV in': the
+    'ratio' only said how far past clipping the sweep ran. Its steps above the knee distort (4 to 11 % THD+N) where a
+    compressor's hardly do: it is called clipping and no ratio is given; a compressor keeps its ratio."""
+    clip = rows(lambda x: x + 20 if x < -12 else 8 + (x + 12) / 3)
+    for r in clip:
+        r["L"]["thdn"] = -100.0 if r["dbv"] < -12 else -32.0 + 1.5 * (r["dbv"] + 12)        # 2.5 % rising to 20 %
+    d = D.fit(clip, "L")
+    assert d["kind"] == "compression" and d["clipping"] and d["thdnAbove"] == pytest.approx(-14.0)
+    words = D.text(d)
+    assert "clipping" in words and "no ratio" in words and " : 1" not in words, words
+    comp = D.fit(rows(lambda x: x + 10 if x < -20 else -10 + (x + 20) / 4, thdn=-70.0), "L")
+    assert not comp["clipping"] and D.text(comp).startswith("compresses 4.00 : 1")

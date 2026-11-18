@@ -31,7 +31,7 @@ from . import plots                                                        # noq
 from . import settings as ST                                               # noqa: E402
 from . import words as W                                                   # noqa: E402
 from .controller import ApiError                                           # noqa: E402
-from .readings import analyzer_line as _analyzer_line, drive_line, levels_text, readings_rows, write_csv   # noqa: E402,F401
+from .readings import analyzer_line as _analyzer_line, as_measured_words, as_now_words, as_window, drive_line, levels_text, readings_rows, write_csv   # noqa: E402,F401
 
 
 
@@ -158,6 +158,9 @@ def _text_page(book, lines, title):
 SECTIONS = ("cover", "summary", "grades", "contents", "graph", "harmonics", "readings", "checks", "settings", "notes", "combined", "log")
 DEFAULT_SECTIONS = {k: k not in ("log", "contents", "harmonics", "combined") for k in SECTIONS}
 SCOPES = ("shown", "latest", "all")
+# what a run's figures and verdict are: "now", analysed again with the analysis settings, view and limits in force (as
+# the window shows a run, its own on show and any opened or laid over it), or "measured", as they were when it was made
+ANALYSES = ("now", "measured")
 # how a recipe run ended, in words: an execution state never reads as a verdict ("couldn't run", not "failed"; a run
 # stopped by a step that failed its limit says so)
 STATE_WORDS = {"done": "ran through", "failed": "couldn't run", "stopped": "stopped at a step that failed its limit", "cancelled": "cancelled"}
@@ -238,16 +241,20 @@ def _close(used: Optional[float], tight: bool, by: Optional[float], curve_used: 
 
 
 def _pick(ctl, run_ids, scope) -> List[str]:
-    """The runs a report covers: as listed, or those on show, the latest of each measurement, or every run."""
+    """The runs a report covers: as listed, or those on show, the latest of each measurement (the newest by when it was
+    made: a run imported from another project keeps its own date, whatever its number; the later in the list on a tie),
+    or every run."""
     if run_ids is not None:
         return list(run_ids)
     if scope == "all":
         return [r["id"] for r in ctl.session.runs]
     if scope == "latest":
-        last = {}
+        last: dict = {}
         for r in ctl.session.runs:
-            last[r["meas"]] = r["id"]
-        return [last[m] for m in ST.MEASUREMENTS if m in last]
+            m = r["meas"]
+            if m not in last or str(r.get("created") or "") >= str(last[m].get("created") or ""):
+                last[m] = r
+        return [last[m]["id"] for m in ST.MEASUREMENTS if m in last]
     return [ctl.current[m] for m in ST.MEASUREMENTS if ctl.current[m]]
 
 
@@ -567,8 +574,9 @@ def _figure(rec: dict) -> tuple:
             x, unit = vals[c], "dB" if v.get("atLeast") else UNITS.get(m, "dB")
             if m in TOLERANCE:
                 text = f"±{W.fixed(x, 3)} dB"
-            elif m == "xtalk" and ((r.get("channels") or {}).get(c) or {}).get("worst") is None:
-                text = "< " + _num(x, unit)                # under the noise there: a bound
+            elif m == "xtalk" and (((r.get("channels") or {}).get(c) or {}).get("worst") is None
+                                   or ((r.get("channels") or {}).get(c) or {}).get("worstIsBound")):
+                text = "< " + _num(x, unit)                # under the noise there, or an uncounted tone's bound: a bound
             else:
                 text = _num(x, unit)
             what = str(v.get("metric") or "") + (f", {v['qualifier']}" if v.get("qualifier") else "")     # its band, weighting, detector
@@ -873,9 +881,13 @@ def _scoped(ctl, rr: List[dict], recipe_run: Optional[str], series: Optional[str
 
 def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, scope: Optional[str] = None,
                 sections: Optional[dict] = None, theme: str = "light", title: Optional[str] = None, views=None,
-                margin_db: Optional[float] = None, recipe_run: Optional[str] = None, series: Optional[str] = None) -> dict:
+                margin_db: Optional[float] = None, recipe_run: Optional[str] = None, series: Optional[str] = None,
+                analysis: Optional[str] = None) -> dict:
     """The runs: those listed (run_ids), a scope (on show, the latest of each measurement, every run), one recipe run's
-    (recipe_run, its q id) or a series' (series: the job id its rounds were kept under); one way only."""
+    (recipe_run, its q id) or a series' (series: the job id its rounds were kept under); one way only. analysis: "now"
+    (the default for runs listed or a scope: each run as the window shows it, analysed again with the analysis settings,
+    view and limits in force) or "measured" (as each run was made and graded; always so for a recipe run or a series,
+    whose steps were graded against their recipe's own limits)."""
     if fmt not in ("pdf", "csv", "both"):
         raise ApiError(400, "bad_format", "format is pdf, csv or both")
     named = [k for k, v in (("runIds", run_ids), ("scope", scope), ("recipeRun", recipe_run), ("series", series)) if v is not None]
@@ -890,6 +902,12 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
                        "(a recipe run's job).")
     if theme not in ("light", "bw"):
         raise ApiError(400, "bad_theme", "theme is light or bw")
+    if analysis is not None and analysis not in ANALYSES:
+        raise ApiError(400, "bad_analysis", 'analysis is "now" (as the window shows each run) or "measured" (as each run was made).')
+    if analysis == "now" and (recipe_run is not None or series is not None):
+        raise ApiError(400, "bad_analysis", "A recipe run's or a series' report gives its runs as measured: each step was graded "
+                       'against its recipe\'s own limits. Leave analysis out, or give "measured".')
+    how = analysis or ("measured" if recipe_run is not None or series is not None else "now")
     sec = dict(DEFAULT_SECTIONS)
     for k, v in (sections or {}).items():
         if k not in SECTIONS:
@@ -928,6 +946,11 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
                 recs.append(ctl.session.run_record(rid))
             except KeyError:
                 raise ApiError(404, "no_such_run", f"No run {rid}.")
+        made = _dt.datetime.now()
+        again = _as_now(ctl, recs, made) if how == "now" else []
+        if how == "measured":
+            for rec in recs:
+                rec["analysis"] = _as_measured(rec)
         run_views = {rec["id"]: _views_for(rec["meas"], rec["settings"], views) for rec in recs}
         blocks = _blocks(recs, rr, one_round=recipe_run is not None)
         labels = {b["group"]: _level_label(ctl, b["rounds"][0]) for b in blocks if b["kind"] == "series"}
@@ -941,6 +964,25 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         while out_dir.exists():                        # two reports in the same second: never write over the first
             out_dir, k = base.with_name(f"{base.name}-{k}"), k + 1
         out_dir.mkdir(parents=True)
+        sess = ctl.session
+        ctl.reports_writing += 1                       # the project stays open until the report and its log line are written
+    try:
+        for rec in again:                              # analysed outside the lock, as an overlay is: the window goes on
+            _analyse_again(ctl, rec, made)
+        files, pages, grades = _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title,
+                                             session, analyzer_line, log, run_views, how, made)
+        with ctl.lock:
+            sess.log("report", f"Report: {', '.join(Path(f).name for f in files)}", dir=str(out_dir))
+    finally:
+        with ctl.lock:
+            ctl.reports_writing -= 1
+    return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
+            "pages": pages, "grades": grades, "views": run_views, "analysis": how}
+
+
+def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title, session, analyzer_line,
+                  log, run_views, how, made):
+    """The report's files written into out_dir: (files, pages, grades)."""
     grades = []
     for rec in recs:
         g = grade(rec["meas"], rec.get("verdict"), margin)
@@ -961,6 +1003,8 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
     if fmt in ("pdf", "both"):
         p = out_dir / "report.pdf"
         job = {"recs": recs, "sec": sec, "theme": theme, "title": title, "session": session, "analyzer": analyzer_line,
+               "analysis": ("Figures and verdicts: " + (_as_now_words(made)[0].lower() + _as_now_words(made)[1:] if how == "now" else
+                            "as each run was measured, with the analysis settings and limits of its time") + "; each run's page says which"),
                "log": log, "views": run_views, "grades": grades, "margin": margin, "blocks": blocks, "labels": labels, "tables": tables}
         toc = _write(_Book(None, True), job, None) if sec["contents"] else []      # a first pass for the page numbers
         with PdfPages(p) as pdf:
@@ -968,10 +1012,51 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             _write(book, job, toc)
             pages = book.pages
         files.append(str(p))
-    with ctl.lock:
-        ctl.session.log("report", f"Report: {', '.join(Path(f).name for f in files)}", dir=str(out_dir))
-    return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
-            "pages": pages, "grades": grades, "views": run_views}
+    return files, pages, grades
+
+
+def _as_measured(rec: dict, why: str = "") -> str:
+    return as_measured_words(rec.get("created"), why)
+
+
+def _as_now(ctl, recs: List[dict], made) -> List[dict]:
+    """Each run as the window shows it (the lock held): its settings with the analysis settings, view and limits in force
+    (Controller._analysis_settings); the run on show takes the window's own results and verdict, the others are analysed
+    again after (returned, for _analyse_again)."""
+    again = []
+    for rec in recs:
+        m, rid = rec["meas"], rec["id"]
+        kept = rec.get("settings")
+        try:
+            rec["settings"] = ctl._analysis_settings(m, rid)
+        except Exception as e:                         # noqa: BLE001  (a run from an older version the settings no longer fit)
+            rec["settings"], rec["analysis"] = kept, _as_measured(rec, f"its settings couldn't be brought up to date: {e}")
+            continue
+        rec["_kept"] = {"settings": kept, "results": rec.get("results"), "verdict": rec.get("verdict")}
+        rec["analysis"] = _as_now_words(made)
+        if ctl.current.get(m) == rid and ctl._results.get(m) is not None:
+            shown = ctl.results(m)
+            rec["results"], rec["verdict"] = copy.deepcopy(shown["results"]), copy.deepcopy(shown["verdict"])
+            rec.pop("_kept")
+        else:
+            again.append(rec)
+    return again
+
+
+_as_now_words = as_now_words
+
+
+def _analyse_again(ctl, rec: dict, made) -> None:
+    """A run not on show analysed again with the settings _as_now gave it and graded against the limits in force, as
+    the window shows a run opened or laid over its graph (Controller.run_results); one that can't be is reported as
+    measured, and says why."""
+    kept = rec.pop("_kept")
+    try:
+        got = ctl.run_results(rec["id"])
+        rec["results"], rec["verdict"] = got["results"], got["verdict"]
+    except Exception as e:                             # noqa: BLE001  (its recording unreadable, or an analysis that fails now)
+        rec.update(kept)
+        rec["analysis"] = _as_measured(rec, f"it couldn't be analysed again: {getattr(e, 'message', None) or e}")
 
 
 def _num(v: float, unit: str, tolerance: bool = False) -> str:
@@ -1072,7 +1157,9 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
                                            ", ".join(x for x in (session.get("device"), session.get("model"), session.get("serial"), session.get("tubes")) if x)),
                   f"Operator: {session.get('operator') or '—'}", f"Notes: {session.get('notes') or '—'}", None,
                   job["analyzer"],
-                  f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by Timbrescope {APP_VERSION}", None]
+                  f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by Timbrescope {APP_VERSION}", job["analysis"], None]
+    elif sec["summary"] or sec["grades"]:              # what the figures and verdicts are, with them
+        lines += [job["analysis"], None]
     blocks, labels = job["blocks"], job["labels"]
     if sec["summary"]:
         passed = sum(1 for r in recs if r.get("verdict") and r["verdict"]["pass"])
@@ -1381,7 +1468,17 @@ def _settings_text(rec: dict, m: str) -> str:
     s = rec["settings"]
     g = s.get(m, {})
     keys = [k for k, f in ST.SCHEMA[m].items() if f.kind in ("run", "analysis") and (f.relevant is None or f.relevant(g))]
-    setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], g.get(k))}" for k in keys)
+    win = as_window(m, g)
+
+    def said(k):                                        # Units and External gain: which readings they apply to
+        if win and k == "units" and win[0] != "dBV":
+            return f" (the readings marked “in {win[0]}” only)"
+        if win and k == "extGain" and win[1]:
+            return " (taken off only the readings marked input-referred; the rest are at the analyzer’s inputs)"
+        if win and k == "extGain" and g.get("extGain"):
+            return " (taken off no reading: it falls out of dBr against the left channel’s level)"
+        return ""
+    setting = ", ".join(f"{ST.SCHEMA[m][k].label} {_setting_words(ST.SCHEMA[m][k], g.get(k))}{said(k)}" for k in keys)
     w = ST.wiring(s["path"])
     return f"Wiring: outputs {w['out']}, inputs {w['in']}, channels {w['channels']}.  Settings: " + setting + "."
 
@@ -1458,6 +1555,8 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     if v is not None:
         sub += "  ·  " + ("PASS" if v["pass"] else "FAIL") + f" ({_verdict_words(m, v, '≤')})"
     y = _put(fig, LEFT, y, _wrap(sub, width, 9), 9) + _line_h(9) - 0.02
+    if rec.get("analysis"):                            # the settings and limits its figures and verdict are of: now, or as measured
+        y = _put(fig, LEFT, y, _wrap(rec["analysis"] + ".", width, 8), 8, color="0.3") + _line_h(8) - 0.018
     answers = _answers_text(rec)
     if answers:                                        # what was typed at the recipe's step, kept with the run
         y = _put(fig, LEFT, y, _wrap("Typed at the step: " + answers, width, 8.5), 8.5) + _line_h(8.5) - 0.018
@@ -1477,7 +1576,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     rest = []
     on_page = BOTTOM + below < y - 0.15                # room for them at the foot of this page, under some readings
     if sec["readings"]:
-        rows = readings_rows(m, r)
+        rows = readings_rows(m, r, s.get(m))
         y -= 0.01
         _reading_head(fig, y)
         y, rest = _reading_rows_drawn(fig, y, rows, BOTTOM + below if on_page else BOTTOM)
@@ -1706,7 +1805,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
             f.text(x, yy, hd, fontsize=9, weight="bold")
     head(fig, y)
     pitch, extra = 0.02, _line_h(8.5)
-    for rec in recs[-18:][::-1]:
+    for rec in recs[::-1]:                             # every one the heading counts: the list goes on over the page
         v = rec.get("verdict")
         a = _wrap(_run_label(rec), cols[1] - cols[0] - 0.01, 8.5)
         c = _wrap(rec["results"].get("summary", "") + ("" if v is None else "  PASS" if v["pass"] else "  FAIL"), RIGHT - cols[2], 8.5)

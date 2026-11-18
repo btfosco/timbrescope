@@ -37,6 +37,32 @@ def test_the_noise_headline_quotes_the_detected_figure_and_takes_the_external_ga
     t = HL.headline("noise", r)["text"]
     assert "−69.4" in t and "quasi-peak" in t and "468-weighted" in t and "−73.5" not in t
     t2 = HL.headline("noise", r, ext_db=20.0)["text"]
-    assert "−89.4" in t2 and "at the device" in t2
+    assert "−89.4" in t2 and "input-referred (less the 20 dB external gain)" in t2 and "output" not in t2     # audit reports-10: the tile's word
+
+
+def test_with_external_gain_the_headlines_say_the_figures_are_input_referred():
+    """window-1: less the external gain a noise figure is the device's input noise, not its output's; the THD headline
+    quoted the analyzer's level beside a Level tile showing it less the gain, and named no point."""
+    n = HL.headline("noise", {"weighting": "None", "channels": {"L": {"rms": -97.0, "humShare": 0.5}}}, ext_db=20.0)["text"]
+    assert n.startswith("Noise is −117.0 dBV (1.41 µV), unweighted, input-referred (less the 20 dB external gain):") and "device's output" not in n
+    ch = {"thdn": -60.0, "level": 6.0206, "watts": None}
+    t = HL.headline("thd", {"channels": {"L": ch}}, ext_db=20.0)["text"]
+    assert "at 200 mV input-referred (2 V at the analyzer)" in t
+    t = HL.headline("thd", {"channels": {"L": dict(ch, watts=0.5)}}, ext_db=20.0)["text"]
+    assert "at 200 mV input-referred (2 V at the analyzer, 500 mW)" in t
+    assert "at 2 V." in HL.headline("thd", {"channels": {"L": ch}})["text"]          # no gain: as before
     r3 = {"channels": {"L": {"rms": -73.5, "detected": None, "humShare": 0.01}, "R": {"rms": -73.7, "detected": None, "humShare": 0.01}}, "weighting": "A", "detector": "RMS"}
     assert "−73.5" in HL.headline("noise", r3)["text"] and "rms" not in HL.headline("noise", r3)["text"].lower()
+
+
+def test_the_distortion_headline_reads_only_the_channels_played_and_names_an_inverted_one_beside_an_unclear_one():
+    """channels-2: with one channel played the silent input's noise gave the worst THD+N and a polarity; an inverted
+    channel beside an unclear one was said to be 'inverted against the other'."""
+    ch = {"thdn": -100.0, "level": 0.0, "polarity": "same"}
+    noise = {"thdn": 30.0, "level": -113.0, "polarity": "inverted"}
+    t = HL.headline("thd", {"tone": {"channels": "L"}, "channels": {"L": ch, "R": noise}})["text"]
+    assert t.startswith("THD+N is −100.0 dB") and "inverted" not in t and "30.0" not in t
+    t = HL.headline("thd", {"tone": {"channels": "LR"}, "channels": {"L": dict(ch, polarity="unclear"), "R": dict(ch, polarity="inverted")}})["text"]
+    assert t.endswith("The right channel is inverted.")
+    t = HL.headline("thd", {"tone": {"channels": "LR"}, "channels": {"L": ch, "R": dict(ch, polarity="inverted")}})["text"]
+    assert t.endswith("One channel is inverted against the other.")

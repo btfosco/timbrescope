@@ -97,3 +97,35 @@ def test_every_block_is_read_and_aggregated_per_interval_and_places_parse_units(
     assert T.hand_places(["470R", "1k", "2k2", "10k"]) == [470.0, 1000.0, 2200.0, 10000.0]
     assert T.hand_places(["1,5 V", "2,2 V"]) == [1.5, 2.2]
     assert T.hand_places(["4R7", "1M5"]) == [4.7, 1.5e6]
+
+
+def test_the_channel_not_played_has_no_thd_and_no_drift_in_the_summary():
+    """Tone on the left only: the right read THD+N +24 to +30 dB against its largest noise bin, and its noise's drift
+    entered the summary's level as '0.00 / +0.19 dB'."""
+    qa = bench()
+    s = ST.validate_patch(ST.defaults(), {"trend": {"duration": 3.0, "fft": 8192, "level": -10.0}, "path": {"chan": "Left"}})
+    r = TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
+    assert r["channelsPlayed"] == "L" and r["channels"]["L"]["thdn"]["max"] < -70
+    assert r["channels"]["R"]["thdn"] is None and r["channels"]["R"]["thd"] is None and r["channels"]["R"]["level"] is not None
+    assert all(v is None for v in r["graph"]["R"]["thdn"])
+    rows = {row[0]: row for row in readings_rows("trend", r)}
+    assert rows["THD+N, highest"][2] == "—" and rows["Level, first"][2] != "—"
+    assert " · IN L level " in r["summary"] and " / " not in r["summary"].split(" dB from first")[0]
+
+
+def test_the_channel_not_played_reads_no_tone_of_its_own():
+    """Tone on the left only: the right's 'largest tone' was the left's crosstalk at -144 dBV, read from noise, and its
+    Frequency rows said it wandered 987 to 1016 Hz; it has no tone of its own, so no frequency and no fundamental."""
+    qa = bench()
+    s = ST.validate_patch(ST.defaults(), {"trend": {"duration": 3.0, "fft": 8192, "level": -10.0}, "path": {"chan": "Left"}})
+    r = TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["hz"]["mean"] == pytest.approx(r["freq"], abs=0.01) and L["fund"]["mean"] == pytest.approx(-10.0, abs=0.05)
+    assert R["hz"] is None and R["fund"] is None and R["level"] is not None and R["listening"]
+    assert all(v is None for v in r["graph"]["R"]["hz"]) and all(v is None for v in r["graph"]["R"]["fund"])
+    rows = {row[0]: row for row in readings_rows("trend", r)}
+    assert rows["Frequency, span"][1] != "—" and rows["Frequency, span"][2] == "—"
+    # listening only, a tone from outside is still the largest tone there is: its frequency is read on both
+    s = ST.validate_patch(s, {"trend": {"signal": "Listen"}})
+    r = TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
+    assert r["channels"]["R"]["hz"] is not None and r["channels"]["L"]["hz"] is not None

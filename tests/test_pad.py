@@ -138,3 +138,24 @@ def test_the_maximum_output_search_stops_where_the_outputs_do(tmp_path):
     L = r["channels"]["L"]
     assert not L["reached"] and L["genDbv"] == pytest.approx(-16.5, abs=0.11) and abs(L["gain"]) < 0.02
     assert any("the generator's limit" in ch["text"] for ch in r["checks"])
+
+
+def test_measuring_the_path_reads_the_part_itself_whatever_figure_is_set(tmp_path):
+    c = controller(tmp_path, path={"pad": 20})
+    confirm(c)
+    c.patch_settings({"thd": {"level": -30.0, "fft": 16384}})
+    done(c, c.run("thd"))                                           # a run fits the 20 dB attenuator on the simulated bench
+    confirm(c)
+    assert c.qa.transport.pad_db == 20.0
+    r = c.measure_path("pad", by="test")                           # the figure set is not applied to the probe: no difference read
+    assert r["gainsDb"]["L"] == pytest.approx(-20.0, abs=0.05) and r["gainsDb"]["R"] == pytest.approx(-20.0, abs=0.05)
+    assert c.settings["path"]["pad"] == pytest.approx(20.0, abs=0.05) and c.qa.pad_db == 0.0   # the driver left bare until a run sets its own
+    c.patch_settings({"path": {"pad": 0, "extL": -20.0, "extR": -20.0}})   # a divider typed; the simulated loop has none
+    confirm(c)
+    done(c, c.run("thd"))                                           # the attenuator off the simulated bench again
+    confirm(c)
+    assert c.qa.transport.pad_db == 0.0
+    r = c.measure_path("divider", by="test")
+    assert abs(r["gainsDb"]["L"]) < 0.05 and abs(r["gainsDb"]["R"]) < 0.05
+    assert abs(c.settings["path"]["extL"]) < 0.05 and abs(c.settings["path"]["extR"]) < 0.05
+    assert c.qa.ext_db == (0.0, 0.0)                               # the driver left bare until a run sets its own

@@ -743,7 +743,7 @@
   // (opened from a recipe run's card, it offers that run and its series as what to report, and starts on one of them)
   const openReport = (one) => {
     const prev = QA.S.ui.report || {}, mine = (x) => x === 'recipeRun' || x === 'series';
-    QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', title: prev.title || '',
+    QA.S.ui.report = { scope: one ? one.scope : mine(prev.scope) ? 'shown' : prev.scope || 'shown', pick: prev.pick || {}, format: prev.format || 'pdf', theme: prev.theme || 'light', views: prev.views || 'shown', analysis: prev.analysis || 'now', title: prev.title || '',
       sections: Object.assign({ cover: true, summary: true, grades: true, contents: false, graph: true, harmonics: false, readings: true, checks: true, settings: true, notes: true, combined: false, log: false }, prev.sections || {}), open: true };
     if (one) Object.assign(QA.S.ui.report, { recipeRun: one.recipeRun, series: one.series || null, nRun: one.nRun, nSeries: one.nSeries, rounds: one.rounds });
     QA.render();
@@ -767,6 +767,7 @@
     else if (rs.scope === 'recipeRun') body.recipeRun = rs.recipeRun;
     else if (rs.scope === 'series') body.series = rs.series;
     else body.scope = rs.scope;
+    if (rs.scope !== 'recipeRun' && rs.scope !== 'series') body.analysis = rs.analysis;
     rs.open = false;
     QA.toast('Making the report…', 60000);
     const r = await call(() => QA.post('/api/v1/report', body));
@@ -1392,7 +1393,7 @@
     const r = QA.S.results[QA.page()];
     if (!r || !r.runId) return;
     const out = await call(() => QA.post('/api/v1/runs/' + r.runId + '/audio', {}));
-    if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 2).replace('+', '') + ' s at ' + out.rate / 1000 + ' kHz, 1.0 = 1 V' + (out.parts.length > 1 ? ' (the API has its other recordings: ' + out.parts.filter((p) => p !== 'main').join(', ') + ')' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
+    if (out) QA.toast('Saved ' + out.path.split('/').pop() + ': ' + QA.sg(out.seconds, 2).replace('+', '') + ' s at ' + out.rate / 1000 + ' kHz, 1.0 = 1 V at the device' + (out.parts.length > 1 ? ' (the API has its other recordings: ' + out.parts.filter((p) => p !== 'main').join(', ') + ')' : ''), 10000, [{ label: 'Show in Finder', fn: () => call(() => QA.post('/api/v1/reveal', { path: out.path })) }]);
   });
   // What's left of a run, played on the Mac's speakers (GET /runs/{id}/residual.wav), and saved as a WAV
   QA.on('listen', async () => {

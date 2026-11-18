@@ -161,6 +161,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                              input_range="auto" if g["range"] == "Auto" else int(g["range"]), stop_level_dbv=E.input_limit_dbv(s))
         if not res.steps:
             raise E.MeasureError(res.stopped or "the level is more than the inputs may take")
+        if res.stop_reason == "level":
+            # the first reading already put more at the device than the inputs or the bench's parts allow: the run
+            # stops there, rather than holding that level for its whole duration
+            part, why = E.parts_limit(s)
+            got = [float(v) for c in chans for v in res.series(c, "level_dbv") if math.isfinite(v)]
+            read = f"{W.volts(10 ** (max(got) / 20), 4)} RMS ({max(got):+.1f} dBV)" if got else "more"
+            limit = (why if part is not None and part <= E.input_limit_dbv(s) + 1e-9
+                     else f"the {E.input_limit_dbv(s):+.1f} dBV there that the analyzer's inputs allow")
+            raise E.MeasureError(W.minus(f"The first reading put {read} at the device's output, more than {limit}: the run "
+                                         "stopped there rather than hold that level. Lower the level."))
         st = res.steps[0]
         f = st.freq_hz
         if g["range"] == "Auto":
@@ -279,8 +289,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     chans, series = {}, {}
     for c in "LR":
         cols = {k: raw.arrays[c + k].astype(float) for k in KEYS}
-        if not tone:                                # nothing played: no distortion to speak of, the level is what there is
-            cols["thdn"] = cols["thd"] = np.full(len(t), np.nan)
+        if not tone or c not in played:             # nothing played (here): no distortion to speak of, the level is what there is;
+            cols["thdn"] = cols["thd"] = np.full(len(t), np.nan)      # read against the largest noise bin it read +24 to +30 dB
+        if tone and c not in played:                # nor a tone of its own: its largest bin is the other's crosstalk or noise
+            cols["fund"] = cols["hz"] = np.full(len(t), np.nan)       # (-144 dBV wandering 987 to 1016 Hz), not a frequency
         series[c] = {k: [None if not math.isfinite(v) else round(float(v), DP[k] + 1) for v in cols[k]] for k in KEYS}
         chans[c] = {k: _stats(t, cols[k], DP[k]) for k in KEYS}
         if (c + "glitches") in raw.arrays:
@@ -306,8 +318,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if hand:
         return _analyse_by_hand(raw, meta, t, chans, series, balance, worst, played, tone)
     # the drift to 0.01 dB, signed but never "+0.000" or "−0.000"
-    summary = W.minus(f"{len(t)} readings over {_clock(float(t[-1]))} · level " + " / ".join(
-        W.fixed(chans[c]["level"]["drift"], 2, signed=True) for c in "LR" if chans[c]["level"]) + " dB from first to last"
+    # the level's drift of the channels the tone played (both when only listening); one alone is named, as its noise
+    # on the other read as a drift of its own
+    drifts = played if tone else "LR"
+    summary = W.minus(f"{len(t)} readings over {_clock(float(t[-1]))} · " + (f"IN {drifts} " if len(drifts) == 1 else "") + "level " + " / ".join(
+        W.fixed(chans[c]["level"]["drift"], 2, signed=True) for c in drifts if chans[c]["level"]) + " dB from first to last"
         + (" · THD+N " + " / ".join(f"{chans[c]['thdn']['min']:.1f} to {chans[c]['thdn']['max']:.1f}" for c in played if chans[c]["thdn"]) + " dB"
            if tone else ""))
     checks = []

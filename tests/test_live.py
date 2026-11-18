@@ -76,7 +76,7 @@ def test_a_live_tone_is_continuous_coherent_and_phase_true():
         bs = take(live, 8, settled=True)
     assert all(b.tone_hz == pytest.approx(1000, abs=6) and b.tone_dbv == -6.0 for b in bs)
     for b in bs:
-        check_level_and_phase(b, -6.0, fake.latency)
+        check_level_and_phase(b, -6.0, fake.latency_frames(b.fs))
     l, r = played(fake)
     peak = np.max(np.abs(l))
     assert max_step(l) <= 2 * np.pi * 1000 / 48000 * peak * 1.05     # no click anywhere, fades included
@@ -93,7 +93,7 @@ def test_a_new_frequency_fades_out_and_in_and_every_block_is_labelled_with_what_
         after = take(live, 3, settled=True, where=lambda b: b.tone_hz == f2)
         unsettled = live.stats.blocks - len(before) - len(after)
     for b in before + after:
-        check_level_and_phase(b, -6.0, fake.latency)
+        check_level_and_phase(b, -6.0, fake.latency_frames(b.fs))
     assert after[0].index > before[-1].index
     assert unsettled >= 1
     l, _ = played(fake)
@@ -109,7 +109,7 @@ def test_a_level_change_ramps_without_dipping():
         live.set_tone(1000, -14.0)
         new = take(live, 2, settled=True, where=lambda b: b.tone_dbv == -14.0)
     for b in new:
-        check_level_and_phase(b, -14.0, fake.latency)
+        check_level_and_phase(b, -14.0, fake.latency_frames(b.fs))
     assert new[0].segment == 1                           # same output range: no restart
     l, _ = played(fake)
     period = 48
@@ -129,7 +129,7 @@ def test_a_level_needing_another_output_range_restarts_with_registers_written_wh
     assert first[0].output_range == -12 and new[0].output_range == 8
     assert new[0].segment == 2 and live.stats.segments == 2
     for b in new:
-        check_level_and_phase(b, -1.0, fake.latency)
+        check_level_and_phase(b, -1.0, fake.latency_frames(b.fs))
     assert fake.stream_writes == []                       # nothing but the stream bit while streaming
     assert (P.REG_OUTPUT_RANGE, P.output_range_index(8)) in fake.writes
 
@@ -274,6 +274,6 @@ def test_overlapping_blocks_come_sooner_and_stay_phase_true():
             pairs += 1
     assert pairs >= 3
     for b in bs:
-        check_level_and_phase(b, -6.0, fake.latency)                            # each still reads true
+        check_level_and_phase(b, -6.0, fake.latency_frames(b.fs))                            # each still reads true
     with pytest.raises(ValueError):
         qa.live(block=N, hop=N + 1)

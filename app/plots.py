@@ -545,7 +545,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ref = np.array(g["stim"], dtype=float)
             if on:
                 ys = np.array(g[on[0]], dtype=float)
-                ref = ref * (np.ptp(ys) / np.ptp(ref) if np.ptp(ref) > 0 else 1.0)
+                # by the flat tops' gain, as the edges are (a run kept before it was sent: by the peak to peak)
+                ref = ref * (g["stimScale"] if g.get("stimScale") else np.ptp(ys) / np.ptp(ref) if np.ptp(ref) > 0 else 1.0)
             traces = {c: np.array(g[c], dtype=float) for c in on}
         else:                                          # an edge, at full resolution, the stimulus already scaled
             e = g["edges"][view]

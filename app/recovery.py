@@ -44,7 +44,10 @@ POINTS = 600                    # points of the graph, across one burst period
 
 
 def _per_cycle(x: np.ndarray, spc: int):
-    """(amplitude, mean) of each whole cycle of x (spc frames to the cycle)."""
+    """(amplitude, mean) of each whole cycle of x (spc frames to the cycle). The mean is the DC of a fit of DC, sine,
+    cosine and the sine and cosine growing linearly across the cycle: a tone whose size changes within the cycle has a
+    plain average of about -a'/omega (its envelope's slope over the angular frequency), which read as a shift of the
+    output's mean where the device put none (1.2 mV at 100 Hz for 12 dB of gain coming back over 50 ms on 0.1 V)."""
     n = len(x) // spc
     seg = x[:n * spc].reshape(n, spc)
     k = np.arange(spc)
@@ -52,6 +55,9 @@ def _per_cycle(x: np.ndarray, spc: int):
     mean = seg.mean(axis=1)
     d = seg - mean[:, None]
     amp = np.hypot(d @ s, d @ c) * 2 / spc
+    if spc >= 10:                                     # five terms need room: under 10 frames a cycle the plain mean stands
+        u = (k - (spc - 1) / 2) / spc
+        mean = seg @ np.linalg.pinv(np.stack([np.ones(spc), s, c, u * s, u * c], axis=1))[0]
     return amp, mean
 
 

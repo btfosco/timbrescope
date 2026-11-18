@@ -275,3 +275,17 @@ def test_the_driver_is_on_the_report_s_impedance_page_and_in_its_csv(woofer, mon
     rows = list(csv.reader(open([f for f in res["files"] if f.endswith(f"{loaded}_imp.csv")][0], encoding="utf-8")))
     vas = next(r for r in rows if r and r[0] == "Driver: Vas")
     assert vas[1].split(" litres")[0].replace(".", "").isdigit()
+
+
+def test_an_added_mass_run_s_q_rows_say_they_are_with_the_mass():
+    from app.readings import _driver_rows
+    free = TS.readout(*curve(driver_z(F), F))
+    t = TS.readout(*curve(driver_z(F, added_g=10.0), F), sd_cm2=220.0, mass_g=10.0, free={"id": "r1", "fs": free["fs"]})
+    rows = []
+    _driver_rows(rows, t)
+    q = {r[0]: r[1] for r in rows if r[0] in ("Driver: Qms", "Driver: Qes", "Driver: Qts")}
+    assert len(q) == 3 and all("with the 10 g mass on the cone" in v and "the free-air run's" in v for v in q.values()), q
+    assert t["qts"] > free["qts"] * 1.1                                  # the mass raises Qts: not the driver's own
+    rows = []
+    _driver_rows(rows, free)                                            # a free-air run's are the driver's own: no words added
+    assert not any("mass" in r[1] for r in rows)

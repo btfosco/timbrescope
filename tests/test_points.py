@@ -67,7 +67,9 @@ def test_a_sweeps_points_grow_while_it_runs_and_agree_with_its_result(ctl):
         assert pt["trace"] == "" and abs(pt["x"] - st["f"]) < 1e-3
         for c in "LR":
             assert list(pt[c]) == ["thdn", "thd", "gain", "phase", "level"]                # the sweep's own reading first
-            assert abs(pt[c]["gain"] - st[c]["gain"]) < 0.01 and abs(pt[c]["thdn"] - st[c]["thdn"]) < 1.0
+            assert abs(pt[c]["gain"] - st[c]["gain"]) < 0.01
+            # a step too few FFT bins up reads THD+N as a dash (20 Hz on 8k), in the points as in the result
+            assert (pt[c]["thdn"] is None) == (st[c]["thdn"] is None) and (st[c]["thdn"] is None or abs(pt[c]["thdn"] - st[c]["thdn"]) < 1.0)
     # a part at a time: what is new since the count held; the wrong series starts again from nothing
     rest = ctl.job_points(j["id"], after=4, series=p["series"])
     assert rest["after"] == 4 and rest["points"] == p["points"][4:]

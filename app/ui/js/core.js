@@ -65,7 +65,9 @@ window.QA = (() => {
     const x = { 'Generator level': 'gen', 'Output level': 'dbv', 'Output volts': 'V', 'Output watts': 'W' }[choice] || (d ? d.unit : 'gen');
     return x === 'W' && !(res && res.loadOhms) ? 'V' : x;
   };
-  QA.pct = (db) => { if (db === null || db === undefined || !isFinite(db)) return '—'; const p = 100 * Math.pow(10, db / 20); return (p < 0.001 ? p.toPrecision(2) : p < 0.01 ? p.toFixed(5) : p < 1 ? p.toFixed(4) : p.toFixed(2)) + ' %'; };
+  // n significant figures in plain decimals, however small: toPrecision turns to exponent notation below a millionth (4.0e-7)
+  QA.plain = (x, n) => { if (x === null || x === undefined || !isFinite(x)) return '—'; if (x === 0) return (0).toFixed(Math.max(0, n - 1)); return Number(x).toFixed(Math.min(100, Math.max(0, n - 1 - Math.floor(Math.log10(Math.abs(x)))))); };
+  QA.pct = (db) => { if (db === null || db === undefined || !isFinite(db)) return '—'; const p = 100 * Math.pow(10, db / 20); return (p < 0.001 ? QA.plain(p, 2) : p < 0.01 ? p.toFixed(5) : p < 1 ? p.toFixed(4) : p.toFixed(2)) + ' %'; };
   QA.hz = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 10000 ? (f / 1000).toFixed(2) + ' kHz' : f >= 1000 ? (f / 1000).toFixed(3) + ' kHz' : f.toFixed(1) + ' Hz');
   QA.hzShort = (f) => (f === null || f === undefined || !isFinite(f) ? '—' : f >= 1000 ? (Math.round(f / 10) / 100) + ' kHz' : (Math.round(f * 10) / 10) + ' Hz');
   QA.volts = (dbv) => { if (dbv === null || dbv === undefined || !isFinite(dbv)) return '—'; const v = Math.pow(10, dbv / 20); return v >= 1 ? v.toFixed(3) + ' V' : v >= 0.001 ? (v * 1000).toFixed(1) + ' mV' : (v * 1e6).toFixed(2) + ' µV'; };
@@ -198,6 +200,18 @@ window.QA = (() => {
   QA.over0 = () => (QA.ceiling() > 0 ? 'Above 0 dBV: a level typed here stays at 1 V RMS. Set the level at the device’s output to go higher, as far as this project’s ' + QA.ceilingText() + ' ceiling.' : 'Above the 0 dBV ceiling at the device: the app won’t play it.');
   QA.page = () => (QA.S.server ? QA.S.server.view.page : 'thd');
   QA.isMeas = (p) => QA.MEAS.indexOf(p) >= 0;
+  // a tone moved onto a bin of an n-frame block, and off a bin that repeats within 256 frames, as the analyzer's tones are
+  // (qa403/signals.py bin_centred): 3000 Hz at 48 kHz on a 16k block plays 2997.07 Hz
+  QA.binCentred = (f, rate, n) => {
+    const step = rate / n, gcd = (a, b) => (b ? gcd(b, a % b) : a), period = (kk) => n / gcd(n, kk);
+    let k = Math.max(1, Math.round(f / step));
+    if (period(k) < Math.min(256, n)) {
+      const near = [k - 1, k + 1].filter((kk) => kk >= 1);
+      near.sort((a, b) => period(b) - period(a) || Math.abs(a * step - f) - Math.abs(b * step - f));
+      k = near[0];
+    }
+    return k * step;
+  };
   QA.rate = () => { const s = QA.S.server; return (s && s.analyzer.rate) || (s && s.settings.analyzer.rate) || 48000; };
   QA.wiring = (path) => {
     const mixed = path.mode === 'Mixed';
@@ -208,8 +222,8 @@ window.QA = (() => {
   // -- the level set at the device's output (the same rules as app/engine.py drive_of) -----------------------------------
   QA.PROBE = { below: 40, max: -20, min: -100, peakV: 40 };
   QA.loadOhms = () => { const s = QA.settings(); return s && s.session.dut === 'device' ? (+s.session.load || 0) : 0; };
-  QA.wParts = (w) => (!isFinite(w) || w === null ? ['—', 'W'] : w >= 100 ? [w.toFixed(1), 'W'] : w >= 1 ? [w.toFixed(3), 'W'] : w >= 0.001 ? [(w * 1000).toPrecision(4), 'mW'] : [(w * 1e6).toPrecision(3), 'µW']);
-  QA.vParts = (v) => (!isFinite(v) || v === null ? ['—', 'V'] : v >= 1 ? [v.toFixed(3), 'V'] : v >= 0.001 ? [(v * 1000).toPrecision(4), 'mV'] : [(v * 1e6).toPrecision(3), 'µV']);
+  QA.wParts = (w) => (!isFinite(w) || w === null ? ['—', 'W'] : w >= 100 ? [w.toFixed(1), 'W'] : w >= 1 ? [w.toFixed(3), 'W'] : w >= 0.001 ? [(w * 1000).toPrecision(4), 'mW'] : [QA.plain(w * 1e6, 3), 'µW']);
+  QA.vParts = (v) => (!isFinite(v) || v === null ? ['—', 'V'] : v >= 1 ? [v.toFixed(3), 'V'] : v >= 0.001 ? [(v * 1000).toPrecision(4), 'mV'] : [QA.plain(v * 1e6, 3), 'µV']);
   QA.outText = (x, d) => (d.unit === 'V' ? QA.vParts(x).join(' ') + ' RMS' : QA.wParts(x).join(' ') + ' into ' + d.R + ' Ω');
   QA.probeLevel = (targetDbv, below) => Math.max(QA.PROBE.min, Math.min(QA.PROBE.max, targetDbv - (below || QA.PROBE.below)));
   QA.drive = (meas, settings) => {

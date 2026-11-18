@@ -60,6 +60,11 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
     arrays, over = {"stim": block.astype(np.float32)}, False
     while True:
         E._set_range(ctx, rng)
+        # where Auto can go a range up, a clip stops this range at once; otherwise (a pinned range, or Auto at the top)
+        # both directions are recorded and the clip said in a check: stopping after the first left the second unread,
+        # and the analysis failed looking for it
+        up = g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]
+        over = False
         for k, drv in enumerate("LR"):
             ctx.check()
             ctx.progress(k, 2, f"{drv} driven: sweeping")
@@ -76,15 +81,35 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
             if pre:
                 rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
             arrays[drv + "L"], arrays[drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
-            over = rec.overloaded
-            if over:
+            over = over or bool(rec.overloaded)
+            # the level set at the generator, through a gain not known beforehand, may pass what the load's rating, a
+            # divider or the inputs allow: a sweep that did is the last one played (the parts check after the run says
+            # so where it was the last one anyway)
+            if not (drv == "R" and not (over and up)):
+                _stop_past_limit(s, rec, fs, drv)
+            if over and up:
                 break
-        if not (over and g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]):
+        if not (over and up):
             break
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
     return E.Raw("xtalk", fs, arrays, {"method": "Sweep", "restS": round(pre / fs, 2), "dbv": gen, "drive": drive, "f1": f1, "f2": f2, "input_range": qa.input_range,
                                        "overloaded": over, "load_ohms": E.load_ohms(s), "out_wiring": w["out"],
                                        "in_wiring": w["in"], "channels": "LR"})
+
+
+def _stop_past_limit(s: dict, rec, fs: int, drv: str) -> None:
+    """Raises where the sweep on output `drv` put more at the device's output than the bench's parts or the analyzer's
+    inputs allow (E.input_limit_dbv; the highest RMS over any tenth of a second of the recording, either input, as the
+    parts check after a run reads it), rather than play another sweep at that level."""
+    top = E.recorded_top_dbv((rec.left, rec.right), fs)
+    lim = E.input_limit_dbv(s)
+    if top is None or top <= lim + 0.1:
+        return
+    part, why = E.parts_limit(s)
+    limit = why if part is not None and part <= lim + 1e-9 else f"the {lim:+.1f} dBV there that the analyzer's inputs allow"
+    side, then = ("left", "sweep the right output too") if drv == "L" else ("right", "sweep both again on a higher input range")
+    raise E.MeasureError(E.W.minus(f"The sweep on the {side} output put {E.W.volts(10 ** (top / 20), 4)} RMS ({top:+.1f} dBV) at the "
+                                   f"device's output, more than {limit}: the run stopped there rather than {then}. Lower the level."))
 
 
 SETTLING_TAUS = (0.2, 0.35, 0.5, 0.7, 1.0, 1.5, 3.0)          # seconds: the slow decays taken out of a recording by settled()
@@ -262,8 +287,13 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             j = int(np.searchsorted(f, hz))
             pair = [i for i in (j - 1, j) if 0 <= i < len(f)]
             if any(db[i] is None for i in pair):
-                fl = [bound[i] for i in pair if bound[i] is not None]
-                return {"hz": hz, "db": None, "floor": max(fl) if fl else None, "bound": True}
+                # the uncounted tone's bound, and the counted one's reading (not its bound, which sits far under it): the
+                # crosstalk between them is no more than the larger
+                fl = [bound[i] if db[i] is None else db[i] for i in pair if (bound[i] if db[i] is None else db[i]) is not None]
+                # mixed: one of the two counted, so the bound may be that tone's reading, well over the noise: the words
+                # beside it say a tone beside the mark is under the noise, not that the leak at the mark is
+                return {"hz": hz, "db": None, "floor": max(fl) if fl else None, "bound": True,
+                        "mixed": any(db[i] is not None for i in pair)}
             return {"hz": hz, "db": E.num(E._interp(f, [v if v is not None else -999 for v in db], hz), 2), "floor": None}
         # the worst: the worse of the worst counted reading and the highest uncounted bound, and which it is
         wi = int(np.argmax([v if v is not None else -999 for v in db])) if vals else None

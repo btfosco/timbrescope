@@ -865,3 +865,258 @@ def test_a_heading_never_sits_alone_at_a_page_s_foot():
         RP._text_page(book, [f"line {k}" for k in range(n)] + ["**Against the limits: 1 pass", "r0001  THD+N  ·  PASS"], "Summary")
         assert all(p[-1] != "Against the limits: 1 pass" for p in book.pages), n
         assert sum("Against the limits: 1 pass" in p for p in book.pages) == 1
+
+
+def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_says_which(ctl, monkeypatch):
+    """Audit reports-1 and reports-3: analysis settings, the view and the limits changed after a run. A report of the runs
+    on show gives each run's figures, verdict, settings and graph as the window shows them now (the default, analysis
+    "now"); "measured" gives them as they were made. Every run page and CSV says which; a recipe run's report is always
+    as measured."""
+    confirm(ctl)
+    ctl.patch_settings({"limits": {"thd": 0.0}})
+    rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    made = ctl.run_record(rid)
+    assert made["verdict"]["pass"] is True
+    ctl.patch_settings({"limits": {"thd": -150.0}, "thd": {"band": "20-80k", "weight": "A", "view": "Waveform"}})
+    shown = ctl.results("thd")
+    assert shown["verdict"]["pass"] is False and shown["verdict"]["limit"] == -150.0
+    res, got = pages(monkeypatch, ctl, "both", scope="shown")
+    assert res["analysis"] == "now" and res["views"] == {rid: ["waveform"]}          # the window's view, not the one it was made with
+    g = res["grades"][0]
+    assert g["grade"] == "fail" and g["limit"] == -150.0 and g["values"] == shown["verdict"]["values"]
+    text = " ".join(t[2] for p in got for t in p[0])
+    assert "FAIL (THD+N ≤ −150 dB)" in text and "PASS" not in text
+    assert "Analysed again on " in text and "as the window shows it" in text
+    rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
+    assert rows["analysis"].startswith("Analysed again on ") and rows["band"] == "20-80k" and rows["weighting"] == "A"
+    # as measured: the figures, verdict, settings and view of the time, and it says so
+    res, got = pages(monkeypatch, ctl, "both", scope="shown", analysis="measured")
+    assert res["analysis"] == "measured" and res["views"] == {rid: ["spectrum"]}
+    assert res["grades"][0]["grade"] == "pass" and res["grades"][0]["limit"] == 0.0 and res["grades"][0]["values"] == made["verdict"]["values"]
+    text = " ".join(t[2] for p in got for t in p[0])
+    assert "As measured: analysed and graded on " in text and "FAIL" not in text
+    rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
+    assert rows["analysis"].startswith("As measured") and rows["band"] != "20-80k"
+    # a run not on show is analysed again too, as the window shows it opened (or laid over its graph)
+    rid2 = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    res = RP.make_report(ctl, "pdf", [rid, rid2])
+    assert [x["limit"] for x in res["grades"]] == [-150.0, -150.0] and res["grades"][0]["values"] == ctl.run_results(rid)["verdict"]["values"]
+    with pytest.raises(ApiError) as e:
+        RP.make_report(ctl, "pdf", scope="shown", analysis="later")
+    assert e.value.code == "bad_analysis"
+    with pytest.raises(ApiError) as e:
+        RP.make_report(ctl, "pdf", recipe_run="q0001", analysis="now")
+    assert e.value.code == "bad_analysis" and "as measured" in e.value.message
+
+
+def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_too_and_says_which_readings_have_them(ctl, monkeypatch):
+    """Audit reports-2: with External gain 34 dB and units dBu the window's Noise tile shows the noise less the gain, in
+    dBu, input-referred. The report and the CSV give that figure too, on a row that says so, beside the readings at the
+    analyzer's inputs in dBV; the settings line and the CSV say which readings the units and the gain apply to."""
+    confirm(ctl)
+    ctl.patch_settings({"noise": {"extGain": 34.0, "units": "dBu"}})
+    rid = ctl.wait_job(ctl.run("noise")["id"], 180)["runIds"][-1]
+    rms = {c: ctl.run_record(rid)["results"]["channels"][c]["rms"] for c in "LR"}
+    label = "  in dBu, input-referred (less the 34 dB external gain)"
+    res, got = pages(monkeypatch, ctl, "both", [rid])
+    text = [t[2] for p in got for t in p[0]]
+    assert label in text
+    for c in "LR":
+        assert f"{rms[c] - 34 + 2.2185:.1f} dBu" in text
+    foot = " ".join(text)
+    assert "Units dBu (the readings marked “in dBu” only)" in foot and "External gain 34 dB (taken off only the readings marked input-referred" in foot
+    rows = {r[0]: r for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if r}
+    assert rows[label][1] == f"{rms['L'] - 34 + 2.2185:.1f} dBu" and rows["Noise (band, weighting)"][1].endswith(" dBV")
+    assert rows["level reading as the window shows it"][1].startswith("in dBu, less the 34 dB external gain (input-referred)")
+    # volts, watts into the run's load (a dash without one) and dBr, as the tiles' QA.fmtLevel works them out
+    r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}, "loadOhms": 8.0}
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "V", "extGain": 20.0})}
+    assert rows["  in V, input-referred (less the 20 dB external gain)"] == ["1 V", "0.501 V"]
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "W", "extGain": 0.0})}
+    assert rows["  in W"] == ["12.5 W", "3.14 W"]
+    rows = {x[0]: x[1:] for x in readings_rows("thd", dict(r, loadOhms=None), {"units": "W", "extGain": 0.0})}
+    assert rows["  in W"][0].startswith("—")
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "dBr", "dbrRef": "Left level", "extGain": 0.0})}
+    assert rows["  in dBr (0 dBr is 20 dBV, the left channel's level)"] == ["0.0 dBr", "-6.0 dBr"]
+    assert not any(x[0].startswith("  in ") for x in readings_rows("thd", r, {"units": "dBV", "extGain": 0.0}))
+
+
+def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_tile_does(ctl):
+    """Audit reports-r1-1: in dBr against the left channel's level the tile (tiles.js QA.unitOff) takes nothing off for
+    an External gain, since both sides of the ratio have it: the left level reads 0 dBr, the right R less L. The report's
+    and the CSV's row gave every cell the gain too low and called a ratio input-referred."""
+    r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}, "loadOhms": 8.0}
+    for m in ("thd", "gen"):
+        rows = {x[0]: x[1:] for x in readings_rows(m, r, {"units": "dBr", "dbrRef": "Left level", "extGain": 20.0})}
+        assert rows["  in dBr (0 dBr is 20 dBV, the left channel's level)"] == ["0.0 dBr", "-6.0 dBr"]
+        assert not any("input-referred" in k for k in rows)
+    # a typed reference is a level of its own: the gain still comes off the reading (the tile's -dbrVal - eg)
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "dBr", "dbrRef": "Typed", "dbrVal": -10.0, "extGain": 20.0})}
+    assert rows["  in dBr, input-referred (less the 20 dB external gain) (0 dBr is -10 dBV)"] == ["10.0 dBr", "4.0 dBr"]
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192, "xtalk": "Off", "extGain": 20.0, "units": "dBr", "dbrRef": "Left level"}})
+    rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    rows = {x[0]: x for x in csv.reader(ctl.run_csv(rid).splitlines()) if x}
+    win = next(v for k, v in rows.items() if k.startswith("  in dBr"))
+    assert "input-referred" not in win[0] and win[1] == "0.0 dBr"
+    assert rows["level reading as the window shows it"][1].startswith("in dBr; ")
+
+
+def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_level_tile(ctl):
+    """Audit window-r1-2: in dBr against the left channel's level both sides of the ratio lose the External gain, so
+    the left channel is 0.0 dBr, as the Level tile (QA.unitOff) says; the readings row, the CSV's detail and the
+    report's settings line say no gain was taken off it. A typed reference still takes it off."""
+    r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}}
+    g = {"units": "dBr", "dbrRef": "Left level", "extGain": 20.0}
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, g)}
+    assert rows["  in dBr (0 dBr is 20 dBV, the left channel's level)"] == ["0.0 dBr", "-6.0 dBr"]
+    assert not any("input-referred" in k for k in rows)
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, dict(g, dbrRef="Typed", dbrVal=-10.0))}
+    assert rows["  in dBr, input-referred (less the 20 dB external gain) (0 dBr is -10 dBV)"] == ["10.0 dBr", "4.0 dBr"]
+    confirm(ctl)
+    ctl.patch_settings({"thd": dict(g)})
+    rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    rec = ctl.run_record(rid)
+    assert "External gain 20 dB (taken off no reading: it falls out of dBr against the left channel’s level)" in RP._settings_text(rec, "thd")
+    rows = {x[0]: x[1:] for x in readings_rows("thd", rec["results"], rec["settings"]["thd"])}
+    dbr = [v for k, v in rows.items() if k.startswith("  in dBr")]
+    assert dbr and dbr[0][0] == "0.0 dBr"
+
+
+def test_the_external_gain_help_says_the_gain_falls_out_of_dbr_against_the_left_level():
+    """Audit window-r2-1: the help's External gain topic promised the gain taken off the level reading and its graph,
+    and a report row marked input-referred; in dBr against the left channel's level (as_window gives no gain) neither
+    holds, and the help says so."""
+    import json
+    from pathlib import Path
+    from app.readings import as_window
+    para = json.loads((Path(RP.__file__).parent / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["extgain"]["paras"][0]
+    g = {"units": "dBr", "dbrRef": "Left level", "extGain": 20.0}
+    assert as_window("thd", g) == ("dBr", 0.0) and as_window("gen", g) == ("dBr", 0.0)
+    rows = [x[0] for x in readings_rows("thd", {"channels": {"L": {"level": 0.0}, "R": {"level": 0.0}}}, g)]
+    assert not any("input-referred" in k for k in rows)
+    assert "In dBr against the left channel’s level the gain falls out of the ratio" in para
+    assert "nothing is taken off the dBr figures, the graph or the report" in para
+
+
+def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_named_by_its_setting(ctl):
+    """Audit reports-6 and reports-9: the gain column of a response's CSV is against the gain at 1 kHz by default and
+    its heading and details say so (and whether the analyzer's delay is in the phase); the size the run was read with
+    is named by its own setting (a response's Length, not "FFT size"), and left out where none applies."""
+    confirm(ctl)
+    rid = ctl.wait_job(ctl.run("fr")["id"], 180)["runIds"][-1]
+
+    def parts(text):
+        rows = list(csv.reader(text.splitlines()))
+        head = next(r for r in rows if r and r[0] == "frequency Hz")
+        return {r[0]: r[1] for r in rows[:rows.index(head)] if len(r) > 1}, head
+    details, head = parts(ctl.run_csv(rid))
+    assert head[1] == "L gain dB against 1 kHz" and head[4] == "R gain dB against 1 kHz"
+    assert details["gain against"] == "the gain at 1 kHz (0 dB there)" and details["analyzer delay"] == "removed from the phase and the delays"
+    assert details["Length"] == "65536" and "FFT size" not in details
+    ctl.patch_settings({"fr": {"norm": "Absolute", "delay": "Included"}})
+    details, head = parts(ctl.run_csv(rid))
+    assert head[1] == "L gain dB" and details["gain against"] == "the generator (absolute)"
+    assert details["analyzer delay"] == "included in the phase and the delays"
+    ctl.patch_settings({"fr": {"norm": "1 kHz", "normHz": 400.0}})
+    assert parts(ctl.run_csv(rid))[1][1] == "L gain dB against 400 Hz"
+    from app.readings import _size_row
+    assert _size_row("fr", {"method": "Stepped", "len": 65536, "nfft": 8192, "view": "Gain"}) == (None, None)
+    assert _size_row("thd", {"fft": 8192}) == ("FFT size", 8192) and _size_row("wave", {"fft": 4096}) == ("Block", 4096)
+
+
+def test_a_response_s_csv_read_against_the_riaa_curve_says_the_curve_s_delay_is_out_of_its_group_delay(ctl):
+    """Audit reports-r2-1: read against the RIAA curve, the curve's phase is taken out of the phase, and the group delay
+    column comes from that phase, so the curve's own group delay is out of it too: the column moves from the Flat
+    reading by the curve's group delay, and the details say so."""
+    import numpy as np
+    from qa403.measure import riaa_response
+    confirm(ctl)
+    rid = ctl.wait_job(ctl.run("fr")["id"], 180)["runIds"][-1]
+
+    def read():
+        rows = list(csv.reader(ctl.run_csv(rid).splitlines()))
+        i = next(k for k, r in enumerate(rows) if r and r[0] == "frequency Hz")
+        assert rows[i][3] == "L group delay us"
+        return ({r[0]: r[1] for r in rows[:i] if len(r) > 1},
+                np.array([[float(r[0]), float(r[3]) if r[3] else np.nan] for r in rows[i + 1:] if r and r[0]]))
+    ctl.patch_settings({"fr": {"norm": "Absolute", "target": "Flat"}})
+    _, flat = read()
+    ctl.patch_settings({"fr": {"target": "RIAA"}})
+    details, riaa = read()
+    assert details["phase"] == "the RIAA curve's phase taken out, and so its group delay out of the group delay"
+    for f0 in (100.0, 400.0, 1000.0, 10000.0):
+        k = int(np.argmin(np.abs(riaa[:, 0] - f0)))
+        f = riaa[k, 0] * np.array([0.999, 1.001])
+        ph = np.unwrap(np.radians(riaa_response(f)[1]))
+        curve_gd = -(ph[1] - ph[0]) / (2 * np.pi * (f[1] - f[0])) * 1e6
+        assert abs((riaa[k, 1] - flat[k, 1]) + curve_gd) < 1.0 + 0.01 * abs(curve_gd), (f0, riaa[k, 1] - flat[k, 1], curve_gd)
+
+
+def test_a_response_s_csv_read_against_the_riaa_curve_says_the_curve_is_taken_out_of_its_gain(ctl):
+    """Audit reports-r1-2: read against the RIAA curve, a response's gain column is the device's departure from the
+    curve (the gain against the generator less the curve, 0 dB at 1 kHz), not its gain against the generator: the
+    details say so, and that the curve's phase is out of the phase; a correction curve and the loopback calibration
+    taken out are named the same way."""
+    import numpy as np
+    from qa403.measure import riaa_response
+    from app.readings import _fr_rows
+    confirm(ctl)
+    rid = ctl.wait_job(ctl.run("fr")["id"], 180)["runIds"][-1]
+
+    def read():
+        rows = list(csv.reader(ctl.run_csv(rid).splitlines()))
+        i = next(k for k, r in enumerate(rows) if r and r[0] == "frequency Hz")
+        return {r[0]: r[1] for r in rows[:i] if len(r) > 1}, np.array([[float(r[0]), float(r[1])] for r in rows[i + 1:] if r and r[0]])
+    ctl.patch_settings({"fr": {"norm": "Absolute"}})
+    details, against = read()
+    assert details["gain against"] == "the generator (absolute)"
+    ctl.patch_settings({"fr": {"target": "RIAA"}})
+    details, riaa = read()
+    assert details["gain against"] == "the generator (absolute), less the RIAA curve (0 dB at 1 kHz)"
+    assert details["phase"] == "the RIAA curve's phase taken out, and so its group delay out of the group delay"
+    # the column is what the words say: the gain against the generator less the curve
+    assert np.allclose(riaa[:, 0], against[:, 0])
+    assert np.allclose(riaa[:, 1], against[:, 1] - riaa_response(riaa[:, 0])[0], atol=1e-3)
+    ctl.patch_settings({"fr": {"norm": "1 kHz"}})
+    details = {r[0]: r[1] for r in csv.reader(ctl.run_csv(rid).splitlines()) if len(r) > 1}
+    assert details["gain against"] == "the gain at 1 kHz (0 dB there), after taking out the RIAA curve"
+    ctl.patch_settings({"fr": {"target": "Flat"}})
+    details = {r[0]: r[1] for r in csv.reader(ctl.run_csv(rid).splitlines()) if len(r) > 1}
+    assert details["gain against"] == "the gain at 1 kHz (0 dB there)" and "phase" not in details
+    done = {"target": "RIAA + IEC", "corrected": {"cal": {"runId": "r0001"}, "curve": "mic.txt"}}
+    assert _fr_rows({"norm": "Absolute"}, done)[0][1] == ("the generator (absolute), less the loopback calibration, the "
+                                                         "correction curve mic.txt and the RIAA + IEC curve (0 dB at 1 kHz)")
+
+
+def test_latest_is_the_newest_by_date_and_the_runs_together_list_every_run_they_count(ctl, tmp_path):
+    """Audit reports-7: scope "latest" took the highest-numbered run, so a run imported from another project, measured
+    earlier, was reported as the latest. Audit reports-8: the runs-together table listed the newest 18 under a heading
+    counting all of them."""
+    confirm(ctl)
+    src = ctl.session.path
+    ctl.wait_job(ctl.run("thd")["id"], 180)                       # the source project's run, made first
+    ctl.new_project("Report tests, two", {"dut": "device", "device": "An amplifier", "load": 8.0, "rated": 6.0})
+    confirm(ctl)
+    import time
+    time.sleep(1.1)                                               # a second later: the own run is the newer
+    own = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    got = ctl.import_runs(str(src))["imported"][0]["id"]
+    assert got > own and ctl.run_record(got)["created"] < ctl.run_record(own)["created"]
+    assert RP._pick(ctl, None, "latest") == [own]
+
+    class Book:
+        dry = True
+
+        def __init__(self):
+            self.pages = []
+
+        def save(self, fig):
+            self.pages.append([t.get_text() for t in fig.texts])
+            RP.plt.close(fig)
+    recs = [{"id": f"r{n:04d}", "meas": "thd", "created": f"2026-11-18T08:{n:02d}:00", "results": {"summary": "THD+N −90.0 dB"},
+             "verdict": None, "settings": {}} for n in range(1, 21)]
+    book = Book()
+    RP._together_page(book, "thd", recs, "light")
+    listed = {m for p in book.pages for t in p for m in re.findall(r"\br\d{4}\b", t)}
+    assert listed == {r["id"] for r in recs} and book.pages[0][0] == "Level & distortion: 20 runs together"

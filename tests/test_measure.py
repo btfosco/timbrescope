@@ -169,7 +169,9 @@ def test_a_tone_a_few_bins_from_dc_with_a_wide_window(win):
 
 def test_harmonics_too_close_to_the_fundamental_are_not_counted():
     """A tone only a few bins up (17.6 Hz in an 8k FFT, bin 3 with Hann): H2's lobe overlaps the fundamental's, so
-    THD can't be measured and reads nothing (it read -7.8 dB before); THD+N is still right. A tone 7 bins up is fine."""
+    THD can't be measured and reads nothing (it read -7.8 dB before), and nor can THD+N or the SNR: any notch wide
+    enough for the fundamental takes in part of H2 (THD+N read 6 dB low). harmonics_unread says why. A tone 7 bins up
+    is fine."""
     from qa403.measure import analyse_tone
     fs, n = 48000, 8192
     k = np.arange(n)
@@ -178,10 +180,10 @@ def test_harmonics_too_close_to_the_fundamental_are_not_counted():
         x = np.sin(2 * np.pi * f * k / fs) + 1e-4 * np.sin(2 * np.pi * 2 * f * k / fs)
         r = analyse_tone(x, fs, f, lo=10.0, hi=20000.0, window_name="hann")
         if expect_thd:
-            assert r.thd_db == pytest.approx(-80.0, abs=0.5)
+            assert r.thd_db == pytest.approx(-80.0, abs=0.5) and r.thdn_db < -75 and not r.harmonics_unread
         else:
-            assert r.thd_db == float("-inf") and r.harmonics_dbc == []
-        assert r.thdn_db < -75
+            assert r.harmonics_unread and r.harmonics_dbc == []
+            assert np.isnan(r.thd_db) and np.isnan(r.thdn_db) and np.isnan(r.snr_db)
 
 
 @pytest.mark.parametrize("name,side_db", [("kaiser5", -36), ("kaiser7", -50), ("kaiser14", -100)])
@@ -295,7 +297,9 @@ def test_leaky_windows_and_off_bin_tones_read_thdn_true():
     x = sine(f, 0.0, n) + sine(3 * f, -110.0, n) + 2e-6 * rng.standard_normal(n)
     for w in ("kaiser5", "kaiser7", "bartlett", "kaiser14"):
         r = M.analyse_tone(x, FS, f, window_name=w)
-        assert r.thdn_db == pytest.approx(-108.8, abs=0.6), w         # was -49, -59, -37 for the first three
+        # was -49, -59, -37 for the first three; Bartlett's leakage stays 37 dB over the noise past a quarter octave,
+        # and its beat with the noise scatters the reading about 1.5 dB (the app reads THD+N through Hann for it)
+        assert r.thdn_db == pytest.approx(-108.8, abs=1.5 if w == "bartlett" else 0.6), w
         assert r.leakage_dbc is not None
     y = sine(1000.0, 0.0, n) + sine(3000.0, -110.0, n) + 2e-6 * rng.standard_normal(n)     # between bins
     assert M.analyse_tone(y, FS, 1000.0, window_name="hann").thdn_db == pytest.approx(-108.8, abs=0.6)
@@ -340,3 +344,26 @@ def test_stimuli_are_held_to_the_ceiling_on_their_true_peak():
         assert signals.true_peak_of(x) == pytest.approx(1.0, abs=1e-3)              # the loop's own peak, between samples
     x = np.sin(2 * np.pi * np.arange(64) * 16 / 64 + 0.4)                                # a tone near a quarter of the rate: samples miss the crest
     assert signals.true_peak_of(x) == pytest.approx(1.0, abs=2e-3) and np.max(np.abs(x)) < 0.999
+
+
+def test_the_sweeps_harmonic_gate_leaves_a_wire_flat_in_phase_at_the_bottom():
+    """The response's mean is taken out, so H is 0 at DC: a constant offset under the whole impulse response, which
+    the harmonic gate cut to its own length. A perfect wire swept from 10 Hz in 131072 frames read -9.9 us of group
+    delay at 20 Hz and +169 us at 12 Hz, and 0.007 dB of ripple. The gate still takes out the harmonics' echoes."""
+    from qa403 import signals
+    n, d = 131072, 46.3036
+    _, block = signals.log_sweep(10.0, 23000.0, -10.0, FS, n, fade_s=0.005)
+    F = np.fft.rfftfreq(n, 1 / FS)
+    y = np.fft.irfft(np.fft.rfft(block) * np.exp(-2j * np.pi * F * d / FS), n)
+    fr = M.frequency_response(block, y, FS, 10.5, 23000 / 1.05, 24, delay_frames=d, sweep=(10.0, 23000.0, n - 4096))
+    assert fr.gated
+    low = fr.f < 60
+    ph = np.unwrap(np.radians(fr.phase_deg[low]))
+    gd = -np.diff(ph) / (2 * np.pi * np.diff(fr.f[low])) * 1e6
+    assert np.max(np.abs(gd)) < 0.5 and np.max(np.abs(fr.gain_db[fr.f < 20000])) < 0.001
+    # 1 % H2 and H3: the echoes are still gated out of the bottom octaves
+    x = y / np.max(np.abs(y))
+    yd = (x + 0.01 * x ** 2 + 0.01 * x ** 3) * np.max(np.abs(y))
+    fd = M.frequency_response(block, yd, FS, 10.5, 23000 / 1.05, 24, delay_frames=d, sweep=(10.0, 23000.0, n - 4096))
+    band = (fd.f > 20) & (fd.f < 200)
+    assert np.ptp(fd.gain_db[band]) < 0.03

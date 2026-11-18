@@ -190,6 +190,10 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
         "qes": "Qms ÷ (r0 − 1)",
         "qts": "Qms × Qes ÷ (Qms + Qes)",
     }
+    if mass > 0:
+        # the Qs of this run are the driver's with the mass on its cone, beside Mms, Cms and Vas, which are its own
+        for k in ("qms", "qes", "qts"):
+            how[k] += f",{with_mass} (the driver's own are the free-air run's)"
     out = {"found": True, "re": _r(rdc, 4), "reTyped": r["reTyped"], "fs": _r(fs, 3), "zmax": _r(r["zmax"], 4),
            "r0": _r(r0, 4), "f1": _r(f1, 3), "f2": _r(f2, 3), "qms": _r(qms, 4), "qes": _r(qes, 4), "qts": _r(qts, 4),
            "how": how}

@@ -12,6 +12,8 @@ from app import imd as I
 from app import settings as ST
 from app.readings import readings_rows, write_csv
 from qa403 import QA403
+from qa403 import measure as M
+from qa403 import signals
 from qa403.fake import FakeAnalyzer
 
 
@@ -103,7 +105,8 @@ def test_multitone_separates_the_orders_and_reads_the_response():
     plan = I.periodic_plan("Multitone", 48000, 65536)
     assert len(plan["bins"]) == 31 and all(k % 4 == 2 for k in plan["bins"]) and plan["bins"] == sorted(set(plan["bins"]))
     x, rms = I.periodic_wave("Multitone", plan, 65536)
-    assert np.max(np.abs(x)) == pytest.approx(1.0) and np.allclose(rms, rms[0])           # equal tones, peak 1 V
+    # equal tones, peak 1 V between the samples (the largest sample a hair under it)
+    assert signals.true_peak_of(x) == pytest.approx(1.0) and 0.9999 < np.max(np.abs(x)) <= 1.0 and np.allclose(rms, rms[0])
     clean = _periodic("Multitone")
     L = clean["channels"]["L"]
     assert L["imd"] < -95 and L["even"] is None and L["odd"] is None and L["td"] is None      # just the floor: no products clear of it
@@ -163,7 +166,7 @@ def test_your_own_pair_the_orders_and_the_dfd_reference():
     assert L["d2"] == pytest.approx(20 * math.log10(0.02 * a), abs=0.3)                       # a2 A^2 over A
     assert L["d3"] == pytest.approx(20 * math.log10(0.75 * 0.05 * a * a * math.sqrt(2)), abs=0.3)   # two of 3/4 a3 A^3, as power
     assert set(L["orders"]) == {"2", "3"} and L["orders"]["2"] == L["d2"]
-    # against both tones' voltages summed, the two d3 products added as voltages (Audio Precision's CCIF, REW)
+    # against both tones' voltages summed, the two d3 products added as voltages (Audio Precision's DFD, REW)
     r2 = I.analyse(I.acquire(E.Ctx(qa, s)), ST.validate_patch(s, {"imd": {"ccifRef": "Both tones", "sum": "Voltages", "maxOrder": 5}}))
     L2 = r2["channels"]["L"]
     assert r2["reference"] == "both tones, their voltages summed" and L2["d2"] == pytest.approx(L["d2"] - 6.02, abs=0.1)
@@ -214,7 +217,8 @@ def test_dim_a_square_and_a_sine():
     fs, n = 96000, 65536
     f1, f2, ratio = I.tones("DIM30", fs, n)
     unit, peak_db = I.dim_unit(fs, n, f1, f2, 30000.0)
-    assert np.max(np.abs(unit)) == pytest.approx(1.0) and 12 < peak_db < 16          # the square's top and a quarter of it more
+    assert signals.true_peak_of(unit) == pytest.approx(1.0) and np.max(np.abs(unit)) <= 1.0     # its peak between samples at 1
+    assert 12 < peak_db < 16                                                         # the square's top and a quarter of it more
     names = I.products("DIM30", 3150.0, 15000.0, fs)
     assert [round(p[1]) for p in names] == [11850, 8700, 5550, 2400, 750, 3900, 7050, 10200, 13350]
     # the clean signal has nothing at the nine product frequencies; a cubic law puts something there
@@ -222,7 +226,12 @@ def test_dim_a_square_and_a_sine():
     assert (clean["imd"] is None or clean["imd"] < -150) and clean["level"] == pytest.approx(20 * math.log10(0.5 / math.sqrt(2)), abs=0.05)
     bent = 0.5 * unit + 0.3 * (0.5 * unit) ** 3
     dirty = I.analyse_block(bent, fs, "DIM30", f1, f2, "DIM", 10, "one", peak_db)
-    assert dirty["imd"] is not None and -60 < dirty["imd"] < -10 and len(dirty["orders"]) == 9
+    assert dirty["imd"] is not None and -60 < dirty["imd"] < -10 and set(dirty["orders"]) == {"2", "3"}
+    # the square has odd harmonics only: against an odd one the product is second order, an even k needs two (third)
+    assert [p[2] for p in names] == [2, 3, 2, 3, 2, 3, 2, 3, 2]
+    square = 0.5 * unit + 0.05 * (0.5 * unit) ** 2 + 1e-7 * np.random.default_rng(4).standard_normal(n)     # a pure square law: second order only
+    sq = I.analyse_block(square, fs, "DIM30", f1, f2, "DIM", 3, "one", peak_db)
+    assert sq["d3"] is None and sq["d2"] == pytest.approx(sq["imd"], abs=0.01) and all(p["order"] == 2 for p in sq["products"] if p["dbc"] is not None)
     # through the app: refused at 48 kHz, measured at 96 kHz
     qa = qa_with(distortion=(0.0, 0.05))
     with pytest.raises(E.MeasureError, match="96 kHz"):
@@ -238,6 +247,29 @@ def test_dim_a_square_and_a_sine():
     assert L["tone1"] > L["tone2"] + 10                                              # the square's fundamental over the sine
     with pytest.raises(ST.SettingsError):
         ST.validate_patch(ST.defaults(), {"imd": {"std": "DIM30", "mode": "Frequency"}})
+
+
+@pytest.mark.parametrize("fs", [96000, 192000])
+def test_dim_at_the_ceiling_is_played_not_refused(fs):
+    # the block was scaled by its largest sample, and read as the loop it is it peaks up to 0.002 dB over that: a sweep
+    # to its default top (the ceiling) and a single level at the ceiling were refused as above it, the whole run lost
+    for std in ("DIM30", "DIM100"):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"})
+        qa = QA403(fake, sample_rate=fs, relock_s=0, settle_s=0.05)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV)
+        s = ST.validate_patch(ST.defaults(), {"path": {"mode": "Unbalanced"}, "session": {"dut": "none"}, "analyzer": {"rate": fs},
+                                               "imd": {"std": std, "mode": "Sweep", "step": 10.0}})
+        assert s["imd"]["to"] == pytest.approx(ST.CEILING_DBV)                       # the sweep's default top: the ceiling
+        r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+        assert r["kind"] == "DIM" and r["mode"] == "Sweep" and len(r["steps"]) == 5 and not r.get("stopped")
+        assert r["steps"][-1]["L"]["level"] == pytest.approx(ST.CEILING_DBV, abs=0.05)              # the last step played at it
+        s = ST.validate_patch(s, {"imd": {"mode": "Single", "level": ST.CEILING_DBV}})
+        r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+        assert r["channels"]["L"]["level"] == pytest.approx(ST.CEILING_DBV, abs=0.05)
+        f1, f2, _ = I.tones(std, fs, 65536)
+        unit, _ = I.dim_unit(fs, 65536, f1, f2, I.DIM[std])
+        assert signals.true_peak_of(unit) <= 1.0 + 1e-9
 
 
 def test_multitone_crosstalk_and_snr():
@@ -367,6 +399,27 @@ def test_sidebands_are_read_against_clean_noise_when_the_low_tone_is_few_bins_wi
     assert r["floor"] < -95 and r["bound"] < -90
 
 
+
+def test_a_clean_device_reads_a_noise_made_sideband_no_more_often_than_the_gate_allows_at_192k():
+    """imd-r2-1: with every sideband in the record masked, at 192 kHz on 32k (the low tone 9 or 10 bins wide) the noise
+    beside each product was the median of 12 clean bins, not the 32 seen_gate's scatter term assumes: a clean two-tone
+    signal read a noise-made product in 5 % of runs (and up to 6.6 % on more seeds), against IMD_FALSE = 1 %."""
+    fs, n, seeds = 192000, 32768, 300
+    for low in (50.0, 60.0):                                     # 52.7 Hz (9 bins) and 58.6 Hz (10 bins) on the bins
+        f1, f2 = signals.bin_centred(low, fs, n), signals.bin_centred(7000.0, fs, n)
+        t = np.arange(n) / fs
+        clean = 0.8 * np.sin(2 * np.pi * f1 * t) + 0.2 * np.sin(2 * np.pi * f2 * t)
+        hits, err = 0, []
+        for seed in range(seeds):
+            w = 1e-5 * np.random.default_rng(50000 + seed).standard_normal(n)
+            a = I.analyse_block(clean + w, fs, "SMPTE", f1, f2, "Sidebands", None)
+            hits += any(v is not None for v in a["orders"].values())
+            sp = M.spectrum(w, fs, I.WINDOW)                     # the true noise in the products' lobes, from the noise alone
+            true = (2 * M._LOBE[I.WINDOW] + 1) * float(np.mean(sp.pwr[int(5000 / sp.bin_hz):int(9000 / sp.bin_hz)])) * a["productsRead"]
+            err.append(a["floor"] - 10 * math.log10(true / 10 ** (a["tone2"] / 10)))
+        assert hits <= 4, (low, hits)                            # 1 % of 300 is 3
+        assert abs(float(np.mean(err))) < 0.2 and float(np.std(err)) < 0.82, (low, np.mean(err), np.std(err))
+
 def test_the_imd_bound_is_the_detection_threshold_summed_as_the_reading_is():
     """A36: '<' showed the plain noise sum, 4.8 to 7.8 dB under what could hide there; an unseen partner was dropped."""
     fs, n = 48000, 65536
@@ -464,3 +517,255 @@ def test_each_order_under_the_noise_carries_its_own_bound_and_the_readings_say_l
         if r["channels"][c]["imd"] is None:
             assert by["IMD"][k] == "< " + f"{r['channels'][c]['bound']:.1f} dB"
     assert not any(cell == "—" for row in readings_rows("imd", r) for cell in row[1:] if row[0] in ("IMD", "d2", "d3", "d4", "d5"))
+
+
+@pytest.mark.parametrize("low", [60.0, 50.0])
+def test_smpte_s_thirteen_orders_read_right_with_the_low_tone_ten_bins_wide(low):
+    # 192 kHz on 32k: sidebands 9-10 bins apart. Masked only to order 9, the noise beside a product was read on the
+    # sidebands of order 10 and up, and products 60 dB over the true floor read 'below the noise'
+    from qa403 import signals
+    fs, n = 192000, 32768
+    f1, f2 = signals.bin_centred(low, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    w1 = 2 * np.pi * f1 * t
+    env = 1 + sum(1e-3 * np.cos(k * w1 + 0.3 * k) for k in range(1, 20))      # every order's AM 60 dB down, to order 20
+    x = 0.8 * np.sin(w1) + 0.2 * env * np.sin(2 * np.pi * f2 * t) + 1e-8 * np.random.default_rng(2).standard_normal(n)
+    mo = I.standard_max_order("SMPTE", "Sidebands", f1)
+    r = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", mo, "one", None, "volts")
+    assert r["imd"] == pytest.approx(10 * math.log10((mo - 1) * 1e-6), abs=0.05)
+    assert all(v == pytest.approx(-60.0, abs=0.1) for v in r["orders"].values())
+    assert r["floor"] < -140
+
+
+@pytest.mark.parametrize("low", [60.0, 50.0])
+@pytest.mark.parametrize("mo", [2, 3, 5, 9])
+def test_fewer_orders_read_than_the_device_makes_still_read_right_with_the_low_tone_ten_bins_wide(low, mo):
+    # the mask followed the orders read (read + 7): reading to the 2nd, 3rd or 5th order of a device with sidebands to
+    # order 20, the noise window found the unmasked sidebands past them and every order read 'below the noise'
+    from qa403 import signals
+    fs, n = 192000, 32768
+    f1, f2 = signals.bin_centred(low, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    w1 = 2 * np.pi * f1 * t
+    env = 1 + sum(1e-3 * np.cos(k * w1 + 0.3 * k) for k in range(1, 20))
+    x = 0.8 * np.sin(w1) + 0.2 * env * np.sin(2 * np.pi * f2 * t) + 1e-8 * np.random.default_rng(2).standard_normal(n)
+    r = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", mo, "one", None, "volts")
+    assert r["imd"] == pytest.approx(10 * math.log10((mo - 1) * 1e-6), abs=0.05)
+    assert all(v == pytest.approx(-60.0, abs=0.1) for v in r["orders"].values())
+    assert r["floor"] < -140
+
+
+def test_a_clipping_device_s_weak_order_reads_at_32k_as_at_131k_with_the_low_tone_ten_bins_wide():
+    # asymmetric clipping: sidebands of every order. At 192 kHz on 32k the noise window went past the masked orders
+    # (to 20) onto the device's own sidebands: the floor read 20 dB high and order 9 (-65.9 dB) 'below the noise'
+    from qa403 import signals
+    fs = 192000
+    got = {}
+    for n in (32768, 131072):
+        f1, f2 = signals.bin_centred(60.0, fs, n), signals.bin_centred(7000.0, fs, n)
+        t = np.arange(n) / fs
+        s = 0.8 * np.sin(2 * np.pi * f1 * t) + 0.2 * np.sin(2 * np.pi * f2 * t)
+        x = s + 0.05 * s ** 2 - 0.8 * np.clip(s - 0.85, 0, None) + 1e-7 * np.random.default_rng(3).standard_normal(n)
+        got[n] = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 13, "one", None, "volts")
+    a, b = got[32768], got[131072]
+    assert all(v is not None for v in a["orders"].values())
+    assert all(a["orders"][o] == pytest.approx(b["orders"][o], abs=0.5) for o in b["orders"])
+    assert a["floor"] < b["floor"] + 8                     # 4 x the bin width: 6 dB more noise in each lobe, no more
+
+
+def test_a_sweep_s_worst_is_under_its_quietest_unseen_step_s_bound_not_the_last_step_s():
+    from app import words as W
+    sweep = dict(std="SMPTE", mode="Sweep", maxOrder="4 pairs (orders 2–5)", step=10.0, fft=32768, floor="Off")
+    sweep["from"], sweep["to"] = -50.0, -10.0
+    r, _ = run(qa_with(), **sweep)
+    ch = r["channels"]["L"]
+    bounds = [st["L"]["bound"] for st in r["steps"]]
+    assert ch["worst"] is None and ch["unseenBound"] == max(bounds) and max(bounds) > bounds[-1] + 30
+    assert f"below the noise (< {W.pct_of_db(max(bounds))})" in r["summary"]
+    assert f"(< {W.pct_of_db(bounds[-1])})" not in r["summary"]
+    r, _ = run(qa_with(distortion=(3e-5, 0.0)), **sweep)     # seen only at the loudest step
+    ch = r["channels"]["L"]
+    assert ch["worst"] is not None and ch["unseenBound"] > ch["worst"]
+    assert f"{W.pct_of_db(ch['worst'])} (< {W.pct_of_db(ch['unseenBound'])} where below the noise)" in r["summary"]
+
+
+def test_sidebands_on_a_multiple_of_the_mains_are_warned_of_not_only_a_low_tone_on_the_mains():
+    def warns(mains, **g):
+        s = ST.defaults()
+        s["imd"].update(dict(fft=65536, maxOrder="Standard"), **g)
+        s["noise"]["mains"] = mains
+        r = I.analyse(I.acquire(E.Ctx(qa_with(), s)), s)
+        return [ch["text"] for ch in r["checks"] if "mains" in ch["text"]]
+    w = warns(50.0)                                   # 60 Hz on 50 Hz mains: 300 and 600 Hz are multiples of both
+    assert len(w) == 1 and "Orders 6 and 11 of the sidebands (300.3, 600.6 Hz from the high tone)" in w[0]
+    w = warns(60.0, lowTone="Off the mains")          # 49.8 Hz on 60 Hz mains: 12 x 49.8 lies 2.4 Hz from 600
+    assert len(w) == 1 and "Orders 7 and 13" in w[0]
+    w = warns(60.0)                                   # the low tone on the mains: the warning there was, alone
+    assert len(w) == 1 and "sits on the mains frequency" in w[0]
+    assert warns(60.0, std="DIN") == []
+
+
+@pytest.mark.parametrize("std", ["Multitone", "NPR"])
+@pytest.mark.parametrize("mains", [50.0, 60.0])
+def test_multitone_and_npr_have_no_sidebands_to_warn_of_on_the_mains(std, mains):
+    # read from gap bins and notches, they have no sidebands, orders or high tone: the check spoke of 'Order 4 of the
+    # sidebands (60.0 Hz from the high tone)', (order - 1) x 20 Hz, on every default run on 60 Hz mains
+    for rate, fft in ((48000, 65536), (192000, 32768)):
+        s = ST.defaults()
+        s["imd"].update(dict(std=std, fft=fft))
+        s["noise"]["mains"] = mains
+        qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}), sample_rate=rate, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+        assert not [ch["text"] for ch in r["checks"] if "sidebands" in ch["text"] or "high tone" in ch["text"]]
+
+
+def test_a_multitone_s_and_dim_s_level_is_the_output_s_peak_through_a_device_that_isn_t_flat():
+    from qa403 import signals
+    def allpass(x, fs):                                # one pole at 1 kHz: the level unchanged, the phases moved
+        f = np.fft.rfftfreq(len(x), 1 / fs)
+        return np.fft.irfft(np.fft.rfft(x) * (1 - 1j * f / 1000) / (1 + 1j * f / 1000), len(x))
+    fs, n = 48000, 65536
+    plan = I.periodic_plan("Multitone", fs, n)
+    unit, rms = I.periodic_wave("Multitone", plan, n)
+    crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
+    y = allpass(unit * math.sqrt(2) * 10 ** (-10.0 / 20), fs)
+    r = I.analyse_periodic(y, fs, "Multitone", plan, rms * math.sqrt(2) * 10 ** (-10.0 / 20), crest)
+    truth = 20 * math.log10(signals.true_peak_of(y) / math.sqrt(2))
+    assert truth > -9.5 and r["level"] == pytest.approx(truth, abs=0.02)        # it read -10.00 before, as played
+    fs = 96000
+    f1, f2, _ = I.tones("DIM30", fs, n)
+    unit, peak_db = I.dim_unit(fs, n, f1, f2, 30000.0)
+    y = allpass(0.5 * unit, fs) + 1e-7 * np.random.default_rng(5).standard_normal(n)
+    r = I.analyse_block(y, fs, "DIM30", f1, f2, "DIM", 3, "one", peak_db)
+    truth = 20 * math.log10(signals.true_peak_of(y) / math.sqrt(2))
+    assert abs(truth - 20 * math.log10(0.5 / math.sqrt(2))) > 0.3 and r["level"] == pytest.approx(truth, abs=0.05)
+
+
+def test_a_multitone_on_coarse_bins_names_the_band_it_played():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, sample_rate=192000, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    r, s = run(qa, std="Multitone", fft=32768, level=-10.0, mtExtra="Off")
+    hz = 192000 / 32768
+    plan = I.periodic_plan("Multitone", 192000, 32768)
+    assert r["f1"] == pytest.approx(plan["bins"][0] * hz, abs=0.01) and r["f1"] > 35 and r["f2"] == pytest.approx(plan["bins"][-1] * hz, abs=0.01)
+    warn = [c["text"] for c in r["checks"] if "bins are" in c["text"]]
+    assert warn and "23.4 Hz apart at the least" in warn[0] and "starts at 35.2 Hz" in warn[0]
+    assert 10.0 < r["crestDb"] < 14.0
+
+
+def test_multitone_crosstalk_worst_bound_holds_where_a_few_tones_lead():
+    """channels-r1-1: a capacitive leak (rising with frequency, so a few top tones lead) about 24 dB over the noise read
+    '< -109.3 dB at 12.6 kHz' where the leak there was -108.4 dB: the largest noisy reading was said as a bound, but noise
+    pulls a reading down as often as up, and where a few tones lead nothing stands over the leading one. The bound now
+    leaves room for one bin's noise either way, so the truth never breaks it; a leak well clear still reads as a figure."""
+    from app import imd as IM
+    fs, n = 48000, 65536
+    ks = np.unique(np.round(np.geomspace(20.0, 20000.0, 31) * n / fs).astype(int))
+    t = np.arange(n)
+    ph = 0.7 * ks
+    drive = sum(0.1 * np.sin(2 * np.pi * k * t / n + p) for k, p in zip(ks, ph))
+    tone_p = 0.1 ** 2 / 2
+    hz = ks * fs / n
+    misses = []
+    for leak_1k, nz_db in ((-126.0, -132.5), (-100.0, -150.0)):
+        # the leak at each tone: a central difference's response, -126 dB at 1 kHz, about -108 dB at its peak
+        g = 10 ** (leak_1k / 20) * np.sin(2 * np.pi * hz / fs) * fs / (2 * np.pi * 1000.0)
+        truth = 20 * np.log10(g)
+        nz = 10 ** (nz_db / 10) * tone_p
+        for seed in range(30):
+            rng = np.random.default_rng(seed)
+            vic = sum(gk * 0.1 * np.sin(2 * np.pi * k * t / n + p) for gk, k, p in zip(g, ks, ph)) + rng.normal(0.0, math.sqrt(nz * n / 2), n)
+            arr = lambda x: x.astype(np.float32)[None, :]                    # noqa: E731
+            raw = E.Raw("imd", fs, {"L": arr(drive), "R": arr(vic), "xLL": drive.astype(np.float32), "xLR": vic.astype(np.float32),
+                                    "xRR": drive.astype(np.float32), "xRL": vic.astype(np.float32)}, {})
+            w = IM.multitone_extras(raw, {"bins": ks}, "LR")["crosstalk"]["LR"]["worst"]
+            if leak_1k < -110:
+                if not (w["bound"] and w["db"] >= truth.max()):
+                    misses.append((seed, w, round(float(truth.max()), 2)))
+            else:                                                            # 50 dB clear: the leak itself, as a figure
+                assert not w["bound"] and w["db"] == pytest.approx(truth.max(), abs=0.1)
+    assert not misses, misses
+
+
+def test_multitone_crosstalk_near_the_noise_is_a_bound_and_the_floor_carries_the_threshold():
+    """channels-6: a flat leak only a few dB over the listening input's noise read 'worst' 6 to 8 dB over the leak (one
+    bin's noise added to it, the largest of 31 taken); and the bound where nothing counted was the plain floor, 9 dB
+    under what an uncounted tone could hold. Now each reading has the noise taken off, a worst near the noise is a bound
+    no less than the leak, a worst well clear reads the leak, and the bound carries the threshold."""
+    from app import imd as IM
+    fs, n = 48000, 65536
+    ks = np.unique(np.round(np.geomspace(20.0, 20000.0, 31) * n / fs).astype(int))
+    t = np.arange(n)
+    drive = sum(0.1 * np.sin(2 * np.pi * k * t / n + 0.7 * k) for k in ks)
+    tone_p = 0.1 ** 2 / 2                                                    # each tone's power in the driven channel
+    for seed in range(4):
+        rng = np.random.default_rng(seed)
+        for over_db, leak_db in ((2.0, -120.0), (40.0, -90.0), (None, -300.0)):
+            nz = 10 ** (leak_db / 10) * tone_p / 10 ** ((over_db or 0.0) / 10) if over_db is not None else 10 ** (-130 / 10) * tone_p
+            sigma = math.sqrt(nz * n / 2)                                    # per-bin noise power nz
+            vic = 10 ** (leak_db / 20) * drive + rng.normal(0.0, sigma, n)
+            arr = lambda x: x.astype(np.float32)[None, :]                    # noqa: E731
+            raw = E.Raw("imd", fs, {"L": arr(drive), "R": arr(vic), "xLL": drive.astype(np.float32), "xLR": vic.astype(np.float32),
+                                    "xRR": drive.astype(np.float32), "xRL": vic.astype(np.float32)}, {})
+            x = IM.multitone_extras(raw, {"bins": ks}, "LR")["crosstalk"]["LR"]
+            w = x["worst"]
+            if over_db is None:
+                # nothing leaks: under the bound, which leaves room for one bin's noise (10 times its power) on the bin
+                assert w is None and max(x["floor"]) + 10.0 - 0.05 <= x["floorWorst"] <= max(x["floor"]) + 16.0
+            elif over_db < 10:                                               # near the noise: never a figure over the leak
+                assert w is None or (w["bound"] and w["db"] >= leak_db)
+            else:                                                            # well clear: the leak itself
+                assert not w["bound"] and w["db"] == pytest.approx(leak_db, abs=0.5)
+
+
+def _xtalk_crafted(tones):
+    """A multitone's crosstalk blocks built bin by bin: the driven channel's 31 tones at 0.1 V, the listening channel's
+    noise of a set power per bin (every bin round a tone the same size, random phase) and, at chosen tones, a leak and
+    the noise in the tone's own bin at a set size and sign. tones: {index: (leak dB, noise dB, own-bin noise as a multiple
+    of the noise's amplitude, +1 with the leak or -1 against it)}, dB against the driven tone; every other tone has no
+    leak and noise 140 dB under it. Returns the readings and each tone's frequency."""
+    from app import imd as IM
+    fs, n = 48000, 65536
+    ks = np.unique(np.round(np.geomspace(20.0, 20000.0, 31) * n / fs).astype(int))
+    rng = np.random.default_rng(0)
+    D = np.zeros(n // 2 + 1, complex)
+    D[ks] = 0.1 * (n / 2) * np.exp(1j * 0.7 * ks)
+    a = lambda db: 0.1 * (n / 2) * 10 ** (db / 20)                         # noqa: E731
+    V = a(-140.0) * np.exp(2j * np.pi * rng.random(n // 2 + 1))
+    V[0] = V[-1] = 0.0
+    for i, (leak, noise, own, sign) in tones.items():
+        k = ks[i]
+        V[k - 12:k + 13] = a(noise) * np.exp(2j * np.pi * rng.random(25))
+        V[k] = (a(leak) + sign * own * a(noise)) * np.exp(1j * 0.7 * k)
+    drive, vic = np.fft.irfft(D, n), np.fft.irfft(V, n)
+    raw = E.Raw("imd", fs, {"L": drive[None, :], "R": vic[None, :], "xLL": drive, "xLR": vic, "xRR": drive, "xRL": vic}, {})
+    return IM.multitone_extras(raw, {"bins": ks}, "LR")["crosstalk"]["LR"], ks * fs / n
+
+
+def test_multitone_crosstalk_bound_holds_at_an_uncounted_tone_and_names_the_tone_that_sets_it():
+    """channels-r2-1 and r2-2: a leak 11 dB over the noise at 6.32 kHz with that bin's noise against it read under the
+    9 dB threshold, so the tone went uncounted and its bound was the threshold alone, 2 dB under its leak; a tone at
+    5.02 kHz in quieter noise, its noise with its leak, set a margin bound over that and named 5.02 kHz, where the leak
+    was 17 dB less. Now an uncounted tone's bound leaves room for one bin's noise as a counted one's does: the worst is
+    no less than the leak at any tone, and the tone it names is the one whose bound sets it."""
+    i5, i6 = 24, 25                                                          # 5.02 kHz and 6.32 kHz
+    x, hz = _xtalk_crafted({i6: (-110.0, -121.0, 2.0, -1), i5: (-127.0, -127.0, 2.0, +1)})
+    assert hz[i5] == pytest.approx(5022.9, abs=1) and hz[i6] == pytest.approx(6323.7, abs=1)
+    assert x["db"][i6] is None and x["db"][i5] is not None                   # 6.32 kHz uncounted, 5.02 kHz counted near the noise
+    w = x["worst"]
+    assert w["bound"] and w["db"] >= -110.0 and w["hz"] == pytest.approx(hz[i6], abs=1)
+    assert x["bound"][i6] >= -110.0                                          # the tone's own bound holds its leak
+    assert all(b is None or b >= f + 10.0 - 0.05 for b, f in zip(x["bound"], x["floor"]))
+    row = [r for r in readings_rows("imd", {"std": "Multitone", "mode": "Single", "crosstalk": {"LR": x, "RL": x}, "channels": {}})
+           if r[0].startswith("Crosstalk at the tones")][0]
+    assert row[1] == f"< {w['db']:.1f} dB, a bound set at 6.32 kHz: too near the noise to read closer"
+    # nothing counted: the bound below the noise holds the uncounted tone's leak too, and is printed rounded up
+    x, hz = _xtalk_crafted({i6: (-110.0, -121.0, 2.0, -1)})
+    assert x["worst"] is None and x["floorWorst"] >= -110.0
+    row = [r for r in readings_rows("imd", {"std": "Multitone", "mode": "Single", "crosstalk": {"LR": x, "RL": x}, "channels": {}})
+           if r[0].startswith("Crosstalk at the tones")][0]
+    assert row[1] == f"< {math.ceil(x['floorWorst']):.0f} dB, below the noise"

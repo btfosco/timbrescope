@@ -28,9 +28,11 @@ def test_the_noise_repeats_holds_every_bin_and_reaches_the_peak_asked():
     assert np.allclose(block[:8192], block[8192:16384]) and np.allclose(block[16384:24576], noises[1])     # each played twice
     assert not np.allclose(noises[0], noises[1])                                                          # and new each time
     period = noises[0]
-    # the loop's true peak (between its samples) reaches the sine's; its largest sample sits under it
+    # the loop's true peak (between its samples) reaches the sine's, or a hair under where the steps from one noise to
+    # the next ring past it (see below); its largest sample sits under it
     peak = np.sqrt(2) * 10 ** (-10 / 20)
-    assert abs(max(signals.true_peak_of(x) for x in noises) - peak) < 1e-9 and np.max(np.abs(noises)) <= peak + 1e-9
+    top = max(signals.true_peak_of(x) for x in noises)
+    assert peak * 10 ** (-0.1 / 20) < top <= peak * (1 + 1e-9) and np.max(np.abs(noises)) <= peak + 1e-9
     X = np.abs(np.fft.rfft(period))
     f = np.fft.rfftfreq(8192, 1 / FS)
     band = (f >= 20) & (f <= 20000)
@@ -39,6 +41,27 @@ def test_the_noise_repeats_holds_every_bin_and_reaches_the_peak_asked():
     P = np.abs(np.fft.rfft(pink[0]))
     k1, k2 = int(round(1000 / (FS / 8192))), int(round(4000 / (FS / 8192)))
     assert 20 * np.log10(P[k2] / P[k1]) == pytest.approx(-6.02, abs=0.05)                     # 3 dB an octave
+
+
+def test_the_buffer_as_played_stays_at_the_peak_asked_and_passes_the_ceiling():
+    # each noise was held to the peak alone: where one gives way to the next the waveform steps and rang past it, by
+    # 5 % (pink, 4096 frames x 16, the first draw), and the ceiling check refused buffers at 0 dBV by a hair
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    qa = QA403(FakeAnalyzer(), relock_s=0, settle_s=0)
+    qa.connect()
+    qa.arm(0.0)
+    peak = np.sqrt(2)
+    for kind, nfft, navg in (("Pink", 4096, 16), ("Pink", 16384, 4), ("White", 8192, 4), ("White", 4096, 16)):
+        n = -(-(2 * nfft * navg + 4096) // 4096) * 4096
+        for seed in range(3):
+            full, block, noises = signals.periodic_noise(kind, 0.0, FS, nfft, 20.0, 20000.0, navg, n, seed=seed)
+            played = signals.fade_ends(full, FS)                             # as record_waveform plays it
+            fine = np.abs(signals._oversampled(np.concatenate([played, np.zeros(4096)]), 16)).max()
+            assert fine <= peak * (1 + 1e-6), (kind, nfft, navg, seed, fine / peak)
+            qa._check_ceiling(played)
+            assert max(signals.true_peak_of(x) for x in noises) > peak * 10 ** (-0.5 / 20)
+
 
 
 def test_periodic_noise_reads_a_response_exactly_with_few_averages():

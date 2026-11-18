@@ -108,6 +108,11 @@ def hz(f: Optional[float], n: int = 3) -> str:
     return f"{sig(f / 1000, n)} kHz" if abs(f) >= 1000 or (t != "—" and abs(_value(t)) >= 1000) else f"{t} Hz"
 
 
+def hz_span(band) -> str:
+    """A band as the readings name it, [lo, hi] Hz: "20 Hz – 20 kHz" (also for none), or the part of it a sweep covered."""
+    return f"{hz(band[0])} – {hz(band[1])}" if band else "20 Hz – 20 kHz"
+
+
 def seconds(t: Optional[float], n: int = 3) -> str:
     """A time: 1.2 s, 8.98 ms, 51.2 µs; "—" for none."""
     if t is None or not math.isfinite(float(t)):

@@ -52,7 +52,8 @@ def _gauss(f: np.ndarray, fs: int) -> np.ndarray:
 
 
 def stimulus_block(shape: str, k: int, n: int, fs: int, amp: float) -> np.ndarray:
-    """One n-frame block (k periods) of the band-limited square or triangle, `amp` volts peak; it repeats every n."""
+    """One n-frame block (k periods) of the band-limited square or triangle, `amp` volts peak between its samples too;
+    it repeats every n."""
     spec = np.zeros(n // 2 + 1, dtype=complex)
     f0 = k * fs / n
     for h in range(1, (n // 2) // k + 1, 2):
@@ -61,7 +62,7 @@ def stimulus_block(shape: str, k: int, n: int, fs: int, amp: float) -> np.ndarra
         a = 4 / (math.pi * h) if shape == "Square" else 8 / (math.pi ** 2 * h * h) * (-1) ** ((h - 1) // 2)
         spec[h * k] = -1j * a * amp * n / 2 * _gauss(np.array(h * f0), fs)
     x = np.fft.irfft(spec, n)
-    peak = float(np.abs(x).max())
+    peak = signals.true_peak_of(x)                                   # the block repeats: its peak between samples
     return x * (amp / peak) if peak > 0 else x                      # exactly `amp` peak, whatever the rounding
 
 
@@ -113,7 +114,8 @@ FIT_LEAST = 0.2                 # ... keeping at least this much of the half per
 def corner_from_tilt(tilt: float, f: float) -> float:
     """A first-order low corner from the tilt of a square at f: the sag is an exponential, not the straight line the
     tilt is read from, so pi fL / f understates it a little; this inversion matches the line fit to under 0.4 % at
-    practical tilts (several corners at once read about their sum). The fallback where the exponential fit fails."""
+    practical tilts (several corners at once read about their sum). analyse reports this for every channel, the
+    stimulus's own tilt taken off first."""
     return f / math.pi * tilt / (1.0 - 0.1 * tilt)
 
 
@@ -307,6 +309,29 @@ def _roll_to_edge(y: np.ndarray, shape: str) -> int:
     return M // 8 - i
 
 
+def rms_of(shape: str, vpp: float) -> float:
+    """The RMS of a square (half its peak to peak) or a triangle (its peak over the square root of 3) of vpp."""
+    return vpp / 2 if shape == "Square" else vpp / (2 * math.sqrt(3))
+
+
+def parts_problem(s: dict) -> Optional[str]:
+    """Why a wave set in output volts is refused before anything plays because of the bench's parts: its RMS at the
+    device's output above what the load's rating or a divider before the inputs allows (E.parts_limit); None where it
+    isn't, or where the level is the generator's own (a run at it is checked after: E.parts_checks)."""
+    g = s["wave"]
+    if g.get("drive", "Generator") != "Output volts":
+        return None
+    part, why = E.parts_limit(s)
+    if part is None:
+        return None
+    target = float(g["outVpp"])
+    rms = rms_of(g.get("shape", "Square"), target)
+    if rms <= 10 ** (part / 20) * (1 + 1e-6):
+        return None
+    return (f"{target:g} V peak to peak at the device's output is a {g.get('shape', 'Square').lower()} of {rms:.4g} V RMS, more "
+            f"than {why}. Nothing was played.")
+
+
 def level_problem(s: dict, gain: Optional[float]) -> Optional[str]:
     """Why a wave set in output volts can't play as the settings `s` have it, worked out before anything plays with the
     device's gain `gain` (dB, the channel with more; None where it isn't known), as acquire finds it: its flat top and a
@@ -315,6 +340,9 @@ def level_problem(s: dict, gain: Optional[float]) -> Optional[str]:
     g = s["wave"]
     if g.get("drive", "Generator") != "Output volts":
         return None
+    part = parts_problem(s)
+    if part:
+        return part
     target = float(g["outVpp"])
     flat = target / 2 * 10 ** (max(E.ext_db(s)) / 20)
     if flat * (1 + OVERSHOOT_BUDGET) > E.INPUT_PEAK_LIMIT_V + 1e-9:
@@ -344,6 +372,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     k = int(round(f * n / fs))
     drive, gain = None, None
     if g.get("drive", "Generator") == "Output volts":
+        part = parts_problem(s)
+        if part:
+            raise E.MeasureError(part)
         target = float(g["outVpp"])
         tdbv = 20 * math.log10(target / (2 * math.sqrt(2)))            # the sine with the same peak
         if target / 2 * 10 ** (max(E.ext_db(s)) / 20) > E.INPUT_PEAK_LIMIT_V:
@@ -439,6 +470,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 r["tiltPct"], r["lfCornerHz"], r["topRises"] = None, None, None
         chans[c] = {key: (E.num(v, 5) if isinstance(v, float) else v) for key, v in r.items()}
         graph[c] = [E.num(v, 6) for v in _decimate(y, PERIOD_POINTS)]
+        # the stimulus drawn scaled by the device's gain at the flat tops, in every view: scaled by the peak to peak, the
+        # period view put the stimulus's flat top on the overshoot's peak (1.72 x for a 36 % overshoot)
+        if graph.get("stimScale") is None and ref.get("vpp") and r.get("vpp"):
+            graph["stimScale"] = E.num(r["vpp"] / ref["vpp"], 6)
         for name, (a, b) in windows.items():
             e = _edge(y, stim * (r["vpp"] / ref["vpp"] if ref.get("vpp") else 1.0), a, b, T)
             graph["edges"].setdefault(name, {"t0Us": e["t0Us"], "dtUs": e["dtUs"], "stim": e["stim"]})[c] = e["y"]
@@ -459,7 +494,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                               "device can't read faster than that, and the overshoot is its response to that edge, not to a "
                                               "step (a resonance above about 0.15 × the rate is barely excited: a 60 kHz one reads nothing at "
                                               "48 kHz, 11 % at 192 kHz for 53 % on a true step). The limit and the yardsticks are for this edge."
-                                              + (" 192 kHz gives edges four times faster." if fs < 192000 else "")})
+                                              + (f" 192 kHz gives edges {({2: 'twice', 4: 'four times'}).get(round(192000 / fs), format(192000 / fs, '.3g') + ' times')} "
+                                                 f"as fast ({ref['riseUs'] * fs / 192000:.1f} µs)." if fs < 192000 else "")})
         for c in played:
             if chans.get(c) and chans[c].get("settled") is False:
                 checks.append({"level": "warn", "text": f"IN {c}: the output was still more than 1 % from its flat top when the next edge came "

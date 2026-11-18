@@ -1406,6 +1406,36 @@ def test_a_step_recorded_after_the_last_round_is_referred_to_each_earlier_round_
         c.shutdown()
 
 
+def test_a_step_recorded_after_the_last_round_keeps_its_marginal_grade_in_each_earlier_round(tmp_path):
+    """A step recorded once after the last round and referred to each earlier round's level is graded there as in the
+    last: a run that passes inside its margin reads marginal in every round, and each round counts it."""
+    c = _amp_series(tmp_path)
+    try:
+        # a limit on the noise run's DC that every run passes inside its margin: each noise run is marginal
+        c.set_limit_rules([{"meas": "noise", "reading": "DC", "min": -1000, "max": 1000, "margin": 5000}])
+        levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
+            {"id": "a", "label": "0.5 V", "short": "0.5 V", "volts": 0.5}, {"id": "b", "label": "1 V", "short": "1 V", "volts": 1.0}]}}
+        rid = c.save_recipe({"name": "Noise into 4 Ω, marginal", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "thd", "name": "Gain at {level}", "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192,
+                                                                           "range": "Auto", "xtalk": "Off"}}},
+            {"meas": "noise", "name": "Noise into 4 Ω, as SNR against {level}", "load": 4.0, "ask": "Short the inputs.",
+             "settings": {"noise": {"fft": 8192, "grade": "S/N against the reference", "snrRef": {"level": "dBV"}}}}]},
+            None, "replace")["id"]
+        confirm(c)
+        job = c.run_recipe(rid, show=False, every="level")
+        j, _ = _prompts(c, job, "the marginal test")
+        assert j["state"] == "done", j.get("error")
+        noise = [r for r in j["results"] if r["step"] == 1]
+        assert all(r["verdict"]["pass"] is True and r["verdict"]["marginal"] is True for r in noise)
+        runs = [r for r in c.recipe_runs() if r["job"] == j["id"]]
+        assert runs[0]["steps"][1].get("referred") and runs[0]["steps"][1]["state"] == "done"
+        for r in runs:
+            assert r["steps"][1]["pass"] is True and r["steps"][1].get("marginal") is True, r["steps"][1]
+            assert r["marginal"] == 1, r
+    finally:
+        c.shutdown()
+
+
 def test_a_step_recorded_once_that_its_round_stopped_before_is_recorded_in_the_next_round(tmp_path):
     """Round three, R3's second pass, (a), with a stop: the first round (30 mV, the lowest level, its THD+N the noise's)
     fails its limit and stops before the noise step it was to record; the next round records it in its place, and the
@@ -2817,6 +2847,17 @@ def test_a_run_s_recording_as_a_wav_file(ctl):
     for bad in (lambda: ctl.run_audio(rid, "nope"), lambda: ctl.run_audio("r9999")):
         with pytest.raises(ApiError):
             bad()
+    assert info["extDb"] == [0.0, 0.0]
+    # audit reports-4: behind a gain before the inputs (a 10:1 divider before IN L) the samples are volts at the device, as
+    # the readings are, not at the analyzer's input; the info names the gain taken out
+    ctl.patch_settings({"path": {"extL": -20.0}})
+    confirm(ctl)
+    rid = finish(ctl, ctl.run("thd"))["runIds"][0]
+    wav, info = ctl.run_audio(rid)
+    x = np.frombuffer(wav[44:], "<f4").reshape(-1, 2).astype(float)
+    level = ctl.run_record(rid)["results"]["channels"]["L"]["level"]
+    assert 20 * np.log10(np.sqrt(np.mean(x[:, 0] ** 2))) == pytest.approx(level, abs=0.1) and level > 10.0
+    assert info["extDb"] == [-20.0, 0.0]
 
 
 def test_logs_are_kept_as_they_grow(tmp_path, monkeypatch):
@@ -2985,7 +3026,7 @@ def test_outputs_off_silences_whatever_plays(ctl):
     time.sleep(0.3)
     assert ctl.outputs_off()["job"] == job["id"]
     assert ctl.wait_job(job["id"], 60)["state"] in ("done", "cancelled") and not ctl.status()["armed"]
-    assert ctl.outputs_off() == {"job": None, "live": False, "idle": False, "outputOn": ctl.status()["outputOn"]}   # nothing to stop: no harm
+    assert ctl.outputs_off() == {"job": None, "live": False, "idle": False, "relock": False, "outputOn": ctl.status()["outputOn"]}   # nothing to stop: no harm
 
 
 def test_the_sweeps_harmonics_do_not_move_with_a_correction_curve_or_calibration(ctl):

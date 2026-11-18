@@ -536,7 +536,7 @@ class Store:
 
     @staticmethod
     def _place(location, name: str, root: Path) -> Path:
-        path = Path(location).expanduser() if location else root / project_folder_name(name)
+        path = Path(location).expanduser().absolute() if location else root / project_folder_name(name)      # kept whole: a relative one breaks from elsewhere
         if path.suffix != PROJECT_EXT:
             path = path.with_name(path.name + PROJECT_EXT)
         if path.exists():
@@ -556,7 +556,7 @@ class Store:
         return s
 
     def open_project(self, path) -> Session:
-        p = Path(path).expanduser()
+        p = Path(path).expanduser().absolute()
         if not p.is_dir():
             raise KeyError(str(p))
         f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE
@@ -594,6 +594,11 @@ class Store:
             # the levels each recipe is to run at (recipeLevels) are settings, and stay
             data.update(runs=[], runCount=0, log=[], logCount=0, trash=[], recipeRuns=[], recipeRunCount=0)
             data.pop("jobCount", None)
+            # the reference curves (LTspice: the design's, not this unit's) go with their index, their files too; one
+            # whose file is gone isn't listed (it couldn't be drawn)
+            if (sess.path / "refs").is_dir():
+                shutil.copytree(sess.path / "refs", dest / "refs")
+            data["references"] = [r for r in data.get("references") or [] if (dest / "refs" / f"{r.get('id')}.json").exists()]
         new = Session(dest, data)
         new.log("project", f"Saved as a copy of {sess.name} ({sess.path})" + ("" if include_runs else ", without its runs"))
         self.remember(new)
@@ -1034,9 +1039,26 @@ class Store:
         lst.insert(0, {"path": str(sess.path), "name": sess.name, "opened": _now()})
         self._write("recent", lst[:RECENT_MAX])
 
-    def forget(self, path: str) -> None:
-        """Take a project off the recent list; nothing on disk is touched."""
-        self._write("recent", [e for e in (self._read("recent") or []) if e.get("path") != str(path)])
+    def forget(self, path: str) -> bool:
+        """Take a project off the recent list; nothing on disk is touched. The path as listed, or one that comes to the
+        same place (a relative one taken from this process's working folder, as a project opened by it is kept). False:
+        nothing on the list is there."""
+        def where(x) -> str:
+            try:
+                return str(Path(x).expanduser().resolve())
+            except (OSError, RuntimeError, ValueError):
+                return str(x)
+        path = str(path)
+        lst = self._read("recent") or []
+        if path.strip():
+            at = where(path)
+            keep = [e for e in lst if e.get("path") != path and where(e.get("path", "")) != at]
+        else:
+            keep = lst
+        if len(keep) == len(lst):
+            return False
+        self._write("recent", keep)
+        return True
 
     def prefs(self) -> dict:
         return dict(DEFAULT_PREFS, **(self._read("prefs") or {}))

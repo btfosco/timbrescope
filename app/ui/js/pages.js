@@ -66,12 +66,15 @@
     if (meas === 'tvl') return QA.hzShort(S.tvl.freq) + ', stepping from ' + (dr ? (dr.err ? '—' : QA.outText(dr.lo, dr)) + ' up to ' + out(dr) : m(S.tvl.from, 1) + ' to ' + at(S.tvl.to)) + ', ' + where;
     if (S.thd.wave !== 'Sine') return 'nothing: listen only';
     if (dr) return QA.hz(S.thd.freq) + ' at ' + out(dr) + ' ' + where;
-    const v = Math.pow(10, S.thd.level / 20);
+    // the volts on the analyzer's terminals: with an attenuator after the outputs they play that much more than the device gets
+    const padDb = S.session.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
+    const v = Math.pow(10, (S.thd.level + padDb) / 20);
     const vt = (x) => (x >= 1 ? x.toFixed(2) + ' V' : (x * 1000).toFixed(0) + ' mV');
-    return QA.hz(S.thd.freq) + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays');
+    const padT = padDb ? ', ' + m(padDb, padDb % 1 ? 1 : 0) + ' dB more than the device gets, for the attenuator to take off' : '';
+    return QA.hz(S.thd.freq) + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays') + padT;
   };
   QA.genText = (G) => ({ Sine: 'a sine at ' + QA.hzShort(G.freq), 'Two tones': QA.hzShort(G.freq) + ' and ' + QA.hzShort(G.f2) + ', ' + G.ratio + ':1', 'White noise': 'white noise', 'Pink noise': 'pink noise',
-    Burst: 'a ' + QA.hzShort(G.freq) + ' burst, ' + G.on + ' cycles in ' + G.period, AM: QA.hzShort(G.freq) + ' with ' + G.depth + ' % AM at ' + QA.hzShort(G.modHz), FM: QA.hzShort(G.freq) + ' with ±' + G.deviation + ' Hz FM at ' + QA.hzShort(G.modHz),
+    Burst: 'a ' + QA.hzShort(G.freq) + ' burst, ' + G.on + ' cycles in ' + G.period, AM: QA.hzShort(G.freq) + ' with ' + G.depth + ' % AM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)), FM: QA.hzShort(G.freq) + ' with ±' + G.deviation + ' Hz FM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)),
     File: (G.file ? String(G.file).split('/').pop() : 'a file') + ', looped' }[G.signal] || 'a ' + G.signal.toLowerCase() + ' wave at ' + QA.hzShort(G.freq));
   QA.needsTone = (meas) => { const S = QA.settings(); return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true; };
   QA.estimate = (meas) => {
@@ -258,7 +261,8 @@
     if (page === 'cmrr') parts.push(res.graph.f.length + ' tones at ' + m(res.level, 1) + ' dBV, differential then common mode');
     if (page === 'trend') parts.push(res.points + ' readings over ' + QA.clock(res.duration) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
     if (page === 'maxout') parts.push(res.target + ' % ' + res.metric + ' · ' + (res.mode === 'Across frequency' ? res.points.length + ' frequencies' : QA.hzShort(res.freq)) + ' · ' + res.steps.length + ' levels tried');
-    if (page === 'xtalk') parts.push((res.directions.LR.f || []).length + ' tones each way at ' + lvText(res.level));
+    // a sweep plays one log sweep each way and is read at so many frequencies; the stepped method plays that many tones
+    if (page === 'xtalk') parts.push((res.method === 'Sweep' ? 'a log sweep each way, read at ' + (res.directions.LR.f || []).length + ' frequencies,' : (res.directions.LR.f || []).length + ' tones each way') + ' at ' + lvText(res.level));
     if (page === 'imd') parts.push(res.std + ' · ' + (res.mode === 'Sweep' ? res.steps.length + ' levels' : res.mode === 'Frequency' ? res.steps.length + ' frequencies at ' + lvText(res.level) : 'at ' + lvText(res.level)));
     if (page === 'wave') parts.push(res.shape.toLowerCase() + ' ' + QA.hzShort(res.freq) + ', ' + (rd ? rd.text + ' out (' + m(res.vpp, 3) + ' Vpp in)' : m(res.vpp, 3) + ' Vpp'));
     if (page === 'zout') parts.push(res.graph.f.length + ' tones at ' + lvText(res.level) + ' · ' + (res.side === 'input' ? 'its input: direct, then through ' + QA.ohms(res.rs) + ' in series' : res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ')));
@@ -373,7 +377,7 @@
     const rec = st.live && st.live.recording;
     if (rec) out.push(`<div class="banner ${rec.done ? 'ok' : 'warn'}"><span class="grow">${rec.done ? '<b>Recorded</b> ' + esc(QA.secs(rec.seconds)) + ' of the inputs to ' + esc(rec.path.split('/').slice(-2).join('/')) : '<span class="dot live pulse"></span> <b>Recording</b> the inputs: ' + esc(m(rec.seconds, 1)) + ' of ' + esc(m(rec.of, 0)) + ' s'}</span>${rec.done ? `<button type="button" data-act="reveal" data-path="${esc(rec.path)}">Show in Finder</button>` : '<button type="button" data-act="record-stop">Stop</button>'}${QA.infoBtn('recorder', 'About the recorder')}</div>`);
     if (al.dropped) out.push(`<div class="banner warn"><span class="grow"><b>Live mode lost data</b> ${times(al.dropped.count)}, last in ${esc(al.dropped.where)} at ${esc(when(al.dropped))}: the Mac fell behind the analyzer for a moment. The averages started again; single runs aren’t affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
-    if (al.ranged) out.push(`<div class="banner warn"><span class="grow"><b>A transient raised the input range</b> ${times(al.ranged.count)}, last in ${esc(al.ranged.where)} at ${esc(when(al.ranged))}: the Mac fell behind the analyzer for a moment. The averages started again; single runs aren’t affected.</span><button type="button" data-act="alert-clear" data-kind="dropped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
+    if (al.ranged) out.push(`<div class="banner warn"><span class="grow"><b>A transient raised the input range</b> ${times(al.ranged.count)}, last at ${esc(when(al.ranged))}: ${esc(al.ranged.where)}. The average started again on the higher range, whose own floor is higher: until the range comes back down, the noise read may be the range’s rather than the device’s.</span><button type="button" data-act="alert-clear" data-kind="ranged">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (QA.isMeas(page)) {
       const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
       const r = live || QA.S.results[page];
@@ -462,9 +466,13 @@
     const simOf = (n) => { const h = sim && sim.t.harmonics.find((x) => x.n === n); return h && h.dbc > -160 ? m(h.dbc, 1) + ' dBc · ' + sg(h.phase, 0) + '°' : '—'; };      // under −160 dBc: the arithmetic's own floor
     const grid = 'grid-template-columns: 70px minmax(84px, 1fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr)' + (sim ? ' minmax(72px, 1.3fr)' : '');
     const lvl = (h) => (h.dbc === null || h.dbc === undefined ? '—' : m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc));
-    const dbv = (h) => (h.dbc === null || h.dbc === undefined ? (h.floorDbc !== null && h.floorDbc !== undefined ? 'floor ' + m(h.floorDbc, 0) : '—') : m(h.dbv, 1) + ' dBV');
+    // a harmonic under the noise: its floor as a level, in the column's dBV (the floor is kept against the tone, dBc). The tone's
+    // level is the one the harmonics' dBV were worked from (a harmonic seen: its dBV less its dBc), else the channel's fundamental
+    const fin = (v) => v !== null && v !== undefined && isFinite(v);
+    const toneOf = (c) => { const ch = res.channels[c] || {}, h = (ch.harmonics || []).find((x) => fin(x.dbv) && fin(x.dbc)); return h ? h.dbv - h.dbc : ch.fundamental; };
+    const dbv = (h, c) => (fin(h.dbc) ? m(h.dbv, 1) + ' dBV' : !fin(h.floorDbc) ? '—' : fin(toneOf(c)) ? 'floor ' + m(h.floorDbc + toneOf(c), 0) + ' dBV' : 'floor ' + m(h.floorDbc, 0) + ' dBc');
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
-    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span style="${cl}">${esc(lvl(x.L))}</span><span style="${cl}">${esc(dbv(x.L))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${esc(lvl(x.R))}</span><span style="${cr}">${esc(dbv(x.R))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span style="${cl}">${esc(lvl(x.L))}</span><span style="${cl}">${esc(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${esc(lvl(x.R))}</span><span style="${cr}">${esc(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
     // the same as bars: each harmonic's level against the tone, left and right, on a scale of dB; the noise there as a tick
     const okv = (v) => v !== null && v !== undefined && isFinite(v);
@@ -542,11 +550,12 @@
           + `</div><div class="hrow" style="margin-top: 8px"><button type="button" class="tool" data-act="curve-point-add">Add a point</button><span class="muted" style="font-size: 12px">${good ? good.points.length + ' points make a curve, drawn dashed on the graph. There, click to add a point and drag a corner to move it' : 'A curve needs two points or more, each with a frequency and a lowest or a highest. Type them, or click on the graph'}</span><span class="grow"></span><button type="button" class="tool" data-act="curve-cancel">Cancel</button><button type="button" class="tool primary" data-act="curve-save" ${good ? '' : 'disabled'}>Save the curve</button></div></div>`;
       }
     }
-    // the page's own limit, typed (its handle on the graph drags the same number)
-    const ownLabel = { thd: 'THD+N at most', fr: 'Flat within ±', noise: 'Noise at most', tvf: 'Worst THD+N at most', tvl: 'THD+N from −20 to 0 dBV at most', wave: 'Overshoot at most', imd: 'IMD at most', xtalk: 'Worst crosstalk at most', pop: 'Largest peak at most' }[page];
+    // the page's own limit, typed (its handle on the graph drags the same number). A level sweep's names what the run on
+    // show graded (−20 to 0 dBV, the whole sweep when no step lay there, or every step set at the output), as its verdict
+    const ownLabel = { thd: 'THD+N at most', fr: 'Flat within ±', noise: 'Noise at most', tvf: 'Worst THD+N at most', tvl: (v && v.metric ? v.metric + ',' : 'Worst THD+N') + ' at most', wave: 'Overshoot at most', imd: 'IMD at most', xtalk: 'Worst crosstalk at most', pop: 'Largest peak at most' }[page];
     const ownUnit = { thd: 'dB', fr: 'dB', noise: 'dBV', tvf: 'dB', tvl: 'dB', wave: '%', imd: 'dB', xtalk: 'dB', pop: 'V' }[page];
     const ownPass = !v ? null : v.own !== undefined ? v.own : v.limit !== null && v.limit !== undefined ? v.pass : null;      // with other limits beside it, the verdict keeps this one's answer apart
-    const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${ownLabel}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], page === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
+    const own = !ownLabel ? '' : `<div class="hrow own-limit"><b style="font-weight: 600">This page’s limit</b>${QA.infoBtn('limits', 'About limits')}<span class="muted">${esc(ownLabel)}</span><input class="limit-input num" data-set="limits.${page}" value="${esc(m(st.settings.limits[page], page === 'fr' ? 3 : 1))}" aria-label="${esc(QA.titles[page])} limit"><span class="muted">${ownUnit}</span>`
       + (ownPass === true || ownPass === false ? `<span class="verdict ${ownPass ? 'pass' : 'fail'}">${ownPass ? 'PASS' : 'FAIL'}</span>` : '') + `<span class="muted" style="font-size: 12px">or drag its handle on the graph</span></div>`;
     return own + `<div class="card-head"><b>Limits on other readings</b>${QA.infoBtn('more_limits', 'About limits on other readings')}<span class="muted" style="font-size: 12px">${mine ? 'Beside the page’s own limit. Pass or Fail answers for all of them.' : 'None yet: any reading of this page can have a least, a most, or both.'}</span><span class="grow"></span><button type="button" class="tool" data-act="rule-add" ${names.length ? '' : 'disabled title="Run the page first: the readings to choose from come from a run"'}>Add a limit</button></div>`
       + (mine ? `<div class="table-scroll"><div class="table-head" style="${grid}"><span>Reading</span><span>Channels</span><span>At least</span><span>At most</span><span>Margin</span><span>The run on show</span><span></span></div>${rows}</div>` : '') + cv;
@@ -688,9 +697,10 @@
     return `<div class="dialog wide" role="dialog" aria-modal="true" aria-label="Make a report"><h2>Make a report${QA.infoBtn('report_builder', 'About reports')}</h2>`
       + `<div class="row"><label class="rl" for="rsTitle">Title</label><div class="field"><input type="text" id="rsTitle" data-rs-title="1" value="${esc(rs.title)}" placeholder="QA403 measurement report" maxlength="120" autocomplete="off"></div></div>`
       + `<div class="rs-grid"><div><h3>Runs</h3>${rs.recipeRun ? radio('scope', 'recipeRun', rs.series ? 'This round, ' + rs.recipeRun : 'This recipe run, ' + rs.recipeRun, '(' + (rs.nRun || 0) + ')') : ''}${rs.series ? radio('scope', 'series', 'Its whole series: ' + rs.rounds + ' round' + (rs.rounds === 1 ? '' : 's'), '(' + (rs.nSeries || 0) + ')') : ''}${radio('scope', 'shown', 'The runs on show', '(' + shown + ')')}${radio('scope', 'latest', 'The latest of each measurement', '(' + latest + ')')}${radio('scope', 'all', 'Every run in the project', '(' + (st.project ? st.project.runs : runs.length) + ')')}${radio('scope', 'pick', 'Runs I pick', rs.scope === 'pick' ? '(' + picked + ')' : '')}${pick}`
-      + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}</div>`
+      + `<h3>Files</h3>${radio('format', 'pdf', 'PDF')}${radio('format', 'both', 'PDF and a CSV per run')}${radio('format', 'csv', 'CSV per run only')}`
+      + `<h3>Figures and verdicts</h3>${rs.scope === 'recipeRun' || rs.scope === 'series' ? '<div class="muted" style="font-size: 12px">As measured: each step graded against its recipe’s own limits</div>' : radio('analysis', 'now', 'As the window shows them now', '· the analysis settings and limits in force') + radio('analysis', 'measured', 'As measured', '· with the settings and limits of their time')}</div>`
       + `<div><h3>In the PDF</h3>${RS_SECTIONS.map((s) => `<label class="check"><input type="checkbox" data-act="rs-sec" data-k="${s[0]}" ${rs.sections[s[0]] ? 'checked' : ''} ${pdf ? '' : 'disabled'}><span>${esc(s[1])}</span></label>`).join('')}`
-      + `<h3>Graphs</h3>${radio('views', 'shown', 'The view each run was left on')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
+      + `<h3>Graphs</h3>${radio('views', 'shown', rs.scope === 'recipeRun' || rs.scope === 'series' || rs.analysis === 'measured' ? 'The view each run was measured with' : 'The view the window shows')}${radio('views', 'all', 'Every view of each run', '· two to a page')}`
       + `<h3>Look</h3>${radio('theme', 'light', 'Colour')}${radio('theme', 'bw', 'Black and white, for print', '· the right channel dashed')}</div></div>`
       + `<div class="dialog-buttons"><span class="grow" style="font-size: 12px; color: var(${ok ? '--text-3' : '--warn'})">${ok ? n + ' run' + (n === 1 ? '' : 's') + ' · saved in the project’s reports folder' : n <= 0 ? 'No run to put in it: choose which runs above' + (rs.scope === 'pick' ? ' (none is ticked)' : '') + '.' : 'Nothing to put in the PDF: tick at least one part under What goes in.'}</span><button type="button" class="plain" data-act="rs-cancel">Cancel</button><button type="button" class="primary" data-act="rs-make" ${ok ? '' : 'disabled'} title="${ok ? '' : 'See the line at the left for what is missing'}">Make the report</button></div></div>`;
   }
@@ -908,10 +918,10 @@
     const cell = (x, c, st) => (pl.indexOf(c) < 0 ? `<span style="${st}">—</span><span style="${st}">—</span><span style="${st}">—</span>`
       : `<span style="${st}">${esc(v(x, 'gain', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'abs', 3, ' dB'))}</span><span style="${st}">${esc(v(x, 'phase', 2, '°'))}</span>`);
     const list = [];
-    for (let i = 0; i < n; i++) list.push({ i, L: L[i], R: Rr[i], hz: (L[i] || Rr[i]).hz });
+    for (let i = 0; i < n; i++) list.push({ i, L: L[i], R: Rr[i], hz: (L[i] || Rr[i]).hz, readHz: (L[i] || Rr[i]).readHz, between: ((L[i] && L[i].between) || (Rr[i] && Rr[i].between)) });
     const body = QA.sortRows(list, 'marks', (o, k) => (k === 'i' ? o.i : k === 'hz' ? o.hz : o[k[0]] ? o[k[0]][k.slice(1)] : null), 'i', 1)
-      .map((o) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hzShort(o.hz))}</span>${cell(o.L, 'L', cl)}${cell(o.R, 'R', cr)}</div>`).join('');
-    return `<div class="card-head"><b>At your frequencies</b>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">against the gain at ${esc(QA.hzShort(res.refHz || 1000))}, and against the generator · phase with the analyzer’s delay removed</span></div>`
+      .map((o) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hzShort(o.hz) + (o.readHz ? ', read at ' + QA.hzShort(o.readHz) : '') + (o.between ? ', not read: the nearest points, ' + QA.hzShort(o.between[0]) + ' and ' + QA.hzShort(o.between[1]) + ', are too far apart' : ''))}</span>${cell(o.L, 'L', cl)}${cell(o.R, 'R', cr)}</div>`).join('');
+    return `<div class="card-head"><b>At your frequencies</b>${QA.infoBtn('fr_marks', 'About reading at chosen frequencies')}<span class="muted num" style="font-size: 12px">${QA.riaaCurve(res) ? esc('against ' + QA.riaaCurve(res) + ', relative to ' + QA.hzShort(res.refHz || 1000)) : esc('against the gain at ' + QA.hzShort(res.refHz || 1000))}, and the gain ${res.reference === 'Right input' ? 'itself (L: L over R)' : 'against the generator'} · phase ${QA.riaaCurve(res) ? 'against the curve, ' : ''}with the analyzer’s delay removed</span></div>`
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('marks', [['hz', 'Frequency'], ['Lgain', 'L relative', cl], ['Labs', 'L gain', cl], ['Lphase', 'L phase', cl], ['Rgain', 'R relative', cr], ['Rabs', 'R gain', cr], ['Rphase', 'R phase', cr]], 'i', 1)}</div>${body}</div>`;
   }
 
@@ -1151,6 +1161,24 @@
     if (r === null || r === undefined || r === '' || typeof r === 'boolean' || !isFinite(+r)) return null;
     return v !== null && typeof v === 'object' && typeof v.after === 'boolean' ? { round: +r, after: v.after } : { round: +r };
   };
+  // A step's outcome from the job's rows of it (one, or one for each level of a nested sweep), as the kept run keeps it:
+  // failed if any run failed, marginal where it passed and a run passed inside its margin, each level's result in turn,
+  // and the warnings its runs carry, each once
+  const rowsOutcome = (rs) => {
+    const vs = rs.filter((y) => y.verdict).map((y) => y.verdict), r = rs[rs.length - 1];
+    const pass = vs.length ? vs.every((v) => !!v.pass) : null, checks = [];
+    rs.forEach((y) => (y.checks || []).forEach((c) => {
+      if (c && (c.level === 'warn' || c.level === 'bad') && c.text && !checks.some((z) => z.level === c.level && z.text === c.text)) checks.push({ level: c.level, text: c.text });
+    }));
+    return { pass, marginal: pass === true && vs.some((v) => !!v.marginal), checks,
+             summary: rs.length > 1 ? rs.map((y) => y.summary).filter(Boolean).join('; ') : r ? r.summary || '' : '' };
+  };
+  // Its verdicts in words, a marginal pass said apart: "2 passed, 1 marginal, 0 failed"; '' with none
+  const verdictWords = (steps) => {
+    const marginal = steps.filter((x) => x.pass === true && x.marginal).length, passed = steps.filter((x) => x.pass === true).length - marginal;
+    const failed = steps.filter((x) => x.pass === false).length;
+    return passed || failed || marginal ? passed + ' passed, ' + (marginal ? marginal + ' marginal, ' : '') + failed + ' failed' : '';
+  };
   // A step of the run, whichever it is drawn from: its name and measurement, the load, the result, its outcome, its run
   const shownSteps = (job, kept) => {
     if (kept) return kept.steps.map((x, i) => Object.assign({ i }, x));
@@ -1159,13 +1187,13 @@
     // (as a kept round keeps it: the load is the round's that runs it). Never one of the round now running.
     const mine = job.results.filter((y) => !job.series || y.pass === undefined || y.pass === job.series.index);
     return job.recipe.steps.map((x, i) => {
-      const r = mine.filter((y) => y.step === i).pop();
+      const rs = mine.filter((y) => y.step === i), r = rs[rs.length - 1], out = rowsOutcome(rs);
       const o = job.series ? onceAt(job.series.once, i) : null;
       if (!r && o && o.round !== job.series.index) return Object.assign({ i, name: x.name, meas: x.meas, load: null, summary: '', runId: null, pass: null, state: 'once', round: o.round, now: false }, 'after' in o ? { after: o.after } : {});
       const now = QA.jobActive(job) && job.progress.index === i;
       const failed = !r && job.state === 'failed' && job.progress.index === i;
-      return { i, name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: r ? r.summary || '' : '', runId: r ? r.runId : null,
-               pass: r && r.verdict ? !!r.verdict.pass : null, graded: r ? r.graded : undefined, state: r ? 'done' : failed ? 'failed' : 'not run', now };
+      return { i, name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: out.summary, runId: r ? r.runId : null,
+               pass: out.pass, marginal: out.marginal, checks: out.checks, graded: r ? r.graded : undefined, state: r ? 'done' : failed ? 'failed' : 'not run', now };
     });
   };
   // Its level and round, in words: "round 2 of 3 · at 1 W"
@@ -1228,10 +1256,10 @@
     if (se && se.rounds.length) { const e = se.active ? null : seriesEnd(se); return name + ' · ' + (e && e.tone !== 'ok' ? e.words + ' · ' : '') + QA.seriesWords(se.rounds, se.of); }
     const steps = shownSteps(job, kept), { ran, of, couldnt } = counted(steps);
     if (state && state !== 'done') return name + ' · ' + (STATE_WORDS[state] || state) + ', ' + ran + ' of ' + of + ' steps run';
-    const passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
+    const verdicts = verdictWords(steps);
     // done with steps that couldn't run reads "done, 6 of 8 ran" (R5), never as if it ran through
-    if (ran < of) return name + ' · done, ' + ran + ' of ' + of + ' ran' + (couldnt ? ', ' + couldnt + ' couldn’t run' : '') + (passed || failed ? ' · ' + passed + ' passed, ' + failed + ' failed' : '');
-    return name + ' · ' + (passed || failed ? passed + ' passed, ' + failed + ' failed' : ran + ' of ' + of + ' steps run');
+    if (ran < of) return name + ' · done, ' + ran + ' of ' + of + ' ran' + (couldnt ? ', ' + couldnt + ' couldn’t run' : '') + (verdicts ? ' · ' + verdicts : '');
+    return name + ' · ' + (verdicts || ran + ' of ' + of + ' steps run');
   };
   // The left list's mark beside Recipes for the run on show once it ended: green Done only when every step it was to run
   // ran, else amber (done with some that couldn't run, stopped, cancelled, couldn't run through); none while it runs
@@ -1288,23 +1316,31 @@
     const mark = (x) => (x.now ? '<span class="status-tag pulse" style="background: var(--accent-weak); color: var(--accent)">' + (job.state === 'waiting' ? 'Waiting' : 'Running') + '</span>'
       : x.state === 'not run' || x.state === 'once' ? '<span class="muted">—</span>' : x.state === 'failed' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Couldn’t run</span>'
         : x.state === 'cancelled' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Cancelled</span>'
+        : x.pass === true && x.marginal ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)" title="It passed, inside its margin">Marginal</span>'
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
           : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
     const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="film-open" data-id="${esc(x.runId)}" title="Put this step’s run on show"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
+    // the warnings a step's run carries, as a tag after its result, their words in its title (open the run for them)
+    const warned = (x) => {
+      const cs = x.now ? [] : x.checks || [];
+      if (!cs.length) return '';
+      const bad = cs.some((c) => c.level === 'bad');
+      return ` <span class="status-tag" style="background: var(--${bad ? 'danger' : 'warn'}-weak); color: var(--${bad ? 'danger' : 'warn'})" title="${esc(cs.map((c) => c.text).join(' '))}">${cs.length} warning${cs.length === 1 ? '' : 's'}</span>`;
+    };
     const steps = shownSteps(job, kept);
     // every step of the recipe has its row in every round, so the recipe keeps its shape: one the series runs once, in
     // another round, is a muted row saying where (R3)
     const rows = steps.map((x, i) => `<div class="table-row rr${x.now ? ' current' : ''}${x.state === 'once' ? ' once' : ''}"><span class="num muted rr-n">${i + 1}</span><span class="rr-name">${nameOf(x)}</span><span class="rr-meas">${esc(QA.titles[x.meas] || x.meas)}</span>`
-      + `<span class="num rr-load">${x.load ? esc(x.load + ' Ω') : ''}</span><span class="num rr-res">${x.now ? esc(job.state === 'waiting' ? 'Waiting for you' : QA.progressWords(job.progress) || 'Running') : esc(QA.unitsWhole(stepResult(x, se)))}</span><span class="rr-out">${mark(x)}</span></div>`).join('');
-    const k = counted(steps), passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
+      + `<span class="num rr-load">${x.load ? esc(x.load + ' Ω') : ''}</span><span class="num rr-res">${x.now ? esc(job.state === 'waiting' ? 'Waiting for you' : QA.progressWords(job.progress) || 'Running') : esc(QA.unitsWhole(stepResult(x, se)))}${warned(x)}</span><span class="rr-out">${mark(x)}</span></div>`).join('');
+    const k = counted(steps);
     const end = live ? null : QA.runEnd(state, k.ran, k.of);
     const started = kept ? kept.started : job.created;
     const when = (iso) => (iso ? (QA.fmtDay(iso) + ' ' + time(iso)).replace(/ /g, '\u00a0') : '');     // never split between the date and the time
     // what the table shows: its level (and round), how far it got, when; how it ended is its mark ("Done, 6 of 8 ran")
-    const verdicts = passed || failed ? passed + ' passed, ' + failed + ' failed' : '';
+    const verdicts = verdictWords(steps);
     const stepLine = live ? 'step ' + (job.progress.index + 1) + ' of ' + job.progress.of
       : state === 'done' ? [k.couldnt ? k.couldnt + ' couldn’t run' : '', verdicts].filter(Boolean).join(' · ') || (k.ran < k.of ? k.ran + ' of ' + k.of + ' steps run' : k.of + ' step' + (k.of === 1 ? '' : 's') + ' run')
         : k.ran + ' of ' + k.of + ' steps run' + (k.couldnt ? ', ' + k.couldnt + ' couldn’t run' : '') + (verdicts ? ' · ' + verdicts : '');

@@ -70,6 +70,46 @@ def test_a_tone_needs_arming_and_respects_the_ceiling():
     assert analyse_tone(rec.left, rec.fs, rec.tone_hz).level_dbv == pytest.approx(3.0, abs=0.02)
 
 
+def test_the_ceiling_holds_between_the_samples_too():
+    # a 16 kHz sine at 48 kHz sampled at 0 and +-0.866 of its peak: scaled so its samples just reach the 0 dBV ceiling's
+    # peak it would play 1.25 dB over the ceiling; refused, played or looped (it was accepted on its samples)
+    qa, fake = connected(via6_s=None)
+    qa.set_input_range(6)
+    qa.arm(0.0)
+    n = 16384
+    x = np.sin(2 * np.pi * 16000 * np.arange(2 * 2048 + n) / 48000)
+    over = x / np.abs(x).max() * np.sqrt(2)
+    with pytest.raises(AboveCeiling):
+        qa.record_waveform(n, left=over)
+    loop = over[:3 * 64]                                         # 64 cycles: a loop of whole cycles
+    with pytest.raises(AboveCeiling):
+        qa.live(block=2048, waveform=(loop, np.zeros_like(loop)))
+    assert fake.streams == 0                                     # nothing was played
+    fits = x * np.sqrt(2)                                        # its true peak at the ceiling's: plays
+    rec = qa.record_waveform(n, left=fits)
+    assert analyse_tone(rec.left, rec.fs, 16000.0).level_dbv == pytest.approx(0.0, abs=0.05)
+    with qa.live(block=2048, waveform=(fits[:3 * 64], np.zeros(3 * 64))) as live:
+        live.next_block()
+
+
+def test_a_refusal_by_a_hair_says_by_how_much():
+    # a peak 0.02 % over the ceiling read "1.414 V peak, above the +0.0 dBV ceiling (1.414 V peak)": the same figure
+    # either side of "above"
+    qa, fake = connected(via6_s=None)
+    qa.set_input_range(6)
+    qa.arm(0.0)
+    n = 16384
+    x = np.sqrt(2) * np.sin(2 * np.pi * 1000 * np.arange(2 * 2048 + n) / 48000)    # 48 frames a cycle: a sample on each crest
+    with pytest.raises(AboveCeiling, match=r"1\.414 V peak, 0\.00174 dB above the \+0\.0 dBV ceiling \(1\.414 V peak\)"):
+        qa.record_waveform(n, left=x * 1.0002)
+    with pytest.raises(AboveCeiling, match=r"under 0\.001 dB above"):
+        qa.record_waveform(n, left=x * 1.00005)
+    with pytest.raises(AboveCeiling, match=r"1\.587 V peak, 1 dB above"):
+        qa.record_waveform(n, left=x * 10 ** (1 / 20))
+    assert fake.streams == 0
+
+
+
 def test_loopback_reads_the_level_played():
     qa, fake = connected()
     qa.set_input_range(6)
@@ -99,6 +139,36 @@ def test_overload_is_flagged():
     assert not fits.overloaded and fits.adc_peak_fraction == pytest.approx(0.935, abs=0.01)
     clipped = qa.record(32768, tone_hz=1000, tone_dbv=3.0)
     assert clipped.overloaded
+
+
+def test_overload_is_the_block_s_own_not_the_lead_in_s():
+    # a spike that clips the input in the lead-in or the dwell, both thrown away, leaves the analysed block clean: it
+    # read overloaded (and Level & distortion on Auto re-ranged two ranges up for it)
+    qa, fake = connected(via6_s=None)
+    qa.set_input_range(0)
+    qa.arm(0.0)
+    fake.pops = [(100, 5.0)]                                     # 100 frames into every stream: the lead-in
+    rec = qa.record(16384, tone_hz=1000, tone_dbv=-10.0, channels="LR")
+    assert not rec.overloaded and rec.adc_peak_fraction == pytest.approx(0.295, abs=0.01)
+    assert qa.record(16384, tone_hz=1000, tone_dbv=-10.0, channels="LR", dwell_s=1.0).overloaded is False
+    fake.pops = [(2048 * 2 + 100, 5.0)]                          # in the dwell before the block
+    assert not qa.record(16384, tone_hz=1000, tone_dbv=-10.0, channels="LR", dwell_s=1.0).overloaded
+    fake.pops = [(2048 + 100, 5.0)]                              # in the block itself
+    assert qa.record(16384, tone_hz=1000, tone_dbv=-10.0, channels="LR").overloaded
+    lead = 2048 + 16384 + 2048
+    fake.pops = [(100, 5.0)]                                     # all of it kept: the lead-in counts
+    wave = np.zeros(lead)
+    assert qa.record_waveform(16384, left=wave, keep_all=True).overloaded
+    assert not qa.record_waveform(16384, left=wave).overloaded
+
+
+def test_a_recording_says_how_long_after_the_range_change_its_stream_began():
+    qa, fake = connected(settle_s=0.2)
+    qa.set_input_range(6)
+    rec = qa.record(2048)
+    assert 0.2 <= rec.since_change_s < 0.3 and rec.block_start == 2048
+    later = qa.record(2048)                                     # no change since: counted from the same one
+    assert later.since_change_s > rec.since_change_s
 
 
 def test_output_range_choice():
@@ -207,7 +277,7 @@ def test_any_waveform_follows_the_same_rules():
     rec = qa.record_waveform(n, left=full)
     assert rec.output_range == 8
     fr = frequency_response(block, rec.left, rec.fs)
-    assert fr.delay_frames == pytest.approx(46, abs=0.05)
+    assert fr.delay_frames == pytest.approx(fake.latency, abs=0.01)         # the real unit's 46.3036 frames at 48 kHz
     assert np.allclose(fr.gain_db, 0.0, atol=0.05)
     whole = qa.record_waveform(n, left=full, keep_all=True)
     assert len(whole.left) == len(full)
@@ -335,6 +405,56 @@ def test_keepalive_during_a_continuous_stream():
         assert not qa.keepalive()                               # unless the transport has stopped allowing it
     assert {r for r, _ in fake.stream_writes} == {P.REG_SCRATCH}   # nothing but the scratch register meanwhile
     assert qa.keepalive()
+
+
+def test_a_ping_that_fails_in_a_live_session_stops_only_that_session_s_pings():
+    # one failed ping during a live stream stopped the LINK ping in every later stream of the connection (the transport's
+    # switch was turned off for good); it stops the keepalive's pings for the rest of that session only
+    class Flaky(FakeAnalyzer):
+        fail_once = True
+        def read_register(self, reg):
+            if reg == P.REG_SCRATCH and self.streaming and self.fail_once:
+                self.fail_once = False
+                raise TransferError("one ping failed during a stream (simulated)")
+            return super().read_register(reg)
+    fake = Flaky(wiring={"IN L": "OUT L", "IN R": None}, realtime=True)
+    qa, _ = connected(fake, keepalive_s=0.05)
+    pings = lambda: sum(1 for r, _ in fake.stream_writes if r == P.REG_SCRATCH)      # noqa: E731
+    with qa.live(block=4096) as live:
+        deadline = time.monotonic() + 3
+        while fake.fail_once and time.monotonic() < deadline:
+            live.next_block()
+        assert not fake.fail_once
+        n = pings()
+        for _ in range(6):
+            live.next_block()
+        assert pings() == n                                      # none for the rest of it
+    assert fake.ping_in_streams
+    fake.stream_writes.clear()
+    with qa.live(block=4096) as live:
+        for _ in range(12):
+            live.next_block()
+    assert pings() >= 2                                          # the next session pings again
+    qa.close()
+
+
+def test_a_live_stream_reads_the_status_registers_once_a_second_as_the_protocol_notes_say():
+    # docs/protocol.md said only register 0 was touched while streaming: the keepalive reads the status registers too
+    class Logged(FakeAnalyzer):
+        def read_register(self, reg):
+            if self.streaming:
+                self.reads.append(reg)
+            return super().read_register(reg)
+    fake = Logged(wiring={"IN L": "OUT L", "IN R": None}, realtime=True)
+    fake.reads = []
+    qa, _ = connected(fake, keepalive_s=0.25)
+    with qa.live(block=4096) as live:
+        for _ in range(30):                                      # about 2.5 s
+            live.next_block()
+    qa.close()
+    assert {P.REG_SCRATCH, P.REG_USB_MV, P.REG_USB_MA, P.REG_TEMPERATURE} == set(fake.reads)
+    assert 1 <= fake.reads.count(P.REG_TEMPERATURE) <= 4 < fake.reads.count(P.REG_SCRATCH)
+    assert "status registers (0x11, 0x12, 0x16" in open(__file__.replace("tests/test_analyzer.py", "docs/protocol.md")).read()
 
 
 def test_acquisitions_keep_link_lit():

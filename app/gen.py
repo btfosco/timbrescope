@@ -27,6 +27,22 @@ from .settings import wiring
 MAX_FILE_S = 120.0
 
 
+def played_mod_hz(g: dict, fs: int, n: int) -> float:
+    """The AM or FM rate the loop plays: the loop is one block of n frames, so the modulation goes to a whole number of
+    cycles in it (signals.loop_wave), fs / n Hz apart: 1 Hz asked plays 5.86 Hz with an 8k block at 48 kHz."""
+    return signals.bin_centred(float(g["modHz"]), fs, n)
+
+
+def level_text(sig: dict) -> str:
+    """The level as played, in words: for any signal but a sine the setting is the RMS of the sine with the same peak,
+    so the signal's own RMS is given beside it (noise at -10 dBV that way is about -20 dBV RMS)."""
+    t = f"{float(sig.get('dbv') or 0.0):+.1f} dBV"
+    if sig.get("kind") in (None, "Sine"):
+        return t
+    rms = sig.get("rmsDbv")
+    return t + " peak as a sine" + (f" ({rms:+.1f} dBV RMS)" if rms is not None else "")
+
+
 def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray, Optional[float], str]:
     """(left, right: one loop in volts at the device, the fundamental or None, what it is in words)."""
     kind = g["signal"]
@@ -44,7 +60,9 @@ def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray,
                                  "to the file's, or convert the file.")
         if len(fl) < 256:
             raise E.MeasureError(f"{p.name} holds under 256 frames.")
-        top = float(max(signals.true_peak_of(fl, periodic=False), signals.true_peak_of(fr, periodic=False)))   # between the samples too
+        # between the samples too, read as the loop it plays (the step from its end back to its start included), as
+        # the live session's ceiling check reads it
+        top = float(max(signals.true_peak_of(fl), signals.true_peak_of(fr)))
         if top <= 0:
             raise E.MeasureError(f"{p.name} is silent.")
         left, right, hz = fl / top, fr / top, None
@@ -66,9 +84,10 @@ def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray,
             fk = np.fft.rfftfreq(len(x), 1.0)
             right = np.fft.irfft(X * np.exp(2j * np.pi * fk * d), len(x))
         fz = hz or 0.0
+        fm = played_mod_hz(g, fs, n)                    # the modulation as the one-block loop plays it, not as typed
         text = {"Sine": f"sine, {fz:g} Hz", "Two tones": f"{fz:g} Hz and {float(g['f2']):g} Hz, {float(g['ratio']):g}:1",
-                "Burst": f"{fz:g} Hz burst, {int(g['on'])} cycles in {int(g['period'])}", "AM": f"{fz:g} Hz, AM {float(g['depth']):g} % at {float(g['modHz']):g} Hz",
-                "FM": f"{fz:g} Hz, FM ±{float(g['deviation']):g} Hz at {float(g['modHz']):g} Hz"}.get(
+                "Burst": f"{fz:g} Hz burst, {int(g['on'])} cycles in {int(g['period'])}", "AM": f"{fz:g} Hz, AM {float(g['depth']):g} % at {fm:.4g} Hz",
+                "FM": f"{fz:g} Hz, FM ±{float(g['deviation']):g} Hz at {fm:.4g} Hz"}.get(
                     kind, f"{kind.lower()}, {fz:g} Hz" if hz else kind.lower())
     if g["polR"] == "Inverted":
         right = -right
@@ -129,7 +148,15 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                                      "out_wiring": w["out"], "in_wiring": w["in"], "exact": False, "drive": None,
                                      "load_ohms": E.load_ohms(s), "input_range": qa.input_range, "output_range": blocks[-1].output_range,
                                      "overloaded": over, "block_starts": [int(b.frame_start) for b in blocks],
-                                     "signal": g["signal"], "text": text, "played_s": round(el, 2), "cancelled": cancelled})
+                                     "signal": g["signal"], "text": text, "played_s": round(el, 2), "cancelled": cancelled,
+                                     # the loop's own RMS, dBV: the level setting is the RMS of the sine with the same peak
+                                     "rms_dbv": _rms_dbv(left if "L" in chans else right),
+                                     "mod_hz": played_mod_hz(g, fs, n) if g["signal"] in ("AM", "FM") else None})
+
+
+def _rms_dbv(x: np.ndarray) -> Optional[float]:
+    rms = float(np.sqrt(np.mean(np.asarray(x, float) ** 2))) if len(x) else 0.0
+    return round(20 * math.log10(rms), 2) if rms > 0 else None
 
 
 def as_thd(s: dict) -> dict:
@@ -153,9 +180,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             r.setdefault("checks", []).append({"level": "warn", "text": f"The burst's tone plays at {meta['f']:.4g} Hz, {100 * (meta['f'] / asked - 1):+.1f} % from the "
                                                                        f"{asked:g} Hz asked: a burst's cycle is a whole number of frames ({round(raw.fs / meta['f'])} here). "
                                                                        "A frequency the rate divides evenly plays as typed."})
-    r["signal"] = {"kind": meta["signal"], "text": meta["text"], "hz": E.num(meta.get("f"), 4), "dbv": meta["dbv"],
-                   "channels": meta["channels"], "playedS": meta.get("played_s"),
+    r["signal"] = {"kind": meta["signal"], "text": meta["text"], "hz": E.num(meta.get("f"), 4), "dbv": meta["dbv"], "rmsDbv": meta.get("rms_dbv"),
+                   "modHz": E.num(meta.get("mod_hz"), 4), "channels": meta["channels"], "playedS": meta.get("played_s"),
                    "phaseR": float(g_phase) if (g_phase := float((s.get("gen") or {}).get("phaseR") or 0.0)) and meta.get("f") else None}
+    # AM and FM: the loop is one block long, so the modulation plays at a whole number of cycles a block; more than 1 %
+    # from the rate typed is said (1 Hz asked played 5.86 Hz with an 8k block at 48 kHz)
+    if meta.get("mod_hz") and (s.get("gen") or {}).get("modHz"):
+        asked, got = float(s["gen"]["modHz"]), float(meta["mod_hz"])
+        if abs(got / asked - 1.0) > 0.01:
+            r.setdefault("checks", []).append({"level": "warn", "text": f"The modulation plays at {got:.4g} Hz, {100 * (got / asked - 1):+.1f} % from the "
+                                                                       f"{asked:g} Hz asked: the signal repeats once an FFT block ({int(meta.get('fft') or 0)} frames), so "
+                                                                       f"the modulation makes a whole number of cycles in it, steps of {raw.fs / int(meta.get('fft') or 1):.3g} Hz. "
+                                                                       "A larger FFT size brings it nearer."})
     # a signal with no tone in it (noise, a file): THD, THD+N, SNR, SINAD, ENOB and the harmonics read against its
     # strongest random bin and mean nothing; the level, wideband, crest and spectrum stand
     if meta["signal"] in ("White noise", "Pink noise", "File"):
@@ -166,7 +202,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made"):
                     ch[k] = None
                 ch["harmonics"] = []
-        r["summary"] = f"Played {meta['text']} at {meta['dbv']:+.1f} dBV for {meta.get('played_s', 0):g} s · back " + " / ".join(
+        r["summary"] = f"Played {meta['text']} at {level_text(r['signal'])} for {meta.get('played_s', 0):g} s · back " + " / ".join(
             f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
         r.setdefault("checks", []).append({"level": "ok", "text": "No tone in this signal: THD, THD+N and SNR don't apply, so they are left blank; the level, "
                                                                    "the wideband reading, the crest factor and the spectrum stand."})
@@ -189,7 +225,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             r.setdefault("checks", []).append({"level": "ok", "text": f"ANSI S3.22's criteria (within 3 dB after the step up, 4 dB after the step down) "
                                                f"applied to a {float(g['down']):g} dB step: the standard times a {RV.ANSI_STEP_DB:g} dB step (55 to 90 dB SPL) "
                                                "at 250 to 4000 Hz, and the times depend strongly on the step. Set Between bursts to 35 dB to follow it."})
-    r["summary"] = f"Played {meta['text']} at {meta['dbv']:+.1f} dBV for {meta.get('played_s', 0):g} s · back " + " / ".join(
+    r["summary"] = f"Played {meta['text']} at {level_text(r['signal'])} for {meta.get('played_s', 0):g} s · back " + " / ".join(
         f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
     if meta.get("cancelled"):
         r.setdefault("checks", []).append({"level": "warn", "text": "Stopped early: the last blocks are kept."})
