@@ -144,6 +144,46 @@ def test_a_high_pass_leading_more_than_a_quarter_cycle_at_the_reference_reads_it
         assert np.interp(1000.0, g["f"], g["pd"]) == pytest.approx(-379.4, abs=10.0)
 
 
+def test_a_resonance_just_below_the_reference_keeps_its_phase_delay_on_its_own_branch():
+    """The branch was judged from the level's slope at the reference alone. A resonance is far steeper than the phase
+    it carries: a +12 dB bell of Q 2 at 700 Hz falls 32 dB a decade at 1 kHz (161 degrees by that rule) but lags 35,
+    so its phase delay read a whole cycle late, +50.2 us at 20 kHz for +0.21 and 1.1 ms at 1 kHz for 97 us; a notch
+    and a resonant low-pass the same. The branch now comes from Bode's gain-phase integral over the whole sweep."""
+    f = np.geomspace(10, 23000, 400)
+    i1k = int(np.argmin(abs(f - 1000)))
+    s = 1j * f
+
+    def bell(f0, db, q):
+        a = 10 ** (db / 40)
+        return ((s / f0) ** 2 + (s / f0) * a / q + 1) / ((s / f0) ** 2 + (s / f0) / (a * q) + 1)
+
+    lp2 = lambda fc, q: 1 / ((s / fc) ** 2 + (s / fc) / q + 1)
+    cases = [bell(700, 12, 2), bell(800, 9, 3), bell(800, 15, 4), bell(1400, 12, 2), bell(700, -12, 2),
+             ((s / 1200) ** 2 + 1) / ((s / 1200) ** 2 + (s / 1200) / 2 + 1), lp2(870, 5), lp2(1150, 5), lp2(900, 1)]
+    for H in cases:
+        cont = np.degrees(np.unwrap(np.angle(H)))
+        cont = cont - 360.0 * np.round(cont[0] / 360.0)                 # 0 at the bottom, where each passes
+        k = int(np.argmin(abs(f - 1000)))
+        assert E._bode_phase(f, 20 * np.log10(abs(H)), k) == pytest.approx(cont[k], abs=3.0)
+        for sign, shift in ((1, 0.0), (-1, -180.0)):                    # as it is, and inverted (half a cycle late)
+            pd = E._phase_delay(f, np.degrees(np.angle(sign * H)), 1000.0, 20 * np.log10(abs(H)))
+            want = -(cont + shift) / (360.0 * f) * 1e6
+            assert pd[i1k] == pytest.approx(want[i1k], abs=0.5) and pd[-1] == pytest.approx(want[-1], abs=0.05), (sign, pd[i1k], want[i1k])
+    # through the app: the bell and the notch, chirp and periodic noise alike
+    a = 10 ** (12 / 40)
+    for f0, kind, truth in ((700.0, "bell", 0.21), (1200.0, "notch", -0.24)):
+        if kind == "bell":
+            dev = Filter(lambda x, f0=f0: (lambda q: (q * q + q * a / 2 + 1) / (q * q + q / (a * 2) + 1))(1j * np.asarray(x, float) / f0))
+        else:
+            dev = Filter(lambda x, f0=f0: (lambda q: (q * q + 1) / (q * q + q / 2 + 1))(1j * np.asarray(x, float) / f0))
+        qa = analyzer(dev)
+        for kw in ({}, {"method": "Noise", "periodic": "Periodic"}):
+            raw, st, r = measure(qa, start=10.0, stop=23000.0, **kw)
+            assert r["channels"]["L"]["pd20kUs"] == pytest.approx(truth, abs=0.1), (kind, kw, r["channels"]["L"]["pd20kUs"])
+            g = r["graph"]["L"]
+            assert abs(np.interp(1000.0, g["f"], g["pd"])) < 200.0, (kind, kw)
+
+
 def test_a_stepped_sweep_follows_a_devices_own_delay_and_leaves_out_what_it_cant_follow():
     """A flat device adding 0.5 ms turns 180 degrees between the 4 and 5 kHz tones of an ISO third series: the plain
     unwrap read 93.7 us of phase delay at 20 kHz and group delays from -173 to +59 us. The delay is now found from the

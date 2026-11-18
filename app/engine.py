@@ -3368,28 +3368,72 @@ def _read_at(f, nominal) -> dict:
     return out
 
 
+def _legendre_chi2(x):
+    """Legendre's chi, the sum over odd n of x^n / n^2, for 0 <= x <= 1 (chi2(1) = pi^2 / 8): the series where it
+    converges fast, Landen's identity chi2(x) + chi2((1 - x) / (1 + x)) = pi^2 / 8 - ln x ln((1 - x) / (1 + x)) / 2
+    above 0.5."""
+    x = np.clip(np.asarray(x, dtype=float), 0.0, 1.0)
+    n = np.arange(1, 120, 2, dtype=float)
+
+    def series(v):
+        return np.sum(v[..., None] ** n / n ** 2, axis=-1)
+
+    hi = x > 0.5
+    out = series(np.where(hi, 0.0, x))
+    y = (1.0 - x[hi]) / (1.0 + x[hi])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lny = np.where(y > 0, np.log(np.where(y > 0, y, 1.0)), 0.0)
+    out[hi] = math.pi ** 2 / 8.0 - 0.5 * np.log(x[hi]) * lny - series(y)
+    return out
+
+
+def _bode_weight(u):
+    """The integral from 0 to u of ln coth(|v| / 2) dv, Bode's gain-phase weight: odd in u, +/- pi^2 / 4 at +/- infinity."""
+    u = np.asarray(u, dtype=float)
+    return np.sign(u) * (math.pi ** 2 / 4.0 - 2.0 * _legendre_chi2(np.exp(-np.abs(u))))
+
+
 def _bode_phase(f, gain_db, k: int) -> float:
-    """The phase a minimum-phase response would have at point k, from its level's slope there (Bode: 20 dB a decade is
-    90 degrees, a rising level a lead), the slope fitted over half an octave either side. 0 without a level."""
+    """The phase a minimum-phase response would have at point k, from its level by Bode's gain-phase integral: the
+    level's slope across the whole sweep, weighted by ln coth(|u| / 2) with u = ln(f / f_k), so the slope near point k
+    counts most (a slope of 20 dB a decade throughout is 90 degrees, a rising level a lead). Beyond the sweep's ends
+    the slope of its outermost half octave (at least its two outermost points) is taken to go on. The slope at point k alone overstates a resonance: a
+    +12 dB bell of Q 2 at 700 Hz falls 32 dB a decade at 1 kHz but lags only 35 degrees there. 0 without a level."""
     if gain_db is None:
         return 0.0
     f, g = np.asarray(f, dtype=float), np.asarray(gain_db, dtype=float)
-    if len(f) < 2 or len(g) != len(f):
+    if len(f) < 2 or len(g) != len(f) or not 0 <= k < len(f) or not f[k] > 0:
         return 0.0
-    x = np.log10(np.maximum(f, 1e-9))
-    near = np.flatnonzero((np.abs(x - x[k]) <= 0.5 * math.log10(2.0)) & np.isfinite(g))
-    if len(near) < 2:
-        near = np.array([i for i in (k - 1, k, k + 1) if 0 <= i < len(f) and np.isfinite(g[i])])
-    if len(near) < 2 or np.ptp(x[near]) <= 0:
+    ok = np.isfinite(g) & np.isfinite(f) & (f > 0)
+    if ok.sum() < 2:
         return 0.0
-    return float(np.polyfit(x[near], g[near], 1)[0]) * 90.0 / 20.0
+    order = np.argsort(f[ok], kind="stable")
+    u = np.log(f[ok][order] / f[k])
+    a = g[ok][order] * math.log(10.0) / 20.0                  # nepers
+    du = np.diff(u)
+    keep = du > 0
+    if not keep.any():
+        return 0.0
+    w = _bode_weight(u)
+    total = float(np.sum(np.diff(a)[keep] / du[keep] * np.diff(w)[keep]))
+    half = 0.5 * math.log(2.0)
+
+    def end_slope(sel):
+        if sel.sum() < 2 or np.ptp(u[sel]) <= 0:
+            return 0.0
+        return float(np.polyfit(u[sel], a[sel], 1)[0])
+
+    total += end_slope(u <= max(u[0] + half, u[1])) * (float(w[0]) + math.pi ** 2 / 4.0)       # at least the end's two points
+    total += end_slope(u >= min(u[-1] - half, u[-2])) * (math.pi ** 2 / 4.0 - float(w[-1]))
+    return math.degrees(total / math.pi)
 
 
 def _phase_delay(f, phase_deg, anchor_hz: float = 1000.0, gain_db=None) -> list:
     """Phase delay in microseconds, -phi / omega: how late each frequency's own cycle arrives. The phase is unwrapped
     and its 2 pi branch anchored at the reference frequency: the point nearest anchor_hz is taken as within a lag of
     three quarters of a cycle and a lead of a quarter of the phase a minimum-phase response would have there, judged
-    from the level's slope (_bode_phase; 0 where the level is flat or not given). So an inverting stage (its phase
+    from the level across the sweep (_bode_phase, Bode's gain-phase integral; 0 where the level is flat or not given:
+    the slope at the reference alone put a bell, a notch or a resonant low-pass just below it a whole cycle late). So an inverting stage (its phase
     right at the cut) reads half a cycle late whatever a hair of phase or of noise does, and a high-pass whose phase
     leads by more than a quarter cycle at the reference (a 2nd-order one below its corner) reads as the lead it is: a
     fixed window put the cut at +90 degrees and read it a whole cycle late. Unlike group delay it counts a constant
