@@ -66,9 +66,12 @@
     if (meas === 'tvl') return QA.hzShort(S.tvl.freq) + ', stepping from ' + (dr ? (dr.err ? '—' : QA.outText(dr.lo, dr)) + ' up to ' + out(dr) : m(S.tvl.from, 1) + ' to ' + at(S.tvl.to)) + ', ' + where;
     if (S.thd.wave !== 'Sine') return 'nothing: listen only';
     if (dr) return QA.hz(S.thd.freq) + ' at ' + out(dr) + ' ' + where;
-    const v = Math.pow(10, S.thd.level / 20);
+    // the volts on the analyzer's terminals: with an attenuator after the outputs they play that much more than the device gets
+    const padDb = S.session.dut === 'jig' ? 0 : Math.max(0, +S.path.pad || 0);
+    const v = Math.pow(10, (S.thd.level + padDb) / 20);
     const vt = (x) => (x >= 1 ? x.toFixed(2) + ' V' : (x * 1000).toFixed(0) + ' mV');
-    return QA.hz(S.thd.freq) + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays');
+    const padT = padDb ? ', ' + m(padDb, padDb % 1 ? 1 : 0) + ' dB more than the device gets, for the attenuator to take off' : '';
+    return QA.hz(S.thd.freq) + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays') + padT;
   };
   QA.genText = (G) => ({ Sine: 'a sine at ' + QA.hzShort(G.freq), 'Two tones': QA.hzShort(G.freq) + ' and ' + QA.hzShort(G.f2) + ', ' + G.ratio + ':1', 'White noise': 'white noise', 'Pink noise': 'pink noise',
     Burst: 'a ' + QA.hzShort(G.freq) + ' burst, ' + G.on + ' cycles in ' + G.period, AM: QA.hzShort(G.freq) + ' with ' + G.depth + ' % AM at ' + QA.hzShort(G.modHz), FM: QA.hzShort(G.freq) + ' with ±' + G.deviation + ' Hz FM at ' + QA.hzShort(G.modHz),
@@ -258,7 +261,8 @@
     if (page === 'cmrr') parts.push(res.graph.f.length + ' tones at ' + m(res.level, 1) + ' dBV, differential then common mode');
     if (page === 'trend') parts.push(res.points + ' readings over ' + QA.clock(res.duration) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
     if (page === 'maxout') parts.push(res.target + ' % ' + res.metric + ' · ' + (res.mode === 'Across frequency' ? res.points.length + ' frequencies' : QA.hzShort(res.freq)) + ' · ' + res.steps.length + ' levels tried');
-    if (page === 'xtalk') parts.push((res.directions.LR.f || []).length + ' tones each way at ' + lvText(res.level));
+    // a sweep plays one log sweep each way and is read at so many frequencies; the stepped method plays that many tones
+    if (page === 'xtalk') parts.push((res.method === 'Sweep' ? 'a log sweep each way, read at ' + (res.directions.LR.f || []).length + ' frequencies,' : (res.directions.LR.f || []).length + ' tones each way') + ' at ' + lvText(res.level));
     if (page === 'imd') parts.push(res.std + ' · ' + (res.mode === 'Sweep' ? res.steps.length + ' levels' : res.mode === 'Frequency' ? res.steps.length + ' frequencies at ' + lvText(res.level) : 'at ' + lvText(res.level)));
     if (page === 'wave') parts.push(res.shape.toLowerCase() + ' ' + QA.hzShort(res.freq) + ', ' + (rd ? rd.text + ' out (' + m(res.vpp, 3) + ' Vpp in)' : m(res.vpp, 3) + ' Vpp'));
     if (page === 'zout') parts.push(res.graph.f.length + ' tones at ' + lvText(res.level) + ' · ' + (res.side === 'input' ? 'its input: direct, then through ' + QA.ohms(res.rs) + ' in series' : res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ')));
@@ -462,9 +466,13 @@
     const simOf = (n) => { const h = sim && sim.t.harmonics.find((x) => x.n === n); return h && h.dbc > -160 ? m(h.dbc, 1) + ' dBc · ' + sg(h.phase, 0) + '°' : '—'; };      // under −160 dBc: the arithmetic's own floor
     const grid = 'grid-template-columns: 70px minmax(84px, 1fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr) minmax(72px, 1.5fr) minmax(64px, 0.9fr) minmax(60px, 0.7fr)' + (sim ? ' minmax(72px, 1.3fr)' : '');
     const lvl = (h) => (h.dbc === null || h.dbc === undefined ? '—' : m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc));
-    const dbv = (h) => (h.dbc === null || h.dbc === undefined ? (h.floorDbc !== null && h.floorDbc !== undefined ? 'floor ' + m(h.floorDbc, 0) : '—') : m(h.dbv, 1) + ' dBV');
+    // a harmonic under the noise: its floor as a level, in the column's dBV (the floor is kept against the tone, dBc). The tone's
+    // level is the one the harmonics' dBV were worked from (a harmonic seen: its dBV less its dBc), else the channel's fundamental
+    const fin = (v) => v !== null && v !== undefined && isFinite(v);
+    const toneOf = (c) => { const ch = res.channels[c] || {}, h = (ch.harmonics || []).find((x) => fin(x.dbv) && fin(x.dbc)); return h ? h.dbv - h.dbc : ch.fundamental; };
+    const dbv = (h, c) => (fin(h.dbc) ? m(h.dbv, 1) + ' dBV' : !fin(h.floorDbc) ? '—' : fin(toneOf(c)) ? 'floor ' + m(h.floorDbc + toneOf(c), 0) + ' dBV' : 'floor ' + m(h.floorDbc, 0) + ' dBc');
     const ph = (h) => (h.phase === null || h.phase === undefined ? '—' : sg(h.phase, 0) + '°');
-    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span style="${cl}">${esc(lvl(x.L))}</span><span style="${cl}">${esc(dbv(x.L))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${esc(lvl(x.R))}</span><span style="${cr}">${esc(dbv(x.R))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
+    const body = sorted.map((x) => `<div class="table-row num" style="${grid}"><span>H${x.n}</span><span>${esc(QA.hz(x.hz))}</span><span style="${cl}">${esc(lvl(x.L))}</span><span style="${cl}">${esc(dbv(x.L, 'L'))}</span><span style="${cl}">${esc(ph(x.L))}</span><span style="${cr}">${esc(lvl(x.R))}</span><span style="${cr}">${esc(dbv(x.R, 'R'))}</span><span style="${cr}">${esc(ph(x.R))}</span>${sim ? `<span class="sim-col">${esc(simOf(x.n))}</span>` : ''}</div>`).join('');
     const seen = rows.filter((x) => (x.L.dbc !== null && x.L.dbc !== undefined) || (x.R.dbc !== null && x.R.dbc !== undefined)).length;
     // the same as bars: each harmonic's level against the tone, left and right, on a scale of dB; the noise there as a tick
     const okv = (v) => v !== null && v !== undefined && isFinite(v);
