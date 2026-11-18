@@ -1429,4 +1429,10 @@ def _gate_harmonics(H: np.ndarray, n: int, fs: int, f1: float, f2: float, length
     edge = np.minimum(off + pre, post - off)
     g = np.zeros(n)
     g[(off + peak) % n] = np.where(edge >= tap, 1.0, 0.5 - 0.5 * np.cos(np.pi * edge / tap))
-    return np.fft.rfft(h * g)
+    # what the gate drops is held at its mean, not cut to zero: the response's mean is taken out before the
+    # deconvolution, so H is 0 at DC whatever the device, which puts a constant offset under the whole impulse
+    # response; cut to the gate's length, that offset leaked into the bottom octaves (a perfect wire read -10 us of
+    # group delay at 20 Hz and +170 us at 12 Hz on a 10 Hz, 131072-frame sweep). The echoes themselves average out.
+    out = g == 0
+    m = float(h[out].mean()) if out.any() else 0.0
+    return np.fft.rfft(h * g + m * (1.0 - g))

@@ -111,6 +111,39 @@ def test_an_inverting_device_reads_half_a_cycle_late_whichever_way_a_hair_of_pha
     assert E._phase_delay(f, np.degrees(np.arctan(500.0 / f)), 1000.0)[i1k] < 0
 
 
+def test_a_high_pass_leading_more_than_a_quarter_cycle_at_the_reference_reads_its_lead():
+    """A non-inverting 2nd-order high-pass at 2 kHz leads 137 degrees at the 1 kHz reference: a branch fixed at
+    -270 to +90 degrees there read it a whole cycle late, +48.9 us at 20 kHz for -1.13 and +620 us at 1 kHz for
+    -379. The branch now follows the level's slope (Bode), so the high-pass, its inverted twin and inverting stages
+    each read on their own branch."""
+    f = np.geomspace(10, 23000, 400)
+    i1k = int(np.argmin(abs(f - 1000)))
+    s = 1j * f
+    hp2 = lambda fc: (s / fc) ** 2 / ((s / fc) ** 2 + math.sqrt(2) * s / fc + 1)
+    lp2 = lambda fc: 1 / ((s / fc) ** 2 + math.sqrt(2) * s / fc + 1)
+    hp3 = lambda fc: (s / fc) ** 3 / ((s / fc + 1) * ((s / fc) ** 2 + s / fc + 1))
+    cases = [hp2(2000.0), hp2(3000.0), hp2(1000.0), hp2(500.0), hp3(2000.0), lp2(500.0), lp2(300.0),
+             1 / (1 + s / 200000), (s / (s + 0.5)), np.ones_like(f, dtype=complex)]
+    for H in cases:
+        cont = np.degrees(np.unwrap(np.angle(H)[::-1]))[::-1]          # continuous, 0 at the top where it passes all
+        cont = cont - 360.0 * np.round(cont[-1] / 360.0) if abs(H[-1]) > 0.5 else cont - 360.0 * np.round(cont[0] / 360.0)
+        for sign, shift in ((1, 0.0), (-1, -180.0)):                   # as it is, and inverted (half a cycle late)
+            for wobble in (-0.01, 0.0, 0.01):
+                ph = np.degrees(np.angle(sign * H)) + wobble
+                pd = E._phase_delay(f, ph, 1000.0, 20 * np.log10(abs(H)))
+                want = -(cont + shift + wobble) / (360.0 * f) * 1e6
+                assert pd[i1k] == pytest.approx(want[i1k], abs=0.5) and pd[-1] == pytest.approx(want[-1], abs=0.05), (sign, pd[i1k], want[i1k])
+    # through the app, chirp and periodic noise alike
+    fc = 2000.0
+    qa = analyzer(Filter(lambda x: (lambda q: q * q / (q * q + math.sqrt(2) * q + 1))(1j * np.asarray(x, float) / fc)))
+    truth = -(180.0 - math.degrees(math.atan2(math.sqrt(2) * 10.0, 1 - 100.0))) / (360 * 20000.0) * 1e6
+    for kw in ({}, {"method": "Noise", "periodic": "Periodic"}):
+        raw, st, r = measure(qa, start=10.0, stop=23000.0, **kw)
+        g = r["graph"]["L"]
+        assert r["channels"]["L"]["pd20kUs"] == pytest.approx(truth, abs=0.1), (kw, r["channels"]["L"]["pd20kUs"], truth)
+        assert np.interp(1000.0, g["f"], g["pd"]) == pytest.approx(-379.4, abs=10.0)
+
+
 def test_a_stepped_sweep_follows_a_devices_own_delay_and_leaves_out_what_it_cant_follow():
     """A flat device adding 0.5 ms turns 180 degrees between the 4 and 5 kHz tones of an ISO third series: the plain
     unwrap read 93.7 us of phase delay at 20 kHz and group delays from -173 to +59 us. The delay is now found from the
@@ -137,6 +170,18 @@ def test_a_stepped_sweep_follows_a_devices_own_delay_and_leaves_out_what_it_cant
     assert E._phase_at(p, (f[i - 1] + f[i]) / 2) is None and E._phase_at(p, 1000.0) == pytest.approx(ph[15], abs=0.01)
 
 
+def test_a_stepped_sweep_reads_the_phase_between_channels_with_a_delay_between_them():
+    """Stepped at 3 points an octave, L a flat 0.5 ms delay and R inverted with none: the phase between the channels,
+    R-L = 180 degrees + 360 f 0.5 ms, is +-180 at 10 and 20 kHz; interpolated with the delay left in it read +67.8 and
+    -75.6, the phase turning 380 degrees between the 8.1 and 10.2 kHz tones."""
+    qa = analyzer(Filter(lambda f: np.ones_like(f, dtype=complex), delay_s=0.5e-3), Filter(lambda f: -np.ones_like(f, dtype=complex)))
+    raw, s, r = measure(qa, method="Stepped", ppo="3", start=10.0, stop=23000.0)
+    mt = r["match"]
+    for key, hz in (("phase1kDeg", 1000.0), ("phase10kDeg", 10000.0), ("phase20kDeg", 20000.0)):
+        want = (180.0 + 360.0 * hz * 0.5e-3 + 180.0) % 360.0 - 180.0
+        assert abs((mt[key] - want + 180.0) % 360.0 - 180.0) < 1.0, (key, mt[key], want)
+
+
 def test_flatness_takes_in_the_bands_ends_and_names_the_span_it_read():
     """First-order corners at 20 Hz and 20 kHz, -3.0 dB at each. Swept 20 Hz - 20 kHz the points run 21.4 Hz - 18.9
     kHz: the summary said 'Flat within ±2.756 dB, 20 Hz – 20 kHz'. Swept 10 Hz - 23 kHz the ends were left out between
@@ -151,6 +196,25 @@ def test_flatness_takes_in_the_bands_ends_and_names_the_span_it_read():
     L = r["channels"]["L"]
     assert r["flatSpan"] == [20.0, 20000.0] and r["summary"].endswith("20 Hz – 20 kHz")
     assert L["flatMin"] == pytest.approx(-3.0, abs=0.05) and L["flatMin"] <= min(a["gain"] for a in L["at"]) + 1e-3
+
+
+def test_a_stepped_sweeps_band_end_is_not_drawn_from_a_tone_beyond_the_band():
+    """Stepped at 3 points an octave, 10 Hz - 23 kHz, its top tones 18.3 and 23 kHz: a device flat to 20.5 kHz and
+    6 dB down above read 'Flat within ±2.62 dB, 20 Hz – 20 kHz', the value at 20 kHz a straight line to the 23 kHz tone,
+    and failed a 0.1 dB limit. Nothing was measured at 20 kHz: the flatness now stops at the last tone inside."""
+    qa = analyzer(Filter(lambda f: np.where(np.asarray(f, float) < 20500.0, 1.0, 0.5).astype(complex)))
+    raw, s, r = measure(qa, method="Stepped", ppo="3", start=10.0, stop=23000.0)
+    L = r["channels"]["L"]
+    assert abs(L["flatMin"]) < 0.02 and abs(L["flatMax"]) < 0.02, (L["flatMin"], L["flatMax"])
+    assert 18000 < L["flatSpan"][1] < 18500 and 20.4 < L["flatSpan"][0] < 20.6
+    assert r["summary"].endswith("20.5 Hz – 18.3 kHz") and "20 kHz" not in r["summary"]
+    # close points still give the band's end itself: the chirp's bands 1/24 octave apart
+    f = 1000.0 * 2 ** (np.arange(-240, 110) / 24.0)
+    assert E._flat_span(f) == [20.0, 20000.0] and set(E._edge_values(f, np.zeros_like(f))) == {20.0, 20000.0}
+    fn = np.array([17.578, 20.508, 1000.0, 19728.5, 20901.9])           # the noise method's FFT bins at the bottom
+    assert E._flat_span(fn) == [20.0, 20000.0]
+    f3 = np.array([16.1, 20.5, 1000.0, 18316.0, 23000.0])
+    assert E._edge_values(f3, np.zeros_like(f3)) == {} and E._flat_span(f3) == [20.5, 18316.0]
 
 
 def test_read_against_the_riaa_curve_the_gain_columns_stay_the_gain_and_the_iec_variant_is_named():
@@ -213,3 +277,4 @@ def test_the_simulated_loopback_reads_the_analyzers_own_latency_and_no_phase():
     for c in "LR":
         ch = r["channels"][c]
         assert abs(ch["phase20k"]) < 0.5 and abs(ch["extraDelayUs"]) < 0.5 and abs(ch["pd20kUs"]) < 0.5, ch
+        assert abs(ch["gd20us"]) < 1.0, ch["gd20us"]               # read -9.9 us: the harmonic gate cut the DC notch's offset

@@ -3322,24 +3322,44 @@ def _read_at(f, nominal) -> dict:
     return out
 
 
-def _phase_delay(f, phase_deg, anchor_hz: float = 1000.0) -> list:
+def _bode_phase(f, gain_db, k: int) -> float:
+    """The phase a minimum-phase response would have at point k, from its level's slope there (Bode: 20 dB a decade is
+    90 degrees, a rising level a lead), the slope fitted over half an octave either side. 0 without a level."""
+    if gain_db is None:
+        return 0.0
+    f, g = np.asarray(f, dtype=float), np.asarray(gain_db, dtype=float)
+    if len(f) < 2 or len(g) != len(f):
+        return 0.0
+    x = np.log10(np.maximum(f, 1e-9))
+    near = np.flatnonzero((np.abs(x - x[k]) <= 0.5 * math.log10(2.0)) & np.isfinite(g))
+    if len(near) < 2:
+        near = np.array([i for i in (k - 1, k, k + 1) if 0 <= i < len(f) and np.isfinite(g[i])])
+    if len(near) < 2 or np.ptp(x[near]) <= 0:
+        return 0.0
+    return float(np.polyfit(x[near], g[near], 1)[0]) * 90.0 / 20.0
+
+
+def _phase_delay(f, phase_deg, anchor_hz: float = 1000.0, gain_db=None) -> list:
     """Phase delay in microseconds, -phi / omega: how late each frequency's own cycle arrives. The phase is unwrapped
-    and its 2 pi branch anchored at the reference frequency: the point nearest anchor_hz is taken as between -270 and
-    +90 degrees (a lag of up to three quarters of a cycle, a lead of up to a quarter). Anchored at the lowest frequency,
-    a high-pass whose phase sat near +180 there fell on one branch or the other by chance; anchored within +/-180, an
-    inverting stage (its phase right at the cut) read half a cycle late or early on a hair of phase or of noise. Unlike
-    group delay it counts a constant phase shift too: an inverting stage reads as half a cycle late at every frequency."""
+    and its 2 pi branch anchored at the reference frequency: the point nearest anchor_hz is taken as within a lag of
+    three quarters of a cycle and a lead of a quarter of the phase a minimum-phase response would have there, judged
+    from the level's slope (_bode_phase; 0 where the level is flat or not given). So an inverting stage (its phase
+    right at the cut) reads half a cycle late whatever a hair of phase or of noise does, and a high-pass whose phase
+    leads by more than a quarter cycle at the reference (a 2nd-order one below its corner) reads as the lead it is: a
+    fixed window put the cut at +90 degrees and read it a whole cycle late. Unlike group delay it counts a constant
+    phase shift too: an inverting stage reads as half a cycle late at every frequency."""
     f = np.asarray(f, dtype=float)
     if len(f) == 0:
         return []
     ph = np.degrees(np.unwrap(np.radians(np.asarray(phase_deg, dtype=float))))
     k = int(np.argmin(np.abs(np.log(np.maximum(f, 1e-9) / anchor_hz))))
-    ph = ph - 360.0 * np.floor((ph[k] + 270.0) / 360.0)
+    est = _bode_phase(f, gain_db, k)
+    ph = ph - 360.0 * np.floor((ph[k] - est + 270.0) / 360.0)
     return [float(v) for v in -ph / (360.0 * np.maximum(f, 1e-9)) * 1e6]
 
 
 def _delays_of(p: dict, fs: int, included: bool, anchor_hz: float = 1000.0) -> Tuple[list, list]:
-    """(group delay, phase delay), microseconds per band, for a channel's response p ({f, phase, delay, fitted}). The
+    """(group delay, phase delay), microseconds per band, for a channel's response p ({f, phase, gain, delay, fitted}; the gain in dB sets the phase delay's branch). The
     stored phase keeps the device's own share of the delay (fitted less the analyzer's, which was removed), and a
     delay left in the phase aliases once it exceeds 1/(2 df) between bands (1 ms: 500 Hz; a bare loop with the delay
     Included read 765 us at 20 kHz for 965, a 1 ms device -731 us of group delay). So both are read from the phase with
@@ -3356,7 +3376,7 @@ def _delays_of(p: dict, fs: int, included: bool, anchor_hz: float = 1000.0) -> T
         own = tau * fs
     res = (ph + 360.0 * f * own / fs + 180.0) % 360.0 - 180.0
     back = own / fs * 1e6 + ((p["delay"] or 0.0) / fs * 1e6 if included else 0.0)
-    gd, pd = [v + back for v in _group_delay(f, res)], [v + back for v in _phase_delay(f, res, anchor_hz)]
+    gd, pd = [v + back for v in _group_delay(f, res)], [v + back for v in _phase_delay(f, res, anchor_hz, p.get("gain"))]
     if followed is not None and not followed.all():
         # where the phase turns too far between neighbouring tones to be followed: NaN, not an aliased figure; the
         # group delay beside such a step, the phase delay beyond the first one out from the reference
@@ -3369,14 +3389,42 @@ def _delays_of(p: dict, fs: int, included: bool, anchor_hz: float = 1000.0) -> T
     return gd, pd
 
 
+EDGE_NEAR = 1.005                  # a point this close to 20 Hz or 20 kHz is read as at it (a stepped tone on an FFT bin)
+EDGE_GAP_OCT = 0.25                # the band's end is interpolated only between points no further apart than this (octaves)
+
+
+def _edge_values(f, y) -> dict:
+    """{edge: y there} for the band's ends (20 Hz, 20 kHz) that lie between two neighbouring points no more than
+    EDGE_GAP_OCT apart (the noise method's lowest FFT bins are 1/5 octave apart at 20 Hz): there the interpolation is a
+    reading of the curve. Across a wider gap (a stepped sweep's 18.3 and 23 kHz tones, a third of an octave apart,
+    where the converters roll off) it would be a straight line to a point outside the band, so the end is left out."""
+    f = np.asarray(f, dtype=float)
+    out = {}
+    if len(f) < 2:
+        return out
+    for edge in (20.0, 20000.0):
+        j = int(np.searchsorted(f, edge))
+        if 0 < j < len(f) and f[j] / f[j - 1] <= 2.0 ** EDGE_GAP_OCT * (1 + 1e-9):
+            out[edge] = float(np.interp(np.log(edge), np.log(f[j - 1:j + 1]), np.asarray(y, dtype=float)[j - 1:j + 1]))
+    return out
+
+
+def _in_band(x: float) -> bool:
+    """A point read as inside 20 Hz - 20 kHz: inside it, or within EDGE_NEAR of an end."""
+    return 20.0 / EDGE_NEAR <= x <= 20000.0 * EDGE_NEAR
+
+
 def _flat_span(f) -> Optional[list]:
-    """The part of 20 Hz - 20 kHz a response's points cover, [lo, hi] Hz: the band's ends where the points reach them (or
-    come within 0.5 % of them, as a stepped tone on an FFT bin does), else the first and last point inside. None: none."""
-    f = [x for x in f]
-    if not f or f[0] > 20000.0 * 1.005 or f[-1] < 20.0 / 1.005:
+    """The part of 20 Hz - 20 kHz a response's points are read over, [lo, hi] Hz: an end itself where a point comes
+    within 0.5 % of it, or where it lies between two points close enough to interpolate (_edge_values), else the first
+    and last point inside. None: none."""
+    f = [float(x) for x in f]
+    inside = [x for x in f if _in_band(x)]
+    if not inside:
         return None
-    lo = 20.0 if f[0] <= 20.0 * 1.005 else float(f[0])
-    hi = 20000.0 if f[-1] >= 20000.0 / 1.005 else float(f[-1])
+    edges = _edge_values(f, f)
+    lo = 20.0 if (20.0 in edges or abs(math.log(inside[0] / 20.0)) <= math.log(EDGE_NEAR)) else inside[0]
+    hi = 20000.0 if (20000.0 in edges or abs(math.log(inside[-1] / 20000.0)) <= math.log(EDGE_NEAR)) else inside[-1]
     return [num(lo, 4), num(hi, 4)]
 
 
@@ -3999,14 +4047,13 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     for c in "LR":
         p = read[c]
         g1 = _interp(p["f"], p["gain"], ref_hz)
-        band = [(f, v) for f, v in zip(p["f"], p["gain"]) if 20 <= f <= 20000]
-        # the band's ends themselves, where the curve reaches them (a band centre seldom falls on 20 Hz or 20 kHz: the
-        # lowest read -2.906 dB while the same table's 'At 20 Hz' read -3.020)
+        band = [(f, v) for f, v in zip(p["f"], p["gain"]) if _in_band(f)]
+        # the band's ends themselves, where the curve reaches them between close points (a band centre seldom falls on
+        # 20 Hz or 20 kHz: the lowest read -2.906 dB while the same table's 'At 20 Hz' read -3.020); never across a gap
+        # as wide as a stepped sweep's, where a tone at 23 kHz, beyond the band, set the figure at 20 kHz
         span = None
         if len(p["f"]):
-            for edge in (20.0, 20000.0):
-                if p["f"][0] <= edge <= p["f"][-1]:
-                    band.append((edge, float(np.interp(np.log(edge), np.log(p["f"]), p["gain"]))))
+            band += list(_edge_values(p["f"], p["gain"]).items())
             span = _flat_span(p["f"])
         flat = (min(v for _, v in band) - g1, max(v for _, v in band) - g1) if band and g1 is not None else (None, None)
         gd, pd = _delays_of(p, fs, False, ref_hz)
@@ -4057,8 +4104,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         inb = [(f, v) for f, v in zip(fL, rp) if 20 <= f <= 20000]
         if inb:
             fw, pw = max(inb, key=lambda x: abs(x[1]))
-            match.update(phase1kDeg=num(_interp_phase(fL, rp, 1000.0), 3), phase10kDeg=num(_interp_phase(fL, rp, 10000.0), 3),
-                         phase20kDeg=num(_interp_phase(fL, rp, 20000.0), 3), phaseDevDeg=num(pw, 3), phaseDevAt=num(fw, 4))
+            # a stepped sweep's tones: read as each channel's phase is (_phase_at), the delay between the channels found
+            # from the tones and taken out first, so a device with its own delay doesn't alias between them
+            rpp = {"f": fL, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
+            match.update(phase1kDeg=num(_phase_at(rpp, 1000.0), 3), phase10kDeg=num(_phase_at(rpp, 10000.0), 3),
+                         phase20kDeg=num(_phase_at(rpp, 20000.0), 3), phaseDevDeg=num(pw, 3), phaseDevAt=num(fw, 4))
     else:
         match = None
     # the series the graph shows, with the display settings applied
@@ -4081,7 +4131,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     if rel is not None:
         r1 = _interp(rel["f"], rel["gain"], ref_hz) or 0.0
         # L over R's delay is what L's fit holds over R's; the analyzer's own cancels
-        rel_p = {"f": rel["f"], "phase": rel["phase"], "delay": 0.0, "sparse": stepped,
+        rel_p = {"f": rel["f"], "phase": rel["phase"], "gain": rel["gain"], "delay": 0.0, "sparse": stepped,
                  "fitted": (per["L"]["fitted"] - per["R"]["fitted"]) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None}
         rgd, rpd = _delays_of(rel_p, fs, False, ref_hz)
         graph["rel"] = {"f": [round(float(v), 3) for v in rel["f"]],

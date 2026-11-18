@@ -344,3 +344,26 @@ def test_stimuli_are_held_to_the_ceiling_on_their_true_peak():
         assert signals.true_peak_of(x) == pytest.approx(1.0, abs=1e-3)              # the loop's own peak, between samples
     x = np.sin(2 * np.pi * np.arange(64) * 16 / 64 + 0.4)                                # a tone near a quarter of the rate: samples miss the crest
     assert signals.true_peak_of(x) == pytest.approx(1.0, abs=2e-3) and np.max(np.abs(x)) < 0.999
+
+
+def test_the_sweeps_harmonic_gate_leaves_a_wire_flat_in_phase_at_the_bottom():
+    """The response's mean is taken out, so H is 0 at DC: a constant offset under the whole impulse response, which
+    the harmonic gate cut to its own length. A perfect wire swept from 10 Hz in 131072 frames read -9.9 us of group
+    delay at 20 Hz and +169 us at 12 Hz, and 0.007 dB of ripple. The gate still takes out the harmonics' echoes."""
+    from qa403 import signals
+    n, d = 131072, 46.3036
+    _, block = signals.log_sweep(10.0, 23000.0, -10.0, FS, n, fade_s=0.005)
+    F = np.fft.rfftfreq(n, 1 / FS)
+    y = np.fft.irfft(np.fft.rfft(block) * np.exp(-2j * np.pi * F * d / FS), n)
+    fr = M.frequency_response(block, y, FS, 10.5, 23000 / 1.05, 24, delay_frames=d, sweep=(10.0, 23000.0, n - 4096))
+    assert fr.gated
+    low = fr.f < 60
+    ph = np.unwrap(np.radians(fr.phase_deg[low]))
+    gd = -np.diff(ph) / (2 * np.pi * np.diff(fr.f[low])) * 1e6
+    assert np.max(np.abs(gd)) < 0.5 and np.max(np.abs(fr.gain_db[fr.f < 20000])) < 0.001
+    # 1 % H2 and H3: the echoes are still gated out of the bottom octaves
+    x = y / np.max(np.abs(y))
+    yd = (x + 0.01 * x ** 2 + 0.01 * x ** 3) * np.max(np.abs(y))
+    fd = M.frequency_response(block, yd, FS, 10.5, 23000 / 1.05, 24, delay_frames=d, sweep=(10.0, 23000.0, n - 4096))
+    band = (fd.f > 20) & (fd.f < 200)
+    assert np.ptp(fd.gain_db[band]) < 0.03
