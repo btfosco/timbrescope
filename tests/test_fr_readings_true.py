@@ -187,3 +187,18 @@ def test_the_sweeps_harmonics_are_corrected_by_the_capped_curve_that_was_played(
     f = np.array([1000.0, 4370.0, 21850.0])
     capped = E.emphasis_db({"emph": "RIAA inv", "emphTop": "3.18 µs pole"}, f)
     assert shapes and shapes[0] is not None and np.allclose(shapes[0](f), capped, atol=1e-9)
+
+
+def test_readings_named_for_20_hz_say_where_a_stepped_sweep_read_them():
+    """The ISO third series' 20 Hz tone plays at 20.5 Hz: its gain and phase were shown under 'At 20 Hz' and 'Phase at
+    20 Hz', 0.1 dB and 0.7 degrees from the truth at 20 Hz on a 20 Hz high-pass."""
+    H = lambda f: (1j * np.asarray(f, float) / (1j * np.asarray(f, float) + 20.0))
+    qa = analyzer(Filter(H))
+    raw, s, r = measure(qa, method="Stepped", start=20.0, stop=20000.0, marks="20, 1k")
+    L = r["channels"]["L"]
+    first = r["graph"]["L"]["f"][0]
+    assert 20.2 < first < 21 and L["readAt"] == {"20": pytest.approx(first, abs=0.01)}
+    assert L["at"][0]["readHz"] == pytest.approx(first, abs=0.01) and "readHz" not in L["at"][1]
+    labels = [x[0] for x in readings_rows("fr", r)]
+    assert "Phase at 20.5 Hz" in labels and "Group delay at 20.5 Hz" in labels and "Phase at 20 Hz" not in labels
+    assert any(x.startswith("At 20.5 Hz:") for x in labels) and "Phase delay at 20 kHz" in labels

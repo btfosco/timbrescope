@@ -3109,6 +3109,30 @@ def _interp(f, y, at, reach: float = 1.05):
     return float(np.interp(np.log(at), np.log(f), y))
 
 
+def _read_hz(f, at, reach: float = 1.05) -> Optional[float]:
+    """The frequency _interp reads for `at`: `at` itself inside the points, the end point when `at` lies up to `reach`
+    beyond it (a stepped sweep's first tone at 20.5 Hz is what 'at 20 Hz' then reads), None further out."""
+    if len(f) == 0:
+        return None
+    lo, hi = float(f[0]), float(f[-1])
+    if at < lo:
+        return lo if at * reach >= lo else None
+    if at > hi:
+        return hi if at <= hi * reach else None
+    return float(at)
+
+
+def _read_at(f, nominal) -> dict:
+    """{str(nominal): the frequency read} for each reading named for a frequency the points don't reach, so the reading
+    can name where it was taken; empty where they do (within 0.01 %)."""
+    out = {}
+    for hz in nominal:
+        rh = _read_hz(f, hz)
+        if rh is not None and abs(rh / hz - 1.0) > 1e-4:
+            out[f"{hz:g}"] = num(rh, 4)
+    return out
+
+
 def _phase_delay(f, phase_deg, anchor_hz: float = 1000.0) -> list:
     """Phase delay in microseconds, -phi / omega: how late each frequency's own cycle arrives. The phase is unwrapped
     and its 2 pi branch anchored at the reference frequency: the point nearest anchor_hz is taken as between -270 and
@@ -3801,11 +3825,13 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         g_abs = p.get("gainAbs") or p["gain"]       # against the generator (L over R), a target curve not taken out
         for hz in marks:
             ga, pa = _interp(p["f"], p["gain"], hz), _phase_at(p, hz)
-            at.append({"hz": hz, "gain": num(ga - g1, 4) if ga is not None and g1 is not None else None, "abs": num(_interp(p["f"], g_abs, hz), 4),
-                       "phase": num(pa, 3)})
+            at.append(dict({"hz": hz, "gain": num(ga - g1, 4) if ga is not None and g1 is not None else None, "abs": num(_interp(p["f"], g_abs, hz), 4),
+                            "phase": num(pa, 3)}, **({"readHz": _read_at(p["f"], [hz])[f"{hz:g}"]} if _read_at(p["f"], [hz]) else {})))
         chans[c] = {"playing": c in played, "gain1k": num(_interp(p["f"], g_abs, 1000.0)), "gainRef": num(_interp(p["f"], g_abs, ref_hz)), "at": at,
                     "flatMin": num(flat[0]), "flatMax": num(flat[1]), "flatSpan": span,
                     "phase20": num(_phase_at(p, 20.0), 3), "phase20k": num(_phase_at(p, 20000.0), 3),
+                    # where the 20 Hz and 20 kHz readings were taken when no point lies there: a stepped sweep's end tone
+                    "readAt": _read_at(p["f"], (20.0, 20000.0)),
                     "gd20us": num(_interp(p["f"], gd, 20.0), 2), "pd20kUs": num(_interp(p["f"], pd, 20000.0), 3),
                     "delayFrames": num(p["delay"], 4),
                     "delayMs": num(p["delay"] / fs * 1000, 5) if p["delay"] is not None else None,

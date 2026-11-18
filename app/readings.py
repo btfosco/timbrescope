@@ -282,10 +282,13 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             def at(c, k, dp, unit):
                 x = ((ch.get(c) or {}).get("at") or [])
                 return _fmt(x[i].get(k) if i < len(x) else None, dp, unit)
-            rows.append([f"At {_hz(a['hz'])}: against {ref}", at("L", "gain", 3, "dB"), at("R", "gain", 3, "dB")])
+            rows.append([f"At {_hz(a.get('readHz') or a['hz'])}: against {ref}", at("L", "gain", 3, "dB"), at("R", "gain", 3, "dB")])
             rows.append(["  phase", at("L", "phase", 1, "°"), at("R", "phase", 1, "°")])
-        both("Phase at 20 Hz", "phase20", 1, "°"); both("Phase at 20 kHz", "phase20k", 1, "°"); both("Group delay at 20 Hz", "gd20us", 1, "µs")
-        both("Phase delay at 20 kHz", "pd20kUs", 2, "µs")
+        # named for where they were read: a stepped sweep's end tone may be 20.5 Hz rather than 20
+        ra = (ch.get("L") or {}).get("readAt") or (ch.get("R") or {}).get("readAt") or {}
+        lo, hi = _hz(ra.get("20") or 20.0), _hz(ra.get("20000") or 20000.0)
+        both(f"Phase at {lo}", "phase20", 1, "°"); both(f"Phase at {hi}", "phase20k", 1, "°"); both(f"Group delay at {lo}", "gd20us", 1, "µs")
+        both(f"Phase delay at {hi}", "pd20kUs", 2, "µs")
         if any((ch.get(c) or {}).get("fittedDelayFrames") is not None for c in "LR"):
             # what the sweep found from the outputs to the inputs; the analyzer's own part of it, which is what the phase has taken out; the rest
             rows.append(["Delay, the analyzer's outputs to its inputs"] + [_fmt(None if (ch.get(c) or {}).get("fittedDelayFrames") is None else ch[c]["fittedDelayFrames"] / r["fs"] * 1000, 4, "ms") for c in "LR"])
