@@ -506,20 +506,32 @@ MASK_ORDERS_OVER = 7           # the known-component mask takes the products thi
 
 def _known_mask(sp: M.Spectrum, std: str, f1: float, f2: float, fs: int, kind: Optional[str],
                 max_order: Optional[int] = None) -> np.ndarray:
-    """The bins holding a known component: the two tones, every product to a high order (MASK_ORDERS_OVER past the
-    highest read, 9 at least: a reading's neighbours included), and the tones' harmonics, each with its lobe and a bin
-    either side. Masked only to order 9 while SMPTE reads to 13 (16 at 50 Hz), at 192 kHz on 32k (the low tone 10 bins
-    wide) the noise window found its clean bins on the sidebands of order 10 and up, and real products read 'below the
-    noise'."""
-    lobe = M._LOBE[WINDOW] + 1
+    """The bins holding a known component: the two tones, the products, and the tones' harmonics, each with its lobe
+    and a bin either side. Sidebands: every f2 +/- n f1 in the record, whatever the order read, since a device makes
+    them past the orders read and the noise window widens until it finds clean bins (masked only to a few orders past
+    the highest read, at 192 kHz on 32k the window found them on the unmasked sidebands of higher order, and products
+    60 dB over the true floor read 'below the noise'). With the low tone too few bins wide for that margin, each
+    sideband's mask narrows to leave the bins halfway between: both tones are bin-centred, so every sideband sits on a
+    bin and the window's leakage ends within its lobe. Other kinds: the products MASK_ORDERS_OVER orders past the
+    highest read, 9 at least."""
+    lobe = M._LOBE[WINDOW]
+    half = lobe + 1
     mask = np.zeros(len(sp.pwr), dtype=bool)
     top = int(max_order or spec(std, None, kind)["max_order"])
-    fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, top + MASK_ORDERS_OVER), avoid_harmonics=False)]
+    kind = spec(std, None, kind)["kind"]
+    if kind == "Sidebands" and f1 > 0:
+        step = int(round(f1 / sp.bin_hz))                 # the sidebands' spacing in bins
+        half = min(lobe + 1, max(lobe - 1, (step - 2) // 2))
+        reach = int(math.ceil(max(f2, sp.f[-1] - f2) / f1))
+        fr = [f1, f2] + [f2 + j * f1 for j in range(-reach, reach + 1) if j]
+    else:
+        fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, top + MASK_ORDERS_OVER), avoid_harmonics=False)]
     fr += [m * f1 for m in range(2, HARMONICS_AVOIDED + 1)] + [m * f2 for m in range(2, HARMONICS_AVOIDED + 1)]
-    for f in fr:
-        if 0 < f < sp.f[-1]:
-            k = int(round(f / sp.bin_hz))
-            mask[max(0, k - lobe):k + lobe + 1] = True
+    fr = np.asarray(fr, dtype=float)
+    ks = np.rint(fr[(fr > 0) & (fr < sp.f[-1])] / sp.bin_hz).astype(int)
+    for d in range(-half, half + 1):
+        idx = ks + d
+        mask[idx[(idx >= 0) & (idx < len(mask))]] = True
     return mask
 
 
