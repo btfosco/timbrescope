@@ -244,7 +244,9 @@
     const harm = (c) => (C[c].harmonics || []).filter((h) => h.n <= 5).map((h) => m(h.dbc, 1)).join(', ');
     M.title = 'Spectrum';
     M.peak = S.peak === 'On' && (QA.isThd(page) || page === 'noise') && !!(sp.Lpk || sp.Rpk);
-    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + ' · log frequency · ' + win + ' window' + (S.extGain ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
+    // the external gain named only where the drawing takes it off (not in V, W with no load, IMD, or dBr against the measured left level)
+    const egOff = !!S.extGain && !(imd || S.units === 'V' || (S.units === 'W' && !watts)) && QA.unitOff(Object.assign({}, S, { extGain: 0 }), res, page) !== QA.unitOff(S, res, page);
+    M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + (sp.lin ? ' · linear frequency · ' : ' · log frequency · ') + win + ' window' + (egOff ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     M.chip = (QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
       : imd && res.std === 'Multitone' ? res.tonesN + ' tones on bins twice an odd number: the gaps between them hold the distortion and noise'

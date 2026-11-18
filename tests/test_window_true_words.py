@@ -163,3 +163,94 @@ def test_a_frequency_sweep_s_steps_foot_says_settled_only_when_its_steps_did(app
     assert all(st.get("settled") is True for st in r["results"]["steps"])
     c.set(tvf={"settle": None})
     assert tiles(tmp, c, ctl, "tvf", r)["Steps"][1].startswith("Every step settled")
+
+
+# a canvas that takes every call, so the graph can be drawn and its model read
+GRAPH = """var __stub = new Proxy({}, { get: function (t, k) { if (k in t) return t[k]; if (k === 'width') return 10; return function () { return __stub; }; }, set: function (t, k, v) { t[k] = v; return true; } });
+window.getComputedStyle = function () { return { getPropertyValue: function () { return "#888"; } }; }; window.devicePixelRatio = 1;
+['plot', 'plot2'].forEach(function (id) { document.getElementById(id).getContext = function () { return __stub; }; });
+QA.S.server.view.page = 'thd'; QA.S.results.thd = %s; QA.S.resultsKey.thd = 'k';
+QA.graph.render('thd'); var M = QA.graph.model(); return { hint: M.hint, off: M.off };"""
+
+
+def test_the_spectrum_hint_names_the_axis_drawn_and_the_external_gain_only_where_it_is_taken_off(app):
+    """window-9: 'log frequency' on the linear axis. window-10: 'less 20 dB external gain' in units V, where the graph
+    stays in dBV as the analyzer sees it."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP)
+    c.run("thd", wait=True)
+    c.set(thd={"fscale": "Linear"})
+    g = run(tmp, c, ctl, GRAPH % json.dumps(c.results("thd")))
+    assert "linear frequency" in g["hint"] and "log frequency" not in g["hint"]
+    c.set(thd={"fscale": "Log", "units": "V", "extGain": 20})
+    g = run(tmp, c, ctl, GRAPH % json.dumps(c.results("thd")))
+    assert g["off"] == 0 and "external gain" not in g["hint"] and "log frequency" in g["hint"]
+    c.set(thd={"units": "dBV", "extGain": 20})
+    g = run(tmp, c, ctl, GRAPH % json.dumps(c.results("thd")))
+    assert g["off"] == -20 and "less 20 dB external gain" in g["hint"]
+    c.set(thd={"units": "dBr", "dbrRef": "Left level", "extGain": 20})       # a ratio to the measured left level: no gain taken off
+    g = run(tmp, c, ctl, GRAPH % json.dumps(c.results("thd")))
+    assert "external gain" not in g["hint"]
+
+
+def test_a_level_s_small_figure_is_the_same_level_as_the_large_one(app):
+    """window-11: with External gain 20 dB, 'L 199.526 mV · 6.000 dBV': the small figure was the analyzer's level beside an
+    input-referred one; 199.5 mV is -14.0 dBV."""
+    c, ctl, tmp = app
+    out = run(tmp, c, ctl, "return [QA.fmtLevel(6.0206, {units: 'V', extGain: 20}, null, 'thd'), QA.fmtLevel(6.0206, {units: 'dBu', extGain: 20}, null, 'thd'),"
+                           " QA.fmtLevel(6.0206, {units: 'dBV', extGain: 20}, null, 'thd'), QA.fmtLevel(6.0206, {units: 'V', extGain: 0}, null, 'thd')];")
+    assert out[0] == ["200.000", "mV", "−13.979 dBV"]
+    assert out[1] == ["−11.761", "dBu", "−13.979 dBV"]
+    assert out[2] == ["−13.979", "dBV", "200.0 mV"]
+    assert out[3] == ["2.0000", "V", "6.021 dBV"]
+
+
+def test_with_external_gain_the_noise_density_s_large_figure_is_the_input_referred_one(app):
+    """window-12: the large figure was the output's density while the foot said 'Input-referred'."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP, dut_noise=10e-6)
+    c.set(noise={"extGain": 20})
+    c.run("noise", wait=True)
+    r = c.results("noise")
+    d = r["results"]["channels"]["L"]["density"]
+    t = tiles(tmp, c, ctl, "noise", r)["Noise density at 1 kHz"]
+    assert t[1].startswith("Input-referred")
+    assert t[0][0] == f"L {d['input']['1000']:.2f} nV/√Hz {d['at']['1000']:.2f} at the output", t
+
+
+def test_a_crosstalk_sweep_s_run_line_says_a_sweep_not_tones(app):
+    """window-13: 'Run … 59 tones each way' for a log sweep, 59 being the frequencies it is read at."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP, crosstalk_db_1k=-60.0)
+    c.set(xtalk={"method": "Sweep"})
+    c.run("xtalk", wait=True)
+    r = c.results("xtalk")
+    n = len(r["results"]["directions"]["LR"]["f"])
+    line = run(tmp, c, ctl, "QA.S.server.view.page = 'xtalk'; QA.S.results.xtalk = " + json.dumps(r) + "; return QA.pages.runLine('xtalk');")
+    assert f"a log sweep each way, read at {n} frequencies, at" in line and "tones each way" not in line, line
+
+
+def test_tiny_figures_are_plain_decimals_never_exponent_notation(app):
+    """window-14: the wow & flutter tiles printed '4.0e-7 %' on the analyzer's own noise-free tone; QA.pct did so below
+    -160 dB and the µW and µV parts below a millionth."""
+    c, ctl, tmp = app
+    out = run(tmp, c, ctl, "return [QA.pct(-172), QA.plain(4.04e-7, 2), QA.plain(0, 2), QA.wParts(3.2e-13), QA.vParts(4.5e-13), QA.pct(-60)];")
+    assert out == ["0.00000025 %", "0.00000040", "0.0", ["0.000000320", "µW"], ["0.000000450", "µV"], "0.1000 %"], out
+    bench(c, ctl, wiring=LOOP, noise=False)
+    c.set(wf={"source": "The analyzer", "depth": 0, "duration": 8})
+    c.run("wf", wait=True)
+    h = run(tmp, c, ctl, "QA.S.server.view.page = 'wf'; QA.S.results.wf = " + json.dumps(c.results("wf")) + "; return QA.tiles('wf');")
+    assert not re.findall(r"\de[-+]\d", re.sub(r"<[^>]+>", " ", h))
+
+
+def test_the_ratio_and_threshold_tile_gives_the_knee_s_output_beside_its_input(app):
+    """window-15: help 'dynamics' says the output at the knee is given beside the threshold; the tile gave only the input."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP)
+    c.set(tvl={"plan": "Custom", "list": "-30, -20, -10", "fft": 8192})
+    c.run("tvl", wait=True)
+    r = c.results("tvl")
+    for ch in "LR":
+        r["results"]["channels"][ch]["dynamics"] = {"kind": "compression", "ratio": 4.0, "thresholdIn": -20.0, "thresholdOut": -14.5}
+    t = tiles(tmp, c, ctl, "tvl", r)["Ratio and threshold"]
+    assert t[0][0] == "L 4.00 : 1 compresses above −20.0 dBV in (−14.5 dBV out)", t

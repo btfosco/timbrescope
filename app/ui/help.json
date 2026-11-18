@@ -614,7 +614,7 @@
    "paras": [
     "How big the signal at each input is, as an RMS voltage in the units chosen under Display: 0 dBV is 1 V RMS, and every 20 dB is a factor of ten. It counts the tone and whatever else is in the band.",
     "On a straight loopback the level comes back within a few thousandths of a dB of what the generator played: on one QA403’s own loopback, −0.005 dBV left and −0.013 dBV right for 0 dBV.",
-    "The QA403 sheet gives ±2 % (0.17 dB) absolute and ±0.5 % relative amplitude accuracy; the readings are printed to what the analyzer repeats to (level to 0.01 dB, gain to 0.001 dB), with full precision in the API and CSV."
+    "The QA403 sheet gives ±2 % (0.17 dB) absolute and ±0.5 % relative amplitude accuracy; the Level tile prints the level to 0.001 dB and the readings table to 0.1 dB, gain to 0.001 dB, with full precision in the API and CSV."
    ]
   },
   "thd": {

@@ -33,11 +33,13 @@
       const w = Math.pow(10, (dbv + off) / 10);
       return QA.watts(w).concat([m(dbv + off, 1) + ' dBW']);
     }
+    // the small figure is the same level in dBV: less the external gain, as the large one is (never the analyzer's beside an input-referred one)
+    const ref = dbv - (isFinite(S.extGain) ? S.extGain : 0);
     if (S.units === 'V') {
       const v = Math.pow(10, (dbv + off) / 20);
-      return v >= 1 ? [v.toFixed(4), 'V', m(dbv, 3) + ' dBV'] : v >= 0.001 ? [(v * 1000).toFixed(3), 'mV', m(dbv, 3) + ' dBV'] : [(v * 1e6).toFixed(3), 'µV', m(dbv, 1) + ' dBV'];
+      return v >= 1 ? [v.toFixed(4), 'V', m(ref, 3) + ' dBV'] : v >= 0.001 ? [(v * 1000).toFixed(3), 'mV', m(ref, 3) + ' dBV'] : [(v * 1e6).toFixed(3), 'µV', m(ref, 1) + ' dBV'];
     }
-    const sub = S.units === 'dBV' ? QA.volts(dbv + off) : m(dbv, 3) + ' dBV';
+    const sub = S.units === 'dBV' ? QA.volts(dbv + off) : m(ref, 3) + ' dBV';
     return [m(dbv + off, meas === 'noise' ? 1 : 3), S.units, sub];
   };
   QA.fmtRatio = (db, unit) => {
@@ -209,7 +211,7 @@
       if (!d) return row(c, DASH, '', 'too few steps above the noise to fit');
       const r = (d.ratioAtLeast ? '≥ ' : '') + m(d.ratio, 2);
       if (d.kind === 'linear') return row(c, r + ' : 1', '', 'no knee: linear');
-      const at = sg(d.thresholdIn, 1) + ' dBV in';
+      const at = sg(d.thresholdIn, 1) + ' dBV in' + (ok(d.thresholdOut) ? ' (' + sg(d.thresholdOut, 1) + ' dBV out)' : '');     // the knee's output beside it, as the help says
       return d.kind === 'expansion' ? row(c, '1 : ' + r, '', 'expands below ' + at) : d.kind === 'upward expansion' ? row(c, '1 : ' + r, '', 'expands above ' + at)
         : d.kind === 'upward compression' ? row(c, r + ' : 1', '', 'compresses below ' + at) : row(c, r + ' : 1', '', (d.kind === 'limiting' ? 'limits' : 'compresses') + ' above ' + at);
     });
@@ -342,7 +344,9 @@
           res ? res.mains + ' Hz family · above the noise by ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : ''),
         tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), 'Reference set under Display'),
         ...(res && res.rated ? [tile('SNR against rated output', 'rated', lr((c) => m(res.snrRated[c], 1), 'dB'), res.rated + ' (Project page)')] : []),
-        tile('Noise density at 1 kHz', 'noise_density', lr((c) => (C[c].density && C[c].density.at['1000'] !== undefined ? m(C[c].density.at['1000'], C[c].density.at['1000'] < 100 ? 2 : 1) : DASH), 'nV/√Hz', (c) => { const d = C[c].density; if (!d) return ''; const inp = d.input && d.input['1000']; return inp !== null && inp !== undefined ? m(inp, 2) + ' at its input' : 'at 100 Hz ' + m(d.at['100'], 1) + ' · at 10 kHz ' + m(d.at['10000'], 1); }),
+        // with an external gain the large figure is the input-referred one, as the foot and the Noise tile say, and the output's beside it
+        tile('Noise density at 1 kHz', 'noise_density', lr((c) => { const d = C[c].density; if (!d) return DASH; const inp = d.input && d.input['1000'], x = ok(inp) ? inp : d.at['1000']; return ok(x) ? m(x, x < 100 ? 2 : 1) : DASH; }, 'nV/√Hz',
+          (c) => { const d = C[c].density; if (!d) return ''; const inp = d.input && d.input['1000'], o = d.at['1000']; return ok(inp) ? m(o, o < 100 ? 2 : 1) + ' at the output' : 'at 100 Hz ' + m(d.at['100'], 1) + ' · at 10 kHz ' + m(d.at['10000'], 1); }),
           res ? (S.extGain ? 'Input-referred: the output’s, less the ' + S.extGain + ' dB external gain' : 'Type the device’s gain under Display for its input noise') : ''),
         tile('Offset at the inputs', 'dc', lr((c) => sg(C[c].dc_mv, 2), 'mV'), res ? 'The analyzer’s own · a device’s DC doesn’t show (AC-coupled)' : ''),
         tile('Floor on +6 / +42 dBV', 'floors', ['L', 'R'].map((c) => row(c, fl ? m(fl['6'][c], 1) + ' / ' + m(fl['42'][c], 1) : DASH, 'dBV', fl || !res ? '' : 'disabled')), fl ? (Object.keys(fl).length > 2 ? 'Every range: ' + Object.keys(fl).sort((a, b) => a - b).map((r) => m(fl[r].L, 0)).join(' ') + ' (left)' : 'Higher ranges, more noise') : 'Off: Floors on other ranges, in the Analysis panel'),
@@ -484,7 +488,7 @@
     gen(res, S, v, all) { return T.thd(res, S, v, all); },
     wf(res, S, v) {
       const C = res ? res.channels : null;
-      const pc = (x) => (x === null || x === undefined || !isFinite(x) ? DASH : Math.abs(x) >= 0.01 ? x.toFixed(3) : Math.abs(x) >= 0.001 ? x.toFixed(4) : x.toPrecision(2));   // millionths of a percent are shown, not 0.000
+      const pc = (x) => (x === null || x === undefined || !isFinite(x) ? DASH : Math.abs(x) >= 0.01 ? x.toFixed(3) : Math.abs(x) >= 0.001 ? x.toFixed(4) : QA.plain(x, 2));   // millionths of a percent are shown, not 0.000 (nor 4.0e-7)
       const two = (fn) => ['L', 'R'].map((c) => { const x = C && C[c]; const p = x ? fn(x) : [DASH, '', C ? 'no test tone' : '']; return row(c, p[0], p[1], p[2], x && p[3]); });
       return [
         tile('Wow & flutter' + (res ? ', ' + res.standard : ''), 'wf_standard', two((x) => [pc(x.reading), '%', res.how, failOf(v, x === C.L ? 'L' : 'R')]), res ? 'At ' + m(res.carrier, 0) + ' Hz' + (res.plays ? ', the analyzer’s own tone' : '') : 'Run to measure', { verdict: v }),
