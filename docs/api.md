@@ -2243,7 +2243,8 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 
 `{metric, limit, values {L, R}, pass, perChannel, atLeast, under}` against `settings.limits` (`under`: the band, weighting, averaging and detector the figure was made under, and `qualifier`, those in words to show beside the metric: a limit is comparable only under the same; `atLeast`: true where the limit is the least the figure may be, as for SNR, false where it is the most): THD+N at most
 (`thd`), deviation from 1 kHz within ± (`fr`), noise at most (`noise`), worst THD+N (`tvf`), worst THD+N from −20 to
-0 dBV (`tvl`; set at the output, short of the step that stopped it), a square's overshoot at most (`wave`; a triangle
+0 dBV (`tvl`; over the whole sweep when no step lies there; set at the output, every step short of one that stopped
+it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
 most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out; the window shows them when `limits.on` is true.
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either

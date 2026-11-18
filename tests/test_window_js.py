@@ -1555,6 +1555,28 @@ def test_the_steps_tiles_read_the_run_not_the_page_and_plan_as_the_engine_plays(
     assert secs(many) > 8 * secs(one), (one, many)                                       # 16 averages: about 16 times as long
 
 
+def test_the_level_sweep_s_own_limit_in_the_limits_view_names_the_window_its_verdict_graded(app):
+    """Audit window-r1-1: with no step from −20 to 0 dBV the verdict grades the whole sweep, but the Limits view named
+    the limit 'THD+N from −20 to 0 dBV at most' beside it. It names what the run on show graded, as the verdict does;
+    with no run, no window at all."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    own = lambda html: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.search(r'<div class="hrow own-limit">(.*?)</div>', html, re.S).group(1)))  # noqa: E731
+    js = "QA.S.server.view.page = 'tvl'; QA.S.results.tvl = %s; return QA.pages.moreLimits('tvl');"
+    c.set(tvl={"plan": "Custom", "list": "-60, -45, -30", "freq": 1000.0, "fft": 8192}, limits={"on": True})
+    c.run("tvl", wait=True)
+    res = c.results("tvl")
+    assert res["verdict"]["metric"] == "Worst THD+N, the whole sweep"
+    t = own(run(tmp, c, ctl, js % json.dumps(res)))
+    assert "Worst THD+N, the whole sweep, at most" in t and "−20 to 0" not in t, t
+    c.set(tvl={"list": "-20, -10"})
+    c.run("tvl", wait=True)
+    t = own(run(tmp, c, ctl, js % json.dumps(c.results("tvl"))))
+    assert "Worst THD+N, −20 to 0 dBV, at most" in t, t
+    t = own(run(tmp, c, ctl, js % "null"))
+    assert "Worst THD+N at most" in t and "dBV" not in t, t
+
+
 def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(app):
     """channels-2: the silent input's polarity read 'Inverted · the two channels differ' and the match -154 dB."""
     c, ctl, tmp = app
