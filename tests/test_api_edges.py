@@ -187,6 +187,70 @@ def test_the_relock_leaves_the_api_free_and_outputs_off_stops_it(ctl, monkeypatc
     thd_run(ctl)                                                         # the analyzer free again
 
 
+# -- api-r1-1 and api-r1-3: while the relock is measured the state says its tone plays, and a settings change puts no wait back
+def _relock_reading(ctl, monkeypatch, steady_n=10_000, gate=None):
+    monkeypatch.setattr(ctl, "connect", lambda **kw: None)            # the simulated analyzer stays: never a real one
+    ctl.settings["analyzer"]["demo"] = False
+    ctl.RELOCK_STEADY_N, ctl.RELOCK_READ_S, ctl.RELOCK_MAX_S = steady_n, 0.05, 20.0
+    reading = threading.Event()
+    rec = ctl.qa.record
+
+    def record(*a, **kw):
+        if reading.is_set() and gate is not None:      # the second reading waits for the test
+            assert gate.wait(20)
+        reading.set()
+        return rec(*a, **kw)
+
+    monkeypatch.setattr(ctl.qa, "record", record)
+    out = {}
+
+    def relock():
+        try:
+            out["r"] = ctl.measure_relock(by=BY)
+        except ApiError as e:
+            out["e"] = (e.status, e.code)
+
+    t = threading.Thread(target=relock)
+    t.start()
+    assert reading.wait(20)
+    return t, out
+
+
+def test_while_the_relock_is_measured_its_tone_is_said_and_outputs_off_says_it_stopped_it(ctl, monkeypatch):
+    t, out = _relock_reading(ctl, monkeypatch)
+    try:
+        assert ctl.status()["armed"] is True
+        assert ctl.status()["outputOn"] == "relock · 1000 Hz · -10.0 dBV"
+        off = ctl.outputs_off()
+    finally:
+        ctl.outputs_off()
+        t.join(10)
+    assert off["relock"] is True and off["outputOn"] is None
+    assert out.get("e") == (409, "relock_stopped")
+    assert ctl.status()["outputOn"] is None
+    assert ctl.outputs_off()["relock"] is False                        # nothing left to stop
+    ctl.settings["analyzer"]["demo"] = True
+
+
+def test_a_wait_setting_changed_during_the_relock_puts_no_wait_on_its_readings(ctl, monkeypatch):
+    gate = threading.Event()
+    t, out = _relock_reading(ctl, monkeypatch, steady_n=3, gate=gate)
+    try:
+        assert ctl.qa.relock_s == 0.0
+        ctl.patch_settings({"analyzer": {"relock": 20}})
+        assert ctl.qa.relock_s == 0.0, "a settings change put the clock wait back in the middle of the relock"
+        gate.set()
+        t.join(15)
+    finally:
+        gate.set()
+        ctl.outputs_off()
+        t.join(10)
+    r = out["r"]
+    assert r["steady"] and r["relockS"] < 5, r
+    assert ctl.qa.relock_s == 20.0                                     # the setting's wait, once it ended
+    ctl.settings["analyzer"]["demo"] = True
+
+
 # -- api-5: an empty runIds from the client is refused, as over HTTP -------------------------------------------------------
 def test_the_clients_report_of_no_runs_is_refused_not_taken_for_the_runs_on_show(app):
     c, ctl, srv, tmp = app

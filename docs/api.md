@@ -1376,7 +1376,10 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   under 45 s. The loopback, the hookup confirmed (a tone plays); 409 `demo` in demo mode. The call takes a minute or
   two and holds the analyzer only: the rest of the API answers meanwhile, other calls that use the analyzer (a run,
   live, connecting, another project) are refused 409 `busy`, and `POST /outputs/off` or withdrawing the hookup (or a
-  path setting that unconfirms it) stops it, the call then answering 409 `relock_stopped` with nothing kept.
+  path setting that unconfirms it) stops it, the call then answering 409 `relock_stopped` with nothing kept. While its
+  tone plays, `outputOn` says `relock · 1000 Hz · -10.0 dBV`. A settings change meanwhile (to
+  `analyzer.relock` or anything else) never puts a wait after the rate change back while it reads: the readings time
+  the clock with none, and the wait the settings ask for takes effect when it ends.
 - `GET /api/v1/results/noise`, `/results/thd` and `/results/xtalk` then carry `own`: `{what, unit, channels {L|R: {own, above, alone}},
   least, close, same, text, at}`. `own` is what the analyzer itself reads there (noise: its floor on the run's input
   range; THD+N: about, from that floor under the tone's level, its outputs' own noise on the run's output range under
@@ -2331,7 +2334,7 @@ continuously, and every block is analysed as a run would be, averaged over the l
   recording already under way plays out, a few seconds at most at the largest FFT sizes; the job ends `cancelled`, a
   Repeat `done`), live stops, and so does the tone kept between runs (`analyzer.idle` `Keep playing`). That tone also
   stops when `analyzer.idle` goes back to `Off`, when Level & distortion's signal, frequency or level changes, and when
-  the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, outputOn}`: what it stopped. Safe to call when nothing
+  the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, relock, outputOn}`: what it stopped (`relock` true when it stopped the relock's tone) and what still plays. Safe to call when nothing
   plays.
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
