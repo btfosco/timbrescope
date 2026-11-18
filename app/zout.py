@@ -69,10 +69,11 @@ def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[s
     """The pause between the passes, worded for the kind of device: a power amplifier into a loudspeaker's load (its
     output terminals, the speaker cable), or a line or headphone stage into a load resistor (its output connector, the
     lead to the resistor). device: the project's kind (device_of); none known, the first load says it (16 Ω or less
-    stands for a loudspeaker). power_w: the power the voltage the first pass reads puts into the second load (V² ÷ R2,
-    as the recipe card and the check of Your loads have it); the load asked for is rated for twice that, the common
-    derating of a resistor without a heatsink. Into a smaller second load (or after no load) the output falls by the
-    output impedance's share, so that is the most it takes; into a larger one it rises, so that is the least."""
+    stands for a loudspeaker). power_w: the power the highest voltage the first pass read, at any of its tones, puts
+    into the second load (V² ÷ R2: the recipe card and the check of Your loads have it at 1 kHz, but a response that rises
+    away from 1 kHz puts more into the load there); the load asked for is rated for twice that, the common derating of a
+    resistor without a heatsink. Into a smaller second load (or after no load) the output falls by the output
+    impedance's share at every tone, so that is the most it takes; into a larger one it rises, so that is the least."""
     def name(r):
         return "no load (the analyzer's inputs only)" if r <= 0 else f"the {W.ohms(r)} load"
     takes = (f"it takes at most {W.power(power_w)} at this level" if r1 <= 0 or r2 < r1 else
@@ -105,7 +106,11 @@ def _load_error_words(r1: float, r2: float) -> str:
 
     def k(r):
         x = (1 / r) / abs(1 / r1 - 1 / r2)
-        return "about as much" if 0.95 <= x < 1.05 else f"about {x:.2g} times that"
+        # plain figures, never an exponent (8 and 7.99 Ω: 800 times, not 8e+02); a load whose share is under a hundredth
+        # of its error puts next to nothing in (8 Ω and 100 kΩ: the 100 kΩ load's 0.00008)
+        if x < 0.01:
+            return "next to nothing"
+        return "about as much" if 0.95 <= x < 1.05 else f"about {W.sig(x, 2)} times that"
     return (f"the {W.ohms(r1)} load a few % off its value puts {k(r1)} into the figure, "
             f"the {W.ohms(r2)} load {k(r2)}")
 
@@ -284,7 +289,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     passes, retaken, missing = [], [], []
     for k, load in enumerate((r1, r2)):
         if k == 1:
-            v1 = 10 ** ((gen + gain) / 20)
+            # the highest level the first pass read, at any tone and on either output: the second pass plays the same
+            # generator level, so where the response rises away from 1 kHz the second load takes more there than the
+            # level read at 1 kHz would put into it
+            v1 = max([10 ** (rd.fundamental_dbv / 20) for st in passes[0].steps for rd in st.readings.values()
+                      if rd is not None and rd.fundamental_dbv is not None and math.isfinite(rd.fundamental_dbv)]
+                     + [10 ** ((gen + gain) / 20)])
             ctx.pause(swap_text(r1, r2, v1 * v1 / r2 if r2 > 0 else None, device_of((s.get("session") or {}).get("kind"))),
                       {"from": r1, "to": r2, "measurement": "zout"})
             E._set_range(ctx, rng)
