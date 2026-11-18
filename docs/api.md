@@ -2044,7 +2044,7 @@ every `every` seconds (0: every block). Only the readings are kept, so `win`, `b
 Results: `signal`, `freq`, `level`, `points`, `duration` (seconds measured), `asked`, `every`, `fft`, `inputRange`,
 `stopped` (`cancelled` when it was stopped early: the readings so far are kept and the job ends cancelled),
 `graph {t, L, R}` with `t` in seconds and per channel the series `level` (dBV, the band), `fund` (the tone, dBV),
-`thdn`, `thd` (dB against the tone; null when listening), `hz` (the largest tone's frequency, interpolated between
+`thdn`, `thd` (dB against the tone; null when listening, and on a channel the tone doesn't play, whose `listening` is true), `hz` (the largest tone's frequency, interpolated between
 bins) and `dc` (volts); and per channel, for each of those, `{first, last, min, max, mean, span, drift, minAt, maxAt,
 step, stepAt}` (`drift` last less first, `step` the largest jump between two readings and `stepAt` when, in seconds).
 No verdict.
