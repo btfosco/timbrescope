@@ -4866,17 +4866,23 @@ class Controller:
                 if i not in job.refer or st.get("runId") or st.get("state") not in ("once", "not run"):
                     continue
                 # recorded after the last round and referred to this round's level then: its run is this round's
-                row = next((x for x in reversed(job.results) if x.get("step") == i and x.get("pass", 0) == pi and x.get("referred")), None)
-                if row is not None:
-                    v = row.get("verdict")
-                    st.update({"runId": row["runId"], "summary": row.get("summary"), "pass": None if v is None else bool(v["pass"]),
+                # (graded as _keep_recipe_run grades the other rounds' steps: marginal, warnings and every run kept)
+                rows = [x for x in job.results if x.get("step") == i and x.get("pass", 0) == pi and x.get("referred")]
+                if rows:
+                    row = rows[-1]
+                    out = self._step_outcome(rows)
+                    st.update({"runId": row["runId"], "summary": out["summary"], "pass": out["pass"],
                                "load": row.get("load"), "state": "done", "referred": dict(row["referred"])})
+                    for key in ("marginal", "runs", "checks"):
+                        if out.get(key):
+                            st[key] = out[key]
                     st.pop("round", None)
                     fill.append(i)
             if fill:
                 steps = entry["steps"]
                 entry["passed"] = sum(1 for x in steps if x["pass"] is True)
                 entry["failed"] = sum(1 for x in steps if x["pass"] is False)
+                entry["marginal"] = sum(1 for x in steps if x["pass"] is True and x.get("marginal"))
                 # the round now has those steps too: what its note counts, and how it ended (a round none of whose own
                 # steps could run ran these: done, its note still saying what couldn't)
                 before = self._couldnt_words(job, pi)
