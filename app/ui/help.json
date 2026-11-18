@@ -426,7 +426,7 @@
    "title": "Reference",
    "paras": [
     "Generator: each input against what the generator played, with the analyzer’s own delay (0.965 ms at 48 kHz) taken out. A loopback reads flat.",
-    "Right input: feed the device’s input to IN R as well, and its output to IN L. The response is L over R, so anything before the device (an attenuator, a long cable, a source with its own response) cancels out: the left channel’s readings (flatness, corners, phase, delay, the marks), the summary and the verdict are all of L over R, and the right channel’s tiles show the reference itself, against the generator. QuantAsylum calls it right channel as reference. With both inputs on loopbacks, L over R is the analyzer’s own channel match: within about ±0.0003 dB."
+    "Right input: feed the device’s input to IN R as well, and its output to IN L. The response is L over R, so anything before the device (an attenuator, a long cable, a source with its own response) cancels out: the left channel’s readings (flatness, corners, phase, delay, the marks), the summary, the verdict and a limit curve are all of L over R, and the right channel’s tiles show the reference itself, against the generator, which isn’t judged. QuantAsylum calls it right channel as reference. With both inputs on loopbacks, L over R is the analyzer’s own channel match: within about ±0.0003 dB."
    ]
   },
   "smooth": {

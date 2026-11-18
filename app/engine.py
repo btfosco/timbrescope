@@ -4860,6 +4860,11 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         return None
     ch = results.get("channels") or {}
     played = results.get("channelsPlayed") or (results.get("tone") or {}).get("channels") or "LR"
+    # a response read with the right input as the reference: the device is L over R, and the right channel's readings
+    # are of the reference itself, against the generator; only the device is judged (as the summary is)
+    rel_ref = meas == "fr" and results.get("reference") == "Right input"
+    if rel_ref:
+        played = "L"
     vals = {}
     for c in "LR":
         r = ch.get(c)
@@ -4920,5 +4925,6 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
                 out["qualifier"] = ", ".join(bits)              # beside the metric, in words: the metric itself stays as it was
     if meas == "fr":                              # where each channel stays inside the limit, outward from the reference
         gr = results.get("graph") or {}
-        out["within"] = {c: limit_band(gr[c]["f"], gr[c]["gain"], ref_hz, float(lim)) for c in vals if gr.get(c)}
+        series = {"L": gr.get("rel")} if rel_ref else {c: gr.get(c) for c in vals}       # L over R: the device's own curve
+        out["within"] = {c: limit_band(sr["f"], sr["gain"], ref_hz, float(lim)) for c, sr in series.items() if sr}
     return out

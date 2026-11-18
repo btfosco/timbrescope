@@ -2175,7 +2175,9 @@ most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
 side of the reference, it stays within the limit, each `{hz, beyond}` (`beyond` true when it is still inside at the
 sweep's end, `hz` then the sweep's end); `null` for a channel where no such band can be read (one already outside
-the limit beside the reference).
+the limit beside the reference). With `fr.ref` `Right input` the verdict judges the device alone: `values`,
+`perChannel` and `within` have only `L`, read of L over R (the graph's `rel` series); channel R, the reference itself
+against the generator, isn't judged. A response's limit curve (`curve` below) is held against L over R the same way.
 
 ### A device's input impedance
 

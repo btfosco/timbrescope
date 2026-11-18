@@ -231,9 +231,13 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
         gr = results.get("graph") or {}
         ref_hz = float(results.get("refHz") or 1000.0)
         series = {}
+        # with the right input as the reference the device is L over R (the graph's rel series); R is the reference
+        # itself, against the generator, and isn't held against the curve
+        rel_ref = results.get("reference") == "Right input"
         for c in "LR":
-            if c in played and gr.get(c) and gr[c].get("f"):
-                f, g = np.asarray(gr[c]["f"], dtype=float), np.asarray(gr[c]["gain"], dtype=float)
+            sr = (gr.get("rel") if c == "L" else None) if rel_ref else (gr.get(c) if c in played else None)
+            if sr and sr.get("f"):
+                f, g = np.asarray(sr["f"], dtype=float), np.asarray(sr["gain"], dtype=float)
                 ref = E._interp(f, g, ref_hz)
                 if ref is not None:
                     series[c] = (f, g - ref)
