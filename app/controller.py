@@ -1475,6 +1475,14 @@ class Controller:
             if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
                 self._noise_limit_as()
             self.settings = new
+            if self.hookup is not None and self.hookup_key_of(new) != self.hookup["key"]:
+                # a confirmation covers one hookup: once the settings need another it is gone, and putting the setting
+                # back (by hand, by Undo) doesn't bring it back; only a new confirmation does. A recipe's load change
+                # confirms its own straight after (by Continue); a running measurement's own check stands as it is
+                self.hookup = None
+                if not by_recipe:
+                    self._log("hookup", f"Hookup confirmation lapsed: {self._hookup_changed_words(old, new)}. "
+                                        "Confirm it again before anything plays.")
             if not by_recipe and isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
                 self._noise_limit_as(retag=True)       # set by hand: as the page now grades
             if touched:                                # one step for Undo: the values these settings had
@@ -1862,19 +1870,64 @@ class Controller:
         return self.hookup_key_of(self.settings)
 
     @staticmethod
-    def hookup_key_of(settings: dict) -> str:
-        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
-        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs)."""
+    def _hookup_parts(settings: dict) -> Dict[str, Any]:
+        """The parts of the hookup a set of settings needs confirmed, by name: the outputs' and inputs' wiring, the
+        channels, what's connected, the device's name, its load, the jig's series resistor (None but on the jig), the gain
+        before the inputs (None for none), a raised ceiling (None unless raised) and the attenuator after the outputs (None
+        for none)."""
         w = ST.wiring(settings["path"])
         s = settings["session"]
-        jig = f"|rs {float(s.get('rs') or 0):g}" if s["dut"] == "jig" else ""
         ext = E.ext_db(settings)
-        before = f"|ext {ext[0]:g} {ext[1]:g}" if any(ext) else ""
         top = ST.ceiling(settings)
-        raised = f"|ceiling {top:g}" if top > ST.CEILING_DBV else ""
         pad = E.pad_db(settings)
-        padded = f"|pad {pad:g}" if pad else ""          # fitted or taken out, the device gets that much less or more: confirm again
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(settings):g}{jig}{before}{raised}{padded}"
+        return {"out": w["out"], "in": w["in"], "channels": w["channels"], "dut": s["dut"], "device": s["device"].strip(),
+                "load": E.load_ohms(settings), "rs": float(s.get("rs") or 0) if s["dut"] == "jig" else None,
+                "ext": ext if any(ext) else None, "ceiling": top if top > ST.CEILING_DBV else None,
+                "pad": pad if pad else None}           # fitted or taken out, the device gets that much less or more: confirm again
+
+    @classmethod
+    def hookup_key_of(cls, settings: dict) -> str:
+        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
+        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs)."""
+        p = cls._hookup_parts(settings)
+        jig = f"|rs {p['rs']:g}" if p["rs"] is not None else ""
+        before = f"|ext {p['ext'][0]:g} {p['ext'][1]:g}" if p["ext"] is not None else ""
+        raised = f"|ceiling {p['ceiling']:g}" if p["ceiling"] is not None else ""
+        padded = f"|pad {p['pad']:g}" if p["pad"] is not None else ""
+        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{jig}{before}{raised}{padded}"
+
+    _HOOKUP_PART_WORDS = {"out": "the outputs' wiring", "in": "the inputs' wiring", "channels": "the channels",
+                          "dut": "what's connected", "device": "the device's name", "load": "the load",
+                          "rs": "the jig's series resistor", "ext": "the gain before the inputs",
+                          "ceiling": "the raised ceiling", "pad": "the attenuator after the outputs"}
+
+    @classmethod
+    def _hookup_changed_words(cls, was: dict, now: dict) -> str:
+        """What changed between the hookups two sets of settings need, in words: "the attenuator after the outputs, from 40 dB
+        to none; the channels, from both to left"."""
+        a, b = cls._hookup_parts(was), cls._hookup_parts(now)
+
+        def say(k: str, v: Any) -> str:
+            if k in ("out", "in"):
+                return str(v)
+            if k == "channels":
+                return {"LR": "both", "L": "left", "R": "right"}.get(v, str(v))
+            if k == "dut":
+                return {"none": "nothing (loopback)", "device": "a device", "jig": "the impedance jig"}.get(v, str(v))
+            if k == "device":
+                return f"“{v}”" if v else "none"
+            if k in ("load", "rs"):
+                return W.ohms(v) if v else "none"
+            if v is None:
+                return "none"
+            if k == "ext":
+                return " and ".join(f"{g:+g} dB before IN {c}" if g else f"none before IN {c}" for c, g in zip("LR", v))
+            if k == "ceiling":
+                return f"{v:+g} dBV"
+            return f"{v:g} dB"
+
+        moved = [f"{cls._HOOKUP_PART_WORDS[k]}, from {say(k, a[k])} to {say(k, b[k])}" for k in a if a[k] != b[k]]
+        return "; ".join(moved) if moved else "the hookup these settings need is another"
 
     def hookup_holds(self, settings: Optional[dict] = None) -> bool:
         """(the lock held) Whether the confirmed hookup is the one these settings (the page's, by default) need."""
