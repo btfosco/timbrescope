@@ -504,8 +504,10 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   stops before a step it expects to pass it, or after the first step that does (`stopped` says so; the first step can,
   where the level is set at the generator and the device's gain isn't known yet), and a run whose readings went past
   it carries a `bad` check saying by how much: the highest level read on either input, a reading over time's highest,
-  and for Frequency response and Square & triangle the highest RMS over any 0.1 s of the recordings. Level over time
-  with a tone fails after its first reading instead, and Output impedance after its first look at the output. The
+  and for Frequency response, Square & triangle, Crosstalk and IMD the highest RMS over any 0.1 s of the recordings
+  (IMD's `level` is the level of the sine with the same peak, not an RMS). Level over time with a tone fails after its
+  first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
+  at the output. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
 - `session.ratedLoad`: the load a rated output in watts (or milliwatts) is into (0: the load named, `session.load`;
   −1: none). The app sets it: when a recipe's step connects another load, the rating stays into the one the Project
@@ -1624,6 +1626,9 @@ the impulse response, opened a tenth of its length before time 0 and tapered ove
 else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off: the response against the generator with the phase
 unwrapped, which the `Nyquist` and `Nichols` views draw; with `ref` `Right input`, one entry, L over R; the `Bode` view
 draws `gain` and `phase` on one graph),
+`stopped` (a stepped sweep that ended short of its last tone: why, as qa403's sweep says it, "step 2 would put about
++12.5 dBV on the inputs, above the +9.0 dBV this sweep may reach there" or "cancelled before step 5 of 31", with a `warn`
+check saying so; null otherwise and for the log sweep and noise),
 `refHz` (the reference frequency, `fr.normHz`, 1 kHz unless changed: with `fr.norm` `1 kHz`, which reads "relative", the
 graph's gain is against the gain there), `match {at1kDb, bandDevDb, bandMaxDb, bandMaxAt, phase1kDeg, phase10kDeg,
 phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz, `bandDevDb` its largest change from that

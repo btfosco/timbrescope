@@ -888,7 +888,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                      + (f" ({E._out_value(targets[i], drive)} out)" if drive else ""))
         ahead = (lv + gain) if expect is None else expect + (lv - expect_lv)
         if ahead > E.input_limit_dbv(s) + 1e-9:
-            stopped = f"the next step would put about {ahead:+.1f} dBV on the inputs, above the {E.INPUT_LIMIT_DBV:+.1f} dBV this sweep may reach"
+            stopped = (f"the next step would put about {SW._where_level(qa, ahead, chans)}, above the {E.input_limit_dbv(s):+.1f} dBV "
+                       "this sweep may reach there")
             break
         want = E.auto_range(qa, ahead) if g["range"] == "Auto" else int(g["range"])
         if want != rng:
@@ -941,6 +942,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest, how)
                  for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
+        # and the block's RMS, which the load's rating is in: a level is the sine's with the same peak, and DIM's square
+        # wave puts 0.5 dB more power into the load than that says
+        rms_top = E.recorded_top_dbv([b for c, b in (("L", rec.left), ("R", rec.right)) if c in chans], fs)
+        levels_seen += [rms_top] if rms_top is not None and levels_seen else []
         expect, expect_lv = (max(levels_seen) if levels_seen else ahead), lv
         if len(levels) > 1:                           # a sweep: the point as it is measured
             ctx.point(dict({"trace": "", "x": E.num(across[i][0] if across else lv, 4), "unit": "Hz" if across else "dBV"},
