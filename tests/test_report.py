@@ -865,3 +865,45 @@ def test_a_heading_never_sits_alone_at_a_page_s_foot():
         RP._text_page(book, [f"line {k}" for k in range(n)] + ["**Against the limits: 1 pass", "r0001  THD+N  ·  PASS"], "Summary")
         assert all(p[-1] != "Against the limits: 1 pass" for p in book.pages), n
         assert sum("Against the limits: 1 pass" in p for p in book.pages) == 1
+
+
+def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_says_which(ctl, monkeypatch):
+    """Audit reports-1 and reports-3: analysis settings, the view and the limits changed after a run. A report of the runs
+    on show gives each run's figures, verdict, settings and graph as the window shows them now (the default, analysis
+    "now"); "measured" gives them as they were made. Every run page and CSV says which; a recipe run's report is always
+    as measured."""
+    confirm(ctl)
+    ctl.patch_settings({"limits": {"thd": 0.0}})
+    rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    made = ctl.run_record(rid)
+    assert made["verdict"]["pass"] is True
+    ctl.patch_settings({"limits": {"thd": -150.0}, "thd": {"band": "20-80k", "weight": "A", "view": "Waveform"}})
+    shown = ctl.results("thd")
+    assert shown["verdict"]["pass"] is False and shown["verdict"]["limit"] == -150.0
+    res, got = pages(monkeypatch, ctl, "both", scope="shown")
+    assert res["analysis"] == "now" and res["views"] == {rid: ["waveform"]}          # the window's view, not the one it was made with
+    g = res["grades"][0]
+    assert g["grade"] == "fail" and g["limit"] == -150.0 and g["values"] == shown["verdict"]["values"]
+    text = " ".join(t[2] for p in got for t in p[0])
+    assert "FAIL (THD+N ≤ −150 dB)" in text and "PASS" not in text
+    assert "Analysed again on " in text and "as the window shows it" in text
+    rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
+    assert rows["analysis"].startswith("Analysed again on ") and rows["band"] == "20-80k" and rows["weighting"] == "A"
+    # as measured: the figures, verdict, settings and view of the time, and it says so
+    res, got = pages(monkeypatch, ctl, "both", scope="shown", analysis="measured")
+    assert res["analysis"] == "measured" and res["views"] == {rid: ["spectrum"]}
+    assert res["grades"][0]["grade"] == "pass" and res["grades"][0]["limit"] == 0.0 and res["grades"][0]["values"] == made["verdict"]["values"]
+    text = " ".join(t[2] for p in got for t in p[0])
+    assert "As measured: analysed and graded on " in text and "FAIL" not in text
+    rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
+    assert rows["analysis"].startswith("As measured") and rows["band"] != "20-80k"
+    # a run not on show is analysed again too, as the window shows it opened (or laid over its graph)
+    rid2 = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    res = RP.make_report(ctl, "pdf", [rid, rid2])
+    assert [x["limit"] for x in res["grades"]] == [-150.0, -150.0] and res["grades"][0]["values"] == ctl.run_results(rid)["verdict"]["values"]
+    with pytest.raises(ApiError) as e:
+        RP.make_report(ctl, "pdf", scope="shown", analysis="later")
+    assert e.value.code == "bad_analysis"
+    with pytest.raises(ApiError) as e:
+        RP.make_report(ctl, "pdf", recipe_run="q0001", analysis="now")
+    assert e.value.code == "bad_analysis" and "as measured" in e.value.message
