@@ -1578,7 +1578,7 @@ graph's gain is against the gain there), `match {at1kDb, bandDevDb, bandMaxDb, b
 phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz, `bandDevDb` its largest change from that
 across 20 Hz – 20 kHz, `bandMaxDb` the largest difference itself across the band, signed, at `bandMaxAt` Hz; the
 phase between the channels at 1, 10 and 20 kHz and its largest across 20 Hz – 20 kHz, with where), `reference` (`Generator`, or `Right input`: then every reading of channel L below, the summary and the verdict are of L over R, the RIAA target when chosen taken out of that ratio, and channel R's are of the reference itself against the generator; each channel's `readOf` says which), and per channel `playing`, `gain1k` (dB against the
-generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz), `at`
+generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz, the band's ends included where the sweep reaches them), `flatSpan` (`[lo, hi]` Hz: the part of 20 Hz – 20 kHz the points cover, which the summary and the result's own `flatSpan`, the judged channels' narrowest, name when the sweep doesn't reach the band's ends), `at`
 (`[{hz, gain, abs, phase}]`: the response at each frequency listed in `fr.marks`, text, twelve at most; `gain` against
 `gainRef`, `abs` against the generator, null outside the sweep). The verdict adds `within {L, R: {lo, hi: {hz, beyond}}}`:
 the frequencies between which each channel stays inside ± `limits.fr` of its gain at `refHz`, read outward from there

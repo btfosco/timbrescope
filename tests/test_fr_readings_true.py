@@ -135,3 +135,19 @@ def test_a_stepped_sweep_follows_a_devices_own_delay_and_leaves_out_what_it_cant
     i = int(np.flatnonzero(f > 9000)[0])
     assert math.isnan(gd[i]) and math.isnan(pd[-1]) and pd[0] == pytest.approx(500.0, abs=1.0) and gd[3] == pytest.approx(500.0, abs=1.0)
     assert E._phase_at(p, (f[i - 1] + f[i]) / 2) is None and E._phase_at(p, 1000.0) == pytest.approx(ph[15], abs=0.01)
+
+
+def test_flatness_takes_in_the_bands_ends_and_names_the_span_it_read():
+    """First-order corners at 20 Hz and 20 kHz, -3.0 dB at each. Swept 20 Hz - 20 kHz the points run 21.4 Hz - 18.9
+    kHz: the summary said 'Flat within ±2.756 dB, 20 Hz – 20 kHz'. Swept 10 Hz - 23 kHz the ends were left out between
+    band centres, so the lowest sat above the same table's 'At 20 Hz'."""
+    H = lambda f: (1j * np.asarray(f, float) / (1j * np.asarray(f, float) + 20.0)) / (1 + 1j * np.asarray(f, float) / 20000.0)
+    qa = analyzer(Filter(H))
+    raw, s, r = measure(qa, start=20.0, stop=20000.0)
+    L = r["channels"]["L"]
+    assert r["flatSpan"][0] > 21 and r["flatSpan"][1] < 19000 and "20 Hz – 20 kHz" not in r["summary"]
+    assert r["summary"].endswith("21.4 Hz – 18.9 kHz") and L["flatMin"] > -2.9
+    raw, s, r = measure(qa, start=10.0, stop=23000.0, marks="20, 20k")
+    L = r["channels"]["L"]
+    assert r["flatSpan"] == [20.0, 20000.0] and r["summary"].endswith("20 Hz – 20 kHz")
+    assert L["flatMin"] == pytest.approx(-3.0, abs=0.05) and L["flatMin"] <= min(a["gain"] for a in L["at"]) + 1e-3

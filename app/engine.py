@@ -3156,6 +3156,24 @@ def _delays_of(p: dict, fs: int, included: bool, anchor_hz: float = 1000.0) -> T
     return gd, pd
 
 
+def _flat_span(f) -> Optional[list]:
+    """The part of 20 Hz - 20 kHz a response's points cover, [lo, hi] Hz: the band's ends where the points reach them (or
+    come within 0.5 % of them, as a stepped tone on an FFT bin does), else the first and last point inside. None: none."""
+    f = [x for x in f]
+    if not f or f[0] > 20000.0 * 1.005 or f[-1] < 20.0 / 1.005:
+        return None
+    lo = 20.0 if f[0] <= 20.0 * 1.005 else float(f[0])
+    hi = 20000.0 if f[-1] >= 20000.0 / 1.005 else float(f[-1])
+    return [num(lo, 4), num(hi, 4)]
+
+
+def _span_words(span) -> str:
+    """'20 Hz – 20 kHz', or the part of it read: '21.4 Hz – 18.9 kHz'."""
+    def hz(x):
+        return f"{x / 1000:.3g} kHz" if x >= 1000 else f"{x:.3g} Hz"
+    return f"{hz(span[0])} – {hz(span[1])}"
+
+
 SPARSE_STEP_DEG = 120.0       # a stepped sweep's phase turning more than this between neighbouring tones can't be told from its alias
 
 
@@ -3767,6 +3785,14 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         p = read[c]
         g1 = _interp(p["f"], p["gain"], ref_hz)
         band = [(f, v) for f, v in zip(p["f"], p["gain"]) if 20 <= f <= 20000]
+        # the band's ends themselves, where the curve reaches them (a band centre seldom falls on 20 Hz or 20 kHz: the
+        # lowest read -2.906 dB while the same table's 'At 20 Hz' read -3.020)
+        span = None
+        if len(p["f"]):
+            for edge in (20.0, 20000.0):
+                if p["f"][0] <= edge <= p["f"][-1]:
+                    band.append((edge, float(np.interp(np.log(edge), np.log(p["f"]), p["gain"]))))
+            span = _flat_span(p["f"])
         flat = (min(v for _, v in band) - g1, max(v for _, v in band) - g1) if band and g1 is not None else (None, None)
         gd, pd = _delays_of(p, fs, False, ref_hz)
         at = []
@@ -3775,7 +3801,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             at.append({"hz": hz, "gain": num(ga - g1, 4) if ga is not None and g1 is not None else None, "abs": num(ga, 4),
                        "phase": num(pa, 3)})
         chans[c] = {"playing": c in played, "gain1k": num(_interp(p["f"], p["gain"], 1000.0)), "gainRef": num(g1), "at": at,
-                    "flatMin": num(flat[0]), "flatMax": num(flat[1]),
+                    "flatMin": num(flat[0]), "flatMax": num(flat[1]), "flatSpan": span,
                     "phase20": num(_phase_at(p, 20.0), 3), "phase20k": num(_phase_at(p, 20000.0), 3),
                     "gd20us": num(_interp(p["f"], gd, 20.0), 2), "pd20kUs": num(_interp(p["f"], pd, 20000.0), 3),
                     "delayFrames": num(p["delay"], 4),
@@ -3909,6 +3935,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         stepOverFloor = ideal_read.get("stepOvershootPct")
     judged = "L" if rel_ref else played                 # the summary and the verdict: the device's response only
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in judged if chans[c]["flatMin"] is not None]
+    spans = [chans[c]["flatSpan"] for c in judged if chans[c].get("flatSpan")]
+    flat_span = [max(x[0] for x in spans), min(x[1] for x in spans)] if spans else [20.0, 20000.0]
     gains = [v for v in (_interp(per[c]["f"], per[c]["gain"], 1000.0) for c in played if len(per[c]["f"])) if v is not None]   # against the generator: the path's
     delays = [per[c].get("fitted") for c in played if per[c].get("fitted") is not None]
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, float(np.mean(delays)) if delays and not stepped else None, fs, at_hz=1000.0)
@@ -3956,7 +3984,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "stepOvershootFloorPct": stepOverFloor if not stepped else None,
             "target": (g.get("target") or "RIAA") if riaa else "Flat", "emphasis": meta.get("emph") or "None", "emphasisTop": meta.get("emph_top") or "Unlimited",
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
-            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", 20 Hz – 20 kHz"
+            "flatSpan": flat_span,                          # the part of 20 Hz - 20 kHz the flatness read: the sweep may not reach its ends
+            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", " + _span_words(flat_span)
             + (", L over R" if rel_ref else "") + proof_note(meta),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
             "checks": checks}
