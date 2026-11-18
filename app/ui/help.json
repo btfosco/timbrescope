@@ -509,14 +509,14 @@
   "st_stop": {
    "title": "Stop when THD+N exceeds",
    "paras": [
-    "Ends a level sweep at the first step whose THD+N passes the limit, so the device isn’t driven on into hard clipping. Rated power is often quoted at 1 % THD, maximum power at 10 %. Off: the sweep runs to the end."
+    "Ends a level sweep at the first step whose THD+N passes the limit and isn’t falling, so the device isn’t driven on into hard clipping. THD+N is read as the table reads it, in the sweep’s band, weighting and window. The first step may be over the limit, and so may a step that reads under the one before (see Step): a sweep that starts in a device’s hum and hiss reads high at first. Rated power is often quoted at 1 % THD, maximum power at 10 %. Off: the sweep runs to the end."
    ]
   },
   "st_step": {
    "title": "Step",
    "paras": [
     "How far apart the levels are, in dB. 2 dB gives a smooth curve; 0.5 dB near the top shows the knee into clipping precisely.",
-    "A level sweep’s THD+N stop lets a step pass that reads under the one before by half the level step (a tenth of a dB at least): a sweep that starts in a device’s noise falls about a dB a dB, and with 0.25 dB steps the old half-dB test ended it at step 2."
+    "A level sweep’s THD+N stop lets a step pass that reads under the one before by half the level step (a tenth of a dB at least, half a dB at most), or that falls with the trend of the last four steps: a sweep that starts in a device’s noise falls about a dB a dB, and with 0.25 dB steps the old half-dB test ended it at step 2."
    ]
   },
   "st_freq": {

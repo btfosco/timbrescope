@@ -1260,3 +1260,19 @@ def test_low_fixes_a105_a106_a112_a113_a125(qa):
     s2 = cfg(thd={"freq": 1000.0, "fft": 32768, "level": -10.0})
     raw2, r2 = run(qa, "thd", s2)
     assert not any("moved onto an FFT bin" in c["text"] for c in r2["checks"])
+
+
+def test_the_level_sweep_stop_reads_thdn_in_the_runs_band():
+    """At 192 kHz with the 20-80k band, a 10 kHz tone into a clipping stage: the stop read THD+N over 20 Hz-20 kHz, which
+    can't see H3 at 30 kHz, so it never tripped and the sweep drove the device 10 dB into clipping while the table read
+    up to 33 %. It must stop at the first step the table reads over the limit, quoting that step's THD+N."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.9)
+    q = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=192000)
+    q.connect()
+    q.arm(ST.CEILING_DBV)
+    s = cfg(analyzer={"rate": 192000}, tvl={"freq": 10000.0, "from": -30.0, "to": 0.0, "step": 2.0, "floor": "Off", "stopAt": 1,
+                                            "band": "20-80k", "fft": 8192})
+    raw, r = run(q, "tvl", s)
+    over = [i for i, st in enumerate(r["steps"]) if st["L"]["thdn"] > -40.0]
+    assert raw.meta["stop_reason"] == "thdn" and over == [len(r["steps"]) - 1], (r["stopped"], [st["L"]["thdn"] for st in r["steps"]])
+    assert f"{r['steps'][-1]['L']['thdn']:.1f} dB" in r["stopped"]       # the stop quotes the table's figure

@@ -223,3 +223,25 @@ def test_the_thdn_stop_lets_small_steps_fall_through_the_noise_and_counts_ten_ha
     res = SW.level_sweep(qa, levels, 1000.0, n=8192, channels="L", input_range=0, stop_thdn_db=-60.0)
     assert res.stop_reason != "thdn" or len(res.steps) > 20, (res.stop_reason, len(res.steps), res.stopped)
     assert all(len(st.readings["L"].harmonics_dbc) <= SW.SWEEP_HARMONICS_COUNTED - 1 for st in res.steps)
+
+
+def test_the_thdn_stop_judges_falling_by_half_the_level_step(monkeypatch):
+    """A step over the limit counts as falling only when it reads min(0.5, max(0.1, half the level step)) dB under the
+    step before: the half step was taken against the step just measured (always 0), so 0.1 dB of scatter let the sweep
+    play on louder. 2 dB steps, THD+N over the limit and drifting down 0.2 dB a step: it stops at step 2."""
+    import dataclasses
+    sched = {-20.0: -30.0, -18.0: -30.2, -16.0: -30.4, -14.0: -30.6, -12.0: -30.8, -10.0: -31.0}
+    state = {}
+    real = S.analyse_tone_spectrum
+    monkeypatch.setattr(S, "analyse_tone_spectrum", lambda sp, f0, *a, **k: dataclasses.replace(real(sp, f0, *a, **k), thdn_db=sched[state["lvl"]]))
+    qa, _ = armed()
+    rec0 = qa.record
+    def rec(*a, **k):
+        state["lvl"] = round(k["tone_dbv"], 3)
+        return rec0(*a, **k)
+    qa.record = rec
+    res = S.level_sweep(qa, list(sched), 1000.0, n=8192, stop_thdn_db=-40.0)
+    assert res.stop_reason == "thdn" and [st.level_dbv for st in res.steps] == [-20.0, -18.0], res.stopped
+    # a step a full 0.5 dB under the one before still falls (the hum and hiss a sweep climbs out of)
+    sched.update({-18.0: -30.6, -16.0: -31.2, -14.0: -31.8, -12.0: -32.4, -10.0: -33.0})
+    assert S.level_sweep(qa, list(sched), 1000.0, n=8192, stop_thdn_db=-40.0).stop_reason != "thdn"

@@ -4152,7 +4152,11 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         label = lambda k, n, v: ctx.progress(k, n, _out_value(v + gain, drive))  # noqa: E731
     stop = None if g["stopAt"] == "Off" else 20 * math.log10(float(g["stopAt"]) / 100)
     rng = g["range"]
-    res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
+    # each step's stop reading, and the refining's, read THD+N as the table does: the run's band, weighting and window
+    # (the defaults, 20 Hz-20 kHz unweighted, couldn't see a 10 kHz tone's H3 and let a sweep play on into clipping)
+    lo, hi = band_of(g, qa.sample_rate)
+    how = dict(lo=lo, hi=hi, weighting=weighting_of(g, s), window_name=WINDOW_KEYS[g["win"]])
+    res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                          settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
                          should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"), prove=prove_of(s, f if drive is not None else None))
@@ -4170,7 +4174,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         # the optimistic side (hard clipping: +0.64 dB, 15.8 % in watts, at 1 %), yet quoted to three figures. Each
         # mark is refined by halving between the steps either side, to TVL_REFINE_DB, as maximum output does.
         def run_one(lv):
-            r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
+            r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                                 input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                                 settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop,
                                 prove=prove_of(s, f))

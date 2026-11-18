@@ -535,7 +535,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # falling: against the step before by half the level step (a tenth of a dB at least), or, once three steps are
             # in, by the trend of the last four (a noisy reading scatters about as much as a small step: 0.25 dB steps in
             # a device's noise ended the sweep at step 9 on one step's scatter)
-            half_step = 0.5 * abs(float(lvl) - float(steps[-1].level_dbv)) if steps else STOP_FALLING_DB
+            # (this step is steps[-1] by now: the step before is steps[-2])
+            half_step = 0.5 * abs(float(lvl) - float(steps[-2].level_dbv)) if len(steps) > 1 else STOP_FALLING_DB
             worst_hist.append((float(lvl), float(worst)))
             recent = worst_hist[-4:]
             trend_falling = False
