@@ -1090,7 +1090,7 @@
    "title": "Bandwidth corners",
    "paras": [
     "Where the response falls 3 dB below the passband, at each end, and the band it stays within ±1 dB. Read outward from the reference frequency (1 kHz unless Relative to, under Display, says otherwise), between the two points either side: the first time the gain crosses, not the last.",
-    "Against the passband’s median gain by default (a decade about the reference frequency: 100 Hz to 10 kHz for 1 kHz): an amplifier’s output transformer often peaks above the band, and a corner against that peak would read too narrow. Choose 1 kHz to read them against the gain at the reference frequency instead.",
+    "Against the passband’s median gain by default (a decade centred on the reference frequency: 316 Hz to 3.16 kHz for 1 kHz): an amplifier’s output transformer often peaks above the band, and a corner against that peak would read too narrow. Choose the other entry, named for the reference frequency, to read them against the gain there instead.",
     "A corner written < or > lies beyond the sweep: widen From and To to find it. The −3 dB corners are drawn dashed on the gain graph."
    ]
   },
@@ -2630,7 +2630,7 @@
    "title": "The response read against the RIAA curve",
    "paras": [
     "A phono stage is not meant to be flat: it is meant to follow the RIAA playback curve, +19.3 dB at 20 Hz and −19.6 dB at 20 kHz against 1 kHz (time constants 3180, 318 and 75 µs). Read against The RIAA curve, that curve is taken out of the response, in gain and in phase, and what is left is how far the stage is from it: the figure a phono stage’s specification gives as RIAA accuracy.",
-    "Everything that reads the response then reads the deviation: the graph, Flatness (now the largest deviation from the curve between 20 Hz and 20 kHz), the limit and a limit curve, the readings at chosen frequencies. A good stage holds ±0.5 dB; ±0.2 dB is very good. A slope across the whole band is a wrong time constant; a step near 50 Hz, 500 Hz or 2.1 kHz points at the part that sets that corner; a droop at the very bottom is a subsonic filter or a coupling capacitor, and a few stages add the IEC roll-off below 20 Hz on purpose.",
+    "Everything that reads the response then reads the deviation: the graph, Flatness (now the largest deviation from the curve between 20 Hz and 20 kHz), the limit and a limit curve, the phase, the readings at chosen frequencies (their relative column and phase; their gain column, like Gain at 1 kHz and at the reference, stays the gain against the generator). A good stage holds ±0.5 dB; ±0.2 dB is very good. A slope across the whole band is a wrong time constant; a step near 50 Hz, 500 Hz or 2.1 kHz points at the part that sets that corner; a droop at the very bottom is a subsonic filter or a coupling capacitor, and a few stages add the IEC roll-off below 20 Hz on purpose.",
     "It is an analysis setting: change it and the run on show is read again at once. The gain at 1 kHz is untouched, since the curve is 0 dB there. Flat is right for everything else.",
     "RIAA + IEC 7950 µs adds the 1976 IEC amendment’s replay pole, a 20 Hz high-pass (−3.0 dB at 20 Hz, −0.6 at 50 Hz, nothing above 200 Hz): a stage built to it reads a 3 dB ‘error’ at 20 Hz against the plain curve, and flat against this one."
    ]

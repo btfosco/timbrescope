@@ -151,3 +151,22 @@ def test_flatness_takes_in_the_bands_ends_and_names_the_span_it_read():
     L = r["channels"]["L"]
     assert r["flatSpan"] == [20.0, 20000.0] and r["summary"].endswith("20 Hz – 20 kHz")
     assert L["flatMin"] == pytest.approx(-3.0, abs=0.05) and L["flatMin"] <= min(a["gain"] for a in L["at"]) + 1e-3
+
+
+def test_read_against_the_riaa_curve_the_gain_columns_stay_the_gain_and_the_iec_variant_is_named():
+    """A perfect RIAA stage, 40 dB at 1 kHz: the marks' gain against the generator read 40.007 dB at 20 Hz (the
+    deviation) for 59.27, and 'Gain at 100 Hz, the reference' 40.001 for 53.09."""
+    stage = Filter(lambda f: 100.0 * M.riaa_complex(np.maximum(f, 1e-3)))
+    qa = analyzer(stage)
+    raw, s, r = measure(qa, level=-46.0, emph="RIAA inv", target="RIAA", marks="20, 100, 1k, 10k, 20k")
+    truth = 40.0 + M.riaa_response([20.0, 100.0, 1000.0, 10000.0, 20000.0])[0]
+    L = r["channels"]["L"]
+    assert np.allclose([a["abs"] for a in L["at"]], truth, atol=0.05)
+    assert all(abs(a["gain"]) < 0.05 for a in L["at"]) and L["gain1k"] == pytest.approx(40.0, abs=0.02)
+    r100 = E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"normHz": 100.0}}))
+    assert r100["channels"]["L"]["gainRef"] == pytest.approx(truth[1], abs=0.05)
+    # the IEC variant: its rows and summary name it, not 'Flatness' and the plain curve
+    iec = E.analyse_fr(raw, ST.validate_patch(s, {"fr": {"target": "RIAA + IEC 7950 µs"}}))
+    assert "the RIAA + IEC curve" in iec["summary"]
+    labels = [x[0] for x in readings_rows("fr", iec)]
+    assert "Against the RIAA + IEC curve, lowest" in labels and not any(x.startswith("Flatness") for x in labels)

@@ -3594,8 +3594,8 @@ def loop_margins(f, gain_db, phase_deg) -> dict:
 
 def corners(f, gain, against: str = "Passband median", ref_hz: float = 1000.0) -> dict:
     """The -3 dB corners and the +/-1 dB band, against the passband's median gain (an amplifier's output transformer
-    often peaks above its passband, so the median, not the peak; the passband is a decade about the reference
-    frequency, 100 Hz to 10 kHz for 1 kHz) or the gain at the reference frequency. Read outward from the reference
+    often peaks above its passband, so the median, not the peak; the passband is a decade centred on the reference
+    frequency, 316 Hz to 3.16 kHz for 1 kHz) or the gain at the reference frequency. Read outward from the reference
     frequency, log-interpolated and held to the pair; a corner the sweep doesn't reach is its end, with beyond = true.
     (Walking out from a fixed 1 kHz against a fixed 100 Hz-10 kHz passband read an 80 Hz subwoofer filter's high corner
     at 1.08 kHz against a -88 dB 'passband'.)"""
@@ -3750,6 +3750,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                       [q[2] for q in pts] if all(len(q) > 2 for q in pts) else None)
             p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["curve"] = curve.get("name")
+        p["gainAbs"] = list(p["gain"])            # the gain against the generator, before a target curve is taken out
         if str(g.get("target", "")).startswith("RIAA"):
             # against the RIAA playback curve: what is left is how far the stage is from it, in gain and in phase
             rg, rp = M.riaa_response(p["f"], iec=str(g.get("target", "")).startswith("RIAA + IEC"))
@@ -3778,6 +3779,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
         # the delay the device adds is what L's fit holds over R's; the analyzer's own is the path's, as it was
         read["L"] = dict(per["L"], gain=dg.tolist(), phase=dp.tolist(), gainRaw=per["L"].get("gainRaw"),
+                         gainAbs=(np.array(per["L"]["gainAbs"]) - np.array(per["R"]["gainAbs"])).tolist(),
                          fitted=((per["L"]["delay"] or 0.0) + (per["L"]["fitted"] - per["R"]["fitted"])) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None)
     else:
         rel_ref = False
@@ -3796,11 +3798,12 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         flat = (min(v for _, v in band) - g1, max(v for _, v in band) - g1) if band and g1 is not None else (None, None)
         gd, pd = _delays_of(p, fs, False, ref_hz)
         at = []
+        g_abs = p.get("gainAbs") or p["gain"]       # against the generator (L over R), a target curve not taken out
         for hz in marks:
             ga, pa = _interp(p["f"], p["gain"], hz), _phase_at(p, hz)
-            at.append({"hz": hz, "gain": num(ga - g1, 4) if ga is not None and g1 is not None else None, "abs": num(ga, 4),
+            at.append({"hz": hz, "gain": num(ga - g1, 4) if ga is not None and g1 is not None else None, "abs": num(_interp(p["f"], g_abs, hz), 4),
                        "phase": num(pa, 3)})
-        chans[c] = {"playing": c in played, "gain1k": num(_interp(p["f"], p["gain"], 1000.0)), "gainRef": num(g1), "at": at,
+        chans[c] = {"playing": c in played, "gain1k": num(_interp(p["f"], g_abs, 1000.0)), "gainRef": num(_interp(p["f"], g_abs, ref_hz)), "at": at,
                     "flatMin": num(flat[0]), "flatMax": num(flat[1]), "flatSpan": span,
                     "phase20": num(_phase_at(p, 20.0), 3), "phase20k": num(_phase_at(p, 20000.0), 3),
                     "gd20us": num(_interp(p["f"], gd, 20.0), 2), "pd20kUs": num(_interp(p["f"], pd, 20000.0), 3),
@@ -3985,7 +3988,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "target": (g.get("target") or "RIAA") if riaa else "Flat", "emphasis": meta.get("emph") or "None", "emphasisTop": meta.get("emph_top") or "Unlimited",
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
             "flatSpan": flat_span,                          # the part of 20 Hz - 20 kHz the flatness read: the sweep may not reach its ends
-            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + (" of the RIAA curve" if riaa else "") + ", " + _span_words(flat_span)
+            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span)
             + (", L over R" if rel_ref else "") + proof_note(meta),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
             "checks": checks}

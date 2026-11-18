@@ -273,8 +273,9 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             both(f"Gain at {ref}, the reference", "gainRef", 3, "dB")
         if r.get("reference") == "Right input":
             rows.append(["Readings are of", "L over R", "the reference itself, against the generator"])
-        if r.get("target") == "RIAA":
-            both("Against the RIAA curve, lowest", "flatMin", 3, "dB"); both("Against the RIAA curve, highest", "flatMax", 3, "dB")
+        if str(r.get("target") or "").startswith("RIAA"):           # the plain curve, or with the IEC replay pole
+            curve = "the RIAA + IEC curve" if str(r["target"]).startswith("RIAA + IEC") else "the RIAA curve"
+            both(f"Against {curve}, lowest", "flatMin", 3, "dB"); both(f"Against {curve}, highest", "flatMax", 3, "dB")
         else:
             both(f"Flatness against {ref}, low", "flatMin", 3, "dB"); both("Flatness, high", "flatMax", 3, "dB")
         for i, a in enumerate((ch.get("L") or {}).get("at") or (ch.get("R") or {}).get("at") or []):
