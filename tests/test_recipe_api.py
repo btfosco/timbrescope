@@ -1273,7 +1273,7 @@ def test_output_impedance_at_a_level_in_watts_says_and_checks_what_its_second_lo
         asked.append(j["prompt"].get("text") or "")
         ctl.continue_job(j["id"], by=BY)
     assert j["state"] == "done", j.get("error")
-    assert any("Swap the 8 Ω load for the 4 Ω load (rated for at least 4 W)" in x for x in asked)
+    assert any("Swap the 8 Ω load for the 4 Ω load (rated for at least 4 W: it takes about 2 W at this level" in x for x in asked)
     kept = ctl.run_record(c.recipe_runs()[-1]["steps"][0]["runId"])
     assert kept["settings"]["zout"]["outW"] == 1.0
     assert kept["results"]["channels"]["L"]["watts2"] == pytest.approx(2.0, rel=0.05)

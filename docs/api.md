@@ -1721,7 +1721,10 @@ generator level (or `drive`, set into the first load: a level in watts is that p
 second takes what that level puts into it, twice the power into half the load) on the same input range: first into the load named on the
 Project page (`session.load`), then, after a pause for the person to swap it, into `zout.load2` (0 is no load, allowed
 only with `zout.openOk`). Refused before anything plays (`400 zout_setup`) without a device, with the same load twice,
-or with no load unless allowed. From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
+or with no load unless allowed. With the level set at the generator, the output is read once at 1 kHz before the
+sweeps; where it passes what the bench's parts allow (the load's rating `session.loadWatts`, a divider's
+`path.extMaxV`) the run fails there, saying so. The pause before the second pass says what the second load takes at
+the level the first pass read (V² ÷ R2, as the recipe card has it) and asks for one rated for twice that. From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
 load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced) and, where `zout.cin` is typed (pF, 0 unless typed: the analyzer's sheet gives none and cables differ), the input's and cable's capacitance, as an admittance per frequency; a check asks for it where the output impedance reads over 5 kΩ at the top of the band (200 pF reads 38 kΩ 10 % low at 10 kHz, 28 % at 20 kHz). The impedance jig takes `imp.cin` at its node the same way. Results:
 `loads [R1, R2]`, `inputOhms`, `nominal` (`zout.nominal`, the damping factor's reference), `level`, `drive`,
 `inputRange`, `ends {lo, hi}` (the series' first and last tones in Hz, named as set: 25 and 16 kHz for `ISO`'s two-thirds
@@ -1729,7 +1732,8 @@ of an octave, anchored on 1 kHz; the played tone sits on an FFT bin near it), pe
 two tones: the readings and the window name them for `ends`), `z20`, `z1k`, `z20k` (read at 20 Hz, 1 kHz and 20 kHz,
 `null` where no tone lies within 5 % of it), `worst`, `worstAt` (|Z|, Ω), `df1k`, `dfMin` (damping factor in the form `zout.dfForm` chooses, `dfForm` saying which; `dfComplex1k`, `dfComplexMin` from the complex |Z|, `dfScalar1k`, `dfScalarMin`, `zScalar1k` from the two levels alone as Audio Precision derives it),
 `seriesR` (Ω) and `seriesLuH` (the best series R + L), `change1k` and `changeMin` (dB: the level change the
-reading comes from), `watts2` (the most power into the second load); and `graph {f, L, R}` with per channel `mag`,
+reading comes from), `watts2` (the most power into the second load), `level` (the highest output on the first load,
+dBV: the check against the load's rating reads it); and `graph {f, L, R}` with per channel `mag`,
 `phase`, `r`, `x` (Ω), `df` and `change`. Checks flag a level change under 0.003 dB (the load was probably not swapped)
 and a change the wrong way (the loads swapped the other way round). Both passes prove their tones as a stepped sweep's
 points do (the first against the gain read at 1 kHz, the second against its own steps, since the swap moves its
