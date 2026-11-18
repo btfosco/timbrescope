@@ -4344,7 +4344,7 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     device has at the harmonic's frequency than at the tone's, from the sweep's own gain curve, so a roll-off above the
     band (an output transformer's) doesn't flatter the distortion of the high tones. Harmonics above the sweep's top
     have no gain to correct by and aren't counted; a step with none left reads None."""
-    rows = [st for st in steps if st[c] is not None and st[c]["gain"] is not None]
+    rows = [st for st in steps if st[c] is not None and st[c]["gain"] is not None and not st.get("overloaded")]   # a clipped input's gain isn't the device's
     if len(rows) < 2:
         return
     order = sorted(range(len(rows)), key=lambda i: rows[i]["f"])    # np.interp needs the frequencies increasing: a custom list
@@ -4366,6 +4366,16 @@ def normalise_thd(steps: List[dict], c: str) -> None:
         st[c]["hNorm"] = [num(each.get(h), 2) for h in (2, 3, 4, 5)]      # H2..H5, each corrected the same way
 
 
+def _overload_left_out(steps: List[dict]) -> List[dict]:
+    """Says which overloaded steps the frequency sweep's summaries and verdict leave out (none when every step did)."""
+    over = [st["f"] for st in steps if st.get("overloaded")]
+    if not over or len(over) == len(steps):
+        return []
+    which = f"The overloaded step at {W.hz(over[0])} is" if len(over) == 1 else f"The {len(over)} overloaded steps, from {W.hz(min(over))}, are"
+    return [{"level": "warn", "text": f"{which} left out of the worst and best THD+N, the gain's lowest and highest and the verdict: "
+                                      "what it reads is the analyzer's input clipping, not the device. The table keeps it."}]
+
+
 def analyse_tvf(raw: Raw, s: dict) -> dict:
     g = s["tvf"]
     cal = steps_calibration((s.get("frCorrection") or {}).get("cal"), raw)
@@ -4383,10 +4393,13 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         if not rows:
             chans[c] = None
             continue
-        worst = max(rows, key=lambda st: st[c]["thdn"])
-        best = min(rows, key=lambda st: st[c]["thdn"])
-        gains = [st[c]["gain"] for st in rows]
-        norm = [st for st in rows if st[c].get("thdNorm") is not None]
+        # an overloaded step's THD+N and gain are the analyzer's input clipping, not the device's: it stays in the table,
+        # not the summaries (nor the verdict), as in the level sweep; unless every step overloaded
+        sound = [st for st in rows if not st.get("overloaded")] or rows
+        worst = max(sound, key=lambda st: st[c]["thdn"])
+        best = min(sound, key=lambda st: st[c]["thdn"])
+        gains = [st[c]["gain"] for st in sound]
+        norm = [st for st in sound if st[c].get("thdNorm") is not None]
         wn = max(norm, key=lambda st: st[c]["thdNorm"]) if norm else None
         chans[c] = {"worstThdn": worst[c]["thdn"], "worstAt": worst["f"], "bestThdn": best[c]["thdn"], "bestAt": best["f"],
                     "worstThdNorm": wn[c]["thdNorm"] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
@@ -4413,6 +4426,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])
+            + _overload_left_out(steps)
             + proof_checks(raw.meta, meas="tvf")
             + ([{"level": "ok", "text": "The analyzer's own response is taken out of each step's gain and phase: the stored loopback calibration "
                                        f"(run {cal_used.get('runId')}) at this rate and wiring; gainRaw and phaseRaw are the readings as made."}] if cal_used else [])}
