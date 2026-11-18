@@ -344,6 +344,61 @@ def test_the_thdn_stop_sees_clipping_when_the_band_leaves_the_harmonics_out():
     assert res.stop_reason == "thdn" and res.stopped.startswith("THD+N reached ") and "band" not in res.stopped, res.stopped
 
 
+
+def test_the_stop_says_why_thdn_read_under_thd_as_it_was():
+    """When THD tripped the stop, the words said THD+N 'leaves out harmonics THD counts' even where the band held every
+    one (a 1 kHz tone's H2 to H10 lie inside 20 Hz-20 kHz) and the weighting had only read them lower. The words say
+    which: harmonics past the band's edges, or the weighting reading them lower."""
+    levels = [-30.0 + 2 * k for k in range(16)]
+    qa, _ = armed(ceiling=6.0, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.9)
+    res = S.level_sweep(qa, levels, 1000.0, n=16384, weighting="RIAA", stop_thdn_db=-40.0)
+    assert res.stop_reason == "thdn" and res.stopped.startswith("THD reached "), res.stopped
+    assert "and its weighting, read " in res.stopped and "its weighting reads the harmonics lower" in res.stopped, res.stopped
+    assert "leaves out" not in res.stopped, res.stopped
+    # a band whose top lies under the harmonics: it leaves them out, those that read something named (clipping as
+    # symmetric as this has odd ones only)
+    qa.arm(6.0)
+    res = S.level_sweep(qa, levels, 1000.0, n=16384, lo=20.0, hi=1500.0, stop_thdn_db=-40.0)
+    assert res.stop_reason == "thdn" and res.stopped.endswith(": it leaves out H3, H5, H7 and H9, which THD counts)"), res.stopped
+    # a 10 kHz tone at 192 kHz under a 20-80k band and A-weighting: H8 (at 80.02 kHz, the tone a bin above 10 kHz) lies
+    # just past the top but reads nothing, so isn't named; the weighting is what read THD+N lower
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L"}, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.9), settle_s=0.0,
+               via6_s=0.0, relock_s=0, sample_rate=192000)
+    qa.connect()
+    qa.arm(6.0)
+    res = S.level_sweep(qa, [-16.0, -14.0, -12.0, -10.0, -8.0], 10000.0, n=32768, hi=80000.0, weighting="A", stop_thdn_db=-40.0)
+    assert res.stop_reason == "thdn" and res.stopped.startswith("THD reached "), res.stopped
+    assert res.stopped.endswith(": its weighting reads the harmonics lower)") and "leaves out" not in res.stopped, res.stopped
+    assert S._orders_words([2, 5, 9]) == "H2, H5 and H9" and S._orders_words([3]) == "H3"
+
+
+def test_the_stops_thd_is_said_to_count_h2_to_h10_as_it_does():
+    """The help and the docstring said the stop's THD counts every harmonic the analyzer can see whatever the band; it
+    counts H2 to H10 (to 0.45 of the sample rate). A device whose distortion is all in H12 (30 %, above 2 V peak) under
+    a Custom 20 Hz-1.5 kHz band plays to the top: neither THD nor THD+N sees it, as the words now say."""
+    import json
+    from pathlib import Path
+    import numpy as np
+    from numpy.polynomial import chebyshev as C
+
+    class H12:
+        def apply(self, v, fs, delay, name):
+            pk = float(np.max(np.abs(v))) or 1.0
+            return v + (0.3 * pk if pk > 2.0 else 0.0) * C.chebval(np.clip(v / pk, -1, 1), [0] * 12 + [1])
+
+    assert S.SWEEP_HARMONICS_COUNTED == 10
+    qa, _ = armed(ceiling=6.0, dut_gain_db=20.0, dut_out=H12())
+    levels = [-30.0 + 2 * k for k in range(16)]
+    res = S.level_sweep(qa, levels, 1000.0, n=16384, lo=20.0, hi=1500.0, stop_thdn_db=-40.0)
+    assert res.stop_reason is None and len(res.steps) == len(levels), res.stopped
+    assert all(h <= 10 for h, _ in res.steps[-1].readings["L"].harmonics_dbc)
+    root = Path(__file__).resolve().parents[1]
+    words = " ".join(json.loads((root / "app/ui/help.json").read_text(encoding="utf-8"))["topics"]["st_stop"]["paras"])
+    assert "every harmonic the analyzer can see" not in words and "H2 to H10" in words and "H11 up" in words, words
+    for text in (S.level_sweep.__doc__, (root / "qa403/sweep.py").read_text(encoding="utf-8")):
+        assert "every harmonic to the analyzer's reach" not in text
+    assert "H2 to H10" in S.level_sweep.__doc__
+
 def test_the_reach_checks_band_takes_in_every_listed_steps_harmonic():
     """The band named was worked out from the lowest listed step's H2 alone: at 96 kHz the 20-30k band was named for
     steps from 10 to 20 kHz, yet left out the 15.9 and 20 kHz steps' H2 (31.8 and 40 kHz). The band named takes in the

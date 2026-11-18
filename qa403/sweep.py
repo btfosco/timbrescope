@@ -180,6 +180,16 @@ def step_spectrum(x: np.ndarray, fs: int, n: int, averages: int = 1, window_name
     return average_spectra(np.asarray(x[:n * averages], dtype=float).reshape(averages, n), fs, window_name)
 
 
+def _orders_words(orders: Sequence[int]) -> str:
+    """Harmonic orders in words: "H8", "H2 to H10" when they run on, else "H2, H5 and H9"."""
+    o = sorted(orders)
+    if len(o) == 1:
+        return f"H{o[0]}"
+    if o == list(range(o[0], o[-1] + 1)):
+        return f"H{o[0]} to H{o[-1]}"
+    return ", ".join(f"H{h}" for h in o[:-1]) + f" and H{o[-1]}"
+
+
 def _hz_words(f: float) -> str:
     """A frequency at 3 significant figures, kHz from 1 kHz up: 1.6 kHz, 63.5 Hz."""
     return f"{float(f'{f / 1000:.3g}'):g} kHz" if f >= 1000 else f"{float(f'{f:.3g}'):g} Hz"
@@ -577,16 +587,16 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                "be watched: the sweep went no higher"), "unread"
             break
         if stop_thdn_db is not None and read:
-            # THD+N in the run's band and weighting, or THD (every harmonic to the analyzer's reach, unweighted) where it
-            # reads higher: a band or weighting that leaves the harmonics out (a Custom 20 Hz-1.5 kHz under a 1 kHz tone)
-            # read THD+N -58 dB at 33 % THD, and the sweep played on 10 dB into hard clipping
+            # THD+N in the run's band and weighting, or THD (H2 to H10, to 0.45 of the sample rate, whatever the band;
+            # unweighted) where it reads higher: a band or weighting that leaves the harmonics out (a Custom 20 Hz-1.5 kHz
+            # under a 1 kHz tone) read THD+N -58 dB at 33 % THD, and the sweep played on 10 dB into hard clipping
             watched = []
             for r in readings.values():
                 if r.thdn_db is None or not math.isfinite(r.thdn_db):
                     continue
                 thd = r.thd_db if r.thd_db is not None and math.isfinite(r.thd_db) else None
-                watched.append((thd, "THD", r.thdn_db) if thd is not None and thd > r.thdn_db else (r.thdn_db, "THD+N", r.thdn_db))
-            worst, what, worst_thdn = max(watched)
+                watched.append((thd, "THD", r.thdn_db, r) if thd is not None and thd > r.thdn_db else (r.thdn_db, "THD+N", r.thdn_db, r))
+            worst, what, worst_thdn, worst_r = max(watched, key=lambda w: w[0])
             # Above the limit ends the sweep, unless it is on its way down: a sweep that starts in a device's hum and
             # hiss reads high at first and falls as the level rises (10 mW into 8 ohms with 3 mV of hum is 1 %), and
             # used to end at its first step. The first step may be over, and so may any step at least STOP_FALLING_DB
@@ -604,10 +614,25 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 trend_falling = slope < -0.4                                                 # noise falls about a dB a dB; distortion rises
             falling = len(steps) == 1 or trend_falling or (worst_before is not None and worst < worst_before - min(STOP_FALLING_DB, max(STOP_FALLING_MIN_DB, half_step)))
             if worst > stop_thdn_db and not (variable == "level" and falling):
-                besides = ("" if what == "THD+N" else
-                           f" (THD+N, in the run's band of {_hz_words(lo)} to {_hz_words(hi)}"
-                           f"{'' if weighting == 'none' else ' and its weighting'}, read {worst_thdn:.1f} dB: "
-                           "it leaves out harmonics THD counts)")
+                besides = ""
+                if what == "THD":
+                    # why THD+N read lower, only as far as the readings show it: harmonics THD counted that read
+                    # something and lie past the band's edges (named), and, under a weighting, the harmonics the band
+                    # holds adding up to more than all THD+N read (so the weighting read them lower). A clipping 10 kHz
+                    # tone's H8 at 80.02 kHz lies past a 20-80k band's top but read nothing; A-weighting is what read
+                    # THD+N 16 dB under THD.
+                    f0 = float(rec.tone_hz)
+                    out = [h for h, d in worst_r.harmonics_dbc if math.isfinite(d) and not lo <= h * f0 <= hi]
+                    held = sum(10 ** (d / 10) for h, d in worst_r.harmonics_dbc if math.isfinite(d) and lo <= h * f0 <= hi)
+                    why = []
+                    if out:
+                        why.append(f"it leaves out {_orders_words(out)}, which THD counts")
+                    if weighting != "none" and held > 10 ** (worst_thdn / 10):
+                        why.append("its weighting reads the harmonics it holds lower" if out else
+                                   "its weighting reads the harmonics lower")
+                    besides = (f" (THD+N, in the run's band of {_hz_words(lo)} to {_hz_words(hi)}"
+                               f"{'' if weighting == 'none' else ' and its weighting'}, read {worst_thdn:.1f} dB"
+                               f"{': ' + ', and '.join(why) if why else ''})")
                 stopped, reason = (f"{what} reached {worst:.1f} dB ({100 * 10 ** (worst / 20):.2g} %), above the "
                                    f"{stop_thdn_db:.1f} dB stop limit, at step {len(steps)}{besides}"), "thdn"
                 break
@@ -657,9 +682,9 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
                 averages: int = 1, on_step=None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last",
                 prove: Optional[dict] = None) -> SweepResult:
     """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
-    step whose THD+N (in the band and weighting given) or THD (every harmonic to the analyzer's reach, unweighted) is
-    above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping by a band that leaves its
-    harmonics out.
+    step whose THD+N (in the band and weighting given) or THD (H2 to H10, to 0.45 of the sample rate, whatever the band;
+    unweighted) is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping by a band that
+    leaves its harmonics out.
     stop_level_dbv ends it before a step expected to put more than that at the device's output (as the readings give it:
     on the inputs, less any gain before them; from the step before, or gain_guess_db for the first), or after one that did. settle_db measures each step again until two readings in a
     row agree within it (up to settle_tries). prove: as frequency_sweep's; a level sweep's gain may jump (a gate, a
