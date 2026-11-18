@@ -157,3 +157,24 @@ def test_recovery_times_are_interpolated_and_expansion_is_named():
     z = np.where(ph < ON * SPC, np.sin(2 * np.pi * k / SPC), 0.045 * np.sin(2 * np.pi * k / SPC)) + nz
     r2 = RV.analyse({"L": z[None, :]}, FS, 1000.0, ON, PERIOD, 20.0, "L")
     assert r2["expanded"] and not r2["overloaded"] and r2["text"].startswith("Expanded") and r2["channels"]["L"]["compression"] < -6
+
+
+def test_a_gain_coming_back_puts_no_shift_on_the_mean():
+    """The per-cycle mean of a tone whose size changes within the cycle is about -a'/omega: a device with no DC whose gain
+    came back after the burst read 'the output's mean shifts 1.17 mV' (100 Hz, 12 dB back over 50 ms). A real shift still reads."""
+    fs = 48000
+    rng = np.random.default_rng(3)
+    for f, on, period, g, tau in ((1000.0, 100, 1000, 6.0, 0.05), (100.0, 10, 100, 12.0, 0.05), (100.0, 10, 100, 9.0, 0.02)):
+        spc = int(round(fs / f))
+        k = np.arange(int(3.3 * period * spc))
+        t = ((k + 37 * spc) % (period * spc)) / fs
+        on_s = on * spc / fs
+        gdb = np.where(t < on_s, -g * (1 - np.exp(-t / 0.002)), -g * np.exp(-(t - on_s) / tau))
+        x = np.where(t < on_s, 1.0, 0.1) * 10 ** (gdb / 20) * np.sin(2 * np.pi * k / spc) + 1e-5 * rng.standard_normal(len(k))
+        r = RV.analyse({"L": x[None, :]}, fs, f, on, period, 20.0, "L")
+        ch = r["channels"]["L"]
+        assert r["overloaded"] and ch["baselineMs"] is None and ch["baselineV"] == 0.0 and "mean shifts" not in r["text"], (f, g, tau, ch["baselineV"])
+        thrown = x + np.where(t < on_s, 0.0, 0.005 * np.exp(-(t - on_s) / 0.05))            # 5 mV thrown, back over 50 ms
+        ch = RV.analyse({"L": thrown[None, :]}, fs, f, on, period, 20.0, "L")["channels"]["L"]
+        # read from the second cycle after the burst (the first holds the edge), its middle 1.5 cycles in
+        assert ch["baselineV"] == pytest.approx(0.005 * math.exp(-1.5 * spc / fs / 0.05), rel=0.05) and ch["baselineMs"] is not None
