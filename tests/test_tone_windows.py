@@ -213,3 +213,39 @@ def test_hum_too_coarse_to_read_the_multiples_apart_says_so(mains):
     assert not L["humCoarse"] and L["biggestLine"]["hz"] == pytest.approx(mains) and L["biggestLine"]["dbv"] == pytest.approx(-100.0, abs=0.1)
     assert L["hum"] == pytest.approx(-98.73, abs=0.1) and L["hiss"] == pytest.approx(-110.97, abs=0.1)
     assert [l["n"] for l in L["humLines"]] == [1, 2, 3] and L["humKind"]["name"] == "the mains frequency itself"
+
+
+def _clipped_raw(f0_hz=1000.0, fft=65536, h=None):
+    k = round(f0_hz * fft / FS)
+    f0 = k * FS / fft
+    t = np.arange(fft) / FS
+    if h is None:
+        x = 0.8 * np.tanh(1.5 * np.sin(2 * np.pi * f0 * t))
+    else:
+        x = 0.5 * np.sin(2 * np.pi * f0 * t) + sum(0.5 * 10 ** (v / 20) * np.sin(2 * np.pi * n * f0 * t) for n, v in h)
+    x = x + np.random.default_rng(1).normal(0, 1e-6, fft)
+    return E.Raw("thd", FS, {"L": x[None, :], "R": x[None, :]}, {"tone": True, "f": f0, "dbv": -3.0, "channels": "L", "fft": fft, "avg": 1,
+                 "exact": False, "drive": None, "load_ohms": 0, "ext_db": [0, 0], "input_range": 6, "output_range": 8, "overloaded": False,
+                 "block_starts": [0]})
+
+
+def test_the_harmonic_group_is_its_own_range_whatever_thd_counts():
+    """Harmonics counted H5, group H7 to H11: the group read nothing ('below the noise') while H7 stood at -50 dBc."""
+    raw = _clipped_raw()
+    for harm in ("H5", "H10"):
+        L = E.analyse_thd(raw, ST.validate_patch(ST.defaults(), {"thd": {"xtalk": "Off", "fft": 65536, "harm": harm, "hFrom": 7, "hTo": 11}}))["channels"]["L"]
+        hs = {x["n"]: x["dbc"] for x in L["harmonics"]}
+        own = 10 * math.log10(sum(10 ** (hs[n] / 10) for n in range(7, 12) if hs.get(n) is not None))
+        assert L["thdGroup"] == pytest.approx(own, abs=0.05)
+
+
+@pytest.mark.parametrize("harm", ["Band", "H5", "H10"])
+def test_even_and_odd_add_up_to_thd_whatever_it_counts(harm):
+    """A 7 kHz tone, H2 -63 dBc (14 kHz) and H3 -72 dBc (21 kHz), Harmonics counted Band: THD counted H2 alone (-63.0)
+    while even and odd ran to H20 and half the rate (-63.0 and -72.0): they added up to -62.5, not THD."""
+    raw = _clipped_raw(7000.0, h=[(2, -63.0), (3, -72.0)])
+    L = E.analyse_thd(raw, ST.validate_patch(ST.defaults(), {"thd": {"xtalk": "Off", "fft": 65536, "harm": harm}}))["channels"]["L"]
+    parts = [v for v in (L["thdEven"], L["thdOdd"]) if v is not None]
+    assert 10 * math.log10(sum(10 ** (v / 10) for v in parts)) == pytest.approx(L["thd"], abs=0.01)
+    if harm == "Band":
+        assert L["thd"] == pytest.approx(-63.0, abs=0.05) and L["thdOdd"] is None

@@ -1591,7 +1591,7 @@
     "The harmonics summed by kind, in dB against the tone. Even ones (H2, H4…) come from asymmetry, the two halves of the wave treated differently, as in a single-ended triode stage. Odd ones (H3, H5…) come from symmetric bending: push-pull stages, transformer cores, clipping on both sides. Which is larger says what kind of stage dominates; a push-pull amp whose even harmonics rise has lost its balance (a tired valve, a drifting bias).",
     "The group is the sum from one order to another, H2 to H5 unless you change it under Analysis: the the low orders, which are usually heard as less harsh than the high ones, or with H6 and up, the high ones it doesn’t. ‘under’: nothing of that kind stands above the noise.",
     "The stepped sweeps have the same as a view, Even and odd, against frequency or level.",
-    "Even and odd sum the harmonics THD counts (Harmonics counted), so the two add up to THD; the group below is its own range."
+    "Even and odd sum the harmonics THD counts (Harmonics counted: H5, H10, or those in the band), so the two add up to THD (with THD against the fundamental; against the whole signal THD reads a little lower near clipping); the group below is its own range, whatever THD counts."
    ]
   },
   "harm_table": {

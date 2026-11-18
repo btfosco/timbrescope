@@ -1804,15 +1804,18 @@ def harmonic_phase(x: np.ndarray, f0: float, h: int, fs: int) -> Optional[float]
     return num((d + 180.0) % 360.0 - 180.0, 2)
 
 
-def harmonic_groups(pairs, lo: int = 2, hi: int = 5, top: Optional[int] = None) -> dict:
+def harmonic_groups(pairs, lo: int = 2, hi: int = 5, top: Optional[int] = None, group_pairs=None) -> dict:
     """Harmonics summed by kind, in dB against the fundamental, from (order, dBc) pairs: the even ones (asymmetry, as a
     single-ended stage makes), the odd ones (symmetric bending: push-pull, cores, clipping), and orders lo..hi. The even
-    and odd sums run over the harmonics THD counts (`top`), so even plus odd is THD; they ran to H20 whatever THD counted.
-    None where nothing of the kind stands above the floor."""
-    def total(pick):
-        p = sum(10 ** (v / 10) for h, v in pairs if v is not None and math.isfinite(v) and pick(h) and (top is None or h <= top))
+    and odd sums run over the harmonics THD counts (`top`; or `pairs` already cut to them), so even plus odd is THD; they
+    ran to H20 whatever THD counted. The group is its own range, from `group_pairs` (default `pairs`), whatever THD
+    counts (with H5 counted, H7 to H11 read nothing while H7 stood at -50 dBc). None where nothing of the kind stands
+    above the floor."""
+    def total(src, pick, cut):
+        p = sum(10 ** (v / 10) for h, v in src if v is not None and math.isfinite(v) and pick(h) and (cut is None or h <= cut))
         return num(10 * math.log10(p), 3) if p > 0 else None
-    return {"even": total(lambda h: h % 2 == 0), "odd": total(lambda h: h % 2 == 1), "group": total(lambda h: lo <= h <= hi)}
+    return {"even": total(pairs, lambda h: h % 2 == 0, top), "odd": total(pairs, lambda h: h % 2 == 1, top),
+            "group": total(pairs if group_pairs is None else group_pairs, lambda h: lo <= h <= hi, None)}
 
 
 def effective_averages(sp: M.Spectrum, starts, segments=None) -> M.Spectrum:
@@ -2069,7 +2072,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                  "floorDbc": num(floors.get(h), 1),
                  "phase": harmonic_phase(x0, f0, h, fs) if v is not None and math.isfinite(v) else None}
                 for h, v in rh.harmonics_dbc]
-        hg = harmonic_groups(rh.harmonics_dbc, int(g.get("hFrom", 2)), int(g.get("hTo", 5)), maxh)
+        # even and odd over exactly the harmonics THD counts (r's: to H5 or H10, or to the band's top under Band, where
+        # rh's ran to H20 and half the rate and the two no longer added up to THD); the group over the listed ones
+        hg = harmonic_groups(r.harmonics_dbc, int(g.get("hFrom", 2)), int(g.get("hTo", 5)), None, rh.harmonics_dbc)
         ph = None
         if tone and meta.get("f") and abs(f0 - meta["f"]) < fs / len(blocks[0]):
             ph = phase_against_generator(blocks[newest], meta["f"], fs, meta["block_starts"][newest], loop_delay(raw),
