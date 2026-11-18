@@ -1,5 +1,6 @@
 """A simulated QA403 for tests: registers, a calibration page, and the outputs looped back to the inputs through the
-same scaling as the real analyzer, with its 46-frame latency, an input noise floor per range, optional distortion, an
+same scaling as the real analyzer, with its output-to-input delay (the real unit's, 46.3036 frames at 48 kHz: whole frames
+and a fraction), an input noise floor per range, optional distortion, an
 optional device with gain that clips softly and an output impedance into a load (an amplifier), and the burst the real one gives about a second after a change from an attenuated range straight to 0 dBV.
 It also logs every register write, and can be absent, busy or unplugged. Continuous streams (open_stream) carry the
 latency across chunks, so a continuous tone comes back continuous; they can log what they played (keep_stream_out).
@@ -8,6 +9,7 @@ shards that don't watch the clock), with the same data: only the waits shorten (
 own (from the seed and the stream's number), so what one holds never depends on how long the streams before it ran."""
 from __future__ import annotations
 
+import functools
 import math
 import threading
 import time
@@ -18,13 +20,30 @@ import numpy as np
 from . import protocol as P
 from .errors import AnalyzerBusy, AnalyzerNotFound, Unplugged
 from .transport import DeviceInfo, Stream, StreamStats, Transport
+from .sweep import LOOPBACK_DELAY_FRAMES
+
+FD_HALF = 40                        # the fractional part of the delay: a 2 x FD_HALF + 1 tap filter, exact (within 0.0001 dB and
+FD_BAND = 0.9                       # degree) up to FD_BAND x the Nyquist frequency, 0.45 x the rate, rolling off above it
+
+
+@functools.lru_cache(maxsize=32)
+def fractional_delay_taps(frac: float, half: int) -> np.ndarray:
+    """A least-squares FIR delaying by half + frac frames over 0 to FD_BAND x Nyquist: the error against an ideal delay,
+    in amplitude and phase, integrated over that band, as small as 2 x half + 1 taps allow."""
+    k = np.arange(2 * half + 1)
+    wp = FD_BAND * np.pi
+    q = wp * np.sinc((k[:, None] - k[None, :]) * wp / np.pi)        # the integral of cos(w (k - l)) from 0 to wp
+    b = wp * np.sinc((k - half - frac) * wp / np.pi)
+    taps = np.linalg.solve(q, b)
+    taps.setflags(write=False)
+    return taps
 
 # Noise floor per input range, 20 Hz-20 kHz, dBV: 0, +6 and +42 measured (tube-bench trial); the rest interpolated.
 FLOOR_DBV = {0: -116.7, 6: -113.0, 12: -109.0, 18: -105.0, 24: -95.0, 30: -89.0, 36: -83.0, 42: -77.1}
 
 
 class FakeAnalyzer(Transport):
-    def __init__(self, *, adc_db: float = 9.6, dac_db: float = -1.2, latency: int = 46,  # wiring: {"IN L": "OUT L"}
+    def __init__(self, *, adc_db: float = 9.6, dac_db: float = -1.2, latency: Optional[float] = None,  # wiring: {"IN L": "OUT L"}
                                                                                       # unbalanced, "OUT L±" balanced
                  wiring: Optional[Dict[str, Optional[str]]] = None, distortion: Tuple[float, float] = (0.0, 0.0),
                  noise: bool = True, seed: int = 1, present: bool = True, busy: bool = False, realtime=False,
@@ -34,7 +53,10 @@ class FakeAnalyzer(Transport):
         self.page = P.encode_calibration({r: (adc_db, adc_db - 0.007) for r in P.INPUT_RANGES_DBV},
                                          {r: (dac_db, dac_db + 0.001) for r in P.OUTPUT_RANGES_DBV})
         self.cal = P.decode_calibration(self.page)
-        self.latency = latency
+        # The output-to-input delay in frames, whole and fractional: None, the real unit's at each rate
+        # (LOOPBACK_DELAY_FRAMES, 46 whole frames where it isn't known), so a straight loopback reads 0 degrees as the
+        # real one does once the app takes that delay off; a number, that delay at every rate.
+        self._latency = latency
         self.wiring = wiring if wiring is not None else {"IN L": "OUT L", "IN R": None}
         self.a2, self.a3 = distortion       # y = x + a2*x^2 + a3*x^3, in volts, on the way into the inputs
         # A device between the outputs and the inputs: a gain, and an output that clips softly at dut_clip_v
@@ -102,6 +124,17 @@ class FakeAnalyzer(Transport):
         # Status registers, as a QA403 answers them (firmware 60 is what tonebench's unit reports)
         self.status = {P.REG_FIRMWARE: 60, P.REG_USB_MV: 4850, P.REG_USB_MA: 870, P.REG_TEMPERATURE: 315,
                        P.REG_SERIAL: 0}
+
+    @property
+    def latency(self) -> float:
+        """The output-to-input delay at the current sample rate, frames (whole and fractional)."""
+        if self._latency is not None:
+            return float(self._latency)
+        return float(LOOPBACK_DELAY_FRAMES.get(P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)], 46))
+
+    @latency.setter
+    def latency(self, frames: Optional[float]) -> None:
+        self._latency = frames
 
     @property
     def speed(self) -> float:
@@ -208,10 +241,16 @@ class FakeAnalyzer(Transport):
 
     def _process(self, out: bytes, delay: Dict[str, np.ndarray], started: float, frames_before: int,
                  rng: np.random.Generator) -> bytes:
-        """Outputs -> inputs for one buffer. `delay` holds the last `latency` volts at each input from the previous
-        buffer of the same stream (empty: silence before), and is updated, so a stream comes back continuous. `rng`:
-        the stream's own noise (_noise_for)."""
+        """Outputs -> inputs for one buffer. `delay` holds the volts at each input still in the delay line from the
+        previous buffer of the same stream (empty: silence before), and is updated, so a stream comes back continuous.
+        `rng`: the stream's own noise (_noise_for)."""
         fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        total = self.latency
+        whole = int(math.floor(total + 1e-9))
+        frac = total - whole
+        half = min(FD_HALF, whole) if frac > 1e-9 else 0
+        taps = fractional_delay_taps(round(frac, 9), half) if frac > 1e-9 else None
+        held = whole + half                      # what the delay line holds from one buffer to the next
         if fs == P.CAPTURE_RATE and out.count(0) != len(out):          # the driver's promise: only zeros go out at the capture-only rate
             self.voiced_at_384 += 1
         out_range = P.OUTPUT_RANGES_DBV[self.registers.get(P.REG_OUTPUT_RANGE, 0)]
@@ -263,9 +302,10 @@ class FakeAnalyzer(Transport):
             if self.dut_out is not None and src is not None:
                 v = self.dut_out.apply(v, fs, delay, "stage " + name)
             v = v + self.a2 * v ** 2 + self.a3 * v ** 3
-            full = np.concatenate([delay.get(name, np.zeros(self.latency)), v])
-            delay[name] = full[len(full) - self.latency:] if self.latency else np.zeros(0)
-            v = full[:n]
+            full = np.concatenate([delay.get(name, np.zeros(held)), v])
+            delay[name] = full[len(full) - held:] if held else np.zeros(0)
+            # whole frames, and the fraction through the filter (its own half frames come out of the whole ones)
+            v = full[:n] if taps is None else np.convolve(full, taps, "valid")[:n]
             if self.input_coupling is not None:
                 v = self.input_coupling.apply(v, fs, self._coupling_state, "in " + name)
             if self.hum and src is not None:

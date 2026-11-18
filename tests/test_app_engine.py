@@ -131,7 +131,8 @@ def test_frequency_response_by_log_sweep_and_its_display_options(qa):
         assert ch["gain1k"] == pytest.approx(0.0, abs=0.02)        # a gain: output against the generator
         assert abs(ch["flatMin"]) < 0.02 and abs(ch["flatMax"]) < 0.02
         assert ch["delayFrames"] == pytest.approx(46.3036, abs=1e-3)   # the analyzer's calibrated delay, taken out
-        assert ch["fittedDelayFrames"] == pytest.approx(46, abs=0.05)  # what the simulated analyzer's data say
+        assert ch["fittedDelayFrames"] == pytest.approx(46.3036, abs=0.01)  # what the simulated analyzer's data say: the same
+        assert abs(ch["phase20k"]) < 0.05 and abs(ch["extraDelayUs"]) < 0.05    # a straight loopback: no phase, no extra delay
         assert not ch["gated"]                                          # 65536 frames: too short a sweep to gate
     assert r["checks"][0]["level"] == "ok"
     assert abs(r["match"]["at1kDb"]) < 0.05
@@ -142,8 +143,7 @@ def test_frequency_response_by_log_sweep_and_its_display_options(qa):
     assert r2["graph"]["L"]["gain"][len(r2["graph"]["L"]["gain"]) // 2] == pytest.approx(0.0, abs=0.05)
 
 
-def test_stepped_response_and_sweeps(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)    # the simulated analyzer's whole-frame latency
+def test_stepped_response_and_sweeps(qa):
     s = cfg(fr={"method": "Stepped", "ppo": "1", "start": 20, "stop": 20000, "level": -10.0},
             tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None},
             tvl={"from": -40, "to": -10, "step": 10, "fft": 8192})
@@ -553,8 +553,7 @@ def test_snr_measured_with_the_generator_off_ein_and_dynamic_range():
     assert "snrMeasured" not in r2["channels"]["L"]
 
 
-def test_the_sweeps_read_the_noise_floor_with_the_generator_off(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)
+def test_the_sweeps_read_the_noise_floor_with_the_generator_off(qa):
     s = cfg(tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None, "start": 100, "stop": 5000},
             tvl={"from": -40, "to": 0, "step": 10, "fft": 8192})
     raw, r = run(qa, "tvf", s)
@@ -608,8 +607,7 @@ def test_distortion_axis_in_percent(qa):
     plt.close(fig)
 
 
-def test_sweep_averages_and_adaptive_fft(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)
+def test_sweep_averages_and_adaptive_fft(qa):
     assert SW.adaptive_n(20.0, 48000, 8192) == 131072 and SW.adaptive_n(1000.0, 48000, 8192) == 8192
     assert SW.adaptive_n(5.0, 48000, 8192) == SW.ADAPT_MAX
     s = cfg(tvf={"pts": "1", "fft": 8192, "level": -10.0, "settle": None, "start": 20, "stop": 5000, "fftMode": "Adaptive", "avg": 2})
@@ -637,8 +635,7 @@ def test_sweep_averages_and_adaptive_fft(qa, monkeypatch):
     assert scatter(8) < scatter(1) * 0.7
 
 
-def test_sweep_points_any_number_and_your_own_list(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)
+def test_sweep_points_any_number_and_your_own_list(qa):
     assert ST.parse_list("20, 50  100;1k 2.5k, 100m") == [20, 50, 100, 1000, 2500, 0.1]
     for bad in ("20, abc", "1k2", "20,, x"):
         with pytest.raises(ValueError):
@@ -691,8 +688,7 @@ def test_response_against_any_frequency_with_limit_crossings_and_marks():
         ST.validate_patch(s, {"fr": {"marks": "20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140"}})
 
 
-def test_bode_nyquist_and_nichols_of_a_plain_response(qa, monkeypatch):
-    monkeypatch.setitem(SW.LOOPBACK_DELAY_FRAMES, 48000, 46.0)    # the simulated analyzer's whole-frame latency
+def test_bode_nyquist_and_nichols_of_a_plain_response(qa):
     s = cfg(fr={"level": -10.0})
     raw, r = run(qa, "fr", s)
     p = r["graph"]["plane"]["L"]
