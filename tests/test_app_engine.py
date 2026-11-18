@@ -203,6 +203,21 @@ def test_a_level_sweep_stops_at_the_limit(qa):
     assert r["stopped"] and "stop limit" in r["stopped"] and len(r["steps"]) < 9
 
 
+def test_a_level_sweep_says_when_its_stop_cant_see_the_tones_third_harmonic(qa):
+    """8 kHz at 48 kHz: H3 at 24 kHz lies past 21.6 kHz, the reach of THD and THD+N, so the THD+N stop can't see
+    symmetrical clipping (a stage clipping at 4 V was driven 10 dB past it without a word). The run says so, and which
+    rate reaches it; a 1 kHz tone, whose harmonics are in reach, says nothing of it."""
+    s = cfg(tvl={"freq": 8000.0, "from": -40, "to": -20, "step": 10, "fft": 8192, "stopAt": 1, "floor": "Off"})
+    raw, r = run(qa, "tvl", s)
+    said = [c["text"] for c in r["checks"] if "third harmonic" in c["text"]]
+    assert said == ["The 8 kHz tone's third harmonic, 24 kHz, lies beyond 21.6 kHz, the reach of THD and THD+N at this "
+                    "rate: the THD+N stop couldn't see symmetrical clipping, only even-order distortion. 96 kHz reaches it."], said
+    raw, r = run(qa, "tvl", ST.validate_patch(s, {"tvl": {"freq": 1000.0}}))
+    assert not [c for c in r["checks"] if "harmonic" in c["text"]], r["checks"]
+    raw, r = run(qa, "tvl", ST.validate_patch(s, {"tvl": {"stopAt": "Off"}}))
+    assert not [c for c in r["checks"] if "stop couldn't" in c["text"]], r["checks"]
+
+
 def test_step_points():
     s = ST.defaults()
     assert len(E.step_points(s["tvf"], "tvf")) == 31

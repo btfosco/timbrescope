@@ -4873,6 +4873,23 @@ def linear_reference(rows: List[dict], c: str) -> float:
     return float(np.median([st[c]["gain"] for st in pick]))
 
 
+def _stop_reach_checks(g: dict, f: float, fs: float) -> List[dict]:
+    """A level sweep's THD+N stop watches THD+N and THD, which see harmonics to 0.45 fs at most: a tone whose second or
+    third harmonic lies past that (8 kHz at 48 kHz: H3 at 24 kHz) can be driven into symmetrical clipping unseen. Said,
+    with the rate that reaches it."""
+    if g.get("stopAt", "Off") == "Off":
+        return []
+    top = 0.45 * fs
+    k = 2 if 2 * f > top else 3 if 3 * f > top else None
+    if k is None:
+        return []
+    rate = next((r for r in (96000, 192000) if r > fs and 0.45 * r >= k * f), None)
+    seen = "distortion" if k == 2 else "symmetrical clipping, only even-order distortion"
+    return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
+                                      f"reach of THD and THD+N at this rate: the THD+N stop couldn't see {seen}."
+                                      + (f" {rate // 1000} kHz reaches it." if rate else "")}]
+
+
 def analyse_tvl(raw: Raw, s: dict) -> dict:
     g = s["tvl"]
     steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting")), "tvl")
@@ -4938,6 +4955,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     checks += proof_checks(raw.meta, "dBV", "tvl")
     checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
+    checks += _stop_reach_checks(g, float(raw.meta.get("f") or g["freq"]), raw.fs)
     nm = noise_modulation(raw, steps, g, played)
     if nm and len(nm["ranges"]) > 1:
         checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])

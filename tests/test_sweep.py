@@ -323,3 +323,22 @@ def test_a_level_sweep_whose_thdn_stop_reads_nothing_goes_no_higher():
     assert "THD+N read nothing at step 1" in res.stopped and "larger FFT" in res.stopped
     res = S.level_sweep(qa, [-30.0, -27.0], 20.0, n=65536, stop_thdn_db=-40.0)       # a size that reads it: on as before
     assert res.stop_reason is None and len(res.steps) == 2 and all(math.isfinite(st.readings["L"].thdn_db) for st in res.steps)
+
+
+def test_the_thdn_stop_sees_clipping_when_the_band_leaves_the_harmonics_out():
+    """A band whose top lies under a 1 kHz tone's harmonics (20 Hz-1.5 kHz) read THD+N -58 dB at 33 % THD: the 1 % stop
+    never tripped, and the sweep played 10 dB into hard clipping. The stop watches THD as well, and says which tripped."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L"}, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.9)
+    qa = QA403(fake, settle_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(6.0)
+    levels = [-30.0 + 2 * k for k in range(16)]
+    res = S.level_sweep(qa, levels, 1000.0, n=16384, lo=20.0, hi=1500.0, stop_thdn_db=-40.0)
+    last = res.steps[-1].readings["L"]
+    assert res.stop_reason == "thdn" and len(res.steps) < len(levels), (res.stopped, len(res.steps))
+    assert last.thd_db > -40.0 and last.thdn_db < -40.0, (last.thd_db, last.thdn_db)
+    assert res.stopped.startswith(f"THD reached {last.thd_db:.1f} dB") and "THD+N, in the run's band of 20 Hz to 1.5 kHz, read" in res.stopped, res.stopped
+    # the band holding the harmonics: THD+N trips it, said as before
+    qa.arm(6.0)
+    res = S.level_sweep(qa, levels, 1000.0, n=16384, stop_thdn_db=-40.0)
+    assert res.stop_reason == "thdn" and res.stopped.startswith("THD+N reached ") and "band" not in res.stopped, res.stopped

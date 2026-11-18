@@ -549,7 +549,16 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                "be watched: the sweep went no higher"), "unread"
             break
         if stop_thdn_db is not None and read:
-            worst = max(read)
+            # THD+N in the run's band and weighting, or THD (every harmonic to the analyzer's reach, unweighted) where it
+            # reads higher: a band or weighting that leaves the harmonics out (a Custom 20 Hz-1.5 kHz under a 1 kHz tone)
+            # read THD+N -58 dB at 33 % THD, and the sweep played on 10 dB into hard clipping
+            watched = []
+            for r in readings.values():
+                if r.thdn_db is None or not math.isfinite(r.thdn_db):
+                    continue
+                thd = r.thd_db if r.thd_db is not None and math.isfinite(r.thd_db) else None
+                watched.append((thd, "THD", r.thdn_db) if thd is not None and thd > r.thdn_db else (r.thdn_db, "THD+N", r.thdn_db))
+            worst, what, worst_thdn = max(watched)
             # Above the limit ends the sweep, unless it is on its way down: a sweep that starts in a device's hum and
             # hiss reads high at first and falls as the level rises (10 mW into 8 ohms with 3 mV of hum is 1 %), and
             # used to end at its first step. The first step may be over, and so may any step at least STOP_FALLING_DB
@@ -567,8 +576,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 trend_falling = slope < -0.4                                                 # noise falls about a dB a dB; distortion rises
             falling = len(steps) == 1 or trend_falling or (worst_before is not None and worst < worst_before - min(STOP_FALLING_DB, max(STOP_FALLING_MIN_DB, half_step)))
             if worst > stop_thdn_db and not (variable == "level" and falling):
-                stopped, reason = (f"THD+N reached {worst:.1f} dB ({100 * 10 ** (worst / 20):.2g} %), above the "
-                                   f"{stop_thdn_db:.1f} dB stop limit, at step {len(steps)}"), "thdn"
+                besides = ("" if what == "THD+N" else
+                           f" (THD+N, in the run's band of {_hz_words(lo)} to {_hz_words(hi)}"
+                           f"{'' if weighting == 'none' else ' and its weighting'}, read {worst_thdn:.1f} dB: "
+                           "it leaves out harmonics THD counts)")
+                stopped, reason = (f"{what} reached {worst:.1f} dB ({100 * 10 ** (worst / 20):.2g} %), above the "
+                                   f"{stop_thdn_db:.1f} dB stop limit, at step {len(steps)}{besides}"), "thdn"
                 break
             worst_before = worst
         if stop_level_dbv is not None and expected > stop_level_dbv + 1e-9:
@@ -616,7 +629,9 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
                 averages: int = 1, on_step=None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last",
                 prove: Optional[dict] = None) -> SweepResult:
     """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
-    step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping.
+    step whose THD+N (in the band and weighting given) or THD (every harmonic to the analyzer's reach, unweighted) is
+    above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping by a band that leaves its
+    harmonics out.
     stop_level_dbv ends it before a step expected to put more than that at the device's output (as the readings give it:
     on the inputs, less any gain before them; from the step before, or gain_guess_db for the first), or after one that did. settle_db measures each step again until two readings in a
     row agree within it (up to settle_tries). prove: as frequency_sweep's; a level sweep's gain may jump (a gate, a
