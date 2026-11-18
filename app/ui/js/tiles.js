@@ -112,16 +112,20 @@
   };
   // What THD+N is made of: the largest share large, the other two beside it.
   const MADE = { thd: 'distortion', hum: 'hum', noise: 'noise' };
+  // bins too coarse to read the mains' multiples apart: hum and noise only together (made.humCoarse)
+  const MADE_COARSE = { thd: 'distortion', humNoise: 'hum and noise' };
   const madeTile = (res, C) => {
     const pct = (x) => (x >= 0.995 ? '100' : x < 0.005 ? '<1' : m(100 * x, 0));
     const rows = ['L', 'R'].map((c) => {
       const d = C && C[c] ? C[c].made : null;
       if (!d) return row(c, DASH, '', '');
-      const rest = Object.keys(MADE).filter((k) => k !== d.most).map((k) => MADE[k] + '\u00a0' + pct(d.share[k]) + '\u00a0%').join(' · ');     // a share never splits from its %
-      return row(c, pct(d.share[d.most]), '%', MADE[d.most] + ' · ' + rest);
+      const names = d.humCoarse ? MADE_COARSE : MADE;
+      const rest = Object.keys(names).filter((k) => k !== d.most).map((k) => names[k] + '\u00a0' + pct(d.share[k]) + '\u00a0%').join(' · ');     // a share never splits from its %
+      return row(c, pct(d.share[d.most]), '%', names[d.most] + ' · ' + rest);
     });
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].made && C[c].made.humKind ? C[c].made.humKind.name : null)).filter(Boolean) : [];
-    return tile('THD+N is made of', 'thdn_made', rows, res ? (kinds.length ? 'The hum: ' + kinds[0] : 'Shares of its power, in the band') : '');
+    const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].made && C[c].made.humCoarse);
+    return tile('THD+N is made of', 'thdn_made', rows, res ? (kinds.length ? 'The hum: ' + kinds[0] : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : 'Shares of its power, in the band') : '');
   };
   const humTile = (res, C) => {
     const rows = ['L', 'R'].map((c) => {

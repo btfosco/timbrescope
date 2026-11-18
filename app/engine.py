@@ -2744,6 +2744,13 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
     dist = max(total - rest, 0.0)
     mains = measured_mains(sp, mains) or mains                   # the multiples at the mains as it is (E5)
     hs = hum_split(sp, mains, lo, hi, wt, f0)
+    if hs.get("coarse"):
+        # the bins too coarse to read the multiples apart: hum can't be told from noise, so the two are given together
+        # (at 4096 points, 11.7 Hz bins, a residual nearly all 60 Hz hum read as 100 % noise and no hum)
+        parts = {"thd": dist, "humNoise": rest}
+        return {**{k: (num(10 * math.log10(v), 2) if v > 0 else None) for k, v in parts.items()}, "hum": None, "noise": None,
+                "share": {**{k: num(v / total, 4) for k, v in parts.items()}, "hum": None, "noise": None},
+                "most": max(parts, key=parts.get), "humLines": [], "humKind": None, "humCoarse": True}
     # multiples inside THD+N's notch aren't in the reading, so they aren't in its make-up either
     notch = getattr(r, "notch_hz", None)
     if notch:
@@ -2755,7 +2762,7 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
     parts = {"thd": dist, "hum": hum, "noise": noise}
     return {**{k: (num(10 * math.log10(v), 2) if v > 0 else None) for k, v in parts.items()},
             "share": {k: num(v / total, 4) for k, v in parts.items()}, "most": max(parts, key=parts.get),
-            "humLines": hs["lines"][:8], "humKind": hum_kind(hs) if hum / total > 0.25 else None}
+            "humLines": hs["lines"][:8], "humKind": hum_kind(hs) if hum / total > 0.25 else None, "humCoarse": False}
 
 
 def hum_kind(h: dict) -> Optional[dict]:

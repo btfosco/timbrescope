@@ -67,7 +67,7 @@ def _thd(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     made = worst.get("made")
     if made:
         share = made["share"][made["most"]]
-        what = {"thd": "distortion", "hum": "hum", "noise": "noise"}[made["most"]]
+        what = {"thd": "distortion", "hum": "hum", "noise": "noise", "humNoise": "hum and noise (the bins too coarse to tell them apart)"}[made["most"]]
         text += f": {'nearly all' if share > 0.9 else 'mostly' if share > 0.6 else 'the largest part'} {what}"
         if made["most"] == "thd":
             hs = [h for h in (worst.get("harmonics") or []) if h.get("dbc") is not None]

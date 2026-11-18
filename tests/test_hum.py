@@ -128,6 +128,25 @@ def test_thd_n_says_what_it_is_made_of():
     assert m["most"] == "thd" and m["share"]["thd"] > 0.98 and m["thd"] == pytest.approx(ch["thd"], abs=0.1) and ch["thd"] < -55
 
 
+
+def test_made_of_gives_hum_and_noise_together_where_the_bins_are_too_coarse_to_split_them():
+    """FFT 4096 (11.7 Hz bins) with a residual nearly all 60 Hz hum: 'made of' read 100 % noise and no hum, with
+    nothing saying the bins were too coarse. The two now come together, flagged, and 8192 still splits them."""
+    hum = [(60.0, 1e-4), (120.0, 3e-5), (180.0, 5e-5)]
+    r = measured(hum, "thd", fft=4096, avg=4, range=0, level=-6.0, xtalk="Off")
+    ch = r["channels"]["L"]
+    m = ch["made"]
+    assert m["humCoarse"] and m["hum"] is None and m["noise"] is None and m["share"]["hum"] is None and m["share"]["noise"] is None
+    assert m["most"] == "humNoise" and m["share"]["humNoise"] > 0.99 and m["humNoise"] == pytest.approx(ch["thdn"], abs=0.1)
+    assert sum(v for v in m["share"].values() if v is not None) == pytest.approx(1.0, abs=0.01)
+    rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
+    assert rows["THD+N is made of: hum"] == ["—", "—"] and rows["THD+N is made of: noise"] == ["—", "—"]
+    assert rows["THD+N is made of: hum and noise, not told apart"][0].startswith("100 %")
+    from app.headline import headline
+    assert "hum and noise (the bins too coarse to tell them apart)" in headline("thd", r)["text"]
+    m = measured(hum, "thd", fft=8192, avg=4, range=0, level=-6.0, xtalk="Off")["channels"]["L"]["made"]
+    assert not m["humCoarse"] and m["most"] == "hum" and m["share"]["hum"] > 0.99
+
 def test_what_lies_above_the_audio_band():
     fs, n = 192000, 65536
     rng = np.random.default_rng(5)
