@@ -251,3 +251,60 @@ def test_the_thdn_stop_lets_small_steps_fall_through_the_noise_and_counts_ten_ha
     res = SW.level_sweep(qa, levels, 1000.0, n=8192, channels="L", input_range=0, stop_thdn_db=-60.0)
     assert res.stop_reason != "thdn" or len(res.steps) > 20, (res.stop_reason, len(res.steps), res.stopped)
     assert all(len(st.readings["L"].harmonics_dbc) <= SW.SWEEP_HARMONICS_COUNTED - 1 for st in res.steps)
+
+
+def test_the_thdn_stop_judges_falling_by_half_the_level_step(monkeypatch):
+    """A step over the limit counts as falling only when it reads min(0.5, max(0.1, half the level step)) dB under the
+    step before: the half step was taken against the step just measured (always 0), so 0.1 dB of scatter let the sweep
+    play on louder. 2 dB steps, THD+N over the limit and drifting down 0.2 dB a step: it stops at step 2."""
+    import dataclasses
+    sched = {-20.0: -30.0, -18.0: -30.2, -16.0: -30.4, -14.0: -30.6, -12.0: -30.8, -10.0: -31.0}
+    state = {}
+    real = S.analyse_tone_spectrum
+    monkeypatch.setattr(S, "analyse_tone_spectrum", lambda sp, f0, *a, **k: dataclasses.replace(real(sp, f0, *a, **k), thdn_db=sched[state["lvl"]]))
+    qa, _ = armed()
+    rec0 = qa.record
+    def rec(*a, **k):
+        state["lvl"] = round(k["tone_dbv"], 3)
+        return rec0(*a, **k)
+    qa.record = rec
+    res = S.level_sweep(qa, list(sched), 1000.0, n=8192, stop_thdn_db=-40.0)
+    assert res.stop_reason == "thdn" and [st.level_dbv for st in res.steps] == [-20.0, -18.0], res.stopped
+    # a step a full 0.5 dB under the one before still falls (the hum and hiss a sweep climbs out of)
+    sched.update({-18.0: -30.6, -16.0: -31.2, -14.0: -31.8, -12.0: -32.4, -10.0: -33.0})
+    assert S.level_sweep(qa, list(sched), 1000.0, n=8192, stop_thdn_db=-40.0).stop_reason != "thdn"
+
+
+def test_the_reach_check_tells_thd_from_thdn():
+    """THD counts harmonics to 0.45 fs whatever the band; only THD+N stops at the band's top. At 96 kHz with the 20-20k
+    band, THD reads H2 of every step from 10 kHz up: the check said it couldn't, and advised a rate already in use."""
+    from app import engine as E
+    steps = [{"f": f, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}} for f in (2000.0, 10020.0, 12600.0, 15900.0, 20000.0)]
+    out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 43200.0) if "harmonic" in c["text"]]
+    assert out == ["4 steps from 10 kHz up have their second harmonic beyond the band's top, 20 kHz: THD counts it there (to 43.2 kHz), "
+                   "THD+N leaves it out. The 20-30k or 20-80k band takes it into THD+N."], out
+    assert not any("can't be seen" in t or "THD and THD+N" in t for t in out)
+    # at 48 kHz: past 21.6 kHz neither figure sees H2; the 10 kHz step's H2 (20.05 kHz) is in THD alone
+    out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 21600.0) if "harmonic" in c["text"]]
+    assert out[0].startswith("3 steps from 12.6 kHz up have their second harmonic beyond 21.6 kHz, the reach of THD and THD+N")
+    assert "96 kHz reaches it for THD" in out[0]
+    assert out[1].startswith("1 step at 10 kHz has its second harmonic beyond the band's top, 20 kHz: THD counts it there")
+    # third harmonic past the band alone (7 kHz at 96 kHz): THD+N shows only even-order distortion
+    out = [c["text"] for c in E._sweep_checks(steps[:1] + [{"f": 7000.0, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}}], "L", 60.0, 20000.0, 43200.0)]
+    assert out == ["1 step from 7 kHz up has its third harmonic beyond the band's top, 20 kHz: THD counts it there, THD+N leaves it out, "
+                   "so THD+N there shows even-order distortion only."], out
+
+
+def test_the_level_stop_says_where_its_level_is():
+    """Behind a 20 dB divider the readings are at the device's output, 20 dB above the analyzer's inputs: the stop said
+    '+51.0 dBV on the inputs' when the inputs would get +31.0 dBV. Both are said; with nothing before the inputs, one."""
+    qa, _ = armed(dut_gain_db=35.0)
+    qa.ext_db = (-20.0, -20.0)
+    res = S.level_sweep(qa, [-30.0, -20.0, -10.0, 0.0], 1000.0, n=8192, stop_level_dbv=35.0, gain_guess_db=55.0)
+    assert res.stop_reason == "level" and "at the device's output (" in res.stopped and "dBV on the analyzer's inputs)" in res.stopped, res.stopped
+    lvl = float(res.stopped.split("about ")[1].split(" dBV")[0])
+    on = float(res.stopped.split("(")[1].split(" dBV")[0])
+    assert on == pytest.approx(lvl - 20.0, abs=0.05)
+    qa2, _ = armed(dut_gain_db=35.0)
+    res2 = S.level_sweep(qa2, [-30.0, -20.0, -10.0, 0.0], 1000.0, n=8192, stop_level_dbv=15.0, gain_guess_db=35.0)
+    assert res2.stop_reason == "level" and "dBV on the inputs, above" in res2.stopped and "device's output" not in res2.stopped, res2.stopped

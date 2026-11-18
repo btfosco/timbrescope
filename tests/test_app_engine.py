@@ -1353,3 +1353,39 @@ def test_the_output_stage_s_warping_is_as_its_notes_say():
     for f, pct in ((3000.0, float(said.group(1))), (10000.0, float(said.group(2)))):
         high = 100 * (st.z_seen(f, 48000).imag / (2 * math.pi * f * 1e-3) - 1)
         assert high == pytest.approx(pct, abs=0.5 if pct >= 10 else 0.05)
+
+
+def test_the_level_sweep_stop_reads_thdn_in_the_runs_band():
+    """At 192 kHz with the 20-80k band, a 10 kHz tone into a clipping stage: the stop read THD+N over 20 Hz-20 kHz, which
+    can't see H3 at 30 kHz, so it never tripped and the sweep drove the device 10 dB into clipping while the table read
+    up to 33 %. It must stop at the first step the table reads over the limit, quoting that step's THD+N."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.9)
+    q = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=192000)
+    q.connect()
+    q.arm(ST.CEILING_DBV)
+    s = cfg(analyzer={"rate": 192000}, tvl={"freq": 10000.0, "from": -30.0, "to": 0.0, "step": 2.0, "floor": "Off", "stopAt": 1,
+                                            "band": "20-80k", "fft": 8192})
+    raw, r = run(q, "tvl", s)
+    over = [i for i, st in enumerate(r["steps"]) if st["L"]["thdn"] > -40.0]
+    assert raw.meta["stop_reason"] == "thdn" and over == [len(r["steps"]) - 1], (r["stopped"], [st["L"]["thdn"] for st in r["steps"]])
+    assert f"{r['steps'][-1]['L']['thdn']:.1f} dB" in r["stopped"]       # the stop quotes the table's figure
+
+
+def test_the_frequency_sweeps_summaries_leave_an_overloaded_step_out():
+    """A fixed 0 dBV input range whose last step clips the analyzer's input: the worst THD+N, the gains and the verdict
+    were read from that step (-15 dB, 2.6 dB of 'gain loss'), the analyzer's clipping, not the device's."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, dut_gain_db=10.0)
+    q = QA403(fake, settle_s=0.0, relock_s=0)
+    q.connect()
+    q.arm(ST.CEILING_DBV)
+    s = cfg(tvf={"pts": "1", "level": -25.0, "emph": "RIAA inv", "range": 0, "floor": "Off", "settle": None, "fft": 8192})
+    raw, r = run(q, "tvf", s)
+    over = [st for st in r["steps"] if st["overloaded"]]
+    assert over and not r["steps"][0]["overloaded"], [st["overloaded"] for st in r["steps"]]
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["worstThdn"] < -60.0 and ch["worstAt"] < over[0]["f"]
+        assert ch["gainMin"] == pytest.approx(10.0, abs=0.05) and ch["gainMax"] == pytest.approx(10.0, abs=0.05)
+    assert all(v < -60.0 for v in E.verdict("tvf", r, {"tvf": -100.0})["values"].values())
+    assert any("overloaded step at 20 kHz is left out" in c["text"] for c in r["checks"])
+    assert r["steps"][-1]["L"]["thdn"] > -30.0                       # the table keeps the step as read

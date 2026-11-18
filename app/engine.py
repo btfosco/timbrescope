@@ -911,14 +911,17 @@ def _steps(n: int, what: str = "") -> str:
     return f"{n} {what}step" + ("" if n == 1 else "s")
 
 
-def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None, reach: Optional[float] = None) -> List[dict]:
+def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None, reach: Optional[float] = None,
+                  thd_reach: Optional[float] = None, settle_on: str = "Keep the last") -> List[dict]:
     out = []
     loose = [st for st in steps if st["settled"] is False]
     if loose:
-        # how far apart its readings were (the last is kept), and the likely cause when the tone is near a mains
-        # multiple: a beat between the tone and the hum, slower than a reading, that never settles (Metzler, AMH p.57)
+        # how far apart its readings were (and which is kept: the last, or with settleOn "Keep the median try" the try
+        # nearest the tries' median), and the likely cause when the tone is near a mains multiple: a beat between the
+        # tone and the hum, slower than a reading, that never settles (Metzler, AMH p.57)
         spreads = [st.get("spread") for st in loose if st.get("spread") is not None]
-        text = (f"{_steps(len(loose))} never settled" + (f": their readings were up to {W.sig(max(spreads), 2)} dB apart, and the last is kept" if spreads else "")
+        kept = "the try nearest their median is kept" if str(settle_on).startswith("Keep the median") else "the last is kept"
+        text = (f"{_steps(len(loose))} never settled" + (f": their readings were up to {W.sig(max(spreads), 2)} dB apart, and {kept}" if spreads else "")
                 + ".")
         beat = [st for st in loose if mains and mains_hit(st["f"], mains, 5.0, 10)]
         if beat:
@@ -927,18 +930,43 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
             text += (f" At {W.hz(st['f'])} the tone is {W.hz(abs(st['f'] - n * mains), 2)} from the mains' {_ordinal(n) + ' multiple' if n > 1 else 'own frequency'}"
                      f" ({W.hz(n * mains)}): a beat with hum there would do it.")
         out.append({"level": "warn", "text": text})
-    # steps whose harmonics lie beyond the reach of the figures: the second beyond THD's top (0.45 fs) or the band's,
-    # and the third likewise, so distortion there reads as noise alone (or as nothing)
+    # steps whose harmonics lie beyond the reach of the figures. THD counts harmonics to 0.45 fs whatever the band
+    # (thd_reach); THD+N only to the band's top (reach). A harmonic past both can't be seen; one past the band alone is
+    # in THD and left out of THD+N, which is all that is said of it (THD reached H2 at 96 kHz while this said it couldn't)
     if reach is not None:
-        deaf = [st["f"] for st in steps if 2 * st["f"] > reach]
-        odd = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"]]
+        top = reach if thd_reach is None else max(reach, thd_reach)
+        lone = top > reach + 1.0                                  # the figures reach apart: say which misses what
+
+        def which(fs_, k, bounded=False):
+            n = len(fs_)
+            where = (f"from {W.hz(min(fs_))} to {W.hz(max(fs_))}" if n > 1 else f"at {W.hz(fs_[0])}") if bounded else f"from {W.hz(min(fs_))} up"
+            return f"{_steps(n)} {where} {'have their' if n > 1 else 'has its'} {k} harmonic beyond"
+
+        def bands(f2):
+            # the bands that take a harmonic at f2 into THD+N at this rate
+            ok = [b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= f2 and top >= f2]
+            return "the " + " or ".join(ok) + " band" if ok else ""
+        deaf = [st["f"] for st in steps if 2 * st["f"] > top]
+        deaf_n = [st["f"] for st in steps if 2 * st["f"] > reach and 2 * st["f"] <= top] if lone else []
         if deaf:
-            out.append({"level": "warn", "text": f"{_steps(len(deaf))} from {W.hz(min(deaf))} up {'have their' if len(deaf) > 1 else 'has its'} second harmonic beyond {W.hz(reach)}, "
-                                                 "the reach of THD and THD+N: distortion there can't be seen. 96 or 192 kHz with the "
-                                                 "20-30k or 20-80k band reaches it."})
-        elif odd:
-            out.append({"level": "warn", "text": f"{_steps(len(odd))} from {W.hz(min(odd))} up {'have their' if len(odd) > 1 else 'has its'} third harmonic beyond {W.hz(reach)}: "
-                                                 "symmetrical clipping can't be seen there, only even-order distortion."})
+            f2 = 2 * min(deaf)
+            rate = next((r for r in (96000, 192000) if 0.45 * r >= f2 and 0.45 * r > top + 1.0), None)
+            band = next((b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= f2), None)
+            out.append({"level": "warn", "text": f"{which(deaf, 'second')} {W.hz(top)}, the reach of THD and THD+N: distortion there can't be seen."
+                                                 + (f" {rate // 1000} kHz reaches it for THD, and with the {band} band for THD+N." if rate and band else
+                                                    f" {rate // 1000} kHz reaches it for THD." if rate else "")})
+        if deaf_n:
+            b = bands(2 * min(deaf_n))
+            out.append({"level": "warn", "text": f"{which(deaf_n, 'second', bool(deaf))} the band's top, {W.hz(reach)}: THD counts it there (to {W.hz(top)}), "
+                                                 "THD+N leaves it out." + (f" {b[0].upper() + b[1:]} takes it into THD+N." if b else "")})
+        if not deaf and not deaf_n:
+            odd = [st["f"] for st in steps if 3 * st["f"] > top >= 2 * st["f"]]
+            odd_n = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"] and 3 * st["f"] <= top] if lone else []
+            if odd:
+                out.append({"level": "warn", "text": f"{which(odd, 'third')} {W.hz(top)}: symmetrical clipping can't be seen there, only even-order distortion."})
+            elif odd_n:
+                out.append({"level": "warn", "text": f"{which(odd_n, 'third')} the band's top, {W.hz(reach)}: THD counts it there, THD+N leaves it out, "
+                                                     "so THD+N there shows even-order distortion only."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and (st[c].get("harmonicsUnread") or (
         st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c])) for c in played))
@@ -4402,7 +4430,11 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         label = lambda k, n, v: ctx.progress(k, n, _out_value(v + gain, drive))  # noqa: E731
     stop = None if g["stopAt"] == "Off" else 20 * math.log10(float(g["stopAt"]) / 100)
     rng = g["range"]
-    res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
+    # each step's stop reading, and the refining's, read THD+N as the table does: the run's band, weighting and window
+    # (the defaults, 20 Hz-20 kHz unweighted, couldn't see a 10 kHz tone's H3 and let a sweep play on into clipping)
+    lo, hi = band_of(g, qa.sample_rate)
+    how = dict(lo=lo, hi=hi, weighting=weighting_of(g, s), window_name=WINDOW_KEYS[g["win"]])
+    res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                          settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
                          should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"), prove=prove_of(s, f if drive is not None else None))
@@ -4420,7 +4452,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         # the optimistic side (hard clipping: +0.64 dB, 15.8 % in watts, at 1 %), yet quoted to three figures. Each
         # mark is refined by halving between the steps either side, to TVL_REFINE_DB, as maximum output does.
         def run_one(lv):
-            r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1),
+            r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                                 input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                                 settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop,
                                 prove=prove_of(s, f))
@@ -4563,7 +4595,7 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     device has at the harmonic's frequency than at the tone's, from the sweep's own gain curve, so a roll-off above the
     band (an output transformer's) doesn't flatter the distortion of the high tones. Harmonics above the sweep's top
     have no gain to correct by and aren't counted; a step with none left reads None."""
-    rows = [st for st in steps if st[c] is not None and st[c]["gain"] is not None]
+    rows = [st for st in steps if st[c] is not None and st[c]["gain"] is not None and not st.get("overloaded")]   # a clipped input's gain isn't the device's
     if len(rows) < 2:
         return
     order = sorted(range(len(rows)), key=lambda i: rows[i]["f"])    # np.interp needs the frequencies increasing: a custom list
@@ -4585,6 +4617,16 @@ def normalise_thd(steps: List[dict], c: str) -> None:
         st[c]["hNorm"] = [num(each.get(h), 2) for h in (2, 3, 4, 5)]      # H2..H5, each corrected the same way
 
 
+def _overload_left_out(steps: List[dict]) -> List[dict]:
+    """Says which overloaded steps the frequency sweep's summaries and verdict leave out (none when every step did)."""
+    over = [st["f"] for st in steps if st.get("overloaded")]
+    if not over or len(over) == len(steps):
+        return []
+    which = f"The overloaded step at {W.hz(over[0])} is" if len(over) == 1 else f"The {len(over)} overloaded steps, from {W.hz(min(over))}, are"
+    return [{"level": "warn", "text": f"{which} left out of the worst and best THD+N, the gain's lowest and highest and the verdict: "
+                                      "what it reads is the analyzer's input clipping, not the device. The table keeps it."}]
+
+
 def analyse_tvf(raw: Raw, s: dict) -> dict:
     g = s["tvf"]
     cal = steps_calibration((s.get("frCorrection") or {}).get("cal"), raw)
@@ -4602,11 +4644,14 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         if not rows:
             chans[c] = None
             continue
-        read = [st for st in rows if st[c]["thdn"] is not None] or None     # a step whose THD+N reads nothing (a dash) isn't the worst
+        # an overloaded step's THD+N and gain are the analyzer's input clipping, not the device's: it stays in the table,
+        # not the summaries (nor the verdict), as in the level sweep; unless every step overloaded
+        sound = [st for st in rows if not st.get("overloaded")] or rows
+        read = [st for st in sound if st[c]["thdn"] is not None] or None     # a step whose THD+N reads nothing (a dash) isn't the worst
         worst = max(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
         best = min(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
-        gains = [st[c]["gain"] for st in rows]
-        norm = [st for st in rows if st[c].get("thdNorm") is not None]
+        gains = [st[c]["gain"] for st in sound]
+        norm = [st for st in sound if st[c].get("thdNorm") is not None]
         wn = max(norm, key=lambda st: st[c]["thdNorm"]) if norm else None
         chans[c] = {"worstThdn": worst[c]["thdn"], "worstAt": worst["f"], "bestThdn": best[c]["thdn"], "bestAt": best["f"],
                     "worstThdNorm": wn[c]["thdNorm"] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
@@ -4627,11 +4672,13 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             + ([{"level": "warn", "text": "Resampled onto bins and read with no window (Rectangle): the inputs' slow drift and hum, which don't repeat with "
                                           "the block, spread over the band. Hann or Blackman-Harris leak nothing of a tone on a bin and still taper them."}]
                if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
-            + _sweep_checks(steps, played, float(s["noise"]["mains"]), min(band_of(g, raw.fs)[1], 0.45 * raw.fs))
+            + _sweep_checks(steps, played, float(s["noise"]["mains"]), band_of(g, raw.fs)[1], 0.45 * raw.fs,
+                            settle_on=g.get("settleOn", "Keep the last"))
             + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta)
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
             + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])
+            + _overload_left_out(steps)
             + proof_checks(raw.meta, meas="tvf")
             + ([{"level": "ok", "text": "The analyzer's own response is taken out of each step's gain and phase: the stored loopback calibration "
                                        f"(run {cal_used.get('runId')}) at this rate and wiring; gainRaw and phaseRaw are the readings as made."}] if cal_used else [])}
@@ -4828,8 +4875,9 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             continue
         g0 = rows[0][c]["gain"]
         # Linearity: the gain (the tone alone, read selectively, so it holds down into the noise) against a reference
-        # taken from the middle of the sweep, away from its quietest steps and its loudest few dB, where a device is
-        # surest to be linear (Metzler, AMH pp.23-26, 129): compression reads below 0, expansion above
+        # taken where the sweep is cleanest (linear_reference: THD+N within LINEAR_CLEAN_DB of its lowest), away from
+        # clipping above and noise below, where a device is surest to be linear (Metzler, AMH pp.23-26, 129):
+        # compression reads below 0, expansion above
         ref = linear_reference(rows, c)
         sound = [st for st in rows if not st.get("overloaded")] or rows       # overloaded steps stay in the table, not the summaries
         dep = max(sound, key=lambda st: abs(st[c]["gain"] - ref))
@@ -4864,7 +4912,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         at1 = [chans[c]["outAt"]["1"] for c in played if chans.get(c)]
         fmt = W.power if unit == "W" else W.volts
         # what the run is graded on first (the worst THD+N short of the stop), then where it reached 1 %
-        summary = (f"{len(steps)} levels · " + (W.minus(f"worst THD+N {max(worst):.1f} dB short of the stop · ") if worst else "")
+        over = "short of the stop" if raw.meta.get("stop_reason") == "thdn" else "over every step"
+        summary = (f"{len(steps)} levels · " + (W.minus(f"worst THD+N {max(worst):.1f} dB {over} · ") if worst else "")
                    + ("1 % THD+N at " + " / ".join("—" if v is None else fmt(v) for v in at1)
                       if any(v is not None for v in at1) else
                       "largest output " + " / ".join("—" if chans[c]["maxOut"] is None else fmt(chans[c]["maxOut"]) for c in played if chans.get(c))))
@@ -4883,6 +4932,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                        "For this view, set Input range to the one the loudest step needs, for every step."})
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
+            # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
+            "stepDb": None if g.get("plan") == "Custom" else float(g["step"]), "stopAt": g["stopAt"],
             "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
             "floors": floors_of(raw, g), "summary": summary, "checks": checks,
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or [])}
@@ -5105,6 +5156,17 @@ def run_flags(meas: str, results: dict) -> List[dict]:
     return out[:6]
 
 
+def tvl_worst_words(results: dict) -> str:
+    """What a level sweep's worst THD+N (worstTopThdn) is taken over, as its verdict and readings name it: set at the
+    output, every step, short of one that tripped a THD+N stop; else the window the channels say (−20 to 0 dBV, or the
+    whole sweep when no step lies there)."""
+    if results.get("drive"):
+        return "Worst THD+N, short of the stop" if results.get("stopReason") == "thdn" else "Worst THD+N, every step"
+    ch = results.get("channels") or {}
+    window = next(((ch.get(c) or {}).get("worstTopWindow") for c in "LR" if (ch.get(c) or {}).get("worstTopWindow")), "-20 to 0 dBV")
+    return W.minus("Worst THD+N, " + window)
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -5157,7 +5219,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
               "wave": "Overshoot to a " + (f"{float(((results.get('stimulus') or {}).get('riseUs') or 0.0)):.0f} µs edge" if (results.get("stimulus") or {}).get("riseUs") else "band-limited edge"),
               "imd": "IMD" if results.get("mode") == "Single" else "Worst IMD", "xtalk": "Worst crosstalk", "pop": "Pop, peak",
               "wf": "Wow & flutter, " + str(results.get("how", "")),
-              "tvl": "Worst THD+N, short of the stop" if results.get("drive") else "Worst THD+N, −20 to 0 dBV"}[meas]
+              "tvl": tvl_worst_words(results)}[meas]
     floor_rule = meas == "noise" and results.get("grade") == "S/N against the reference"
     if floor_rule:
         metric = "S/N against " + snr_ref_words(float(results.get("snrRef") or 0.0), results.get("ratedDbv"), results.get("rated"))

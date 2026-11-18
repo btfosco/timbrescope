@@ -214,6 +214,7 @@
       const r = (d.ratioAtLeast ? '≥ ' : '') + m(d.ratio, 2);
       if (d.kind === 'linear') return row(c, r + ' : 1', '', 'no knee: linear');
       const at = sg(d.thresholdIn, 1) + ' dBV in';
+      if (d.clipping) return row(c, DASH, '', 'flattens above ' + at + ' with THD+N to ' + QA.pct(d.thdnAbove) + ': clipping, no ratio');
       return d.kind === 'expansion' ? row(c, '1 : ' + r, '', 'expands below ' + at) : d.kind === 'upward expansion' ? row(c, '1 : ' + r, '', 'expands above ' + at)
         : d.kind === 'upward compression' ? row(c, r + ' : 1', '', 'compresses below ' + at) : row(c, r + ' : 1', '', (d.kind === 'limiting' ? 'limits' : 'compresses') + ' above ' + at);
     });
@@ -449,7 +450,7 @@
         const on = C && C[c] && pl.indexOf(c) >= 0;
         return row(c, on ? fn(c) : DASH, unit, on && subFn ? subFn(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
       });
-      const plan = QA.stepPoints(settings.tvf, 'tvf');
+      const plan = tvfPlan(settings.tvf);
       const first = steps.length ? steps[0] : null;
       return [
         tile('Worst THD+N', 'worst', lr((c) => m(C[c].worstThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].worstAt), v), res ? bandText(res.band) + wtText(res.weighting) : 'Run to measure', { verdict: v, menus: menus('tvf', S) }),
@@ -464,9 +465,11 @@
           return none && fl !== null && fl !== undefined ? row(c, lt(fl, 1), 'dB', 'no harmonic above the noise') : lr((cc) => m(C[cc].thdFirst, 1), 'dB', (cc) => (C[cc].thdFirst === null || C[cc].thdFirst === undefined ? 'no harmonic above the noise' : QA.pct(C[cc].thdFirst)))[c === 'L' ? 0 : 1];
         }), first ? 'At ' + QA.hzShort(first.f) : ''),
         res && res.outside ? tile('Tones heard', 'st_outside', [row('L R', String(steps.length), '', res.stopped ? 'stopped' : 'in ' + QA.secs(res.outside.heardS))], 'Each recorded once it held steady')
-          : tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
+          : tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped' : 'done') : '≈ ' + QA.secs(QA.sweepTime('tvf', S, plan)))],
+            // the run's own steps say whether they settled, not the page's Settling as it stands now
             res ? [steps.filter((s) => s.settled === false).length ? steps.filter((s) => s.settled === false).length + ' never settled'
-              : S.settle ? 'Every step settled' : (res.retaken || []).length ? '' : 'Every step read once', retakeFoot(res, 'Hz')].filter(Boolean).join(' · ') : 'Planned'),
+              : steps.length && steps.every((s) => s.settled === true) ? 'Every step settled'
+                : (res.retaken || []).length || !steps.every((s) => s.settled === null || s.settled === undefined) ? '' : 'Every step read once', retakeFoot(res, 'Hz')].filter(Boolean).join(' · ') : 'Planned'),
       ];
     },
     imp(res) {
@@ -742,13 +745,13 @@
       return [
         tile('THD+N at 0 dBV', 'at0', at(0), res ? 'At ' + QA.hzShort(res.freq) + wtText(res.weighting) : 'Run to measure', { menus: menus('tvl', S) }),
         tile('At −10 dBV (316 mV)', 'at10', at(-10)),
-        tile('At −20 dBV (100 mV)', 'at20', at(-20), 'The limit applies from −20 to 0 dBV', { verdict: v }),
+        tile('At −20 dBV (100 mV)', 'at20', at(-20), C && (C.L || C.R) && (C.L || C.R).worstTopWindow === 'the whole sweep' ? 'No step from −20 to 0 dBV: the limit applies to the whole sweep' : 'The limit applies from −20 to 0 dBV', { verdict: v }),
         tile('At −40 dBV (10 mV)', 'at40', at(-40)),
         dynTile(res),
         nmTile(res),
-        tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Against the gain in the middle of the sweep, across all ' + steps.length + ' levels' + (C && C.L && C.L.departureAt !== undefined && C.L.departureAt !== null ? ' · the largest at ' + m(C.L.departureAt, 1) + ' dBV' : '') : ''),
-        tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)))],
-          [retakeFoot(res, 'dBV'), (isFinite(S.step) ? S.step + ' dB apart' : ''), QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')].filter(Boolean).join(' · ')),
+        tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Against the gain where the sweep is cleanest, across all ' + steps.length + ' levels' + (C && C.L && C.L.departureAt !== undefined && C.L.departureAt !== null ? ' · the largest at ' + m(C.L.departureAt, 1) + ' dBV' : '') : ''),
+        tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.sweepTime('tvl', S, plan)))],
+          planFoot(res, S)),
       ];
     },
   };
@@ -773,12 +776,38 @@
       tile('THD+N at ' + one, 'thdnone', lr((c) => [m(C[c].thdnAtOne, 1), C[c].thdnAtOne === null ? '' : 'dB'], (c) => (C[c].thdnAtOne === null ? 'outside the sweep' : QA.pct(C[c].thdnAtOne))), U === 'W' ? 'Into ' + (d.loadOhms || d.R) + ' Ω' : 'At the output'),
       tile('Worst THD+N', 'worst', lr((c) => [m(C[c].worstTopThdn, 1), 'dB'], (c) => QA.pct(C[c].worstTopThdn), v), res && res.stopReason === 'thdn' ? 'Short of the step that stopped the sweep' : (C && (C.L || C.R) && (C.L || C.R).worstTopWindow ? 'Over ' + (C.L || C.R).worstTopWindow : 'Every step'), { verdict: v }),
       tile('Largest output', 'maxout', lr((c) => parts(C[c].maxOut)), res && d.gainDb ? 'Gain at the probe ' + Object.keys(d.gainDb).map((c) => sg(d.gainDb[c], 2)).join(' / ') + ' dB' : ''),
-      tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 3) : DASH, 'dB', '')), res ? 'Against the gain in the middle of the sweep: compression shows below 0' : ''),
+      tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 3) : DASH, 'dB', '')), res ? 'Against the gain where the sweep is cleanest: compression shows below 0' : ''),
       dynTile(res),
       nmTile(res),
-      tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.stepTime(plan.length, S.fft, S.dwell, S.settle)) + ' at most')],
-        [retakeFoot(res, 'dBV'), (isFinite(S.step) ? S.step + ' dB apart' : ''), QA.hzShort(S.freq) + (S.stopAt === 'Off' ? '' : ' · stops above ' + S.stopAt + ' %')].filter(Boolean).join(' · ')),
+      tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.sweepTime('tvl', S, plan)) + ' at most')],
+        planFoot(res, S)),
     ];
+  }
+
+  // A level sweep's Steps tile foot: with a run, that run's own step, tone and stop (the page's settings may have changed
+  // since); before one, the plan as set
+  function planFoot(res, S) {
+    const step = res ? res.stepDb : S.step, freq = res ? res.freq : S.freq, stop = res ? res.stopAt : S.stopAt;
+    return [retakeFoot(res, 'dBV'), (step !== null && step !== undefined && isFinite(step) ? step + ' dB apart' : ''),
+      (isFinite(freq) ? QA.hzShort(freq) : '') + (stop === 'Off' || stop === null || stop === undefined ? '' : ' · stops above ' + stop + ' %')].filter(Boolean).join(' · ');
+  }
+
+  // The frequency sweep's planned steps as the engine plays them (acquire_tvf, sweep_sizes): none above 0.45 × the rate,
+  // and set points that land on the same FFT bin (of their own size, when Adaptive) measured once
+  function tvfPlan(g) {
+    const r = QA.rate(), out = [], seen = {};
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    const binOf = (f, n) => {                       // qa403/signals.bin_centred: off a bin whose tone repeats within 256 frames
+      const step = r / n, per = (kk) => n / gcd(n, kk);
+      let k = Math.max(1, Math.round(f / step));
+      if (per(k) < Math.min(256, n)) k = [k - 1, k + 1].filter((kk) => kk >= 1).sort((a, b) => (per(b) - per(a)) || (Math.abs(a * step - f) - Math.abs(b * step - f)))[0];
+      return k;
+    };
+    QA.stepPoints(g, 'tvf').filter((f) => f <= r * 0.45).forEach((f) => {
+      const n = g.fftMode === 'Adaptive' ? QA.adaptN(f, g.fft) : g.fft, key = n + ':' + binOf(f, n);
+      if (!seen[key]) { seen[key] = 1; out.push(f); }
+    });
+    return out;
   }
 
   QA.tiles = (page) => {

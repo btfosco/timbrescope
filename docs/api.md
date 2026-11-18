@@ -1659,11 +1659,13 @@ calibration taken out where one is stored for this rate and wiring, `calibrated`
 curve; harmonics above the sweep's top aren't counted) (`target`: the output level the step aimed at, dBV, set at the output; else null); `stopped` (why a sweep ended
 early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn`, `level`); `floors` (`[{range, outputRange, L, R}]`, the generator-off noise in dBV on each (input range, output range) the steps used, the output range pinned while silent so the generator's own noise on that range is in the floor; null with `floor` Off); `band`, `weighting`,
 `window`; `retaken` and `missing` (below); and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
-phaseLast, thdFirst`; for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV),
+phaseLast, thdFirst` (the worst and best, the normalised THD and the gains over the steps that didn't overload the
+analyzer's input, which stay in `steps` and are said in a check; over every step only when all overloaded); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
 `regulated {steps, held, capped, missed, tolDb}` (a frequency sweep with `tvf.regulate` On and the level set at the
 output: at how many steps the output was held within `tolDb` of the target; the frequencies where the generator reached
-the ceiling first, or the output wasn't held in four readings; each step's meta carries its own `regulated`), `gainRef` (the gain a linear device would have: the median over the reference stretch, from 3 dB under the loudest
-step down 20 dB), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
+the ceiling first, or the output wasn't held in four readings; each step's meta carries its own `regulated`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
+within 3 dB of its lowest, overloaded steps left out; with fewer than three such, over the stretch from 3 dB under the
+loudest step down 20 dB; with fewer again, the middle half of the sweep), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
 where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`
 (`tvl`; Fielder's noise modulation, as Cabot's Fundamentals of Modern Audio Measurement describes it): `{f (the
 third-octave centres, 20 Hz to 20 kHz), levels (each step's generator level, dBV), chanceDb, ranges (the input ranges
@@ -1682,7 +1684,10 @@ per channel (`tvl`): the static curve, the fundamental against the generator's l
 meeting at a knee (`app/dynamics.py`): `{kind ("linear", "compression", "limiting" (10 : 1 or more), "expansion",
 "upward compression", "upward expansion"), ratio (the steeper slope over the shallower; a linear device's 1 / its
 slope), ratioAtLeast (true at 100 : 1, a slope flat to within the readings), thresholdIn, thresholdOut (dBV at the
-knee; null when linear), slopeBelow, slopeAbove, fitDb (the fit's RMS error), points}`; steps with THD+N above −10 dB
+knee; null when linear), slopeBelow, slopeAbove, fitDb (the fit's RMS error), points, clipping}`; `clipping` is true where a compression or
+limiting bend's steps above the knee reach 1 % THD+N, 20 dB or more over the steps below it (a plain stage swept past
+clipping, which two lines fit as a 'ratio' that only says how far past it the sweep ran), with `thdnAbove` (the worst
+THD+N above the knee, dB): the window and the readings then give no ratio; steps with THD+N above −10 dB
 or that clipped are left out; null under three steps. A knee needs three steps each side, slopes 0.1 apart, and two
 lines leaving under a quarter of one line's squared error.
 
@@ -1726,8 +1731,12 @@ and report plots draw a level sweep against, from the same steps (`dbv`, and per
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
 extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
-and `worstTopThdn` over the steps from −20 to 0 dBV (`worstTopWindow` says so, or `the whole sweep` when none fall there), short of the one that tripped a THD+N stop; `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). `tvf` has `level`; `tvl` has `freq`. `spread` (with settling: how far apart, in dB, the
-step's readings were, the largest on any input; the last is kept)
+and `worstTopThdn` over every step, short of the one that tripped a THD+N stop (no window: the verdict's metric says
+`short of the stop` after such a stop, `every step` otherwise). A `tvl` set by generator level takes `worstTopThdn` over
+the steps from −20 to 0 dBV (`worstTopWindow` says so, or `the whole sweep` when none fall there, and the verdict's
+metric names the same); `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). `tvf` has `level`; `tvl` has `freq`, and the run's own plan: `stepDb` (the step, dB; null for a Custom list) and `stopAt` (the THD+N stop, % or `Off`), as the run was made whatever the page's settings are now. `spread` (with settling: how far apart, in dB, the
+step's readings were, the largest on any input; the last try is kept, or with `settleOn` `Keep the median try` the try
+nearest the tries' median)
 
 ### Output impedance (`zout`)
 

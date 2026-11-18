@@ -336,6 +336,16 @@ def _check_plan(qa, levels: Iterable[float]) -> None:
                            f"ceiling; nothing was played")
 
 
+def _where_level(qa, dbv: float) -> str:
+    """A level the readings give (at the device's output: the recordings are divided by the gain before the inputs) in
+    words: "+49.0 dBV at the device's output (+29.0 dBV on the analyzer's inputs)", or "+9.0 dBV on the inputs" with
+    nothing before them."""
+    ext = max(getattr(qa, "ext_db", (0.0, 0.0)))
+    if abs(ext) < 1e-9:
+        return f"{dbv:+.1f} dBV on the inputs"
+    return f"{dbv:+.1f} dBV at the device's output ({dbv + ext:+.1f} dBV on the analyzer's inputs)"
+
+
 def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: int, channels: str,
            input_range, gain_guess_db: float, dwell_s: float, lo: float, hi: float, window_name: str,
            weighting: str, delay_frames: Optional[float], stop_thdn_db: Optional[float],
@@ -385,8 +395,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # The level at the inputs this step should reach, from the step before (the first: the gain guess).
             ahead = lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
             if ahead > stop_level_dbv + 1e-9:
-                stopped, reason = (f"step {k + 1} would put about {ahead:+.1f} dBV on the inputs, above the "
-                                   f"{stop_level_dbv:+.1f} dBV this sweep may reach"), "level"
+                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead)}, above the "
+                                   f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
                 break
         if progress is not None:
             progress(k, len(plan), set_value)
@@ -535,7 +545,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # falling: against the step before by half the level step (a tenth of a dB at least), or, once three steps are
             # in, by the trend of the last four (a noisy reading scatters about as much as a small step: 0.25 dB steps in
             # a device's noise ended the sweep at step 9 on one step's scatter)
-            half_step = 0.5 * abs(float(lvl) - float(steps[-1].level_dbv)) if steps else STOP_FALLING_DB
+            # (this step is steps[-1] by now: the step before is steps[-2])
+            half_step = 0.5 * abs(float(lvl) - float(steps[-2].level_dbv)) if len(steps) > 1 else STOP_FALLING_DB
             worst_hist.append((float(lvl), float(worst)))
             recent = worst_hist[-4:]
             trend_falling = False
@@ -549,8 +560,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 break
             worst_before = worst
         if stop_level_dbv is not None and expected > stop_level_dbv + 1e-9:
-            stopped, reason = (f"the inputs reached {expected:+.1f} dBV at step {len(steps)}, above the "
-                               f"{stop_level_dbv:+.1f} dBV this sweep may reach"), "level"
+            stopped, reason = (f"step {len(steps)} put {_where_level(qa, expected)}, above the "
+                               f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
             break
     return SweepResult(variable, steps, stopped, reason, retaken, missing)
 
@@ -569,8 +580,8 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
     from the step before (gain_guess_db for the first) and moves up a range and repeats a step that overloads.
     settle_db measures each step again until two readings in a row agree within it (up to settle_tries).
-    stop_level_dbv ends the sweep after a step that put more than that on the inputs (a device with more gain at
-    some frequencies than where it was set). averages records that many blocks per step and averages their spectra's
+    stop_level_dbv ends the sweep after a step that put more than that at the device's output (the level the readings
+    give: on the inputs, less any gain before them; a device with more gain at some frequencies than where it was set). averages records that many blocks per step and averages their spectra's
     power; ns gives each step its own FFT size (see adaptive_n). on_step is called with each Step as it is measured.
     prove has each step prove its block held its own tone, retaking it once or leaving it out (see _sweep)."""
     if levels is not None and len(levels) != len(freqs):
@@ -594,8 +605,8 @@ def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, 
                 prove: Optional[dict] = None) -> SweepResult:
     """Step the generator through `levels` (dBV at the device) at `freq_hz`. stop_thdn_db ends the sweep at the first
     step whose THD+N is above it (for example -20 dB, 10 %), so a device isn't driven on into hard clipping.
-    stop_level_dbv ends it before a step expected to put more than that on the inputs (from the step before, or
-    gain_guess_db for the first), or after one that did. settle_db measures each step again until two readings in a
+    stop_level_dbv ends it before a step expected to put more than that at the device's output (as the readings give it:
+    on the inputs, less any gain before them; from the step before, or gain_guess_db for the first), or after one that did. settle_db measures each step again until two readings in a
     row agree within it (up to settle_tries). prove: as frequency_sweep's; a level sweep's gain may jump (a gate, a
     clipping device), so its steps prove the tone's frequency and that it is heard, not its level."""
     plan = [(lvl, freq_hz, lvl) for lvl in levels]
