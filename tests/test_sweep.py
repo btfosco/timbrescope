@@ -36,7 +36,7 @@ def test_auto_range_keeps_headroom():
 def test_frequency_sweep_of_a_loopback_reads_flat_gain_and_zero_phase():
     qa, fake = armed()
     freqs = S.points(20, 20000, per_octave=1)
-    res = S.frequency_sweep(qa, freqs, -6.0, channels="LR", delay_frames=fake.latency)
+    res = S.frequency_sweep(qa, freqs, -6.0, channels="LR", delay_frames=fake.latency_frames(qa.sample_rate))
     assert res.stopped is None and len(res.steps) == len(freqs)
     for c in "LR":
         assert np.nanmax(np.abs(res.series(c, "gain_db"))) < 0.01
@@ -48,14 +48,14 @@ def test_frequency_sweep_of_a_loopback_reads_flat_gain_and_zero_phase():
 def test_phase_reads_the_analyzer_delay_when_it_is_not_removed():
     qa, fake = armed()
     res = S.frequency_sweep(qa, [1000.0], -6.0, delay_frames=0.0)
-    expect = -360 * res.steps[0].freq_hz * fake.latency / qa.sample_rate
+    expect = -360 * res.steps[0].freq_hz * fake.latency_frames(qa.sample_rate) / qa.sample_rate
     assert res.steps[0].readings["L"].phase_deg == pytest.approx((expect + 180) % 360 - 180, abs=0.05)
 
 
 def test_dwell_plays_longer_and_still_reads_the_block():
     qa, fake = armed()
-    a = S.frequency_sweep(qa, [1000.0], -10.0, delay_frames=fake.latency)
-    b = S.frequency_sweep(qa, [1000.0], -10.0, delay_frames=fake.latency, dwell_s=0.2)
+    a = S.frequency_sweep(qa, [1000.0], -10.0, delay_frames=fake.latency_frames(qa.sample_rate))
+    b = S.frequency_sweep(qa, [1000.0], -10.0, delay_frames=fake.latency_frames(qa.sample_rate), dwell_s=0.2)
     assert b.steps[0].readings["L"].gain_db == pytest.approx(a.steps[0].readings["L"].gain_db, abs=0.005)
     assert b.steps[0].readings["L"].phase_deg == pytest.approx(0.0, abs=0.05)
 
