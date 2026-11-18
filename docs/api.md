@@ -312,7 +312,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) and `ranged` (Noise & hum live raised its input range after a clipped block, its average started again), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) and `ranged` (Noise & hum live raised its input range after a clipped block, its average started again), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
@@ -2393,7 +2393,9 @@ pauses the stream for a moment, an analysis setting is applied to the next resul
 The average restarts whenever the tone or the range changes. A change of wiring, channels, what's connected or its load
 stops live, as does any other change the hookup check covers (the attenuator after the outputs, the gain before the
 inputs, a raised ceiling); and live never starts a tone without the hookup confirmed for the settings it restarts with
-(a listen-only Level & distortion turned to a sine, say). `liveStopped` in the PATCH reply says why. State's `live`
+(a listen-only Level & distortion turned to a sine, say). A change that connects the analyzer again (`analyzer.rate`,
+`analyzer.demo`, `analyzer.demoDevice`) stops live too, and it isn't started again at the new rate: start it again.
+`liveStopped` in the PATCH reply says why, and so do the state's `error` (`Live stopped: …`) and the log. State's `live`
 has `blocks`, `dropped` and `underruns`.
 
 Set at the output, live probes first (single acquisitions, a second or two) and then streams at the level it found:
@@ -2417,7 +2419,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
 - `analyzer.outRange`: `Auto` (the smallest output range that fits each signal, −12 dBV when silent) or −12, −2, 8, 18
-  to pin one; a signal that doesn't fit a pinned range is refused (`AboveCeiling`).
+  to pin one; a signal that doesn't fit a pinned range is refused (`AboveCeiling`). Like `analyzer.settle` and
+  `analyzer.relock`, it goes to the analyzer at once between measurements (live included, which starts again on it);
+  changed while a job runs or the relock is measured, the measurement plays on as its record says and the change
+  takes effect when it ends (the next measurement of a sequence or recipe, and the next pass of a Repeat, take it up).
 - `path.pad` (dB, 0 to 60): an attenuator between each output and the device, fitted at the device's end of the lead.
   Every level, the ceiling and every reading stay the device's; the analyzer plays that much more (through 40 dB,
   −66 dBV at the device is −26 dBV at the outputs), so what its outputs add of their own, hum and noise, comes down
@@ -2668,7 +2673,11 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   unless sent with it: `W` for a power amplifier's recipe, `mW` for a headphone amplifier's, `V` for a line or phono stage's. `location` is the project's own
   folder (`.qa403` is added); `folder` is the folder to put it in, named after the project; with neither, the
   projects folder. A place already taken gives 409 `project_exists`. The hookup must be confirmed again.
-- `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`).
+- `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`). The project's
+  settings come with it, the `analyzer` group's included: while connected, the analyzer is connected again at the
+  project's `analyzer.rate` (and, in demo mode, its `analyzer.demoDevice`) when that differs from the one in use, and
+  otherwise takes the project's `analyzer.outRange`, `analyzer.settle` and `analyzer.relock` at once. If it can't be
+  opened at that rate the project still opens, the analyzer is left disconnected and `status.error` says why.
 - `PATCH /api/v1/project` `{name?, dut?, device?, load?, ...}` → `{project}`: edit its fields, any of those
   `POST /projects` takes, as `PATCH /settings` `{session: {...}}` would (the folder keeps its name; while a recipe
   runs, its rating, the rating's unit and load, the load and `dut` are held: 409 `busy`, see `PATCH /settings`).
@@ -2899,6 +2908,7 @@ shown to a person.
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
+| 409 | `rate_mismatch` | a run, recipe or live start while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a recipe runs, also a change to the Project page's rating, its unit and load, the load or what's connected); a report being written holds its project open (opening, making, importing, copying or closing a project) |
 | 409 | `not_live` | recording, or resetting the peak hold, with live mode off |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
