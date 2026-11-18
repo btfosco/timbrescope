@@ -1388,8 +1388,9 @@ below say, measurement by measurement, what is in it and which settings shape it
   most eight); left out, they are the runs laid over the graph, then the run on show. `{measurement, runs: [{id, label,
   created, name, load, summary}], rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta}`: every reading the
   report prints, one text per run, and `deltaL`/`deltaR` the second less the first (`delta` `difference`: two runs; a
-  percentage follows for volts, watts and ohms) or the spread between least and most (`spread`: more), null where the
-  runs have no number in the same unit there. A run's `label` is its name, else its load where the loads differ, else
+  percentage follows for volts, watts and ohms) or the spread between least and most (`spread`: more; angles on the
+  circle, never negative), null where the runs have no number in the same unit there, with the same words after it
+  ("62.3 dB at 1 kHz": the unit is dB, the words after it are kept on the difference). A run's `label` is its name, else its load where the loads differ, else
   its id and time. `?format=csv` gives the table as CSV; `POST /api/v1/compare/{m}/save` `{runs?}` writes that CSV into
   the project's reports folder and returns `{path, name, rows, runs}`.
 - `GET /api/v1/results/{m}/readings`: the readings as a table, as the report prints them:

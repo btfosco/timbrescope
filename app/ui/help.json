@@ -2074,7 +2074,7 @@
    "title": "Runs side by side",
    "paras": [
     "Every reading of this measurement as a table, with a column for each run: the runs laid over the graph, then the run on show. Lay a run over the graph from the runs under it (Overlay) and it joins the table.",
-    "With two runs the last column is the second less the first: a change in dB for levels and ratios, and a difference with its percentage for volts, watts and ohms. With more, it is the spread between the least and the most. A difference is only given where every run has a number in the same unit.",
+    "With two runs the last column is the second less the first: a change in dB for levels and ratios, and a difference with its percentage for volts, watts and ohms. With more, it is the spread between the least and the most (for angles, around the circle). A difference is only given where every run has a number in the same unit, with the same words after it (“at 1 kHz”).",
     "A column is headed by the run’s name if it has one; by its load where the loads differ, as after a recipe that went through several loads; otherwise by its number and time. So the output at 1, 3 and 10 % distortion into 8 and 4 Ω, the output impedance of two taps, or the noise before and after a change read across one line.",
     "Save as CSV writes the table to the project’s reports folder, for a spreadsheet; the API gives the same at /api/v1/compare/{measurement}."
    ]

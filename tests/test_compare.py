@@ -24,6 +24,24 @@ def test_differences_are_worked_out_only_where_they_mean_something():
     assert CP.labels(recs)[0] == "Before"
 
 
+def test_a_reading_with_words_after_its_unit_takes_the_unit_s_rule():
+    """channels-8: 'dB at 1 kHz' was taken for the unit, so a change in dB got a '% relative' and dBV stayed dBV."""
+    assert CP._delta(["62.3 dB at 1 kHz", "63.3 dB at 1 kHz"]) == "+1.0 dB at 1 kHz"
+    assert CP._delta(["-20.0 dBV at 1 kHz", "-10.0 dBV at 1 kHz"]) == "+10.0 dB at 1 kHz"
+    assert CP._delta(["179.9 ° at 20 Hz", "-179.9 ° at 20 Hz"]) == "+0.2 ° at 20 Hz"            # the angle's wrap too
+    assert CP._delta(["2.000 V at 1 kHz", "2.500 V at 1 kHz"]) == "+0.500 V at 1 kHz (+25.0 % relative)"
+    assert CP._delta(["62.3 dB at 1 kHz", "63.3 dB at 10 kHz"]) is None                    # not the same reading
+    assert CP._parse("62.3 dB at 1 kHz") == (62.3, "dB at 1 kHz", 1)                       # (as the limits read it)
+
+
+def test_the_spread_of_three_angles_is_taken_on_the_circle():
+    """channels-9: the spread of three or more angles was max less min wrapped into ±180: -2.0° for 179°, -179° and 178°."""
+    assert CP._delta(["179.0 °", "-179.0 °", "178.0 °"]) == "3.0 °"
+    assert CP._delta(["170.0 °", "-175.0 °", "0.0 °"]) == "185.0 °"
+    assert CP._delta(["10.0 °", "20.0 °", "30.0 °"]) == "20.0 °"
+    assert CP._delta(["179.0 °", "-179.0 °"]) == "+2.0 °"
+
+
 def test_a_frequency_of_a_kilohertz_or_more_and_a_run_s_length_side_by_side():
     def zout(i, at):
         return {"id": f"r000{i}", "created": f"2026-11-16T10:0{i}:00", "name": None,
