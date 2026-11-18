@@ -395,3 +395,58 @@ def test_a_generator_level_past_the_loads_rating_stops_before_the_sweeps():
     assert not [c for c in r["checks"] if c["level"] == "bad"]
     over = E.parts_checks({"channels": {"L": dict(r["channels"]["L"], level=7.0)}}, s)      # past 2 V (+6.02 dBV) on the 8 Ω load
     assert over and over[0]["level"] == "bad"
+
+
+class _Lifted(OutputStage):
+    """An output whose source has a first-order treble lift, 1 + 0.5 x HP(5 kHz): +0.2 dB at 1 kHz, +3.5 dB at 20 kHz."""
+    FC, K = 5000.0, 0.5
+
+    def apply(self, v, fs, carry=None, key=""):
+        from qa403.dut import _recursion
+        v = np.asarray(v, float)
+        wc, T = 2 * np.pi * self.FC, 1.0 / fs
+        a, c = (2 / T) / (2 / T + wc), (2 / T - wc) / (2 / T + wc)      # bilinear high-pass: y = a (x - x1) + c y1
+        x1, y1 = (carry.get("lift" + key) if carry is not None else None) or (0.0, 0.0)
+        u = np.empty_like(v)
+        u[0] = a * (v[0] - x1)
+        u[1:] = a * (v[1:] - v[:-1])
+        hp = _recursion(u, c, y1)
+        if carry is not None and len(v):
+            carry["lift" + key] = (float(v[-1]), float(hp[-1]))
+        return super().apply(v + self.K * hp, fs, carry, key)
+
+
+def test_the_swap_s_at_most_holds_where_the_response_rises_away_from_1_khz():
+    """loads-r2-1: "at most P" with P read at 1 kHz was untrue for a treble lift (207 mW said, 353 mW taken by the 4 Ω
+    load at the top of the band): P is the highest level the first pass read, at any tone, into the second load."""
+    import re
+    stage = _Lifted(r_ohm=1.0, load_ohm=8.0, input_ohm=100e3)
+    qa, fake = amp(stage)
+    r, prompts = run(qa, stage, zsettings(level=-20.0), 4.0)
+    text = prompts[0][0]
+    m = re.search(r"rated for at least ([0-9.]+) mW: it takes at most ([0-9.]+) mW at this level", text)
+    assert m, text
+    said = float(m.group(2)) / 1000
+    taken = max(r["channels"][c]["watts2"] for c in "LR")
+    assert taken > 1.5 * 0.207                                           # well above what the level at 1 kHz puts in
+    assert taken <= said * 1.005, (taken, said, text)                   # the most the 4 Ω load took is within what it said
+    top = max(10 ** (r["channels"][c]["level"] / 20) for c in "LR")      # the first pass's highest output
+    assert said == pytest.approx(top * top / 4.0, rel=0.01)
+    assert float(m.group(1)) / 1000 == pytest.approx(2 * said, rel=0.01)
+
+
+def test_the_swap_s_load_error_words_are_plain_figures():
+    """loads-r2-2: a load's share of the error printed as "1e+02 times" or "8e-05 times": plain figures, and next to
+    nothing for a share under a hundredth."""
+    import re
+    for r1, r2, want in ((10000.0, 9900.0, "the 9.9 kΩ load about 100 times that"),
+                         (8.0, 7.99, "the 8 Ω load a few % off its value puts about 800 times that into the figure, "
+                                     "the 7.99 Ω load about 800 times that"),
+                         (8.0, 100000.0, "the 8 Ω load a few % off its value puts about as much into the figure, "
+                                         "the 100 kΩ load next to nothing"),
+                         (32.0, 1e6, "the 1 MΩ load next to nothing"),
+                         (600.0, 10000.0, "the 10 kΩ load about 0.064 times that"),
+                         (8.0, 4.0, "the 4 Ω load about 2 times that")):
+        text = Z.swap_text(r1, r2, 0.01, "amp" if r1 <= 16 else "line")
+        assert want in text, text
+        assert not re.search(r"\de[+-]?\d", text), text

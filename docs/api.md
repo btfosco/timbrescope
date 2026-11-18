@@ -1789,10 +1789,12 @@ only with `zout.openOk`). Refused before anything plays (`400 zout_setup`) witho
 or with no load unless allowed. With the level set at the generator, the output is read once at 1 kHz before the
 sweeps; where it passes what the bench's parts allow (the load's rating `session.loadWatts`, a divider's
 `path.extMaxV`) the run fails there, saying so. The pause before the second pass says what the second load takes at
-the level the first pass read (V² ÷ R2, as the recipe card has it: into a smaller second load, or after no load, the level
-falls by the output impedance's share, so it says "at most"; into a larger one it rises, so it says "or more") and asks
-for one rated for twice that. It says too how far each load's error carries into the figure, each load named (8 and 4 Ω:
-about once for the 8 Ω, 2 times for the 4 Ω; more where the output impedance is a sizeable part of the loads). From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
+the highest level the first pass read, at any of its tones (V² ÷ R2: the recipe card has it at 1 kHz, but a response that
+rises away from 1 kHz puts more into the load there; into a smaller second load, or after no load, the level falls by the
+output impedance's share at every tone, so it says "at most"; into a larger one it rises, so it says "or more") and asks
+for one rated for twice that. It says too how far each load's error carries into the figure, each load named, in plain
+figures (8 and 4 Ω: about once for the 8 Ω, 2 times for the 4 Ω; 8 and 7.99 Ω: about 800 times each; a share under a
+hundredth is "next to nothing"; more where the output impedance is a sizeable part of the loads). From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
 load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced) and, where `zout.cin` is typed (pF, 0 unless typed: the analyzer's sheet gives none and cables differ), the input's and cable's capacitance, as an admittance per frequency; a check asks for it where the output impedance reads over 5 kΩ at the top of the band (200 pF reads 38 kΩ 10 % low at 10 kHz, 28 % at 20 kHz). The impedance jig takes `imp.cin` at its node the same way. Results:
 `loads [R1, R2]`, `inputOhms`, `nominal` (`zout.nominal`, the damping factor's reference), `level`, `drive`,
 `inputRange`, `ends {lo, hi}` (the series' first and last tones in Hz, named as set: 25 and 16 kHz for `ISO`'s two-thirds
