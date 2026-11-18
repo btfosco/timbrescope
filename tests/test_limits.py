@@ -1,4 +1,6 @@
 """Limits on any reading (at least, at most, a margin) and limit curves, beside each measurement's own limit."""
+import math
+
 import numpy as np
 import pytest
 
@@ -155,3 +157,96 @@ def test_a_rule_on_a_frequency_of_a_kilohertz_or_more_is_in_the_reading_s_own_un
     assert next(r for r in RD.readings_rows("fr", fr) if r[0] == "−3 dB, high")[1] == "20000 Hz"
     g = LM.grade_rules("fr", fr, [{"meas": "fr", "reading": "−3 dB, high", "channel": "LR", "min": 20000.0, "max": None, "margin": 0.0}])
     assert g[0]["state"] == "fail" and g[0]["values"]["L"] == 19960.0
+
+
+def test_a_response_s_curve_is_a_tolerance_measured_toward_the_side_the_response_lies_on():
+    """R8: under a one-sided curve (+0 / −1 dB) a dip to −0.6 dB has used 60 % of it and a flat response at the reference
+    none (not all of the closed side); either side is measured from the reference; an open side uses none; points whose
+    lines don't hold the reference (a stopband) and sides narrower than 0.2 dB aren't measured."""
+    f = np.array([20.0, 100.0, 1000.0, 10000.0, 20000.0])
+    lo, hi = np.full(5, -1.0), np.zeros(5)
+    assert LM.tolerance_used(f, np.zeros(5), lo, hi) == (0.0, 20.0)
+    used, at = LM.tolerance_used(f, np.array([-0.6, -0.2, 0.0, -0.3, -0.45]), lo, hi)
+    assert used == pytest.approx(0.6) and at == 20.0
+    two = (f[:2], np.full(2, -1.0), np.full(2, 0.5))
+    assert LM.tolerance_used(two[0], np.array([0.4, -0.4]), two[1], two[2])[0] == pytest.approx(0.8)      # 0.4 of +0.5 above
+    # +0.5 / −1 holds the reference off-centre: 0.7 of −1 below from the reference, 0.45 of 0.75 from its centre: the smaller
+    assert LM.tolerance_used(two[0], np.array([0.1, -0.7]), two[1], two[2])[0] == pytest.approx(0.6)
+    assert LM.tolerance_used(f[:1], np.array([3.0]), np.array([-1.0]), np.array([np.nan]))[0] == 0.0     # open above: no limit there
+    assert LM.tolerance_used(f[:1], np.array([-25.0]), np.array([np.nan]), np.array([-20.0])) == (None, None)    # a stopband
+    assert LM.tolerance_used(f[:1], np.array([0.0]), np.array([-0.1]), np.array([0.1])) == (None, None)     # ±0.1: too tight to grade
+    assert LM.tolerance_used(f[:1], np.array([0.005]), np.array([-1.0]), np.array([0.01])) == (None, None)  # +0.01 is +0: too tight above
+    # a reading that isn't a number is left out, wherever it comes: it never hides the shares after it
+    assert LM.tolerance_used(f[:2], np.array([np.nan, -0.9]), np.full(2, -1.0), np.zeros(2)) == (pytest.approx(0.9), 100.0)
+    # through the verdict: a response 0.8 dB down at 20 Hz under a +0 / −1 dB curve passes with 80 % used, and a report
+    # grades it marginal; flat at the reference under the same curve, none of it is used: a plain pass
+    from app import report as RP
+    fs = [20.0, 50.0, 100.0, 1000.0, 10000.0, 20000.0]
+    curve = LM.check_curve("fr", {"name": "+0 / −1 dB", "points": [[20, -1, 0], [20000, -1, 0]]})
+    droop = {"refHz": 1000.0, "channelsPlayed": "L", "graph": {"L": {"f": fs, "gain": [9.2, 9.7, 9.95, 10.0, 9.9, 9.6]}}}
+    v = LM.grade("fr", droop, {"fr": None}, {"curves": {"fr": curve}})
+    ch = v["curve"]["channels"]["L"]
+    assert v["pass"] and ch["used"] == pytest.approx(0.8) and ch["usedAt"] == 20.0
+    g = RP.grade("fr", v)
+    assert g["grade"] == "marginal" and g["curveUsed"] == pytest.approx(0.8)
+    assert "MARGINAL: 80 % of the limit curve's tolerance used" in RP._grade_line(dict(g, runId="r0001", measurement="fr"))
+    flat = {"refHz": 1000.0, "channelsPlayed": "L", "graph": {"L": {"f": fs, "gain": [10.0] * 6}}}
+    v = LM.grade("fr", flat, {"fr": None}, {"curves": {"fr": curve}})
+    assert v["pass"] and v["curve"]["channels"]["L"]["used"] == 0.0 and RP.grade("fr", v)["grade"] == "pass"
+    # a stepped sweep's curve is THD+N at most, not a tolerance about a reference: nothing is measured as one
+    tvf = {"channelsPlayed": "L", "steps": [{"f": 100.0, "L": {"thdn": -70.0}}, {"f": 1000.0, "L": {"thdn": -61.0}}]}
+    v = LM.grade("tvf", tvf, {"tvf": None}, {"curves": {"tvf": LM.check_curve("tvf", {"points": [[100, -60], [1000, -60]]})}})
+    assert v["pass"] and "used" not in v["curve"]["channels"]["L"] and RP.grade("tvf", v)["grade"] == "pass"
+
+
+def test_a_curve_s_band_off_the_reference_takes_the_smaller_share_and_never_grades_closer_cleaner():
+    """R8 (review): a band that holds the reference off-centre has no nominal the curve says. "From this run" puts ±0.5 dB
+    about a good unit's response ([−0.9, +0.1] where it reads −0.4 dB); a specification puts +0.5 / −3 dB about the
+    reference. The share is the smaller of the two readings (from the reference toward the side, and from the band's
+    centre): a unit 0.3 dB under the good one is 60 % used, not marginal; further toward the line, more used; a flat unit
+    under +0.5 / −3 dB or +0.05 / −1 dB uses none of it. A side under 0.2 dB from the reference has no marginal band
+    (the floor), so a unit flatter than the good one, on that side, is never marginal there."""
+    from app import report as RP
+    hz = [20, 31.5, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 16000, 20000]
+
+    def resp(top):                                     # flat to 5 kHz, then falling (or rising) to `top` at 20 kHz
+        return [0.0 if f <= 5000 else top * math.log(f / 5000) / math.log(4) for f in hz]
+    good = resp(-0.4)
+    curve = LM.check_curve("fr", {"name": "From this run", "points": [[f, round(v - 0.5, 2), round(v + 0.5, 2)] for f, v in zip(hz, good)]})
+    assert curve["points"][-1] == [20000, -0.9, 0.1]
+
+    def graded(top):
+        res = {"refHz": 1000.0, "channelsPlayed": "L", "graph": {"L": {"f": hz, "gain": [10 + g for g in resp(top)]}}}
+        v = LM.grade("fr", res, {"fr": None}, {"curves": {"fr": curve}})
+        ch = v["curve"]["channels"]["L"]
+        return ch["used"], ch["by"], RP.grade("fr", v)["grade"]
+    assert graded(-0.4)[0] < 0.05 and graded(-0.4)[2] == "pass"                     # the good unit itself
+    assert graded(-0.7) == (pytest.approx(0.6), pytest.approx(0.2), "pass")        # 0.3 dB under it: 60 % of ±0.5, not marginal
+    assert graded(-0.82)[0] == pytest.approx(0.84) and graded(-0.82)[2] == "marginal"   # 0.08 dB from the lower line: marginal
+    shares = [graded(t)[0] for t in (-0.4, -0.55, -0.7, -0.85)]
+    assert shares == sorted(shares)                                                 # further from the good unit, never less used
+    assert graded(0.05)[2] == "pass" and graded(0.05)[0] < 0.2                      # flatter than it, where +0.1 is under the floor
+    # a specification's +0.5 / −3 dB: a flat unit uses none of it, 0.45 dB up is marginal, 2.5 dB down (0.5 dB from a
+    # line 3.5 dB wide) reads the smaller share: 71 % from the centre, a pass
+    one = lambda y, lo, hi: LM.tolerance_used(np.array([1000.0]), np.array([y]), np.array([lo]), np.array([hi]))[0]   # noqa: E731
+    assert one(0.0, -3.0, 0.5) == 0.0 and one(0.45, -3.0, 0.5) == pytest.approx(0.9) and one(-2.5, -3.0, 0.5) == pytest.approx(0.714, abs=0.001)
+    assert one(-0.6, -1.0, 0.0) == pytest.approx(0.6) and one(0.4, -0.5, 0.5) == pytest.approx(0.8)   # +0 / −1 and ±0.5: as R8 says
+    # +0.05 / −1 dB: a nearly flat unit uses none of it (its +0.05 side is under the floor), 0.1 dB from the −1 line is marginal
+    assert one(0.003, -1.0, 0.05) == 0.0 and one(-0.416, -1.0, 0.05) == pytest.approx(0.112, abs=0.001) and one(-0.9, -1.0, 0.05) > 0.75
+
+
+def test_a_step_that_grades_pass_or_fail_only_is_never_marginal():
+    """R8: grade(..., marginal=False) keeps the pass and the fail, takes marginal off and says so (marginalOff); each
+    rule's state reads pass where it would have read marginal, so the page's limits panel says what the graph's head says."""
+    res = {"meas": "thd", "channels": {"L": {"thdn": -80.5, "gain": 0.05}}, "channelsPlayed": "L"}
+    rules = [{"meas": "thd", "reading": "Gain", "channel": "LR", "min": -0.1, "max": 0.1, "margin": 0.2}]
+    v = LM.grade("thd", res, {"thd": -80.0}, {"rules": rules})
+    assert v["pass"] and v["marginal"] and "marginalOff" not in v and v["more"][0]["state"] == "marginal"
+    off = LM.grade("thd", res, {"thd": -80.0}, {"rules": rules}, marginal=False)
+    assert off["pass"] and off["marginal"] is False and off["marginalOff"] is True
+    assert off["more"][0]["state"] == "pass" and off["more"][0]["marginal"] == {"L": False} and off["more"][0]["ok"] is True
+    failing = [dict(rules[0], max=0.01)]
+    assert LM.grade("thd", res, {"thd": -80.0}, {"rules": failing}, marginal=False)["more"][0]["state"] == "fail"      # a fail stays one
+    bad = LM.grade("thd", dict(res, channels={"L": {"thdn": -79.0}}), {"thd": -80.0}, marginal=False)
+    assert bad["pass"] is False and bad["marginalOff"] is True
+    assert LM.grade("thd", res, {"thd": None}, marginal=False) is None              # nothing to grade: no verdict

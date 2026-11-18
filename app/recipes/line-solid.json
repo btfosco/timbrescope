@@ -92,7 +92,8 @@
    "ask": "Connect the analyzer's outputs to the stage's inputs again.",
    "note": "",
    "limit": -80.0,
-   "onFail": "continue"
+   "onFail": "continue",
+   "askAfterPrevious": true
   },
   {
    "name": "Response",

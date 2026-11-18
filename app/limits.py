@@ -14,6 +14,17 @@ frequency. Either side of a point may be left open (null).
 
 grade() gives the whole verdict: the measurement's own, with the rules and the curve that apply to it, and one pass or
 fail for all of them.
+
+A response's curve is a tolerance in dB about the reference (0 dB, the gain at the reference frequency): +0.5 / −0.5,
+or one-sided, +0 / −1. How much of it the response uses is measured point by point. Where the band is plainly about the
+reference (centred on it, closed at it on one side, or open on one side), toward the side the reading lies on, from the
+reference: −0.6 dB under a +0 / −1 dB curve is 60 % used, and a reading at the reference itself uses none of it,
+whichever side is closed. Where the band holds the reference off-centre with both lines away from it (+0.5 / −3 dB as a
+specification states it, or ±0.5 dB about a good unit's own response, as "From this run" makes one), the curve doesn't
+say whether its nominal is the reference or the band's centre, and the two give the same reading different shares: the
+smaller is taken, so a pass reads marginal there only when it is close to a line either way. A side narrower than
+TOLERANCE_FLOOR from the reference has no marginal band (a share of it would be the analyzer's own flatness): a
+reading there is never marginal. The report grades a pass with more than three quarters used as marginal.
 """
 from __future__ import annotations
 
@@ -32,6 +43,9 @@ CURVED = ("fr", "tvf")
 MAX_RULES = 60
 MAX_POINTS = 400
 CHANNELS = ("LR", "L", "R")
+TOLERANCE_FLOOR = 0.2           # dB: a tolerance tighter than this has no marginal band (it would sit inside the analyzer's flatness)
+NOMINAL_EPS = 0.01              # dB: a curve's line this near the reference is at it, and a band whose lines are this near
+                                # mirroring each other is centred on it (points are typed, or made, to hundredths of a dB)
 
 
 class LimitError(ValueError):
@@ -152,10 +166,65 @@ def curve_at(points: List[list], f: np.ndarray, side: int) -> np.ndarray:
     return out
 
 
+def _about_reference(lo: float, hi: float) -> bool:
+    """Whether a curve's band at a point (its lines holding the reference between them) is plainly a tolerance about the
+    reference (0 dB): open on one side, closed at the reference on one side (+0 / −1), or centred on it (±0.5). A band
+    off-centre with both lines away from the reference (+0.5 / −3, or [−0.9, +0.1] about a good unit's −0.4 dB) isn't:
+    its nominal may be the reference or the band's centre."""
+    return (math.isnan(lo) or math.isnan(hi) or abs(lo) <= NOMINAL_EPS or abs(hi) <= NOMINAL_EPS
+            or abs(lo + hi) <= NOMINAL_EPS)
+
+
+def _share_from_reference(y: float, below: float, above: float) -> Optional[float]:
+    """The share of a tolerance about the reference a reading uses, toward the side it lies on (below, above: each
+    side's width from the reference, inf where open): none at the reference itself or on an open side; None where that
+    side is narrower than TOLERANCE_FLOOR (too tight to grade a share of: a closed side read past is outside, a fail)."""
+    if y == 0:
+        return 0.0 if max(below, above) >= TOLERANCE_FLOOR else None
+    side = above if y > 0 else below
+    if side < TOLERANCE_FLOOR:
+        return None
+    return 0.0 if math.isinf(side) else abs(y) / side
+
+
+def tolerance_used(f: np.ndarray, y: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> tuple:
+    """How much of a tolerance about the reference (0 dB) a response uses: (the largest share, the frequency there), or
+    (None, None) where no point is measured. A point whose band is plainly about the reference (_about_reference) is
+    measured from the reference toward the side the reading lies on (y / highest above it, y / lowest below it; an open
+    side is no limit, none used; a reading at the reference uses none of either side, so a closed side, +0 dB, isn't
+    100 % used by a flat response). A band that holds the reference off-centre is measured both from the reference and
+    from its centre (the distance from the centre over the half-width), and the smaller share is taken: marginal there
+    only when the reading is close to a line either way, never for a flat unit under +0.5 / −3 dB. A side narrower than
+    TOLERANCE_FLOOR from the reference counts as none used there (it has no marginal band from the reference), so a
+    reading on it is never marginal: a unit flatter than the good one a curve was made from, on the side where the good
+    unit's response leaves less than 0.2 dB to the reference. Left out: a point outside the curve's span, one whose lines
+    don't hold the reference (a filter's stopband, a tone control's lifted window: no tolerance about the reference
+    there), a band about the reference narrower than TOLERANCE_FLOOR on the reading's side, and a reading that isn't a
+    number."""
+    best, at = None, None
+    for fi, yi, l, h in zip(f, y, lo, hi):
+        if not math.isfinite(yi) or (math.isnan(l) and math.isnan(h)):
+            continue                                      # no reading there, or outside the curve's span
+        if not ((math.isnan(l) or l <= NOMINAL_EPS) and (math.isnan(h) or h >= -NOMINAL_EPS)):
+            continue                                      # its lines don't hold the reference
+        below = math.inf if math.isnan(l) else max(0.0, -l)
+        above = math.inf if math.isnan(h) else max(0.0, h)
+        share = _share_from_reference(yi, below, above)
+        if not _about_reference(l, h) and (h - l) / 2 >= TOLERANCE_FLOOR:
+            # off-centre, both lines closed: the smaller of the two readings. A side too tight to grade from the
+            # reference is never marginal from there (none used), so a flat unit under +0.05 / −1 dB isn't marginal
+            centre = abs(yi - (h + l) / 2) / ((h - l) / 2)
+            share = min(0.0 if share is None else share, centre)
+        if share is not None and (best is None or share > best):
+            best, at = share, fi
+    return best, at
+
+
 def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
     """The curve held against the run: {"name", "pass", "channels": {c: {"pass", "by", "at", "points"}}}; by: the least
     room left inside the curve in dB (negative: that far outside), at: where. None when no point of the run lies under
-    the curve."""
+    the curve. A response's curve (fr) also gives each channel `used`, the largest share of the tolerance about the
+    reference it uses (tolerance_used), and `usedAt`, where; null where no point is measured as a tolerance."""
     chans = {}
     played = results.get("channelsPlayed") or "LR"
     if m == "fr":
@@ -183,6 +252,10 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
             continue
         k = int(np.argmin(np.where(covered, room, np.inf)))
         chans[c] = {"pass": bool(room[k] >= 0), "by": E.num(float(room[k]), 3), "at": E.num(float(f[k]), 2), "points": int(covered.sum())}
+        if m == "fr":
+            used, at = tolerance_used(f, y, lo, hi)
+            chans[c]["used"] = None if used is None else E.num(float(used), 3)
+            chans[c]["usedAt"] = None if at is None else E.num(float(at), 2)
     if not chans:
         return None
     return {"name": curve["name"], "pass": all(ch["pass"] for ch in chans.values()), "channels": chans,
@@ -230,10 +303,23 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     return out
 
 
-def grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] = None) -> Optional[dict]:
+def grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] = None, marginal: bool = True) -> Optional[dict]:
     """The whole verdict for a run: the measurement's own limit (engine.verdict, unchanged where nothing more applies),
     then the rules and the curve. `pass` is all of them; `own` is the measurement's own alone; `more` the rules;
-    `curve` the curve; `marginal` when it passes with a rule inside its margin."""
+    `curve` the curve; `marginal` when it passes with a rule inside its margin. marginal False (a recipe's step that
+    turns the marginal grade off): `marginal` is false whatever the margins, each rule's state reads pass where it
+    would have read marginal (its per-channel marginal false), and `marginalOff` says so, so the page and the report
+    grade it pass or fail only."""
+    v = _grade(m, results, limits, extra)
+    if v is not None and not marginal:
+        v = dict(v, marginal=False, marginalOff=True)
+        if v.get("more"):                              # each rule too: a pass inside its margin reads pass, on the page as in reports
+            v["more"] = [dict(x, state="pass" if x.get("state") == "marginal" else x.get("state"),
+                              marginal={c: False for c in (x.get("marginal") or {})}) for x in v["more"]]
+    return v
+
+
+def _grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] = None) -> Optional[dict]:
     v = E.verdict(m, results, limits)
     extra = extra or {}
     if results is None or (not extra.get("rules") and not (extra.get("curves") or {}).get(m)):

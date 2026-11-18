@@ -157,6 +157,12 @@ by_w = cond('drive == "Output watts"', lambda g: g.get("drive") == "Output watts
 sine = cond('wave == "Sine"', lambda g: g["wave"] == "Sine")
 
 
+def _stepped(by: Callable[[dict], bool]) -> Callable[[dict], bool]:
+    """A level sweep's From and To: in force with the drive `by` and the even steps (Levels “Steps”), not with your own
+    list of levels (“Custom”), which plays the list in their place."""
+    return cond(by.when + ' and plan != "Custom"', lambda g: by(g) and g.get("plan") != "Custom")
+
+
 def drive_fields(volts=1.0, watts=1.0, when=None) -> Dict[str, Field]:
     """Set the level by: the generator (dBV at the device's input), or a target at the device's output in volts RMS
     or watts into the load named on the Project page. A probe at a low level measures the gain first."""
@@ -186,9 +192,12 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         # W for a power amplifier, mW for a headphone amplifier, V for a line or phono stage: it follows the kind of
         # device ("What it is") while no rating is given (see controller._unit_for_kind)
         "ratedUnit": E("label", "W", "Rated output in", ("W", "V", "mW"), "rated", relevant=lambda g: g["dut"] == "device"),
-        # the load a rating in watts is into: the one named when the rating was stated, kept while a recipe's step
-        # connects another (50 W into 8 Ω stays 20 V into 4 Ω); 0: the load named above. Set by the app (controller)
-        "ratedLoad": N("label", 0.0, "The load the rating is into", 0.0, 1e6, "Ω", "rated",
+        # the load a rating in watts is into: the one the Project page named, kept while a recipe's step connects
+        # another and when the rating is edited then, until the person names a load (it still reads 50 W into 8 Ω, and
+        # an S/N is stated against its 20 V, while a level taken from it is a power into the 4 Ω connected); 0: the
+        # load named above; -1: none, the page named none when a step connected one, which never stands in for it (the
+        # rating can't be worked out until a load is named above). Set by the app (controller)
+        "ratedLoad": N("label", 0.0, "The load the rating is into", -1.0, 1e6, "Ω", "rated",
                        relevant=cond('dut == "device" and ratedUnit != "V"', lambda g: g["dut"] == "device" and g.get("ratedUnit", "W") != "V")),
         "ceiling": N("label", CEILING_DBV, "Ceiling: the most the outputs may play", CEILING_DBV, CEILING_MAX_DBV, "dBV", "ceiling",
                      relevant=lambda g: g["dut"] != "jig"),
@@ -401,13 +410,13 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
     },
     "tvl": {
         "freq": N("run", 1000.0, "Frequency", 1.0, 96000.0, "Hz", "st_freq"),
-        "from": N("run", -40.0, "From, at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
-        "to": N("run", 0.0, "To, at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=by_gen),
+        "from": N("run", -40.0, "From, at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=_stepped(by_gen)),
+        "to": N("run", 0.0, "To, at the device", -120.0, CEILING_DBV, "dBV", "gen_level", relevant=_stepped(by_gen)),
         "drive": E("run", "Generator", "Set the levels by", DRIVES, "drive"),
-        "fromV": N("run", 0.01, "From, at its output", 1e-4, 100.0, "V", "drive", relevant=by_v),
-        "toV": N("run", 1.0, "To, at its output", 1e-4, 100.0, "V", "drive", relevant=by_v),
-        "fromW": N("run", 0.01, "From, at its output", 1e-5, 1000.0, "W", "drive", relevant=by_w),
-        "toW": N("run", 10.0, "To, at its output", 1e-5, 1000.0, "W", "drive", relevant=by_w),
+        "fromV": N("run", 0.01, "From, at its output", 1e-4, 100.0, "V", "drive", relevant=_stepped(by_v)),
+        "toV": N("run", 1.0, "To, at its output", 1e-4, 100.0, "V", "drive", relevant=_stepped(by_v)),
+        "fromW": N("run", 0.01, "From, at its output", 1e-5, 1000.0, "W", "drive", relevant=_stepped(by_w)),
+        "toW": N("run", 10.0, "To, at its output", 1e-5, 1000.0, "W", "drive", relevant=_stepped(by_w)),
         "step": N("run", 2.0, "Step", 0.1, 20.0, "dB", "st_step"),
         "plan": E("run", "Steps", "Levels", ("Steps", "Custom"), "st_levels"),
         "list": T("-40, -30, -20, -10, -6, -3, 0", "Levels", "st_levels", "run", cond('plan == "Custom"', lambda g: g.get("plan") == "Custom")),

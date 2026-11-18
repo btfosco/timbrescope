@@ -5,7 +5,7 @@ How to use the API, the safety rules and worked examples are in [api.md](api.md)
 
 ## Endpoints
 
-All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 137 in all.
+All under `http://127.0.0.1:8403` (or the port in `~/.timbrescope/api.json`), every one needing `Authorization: Bearer <token>`. 138 in all.
 Body lists the fields each one's JSON body takes: any other is refused (400 `bad_request`, naming it), and nothing is done.
 
 | Method | Path | Body | What it does |
@@ -35,7 +35,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/jobs/{jobId}/wait` |  | Wait for a job to finish: ?timeout=S (default 120, at most 600). It answers sooner when the job stops to wait for the bench (state waiting), and with the job still running when the timeout passes. |
 | POST | `/api/v1/jobs/{jobId}/cancel` | none | Cancel a job (it stops at the next step, outputs silent). |
 | GET | `/api/v1/recipes` |  | Every recipe: the built-in ones, your own, and what is planned (kind planned: not to be run), each at its default levels; folder: the recipe folder; unreadable: [{file, error}], the files in it that can't be read as recipes. |
-| POST | `/api/v1/recipes` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `steps`, `from`, `ifExists`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}], from?, ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored. |
+| POST | `/api/v1/recipes` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `steps`, `from`, `ifExists`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?}], from?, ifExists?: rename (the default: the first free id) / refuse (409 recipe_exists when the name is taken) / replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored. |
 | POST | `/api/v1/recipes/check` | `recipe`, `original`, `editing`, `levels` | Check a recipe without keeping it: {recipe, original?: an id or a recipe, editing?: the id being edited, levels?: {level: choice}} -> {ok, problem, problems, id, file, clash, changes, steps, picks, levelText, worked, text}. Needs no project. |
 | POST | `/api/v1/recipes/import` | `path`, `ifExists`, `save`, `name` | Read a recipe file in as one of your own: {path, ifExists?: refuse (the default) / replace / rename, save?: true}. With save false, only read: {recipe, id, file, clash}. name is not taken (the recipe keeps the name its file gives) and is ignored. |
 | GET | `/api/v1/recipe-runs` |  | The open project's runs of recipes, oldest first: which recipe, when, how it ended, each step's outcome. |
@@ -56,11 +56,11 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | PUT | `/api/v1/recipes/{id}` | `name`, `about`, `needs`, `device`, `session`, `levels`, `every`, `steps`, `from`; taken back and ignored (a recipe as GET gives it): `id`, `kind`, `file`, `order`, `made`, `changed`, `format`, `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl` | Replace one of your own recipes: the recipe, as POST /recipes takes it but without ifExists ({name, about?, needs?, device?, session?, levels?, every?, steps, from?}, and the app's own fields id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl taken and ignored); its id and file stay what they are (a built-in one can't be changed: copy it). |
 | DELETE | `/api/v1/recipes/{id}` | none | Delete one of your own recipes. |
 | POST | `/api/v1/recipes/{id}/copy` | `name` | A copy of any recipe as one of your own, to change: {name?}. |
-| GET | `/api/v1/recipes/{id}/levels` |  | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words}. Without a project, its defaults. |
+| GET | `/api/v1/recipes/{id}/levels` |  | The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults. |
 | PUT | `/api/v1/recipes/{id}/levels` | `levels`, `every` | Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per recipe id; a run that names no level, or no every, runs at these. Answers as GET. |
 | POST | `/api/v1/recipes/{id}/run` | `show`, `levels`, `every` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs at each entry of that level in turn, a round each, kept as a recipe run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the recipe: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default. |
 | POST | `/api/v1/recipes/{id}/export` | `path` | Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}. |
-| POST | `/api/v1/jobs/{jobId}/continue` | `by`, `answer` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it. |
+| POST | `/api/v1/jobs/{jobId}/continue` | `by`, `answer` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by?, answer?}. Only once the person at the bench has done it. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user. |
 | POST | `/api/v1/live/start` | `measurement`, `show` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
 | POST | `/api/v1/live/peak/reset` | none | Start live mode's peak hold again from the next block. |
 | POST | `/api/v1/live/record` | `seconds` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
@@ -108,6 +108,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/view` |  | What the window shows: {page}. |
 | PUT | `/api/v1/view` | `page` | Show a page in the window: {page: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf/project/recipes/analyzer/signal}. |
 | POST | `/api/v1/window` | `command`, `args`, `timeout`, `done`, `ok`, `looks` | Ask the window to do something of its own, and hear how it then looks: {command, args?, timeout?}. command: looks (nothing but the answer); a menu command (run, once, stop, check, guide, explain, find, undo, redo, mono-toggle, layout-A/B/C, layout-next, theme-dark/light/auto/toggle, run-older, run-newer); topic-KEY (open a Guide topic), topic-close, page-PAGE; on the graph on show, in its own units: zoom {x0, x1, y0?, y1?}, zoom-back, zoom-reset, cursor {x}, cursor-clear, pin {x}, pin-remove {n}, pins-clear, marker {id}, marker-close, channel {channel: L/R, shown?}, snap {on?}, plot-height {px}; and dates {format: Auto/ISO/Day first/Month first}, fold {panel: 'page:Title', folded?}, tile {tile, shown?}, tiles-all, sort {table, column, descending?}. The window answers an ask with {done: n, ok, looks}. Returns {n, command, done, reason, window}: done false when no window is open (window null) or the command had nothing to do; window: {page, layout, theme, appearance, dates, mono, channels, snap, guide, topic, folded, tiles, tilesOff, sort, plotHeight, graph: {kind, title, view, x, y, zoomed, markers, marker}, cursor: {x, readings}, pins: [{x, readings}]}. |
+| POST | `/api/v1/window/front` | none | Bring the window to the front: back from the Dock if it was minimised, the app shown if it was hidden, the window in front of the others and the app made active (what opening Timbrescope.app while it runs asks for). Returns {window, front}: window false when there is none to show (headless, or the self-test's hidden one), and true for an app with a window from the moment its API answers, while it is still starting; front true once the window has done it, false when it couldn't within 3 s (it then does it as soon as it can, an app still starting once its window is open). |
 | GET | `/api/v1/project` |  | The open project ({id, name, path, created, fields, runs}), or null on the welcome screen. |
 | PATCH | `/api/v1/project` | a session setting (the Project page's fields): `name`, `dut`, `kind`, `device`, `model`, `serial`, `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ratedLoad`, `ceiling`, `rs`, `operator`, `notes` | Edit the open project's fields: {name?, dut?, device?, model?, serial?, tubes?, operator?, notes?, or any other of the session settings}. |
 | GET | `/api/v1/projects` |  | The projects folder's projects, the recent list and the preferences. |
@@ -176,7 +177,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `loadTol` | The load's tolerance | 0 … 50 | `5.0` | % | label | dut == "device" |
 | `rated` | Rated output | 0 … 10000 | `0.0` |  | label | dut == "device" |
 | `ratedUnit` | Rated output in | "W", "V", "mW" | `"W"` |  | label | dut == "device" |
-| `ratedLoad` | The load the rating is into | 0 … 1e+06 | `0.0` | Ω | label | dut == "device" and ratedUnit != "V" |
+| `ratedLoad` | The load the rating is into | -1 … 1e+06 | `0.0` | Ω | label | dut == "device" and ratedUnit != "V" |
 | `ceiling` | Ceiling: the most the outputs may play | 0 … 17.5 | `0.0` | dBV | label | dut != "jig" |
 | `rs` | The jig's series resistor | 0.1 … 1e+07 | `1000.0` | Ω | label | dut == "jig" |
 | `operator` | Operator | text, up to 500 characters | `""` |  | label | always |
@@ -395,13 +396,13 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | Key | Label | Values | Default | Unit | Kind | Matters when |
 |---|---|---|---|---|---|---|
 | `freq` | Frequency | 1 … 96000 | `1000.0` | Hz | run | always |
-| `from` | From, at the device | -120 … 0 | `-40.0` | dBV | run | drive == "Generator" |
-| `to` | To, at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" |
+| `from` | From, at the device | -120 … 0 | `-40.0` | dBV | run | drive == "Generator" and plan != "Custom" |
+| `to` | To, at the device | -120 … 0 | `0.0` | dBV | run | drive == "Generator" and plan != "Custom" |
 | `drive` | Set the levels by | "Generator", "Output volts", "Output watts" | `"Generator"` |  | run | always |
-| `fromV` | From, at its output | 0.0001 … 100 | `0.01` | V | run | drive == "Output volts" |
-| `toV` | To, at its output | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" |
-| `fromW` | From, at its output | 1e-05 … 1000 | `0.01` | W | run | drive == "Output watts" |
-| `toW` | To, at its output | 1e-05 … 1000 | `10.0` | W | run | drive == "Output watts" |
+| `fromV` | From, at its output | 0.0001 … 100 | `0.01` | V | run | drive == "Output volts" and plan != "Custom" |
+| `toV` | To, at its output | 0.0001 … 100 | `1.0` | V | run | drive == "Output volts" and plan != "Custom" |
+| `fromW` | From, at its output | 1e-05 … 1000 | `0.01` | W | run | drive == "Output watts" and plan != "Custom" |
+| `toW` | To, at its output | 1e-05 … 1000 | `10.0` | W | run | drive == "Output watts" and plan != "Custom" |
 | `step` | Step | 0.1 … 20 | `2.0` | dB | run | always |
 | `plan` | Levels | "Steps", "Custom" | `"Steps"` |  | run | always |
 | `list` | Levels | text, up to 500 characters | `"-40, -30, -20, -10, -6, -3, 0"` |  | run | plan == "Custom" |

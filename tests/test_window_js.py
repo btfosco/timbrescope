@@ -106,6 +106,27 @@ def test_a_draft_with_an_empty_unit_is_sent_without_it_and_a_level_that_can_t_be
     assert "Measurement level: its unit isn’t one the app knows" in ans["why"] and "internal" not in ans["why"]
 
 
+def test_the_creator_shows_what_a_step_that_sets_its_own_level_plays_beside_it(app):
+    """Final pass, the levels check: a step that sets its own level plays it alone, flat and from the analyzer (the
+    page's Also at these levels, Generator shaped by and an outside source don't come with it). The creator showed those
+    settings as the page's; for such a step it shows them as played, tagged With its level, and one the step sets
+    itself as Set here; a step that leaves its level to the page keeps the page's."""
+    c, ctl, tmp = app
+    c.new_project("Creator", dut="device")
+    c.set(tvf={"nest": "0.2", "emph": "RIAA inv"})
+    ans = run(tmp, c, ctl, """
+      QA.creator.open({}); var cr = QA.S.ui.creator;
+      cr.draft.steps = [{ meas: 'tvf', name: 'At the level', settings: { tvf: { drive: 'Output volts', outV: { level: 'V' } } } },
+                        { meas: 'tvf', name: 'The page’s level', settings: { tvf: { pts: '3' } } },
+                        { meas: 'tvf', name: 'Its own other level', settings: { tvf: { outV: 0.5, nest: '0.3' } } }];
+      return [0, 1, 2].map(function (i) { var x = QA.creator.ctx(cr, i), S = x.S.tvf, t = x.tag('tvf', 'nest'), e = x.tag('tvf', 'emph');
+        return [S.nest, S.emph, S.source, t && t.text, e && e.text]; });""")
+    assert ans == [["", "None", "The analyzer", "With its level", "With its level"],
+                   ["0.2", "RIAA inv", "The analyzer", "The page’s", "The page’s"],
+                   ["0.3", "None", "The analyzer", "Set here", "With its level"]]
+    assert c.schema()["alone"] == {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
+
+
 # -- the Recipes page: the run on show, one way of drawing it ---------------------------------------------------------------
 TWO = {"name": "Two steps", "session": {"dut": "device"},
        "steps": [{"name": "A quick reading", "meas": "thd", "base": "defaults", "settings": {"thd": {"fft": 8192}}},
@@ -135,9 +156,12 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     card = ans["card"]
     assert "Couldn’t run" in card                                       # the step that couldn't run says so, as the kept run has it
     assert f'data-act="film-open" data-id="{kept["steps"][0]["runId"]}"' in card     # the step that ran opens its run
-    assert "1 of 2 steps run, 1 couldn’t run" in card and ">done<" not in card and " done " not in card
-    assert ans["line"].startswith("Two steps · ") and "1 of 2 steps run" in ans["line"] or ans["line"].endswith(", 1 couldn’t run")     # not "0 passed, 0 failed" alone
-    assert "couldn’t run" in ans["line"]
+    # a state, never a verdict (17 Nov, R5): done with a step that couldn't run reads "done, 1 of 2 ran", in amber, never a
+    # plain green done; the step that couldn't run is amber too, not a Fail's red
+    assert job["state"] == "done"
+    assert 'var(--warn)">Done, 1 of 2 ran</span>' in card and ">Done<" not in card and "1 couldn’t run · 1 passed, 0 failed" in card
+    assert 'var(--warn)">Couldn’t run</span>' in card and 'var(--danger)">Couldn’t run' not in card
+    assert ans["line"] == "Two steps · done, 1 of 2 ran, 1 couldn’t run · 1 passed, 0 failed"     # not "1 passed, 0 failed" alone
     # with no recipe job in the state (another project's, a restart), the project's last kept run, drawn the same way
     ans2 = run(tmp, c, ctl, "var st = QA.S.server; st.job = null; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
     assert "Couldn’t run" in ans2["card"] and "the last recipe run here" in ans2["card"] and ans2["line"] == ans["line"]
@@ -194,10 +218,10 @@ def test_a_waiting_series_says_its_round_in_the_left_list_and_its_card(app):
     # the card of the recipe, ticked to run at every level: the level's label quoted whatever its shape (Ω kept), About and
     # the ceiling line follow; the steps that don't follow the level are said to run once
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: "level"}})
-    assert "Run at each entry of “Into 33 Ω” in turn" in page and "into 33 ω" not in page
-    assert "each round kept as a run of its own; steps that don’t follow the level run once" in page
+    assert "Run at all 2 levels in “Into 33 Ω”" in page and "into 33 ω" not in page               # a person reads level on the card (R4)
+    assert "2 rounds, each kept as a run of its own; steps that don’t follow the level run once" in page
     assert "A stage at every level." in page and "kept as couldn’t run, and the steps after it still run, in each round." in page
-    assert "<option selected>Each entry in turn</option>" in page
+    assert "<option selected>every level in turn</option>" in page and ">Run all 2 levels</button>" in page
     page = run(tmp, c, ctl, "return QA.pages.recipes();", ui={"recipeEvery": {rid: ""}})
     assert "A stage at 0.1 V." in page and "kept as couldn’t run, and the steps after it still run." in page
     c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
@@ -326,6 +350,80 @@ def test_the_analyzer_s_waits_show_measured_and_the_project_page_has_the_load_s_
     assert 'data-set="session.loadTol"' in ans["se"] and "±0.21 dB" in ans["se"]
 
 
+def test_a_watts_rating_into_the_load_named_with_it_says_so_beside_a_step_s_load(app):
+    """Final pass, F4: while a recipe's step has left another load on the Project page, the rating stays into the load
+    named with it, and editing it keeps that; the hint under the rating says which, and that naming a load moves it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(session={"load": 8, "rated": 6, "ratedUnit": "W"})
+    ctl.patch_settings({"session": {"load": 4.0, "ratedLoad": 8.0}})                     # as a recipe's step leaves it
+    c.set(session={"rated": 7})                                                           # the rating edited: still into the 8 Ω
+    se = run(tmp, c, ctl, "return QA.panels('session');")
+    # the review's S1: a button names the 4 Ω above as the rating's, as with none named
+    assert ("Into the 8 Ω named with it: the 4 Ω above was connected by a recipe’s step. Naming a load puts the rating "
+            "into it; Rated into 4 Ω names that one. Taken as at 1 % THD+N") in se and 'data-act="rated-into"' in se
+    assert ">Rated into 4 Ω<" in se
+    c.set(session={"load": 16})                                                           # a load named: the rating is into it
+    se = run(tmp, c, ctl, "return QA.panels('session');")
+    assert "Taken as at 1 % THD+N" in se and "named with it" not in se and 'data-act="rated-into"' not in se
+
+
+def test_while_a_recipe_runs_the_project_page_shows_the_rating_and_the_load_held(app):
+    """Final pass, L4: while a recipe runs, the Project page's what's connected, load on its output (and Your loads,
+    which sets it), rated output, its unit and Rated into are shown but can't be changed (the app refuses them, 409
+    busy), the reason said once above them; the other details stay open. Once the run ends they can be changed again."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(session={"load": 8, "rated": 6, "ratedUnit": "W"})
+    ctl.patch_settings({"session": {"load": 4.0, "ratedLoad": 8.0}})                     # as a recipe's step leaves it: Rated into shown
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    rid = c.save_recipe({"name": "Waits", "session": {"dut": "device"}, "steps": [
+        {"meas": "thd", "name": "1 V", "ask": "Ready? Then Continue.", "settings": {"thd": {"drive": "Output volts", "outV": 1.0, "fft": 8192, "range": "Auto"}}}]})["id"]
+    job = c.run_recipe(rid, wait=True, timeout=120, show=False)
+    assert job["state"] == "waiting"
+    se = run(tmp, c, ctl, "return QA.panels('session');")
+    assert ("While the recipe Waits runs, what’s connected, the load on its output and the rated output stay as its run was "
+            "checked against: stop it to change them.") in se
+    # each held field says why where it is (its tooltip), and shows its value without a box to type in (class held)
+    tip = 'title="Held while the recipe Waits runs: its run was checked against it. Stop it to change it."'
+    for key in ("session.load", "session.rated"):
+        assert re.search(r'<input disabled aria-disabled="true" ' + tip + ' data-set="' + key + '"', se), key
+    assert se.count('<div ' + tip + ' class="field held ') == 2 and se.count('<div ' + tip + ' class="segs held ') == 2
+    for key in ("session.dut", "session.ratedUnit"):
+        assert len(re.findall(r'<button type="button" disabled aria-disabled="true" ' + tip + ' data-set="' + key + '"', se)) == 3, key
+    assert ('data-act="rated-into" disabled aria-disabled="true" ' + tip) in se                                     # Your loads too
+    assert ('<select disabled aria-disabled="true" class="held" ' + tip + ' data-part="loads"') in se
+    # the rating's hint says it is held, and no longer offers Rated into beside a button that can't be pressed
+    assert "Held while the recipe runs: stop it to change it. Into the 8 Ω named with it" in se and "names that one" not in se
+    assert re.search(r'<input data-set="session.device"', se) and re.search(r'<input data-set="session.model"', se)
+    c.request("POST", f"/api/v1/jobs/{job['id']}/cancel", {})
+    ctl.wait_job(job["id"], 60)
+    se = run(tmp, c, ctl, "return QA.panels('session');")
+    assert "stay as its run was checked against" not in se and ' disabled aria-disabled="true" ' not in se and "held" not in se
+    assert '<select data-part="loads"' in se and "Rated into 4 Ω names that one." in se
+
+
+def test_a_watts_rating_into_no_load_says_so_beside_a_step_s_load_and_offers_to_name_it(app):
+    """Second pass of R1 (17 Nov 2026): with no load named, a recipe's step that connects one leaves it on the Project
+    page while the rating stays into none (ratedLoad -1). The rating's hint said "Taken as at 1 % THD+N: … state their
+    results against it" though nothing could be; it says the step's load doesn't stand in for the rating's, and a
+    button names it as the rating's (the same load sent again, which the app takes as naming it)."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(session={"load": 0, "rated": 6, "ratedUnit": "W"})
+    ctl.patch_settings({"session": {"load": 4.0, "ratedLoad": -1.0}})                   # as a recipe's step leaves it
+    se = run(tmp, c, ctl, "return QA.panels('session');")
+    assert "Watts need the load they’re into, and the 4 Ω above was connected by a recipe’s step, which doesn’t stand in for it" in se
+    assert 'data-act="rated-into"' in se and ">Rated into 4 Ω</button>" in se and "Taken as at 1 % THD+N" not in se
+    c.set(session={"load": 4})                                                            # what the button sends
+    assert ctl.settings["session"]["ratedLoad"] == 0.0
+    se = run(tmp, c, ctl, "return QA.panels('session');")
+    assert "Taken as at 1 % THD+N" in se and 'data-act="rated-into"' not in se
+    c.set(session={"load": 0})                                                            # none named, nothing connected: as before
+    se = run(tmp, c, ctl, "return QA.panels('session');")
+    assert "Watts need the load above: name it, or give the rating in volts." in se and 'data-act="rated-into"' not in se
+
+
 def test_tiles_are_named_for_what_they_read_and_a_share_keeps_its_percent(app):
     c, ctl, tmp = app
     bench(c, ctl)
@@ -413,7 +511,7 @@ def test_a_round_that_couldn_t_run_is_counted_and_said_in_the_pulldown(app):
     ans = window_js(tmp, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };", st, c.schema())
     assert "3 rounds: 1 passed, 1 failed, 1 couldn’t run through" in ans["card"]
     assert ">round 2 of 3 · at 0.3 V · couldn’t run through</option>" in ans["card"]
-    assert ans["line"] == "Iteration check · 3 rounds: 1 passed, 1 failed, 1 couldn’t run through"
+    assert ans["line"] == "Iteration check · done, 2 of 3 ran · 3 rounds: 1 passed, 1 failed, 1 couldn’t run through"     # led by how it ended (R5)
 
 
 def test_from_twelve_recipe_runs_the_whole_list_is_asked_for_and_counted(app):
@@ -581,6 +679,27 @@ def test_a_table_wider_than_its_column_scrolls_with_a_cue(app):
     assert ans[2] == {"cls": [], "rowmin": ""}
 
 
+def test_continue_sends_the_project_s_operator_or_no_one_and_the_hookup_still_names_its_own(app):
+    """Final pass, F5 (R2): the window's Continue said it was "the window", so every Continue from it was recorded under
+    that name. It sends the Project page's operator as by when one is typed, else no by, so the app records this
+    computer's user; the hookup's confirmation from the window is unchanged."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["job"] = {"id": "j0007", "state": "waiting", "prompt": {"text": "Swap the load, then Continue."}}
+    press = """var sent = []; QA.post = function (p, b) { sent.push([p, b]); return new Promise(function () {}); };
+      QA.actions['job-continue']();
+      QA.S.ui.sheet = { action: 'check', meas: 'thd', checks: [true], why: false, key: 'k' };
+      QA.actions['hookup-confirm']();
+      return sent;"""
+    st["settings"]["session"]["operator"] = "  Sam, at the bench "
+    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"by": "Sam, at the bench", "answer": ""}],
+                                                     ["/api/v1/hookup/confirm", {"checks": [True], "by": "the window"}]]
+    st["settings"]["session"]["operator"] = ""
+    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"answer": ""}],
+                                                     ["/api/v1/hookup/confirm", {"checks": [True], "by": "the window"}]]
+
+
 def test_the_question_before_quitting_is_put_with_quit_and_keep_running(app):
     c, ctl, tmp = app
     bench(c, ctl)
@@ -659,6 +778,85 @@ def test_an_entry_worked_out_from_the_project_shows_what_it_comes_to(app):
     assert any('value="third"' in x and "needs the load)</option>" in x for x in valve.split("<option"))
     assert window_js(tmp, "return QA.entryLabel('x', 'level', { id: 'a', label: 'Half the power' }, { level: { a: '5 W' } });", st, c.schema()) == "Half the power (5 W)"
     assert window_js(tmp, "return QA.entryLabel('x', 'level', { id: 'a', label: '1 V' }, { level: { a: '1 V' } });", st, c.schema()) == "1 V"
+    # R1 of the outside review: an entry from the rating whose steps run into another load keeps its first figure in the
+    # pulldown, which reads whole at the window's narrowest, and the entry chosen says both units under it
+    assert window_js(tmp, """var w = { level: { a: '16.7 W (8.16 V into 4 Ω)', b: '25 W (11.5 V into 8 Ω, 10 V into 4 Ω)', c: '1 mW (0.182 V)', d: '3.33 W' } };
+      return [QA.entryLabel('x', 'level', { id: 'a', label: 'A third of the rated power (Project page)' }, w),
+              QA.entryLabel('x', 'level', { id: 'b', label: 'Half the rated power' }, w),
+              QA.entryBoth('x', 'level', { id: 'a' }, w), QA.entryBoth('x', 'level', { id: 'b' }, w),
+              QA.entryBoth('x', 'level', { id: 'c', same: 'level' }, w), QA.entryBoth('x', 'level', { id: 'd' }, w)];""", st, c.schema()) == [
+        "A third of the rated power (Project page: 16.7 W)", "Half the rated power (25 W)",
+        "16.7 W (8.16 V into 4 Ω)", "25 W (11.5 V into 8 Ω, 10 V into 4 Ω)", "", ""]
+    # an entry held the same as another whose steps run into more than one load: its rule and first figure in the
+    # pulldown, both units into each load under it
+    assert window_js(tmp, """var w = { level: { e: '16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)' } }, c = { id: 'e', label: 'Same power as 8 Ω', same: 'level' };
+      return [QA.entryLabel('x', 'level', c, w), QA.entryBoth('x', 'level', c, w)];""", st, c.schema()) == [
+        "Same power as 8 Ω — 16.7 W", "16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)"]
+    st["recipeWorked"] = {"amp-solid": {"level": {"third": "16.7 W (8.16 V into 4 Ω)", "rated": "50 W (14.1 V into 4 Ω)"}}}
+    page = window_js(tmp, "return QA.pages.recipes();", st, c.schema(), {"recipeLevel": {"amp-solid": {"level": "third"}}})
+    solid = page.split('data-recipe="amp-solid"')[1].split('class="rc-buttons"')[0]
+    assert "Project page: 16.7 W)</option>" in solid and '<small class="rc-worked">16.7 W (8.16 V into 4 Ω) on this project</small>' in solid
+    assert "rc-worked" not in page.split('data-recipe="amp-valve"')[1].split('class="rc-buttons"')[0]     # at 1 W: nothing more to say
+
+
+def _held_step(name, load, param="level"):
+    st = {"meas": "thd", "name": name, "settings": {"thd": {"drive": "Output watts", "outW": dict({"level": "W"}, **({"param": param} if param != "level" else {})),
+                                                          "fft": 8192, "range": "Auto"}}}
+    return dict(st, load=load) if load else st
+
+
+HELD = {"name": "Held to 8 Ω", "device": "amp", "session": {"dut": "device"}, "levels": {
+            "level": {"label": "Measurement level", "default": "w", "choices": [
+                {"id": "w", "label": "1 W", "short": "1 W", "watts": 1.0},
+                {"id": "r", "label": "The rated power", "short": "rated power", "rated": 0.0}]},
+            "two": {"label": "Second level", "default": "sp", "choices": [
+                {"id": "sp", "label": "Same power as 8 Ω", "same": "level", "keep": "W", "at": 8.0},
+                {"id": "v", "label": "2 V", "short": "2 V", "volts": 2.0}]}},
+        "steps": [_held_step("At {level}", None), _held_step("Into 4 Ω at {level}", 4.0), _held_step("Into 16 Ω at {level}", 16.0),
+                  _held_step("Into 8 Ω at {two}", 8.0, "two")]}
+
+
+def test_a_held_level_s_entries_say_what_plays_into_each_load_and_follow_each_round_on_the_card(app):
+    """The second check of R1's second pass (17 Nov 2026). An entry stated in watts of a level another is held to read
+    "1 W (2.83 V)", an unlabelled voltage for the 8 Ω it is held at, while its steps into 4 Ω and 16 Ω played 2 V and
+    4 V: it reads "1 W" in the pulldown and its voltage into each load under it. And with the card's tick on, a level
+    held the same as the one stepped through showed one round's figure (at the entry kept), while each round plays its
+    own: its pulldown shows the entry's rule alone, and the line under it says it follows each round."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(session={"load": 8.0, "rated": 10.0, "ratedUnit": "W"})
+    rid = c.save_recipe(HELD)["id"]
+
+    def card(ui=None):
+        st = ctl.state()
+        st["view"]["page"] = "recipes"
+        page = window_js(tmp, "return QA.pages.recipes();", st, c.schema(), ui)
+        return page.split(f'data-recipe="{rid}"')[1].split('class="rc-buttons"')[0]
+
+    def options(html, level):
+        sel = html.split(f'data-level="{level}"')[1].split("</select>")[0]
+        return [x.split(">", 1)[1].split("</option>")[0] for x in sel.split("<option")[1:]]
+
+    def worked(html, level):
+        row = html.split(f'data-level="{level}"')[1].split('<div class="rc-level">')[0]
+        return [x.split(">", 1)[1].split("</small>")[0] for x in row.split('<small class="rc-worked"')[1:]]
+
+    assert ctl.state()["recipeWorked"][rid]["level"]["w"] == "1 W (2.83 V into 8 Ω, 2 V into 4 Ω, 4 V into 16 Ω)"
+    html = card()
+    assert options(html, "level") == ["1 W", "The rated power (10 W)"]                    # its label, never "1 W (1 W)"
+    assert worked(html, "level") == ["1 W (2.83 V into 8 Ω, 2 V into 4 Ω, 4 V into 16 Ω) on this project"]
+    assert options(html, "two")[0] == "Same power as 8 Ω — 1 W (2.83 V)"                       # one run: at the entry kept
+    html = card({"recipeEvery": {rid: "level"}})                                                # ticked: every entry in turn
+    assert options(html, "level") == ["every level in turn"] and worked(html, "level") == []     # the card's words (R4)
+    assert options(html, "two") == ["Same power as 8 Ω", "2 V"]
+    assert worked(html, "two") == ["In each round, the same power as that round’s level into 8 Ω"]
+    steps = [x.split("</li>")[0] for x in html.split('<ol class="rc-steps')[1].split("</ol>")[0].split("<li>")[1:]]
+    assert [s.split(" <span")[0] for s in steps] == ["At every level", "Into 4\u00a0Ω at every level", "Into 16\u00a0Ω at every level",
+                                                     "Into 8\u00a0Ω at same power as 8\u00a0Ω"]
+    assert window_js(tmp, """var w = { level: { w: '1 W (2.83 V into 8 Ω, 2 V into 4 Ω)', m: '0.574 V' } };
+      return [QA.entryLabel('x', 'level', { id: 'w', label: '1 W', watts: 1 }, w), QA.entryBoth('x', 'level', { id: 'w', label: '1 W', watts: 1 }, w),
+              QA.entryLabel('x', 'level', { id: 'm', label: '1 mW', mw: 1 }, w)];""", ctl.state(), c.schema()) == [
+        "1 W", "1 W (2.83 V into 8 Ω, 2 V into 4 Ω)", "1 mW (0.574 V)"]
 
 
 def test_the_sbaf_card_leads_each_33_ohm_entry_with_its_rule_and_shows_both_units(app):
@@ -715,13 +913,264 @@ def test_a_round_s_steps_say_why_they_couldn_t_run_and_where_a_step_that_runs_on
                      {"name": "At 0.5 V", "meas": "thd", "runId": "r0003", "summary": "THD+N −100 dB", "state": "cancelled", "pass": None}])
     st["recipeRuns"] = [r1, r2]
     one = window_js(tmp, "return QA.recipeRunCard(QA.S.server);", st, c.schema(), ui={"roundPick": "q0001"}).replace("\u00a0", " ")
-    assert "1 V is above the project’s ceiling" in one and "1 of 2 steps run, 1 couldn’t run" in one
-    assert ">round 1 of 2 · at 1 V · 1 step couldn’t run</option>" in one
-    assert "2 rounds: 1 passed, 1 couldn’t run through" in one                     # a round with a step that couldn't run
+    assert "1 V is above the project’s ceiling" in one and ">Done, 1 of 2 ran</span>" in one and "1 couldn’t run" in one
+    assert ">round 1 of 2 · at 1 V · done, 1 of 2 ran</option>" in one             # the rounds' list says it too (R5)
+    # a round that ended done with a step that couldn't run is counted as its own mark says it, never as couldn't run
+    # through (the words of a round where not one step could)
+    assert "2 rounds: 1 passed, 1 done (1 of 2 ran)" in one and "couldn’t run through" not in one
     two = window_js(tmp, "return QA.recipeRunCard(QA.S.server);", st, c.schema(), ui={"roundPick": "q0002"}).replace("\u00a0", " ")
-    assert "Doesn’t follow the level: runs once, in round 1" in two and ">Runs once<" in two
+    assert '<div class="table-row rr once">' in two and "ran once, in round 1" in two      # a muted row saying where it ran (R3)
     assert "cut short by a cancel: no verdict" in two and ">Cancelled</span>" in two
-    assert "1 of 1 steps run" in two                                                  # the step run in another round isn't counted here
+    assert ">Done</span>" in two and "1 step run" in two                             # the step run in another round isn't counted here
+    # the left list leads the series' line with how it ended, as its mark beside Recipes says it
+    body = "var st = QA.S.server; return { line: QA.recipeLine(st), nav: QA.pages.nav() };"
+    ans = window_js(tmp, body, st, c.schema())
+    assert ans["line"] == "Line stage · done, 2 of 3 ran · 2 rounds: 1 passed, 1 done (1 of 2 ran)"
+    assert 'var(--warn)">Done</span>' in ans["nav"].split('data-page="recipes"')[1].split("</button>")[0]
+    # a step run once in a round that couldn't run it: said in the past once that round is kept
+    st["recipeRuns"] = [dict(r1, steps=[dict(r1["steps"][0], state="failed", why="above the ceiling", runId=None, summary=None, **{"pass": None}), r1["steps"][1]]), r2]
+    two = window_js(tmp, "return QA.recipeRunCard(QA.S.server);", st, c.schema(), ui={"roundPick": "q0002"}).replace("\u00a0", " ")
+    assert "was to run once, in round 1: couldn’t run there" in two and "runs once, in round 1" not in two
+    # where its records say which steps run after the last round, a step handed on to the last round isn't one of them
+    rec = lambda i, steps: dict(base, id=f"q000{i + 1}", passed=0, failed=0, levels={"level": ["1 V", "0.5 V"][i]}, series={"level": "level", "index": i, "of": 2}, steps=steps)
+    ran = lambda name, **k: dict({"name": name, "meas": "noise", "runId": None, "summary": "Noise −110 dBV", "state": "done", "pass": None}, **k)
+    once = lambda name, **k: dict({"name": name, "meas": "noise", "runId": None, "state": "once", "round": 1, "pass": None}, **k)
+    st["recipeRuns"] = [rec(0, [ran("Reading"), once("Noise"), once("Noise into 4 Ω", after=True)]),
+                        rec(1, [ran("Reading"), ran("Noise"), ran("Noise into 4 Ω", after=True)])]
+    rows = window_js(tmp, "return QA.recipeRunCard(QA.S.server);", st, c.schema(), ui={"roundPick": "q0001"}).split('<div class="table-row rr')[1:]
+    assert "ran once, in round 2" in rows[1] and "ran once, after the rounds" in rows[2]
+
+
+# -- round three (17 Nov 2026): the outside review's items -------------------------------------------------------------------
+def _card(page, rid):
+    """One recipe's card on the Recipes page, its buttons included."""
+    return page.split(f'data-recipe="{rid}"')[1].split('<div class="recipe-card')[0]
+
+
+def _options(html, level):
+    sel = html.split(f'data-level="{level}"')[1].split("</select>")[0]
+    return [x.split(">", 1)[1].split("</option>")[0] for x in sel.split("<option")[1:]]
+
+
+def test_the_tick_counts_the_levels_run_says_the_series_and_an_overlap_shows_before_the_run(app):
+    """R4 and R6: with the tick on, Run reads Run all 3 levels (the rounds that will run) and the pulldown is disabled on
+    every level in turn; the tick reads Run at all 3 levels in “<Label>” and its hint how many rounds, with the entries
+    that come to the same level here (from the state's series preview, by its words or its id, in either shape)."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(session={"load": 8, "rated": 50, "ratedUnit": "W"})
+    st = ctl.state()
+    st["view"]["page"] = "recipes"
+    st.pop("recipeSeries", None)                    # the server's own preview is put back below; first, none: every entry a round
+    every = {"recipeEvery": {"amp-solid": "level"}}
+    # without a preview: every entry is a round
+    off = _card(window_js(tmp, "return QA.pages.recipes();", st, c.schema()), "amp-solid")
+    assert "Run at all 4 levels in “Measurement level”" in off and ">Run</button>" in off and "Run all" not in off
+    assert "4 rounds, each kept as a run of its own; steps that don’t follow the level run once." in off
+    assert "1 W, a third of rated power, rated power, 2.83 V" not in off               # not a list of its rule words
+    on = _card(window_js(tmp, "return QA.pages.recipes();", st, c.schema(), every), "amp-solid")
+    assert ">Run all 4 levels</button>" in on and "<option selected>every level in turn</option>" in on
+    assert 'data-level="level" aria-label="Measurement level: Solid-state power amplifier" disabled' in on
+    # the app's preview: 2.83 V is 1 W into 8 Ω here, so three rounds
+    pv = {"level": "level", "rounds": 3, "skipped": [{"entry": "2.83 V", "same": "1 W"}]}
+    for shape in ({"recipeSeries": {"amp-solid": pv}}, {"seriesPreview": {"amp-solid": {"level": {"rounds": 3, "skipped": [{"id": "2.83v", "entry": "2.83 V", "same": "1 W"}]}}}}):
+        s2 = dict(st, **shape)
+        on = _card(window_js(tmp, "return QA.pages.recipes();", s2, c.schema(), every), "amp-solid")
+        assert "Run at all 3 levels in “Measurement level”" in on and ">Run all 3 levels</button>" in on
+        assert "3 rounds (2.83 V is 1 W here), each kept as a run of its own" in on
+        off = _card(window_js(tmp, "return QA.pages.recipes();", s2, c.schema()), "amp-solid")
+        opts = _options(off, "level")
+        assert opts[3] == "2.83 V (same as 1 W into 8 Ω)" and opts[0] == "1 W" and ">Run</button>" in off
+    # an entry worked out from the rating that comes to the same level: its figure, then what it is the same as
+    s3 = dict(st, recipeWorked={"amp-solid": {"level": {"third": "1 W (2.83 V)", "rated": "3 W"}}},
+              recipeSeries={"amp-solid": {"level": "level", "rounds": 3, "skipped": [{"entry": "a third of rated power", "same": "1 W"}]}})
+    opts = _options(_card(window_js(tmp, "return QA.pages.recipes();", s3, c.schema()), "amp-solid"), "level")
+    assert opts[1] == "A third of rated power (same as 1 W into 8 Ω)"                 # its short words: the long ones don't fit at 1024
+    # the hookup sheet before a run with the tick on says the series, not the one pick
+    plays = window_js(tmp, "return QA.recipePlays(QA.recipeOf('amp-solid'));", dict(st, recipeSeries={"amp-solid": pv}), c.schema(), every)
+    assert "(the recipe’s level: all 3 levels in “Measurement level” in turn)" in plays
+    # every level comes to the same here: one round, said as one, and Run is a plain Run
+    one = dict(st, recipeSeries={"amp-solid": {"level": "level", "rounds": 1, "skipped": [{"entry": "2.83 V", "same": "1 W"}]}})
+    on = _card(window_js(tmp, "return QA.pages.recipes();", one, c.schema(), every), "amp-solid")
+    assert "Run at all levels in “Measurement level”: one level here" in on and ">Run</button>" in on and "Run all" not in on
+    assert "1 round (2.83 V is 1 W here): on this project they all come to the same level, so the recipe runs once, kept as a run of its own." in on
+    plays = window_js(tmp, "return QA.recipePlays(QA.recipeOf('amp-solid'));", one, c.schema(), every)
+    assert "in turn" not in plays and "(the recipe’s level: 1 W)" in plays
+    # the SBAF set's 33 Ω level: its hint counts rounds, never the bare rule words of its entries (S1)
+    sbaf = _card(window_js(tmp, "return QA.pages.recipes();", st, c.schema()), "headphone-sbaf")
+    assert "Run at all 2 levels in “Level into 33 Ω”" in sbaf and "2 rounds, each kept as a run of its own" in sbaf
+    assert "same power as 330 Ω, same V as 330 Ω" not in sbaf
+
+
+def test_how_a_run_ended_is_a_state_never_a_verdict_in_the_left_list_and_the_rounds(app):
+    """R5: a step that couldn't run reads Couldn't run in amber; a run with such steps reads done, 1 of 2 ran with an
+    amber mark (on the card, beside Recipes in the left list, in the rounds' pulldown); green Done only when every step
+    it was to run ran."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["job"] = None
+    base = {"recipe": "x", "name": "Line stage", "started": "2026-11-17T09:05:00", "finished": "2026-11-17T09:06:00", "state": "done"}
+    ran = {"name": "Noise", "meas": "noise", "runId": None, "summary": "Noise −110 dBV", "state": "done", "pass": True}
+    bad = {"name": "At 5 V", "meas": "thd", "runId": None, "state": "failed", "why": "above the ceiling", "pass": None}
+    body = "var st = QA.S.server; return { line: QA.recipeLine(st), mark: QA.recipeMark(st), nav: QA.pages.nav(), card: QA.recipeRunCard(st) };"
+
+    def recipes_item(nav):
+        return nav.split('data-page="recipes"')[1].split("</button>")[0]
+    st["recipeRuns"] = [dict(base, id="q0001", job="j0001", passed=2, failed=0, steps=[ran, dict(ran, name="Gain")])]
+    a = window_js(tmp, body, st, c.schema())
+    assert a["mark"] == {"words": "done", "tone": "ok"} and 'var(--ok)">Done</span>' in recipes_item(a["nav"])
+    assert 'var(--ok)">Done</span>' in a["card"] and a["line"] == "Line stage · 2 passed, 0 failed"
+    st["recipeRuns"] = [dict(base, id="q0001", job="j0001", passed=1, failed=0, steps=[ran, bad])]
+    a = window_js(tmp, body, st, c.schema())
+    assert a["mark"] == {"words": "done, 1 of 2 ran", "tone": "warn"} and 'var(--warn)">Done</span>' in recipes_item(a["nav"])
+    assert a["line"] == "Line stage · done, 1 of 2 ran, 1 couldn’t run · 1 passed, 0 failed"
+    assert 'var(--warn)">Done, 1 of 2 ran</span>' in a["card"] and 'var(--warn)">Couldn’t run</span>' in a["card"] and "failed</span>" not in a["card"]
+    st["recipeRuns"] = [dict(base, id="q0001", job="j0001", state="stopped", passed=0, failed=1, steps=[dict(ran, pass_=None, **{"pass": False}), dict(ran, state="not run", runId=None, summary="")])]
+    a = window_js(tmp, body, st, c.schema())
+    assert a["mark"]["tone"] == "warn" and 'var(--warn)">Stopped</span>' in recipes_item(a["nav"]) and "✕ Fail" in a["card"]
+    # done with a step that didn't run, nothing graded and nothing that couldn't run: the heading counts the steps that ran
+    st["recipeRuns"] = [dict(base, id="q0001", job="j0001", passed=0, failed=0, steps=[dict(ran, **{"pass": None}), dict(ran, name="Gain", **{"pass": None}),
+                                                                                       dict(ran, name="Noise into 4 Ω", state="not run", summary="", **{"pass": None})])]
+    a = window_js(tmp, body, st, c.schema())
+    assert 'var(--warn)">Done, 2 of 3 ran</span>' in a["card"] and 'class="muted num rr-head">2 of 3 steps run · ' in a["card"]
+    # not one step could run: the mark beside Recipes says it in the card's words
+    st["recipeRuns"] = [dict(base, id="q0001", job="j0001", state="failed", passed=0, failed=0, steps=[bad, dict(bad, name="At 6 V")])]
+    a = window_js(tmp, body, st, c.schema())
+    assert 'var(--warn)">Couldn’t run through</span>' in recipes_item(a["nav"]) and 'var(--warn)">Couldn’t run through</span>' in a["card"]
+    # the heading's date and time are never split between two lines
+    when = a["card"].split('class="muted num rr-head">')[1].split("</span>")[0]
+    assert "the last recipe run here · " in when and " " not in when.split("the last recipe run here · ")[1]
+    # a series: each round in the pulldown says how it ended unless it ran through; the series' mark counts every round
+    r = lambda i, steps, state="done": dict(base, id=f"q000{i + 1}", job="j0004", state=state, passed=0, failed=0, levels={"level": ["1 V", "2 V"][i]},
+                                            series={"level": "level", "index": i, "of": 2}, steps=steps)
+    st["recipeRuns"] = [r(0, [ran, bad]), r(1, [dict(ran, state="once", round=0, summary=""), dict(ran, name="Gain")])]
+    a = window_js(tmp, body, st, c.schema())
+    assert ">round 1 of 2 · at 1 V · done, 1 of 2 ran</option>" in a["card"] and ">round 2 of 2 · at 2 V</option>" in a["card"]
+    assert a["mark"] == {"words": "done, 2 of 3 ran", "tone": "warn"} and 'var(--warn)">Done, 2 of 3 ran</span>' in a["card"]
+    st["recipeRuns"] = [r(0, [ran, dict(ran, name="Gain")]), r(1, [dict(ran, state="once", round=0, summary=""), dict(ran, name="Gain")])]
+    assert window_js(tmp, body, st, c.schema())["mark"] == {"words": "done", "tone": "ok"}
+
+
+ONCE = {"name": "Once steps", "session": {"dut": "device"}, "every": "level",
+        "levels": {"level": {"label": "Measurement level", "default": "a", "side": "output", "choices": [
+            {"id": "a", "label": "0.1 V", "short": "0.1 V", "volts": 0.1}, {"id": "b", "label": "0.2 V", "short": "0.2 V", "volts": 0.2}]}},
+        "steps": [{"name": "Noise", "meas": "noise", "base": "defaults", "settings": {"noise": {"fft": 8192}}},
+                  {"name": "Reading at {level}", "meas": "thd", "base": "defaults",
+                   "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192, "range": "Auto"}}},
+                  {"name": "Noise into 4 Ω", "meas": "noise", "base": "defaults", "load": 4, "settings": {"noise": {"fft": 8192}}}]}
+
+
+def test_a_round_s_table_keeps_every_step_the_ones_run_once_muted_saying_where(app):
+    """R3: in every round's table, a step the series runs once in another round is a muted row saying where it ran or will
+    run: ran once, in round 1 (a step that doesn't follow the level), runs once, after the rounds (one that changes the
+    load), from the job's series.once while it runs and from the kept rounds after."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    rid = c.save_recipe(ONCE)["id"]
+    job = c.run_recipe(rid, wait=True, timeout=180, show=False)
+    while job["state"] == "waiting" and not (job.get("series", {}).get("index") == 1 and job["progress"]["index"] == 2):
+        job = c.continue_job(job["id"], by="the window test") and c.wait(job["id"], 120)
+    # waiting in round 2 for the 4 Ω load: the step that doesn't follow the level ran in round 1, the load step runs now.
+    # The job's series.once says where each step runs: one item a step, null where it follows the level, else {round,
+    # after} (a {step: round} map is read too)
+    assert job["state"] == "waiting" and job["series"]["index"] == 1 and job["progress"]["index"] == 2
+    live = "var st = QA.S.server; st.job.series.once = %s; return QA.recipeRunCard(st).replace(/\\u00a0/g, ' ');"
+    for once in ([{"round": 0, "after": False}, None, {"round": 1, "after": True}], {"0": 0, "2": 1}):
+        rows = run(tmp, c, ctl, live % json.dumps(once)).split('<div class="table-row rr')[1:]
+        assert rows[0].startswith(' once">') and "ran once, in round 1" in rows[0] and ">—</span>" in rows[0]
+        assert '<span class="num rr-load"></span>' in rows[0]                              # no load: as the kept rounds keep it
+        assert rows[1].startswith('">') and rows[2].startswith(' current">')               # the step waiting now: never a once row
+        assert ">Waiting</span>" in rows[2] and "Waiting for you" in rows[2] and "NaN" not in "".join(rows)
+    first = [x["id"] for x in c.recipe_runs() if x.get("job") == job["id"]][0]
+    ans = run(tmp, c, ctl, "return QA.recipeRunCard(QA.S.server).replace(/\\u00a0/g, ' ');", ui={"roundPick": first})
+    assert "runs once, after the rounds" in ans.split('<div class="table-row rr')[3]          # not run yet
+    # after the rounds as the series says it: a step handed on to round 2 runs in round 2, not after the rounds
+    pick = "var st = QA.S.server; st.job.series.once = %s; return QA.recipeRunCard(st).replace(/\\u00a0/g, ' ');"
+    ans = run(tmp, c, ctl, pick % json.dumps([{"round": 0, "after": False}, None, {"round": 1, "after": False}]), ui={"roundPick": first})
+    assert "runs once, in round 2" in ans.split('<div class="table-row rr')[3]
+    while job["state"] == "waiting":
+        job = c.continue_job(job["id"], by="the window test") and c.wait(job["id"], 120)
+    assert job["state"] == "done"
+    rounds = [x for x in c.recipe_runs() if x.get("job") == job["id"]]
+    one = run(tmp, c, ctl, "return QA.recipeRunCard(QA.S.server).replace(/\\u00a0/g, ' ');", ui={"roundPick": rounds[0]["id"]})
+    rows = one.split('<div class="table-row rr')[1:]
+    assert len(rows) == 3 and rows[2].startswith(' once">') and "ran once, after the rounds" in rows[2]
+    two = run(tmp, c, ctl, "return QA.recipeRunCard(QA.S.server).replace(/\\u00a0/g, ' ');", ui={"roundPick": rounds[1]["id"]})
+    rows = two.split('<div class="table-row rr')[1:]
+    assert len(rows) == 3 and rows[0].startswith(' once">') and "ran once, in round 1" in rows[0] and not rows[2].startswith(' once')
+    assert ">Done</span>" in two                                                       # every step of the round it was to run ran
+
+
+def test_an_input_level_in_the_creator_sets_aside_the_entries_it_can_t_take_and_brings_them_back(app):
+    """R7: made the device's input, a level's entries from the rated output (or the same as an output level) are set
+    aside, not offered nor sent, with the hint to set This level is to the device's output to use a level from its
+    rating; made the output again, they are back where they were, the dot and the tick with them. A level with nothing
+    else stays the output."""
+    c, ctl, tmp = app
+    c.new_project("Creator", dut="device")
+    raw = c.recipe("line-solid", raw=True)
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'a.json'); cr.draft.levels.level.default = 'rated-3';"
+              " QA.creator.levelField('level', 'side', 'input'); var body = QA.creator.body(cr), view = QA.creator.view(), toast = QA.S.ui.toast && QA.S.ui.toast.text;"
+              " QA.creator.levelField('level', 'side', 'output'); return { body: body, view: view, toast: toast, back: QA.creator.body(cr) };")
+    lv = ans["body"]["levels"]["level"]
+    assert lv["side"] == "input" and [x["id"] for x in lv["choices"]] == ["1v", "0.5v", "2v"] and lv["default"] == "1v"
+    assert "Set This level is to the device’s output to use a level from its rating." in ans["view"]
+    assert "Set aside while it is the input, and back when it is the output again: “3 dB under the rated output (Project page)”." in ans["view"]
+    assert 'value="rated-3"' not in ans["view"] and "set aside" in ans["toast"]
+    assert c.check_recipe(ans["body"])["problem"] is None                              # what is sent is what an input level takes
+    back = ans["back"]["levels"]["level"]
+    assert back.get("side", "output") == "output" and [x["id"] for x in back["choices"]] == ["1v", "0.5v", "2v", "rated-3"] and back["default"] == "rated-3"
+    # two entries, one from the rating, the tick on: the tick goes with it, and comes back
+    two = {"name": "Two", "session": {"dut": "device"}, "every": "level",
+           "levels": {"level": {"label": "Measurement level", "default": "a", "side": "output", "choices": [
+               {"id": "a", "label": "1 V", "short": "1 V", "volts": 1.0}, {"id": "r", "label": "The rated output (Project page)", "short": "rated output", "rated": 0}]}},
+           "steps": [{"name": "At {level}", "meas": "thd", "base": "defaults", "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}}]}
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(two) + ", null, 'b.json');"
+              " QA.creator.levelField('level', 'side', 'input'); var body = QA.creator.body(cr);"
+              " QA.creator.levelField('level', 'side', 'output'); return { body: body, back: QA.creator.body(cr) };")
+    assert "every" not in ans["body"] and [x["id"] for x in ans["body"]["levels"]["level"]["choices"]] == ["a"]
+    assert ans["back"]["every"] == "level" and [x["id"] for x in ans["back"]["levels"]["level"]["choices"]] == ["a", "r"]
+    # nothing but entries from the rating: the level stays the output, and says why
+    only = json.loads(json.dumps(two))
+    only["levels"]["level"]["choices"] = only["levels"]["level"]["choices"][1:]
+    only["levels"]["level"]["default"] = "r"
+    del only["every"]
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(only) + ", null, 'c.json');"
+              " QA.creator.levelField('level', 'side', 'input'); return { body: QA.creator.body(cr), toast: QA.S.ui.toast && QA.S.ui.toast.text };")
+    assert ans["body"]["levels"]["level"]["side"] == "output" and "Every entry of “Measurement level” is taken from the rated output" in ans["toast"]
+    # one entry set aside: it comes back, said in the singular
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'e.json'); QA.creator.levelField('level', 'side', 'input'); return QA.S.ui.toast.text;")
+    assert ans.startswith("“3 dB under the rated output (Project page)” set aside") and "It comes back when This level is says the device’s output again" in ans
+    # the entries set aside count toward the twelve, so they all come back within it
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'f.json'); QA.creator.levelField('level', 'side', 'input');"
+              " for (var i = 0; i < 12; i++) QA.creator.choiceAdd('level'); var n = cr.draft.levels.level.choices.length, toast = QA.S.ui.toast.text;"
+              " QA.creator.levelField('level', 'side', 'output'); return { n: n, toast: toast, body: QA.creator.body(cr) };")
+    assert ans["n"] == 11 and ans["toast"] == "A level has twelve entries at most, the 1 set aside while it is the input among them."
+    assert len(ans["body"]["levels"]["level"]["choices"]) == 12 and c.check_recipe(ans["body"])["problem"] is None
+    # an entry held at the same power as another level (the SBAF set's) is set aside too, never refused as a power typed
+    # in watts: there is no unit to change
+    sbaf = c.recipe("headphone-sbaf", raw=True)
+    sbaf["levels"]["level33"]["choices"].insert(0, {"id": "v", "label": "0.2 V", "short": "0.2 V", "volts": 0.2})
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(sbaf) + ", null, 'g.json'); QA.creator.levelField('level33', 'side', 'input');"
+              " var body = QA.creator.body(cr), toast = QA.S.ui.toast && QA.S.ui.toast.text; QA.creator.levelField('level33', 'side', 'output');"
+              " return { body: body, toast: toast, back: QA.creator.body(cr) };")
+    lv = ans["body"]["levels"]["level33"]
+    assert lv["side"] == "input" and [x["id"] for x in lv["choices"]] == ["v"] and "watts" not in ans["toast"]
+    assert "“Same power as 330 Ω”, “Same voltage as 330 Ω” set aside" in ans["toast"] and "They come back" in ans["toast"]
+    assert c.check_recipe(ans["body"])["problem"] is None
+    assert [x["id"] for x in ans["back"]["levels"]["level33"]["choices"]] == ["v", "same-power", "same-voltage"]
+    # held at the same power as a level that is itself the input: still a power, set aside
+    both = json.loads(json.dumps(sbaf))
+    both["levels"]["level"] = {"label": "Level into 330 Ω", "default": "a", "side": "input", "choices": [{"id": "a", "label": "0.5 V", "short": "0.5 V", "volts": 0.5}]}
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(both) + ", null, 'h.json'); QA.creator.levelField('level33', 'side', 'input');"
+              " return QA.creator.body(cr);")
+    assert ans["levels"]["level33"]["side"] == "input" and [x["id"] for x in ans["levels"]["level33"]["choices"]] == ["v", "same-voltage"]
+    # the creator's tick counts its entries (a person reads level on the card; entry stays where the list is built)
+    assert "Run at all 4 levels in “Measurement level”" in run(tmp, c, ctl, "QA.creator.openImport(" + json.dumps(dict(raw, every="level")) + ", null, 'd.json'); return QA.creator.view();")
+    # the hint under it says the rounds go from the lowest level to the highest, as the run takes them (final pass, F6)
+    hint = run(tmp, c, ctl, "QA.creator.openImport(" + json.dumps(dict(raw, every="level")) + ", null, 'g.json'); return QA.creator.view();")
+    assert "the recipe runs once at each entry above, from the lowest level to the highest, as one job" in hint and ", in order, as one job" not in hint
 
 
 # -- the Impedance page's Driver tiles (a loudspeaker driver's parameters, app/ts.py) --------------------------------------------
@@ -799,3 +1248,27 @@ def test_a_sweep_s_retaken_and_left_out_points_are_said_in_its_tiles_and_once_in
     assert job["state"] == "done" and len(miss) == 1 and got["results"]["summary"].endswith(f"· 1 point left out ({said}), not graded")
     t = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(got) + "; return QA.tiles('tvl');")
     assert f"1 point left out (left out: {said})" in t
+
+
+def test_the_creator_shows_and_sets_a_step_s_place_in_a_series_and_an_ask_that_undoes_the_step_before(app):
+    """Round three, R3 as revised: a copy of a built-in amplifier recipe keeps its reconnect ask marked as undoing the step
+    before, and the creator shows it and can turn it off; a step's place in a run at each entry in turn is set there too,
+    and the recipe sent carries both as the app takes them."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    raw = c.recipe("amp-solid", raw=True)
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'a.json'); cr.draft.name = 'Placed amplifier';"
+              " cr.open = 1; var v1 = QA.creator.view(); cr.open = 0; var v0 = QA.creator.view();"
+              " QA.creator.stepField(4, 'series', 'first'); QA.creator.stepField(1, 'askAfterPrevious', 'no'); var off = QA.creator.body(cr);"
+              " QA.creator.stepField(1, 'askAfterPrevious', 'yes'); QA.creator.stepField(4, 'series', ''); var on = QA.creator.body(cr);"
+              " return { v1: v1, v0: v0, off: off, on: on };")
+    assert "The instruction undoes the step before" in ans["v1"] and '<option value="yes" selected>' in ans["v1"]
+    assert "The instruction undoes the step before" not in ans["v0"]                       # the first step has none before it
+    assert "In a run at each entry in turn" in ans["v0"] and "Once, after the last round" in ans["v0"]
+    assert ans["off"]["steps"][4]["series"] == "first" and "askAfterPrevious" not in ans["off"]["steps"][1]
+    assert ans["on"]["steps"][1]["askAfterPrevious"] is True and "series" not in ans["on"]["steps"][4]
+    for body in (ans["off"], ans["on"]):
+        chk = c.check_recipe(body)
+        assert chk["ok"] is True and chk["problem"] is None, chk["problem"]
+    saved = c.save_recipe(ans["off"])
+    assert c.recipe(saved["id"], raw=True)["steps"][4]["series"] == "first"

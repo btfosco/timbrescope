@@ -84,7 +84,8 @@
    "ask": "Connect the analyzer's outputs to the amplifier's inputs again.",
    "note": "",
    "limit": -46.0,
-   "onFail": "continue"
+   "onFail": "continue",
+   "askAfterPrevious": true
   },
   {
    "name": "Response",

@@ -716,6 +716,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         kept = [(t, h) for t, h in ((t, E.at_ceiling(lv, E.drive_ceiling(drive))) for t, lv in zip(targets, levels)) if h is not None]
         if not kept:
             E.drive_generator(drive, pr, targets[0])        # raises: above the ceiling
+        E.level_found(ctx)
         if len(kept) < len(levels):
             note = (f"The sweep ends short of the target: the gain reads {gain:+.2f} dB, so the next step takes more than "
                     f"the {E.drive_ceiling(drive):+.1f} dBV ceiling at the device.")

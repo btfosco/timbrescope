@@ -481,11 +481,15 @@
     if (answer === 'keep' && QA.S.server) { QA.S.server.quitAsk = null; QA.render(); }
     await call(() => QA.post('/api/v1/quit/answer', { answer }));
   });
-  // A job waiting for the person at the bench (a load swap): they say it's done.
+  // A job waiting for the person at the bench (a load swap): they say it's done. Recorded as the Project page's operator
+  // when one is typed; else no one is named, and the app records this computer's user (the hookup's confirmation, above,
+  // still names its own)
   QA.on('job-continue', async () => {
     const j = QA.S.server.job;
     if (!j || j.state !== 'waiting') return;
-    const el = $('jobAnswer'), body = { by: 'the window' };
+    const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
+    const el = $('jobAnswer'), body = {};
+    if (op) body.by = op;
     if (el) { body.answer = el.value; el.blur(); }
     QA.S.ui.jobAnswer = '';
     await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', body));
@@ -1004,6 +1008,8 @@
     if (r) { ui.sName = undefined; QA.toast('Now in the copy: ' + r.project.name + '.'); }
   });
   QA.on('project-close', async () => { await call(() => QA.post('/api/v1/project/close', {})); });
+  // the load a recipe's step left connected named as the one a rating in watts is into (the rating was into none)
+  QA.on('rated-into', async () => { const s = QA.settings().session; await call(() => QA.api('PATCH', '/api/v1/settings', { session: { load: s.load } })); });
   QA.on('project-delete', async () => {
     const p = QA.S.server.project;
     if (!p) return;
@@ -1071,7 +1077,7 @@
       QA.put('/api/v1/recipes/' + id + '/levels', { levels: keep }).catch(() => null);      // a level it can't take: the card says why
     }, v !== null && typeof v === 'object' ? 250 : 0);
   };
-  // The card's tick, Run at each entry of a level in turn: shown at once, and kept in the project for the recipe (PUT
+  // The card's tick, Run at all 3 levels in “<Label>”: shown at once, and kept in the project for the recipe (PUT
   // /recipes/{id}/levels with every), so unticking it lasts, in this project, until it is ticked again
   const recipeEvery = (id, v) => {
     (QA.S.ui.recipeEvery = QA.S.ui.recipeEvery || {})[id] = v;

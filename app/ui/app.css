@@ -216,6 +216,11 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
 .field.run { border-color: var(--warn); } .field.run input { color: var(--warn); }
 .field.applied { border-color: var(--accent); } .field.applied input { color: var(--accent); }
 .field.bad { border-color: var(--danger); }
+/* a Project page setting held while a recipe runs (what its run was checked against): shown, not changed */
+.field.held { background: transparent; border-color: transparent; padding-left: 0; } .field.held input { color: var(--text-2); cursor: not-allowed; }
+select.held:disabled { background: transparent; border-color: transparent; padding-left: 0; color: var(--text-2); cursor: not-allowed; }   /* the value, not a box to type or choose in */
+.segs button[aria-disabled="true"]:not(.off) { cursor: not-allowed; opacity: .7; }
+.segs button.on[aria-disabled="true"] { opacity: 1; }     /* the choice in force keeps its white on the filled blue at full contrast */
 select { height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 13px; min-width: 0; }
 select.run { border-color: var(--warn); color: var(--warn); } select.applied { border-color: var(--accent); color: var(--accent); }
 .segs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 2px; padding: 2px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
@@ -488,10 +493,20 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .recipe-run .rr > span { min-width: 0; overflow-wrap: break-word; }
 .recipe-run .card-head { flex-wrap: wrap; row-gap: 2px; }
 .rr-head { font-size: 12px; min-width: 0; }
+/* the heading's words wrap in their own box, so the button keeps its place on the right beside the name and its mark */
+.recipe-run .card-head .rr-head { flex: 1 1 220px; }
+.recipe-run .card-head .rr-head + .grow { flex: 0 0 0; }
 /* a series: the round the table shows, chosen from a pulldown, with that round's own line */
 .rr-rounds { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 16px 8px; font-size: 12px; }
 .rr-rounds select.rr-round { flex: 0 1 340px; min-width: 200px; }
 .rr-round-line { min-width: 0; }
+/* how a run ended, beside its name and its round (R5): a state, never a verdict; a step the series runs once, in another
+   round, keeps its row, muted, saying where (R3) */
+.recipe-run .rr-end { margin-top: 0; white-space: nowrap; }
+.recipe-run .table-row.rr.once { color: var(--text-3); }
+.recipe-run .table-row.rr.once b { font-weight: 500; }
+.nav-item .rr-end { float: right; margin-left: 6px; white-space: nowrap; }
+.nav-item b:has(.rr-end) { display: flow-root; }   /* the title's line holds its mark: the line under it starts below both */
 @container (max-width: 640px) {
   .recipe-run .table-head.rr { display: none; }
   .recipe-run .table-row.rr { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "n name out" ". meas load" ". res res"; row-gap: 2px; padding: 7px 12px; }
@@ -511,6 +526,7 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .rc-level select { flex: 1 1 300px; min-width: 0; }
 @container (max-width: 340px) { .rc-level select { font-size: 12px; padding: 0 5px; } }
 .rc-level .rc-own { flex: 0 1 130px; min-width: 90px; }
+.rc-level .rc-worked { flex: 1 1 100%; font-size: 11.5px; color: var(--text-2); }   /* an entry from the rating into another load: both units */
 .rc-side { margin-left: 6px; font-size: 10.5px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--line); color: var(--text-3); white-space: nowrap; }
 .rc-every { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--text-2); line-height: 1.4; } .rc-every-hint { display: block; font-size: 11.5px; } .rc-every input { margin: 2px 0 0; flex: none; accent-color: var(--accent); }
 .recipe-card p.rc-ceil { font-size: 11.5px; color: var(--text-3); } .rc-ceil .info { vertical-align: middle; margin-top: -2px; }

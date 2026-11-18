@@ -281,6 +281,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "view": "what is shown; not marked", "label": "describes the project; not marked"},
                          "ceilingDbv": ST.CEILING_DBV, "measurements": {m: ST.TITLES[m] for m in ST.MEASUREMENTS},
                          "levelSides": {f"{g}.{k}": v for (g, k), v in ST.LEVEL_SIDE.items()},
+                         # what a recipe's step that sets its own level plays beside it in place of the page's (RC.alone)
+                         "alone": RC.ALONE,
                          "isoPoints": {k: list(v) for k, v in ISO_POINTS.items()},
                          "groups": ST.schema_public()})
 
@@ -362,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
         recipes, unreadable = self.ctl._recipe_listing()
         self._json(200, {"recipes": recipes, "folder": self.ctl.recipe_folder(), "unreadable": unreadable})
 
-    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, steps: [{meas, name?, settings?, preset?, load?, ask?, note?, limit?, onFail?, base?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored.")
+    @route("POST", r"/api/v1/recipes", "Keep a recipe of your own, as a file in the recipe folder: {name, about?, needs?, device?, session?, levels?, every?, steps: [{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, note?, limit?, onFail?, base?, series?}], from?, ifExists?: rename (the default: the first free id) | refuse (409 recipe_exists when the name is taken) | replace}. A recipe as GET gives it may be sent back as it is: the fields that are the app's own (id, kind, file, order, made, changed, format, version, builtin, picks, levelText, aboutTpl, needsTpl) are taken and ignored.")
     def post_recipes(self):
         b = self._body()
         self._json(200, self.ctl.save_recipe(b, if_exists=b.get("ifExists")))
@@ -461,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_copy(self, rid):
         self._json(200, self.ctl.copy_recipe(rid, self._body().get("name")))
 
-    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words}. Without a project, its defaults.")
+    @route("GET", r"/api/v1/recipes/([A-Za-z0-9_-]+)/levels", "The levels a recipe runs at in the open project: {id, levels: those the project keeps for it (chosen on its card, only those away from the default), picks: every level's, levelText: their words, every: the level it runs through in turn as its card's tick was left, or null, worked: what each entry from the project comes to, in words, series: what a run at every level would make of it as the project stands, {level, rounds, entries, skipped: [{entry, same, id, sameId}], unmet: [{entry, id}] (entries the project can't give yet: the run is refused until it does)}, or null}. Without a project, its defaults.")
     def get_recipe_levels(self, rid):
         self._json(200, self.ctl.recipe_levels(rid))
 
@@ -479,7 +481,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_export(self, rid):
         self._json(200, self.ctl.export_recipe(rid, self._body().get("path")))
 
-    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by, answer?}. Only once the person at the bench has done it.")
+    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by?, answer?}. Only once the person at the bench has done it. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user.")
     def post_job_continue(self, jid):
         body = self._body()
         self._json(200, self.ctl.continue_job(jid, body.get("by"), body.get("answer")))
@@ -723,6 +725,13 @@ class Handler(BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             raise ApiError(400, "bad_request", "timeout is a number of seconds.")
         self._json(200, self.ctl.ask_window(body.get("command", ""), body.get("args"), timeout))
+
+    @route("POST", r"/api/v1/window/front", "Bring the window to the front: back from the Dock if it was minimised, the app shown if it was hidden, the window in front of the others and the app made active (what opening Timbrescope.app while it runs asks for). Returns {window, front}: window false when there is none to show (headless, or the self-test's hidden one), and true for an app with a window from the moment its API answers, while it is still starting; front true once the window has done it, false when it couldn't within 3 s (it then does it as soon as it can, an app still starting once its window is open).")
+    def post_window_front(self):
+        if self.app.front is None:
+            self._json(200, {"window": False, "front": False})
+            return
+        self._json(200, {"window": True, "front": bool(self.app.front())})
 
     @route("GET", r"/api/v1/project", "The open project ({id, name, path, created, fields, runs}), or null on the welcome screen.")
     def get_project(self):
@@ -1090,6 +1099,7 @@ class AppServer:
         self.quit_event = threading.Event()
         self.on_quit: Optional[Callable[[], None]] = None
         self.dialog: Optional[Callable[[str], Optional[str]]] = None      # a folder chooser, when there is a window
+        self.front: Optional[Callable[[], bool]] = None    # brings the window to the front (True once done), when there is one to show
         self.selftest_trace: Optional[list] = None   # in a self-test: (time, beat, step, steps done) per progress post
         self.request_trace: Optional[dict] = None    # in a self-test: requests in flight and the last ones done
 

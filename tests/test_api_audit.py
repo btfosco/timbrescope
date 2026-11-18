@@ -207,7 +207,7 @@ ACTIONS = {
     "project-browse": "POST /dialog", "project-close": "POST /project/close", "project-delete": "DELETE /project",
     "project-export": "POST /dialog; POST /project/export", "project-import": "POST /dialog; POST /projects/import", "project-new": "POST /projects",
     "project-open": "POST /projects/open", "project-open-other": "POST /dialog; POST /projects/open", "project-saveas": "POST /project/save-as",
-    "recent-forget": "DELETE /projects/recent", "recent-open": "POST /projects/open",
+    "rated-into": "PATCH /settings", "recent-forget": "DELETE /projects/recent", "recent-open": "POST /projects/open",
     "recipe-delete": "DELETE /recipes/quick", "recipe-export": "POST /dialog; POST /recipes/quick/export", "recipe-folder": "POST /reveal",
     "recipe-import": "POST /dialog; POST /recipes/import", "recipe-open": "PUT /view", "recipe-run": "POST /recipes/quick/run",
     "recipe-report": "draft: POST /report", "quit-answer": "POST /quit/answer",

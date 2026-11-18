@@ -764,6 +764,264 @@ def test_the_headless_app_refuses_to_start_beside_another_and_exits_3(tmp_path):
     assert first.returncode == 0
 
 
+# -- Opening Timbrescope.app while it runs: its window comes to the front (the usability review's R10) -----------------------
+def test_the_front_route_says_whether_there_is_a_window_and_whether_it_came_forward(app):
+    c, ctl, tmp, srv = app
+    assert srv.front is None and c.window_front() == {"window": False, "front": False}     # headless: no window to show
+    asked = []
+    srv.front = lambda: asked.append(1) or True        # a window (stands in for _bring_to_front, which needs AppKit's loop)
+    assert c.window_front() == {"window": True, "front": True} and asked == [1]
+    srv.front = lambda: False                          # the window didn't get to it within its wait
+    assert c.window_front() == {"window": True, "front": False}
+    e = refused(c.request, "POST", "/api/v1/window/front", {"page": "thd"})
+    assert (e.status, e.code) == (400, "bad_request") and e.body["allowed"] == [] and "takes no body" in e.message
+    assert refused(c.request, "GET", "/api/v1/window/front").status == 405
+    assert asked == [1] and not srv.quit_event.is_set()
+
+
+def test_bringing_the_window_forward_shows_the_app_unminimises_the_window_and_activates():
+    said = []
+
+    class Stub:                                        # an NSApplication or NSWindow: answers what it is asked, records the rest
+        def __init__(self, who, **state):
+            self.who, self.state = who, state
+
+        def __getattr__(self, name):
+            if name in self.state:
+                return lambda: self.state[name]
+            return lambda *a: said.append((self.who, name) + a)
+    assert M._front(Stub("app", isHidden=True), Stub("win", isMiniaturized=True)) is True
+    assert said == [("app", "unhide_", None), ("win", "deminiaturize_", None), ("win", "makeKeyAndOrderFront_", None),
+                    ("win", "orderFrontRegardless"), ("app", "activateIgnoringOtherApps_", True)]
+    said.clear()
+    assert M._front(Stub("app", isHidden=False), Stub("win", isMiniaturized=False)) is True
+    assert said == [("win", "makeKeyAndOrderFront_", None), ("win", "orderFrontRegardless"), ("app", "activateIgnoringOtherApps_", True)]
+    said.clear()
+    assert M._front(Stub("app", isHidden=True), None) is False and said == []           # the window has closed: nothing done
+
+
+def test_bringing_the_window_forward_waits_for_the_main_thread_a_while_only(monkeypatch, capsys):
+    from PyObjCTools import AppHelper
+    monkeypatch.setattr(AppHelper, "callAfter", lambda fn, *a: threading.Thread(target=fn, args=a).start())   # a main thread that runs it
+    monkeypatch.setattr(M, "_front_now", lambda: True)
+    assert M._bring_to_front(5.0) is True
+    monkeypatch.setattr(M, "_front_now", lambda: False)                                  # no window any more
+    assert M._bring_to_front(5.0) is False
+
+    def broken():
+        raise RuntimeError("no window server")
+    monkeypatch.setattr(M, "_front_now", broken)
+    assert M._bring_to_front(5.0) is False and "To the front: RuntimeError: no window server" in capsys.readouterr().out
+    queued = []
+    monkeypatch.setattr(AppHelper, "callAfter", lambda fn, *a: queued.append(fn))       # the main thread busy: not done in time
+    t0 = time.monotonic()
+    assert M._bring_to_front(0.3) is False and len(queued) == 1 and 0.25 < time.monotonic() - t0 < 3
+
+
+@pytest.mark.parametrize("how", ["window", "headless", "self-test"])
+def test_a_start_with_a_window_says_so_from_the_moment_its_api_answers(how, tmp_path, monkeypatch, capsys):
+    """The route asked while the app is still starting (its API up, the analyzer connecting, the window not yet open): a
+    start with a window answers window: true already, so Timbrescope.app opened then ends quietly, its window brought
+    forward once it is up; a headless start, or a self-test (whose window stays hidden), answers window: false."""
+    monkeypatch.setattr(M, "API_FILE", tmp_path / "api.json")
+    monkeypatch.setattr(M, "CONFIG_DIR", tmp_path / "config")
+    monkeypatch.setattr(M, "adopt_legacy_config", lambda: [])
+    monkeypatch.setattr(M, "_crash_log", lambda folder: None)
+    fronted, seen = [], {}
+    monkeypatch.setattr(M, "_bring_to_front", lambda timeout=3.0: fronted.append(1) or True)   # (AppKit's run loop isn't here)
+
+    class Connecting(Controller):
+        def connect(self, *a, **k):                    # the analyzer connecting: the API answers, the window isn't open yet
+            if how != "self-test":
+                seen["answer"] = Client(api_file=tmp_path / "api.json").window_front()
+                args = M._args(["--front-if-running", "--demo", "--port", "0"])
+                seen["second"] = M._second_start(args, tmp_path / "api.json", tmp_path / "second-config",
+                                                 alert=lambda title, text: seen.setdefault("alerts", []).append(text))
+            return super().connect(*a, **k)
+
+    def opened(srv, *a):
+        seen["front"] = srv.front
+        return 0
+    monkeypatch.setattr(M, "Controller", Connecting)
+    monkeypatch.setattr(M, "_window", opened)
+    monkeypatch.setattr(M, "_headless", opened)
+    argv = {"window": [], "headless": ["--headless"], "self-test": ["--smoke"]}[how]
+    assert M.main(argv + ["--demo", "--port", "0", "--projects-dir", str(tmp_path / "projects")]) == 0
+    if how == "window":
+        assert seen["answer"] == {"window": True, "front": True} and seen["second"] == 0 and "alerts" not in seen
+        assert fronted == [1, 1] and seen["front"] is M._bring_to_front
+        assert "brought the window of the one running" in (tmp_path / "second-config" / "events.log").read_text(encoding="utf-8")
+    elif how == "headless":
+        assert seen["answer"] == {"window": False, "front": False} and seen["second"] == 3 and seen["front"] is None
+        assert fronted == [] and "headless" in seen["alerts"][0] and "Cmd-Q" not in seen["alerts"][0]
+    else:
+        assert seen["front"] is None and fronted == [] and not (tmp_path / "api.json").exists()
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def second_start(monkeypatch, api_file, config_dir, by_the_app=False):
+    """main() as a second start would run it, pointed at the test's own API file: nothing of a second app is made."""
+    monkeypatch.setattr(M, "API_FILE", api_file)
+    monkeypatch.setattr(M, "CONFIG_DIR", config_dir)
+    monkeypatch.setattr(M, "adopt_legacy_config", lambda: [])
+    monkeypatch.setattr(M, "_started_by_the_app", lambda: by_the_app)
+    alerts, built = [], []
+    monkeypatch.setattr(M, "_alert", lambda title, text: alerts.append((title, text)))
+    monkeypatch.setattr(M, "Controller", lambda *a, **k: built.append(1))
+    return alerts, built
+
+
+def test_opening_the_app_while_it_runs_brings_its_window_forward_and_ends_quietly(app, tmp_path, monkeypatch, capsys):
+    c, ctl, tmp, srv = app
+    c.new_project("On the bench")
+    api_before = (tmp / "api.json").read_text()
+    asked = []
+    srv.front = lambda: asked.append(1) or True
+    alerts, built = second_start(monkeypatch, tmp / "api.json", tmp_path / "second-config")
+    assert M.main(["--front-if-running", "--demo", "--port", "0", "--projects-dir", str(tmp_path / "second")]) == 0
+    out = capsys.readouterr()
+    who = f"pid {os.getpid()}, port {srv.port}"
+    assert out.out.strip() == f"Timbrescope is already running ({who}): its window was brought to the front, and this start ends."
+    assert out.err == "" and alerts == [] and built == [] and asked == [1]
+    assert (tmp / "api.json").read_text() == api_before and c.project()["name"] == "On the bench"   # the running one untouched
+    log = (tmp_path / "second-config" / "events.log").read_text(encoding="utf-8")
+    assert f"app: A second start (pid {os.getpid()}) brought the window of the one running ({who}) to the front, and ended." in log
+    assert "refused" not in log
+    monkeypatch.setattr(M, "_started_by_the_app", lambda: True)          # a Timbrescope.app built before the option: its launcher
+    assert M.main(["--demo", "--port", "0"]) == 0 and asked == [1, 1] and alerts == []
+    monkeypatch.setattr(M, "_started_by_the_app", lambda: False)         # from the command line: refused as ever, nothing asked
+    assert M.main(["--demo", "--port", "0"]) == 3 and asked == [1, 1] and len(alerts) == 1
+    assert f"({who}, the project “On the bench” open)" in alerts[0][1] and "Quit in its window (Cmd-Q)" in alerts[0][1]
+    assert M.main(["--front-if-running", "--headless", "--demo", "--port", "0"]) == 3      # headless wins: refused, no alert
+    assert asked == [1, 1] and len(alerts) == 1 and built == []
+    assert "was refused: Timbrescope is already running" in (tmp_path / "second-config" / "events.log").read_text(encoding="utf-8")
+
+
+def test_opening_the_app_while_it_runs_headless_or_cant_come_forward_is_refused(app, tmp_path, monkeypatch, capsys):
+    from app import server as S
+    c, ctl, tmp, srv = app
+    alerts, built = second_start(monkeypatch, tmp / "api.json", tmp_path / "second-config")
+    args = ["--front-if-running", "--demo", "--port", "0", "--projects-dir", str(tmp_path / "second")]
+    assert M.main(args) == 3                                             # headless: no window to bring forward, and it says so
+    err = capsys.readouterr().err
+    assert f"Timbrescope is already running (pid {os.getpid()}, port {srv.port}, headless, no project open), so this one doesn't start" in err
+    assert "Quit that one first: Ctrl-C where it runs headless or python -m app.client quit, which reaches it through" in err
+    assert "Cmd-Q" not in err and len(alerts) == 1 and alerts[0][1] == err.strip() and built == []
+    srv.front = lambda: False                                            # a window that didn't come forward within its wait
+    assert M.main(args) == 3 and len(alerts) == 2 and "Quit in its window (Cmd-Q)" in alerts[1][1]
+    assert f"(pid {os.getpid()}, port {srv.port}, no project open)" in alerts[1][1]                  # not said to be headless
+    asked = []
+    srv.front = lambda: asked.append(1) or True
+    monkeypatch.setattr(S, "ROUTES", [r for r in S.ROUTES if r[2] != "post_window_front"])     # one older than the request: 404
+    assert M.main(args) == 3 and len(alerts) == 3 and asked == []
+    monkeypatch.undo()
+    alerts, built = second_start(monkeypatch, tmp_path / "wrong.json", tmp_path / "second-config")
+    (tmp_path / "wrong.json").write_text(json.dumps(dict(json.loads((tmp / "api.json").read_text()), token="not its token")))
+    assert M.main(args) == 3 and len(alerts) == 1 and asked == []        # found only by its port: it can't be asked
+    assert c.window_front() == {"window": True, "front": True} and asked == [1]
+
+
+def launcher_in(folder: Path, bundle: str = "Timbrescope.app", body: str = "") -> Path:
+    """A stand-in Timbrescope.app: its launcher, a bash script at Contents/MacOS/Timbrescope."""
+    exe = folder / bundle / "Contents" / "MacOS" / "Timbrescope"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("#!/bin/bash\n" + body)
+    exe.chmod(0o755)
+    return exe
+
+
+def test_a_start_is_told_as_timbrescope_app_s_by_its_parent_and_the_launcher_passes_the_option(monkeypatch, tmp_path):
+    assert M._args([]).front_if_running is False and M._args(["--front-if-running"]).front_if_running is True
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_app", ROOT / "scripts" / "make_app.py")
+    make_app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(make_app)
+    assert '"$REPO/.venv/bin/python" -m app --front-if-running "$@" >>"$LOG" 2>&1' in make_app.LAUNCHER
+    one, spaced = launcher_in(tmp_path / "Applications"), launcher_in(tmp_path / "My Apps", "Timbrescope 2.app")
+    seen = []
+    for command, want in ((f"/bin/bash {one}\n", True), (f"/bin/bash {spaced}\n", True),       # a double-click (spaces kept)
+                          (f"/bin/bash {one} -psn_0_123\n", True),                                  # with an argument
+                          (f"zsh -c : {one}; python -m app\n", False),           # a shell whose text only names the path
+                          (f"/bin/bash /some/script.sh {one}\n", False),         # another script, given it as an argument
+                          (f"/bin/bash {one}.old\n", False),
+                          ("/bin/bash /nowhere/Timbrescope.app/Contents/MacOS/Timbrescope\n", False),   # no such launcher
+                          (f"{one}\n", False), ("-zsh\n", False), ("/usr/bin/python3 -m pytest\n", False), ("", False)):
+        monkeypatch.setattr(M.subprocess, "run", lambda argv, **k: (seen.append(argv), types.SimpleNamespace(stdout=command))[1])
+        assert M._started_by_the_app() is want, command
+    assert seen[0] == ["ps", "-o", "command=", "-p", str(os.getppid())]
+
+    def fails(argv, **k):
+        raise OSError("no ps")
+    monkeypatch.setattr(M.subprocess, "run", fails)
+    assert M._started_by_the_app() is False
+
+
+ASK_THE_PARENT = r'''
+import json, os, subprocess
+import app.__main__ as M
+parent = subprocess.run(["ps", "-o", "command=", "-p", str(os.getppid())], capture_output=True, text=True).stdout.strip()
+print(json.dumps({"app": M._started_by_the_app(), "parent": parent}))
+'''
+
+
+def test_the_launcher_is_told_by_what_ps_says_of_the_parent_however_the_start_is_wrapped(tmp_path):
+    """As on the Mac: a start whose parent is a stand-in bundle's launcher is told as Timbrescope.app's; one whose parent is
+    a shell that only names the launcher's path in its command text is not."""
+    env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+    (tmp_path / "ask.py").write_text(ASK_THE_PARENT)
+    ask = f'"{sys.executable}" "{tmp_path / "ask.py"}"'
+    exe = launcher_in(tmp_path / "My Apps", "Timbre scope.app", ask + "\ncode=$?\nexit $code\n")      # (as the launcher: more after)
+    got = subprocess.run([str(exe)], cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=60)
+    said = json.loads(got.stdout)
+    assert said == {"app": True, "parent": f"/bin/bash {exe}"}, got.stdout + got.stderr
+    got = subprocess.run(["/bin/zsh", "-c", f": '{exe}'; {ask}; :"], cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=60)
+    said = json.loads(got.stdout)
+    assert said["app"] is False and said["parent"].startswith("/bin/zsh -c") and str(exe) in said["parent"], got.stdout + got.stderr
+
+
+RUN_SECOND = r'''
+import os, sys, pathlib
+tmp = pathlib.Path(sys.argv[1])
+import app.__main__ as M
+M.CONFIG_DIR = tmp / "config-second"
+M.API_FILE = tmp / "api.json"
+M.adopt_legacy_config = lambda: []
+M._alert = lambda title, text: (tmp / "alert.txt").write_text(title + "\n" + text)
+M._window = lambda *a, **k: 99                         # (never a window from a test, whatever happens)
+code = M.main(["--front-if-running", "--demo", "--no-connect", "--port", "0", "--projects-dir", str(tmp / "second")])
+sys.stdout.flush(); sys.stderr.flush()
+os._exit(code)
+'''
+
+
+def test_timbrescope_app_opened_beside_a_headless_app_is_refused_saying_it_runs_headless(tmp_path):
+    """Two processes, as on the Mac: the first headless; the second as Timbrescope.app starts it, asking over HTTP."""
+    env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+    first = subprocess.Popen([sys.executable, "-c", RUN_HEADLESS, str(tmp_path)], cwd=str(tmp_path), env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        for _ in range(400):
+            if (tmp_path / "api.json").exists():
+                break
+            time.sleep(0.05)
+        info = json.loads((tmp_path / "api.json").read_text())
+        assert not info["url"].endswith(":8403")
+        second = subprocess.run([sys.executable, "-c", RUN_SECOND, str(tmp_path)], cwd=str(tmp_path), env=env,
+                                capture_output=True, text=True, timeout=60)
+        assert second.returncode == 3, second.stdout + second.stderr
+        assert f"(pid {first.pid}, port {info['url'].rsplit(':', 1)[1]}, headless, no project open)" in second.stderr
+        alert = (tmp_path / "alert.txt").read_text()
+        assert alert.startswith("Timbrescope is already running\n") and "headless" in alert and "Cmd-Q" not in alert
+        assert json.loads((tmp_path / "api.json").read_text()) == info                     # its API file left alone
+        assert Client(info["url"], info["token"]).window_front() == {"window": False, "front": False}
+        Client(info["url"], info["token"]).quit()
+        first.communicate(timeout=60)
+    finally:
+        if first.poll() is None:
+            first.kill()
+    assert first.returncode == 0
+
+
 # -- R10: asking before quitting while something plays --------------------------------------------------------------------------------
 def test_closing_the_window_while_a_measurement_runs_asks_first(app):
     c, ctl, tmp, srv = app

@@ -239,6 +239,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         answered = threading.Event()
         threading.Thread(target=lambda: (time.sleep(0.2), c.request("POST", "/api/v1/window", {"done": c.state()["windowAsk"]["n"], "ok": True}), answered.set()), daemon=True).start()
         assert c.window("guide", timeout=5)["done"] is True and answered.wait(5)
+        assert c.window_front() == {"window": False, "front": False}                       # no window to bring forward here
         assert c.disconnect()["connected"] is False
         assert c.quit()["quitting"] is True
         # -- every route was called ---------------------------------------------------------------------------------------------------

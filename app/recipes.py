@@ -4,7 +4,8 @@ A recipe is a list of steps, run in order as one job. Each step is a measurement
 (given outright, or by the name of a saved setup), and optionally a load to connect first, something to ask the person
 at the bench before it runs, something for them to type that is kept with the run (the mains voltage, the bias, the
 tap), a limit to grade it against (none given: the project's own limit for that measurement; false: not graded, as a
-sweep taken up to clipping shouldn't be), and whether a fail ends the recipe. The same measurement can appear as often as
+sweep taken up to clipping shouldn't be), whether its grade may read marginal (marginal false: pass or fail only, as a
+production test wants), and whether a fail ends the recipe. The same measurement can appear as often as
 wanted, with different settings each time.
 
 Every recipe is one JSON file. The built-in ones ship with the app (app/recipes/<id>.json, read by app.canned) and each
@@ -17,14 +18,22 @@ see app.store), beside read-only copies of the built-in ones. A recipe may offer
 A step's settings are applied to the project as if they had been set on the measurement's page, so the page shows what
 was measured. Values may be given relative to the project instead of outright: {"timesLoad": 2} is twice the load
 named on the Project page, {"ceiling": True} is the project's ceiling, {"rated": -3, "unit": "W", "else": 1} is the
-device's rated output (Project page) 3 dB down, in watts, or 1 W when none is given, {"timesRate": 0.48} is that much
-of the sample rate, {"inputMax": True, "dB": -0.5} is the most the analyzer's inputs allow at the device's output into
-the load connected (40 V at the peak), 0.5 dB under it. A step's settings not given are as the measurement's page stands
-when it runs ("base": "page", the default), or the app's defaults ("base": "defaults").
+device's rated output (Project page) 3 dB down, in watts, or 1 W when none is given (a level of the rating's kind into
+the load connected: half of 50 W is 25 W into 8 Ω or 4 Ω alike), {"timesRate": 0.48} is that much of the sample rate,
+{"inputMax": True, "dB": -0.5} is the most the analyzer's inputs allow at the device's output into the load connected
+(40 V at the peak), 0.5 dB under it. A step's settings not given are as the measurement's page stands
+when it runs ("base": "page", the default), or the app's defaults ("base": "defaults"); but a step that sets its own
+level plays it alone, flat and from the analyzer, whatever the page has beside it (alone()).
 
 Loads. A step with a `load` stops first, outputs off, for that load to be connected, and the Project page's load
 follows it; Continue is the person's word that it is. A recipe ends with the hookup withdrawn whenever it stopped to
 ask anything, since the bench is no longer as it was confirmed.
+
+In a run at every level in turn, a step that doesn't follow the level runs once (see controller._plan_rounds); its
+`series`, "first" or "last", places it in the first round or after the last one, in place of the app's rule. A step's
+`askAfterPrevious` (true) says its `ask` undoes what the step before it changed on the bench ("connect the analyzer
+again" after "short the inputs"): it is shown right after that step, and nowhere else (where the step itself doesn't
+run next, before whatever does).
 """
 from __future__ import annotations
 
@@ -34,7 +43,7 @@ import json
 import math
 import re
 import sys
-from typing import Tuple, Any, Dict, Iterable, List, Optional
+from typing import Tuple, Any, Callable, Dict, Iterable, List, Optional
 
 from . import canned
 from . import levels as LV
@@ -43,7 +52,8 @@ from . import settings as ST
 FAIL_ACTIONS = ("continue", "stop")
 BASES = ("page", "defaults")
 MAX_STEPS = 40
-STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail", "base")
+STEP_KEYS = ("name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail", "base", "series", "askAfterPrevious")
+SERIES_PLACES = ("first", "last")                     # a step's `series`: where a step that doesn't follow the level runs once
 RELATIVE_TOKENS = ("timesLoad", "ceiling", "rated", "ratedDbv", "fromGain", "timesRate", "inputMax")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")          # a recipe's id, and its file's name without .json
 TPL_RECIPE_KEYS = ("aboutTpl", "needsTpl")
@@ -59,6 +69,10 @@ INPUT_MAX_DB = (-20.0, 0.0)                            # inputMax's dB: a margin
 INPUT_MAX_RATED_DB = (-60.0, 20.0)                     # inputMax's rated: dB from the rated output, where that is lower
 TOKEN_PLACES = ("a level token sits only as a setting's whole value, inside fromGain's mv or else, or as the else of "
                 "rated or ratedDbv")
+# A waveform's peak to peak over its RMS, by Square & triangle's shape (wave.shape): what a level token's times is on a
+# peak-to-peak setting, so the wave plays the level's RMS
+CREST_PP = {"Square": 2.0, "Triangle": 2.0 * math.sqrt(3.0)}
+CREST_TOL_DB = 0.03                                    # 3.46 for a triangle's 3.4641 is 0.01 dB off: the same
 
 
 class RecipeError(ValueError):
@@ -491,11 +505,14 @@ def _form_problem(g: str, k: str, v: Any) -> Optional[str]:
 _CLAUSE = re.compile(r'^\s*(\w+)\s*(==|!=)\s*"([^"]*)"\s*$')
 
 
-def no_effect(g: str, k: str, given: dict, base_defaults: bool = False, page: Optional[dict] = None) -> Optional[str]:
+def no_effect(g: str, k: str, given: dict, base_defaults: bool = False, page: Optional[dict] = None,
+              left: Optional[Callable[[str], Optional[str]]] = None) -> Optional[str]:
     """Why setting g.k has no effect as a step sets its group (`given`, its plain values over `page`, the group as it
     stands, or the app's defaults), in words naming what is in force ("Set the level by is “Output volts” (it takes
     effect with “Generator”)"), or None when it has, or when that depends only on settings the step leaves to the page
-    (not `base_defaults` and no `page`: known only when the step runs)."""
+    (not `base_defaults` and no `page`: known only when the step runs). `left`: for a setting in force that the step
+    leaves to the page, the words saying which step left it so (", as step 2, Into 4 Ω, leaves it"), put after its
+    value, or None."""
     f = (ST.SCHEMA.get(g) or {}).get(k)
     if f is None or f.relevant is None:
         return None
@@ -515,8 +532,33 @@ def no_effect(g: str, k: str, given: dict, base_defaults: bool = False, page: Op
         if page is None and not base_defaults and key not in (given or {}):
             continue                                  # left to the page: the run checks it as the page then stands
         lab = ST.SCHEMA[g][key].label
-        said.append(f"{lab} is “{leaves.get(key)}” (it takes effect with " + (f"“{want}”)" if op == "==" else f"anything but “{want}”)"))
+        by = (left(key) or "") if left is not None and key not in (given or {}) else ""
+        said.append(f"{lab} is “{leaves.get(key)}”{by} (it takes effect with "
+                    + (f"“{want}”)" if op == "==" else f"anything but “{want}”)"))
     return "; ".join(said) or None
+
+
+def _crest_problem(g: str, k: str, v: Any, given: dict) -> Optional[str]:
+    """What is wrong with a level token on a peak-to-peak setting (wave.vpp, wave.outVpp) against the shape it plays,
+    or None. Its times turns the level's RMS into the wave's peak to peak, so it is the shape's own (CREST_PP: 2 for a
+    square, 3.46 for a triangle), and the step sets the shape itself (`given`: its settings of the group), so the page
+    can't play another shape at it: a times written for another shape (2.83, a sine's) plays the level 1.41 times over
+    as a square, +3 dB. dB moves the level up or down."""
+    if not LV.is_token(v) or ST.SCHEMA[g][k].unit != "Vpp":
+        return None
+    shape = given.get("shape")
+    times = float(v.get("times") or 1.0)
+    if shape not in CREST_PP:
+        return ("its times turns the level into the wave's peak to peak, which depends on the shape (2 for a square, 3.46 "
+                "for a triangle): set the shape (Shape, wave.shape) in this step, or the page's shape plays at it")
+    want = CREST_PP[shape]
+    off = 20 * math.log10(times / want)
+    if abs(off) > CREST_TOL_DB:
+        return (f"times {times:g} isn't a {shape.lower()}'s peak to peak over its RMS ({want:.3g}): the "
+                f"{shape.lower()} would play {times / want:.3g} times the level's RMS ({'+' if off > 0 else '−'}{abs(off):.1f} dB). "
+                f"Make times {want:.3g} (a {'triangle' if shape == 'Square' else 'square'}'s is "
+                f"{CREST_PP['Triangle' if shape == 'Square' else 'Square']:.3g}), and dB to play above or below the level")
+    return None
 
 
 def _text(x: Any, what: str, step: Optional[int] = None, field: Optional[str] = None) -> str:
@@ -631,6 +673,9 @@ def check(recipe: Any) -> dict:
                 raise RecipeError(f"{where}: limit is a number, or left out", i, "limit") from None
             if m not in ST.SCHEMA["limits"]:
                 raise RecipeError(f"{where}: {ST.TITLES[m]} has no limit to set", i, "limit")
+        marginal = True if st.get("marginal") is None else st.get("marginal")
+        if marginal is not True and marginal is not False:
+            raise RecipeError(f"{where}: marginal is false (the step's grade is pass or fail only, never marginal) or left out", i, "marginal")
         on_fail = st.get("onFail") or "continue"
         if on_fail not in FAIL_ACTIONS:
             raise RecipeError(f"{where}: onFail is \"continue\" or \"stop\"", i, "onFail")
@@ -647,8 +692,27 @@ def check(recipe: Any) -> dict:
         step = {"name": _cut(said["name"] or ST.TITLES[m], 80), "meas": m, "settings": copy.deepcopy(settings),
                 "preset": said["preset"][:80], "load": load, "ask": said["ask"][:300],
                 "note": said["note"][:80], "limit": limit, "onFail": on_fail}
+        if marginal is False:
+            step["marginal"] = False                   # graded pass or fail only
         if base == "defaults":
             step["base"] = "defaults"
+        place = st.get("series")
+        if place not in (None, "", False) + SERIES_PLACES:
+            raise RecipeError(f"{where}: series is \"first\" (a step that doesn't follow the level runs once, in the first "
+                              f"round) or \"last\" (once, after the last round), or left out (the app places it)", i, "series")
+        if place:
+            step["series"] = place
+        after = st.get("askAfterPrevious")
+        if after not in (None, False, True) or isinstance(after, (int, float)) and not isinstance(after, bool):
+            raise RecipeError(f"{where}: askAfterPrevious is true (its ask undoes what the step before changed on the bench, "
+                              f"and is shown only right after that step) or false", i, "askAfterPrevious")
+        if after is True:
+            if i == 0:
+                raise RecipeError(f"{where}: askAfterPrevious: the first step has no step before it, so its ask would never be shown", i, "askAfterPrevious")
+            if not step["ask"]:
+                raise RecipeError(f"{where}: askAfterPrevious marks the step's ask (the instruction shown first) as undoing the "
+                                  f"step before: give the step an ask, or leave askAfterPrevious out", i, "askAfterPrevious")
+            step["askAfterPrevious"] = True
         out_steps.append(step)
     try:
         LV.check_tokens({"steps": out_steps}, levels)
@@ -663,6 +727,9 @@ def check(recipe: Any) -> dict:
                     if why:
                         raise RecipeError(f"step {i + 1}: {g}.{k} ({ST.SCHEMA[g][k].label}) follows the recipe's level, but has no "
                                           f"effect as the step sets it: {why}", i, "settings")
+                why = _crest_problem(g, k, v, kv)
+                if why:
+                    raise RecipeError(f"step {i + 1}: {g}.{k} ({ST.SCHEMA[g][k].label}): {why}", i, "settings")
     session = session or {}
     dev = recipe.get("device")
     out = {"name": _cut(name, 80), "about": texts["about"][:1000], "needs": texts["needs"][:1000],
@@ -763,8 +830,9 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
         if "inputMax" in value:
             return input_max(value, settings, unit, label)
         if "ratedDbv" in value:
-            # {"ratedDbv": dB, "else": x}: the rated output (Project page) in dBV, that many dB up or down; `else` when
-            # the project gives none
+            # {"ratedDbv": dB, "else": x}: the rated output (Project page) in dBV, that many dB up or down, the rating's
+            # own voltage, into the load it names, whatever load a step has connected (an S/N's reference: nothing is
+            # played at it); `else` when the project gives none
             dbv = E.rated_dbv(settings)
             if dbv is None:
                 if "else" not in value:
@@ -773,21 +841,23 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
             return round(dbv + float(value["ratedDbv"]), 3)
         if "rated" in value:
             # {"rated": dB, "unit": "W" | "V", "else": x}: the rated output (Project page) that many dB up or down, in watts
-            # or volts (in dBV on a setting in dBV); `else` when the project gives none
+            # or volts, as a level played into the load connected: a rating in watts is that power into it (half of 50 W
+            # into 8 Ω is 25 W into the 4 Ω a step connects, not the 50 W its 14.1 V would put there), one in volts that
+            # voltage; on the one output setting in dBV, the S/N's reference, the rating's own voltage, as ratedDbv;
+            # `else` when the project gives none
             dbv = E.rated_dbv(settings)
             if dbv is None:
                 if "else" not in value:
                     raise RecipeError(f"this step needs the rated output, and {LV.rated_missing(settings)}")
                 return _resolve(value["else"], settings, prior, unit, label)
-            dbv += float(value["rated"])
-            if value.get("unit", "V") == "W":
-                load = E.load_ohms({"session": (settings or {}).get("session") or {}})
-                if load <= 0:
-                    raise RecipeError(LV.load_missing(_named(label, "the rated output in watts")))
-                return float(f"{10 ** (dbv / 10) / load:.4g}")
             if unit == "dBV":
-                return round(dbv, 3)
-            return float(f"{10 ** (dbv / 20):.4g}")
+                return round(dbv + float(value["rated"]), 3)
+            want = "W" if value.get("unit", "V") == "W" else "V"
+            try:
+                x = LV.rated_as(float(value["rated"]), want, settings)
+            except LV.LevelError:               # a power to be had in volts (or the reverse), and no load connected
+                raise RecipeError(LV.load_missing(_named(label, "the rated output in " + ("watts" if want == "W" else "volts")))) from None
+            return float(f"{x:.4g}")
         raise RecipeError(f"a setting's value is a plain one, a level token {{\"level\": unit}}, {{\"timesLoad\": x}}, "
                           f"{{\"ceiling\": true}}, {{\"timesRate\": x}} or {{\"rated\": dB, ...}}, not {value!r}")
     return value
@@ -796,34 +866,75 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
 def input_max(value: dict, settings: dict, unit: Optional[str], label: str = "") -> float:
     """{"inputMax": true, "dB"?: x, "rated"?: y} worked out in `unit` (V or W): the most the analyzer's inputs allow at
     the device's output (40 V at the peak, engine.INPUT_PEAK_LIMIT_V, after the gain or divider before them), x dB under
-    it, or the rated output y dB up where that is lower, into the load connected; never above what an output setting
-    takes (100 V, 1000 W), and a hair under, rounded down, so it never tips over the inputs' limit."""
+    it, or the rated output y dB up where that is lower, into the load connected (a rating in watts that power into it:
+    four times 50 W is 200 W into 8 Ω or 4 Ω alike); never above what an output setting takes (100 V, 1000 W), and a
+    hair under, rounded down, so it never tips over the inputs' limit. With no rating given (or no device connected)
+    there is nothing to cap it by; a rating given that can't be worked out (watts with no load named on the Project
+    page, whatever load a step connects) is refused, never dropped: the cap is the rating's, and has no else."""
+    return input_max_set(value, settings, unit, label)[0]
+
+
+def input_max_set(value: dict, settings: dict, unit: Optional[str], label: str = "") -> Tuple[float, str]:
+    """input_max, and what set it: "input" (the analyzer's inputs: no rated output below them, none given, or the form
+    names none), "rated" (the rated output `rated` dB up came first: the recipe's own cap) or "setting" (the most the
+    output setting takes)."""
     from . import engine as E
+    load = E.load_ohms({"session": (settings or {}).get("session") or {}})
+    if unit == "W" and load <= 0:
+        raise RecipeError(LV.load_missing(_named(label, "the most the analyzer's inputs allow in watts")))
     dbv = E.INPUT_LIMIT_DBV - max(E.ext_db(settings or {})) + float(value.get("dB") or 0.0) - 0.01
-    if value.get("rated") is not None:
-        r = E.rated_dbv(settings or {})
-        if r is not None:
-            dbv = min(dbv, r + float(value["rated"]))
+    by = "input"
+    if value.get("rated") is not None and E.rated_dbv(settings or {}) is not None:
+        try:
+            capped = LV.rated_as(float(value["rated"]), "dBV", settings)       # a rating in watts: that power into this load (R1)
+        except LV.LevelError:                   # a rating in watts, and no load connected to put them into
+            raise RecipeError(LV.load_missing(_named(label, "the rated output in volts"))) from None
+        if capped < dbv:
+            dbv, by = capped, "rated"
+    elif value.get("rated") is not None and LV.rated_unplaced(settings):
+        who = f"“{label}”" if label else "the step's top"
+        raise RecipeError(f"{who} is capped at the rated output, and {LV.rated_missing(settings)}")
     if unit == "W":
-        sess = (settings or {}).get("session") or {}
-        load = E.load_ohms({"session": sess})
-        if load <= 0:
-            raise RecipeError(LV.load_missing(_named(label, "the most the analyzer's inputs allow in watts")))
         x = 10 ** (dbv / 10.0) / load
     elif unit == "V":
         x = 10 ** (dbv / 20.0)
     else:
-        return math.floor(dbv * 1000.0) / 1000.0
-    x = min(x, LV.BOUNDS[unit][1])
+        return math.floor(dbv * 1000.0) / 1000.0, by
+    if x > LV.BOUNDS[unit][1]:
+        x, by = LV.BOUNDS[unit][1], "setting"
     k = 10 ** (math.floor(math.log10(x)) - 3)          # 4 significant figures, rounded down
-    return float(f"{math.floor(x / k) * k:.4g}")
+    return float(f"{math.floor(x / k) * k:.4g}"), by
 
 
-def step_patch(step: dict, settings: dict, prior: Optional[dict] = None) -> Dict[str, dict]:
+# What a step that sets its own level would otherwise take from the page beside it, and plays it alone, flat and from
+# the analyzer with instead: the page's other levels or frequencies (Also at these levels, Also at these frequencies), its
+# shaping of the generator (Generator shaped by: the inverse RIAA curve puts 20 dB more on the treble than the level
+# says) and an outside source in place of the analyzer's tones (The tones come from)
+ALONE = {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
+
+
+def alone(step: dict, keep: Iterable[str] = ()) -> Dict[str, Any]:
+    """For a step that sets its own level (a setting of its measurement a level can be bound to, in any form: a plain
+    value, a level token, a relative one), the settings of ALONE it doesn't set itself, at the values that play that
+    level alone, flat, from the analyzer; `keep`: those its saved setup sets, which stay the saved setup's. {} for a step
+    that leaves its level to the page (it plays the page's, with all that goes with it)."""
+    m = step.get("meas")
+    own = (step.get("settings") or {}).get(m)
+    if m not in ALONE or not isinstance(own, dict) or not any(ST.level_side(m, k) for k in own):
+        return {}
+    return {k: v for k, v in ALONE[m].items() if k not in own and k not in keep}
+
+
+def step_patch(step: dict, settings: dict, prior: Optional[dict] = None, keep: Iterable[str] = ()) -> Dict[str, dict]:
     """The settings patch a step applies before it runs, its relative values worked out against the project (and the
-    job's earlier results, `prior`)."""
-    return {g: {k: resolve(v, settings, prior, LV.setting_unit(g, k), setting_label(g, k)) for k, v in kv.items()}
-            for g, kv in (step.get("settings") or {}).items()}
+    job's earlier results, `prior`). A step that sets its own level plays it alone, flat, from the analyzer (alone():
+    `keep`, the settings its saved setup sets, stay the saved setup's)."""
+    out = {g: {k: resolve(v, settings, prior, LV.setting_unit(g, k), setting_label(g, k)) for k, v in kv.items()}
+           for g, kv in (step.get("settings") or {}).items()}
+    extra = alone(step, keep)
+    if extra:
+        out[step["meas"]] = dict(extra, **out.get(step["meas"], {}))
+    return out
 
 
 def setting_label(g: Any, k: Any) -> str:
@@ -1028,7 +1139,8 @@ def _relevant(g: str, k: str, group: dict) -> bool:
 # -- the change summary ------------------------------------------------------------------------------------------------------------
 def changes(draft: dict, original: Optional[dict] = None) -> dict:
     """What a recipe changes, for the creator's summary: away from the app's defaults (each step's settings that differ
-    from them, its limit, a saved setup it takes, and a step that leaves the rest as the page stands) and, given the
+    from them, its limit, a step graded pass or fail only, a saved setup it takes, and a step that leaves the rest as
+    the page stands) and, given the
     recipe it started from, changed from that (its name, about, needs, what it runs with and its levels; steps added,
     removed or changed, field by field, steps paired by measurement and name)."""
     draft = draft if isinstance(draft, dict) else {}
@@ -1069,6 +1181,9 @@ def changes(draft: dict, original: Optional[dict] = None) -> dict:
                 away.append(dict(entry, kind="ungraded", text=f"{where}: not graded"))
             elif limit is not None and not isinstance(limit, bool) and not _same(limit, D["limits"][meas]):
                 away.append(dict(entry, kind="value", text=f"{where}: limit {_fmt(limit, lu)} (the app’s default is {_fmt(D['limits'][meas], lu)})"))
+        if st.get("marginal") is False:
+            away.append(dict(head, group=None, key="marginal", label="Marginal grade", unit="", default=True, value=False, inEffect=True,
+                             kind="passfail", text=f"{where}: graded pass or fail only, never marginal"))
         if st.get("preset"):
             away.append(dict(head, group=None, key="preset", label="Saved setup", unit="", default="", value=st["preset"], inEffect=True,
                              kind="preset", text=f"{where}: takes the saved setup “{st['preset']}” first, then these"))
@@ -1151,8 +1266,11 @@ def _recipe_changes(draft: dict, original: dict) -> List[dict]:
 
 
 STEP_FIELDS = (("meas", "Measurement"), ("name", "Name"), ("base", "Settings the step leaves alone"), ("preset", "Saved setup first"),
-               ("load", "Load to connect"), ("ask", "Instruction shown first"), ("note", "Reading asked for"), ("limit", "Limit"), ("onFail", "On a fail"))
-STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue"}
+               ("load", "Load to connect"), ("ask", "Instruction shown first"), ("askAfterPrevious", "The instruction undoes the step before"),
+               ("note", "Reading asked for"), ("limit", "Limit"), ("marginal", "Marginal grade"), ("onFail", "On a fail"), ("series", "In a run at each entry in turn"))
+STEP_FIELD_DEFAULTS = {"base": "page", "preset": "", "ask": "", "note": "", "onFail": "continue", "series": "", "askAfterPrevious": False}
+# the creator's own words for a step's series and askAfterPrevious, as the change summary says them
+SERIES_WORDS = {"": "where the app puts it", "first": "once, in the first round", "last": "once, after the last round"}
 
 
 def _step_key(st: Any) -> str:
@@ -1191,9 +1309,14 @@ def _pair_changes(o: Any, d: Any) -> List[dict]:
         was, now = o.get(k, STEP_FIELD_DEFAULTS.get(k)), d.get(k, STEP_FIELD_DEFAULTS.get(k))
         if k in STEP_FIELD_DEFAULTS:
             was, now = was or STEP_FIELD_DEFAULTS[k], now or STEP_FIELD_DEFAULTS[k]
+        elif k == "marginal":                          # left out (or true): on; only false turns it off
+            was, now = was is not False, now is not False
         if not _same(was, now):
             words = {"limit": lambda x: "not graded" if x is False else "the project’s" if x is None else _fmt(x),
                      "base": lambda x: "the app’s defaults" if x == "defaults" else "as the page stands",
+                     "marginal": lambda x: "on" if x else "off (pass or fail only)",
+                     "series": lambda x: SERIES_WORDS.get(x, str(x)),
+                     "askAfterPrevious": lambda x: "yes, shown only right after the step before" if x is True else "no, shown whenever the step runs",
                      "load": lambda x: "as it is" if x is None else _fmt(x, "Ω")}.get(k, lambda x: f"“{x}”" if isinstance(x, str) else _fmt(x))
             out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), "text": f"{label}: was {words(was)}, now {words(now)}"})
     so = o.get("settings") if isinstance(o.get("settings"), dict) else {}

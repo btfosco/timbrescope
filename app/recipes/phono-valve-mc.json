@@ -110,7 +110,8 @@
    "ask": "Take the shorting plugs out and connect the analyzer's outputs to the stage's inputs again.",
    "note": "",
    "limit": 1.0,
-   "onFail": "continue"
+   "onFail": "continue",
+   "askAfterPrevious": true
   },
   {
    "name": "Distortion across the band",

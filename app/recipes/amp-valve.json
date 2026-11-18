@@ -93,7 +93,8 @@
    "ask": "Connect the analyzer's outputs to the amplifier's inputs again.",
    "note": "Mains volts, and the bias if you read it",
    "limit": -40.0,
-   "onFail": "continue"
+   "onFail": "continue",
+   "askAfterPrevious": true
   },
   {
    "name": "Response at {level}",

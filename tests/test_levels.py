@@ -80,7 +80,9 @@ def test_each_canned_file_is_written_as_every_recipe_file_is():
         assert (d["format"], d["version"], d["builtin"]) == (canned.FORMAT, canned.VERSION, True) and "id" not in d
         assert list(d)[:4] == ["format", "version", "builtin", "order"] and list(d)[-1] == "steps"
         for st in d["steps"]:
-            assert list(st) == ["name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail"], (p.name, st["name"])
+            # a reconnect ask marked as undoing the step before carries its flag last, as RC.stored() writes every step
+            keys = ["name", "meas", "settings", "preset", "load", "ask", "note", "limit", "onFail"] + (["askAfterPrevious"] if "askAfterPrevious" in st else [])
+            assert list(st) == keys, (p.name, st["name"])
         orders.append(d["order"])
     assert len(set(orders)) == len(orders) == 13
 
@@ -387,26 +389,31 @@ def test_what_the_level_module_refuses():
     assert LV.describe({"level": "V", "times": 2, "param": "level33"}, SBAF["levels"]) == "level into 33 Ω, in volts, times 2"
 
 
-def test_the_same_power_as_a_rated_watts_level_is_that_voltage_s_power_into_the_other_load():
-    """A level "the same power as {level} gives into 8 Ω" where {level} is a third of the rated output. The rated output
-    is the voltage the Project page states, into the load it names, whatever load a step connects (decision 22, F10:
-    "50 W into 8 Ω" is that voltage; this test held "a third of the rated watts into any load" before): rated 6 W into
-    4 Ω is 4.90 V, a third of its power 2.83 V, which gives 1 W into 8 Ω; that power is held into the load connected.
-    The rating stays into the load named when it was stated (session.ratedLoad) while a step connects another."""
+def test_the_same_power_as_a_rated_watts_level_is_that_power_into_the_other_load():
+    """A level "the same power as {level} gives into 8 Ω" where {level} is a third of the rated output. A level taken
+    from a rating in watts is that power into whatever load (R1 of the outside review, 17 Nov 2026, which undid decision
+    22's "50 W into 8 Ω is that voltage into any load"): rated 6 W into 4 Ω, a third is 2 W, into 8 Ω as into 4 Ω, and
+    that power is held into the load connected. A level held at the same voltage is that power's voltage into 8 Ω, 4 V.
+    A rating in volts is a voltage: a third of the power of 4 V is 2.31 V, 2/3 W into 8 Ω, held into the 4 Ω."""
     from app import levels as LV
     from app import settings as ST
     lv = {"level": {"label": "L", "default": "third", "choices": [{"id": "third", "label": "A third", "short": "a third", "rated": -4.7712}]},
-          "level4": {"label": "Into 4", "default": "same", "choices": [{"id": "same", "label": "Same power", "short": "same", "same": "level", "keep": "W", "at": 8}]}}
-    r = LV.apply({"name": "x", "levels": lv, "steps": [{"name": "s", "meas": "thd", "settings": {"thd": {"outW": {"level": "W", "param": "level4"}}}}]})
-    tok = r["steps"][0]["settings"]["thd"]["outW"]
+          "level4": {"label": "Into 4", "default": "same", "choices": [{"id": "same", "label": "Same power", "short": "same", "same": "level", "keep": "W", "at": 8},
+                                                                    {"id": "volts", "label": "Same voltage", "short": "same V", "same": "level", "keep": "V", "at": 8}]}}
+    recipe = {"name": "x", "levels": lv, "steps": [{"name": "s", "meas": "thd", "settings": {"thd": {"outW": {"level": "W", "param": "level4"}}}}]}
+    tok = LV.apply(recipe)["steps"][0]["settings"]["thd"]["outW"]
+    same_v = LV.apply(dict(recipe, steps=[{"name": "s", "meas": "thd", "settings": {"thd": {"outV": {"level": "V", "param": "level4"}}}}]),
+                      {"level4": "volts"})["steps"][0]["settings"]["thd"]["outV"]
     s = ST.defaults()
     s["session"].update({"dut": "device", "rated": 6.0, "ratedUnit": "W", "load": 4.0})
-    assert LV.resolve(tok, s) == 1.0                                        # 2.83 V into 8 Ω, held as 1 W into the 4 Ω connected
-    assert LV.resolve(tok, LV.with_load(s, 8.0)) == 1.0                     # a step connects 8 Ω: the rating stays into 4 Ω
-    s["session"]["load"] = 8.0                                              # the Project page names 8 Ω: 6 W into 8 Ω, 6.93 V
-    assert LV.resolve(tok, s) == 2.0                                        # a third of it into 8 Ω
+    assert LV.resolve(tok, s) == 2.0                                        # a third of 6 W, held as 2 W into the 4 Ω connected
+    assert LV.resolve(tok, LV.with_load(s, 8.0)) == 2.0                     # a step connects 8 Ω: still 2 W
+    assert LV.resolve(same_v, s) == LV.resolve(same_v, LV.with_load(s, 8.0)) == 4.0     # 2 W into 8 Ω is 4 V, into any load
+    s["session"]["load"] = 8.0                                              # the Project page names 8 Ω: 6 W into 8 Ω
+    assert LV.resolve(tok, s) == 2.0
     s["session"].update({"rated": 4.0, "ratedUnit": "V", "load": 4.0})      # rated 4 V: a third of its power into 8 Ω is 2/3 W, held into 4 Ω
     assert abs(LV.resolve(tok, s) - 4.0 * 4.0 / 8.0 / 3.0) < 0.002
+    assert LV.resolve(same_v, s) == pytest.approx(2.309, abs=0.001)         # and its voltage the same into any load
 
 
 def test_a_level_has_a_side_and_an_input_level_is_a_voltage():
@@ -469,6 +476,8 @@ def test_a_token_of_the_setting_s_kind_plays_in_the_setting_s_unit_and_one_acros
     lv = volts() if kind_of(su) == "V" else watts()
     ok = (kind_of(unit) == kind_of(su)) and not (su == "Vpp" and unit == "dBV")
     r = one_step(g, k, tok, lv)
+    if su == "Vpp":                                   # times 2 is a square's peak to peak over its RMS: the step says square
+        r["steps"][0]["settings"][g]["shape"] = "Square"
     if not ok:
         with pytest.raises(RC.RecipeError) as e:
             RC.check(r)
@@ -478,7 +487,9 @@ def test_a_token_of_the_setting_s_kind_plays_in_the_setting_s_unit_and_one_acros
     clean = RC.check(r)
     got = LV.apply(clean)["steps"][0]["settings"][g][k]
     own = {"V": "V", "dBV": "dBV", "W": "W", "Vpp": "V"}[su]
-    same = LV.apply(RC.check(one_step(g, k, dict(tok, level=own), lv)))["steps"][0]["settings"][g][k]
+    r2 = one_step(g, k, dict(tok, level=own), lv)
+    r2["steps"][0]["settings"][g].update({"shape": "Square"} if su == "Vpp" else {})
+    same = LV.apply(RC.check(r2))["steps"][0]["settings"][g][k]
     assert got == pytest.approx(same, rel=1e-3, abs=1e-3)
     want = {"V": 0.5, "dBV": 20 * math.log10(0.5), "W": 2.0, "Vpp": 1.0}[su]
     assert got == pytest.approx(want, rel=1e-3, abs=1e-3)
@@ -487,8 +498,38 @@ def test_a_token_of_the_setting_s_kind_plays_in_the_setting_s_unit_and_one_acros
 def test_a_vpp_setting_takes_a_volts_token_only_with_times():
     with pytest.raises(RC.RecipeError, match=r"step 1: wave.outVpp: it is in Vpp: .* not V without times"):
         RC.check(one_step("wave", "outVpp", {"level": "V"}, volts()))
-    r = RC.check(one_step("wave", "outVpp", {"level": "mV", "times": 2}, {"level": {"label": "L", "default": "a", "choices": [{"id": "a", "label": "5 mV", "mv": 5}]}}))
-    assert LV.apply(r)["steps"][0]["settings"]["wave"]["outVpp"] == 0.01
+    r = one_step("wave", "outVpp", {"level": "mV", "times": 2}, {"level": {"label": "L", "default": "a", "choices": [{"id": "a", "label": "5 mV", "mv": 5}]}})
+    r["steps"][0]["settings"]["wave"]["shape"] = "Square"
+    assert LV.apply(RC.check(r))["steps"][0]["settings"]["wave"]["outVpp"] == 0.01
+
+
+@pytest.mark.parametrize("shape,times,ok", [(None, 2.0, False), (None, 3.4641, False), ("Square", 2.8284, False), ("Square", 3.46, False),
+                                            ("Triangle", 2.0, False), ("Square", 2.0, True), ("Triangle", 3.46, True), ("Triangle", 3.4641, True)])
+@pytest.mark.parametrize("key", ["outVpp", "vpp"])
+def test_a_level_on_a_peak_to_peak_is_the_shape_s_own_times_with_the_shape_set_in_the_step(key, shape, times, ok):
+    """Final pass, the levels check: a token's times on a peak-to-peak setting turns the level's RMS into the wave's peak
+    to peak, and the check took any times, the shape left to the page (whose default is Square). A times written for a
+    triangle (3.46) or a sine (2.83) played a square at 1.73 or 1.41 times the level's RMS: 3 W for 1 W into 8 Ω. The
+    step sets the shape itself, and times is that shape's peak to peak over its RMS (2 for a square, 3.46 for a
+    triangle, within 0.03 dB), refused at the check otherwise, naming the step and the setting; dB moves the level."""
+    g = {key: {"level": "V", "times": times}, "drive": "Output volts" if key == "outVpp" else "Generator"}
+    if shape:
+        g["shape"] = shape
+    r = {"name": "Shapes", "levels": volts(1.0), "steps": [{"meas": "wave", "settings": {"wave": g}}]}
+    if ok:
+        vpp = LV.apply(RC.check(r))["steps"][0]["settings"]["wave"][key]
+        assert vpp == pytest.approx(times, abs=1e-3)                        # 1 V RMS: the shape's own peak to peak
+        return
+    with pytest.raises(RC.RecipeError) as e:
+        RC.check(r)
+    assert (e.value.step, e.value.field) == (0, "settings") and str(e.value).startswith(f"step 1: wave.{key} (")
+    if shape is None:
+        assert "set the shape (Shape, wave.shape) in this step" in str(e.value)
+    else:
+        want = "2" if shape == "Square" else "3.46"
+        assert f"isn't a {shape.lower()}'s peak to peak over its RMS ({want})" in str(e.value) and f"Make times {want}" in str(e.value)
+    if (shape, times) == ("Square", 2.8284):
+        assert "the square would play 1.41 times the level's RMS (+3.0 dB)" in str(e.value)
 
 
 def test_offsets_and_bound_tokens_convert_the_same_way_and_the_words_say_the_unit_played():
@@ -775,6 +816,9 @@ def test_input_max_is_the_most_the_inputs_allow_into_the_load_connected():
     assert RC.resolve(capped, device(load=8.0, rated=10.0), None, "W") == 39.81
     assert RC.resolve(capped, device(load=8.0, rated=50.0), None, "W") == 88.92
     assert RC.resolve(capped, device(load=8.0, rated=0.0), None, "W") == 88.92         # no rating: the inputs' most
+    assert RC.resolve(capped, device(load=8.0, rated=10.0, dut="none"), None, "V") == 26.67   # no device: no rating either
+    volts = LV.with_load(device(load=0.0, rated=5.0, ratedUnit="V"), 4.0)          # a rating in volts needs no load named
+    assert RC.resolve(capped, volts, None, "W") == 24.88 and RC.resolve(capped, volts, None, "V") == 9.976
     divided = ST.validate_patch(device(load=8.0), {"path": {"extL": -20.0, "extR": -20.0}})
     assert RC.resolve(W, divided, None, "W") == 1000.0                                 # behind a divider: never more than the setting takes
     for load in (8.0, 4.0, 2.0, 600.0):                                                # and never over the inputs' line
@@ -902,9 +946,13 @@ def test_the_sbaf_card_words_carry_both_units(asked, power, volts):
     assert LV.level_loads([{"settings": {"thd": {"outV": {"level": "V"}}}}]) == {}         # into the Project page's load
 
 
-def test_a_watts_rating_stays_that_voltage_whatever_load_a_step_connects():
-    """Decision 22 (F10): "50 W into 8 Ω" is 20 V into any load a recipe's step connects, and reads "into 8 Ω" after it;
-    the load the rating is into is kept as session.ratedLoad while a step's load stands in session.load."""
+def test_a_power_from_a_watts_rating_keeps_its_power_whatever_load_a_step_connects():
+    """R1 of the outside review (17 Nov 2026, a safety fault): decision 22 kept a rating in watts as its voltage into any
+    load a step connects, so a third of 50 W into 8 Ω asked for 33 W from the 4 Ω a step connected. A level taken from
+    a rating in watts is that power into the load connected: a third of 50 W is 16.7 W, 11.5 V into 8 Ω and 8.16 V into
+    4 Ω; one taken from a rating in volts is that voltage into either. The rating's words stay the Project page's, "50
+    W into 8 Ω" (session.ratedLoad), and so does the S/N reference, the rating's own voltage (ratedDbv, and rated on the
+    S/N's setting in dBV), whatever load is connected."""
     from app import engine as E
     s = device(rated=50.0, load=8.0)
     assert E.rated_dbv(s) == pytest.approx(20 * math.log10(20.0)) and E.rated_text(s) == "50 W into 8 Ω"
@@ -914,8 +962,223 @@ def test_a_watts_rating_stays_that_voltage_whatever_load_a_step_connects():
     assert LV.with_load(at4, 2.0)["session"]["ratedLoad"] == 8.0                          # the next step's load: still the rating's 8 Ω
     third = {"level": {"label": "L", "default": "t", "choices": [{"id": "t", "label": "A third", "short": "a third", "rated": -4.7712}]}}
     tok = LV.apply(RC.check(one_step("thd", "outV", {"level": "V"}, third)))["steps"][0]["settings"]["thd"]["outV"]
-    assert LV.resolve(tok, s) == LV.resolve(tok, at4) == pytest.approx(11.55, abs=0.01)  # it played 8.165 V into 4 Ω before
-    assert RC.resolve({"rated": 0, "unit": "W"}, at4, None, "W") == 100.0               # 20 V into the 4 Ω connected
+    assert LV.resolve(tok, s) == pytest.approx(11.55, abs=0.01)                        # 16.7 W into 8 Ω
+    assert LV.resolve(tok, at4) == pytest.approx(8.165, abs=0.01)                      # 16.7 W into 4 Ω (it played 11.5 V, 33 W, before)
+    tok_w = LV.apply(RC.check(one_step("thd", "outW", {"level": "W"}, third)))["steps"][0]["settings"]["thd"]["outW"]
+    assert LV.resolve(tok_w, s) == LV.resolve(tok_w, at4) == pytest.approx(16.67, abs=0.01)
+    assert RC.resolve({"rated": 0, "unit": "W"}, at4, None, "W") == 50.0                 # 50 W into the 4 Ω connected (100 W before)
+    assert RC.resolve({"rated": -3.0103, "unit": "W"}, at4, None, "W") == RC.resolve({"rated": -3.0103, "unit": "W"}, s, None, "W") == 25.0
+    assert RC.resolve({"rated": -4.7712, "unit": "V"}, s, None, "V") == pytest.approx(11.55, abs=0.01)
+    assert RC.resolve({"rated": -4.7712, "unit": "V"}, at4, None, "V") == pytest.approx(8.165, abs=0.01)
+    ref = round(20 * math.log10(20.0), 3)                                                # the S/N reference: the rating's 20 V wherever
+    for form in ({"ratedDbv": 0}, {"rated": 0}, {"rated": 0, "unit": "V"}):
+        assert RC.resolve(form, s, None, "dBV") == RC.resolve(form, at4, None, "dBV") == ref, form
+    # the sweep top's cap, four times a 10 W rating: 40 W into 8 Ω and into 4 Ω alike (80 W into 4 Ω before)
+    top = {"inputMax": True, "dB": -0.5, "rated": 6.0}
+    s10 = device(rated=10.0, load=8.0)
+    assert RC.resolve(top, s10, None, "W") == RC.resolve(top, LV.with_load(s10, 4.0), None, "W") == 39.81
+    assert RC.resolve(top, LV.with_load(s10, 4.0), None, "V") == pytest.approx(math.sqrt(39.81 * 4.0), abs=0.01)
+    # a rating in milliwatts is a power too: a third of 100 mW into 32 Ω is 33.3 mW, 1.03 V there and 3.16 V into 300 Ω
+    mw = device(rated=100.0, ratedUnit="mW", load=32.0)
+    assert LV.resolve(tok, mw) == pytest.approx(1.033, abs=0.001) and LV.resolve(tok, LV.with_load(mw, 300.0)) == pytest.approx(3.162, abs=0.001)
+    assert E.rated_text(LV.with_load(mw, 300.0)) == "100 mW into 32 Ω"
+    # a rating in volts stays that voltage into either load
+    v2 = device(rated=2.0, ratedUnit="V", load=8.0)
+    assert LV.resolve(tok, v2) == LV.resolve(tok, LV.with_load(v2, 4.0)) == pytest.approx(1.155, abs=0.001)
+    assert RC.resolve({"rated": -3.0, "unit": "V"}, LV.with_load(v2, 4.0), None, "V") == pytest.approx(1.416, abs=0.001)
+    assert RC.resolve({"rated": 0, "unit": "W"}, LV.with_load(v2, 4.0), None, "W") == 1.0     # 2 V into 4 Ω
+    # the up-front check works it out as the run does: what the recipe needs, through each step's load
+    two = {"name": "x", "levels": third, "steps": [{"meas": "thd", "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}},
+                                                   {"meas": "thd", "load": 4, "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}}]}
+    assert LV.unmet(LV.apply(RC.check(two)), s) is None
+    assert LV.unmet(LV.apply(RC.check(two)), device(rated=50.0, load=0.0)) == ("Step 1, Level & distortion: this level is set from the rated "
+                                                                            "output, and the Project page gives it in watts and names no load to put them into")
+
+
+def test_a_power_rating_with_no_load_named_is_into_no_load_whatever_load_a_step_connects():
+    """Second pass of R1 (17 Nov 2026): with no load on the Project page, a rating in watts was put into the first load a
+    recipe's step connected (engine.rated_load fell back to it), so the card said 1 V, the entry's else, while the run
+    played 3 dB under 50 W into the 8 Ω and the 4 Ω, 14.1 V and 10 V. A rating in W or mW is a power into the load the
+    Project page names; with none named, no load a step connects stands in for it: the rating can't be worked out, in
+    the words, the up-front check and the run alike, and an entry from it takes its else (or is refused when it has
+    none). A rating in volts needs no load and is as before."""
+    from app import engine as E
+    lv = {"level": {"label": "L", "default": "r", "choices": [
+        {"id": "r", "label": "3 dB under the rated output", "short": "3 dB under rated", "rated": -3.0103, "else": {"volts": 1.0}},
+        {"id": "t", "label": "A third of the rated power", "short": "a third", "rated": -4.7712}]}}
+    two = {"name": "x", "levels": lv, "steps": [
+        {"meas": "thd", "name": "Into 8 Ω", "load": 8, "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}},
+        {"meas": "thd", "name": "Into 4 Ω", "load": 4, "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}}}}]}
+    loads = LV.level_loads(two["steps"], each=True)
+    no_load = "the Project page gives it in watts and names no load to put them into"
+    for rated, unit in ((50.0, "W"), (100.0, "mW")):
+        s = device(rated=rated, ratedUnit=unit, load=0.0)
+        at8 = LV.with_load(s, 8.0)
+        at4 = LV.with_load(at8, 4.0)
+        assert at8["session"]["ratedLoad"] == at4["session"]["ratedLoad"] == -1.0      # none: the Project page named none
+        for x in (s, at8, at4):
+            assert E.rated_load(x) == 0.0 and E.rated_dbv(x) is None and E.rated_text(x) is None and LV.rating(x) is None, unit
+            assert LV.rated_missing(x) == no_load
+        r = LV.apply(RC.check(two), {"level": "r"})                                    # the else, 1 V, into each load
+        assert [LV.resolve(st["settings"]["thd"]["outV"], x) for st, x in zip(r["steps"], (at8, at4))] == [1.0, 1.0], unit
+        assert LV.unmet(r, s) is None
+        t = LV.apply(RC.check(two), {"level": "t"})                                    # no else: refused at its first step
+        assert LV.unmet(t, s) == f"Step 1, Into 8 Ω: this level is set from the rated output, and {no_load}"
+        with pytest.raises(LV.LevelError, match="names no load"):
+            LV.resolve(t["steps"][1]["settings"]["thd"]["outV"], at4)
+        words = {"level": {"r": "1 V (125 mW into 8 Ω, 250 mW into 4 Ω)", "t": "needs the load"}}
+        assert LV.worked(lv, s, None, loads) == LV.worked(lv, at4, None, loads) == words, unit
+        # after the run, the 4 Ω left connected: still no rating, so the words say what the else plays into it
+        assert LV.worked(lv, at4, None, {}) == {"level": {"r": "1 V (250 mW into 4 Ω)", "t": "needs the load"}}, unit
+        for form, place in (({"ratedDbv": 0}, "dBV"), ({"rated": 0, "unit": "W"}, "W"), ({"rated": -3, "unit": "V"}, "V")):
+            with pytest.raises(RC.RecipeError, match="names no load"):
+                RC.resolve(form, at4, None, place)
+        assert RC.resolve({"ratedDbv": 0, "else": -20.0}, at4, None, "dBV") == -20.0
+        # a sweep top capped at the rated output can't be worked out either: refused, never run up to the inputs' limit
+        # without the cap its words promise (the second check: 178 W into 4 Ω on a 10 W rating)
+        for place in ("V", "W"):
+            with pytest.raises(RC.RecipeError) as e:
+                RC.resolve({"inputMax": True, "dB": -0.5, "rated": 6.0}, at4, None, place)
+            assert str(e.value) == f"the step's top is capped at the rated output, and {no_load}"
+        with pytest.raises(RC.RecipeError) as e:
+            RC.step_patch({"settings": {"tvl": {"toW": {"inputMax": True, "rated": 6.0}}}}, at4)
+        assert str(e.value) == f"“To, at its output” is capped at the rated output, and {no_load}"
+        assert RC.resolve({"inputMax": True}, at4, None, "W") == 199.5                      # no cap asked for: the inputs' limit
+    # a load named on the Project page: the rating is into it, and a step's load leaves it there
+    named = LV.with_load(LV.with_load(device(rated=50.0, load=4.0), 8.0), 2.0)
+    assert named["session"]["ratedLoad"] == 4.0 and E.rated_text(named) == "50 W into 4 Ω"
+    # a rating in volts needs no load: 3 dB under 2 V is 1.41 V into either load, none named
+    v2 = device(rated=2.0, ratedUnit="V", load=0.0)
+    v4 = LV.with_load(LV.with_load(v2, 8.0), 4.0)
+    assert E.rated_text(v4) == "2 V" and E.rated_dbv(v4) == pytest.approx(E.rated_dbv(v2))
+    r = LV.apply(RC.check(two), {"level": "r"})
+    assert LV.resolve(r["steps"][1]["settings"]["thd"]["outV"], v4) == pytest.approx(1.414, abs=0.001)
+
+
+def test_an_entry_from_the_rating_says_both_units_where_its_steps_run_into_another_load():
+    """R1 of the outside review: the worked-out words show both units for a step into a load other than the rating's,
+    "16.7 W (8.16 V into 4 Ω)", every load the level's steps run into, the Project page's as it stands for those that
+    connect none."""
+    amp = RAW["amp-solid"]["levels"]
+    s = device(rated=50.0, load=8.0)
+    assert LV.worked(amp, s, None, {}) == {"level": {"third": "16.7 W", "rated": "50 W"}}              # into the rating's own load
+    assert LV.worked(amp, s, None, {"level": [None]}) == {"level": {"third": "16.7 W", "rated": "50 W"}}
+    assert LV.worked(amp, s, None, {"level": [4.0]}) == {"level": {"third": "16.7 W (8.16 V into 4 Ω)", "rated": "50 W (14.1 V into 4 Ω)"}}
+    assert LV.worked(amp, s, None, {"level": [None, 4.0]})["level"]["third"] == "16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)"
+    assert LV.worked(amp, LV.with_load(s, 4.0), None, {})["level"]["third"] == "16.7 W (8.16 V into 4 Ω)"   # a recipe left 4 Ω connected
+    assert LV.worked(amp, s, None, {"level": 4.0})["level"]["third"] == "16.7 W (8.16 V into 4 Ω)"          # level_loads() without each
+    assert LV.worked(amp, s, None, {"level": 0.0})["level"]["third"] == "16.7 W"                            # more than one, not said which
+    assert LV.worked(amp, s)["level"]["third"] == "16.7 W"                                                  # no steps given
+    assert LV.worked(amp, device(rated=2.0, ratedUnit="V"), None, {"level": [4.0]}) == {"level": {"third": "1.15 V (333 mW into 4 Ω)", "rated": "2 V (1 W into 4 Ω)"}}
+    assert LV.worked(amp, device(rated=100.0, ratedUnit="mW", load=32.0), None, {"level": [300.0]})["level"]["third"] == "33.3 mW (3.16 V into 300 Ω)"
+    two = [{"settings": {"thd": {"outW": {"level": "W"}}}}, {"load": 4, "settings": {"thd": {"outW": {"level": "W"}}}}]
+    assert LV.level_loads(two, each=True) == {"level": [None, 4.0]} and LV.level_loads(two) == {"level": 0.0}
+    assert LV.level_loads(SBAF["steps"], each=True) == {"level": [330.0], "level33": [33.0]}
+    assert LV.level_loads([{"settings": {"thd": {"outV": {"level": "V"}}}}], each=True) == {"level": [None]}
+
+
+def test_the_worked_words_say_what_plays_into_each_load_when_an_entry_falls_back_to_its_else():
+    """Review of R1: with no rating given, an entry from it plays its `else` as stated. Its words say the else in its own
+    unit and the other kind into each load as the level plays there: on a power amplifier's project with no rating and
+    a 4 Ω step, "3 dB under the rated output, else 1 V" is 1 V into the 4 Ω, 250 mW (never "0.125 W (0.707 V into
+    4 Ω)", 3 dB under what plays); on a line stage's, an else of 1 W is 2 V into 4 Ω (never "2 W into 4 Ω")."""
+    lv = {"level": {"label": "L", "default": "v", "choices": [
+        {"id": "v", "label": "3 dB under the rated output", "short": "3 dB under rated", "rated": -3.0, "else": {"volts": 1}},
+        {"id": "w", "label": "3 dB under the rated output", "short": "3 dB under rated", "rated": -3.0, "else": {"watts": 1}}]}}
+    amp, line = device(rated=0.0), device(rated=0.0, ratedUnit="V")
+    for s in (amp, line):
+        assert LV.worked(lv, s, None, {"level": [4.0]}) == {"level": {"v": "1 V (250 mW into 4 Ω)", "w": "1 W (2 V into 4 Ω)"}}
+        assert LV.worked(lv, s, None, {"level": [None, 4.0]}) == {"level": {"v": "1 V (125 mW into 8 Ω, 250 mW into 4 Ω)",
+                                                                           "w": "1 W (2.83 V into 8 Ω, 2 V into 4 Ω)"}}
+        assert LV.worked(lv, s, None, {}) == {"level": {"v": "1 V", "w": "1 W"}}                 # into the Project page's load
+    assert LV.worked(lv, device(rated=0.0, load=0.0), None, {"level": [4.0]}) == {"level": {"v": "1 V (250 mW into 4 Ω)", "w": "1 W (2 V into 4 Ω)"}}
+    # what the words say is what plays: each entry resolved for a step into 4 Ω, in volts and in watts
+    for pick, v4, w4 in (("v", 1.0, 0.25), ("w", 2.0, 1.0)):
+        for s in (amp, line):
+            for unit, key, want in (("V", "outV", v4), ("W", "outW", w4)):
+                tok = LV.apply(RC.check(one_step("thd", key, {"level": unit}, lv)), {"level": pick})["steps"][0]["settings"]["thd"][key]
+                assert LV.resolve(tok, LV.with_load(s, 4.0)) == pytest.approx(want, rel=1e-3), (pick, unit)
+    # with a rating given, the words are the rating's as before
+    assert LV.worked(lv, device(rated=50.0), None, {"level": [4.0]})["level"]["v"] == "25.1 W (10 V into 4 Ω)"
+
+
+def test_an_entry_held_the_same_as_another_says_both_units_into_each_load_its_steps_run_into():
+    """Review of R1: a level held the same as another whose steps run into more than one load gives the other kind into
+    each, as an entry from the rating does: the same power as a third of 50 W at 8 Ω is 16.7 W, 11.5 V into 8 Ω and
+    8.16 V into 4 Ω; the same voltage is 11.5 V, 16.7 W into 8 Ω and 33.3 W into 4 Ω."""
+    lv = {"level": {"label": "L", "default": "t", "choices": [{"id": "t", "label": "A third", "short": "a third", "rated": -4.7712}]},
+          "two": {"label": "T", "default": "sp", "choices": [
+              {"id": "sp", "label": "Same power", "short": "same power", "same": "level", "keep": "W", "at": 8.0},
+              {"id": "sv", "label": "Same voltage", "short": "same voltage", "same": "level", "keep": "V", "at": 8.0}]}}
+    s = device(rated=50.0, load=8.0)
+    assert LV.worked(lv, s, None, {"two": [None, 4.0]})["two"] == {"sp": "16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)",
+                                                                   "sv": "11.5 V (16.7 W into 8 Ω, 33.3 W into 4 Ω)"}
+    assert LV.worked(lv, s, None, {"two": [4.0]})["two"] == {"sp": "16.7 W (8.16 V)", "sv": "11.5 V (33.3 W)"}   # one load: as before
+    assert LV.worked(lv, s, None, {"two": 0.0})["two"] == {"sp": "16.7 W", "sv": "11.5 V"}                       # without each
+
+
+def test_an_entry_in_watts_of_a_level_another_is_held_to_says_its_voltage_into_each_load_its_steps_run_into():
+    """The second check of R1's second pass (17 Nov 2026): an entry stated in watts, on a level another is held the same
+    as at 8 Ω, read "1 W (2.83 V)" on the card, its voltage into the 8 Ω only and unlabelled, while its steps into 4 Ω
+    and 16 Ω played 2 V and 4 V (1 W into each, as stated). Where its steps run into a load other than the one it is
+    held at, it says its voltage into each, labelled, the held-at load among them; into the held-at load alone, as
+    before ("2.83 V", the SBAF card's "1 mW (0.574 V)")."""
+    lv = {"level": {"label": "L", "default": "w", "choices": [
+              {"id": "w", "label": "1 W", "short": "1 W", "watts": 1.0},
+              {"id": "m", "label": "500 mW", "short": "500 mW", "mw": 500.0},
+              {"id": "v", "label": "2 V", "short": "2 V", "volts": 2.0}]},
+          "two": {"label": "T", "default": "sp", "choices": [
+              {"id": "sp", "label": "Same power as 8 Ω", "same": "level", "keep": "W", "at": 8.0}]}}
+    s = device(rated=10.0, load=8.0)
+    assert LV.worked(lv, s, None, {"level": [None, 4.0, 16.0], "two": [None]})["level"] == {
+        "w": "1 W (2.83 V into 8 Ω, 2 V into 4 Ω, 4 V into 16 Ω)", "m": "500 mW (2 V into 8 Ω, 1.41 V into 4 Ω, 2.83 V into 16 Ω)"}
+    assert LV.worked(lv, s, None, {"level": [4.0, 16.0]})["level"]["w"] == "1 W (2 V into 4 Ω, 4 V into 16 Ω, 2.83 V into 8 Ω)"
+    assert LV.worked(lv, s, None, {"level": [None]})["level"] == {"w": "2.83 V", "m": "2 V"}         # into the held-at load alone
+    assert LV.worked(lv, s, None, {})["level"] == LV.worked(lv, s)["level"] == {"w": "2.83 V", "m": "2 V"}
+    tok = LV.apply(RC.check(one_step("thd", "outV", {"level": "V"}, lv)), {"level": "w"})["steps"][0]["settings"]["thd"]["outV"]
+    for load, v in ((8.0, 2.828), (4.0, 2.0), (16.0, 4.0)):                               # what the words say is what plays
+        assert LV.resolve(tok, LV.with_load(s, load)) == pytest.approx(v, rel=1e-3), load
+
+
+def test_a_level_output_impedance_follows_says_the_power_its_second_load_takes():
+    """The second check of R1's second pass (17 Nov 2026): Output impedance's second pass plays the generator level the
+    first set, into the second load, so a level in watts is that power into the first load only: a third of a 10 W
+    rating, 3.33 W into 8 Ω, puts 6.67 W into a 4 Ω second load (twice the power into half the load), and the words
+    said "3.33 W". A level's words say what its second load takes, for an entry that is a power (from a rating in watts,
+    held at the same power, or stated in watts); a voltage is the same voltage there, as its words say."""
+    lv = {"level": {"label": "L", "default": "t", "choices": [
+        {"id": "t", "label": "A third of the rated power", "short": "a third", "rated": -4.7712},
+        {"id": "w", "label": "1 W", "short": "1 W", "watts": 1.0},
+        {"id": "v", "label": "2 V", "short": "2 V", "volts": 2.0}]}}
+
+    def zout(**g):
+        return {"meas": "zout", "name": "Output impedance", "settings": {"zout": dict({"drive": "Output watts", "outW": {"level": "W"}}, **g)}}
+
+    def words(steps, s):
+        return LV.worked(lv, s, None, LV.level_loads(steps, each=True), LV.second_loads(steps)).get("level")
+    s = device(rated=10.0, load=8.0)
+    assert words([zout(load2={"timesLoad": 0.5})], s) == {"t": "3.33 W (Output impedance’s second load: 6.67 W into 4 Ω)",
+                                                         "w": "1 W (Output impedance’s second load: 2 W into 4 Ω)"}
+    assert words([zout(load2=16.0)], s) == {"t": "3.33 W (Output impedance’s second load: 1.67 W into 16 Ω)",
+                                            "w": "1 W (Output impedance’s second load: 500 mW into 16 Ω)"}
+    page = ST.validate_patch(s, {"zout": {"load2": 2.0}})                                    # the step leaves it to the page
+    assert words([zout()], page)["w"] == "1 W (Output impedance’s second load: 4 W into 2 Ω)"
+    assert words([dict(zout(), base="defaults")], page)["w"] == "1 W (Output impedance’s second load: 2 W into 4 Ω)"   # the default 4 Ω
+    two = [dict(zout(load2={"timesLoad": 0.5}), load=4.0), {"meas": "thd", "load": 8.0, "settings": {"thd": {"outW": {"level": "W"}}}}]
+    assert words(two, s)["t"] == "3.33 W (3.65 V into 4 Ω, 5.16 V into 8 Ω; Output impedance’s second load: 6.67 W into 2 Ω)"
+    assert words([zout(load2={"timesLoad": 0.5}, side="Input")], s) == {"t": "3.33 W"}      # no second load on the input side
+    assert words([zout(load2=0.0, openOk=True)], s) == {"t": "3.33 W"}                       # an open second pass takes none
+    volts = {"meas": "zout", "settings": {"zout": {"drive": "Output volts", "outV": {"level": "V"}, "load2": {"timesLoad": 0.5}}}}
+    assert words([volts], device(rated=5.0, ratedUnit="V", load=8.0)) == {"t": "2.89 V",       # a voltage: the same there
+                                                                          "w": "1 W (Output impedance’s second load: 2 W into 4 Ω)"}
+    assert LV.second_loads([{"meas": "zout", "settings": {"zout": {"outW": 0.5, "load2": 4.0}}}]) == {}     # follows no level
+    # review of L3: an Output impedance step with no settings of its own still moves the page, by its saved setup or its
+    # defaults, for a later one that leaves its second load to it
+    tok = {"meas": "zout", "settings": {"zout": {"outW": {"level": "W"}}}}
+    two = {"Two": {"settings": {"load2": 2.0}}}
+    assert LV.second_loads([{"meas": "zout", "preset": "Two"}, tok], page={"load2": 4.0}, presets=two) == {"level": [(None, 2.0, None)]}
+    assert LV.second_loads([{"meas": "zout", "settings": {"zout": {"load2": 16.0}}}, {"meas": "zout", "base": "defaults"}, tok],
+                           page={"load2": 8.0}) == {"level": [(None, 4.0, "Output")]}
 
 
 def test_watts_with_no_load_say_so_in_one_message():

@@ -16,7 +16,10 @@ comes to at that level's pick, then the rule: "1 mW (same power as 330 Ω)", "0.
 
 apply() binds a recipe to the chosen levels: placeholders become words, and each token becomes a plain value where
 nothing of the project is needed, otherwise a bound token that resolve() works out against the project when the step
-runs: the load named on the Project page (after any load the recipe has connected), or its rated output. A token is
+runs: the load named on the Project page (after any load the recipe has connected), or its rated output. A level is
+what it is stated as, into whatever load a step has connected: a power that power (1 W, a third of a rating of 50 W
+into 8 Ω: 16.7 W, which is 11.5 V into 8 Ω and 8.16 V into 4 Ω), a voltage that voltage (2.83 V, 3 dB under a rating
+of 2 V); the rating's own words stay the Project page's ("rated 50 W into 8 Ω", engine.rated_text). A token is
 worked out in the unit of the place it sits in (target_unit): a setting's own unit when the token's is of the same kind
 (an mV token on a setting in volts plays those volts, a V token on a dBV setting 20·log10 of them), mV inside fromGain's
 mv; a token across kinds (watts on a setting in volts) is refused by the recipe check (recipes.check).
@@ -391,7 +394,7 @@ def short(levels: dict, pid: str, pick: Any, picks: Optional[dict] = None) -> st
     return fmt(float(pick), p["custom"])
 
 
-def _held(c: dict, other: dict, rated: Optional[float], known: bool) -> Tuple[float, str]:
+def _held(c: dict, other: dict, rated: Optional[Dict[str, float]], known: bool) -> Tuple[float, str]:
     """What a choice held the same as another level comes to (`other`: that level's value object), and the unit it is
     said in: the other level's own unit of the kind kept (1 mW, 5 mW: as that level's words say it), else volts, or
     watts as milliwatts below 1 W. Worked out at the load the other level is held at (`at`); `rated` and `known` as
@@ -417,6 +420,15 @@ def _other_unit(x: float, unit: str, load: float) -> str:
     return _said(math.sqrt(_to_watts(x, unit) * load), "V")
 
 
+def _played_other(vo: dict, unit: str, load: float, rated: Optional[Dict[str, float]]) -> str:
+    """A level (its value object) as it plays into `load` ohms, in the other kind's words than `unit`'s, worked out as
+    resolve() works it out for a step into that load: a power's voltage (8.16 V), a voltage's power (250 mW, 1.5 W)."""
+    if unit in VOLT_UNITS:
+        w = _express(vo, "W", load, rated, True)[0]
+        return _said(w * 1000.0, "mW") if w < 1.0 else _said(w, "W")
+    return _said(_express(vo, "V", load, rated, True)[0], "V")
+
+
 def _value_object(levels: dict, pid: str, pick: Any, vos: dict) -> dict:
     """The chosen level as the resolver works with it: {"stated": {unit: x}}, {"rated": dB, "else": {...}|None} or
     {"same": <the other level's value object>, "keep": "V"|"W", "at": ohms}."""
@@ -432,11 +444,35 @@ def _value_object(levels: dict, pid: str, pick: Any, vos: dict) -> dict:
 
 
 # -- working a level out -------------------------------------------------------------------------------------------------
-def _express(vo: dict, unit: str, load: Optional[float], rated: Optional[float], known: bool,
+def rating(settings: dict) -> Optional[Dict[str, float]]:
+    """The rated output on the Project page as a level states it: a power, {"W": 50.0} or {"mW": 100.0}, or a voltage,
+    {"V": 2.0}. A level taken from it is of its kind: a power is that power into whatever load a step has connected (a
+    third of 50 W is 16.7 W into 8 Ω and into 4 Ω alike), a voltage that voltage. None when the project gives none to
+    work from (engine.rated_dbv: none given, no device connected, or watts and no load named; rated_missing says why)."""
+    from . import engine as E
+    if E.rated_dbv(settings or {}) is None:
+        return None
+    sess = settings["session"]
+    unit = sess.get("ratedUnit", "W")
+    return {unit if unit in ("V", "mW") else "W": float(sess["rated"])}
+
+
+def _rated_by(rated: Dict[str, float], db: float) -> Dict[str, float]:
+    """The rated output (as rating() gives it) `db` dB up or down, stated in its own kind: a power in watts, a voltage
+    in dBV."""
+    (u, x), = rated.items()
+    if u in POWER_UNITS:
+        return {"W": _to_watts(x, u) * 10 ** (db / 10.0)}
+    return {"dBV": 20 * math.log10(_to_volts(x, u)) + db}
+
+
+def _express(vo: dict, unit: str, load: Optional[float], rated: Optional[Dict[str, float]], known: bool,
              none_why: str = "the Project page gives none") -> Tuple[float, bool]:
     """The level in `unit`, and whether it is exactly as a choice stated it. `known` False: the project isn't (apply
-    time), and anything that needs it raises _NeedProject; True: load (0: none named) and rated (the rated output in
-    dBV, the same into any load; None: none given, `none_why` saying why) are the project's."""
+    time), and anything that needs it raises _NeedProject; True: load (the load the level is put into: 0, none named)
+    and rated (the rated output as rating() gives it, a power or a voltage; None: none given, `none_why` saying why)
+    are the project's. A level from a rating in watts is that power into `load`, one from a rating in volts that
+    voltage."""
     if "stated" in vo:
         st = vo["stated"]
         if unit in st:
@@ -464,7 +500,7 @@ def _express(vo: dict, unit: str, load: Optional[float], rated: Optional[float],
             if vo.get("else"):
                 return _express(vo["else"], unit, load, rated, known, none_why)[0], False
             raise LevelError(f"this level is set from the rated output, and {none_why}")
-        return _express({"stated": {"dBV": rated + vo["rated"]}}, unit, load, rated, known, none_why)[0], False
+        return _express({"stated": _rated_by(rated, vo["rated"])}, unit, load, rated, known, none_why)[0], False
     if "same" in vo:
         held, _ = _express(vo["same"], vo["keep"], vo["at"], rated, known, none_why)        # the other level, into its own load
         return _express({"stated": {vo["keep"]: held}}, unit, load, rated, known, none_why)[0], False
@@ -479,11 +515,15 @@ def load_missing(what: str, alt: Optional[str] = None) -> str:
 
 def with_load(settings: dict, load: float) -> dict:
     """The settings with another load connected (a recipe step's), as the step will run: session.load that load, and the
-    rated output still the one the Project page states, into the load it names (session.ratedLoad kept, or set to the
-    load named until now)."""
+    rating still the one the Project page states, into the load it names (session.ratedLoad kept, or set to the load
+    named until now), so its words read "50 W into 8 Ω" and an S/N is still stated against its voltage, while a level
+    taken from it is a power into the load connected (rating()). With no load named until now, ratedLoad -1: the
+    rating is into none, and no load a step connects stands in for it (a rating in watts can't be worked out, and an
+    entry from it takes its else), until the person names one on the Project page."""
     sess = dict((settings or {}).get("session") or {})
-    if not float(sess.get("ratedLoad") or 0.0) > 0 and float(sess.get("load") or 0.0) > 0:
-        sess["ratedLoad"] = float(sess["load"])
+    if float(sess.get("ratedLoad") or 0.0) == 0:
+        named = float(sess.get("load") or 0.0)
+        sess["ratedLoad"] = named if named > 0 else -1.0
     sess["load"] = float(load)
     return dict(settings or {}, session=sess)
 
@@ -605,18 +645,32 @@ def resolve(token: dict, settings: dict) -> float:
     from . import engine as E
     sess = (settings or {}).get("session") or {}
     load = E.load_ohms({"session": sess})           # none with nothing connected, whatever load was named before
-    # the rated output is the voltage the Project page states (50 W into the 8 Ω it names is 20 V), whatever load a step
-    # connects, and into whatever load a level "the same as" asks for it at
-    x, exact = _express(token["is"], token["level"], load, E.rated_dbv(settings or {}), True, rated_missing(settings))
+    # a level is what it is stated as into the load connected: from a rating of 50 W (into the 8 Ω the Project page
+    # names) a third is 16.7 W into the 4 Ω a step connects, 8.16 V, and a level "the same as" another asks for it at
+    # its own load
+    x, exact = _express(token["is"], token["level"], load, rating(settings), True, rated_missing(settings))
     return _finish(x, token, exact)
 
 
-def level_loads(steps: Any) -> Dict[str, float]:
+def rated_as(db: float, unit: str, settings: dict) -> float:
+    """The rated output (Project page) `db` dB up or down in `unit` (V, mV, dBV, W or mW), as a step plays it into the
+    load connected: a rating in watts is that power into it, one in volts that voltage; not rounded. LevelError when
+    the project gives no rating (rated_missing says why), or when the rating's kind isn't the unit's and no load is
+    connected to turn one into the other."""
+    from . import engine as E
+    sess = (settings or {}).get("session") or {}
+    return _express({"rated": float(db), "else": None}, unit, E.load_ohms({"session": sess}), rating(settings), True,
+                    rated_missing(settings))[0]
+
+
+def level_loads(steps: Any, each: bool = False) -> Dict[str, Any]:
     """The load each level's steps run into, as the recipe's steps connect it (a step's load stays connected for the
     steps after it): {level: ohms}; 0 for a level whose steps run into more than one load. A level whose steps all run
-    into the load the Project page names (no step has connected one before them) is left out. `steps` as a recipe
-    has them, as written (their tokens in settings) or as the window and the API give them (in settingsTpl)."""
-    seen: Dict[str, set] = {}
+    into the load the Project page names (no step has connected one before them) is left out. `each`: every load each
+    level's steps run into instead, once each in the order they first come, None for the Project page's: {level:
+    [None, 4.0]}, every level a step follows given. `steps` as a recipe has them, as written (their tokens in settings)
+    or as the window and the API give them (in settingsTpl)."""
+    seen: Dict[str, list] = {}
     load: Optional[float] = None
     for st in steps if isinstance(steps, list) else ():
         if not isinstance(st, dict):
@@ -628,31 +682,112 @@ def level_loads(steps: Any) -> Dict[str, float]:
                 pass
         held = st.get("settingsTpl") if isinstance(st.get("settingsTpl"), dict) else st.get("settings")
         for _, _, _, t in tokens({"steps": [{"settings": held if isinstance(held, dict) else {}}]}):
-            seen.setdefault(t.get("param", "level"), set()).add(load)
-    return {pid: (next(iter(s)) if len(s) == 1 else 0.0) for pid, s in seen.items() if s != {None}}
+            into = seen.setdefault(t.get("param", "level"), [])
+            if load not in into:
+                into.append(load)
+    if each:
+        return seen
+    return {pid: (s[0] if len(s) == 1 else 0.0) for pid, s in seen.items() if s != [None]}
 
 
-def worked(levels: Any, settings: dict, asked: Optional[dict] = None, loads: Optional[Dict[str, float]] = None) -> Dict[str, Dict[str, str]]:
+def second_loads(steps: Any, page: Optional[dict] = None, presets: Optional[dict] = None, order: Optional[List[int]] = None,
+                 here: Optional[float] = None) -> Dict[str, List[Tuple[Optional[float], Any, Optional[str]]]]:
+    """Output impedance's second loads, by the level its step's output level follows: {level: [(the load the step runs
+    into first, as level_loads() has it, None for the Project page's; its second load, a number or {"timesLoad": x},
+    None for the page's; its side, None for the page's)]}, each once. The second pass plays the generator level the
+    first set, into the second load: a level in watts is that power into the first load only (twice it into half the
+    load). `steps` as level_loads() takes them.
+
+    The second load and the side are the ones the step will actually set (final pass, L3): its own, else its saved
+    setup's (`presets`: Output impedance's saved setups by name, {name: {"settings": {...}}}), else the app's defaults
+    where the step starts from them (`base` "defaults"), else the page's as the steps before it leave it: `page`, the
+    Output impedance settings as the Project page has them, carried through the steps (an Output impedance step with no
+    settings of its own among them: its saved setup or its defaults move the page all the same) in the order the run takes them
+    (`order`: the steps' indexes, a step of every round once per round; the recipe's order when not given), a second load
+    a step gives relative to its first load worked out there (`here`: the Project page's load, for a step that names
+    none). Without `page`, what the step doesn't give itself or by its defaults stays None, the page's as it stands."""
+    from . import settings as ST
+    steps = steps if isinstance(steps, list) else []
+    firsts: List[Optional[float]] = []
+    load: Optional[float] = None
+    for st in steps:
+        if isinstance(st, dict) and st.get("load") is not None:
+            try:
+                load = float(st["load"])
+            except (TypeError, ValueError, OverflowError):
+                pass
+        firsts.append(load)
+    walk = isinstance(page, dict)
+    z: Dict[str, Any] = {"load2": page.get("load2"), "side": page.get("side")} if walk else {"load2": None, "side": None}
+    out: Dict[str, List[Tuple[Optional[float], Any, Optional[str]]]] = {}
+    for i in (order if order is not None else range(len(steps))):
+        st = steps[i] if isinstance(i, int) and 0 <= i < len(steps) else None
+        if not isinstance(st, dict):
+            continue
+        if st.get("meas") != "zout":
+            continue
+        held = st.get("settingsTpl") if isinstance(st.get("settingsTpl"), dict) else st.get("settings")
+        g = (held or {}).get("zout") if isinstance(held, dict) else None
+        g = g if isinstance(g, dict) else {}           # one with no settings of its own: its defaults and saved setup still move the page
+        cur = ({"load2": ST.SCHEMA["zout"]["load2"].default, "side": ST.SCHEMA["zout"]["side"].default}
+               if st.get("base") == "defaults" else dict(z))
+        saved = (((presets or {}).get(st.get("preset")) or {}).get("settings") or {}) if st.get("preset") else {}
+        for k in ("load2", "side"):
+            if isinstance(saved, dict) and k in saved:
+                cur[k] = saved[k]
+            if k in g and not is_token(g[k]):
+                cur[k] = g[k]
+        for k in ("outW", "outV"):
+            if is_token(g.get(k)):
+                item = (firsts[i], cur["load2"], cur["side"])
+                got = out.setdefault(g[k].get("param", "level"), [])
+                if item not in got:
+                    got.append(item)
+        if walk:                                       # the page as this step leaves it, a relative second load worked out
+            l2, f = cur["load2"], firsts[i] if firsts[i] is not None else here
+            if isinstance(l2, dict):
+                try:
+                    l2 = float(f) * float(l2["timesLoad"]) if f else None
+                except (TypeError, ValueError, KeyError):
+                    l2 = None
+            z = {"load2": l2 if l2 is not None else z.get("load2"), "side": cur["side"]}
+    return out
+
+
+def worked(levels: Any, settings: dict, asked: Optional[dict] = None, loads: Optional[Dict[str, Any]] = None,
+           seconds: Optional[Dict[str, list]] = None) -> Dict[str, Dict[str, str]]:
     """What each entry worked out from the project (from the rated output, or the same as another level) comes to as the
     project stands, in words: "3.33 W" (a rated output in watts is given in watts, one in volts in volts), or what it
-    needs, "needs the load" or "needs the rated output". A level held the same as another says what it keeps (in the
-    other level's own unit) and beside it the other kind into the load its own steps run into, "1 mW (0.182 V)",
-    "0.574 V (10 mW)" (`loads`: level_loads() of the recipe's steps; a level they leave out runs into the Project
-    page's load, and with none named, or `loads` not given, the first figure stands alone); and an entry stated in watts
-    or milliwatts of a level another is held the same as says its voltage into the load it is held at, "0.574 V".
-    {level: {choice id: words}}, only for levels that have such an entry; {} for levels that aren't sound. `asked`:
-    the picks the levels are at (an entry held the same as another level follows that level's pick; their defaults
-    otherwise)."""
+    needs, "needs the load" or "needs the rated output". Where the level's steps run into a load other than the one
+    the rating names, beside it the other kind into each load they run into, a power being that power into any load:
+    "16.7 W (8.16 V into 4 Ω)", "16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)", "2 V (1 W into 4 Ω)". A level held the
+    same as another says what it keeps (in the other level's own unit) and beside it the other kind into the load its
+    own steps run into, "1 mW (0.182 V)", "0.574 V (10 mW)" (with none named, the first figure stands alone); and an
+    entry stated in watts or milliwatts of a level another is held the same as says its voltage into the load it is
+    held at, "0.574 V", or, where its own steps run into another load as well, its power and its voltage into each, the
+    held-at one among them, "1 W (2.83 V into 8 Ω, 2 V into 4 Ω)". With no rating given, an entry from it that falls back to its `else` says the else in its own
+    unit, and the other kind into each load as it plays there: "1 V (250 mW into 4 Ω)". `loads`: level_loads() of the
+    recipe's steps, with each (every load a level's steps run into: an entry held the same as another whose steps run
+    into more than one gives the other kind into each, "16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)") or without (a
+    level whose steps run into more than one, 0, gets no second figure); a level they leave out, or None among its
+    loads, runs into the Project page's load as it stands; not given: no second figure. `seconds`: second_loads() of
+    the steps: an entry that is a power (from a rating in watts or a power held, or stated in watts) of a level an
+    Output impedance step follows says, besides, the power its second load takes at the level the first set, "3.33 W
+    (Output impedance’s second load: 6.67 W into 4 Ω)"; a voltage is that voltage there too, as it says. {level:
+    {choice id: words}}, only for levels that have such an entry; {} for levels that aren't sound. `asked`: the picks the levels are at (an entry held the same as another level follows that level's
+    pick; their defaults otherwise)."""
     from . import engine as E
     try:
         lv = check(levels)
         pk = picks(lv, asked)
     except LevelError:
         return {}
+    from .words import ohms
     settings = settings or {}
     sess = settings.get("session") or {}
-    r0 = E.rated_dbv(settings)
-    load = E.rated_load(settings) if sess.get("dut") == "device" else 0.0
+    r0 = rating(settings)
+    load = E.rated_load(settings) if sess.get("dut") == "device" else 0.0     # the load the rating is into
+    here = E.load_ohms({"session": sess})
     vos: Dict[str, dict] = {}
 
     def held(q):
@@ -664,27 +799,96 @@ def worked(levels: Any, settings: dict, asked: Optional[dict] = None, loads: Opt
         for c in p["choices"]:
             if "same" in c:
                 held_at.setdefault(c["same"], set()).add(c["at"])
+
+    def into(pid: str) -> List[float]:
+        """The loads the level's steps run into as the project stands, each once ([]: not known)."""
+        v = loads.get(pid) if loads is not None else 0.0
+        got: List[float] = []
+        for x in v if isinstance(v, list) else [v]:
+            x = here if x is None else float(x)
+            if x > 0 and not any(abs(x - y) <= 1e-9 * max(x, 1.0) for y in got):
+                got.append(x)
+        return got
+
+    page = settings.get("zout") or {}
+
+    def second(pid: str) -> List[Tuple[float, float]]:
+        """(first load, second load) of each Output impedance step the level's output level follows, as the project
+        stands: none on the input side, or for a second pass with no load."""
+        got: List[Tuple[float, float]] = []
+        for first, load2, side in (seconds or {}).get(pid) or ():
+            if (side if side is not None else page.get("side", "Output")) == "Input":
+                continue
+            f = here if first is None else float(first)
+            spec = page.get("load2", 0.0) if load2 is None else load2
+            try:
+                r2 = f * float(spec["timesLoad"]) if isinstance(spec, dict) else float(spec)
+            except (TypeError, ValueError, KeyError):
+                continue
+            if f > 0 and r2 > 0 and abs(r2 - f) > 1e-9 * max(f, 1.0) and (f, r2) not in got:
+                got.append((f, r2))
+        return got
+
     out: Dict[str, Dict[str, str]] = {}
     for pid, p in lv.items():
-        own_load = (loads[pid] if pid in loads else E.load_ohms({"session": sess})) if loads is not None else 0.0
+        there, secs = into(pid), second(pid)
         for c in p["choices"]:
+            power = False                               # the entry is a power: its second load takes another
             try:
                 if "rated" in c:
-                    unit = sess.get("ratedUnit", "W") if sess.get("ratedUnit", "W") in ("V", "mW") else "W"
-                    x, _ = _express(_value_object(lv, pid, c["id"], vos), unit, load, r0, True, rated_missing(settings))
-                    words = _said(x, unit)
+                    vo = _value_object(lv, pid, c["id"], vos)
+                    if r0 is None and vo.get("else"):
+                        # no rating: the entry plays its `else` as stated, 1 V a voltage into any load, in its own unit
+                        unit = next(iter(vo["else"]["stated"]))
+                    else:
+                        unit = sess.get("ratedUnit", "W") if sess.get("ratedUnit", "W") in ("V", "mW") else "W"
+                    x, _ = _express(vo, unit, load, r0, True, rated_missing(settings))
+                    words, power = _said(x, unit), unit in POWER_UNITS
+                    if any(abs(l - load) > 1e-9 * max(l, 1.0) for l in there):     # a step into another load: both units
+                        words += " (" + ", ".join(f"{_played_other(vo, unit, l, r0)} into {ohms(l)}" for l in there) + ")"
                 elif "same" in c:
                     x, unit = _held(c, vos[c["same"]], r0, True)
-                    words = _said(x, unit) + (f" ({_other_unit(x, unit, own_load)})" if own_load and own_load > 0 else "")
-                elif any(k in c for k in ("watts", "mw")) and len(held_at.get(pid, ())) == 1:
+                    words, power = _said(x, unit), unit in POWER_UNITS
+                    if len(there) == 1:                 # into the one load its steps run into: "1 mW (0.182 V)"
+                        words += f" ({_other_unit(x, unit, there[0])})"
+                    elif there:                         # into each: "16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)"
+                        words += " (" + ", ".join(f"{_other_unit(x, unit, l)} into {ohms(l)}" for l in there) + ")"
+                elif any(k in c for k in ("watts", "mw")) and (len(held_at.get(pid, ())) == 1 or secs):
                     k = "watts" if "watts" in c else "mw"
-                    words = _other_unit(float(c[k]), STATED[k], next(iter(held_at[pid])))
+                    x, unit, power = float(c[k]), STATED[k], True
+                    at = next(iter(held_at[pid])) if len(held_at.get(pid, ())) == 1 else None
+                    if at is not None and not secs and all(abs(l - at) <= 1e-9 * max(l, 1.0) for l in there):
+                        words = _other_unit(x, unit, at)        # into the load it is held at alone: "0.574 V"
+                    elif at is not None:                # into others too: its voltage into each, the held-at load among them
+                        each = there + ([] if any(abs(l - at) <= 1e-9 * max(l, 1.0) for l in there) else [at])
+                        words = _said(x, unit) + " (" + ", ".join(f"{_other_unit(x, unit, l)} into {ohms(l)}" for l in each) + ")"
+                    else:                               # held by none: the second load below is what it adds
+                        words = _said(x, unit)
                 else:
                     continue
+                if power and secs:                      # Output impedance's second load, at the level the first set
+                    vo = _value_object(lv, pid, c["id"], vos)
+                    took = ", ".join(f"{_other_unit(_express(vo, 'V', f, r0, True, rated_missing(settings))[0], 'V', r2)} into {ohms(r2)}"
+                                     for f, r2 in secs)
+                    clause = "Output impedance’s second load: " + took
+                    words = words[:-1] + "; " + clause + ")" if words.endswith(")") else words + " (" + clause + ")"
             except LevelError as e:
                 words = "needs the load" if "needs the load" in str(e) or "names no load" in str(e) else "needs the rated output"
             out.setdefault(pid, {})[c["id"]] = words
     return out
+
+
+def rated_unplaced(settings: dict) -> bool:
+    """Whether the Project page gives a rated output that can't be worked out: one in watts or milliwatts with no load
+    named that it is into (no load a recipe's step connects stands in for it). False with none given, or no device
+    connected: then there is no rating at all, and a value capped by it (inputMax's rated) isn't capped."""
+    from . import engine as E
+    sess = (settings or {}).get("session") or {}
+    try:
+        given = sess.get("dut") == "device" and float(sess.get("rated") or 0.0) > 0
+    except (TypeError, ValueError):
+        return False
+    return given and E.rated_dbv(settings or {}) is None
 
 
 def rated_missing(settings: dict) -> str:
@@ -692,11 +896,12 @@ def rated_missing(settings: dict) -> str:
     sess = (settings or {}).get("session") or {}
     if sess.get("dut") != "device":
         return "the Project page says no device is connected"
+    from . import engine as E
     try:
         given = float(sess.get("rated") or 0.0) > 0
     except (TypeError, ValueError):
         given = False
-    if given and sess.get("ratedUnit", "W") != "V" and not float(sess.get("ratedLoad") or 0.0) > 0:     # watts (or milliwatts)
+    if given and sess.get("ratedUnit", "W") != "V" and not E.rated_load({"session": sess}) > 0:     # watts (or milliwatts)
         return "the Project page gives it in watts and names no load to put them into"
     return "the Project page gives none"
 

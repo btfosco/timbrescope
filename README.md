@@ -54,8 +54,9 @@ analyzer at a time: quit QuantAsylum's application first, and see that no virtua
 outputs stay off until you press Run and have confirmed how the bench is wired.
 
 `.venv/bin/python scripts/make_app.py` is optional: it puts a Timbrescope.app in `~/Applications` that starts this
-checkout with a double-click (what the app would print goes to `~/.timbrescope/app.log`). It isn't signed, so it
-opens on the Mac that built it; run the script again if the folder moves.
+checkout with a double-click (what the app would print goes to `~/.timbrescope/app.log`); a double-click while the app
+runs brings its window to the front. It isn't signed, so it opens on the Mac that built it; run the script again if
+the folder moves.
 
 ## A first measurement
 

@@ -4,9 +4,10 @@ results graded against their limits, a contents page, a page per run (its graph,
 each optional; readings that don't fit continue on a page of their own; further views of the run two to a page; a
 harmonics chart and table), the runs of a measurement together on one chart, and the project's log; in colour or black
 and white. A recipe's runs come together under their recipe run (its heading on the first page of them, each run titled
-by its step), and a run at every level's rounds under their series (a page listing every round, those that couldn't
-run too). Pages are numbered; the contents page gets its numbers from a first pass that lays the report out without
-drawing it."""
+by its step), and a run at every level's rounds under their series (a table first, each step down and each level
+across with the step's figure and grade there, then a page listing every round, those that couldn't run too; the CSV
+gets the table as series_summary.csv). Pages are numbered; the contents page gets its numbers from a first pass that
+lays the report out without drawing it."""
 from __future__ import annotations
 
 import copy
@@ -15,7 +16,7 @@ import functools
 import math
 import re
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 import matplotlib
 matplotlib.use("Agg")
@@ -24,6 +25,8 @@ from matplotlib.backends.backend_pdf import PdfPages                       # noq
 from matplotlib.font_manager import FontProperties                         # noqa: E402
 
 from . import APP_VERSION                                                  # noqa: E402
+from . import engine as E                                                  # noqa: E402
+from . import limits as LM                                                 # noqa: E402
 from . import plots                                                        # noqa: E402
 from . import settings as ST                                               # noqa: E402
 from . import words as W                                                   # noqa: E402
@@ -109,7 +112,8 @@ def _put(fig, x: float, y: float, lines: List[str], size: float, step: Optional[
 
 def _text_page(book, lines, title):
     """Lines of text (None: a gap; "**": bold; a pair: the second at the right margin), wrapped to the page as drawn and
-    continuing on further pages as needed."""
+    continuing on further pages as needed; a bold line (a heading) goes on with the first line under it, never alone at
+    a page's foot."""
     fig, y = None, 0.0
     size, step = 9.5, 0.022
     num_w = _width("0000", size) + 0.02            # room kept for a page number, whatever it is (the first pass counts lines)
@@ -120,7 +124,8 @@ def _text_page(book, lines, title):
         yy = _put(f, LEFT, 0.94, tl, 16, weight="bold")
         return f, yy - 0.018
     first = True
-    for ln in list(lines) + ["\x00end"]:
+    lines = list(lines)
+    for k, ln in enumerate(lines + ["\x00end"]):
         if ln == "\x00end":
             if fig is not None:
                 book.save(fig)
@@ -133,6 +138,8 @@ def _text_page(book, lines, title):
             bold = ln.startswith("**")
             parts, right = _wrap(ln.strip("*"), RIGHT - LEFT, size, "bold" if bold else "normal", indent="      "), None
         need = 0.012 if ln is None else step * len(parts)
+        if bold and k + 1 < len(lines) and lines[k + 1] is not None:
+            need += step                               # room for the first line under a heading too
         if fig is None or y - need < BOTTOM:
             if fig is not None:
                 book.save(fig)
@@ -151,7 +158,9 @@ def _text_page(book, lines, title):
 SECTIONS = ("cover", "summary", "grades", "contents", "graph", "harmonics", "readings", "checks", "settings", "notes", "combined", "log")
 DEFAULT_SECTIONS = {k: k not in ("log", "contents", "harmonics", "combined") for k in SECTIONS}
 SCOPES = ("shown", "latest", "all")
-STATE_WORDS = {"done": "ran through", "failed": "couldn't run", "stopped": "stopped at a failed step", "cancelled": "cancelled"}
+# how a recipe run ended, in words: an execution state never reads as a verdict ("couldn't run", not "failed"; a run
+# stopped by a step that failed its limit says so)
+STATE_WORDS = {"done": "ran through", "failed": "couldn't run", "stopped": "stopped at a step that failed its limit", "cancelled": "cancelled"}
 KEPT = 200                      # the recipe runs a project keeps (the newest)
 MARGIN_DB = 3.0                 # a result that passes by less than this is marginal
 RATIO = ("wave", "pop", "wf")   # limits that are a percentage or a voltage: compared as a ratio, in dB
@@ -165,16 +174,23 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
     limit curve too), and by how much: dB of room against the page's own limit (the worse channel; a percentage or a
     voltage compared with its limit as a ratio; a +/- dB tolerance as the dB left of it; a limit the reading must reach,
     as the S/N against a reference, by how far the worse channel is over it), None where the page has no own limit.
-    Marginal: a +/- dB tolerance more than three quarters used; any other limit passed by less than the margin. Rules
-    and curves that failed are listed."""
+    Marginal: a +/- dB tolerance more than three quarters used, or a response's limit curve more than three quarters
+    used (`curveUsed`: limits.tolerance_used, toward the side the response lies on, from the reference, so a one-sided
+    +0 / -1 dB curve is measured toward its -1 dB side); any other limit passed by less than the margin; and, as the
+    window grades it, a limit on a reading passed inside its own margin (the verdict's `marginal`; those rules listed in
+    `inMargin`). Never marginal: a +/- tolerance tighter than limits.TOLERANCE_FLOOR (`tight`: its band would lie inside
+    the analyzer's own flatness), and a run whose recipe step turns the marginal grade off (the verdict's marginalOff):
+    pass or fail only. Rules and curves that failed are listed; `curveBy` and `curveAt` are the curve's least room
+    (negative: how far outside) and where, the worse channel's."""
     if not verdict:
         return None
     unit = UNITS.get(meas, "dB")
     failed = [x.get("reading") or x.get("metric") or "a reading" for x in (verdict.get("more") or []) if x.get("ok") is False]
+    inside = [x.get("reading") or x.get("metric") or "a reading" for x in (verdict.get("more") or []) if x.get("state") == "marginal"]
     curve = verdict.get("curve")
     if curve is not None and not curve.get("pass"):
         failed.append("the limit curve")
-    by, used = None, None
+    by, used, tight = None, None, False
     lim = verdict.get("limit")
     if verdict.get("values") and lim is not None:
         lim = float(lim)
@@ -186,23 +202,39 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
         elif meas in TOLERANCE:
             by = lim - worst                              # dB of tolerance left (not 20 log of a ratio of dBs)
             used = worst / lim if lim > 0 else None
+            tight = lim < LM.TOLERANCE_FLOOR
         elif meas in RATIO:
             by = 200.0 if worst <= 0 else (-200.0 if lim <= 0 else 20 * math.log10(lim / worst))
         else:
             by = lim - worst
         by = max(-200.0, min(200.0, by))
+    shares = [float(ch["used"]) for ch in ((curve or {}).get("channels") or {}).values() if ch.get("used") is not None]
+    curve_used = max(shares) if shares else None
+    rooms = [ch for ch in ((curve or {}).get("channels") or {}).values() if ch.get("by") is not None]
+    tightest = min(rooms, key=lambda ch: float(ch["by"])) if rooms else None       # the curve's least room (negative: outside)
     passed = bool(verdict["pass"]) if "pass" in verdict else (by is None or by >= 0)
+    off = bool(verdict.get("marginalOff"))
     if not passed:
         grade_ = "fail"
-    elif used is not None:
-        grade_ = "marginal" if used > TOLERANCE_USED else "pass"
     else:
-        grade_ = "marginal" if (by is not None and by < margin_db) else "pass"
+        # a rule passed inside its own margin is marginal here as on the page (the verdict's marginal, F7)
+        near = _close(used, tight, by, curve_used, margin_db) or bool(verdict.get("marginal"))
+        grade_ = "marginal" if near and not off else "pass"
     return {"grade": grade_, "byDb": None if by is None else round(by, 2), "metric": verdict.get("metric"),
             "limit": lim, "unit": unit, "values": dict(verdict.get("values") or {}), "failed": failed,
             "atLeast": bool(verdict.get("atLeast")), "used": None if used is None else round(used, 3),
+            "curveUsed": None if curve_used is None else round(curve_used, 3), "tight": tight, "marginalOff": off,
+            "inMargin": [] if off or not passed else inside,
+            "curveBy": None if tightest is None else round(float(tightest["by"]), 3), "curveAt": None if tightest is None else tightest.get("at"),
             "more": sum(1 for x in (verdict.get("more") or []) if x.get("ok") is not None),
             "morePassed": sum(1 for x in (verdict.get("more") or []) if x.get("ok"))}
+
+
+def _close(used: Optional[float], tight: bool, by: Optional[float], curve_used: Optional[float], margin_db: float) -> bool:
+    """A pass close enough to its limit to be marginal (grade() says when): a ± tolerance (not a tight one) or a limit
+    curve more than three quarters used, any other limit passed by less than the margin."""
+    return (((used > TOLERANCE_USED and not tight) if used is not None else (by is not None and by < margin_db))
+            or (curve_used is not None and curve_used > TOLERANCE_USED))
 
 
 def _pick(ctl, run_ids, scope) -> List[str]:
@@ -376,7 +408,7 @@ def _recipe_title(e: dict, own_round: bool = True) -> str:
 
 def _note_of(e: dict) -> str:
     """A recipe run's note, without the "Round 2 of 3, at 20 W, " its heading says already."""
-    note = W.minus(str(e.get("note") or "").strip())
+    note = W.minus(str(e.get("note") or "").strip()).replace(".; ", "; ")      # each step's reason ends with its own stop
     s = e.get("series")
     if isinstance(s, dict) and note:
         for word in ("Round", "Pass"):
@@ -395,9 +427,10 @@ _COULDNT_LEAD = re.compile(r"\b\d+ of \d+ steps? couldn['’]t run: ")
 
 
 def _outcome(e: dict) -> str:
-    """How a recipe run ended, in words: 'ran through, 2 passed, 0 failed', "couldn't run: why", "ran, 1 of 2 steps
-    couldn't run, 1 passed, 0 failed. Step 1, …: why", 'cancelled (the hookup was withdrawn), 0 passed, 0 failed', or
-    one still going: 'in progress, waiting at step 2 of 2: 1 passed, 0 failed so far'."""
+    """How a recipe run ended, in words: 'ran through, 2 passed, 0 failed', "couldn't run: why", "done, 1 of 2 ran, 1
+    passed, 0 failed. Couldn't run: Step 1, …: why" (it went on past steps that couldn't run: never a plain done; passed
+    and failed are verdicts, couldn't run is not one), 'cancelled (the hookup was withdrawn), 0 passed, 0 failed', or one
+    still going: 'in progress, waiting at step 2 of 2: 1 passed, 0 failed so far'."""
     if e.get("missing") == "old":
         return f"no longer kept in the project (the newest {KEPT} recipe runs are kept)"
     if e.get("missing"):
@@ -417,20 +450,37 @@ def _outcome(e: dict) -> str:
             words, note = f"{words} ({m.group(1).strip()})", note[:m.start()].strip()
     bad = _couldnt_steps(e)
     if bad:                                            # it went on past steps that couldn't run: it didn't run through
-        n = sum(1 for x in e.get("steps") or [] if isinstance(x, dict) and x.get("state") != "once")
-        words = ("ran" if st == "done" else words) + f", {len(bad)} of {n} step{'' if n == 1 else 's'} couldn't run"
+        own = [x for x in e.get("steps") or [] if isinstance(x, dict) and x.get("state") != "once"]
+        n = len(own)
+        if st == "done":                               # "done, 6 of 8 ran": the steps of its own that ran
+            words = f"done, {sum(1 for x in own if x.get('state') in ('done', 'cancelled'))} of {n} ran"
+            lead = "Couldn't run: "
+        else:
+            words += f", {len(bad)} of {n} step{'' if n == 1 else 's'} couldn't run"
+            lead = ""
         if _COULDNT_LEAD.search(note):
-            note = _COULDNT_LEAD.sub("", note, count=1)          # the count is said already; each step's reason stays
+            note = _COULDNT_LEAD.sub(lead, note, count=1)        # the count is said already; each step's reason stays
         elif "couldn't run" not in note and "couldn’t run" not in note:
             why = "; ".join(f"Step {i + 1}, {x.get('name') or ''}: {W.minus(str(x.get('why') or 'no reason kept')).rstrip('.')}" for i, x in bad)
-            note = f"{note} {why}.".strip()
+            note = f"{note} {lead}{why}.".strip()
     words += f", {e.get('passed', 0)} passed, {e.get('failed', 0)} failed"
     return words + (f". {note}" if note else "")
 
 
+def _partial(e: dict) -> bool:
+    """A recipe run that didn't run through because a step couldn't run, or none could: its outcome is marked (⚠, amber
+    in colour) where it heads its runs, never shown as a plain done."""
+    return not e.get("live") and not e.get("missing") and (e.get("state") == "failed" or bool(_couldnt_steps(e)))
+
+
+def _mark(e: dict) -> str:
+    return "⚠ " if _partial(e) else ""
+
+
 def _outcome_sentence(e: dict) -> str:
     """How a recipe run ended, as a sentence's end: 'it was cancelled (…)', 'it is in progress, …', "it couldn't run: …"."""
-    return ("it is " if e.get("live") else "it was " if e.get("state") == "cancelled" else "it ") + _outcome(e).rstrip(".")
+    words = _outcome(e).rstrip(".")
+    return ("it is " if e.get("live") else "it was " if e.get("state") == "cancelled" or words.startswith("done") else "it ") + words
 
 
 def _series_title(rounds: List[dict], label: str) -> str:
@@ -439,23 +489,35 @@ def _series_title(rounds: List[dict], label: str) -> str:
 
 
 def _round_kind(e: dict) -> str:
-    """How a round counts in its series, as the Recipes card counts it: couldn't (it couldn't run, or a step of it
-    couldn't while the rest went on), cancelled, stopped (at a failed step), done (ran through), or live (in progress)."""
+    """How a round counts in its series, as the Recipes card counts it: done (ran through), part (done, going on past a
+    step that couldn't run), failed (couldn't run through: not one step could), stopped (at a step that failed its
+    limit), cancelled, or live (in progress)."""
     if e.get("live"):
         return "live"
-    if e.get("state") == "failed" or _couldnt_steps(e):
-        return "failed"
+    if e.get("state") == "done" and _couldnt_steps(e):
+        return "part"
     return str(e.get("state") or "")
 
 
+def _ran_of(e: dict) -> Tuple[int, int]:
+    """A recipe run's own steps that ran (a cancelled sweep too: it ran as far as it got), and those it was to run (a
+    step its series ran once in another round isn't one), as the Recipes card counts them."""
+    own = [x for x in e.get("steps") or [] if isinstance(x, dict) and x.get("state") != "once"]
+    return sum(1 for x in own if x.get("state") in ("done", "cancelled")), len(own)
+
+
 def _series_count(rounds: List[dict]) -> str:
-    """How a series went, counted: '3 rounds, 2 ran through, 1 couldn't' (a round with a step that couldn't run is one
-    that couldn't run through); one still going: '2 of 3 rounds, 1 ran through, 1 in progress'."""
+    """How a series went, counted as the Recipes card counts it: "3 rounds, 1 ran through, 1 done (2 of 3 ran), 1
+    couldn't run through" (done with how many of their steps ran, together, for the rounds that went on past a step
+    that couldn't run; couldn't run through for one where not one step could); one still going: '2 of 3 rounds, 1 ran
+    through, 1 in progress'."""
     n = len(rounds)
     of = max([int((e.get("series") or {}).get("of") or 0) for e in rounds] or [0])
     kinds = [_round_kind(e) for e in rounds]
+    ran = [_ran_of(e) for e, k in zip(rounds, kinds) if k == "part"]
     bits = [(f"{n} of {of} rounds" if of > n else f"{n} round{'' if n == 1 else 's'}"), f"{kinds.count('done')} ran through"]
-    for st, word in (("failed", "couldn't"), ("stopped", "stopped at a failed step"), ("cancelled", "cancelled"), ("live", "in progress")):
+    for st, word in (("part", f"done ({sum(a for a, _ in ran)} of {sum(b for _, b in ran)} ran)"), ("failed", "couldn't run through"),
+                     ("stopped", "stopped at a step that failed its limit"), ("cancelled", "cancelled"), ("live", "in progress")):
         if kinds.count(st):
             bits.append(f"{kinds.count(st)} {word}")
     return ", ".join(bits)
@@ -472,6 +534,228 @@ def _skipped(rounds: List[dict]) -> str:
                 if t not in seen:
                     seen.append(t)
     return " ".join(seen)
+
+
+# -- a series at a glance: each step down, each level across --------------------------------------------------------------
+TABLE_ROUNDS = 5                # rounds side by side on one page; more go on further pages, the steps named again
+COULDNT, MUTED_GREY, AMBER = "couldn't run", "0.4", "#8A5200"
+
+
+def _figure(rec: dict) -> tuple:
+    """A run's figure for the series table, (what it is, the figure): the one its limit grades (the worse channel's, as
+    the verdict takes it: THD+N, S/N against its reference, the response's deviation, …), worked out the same way for a
+    step that isn't graded; a level sweep to a distortion stop that isn't graded, the output where it reached 1 % THD+N
+    (the lower channel's); a measurement with no limit of its own, its summary's lead ("Maximum output at 1 % THD+N",
+    "8.96 W / 8.96 W")."""
+    m, r = rec["meas"], rec.get("results") or {}
+    v = rec.get("verdict") if (rec.get("verdict") or {}).get("values") else None
+    if v is None and m == "tvl" and r.get("drive"):
+        unit = (r.get("drive") or {}).get("unit")
+        outs = [((r.get("channels") or {}).get(c) or {}).get("outAt", {}).get("1") for c in str(r.get("channelsPlayed") or "LR")]
+        outs = [x for x in outs if x is not None]
+        if outs:
+            return "Output at 1 % THD+N", (W.power if unit == "W" else W.volts)(min(outs))
+    if v is None and m in ST.SCHEMA["limits"]:
+        try:
+            v = E.verdict(m, r, {m: 0.0})                  # the figure its limit would grade, with no limit to grade it
+        except Exception:                              # noqa: BLE001  (a result from before a field existed)
+            v = None
+    if v and v.get("values"):
+        vals = {c: float(x) for c, x in v["values"].items() if x is not None}
+        if vals:
+            c = (min if v.get("atLeast") else max)(vals, key=vals.get)
+            x, unit = vals[c], "dB" if v.get("atLeast") else UNITS.get(m, "dB")
+            if m in TOLERANCE:
+                text = f"±{W.fixed(x, 3)} dB"
+            elif m == "xtalk" and ((r.get("channels") or {}).get(c) or {}).get("worst") is None:
+                text = "< " + _num(x, unit)                # under the noise there: a bound
+            else:
+                text = _num(x, unit)
+            what = str(v.get("metric") or "") + (f", {v['qualifier']}" if v.get("qualifier") else "")     # its band, weighting, detector
+            return what, W.minus(text)
+    lead = W.minus(str(r.get("summary") or "").split(" · ")[0].strip())
+    what, _, fig = lead.partition(": ")
+    return (what, fig) if re.search(r"\d", fig) else ("", lead or "—")       # "No level change …: was the load swapped?" stays whole
+
+
+def _had_limit(rec: dict) -> bool:
+    """Whether a run had anything to be graded against: its measurement's own limit, or a rule or curve for it, in the
+    settings it was taken with (a reading under the noise gives no verdict even so)."""
+    s = rec.get("settings") or {}
+    more = s.get("moreLimits") or {}
+    return ((s.get("limits") or {}).get(rec["meas"]) is not None or any(r.get("meas") == rec["meas"] for r in more.get("rules") or [])
+            or bool((more.get("curves") or {}).get(rec["meas"])))
+
+
+def _tight(text: str) -> str:
+    """Words drawn in a narrow column, kept together where a break would part them: a number and its unit, a sign and
+    its number, round and its number ("8.96 W", "< 0.000296 %", "round 1")."""
+    text = re.sub(r"([<>≤≥±]) (?=[\d−-])", "\\1\u00a0", text)
+    text = re.sub(r"(\d) (?=[A-Za-zµΩ%°])", "\\1\u00a0", text)
+    return re.sub(r"\b(round|step) (?=\d)", "\\1\u00a0", text)
+
+
+def _row_name(names: List[tuple]) -> str:
+    """A step's name across the rounds, [(name, the words of each level that changes from round to round)]: the same
+    in each, or with the level's words put as "each level" ("Gain and distortion at each level")."""
+    names = [(n, ws) for n, ws in names if n]
+    if not names:
+        return ""
+    plain = {n for n, _ in names}
+    if len(plain) == 1:
+        return names[0][0]
+    marked = set()
+    for n, ws in names:
+        for w in sorted((w for w in ws if w), key=len, reverse=True):
+            n = n.replace(w, "\x00")
+        marked.add(n)
+    if len(marked) == 1 and "\x00" in next(iter(marked)):
+        return next(iter(marked)).replace("\x00", "each level")
+    return names[0][0]
+
+
+def _outcome_short(e: dict) -> str:
+    """How a round went, in a few words for a column's head: ran through, done, 6 of 8 ran, couldn't run, stopped at a
+    step that failed its limit, cancelled, in progress."""
+    if e.get("live"):
+        return "in progress"
+    st = str(e.get("state") or "")
+    bad = _couldnt_steps(e)
+    if st == "done" and bad:
+        own = [x for x in e.get("steps") or [] if isinstance(x, dict) and x.get("state") != "once"]
+        return f"done, {sum(1 for x in own if x.get('state') in ('done', 'cancelled'))} of {len(own)} ran"
+    words = STATE_WORDS.get(st, st)
+    return words + (f", {len(bad)} step{'' if len(bad) == 1 else 's'} {COULDNT}" if bad and st != "failed" else "")
+
+
+def _cell_grade(g: dict, margin_db: float) -> str:
+    """A run's grade in a series table's cell, saying where it came from when that isn't the figure the cell shows (its
+    own limit's): "FAIL (the limit curve)" for a run whose own limit passed, "FAIL (also Gain)" for one that failed
+    both, "MARGINAL (the limit curve, 83 % used)"."""
+    word = {"pass": "PASS", "marginal": "MARGINAL", "fail": "FAIL"}[g["grade"]]
+    if g["grade"] == "fail" and g.get("failed"):
+        own_failed = g.get("byDb") is not None and g["byDb"] < 0
+        return f"{word} ({'also ' if own_failed else ''}{', '.join(g['failed'])})"
+    if g["grade"] == "marginal" and g.get("curveUsed") is not None and g["curveUsed"] > TOLERANCE_USED:
+        own_close = _close(g.get("used"), bool(g.get("tight")), g.get("byDb"), None, margin_db)
+        near = "".join(f", {x} inside its margin" for x in g.get("inMargin") or [])
+        return f"{word} ({'also ' if own_close else ''}the limit curve, {100 * g['curveUsed']:.0f} % used{near})"
+    if g["grade"] == "marginal" and g.get("inMargin"):               # a limit on a reading passed inside its own margin
+        own_close = _close(g.get("used"), bool(g.get("tight")), g.get("byDb"), None, margin_db)
+        return f"{word} ({'also ' if own_close else ''}{', '.join(x + ' inside its margin' for x in g['inMargin'])})"
+    return word
+
+
+def _once_words(st: dict, i: int, by_index: dict, going: bool) -> str:
+    """Where a step that doesn't follow the level ran, as the other rounds' cells say it, from the round its entry names
+    (`round`: the round that ran it, or kept it as couldn't run): "ran once, in round 1", "ran once, after the rounds",
+    "couldn't run, in round 1" (it never ran), "runs once, after the rounds" (a series still going that hasn't reached
+    it)."""
+    r_ = st.get("round")
+    where = "after the rounds" if st.get("after") else f"in round {int(r_) + 1}" if isinstance(r_, int) else "in another round"
+    there = by_index.get(r_) if isinstance(r_, int) else None
+    steps = (there or {}).get("steps") or []
+    own = steps[i] if i < len(steps) and isinstance(steps[i], dict) else {}
+    if own.get("state") == "failed":
+        return f"{COULDNT}, {where}"
+    if own.get("state") not in ("done", "cancelled") and going and (there is None or there.get("live")):
+        return f"runs once, {where}"
+    return f"ran once, {where}"
+
+
+def _series_table(b: dict, records: dict, margin: float) -> dict:
+    """A series as a table: each step of the recipe down, each round (its level) across, and in each cell the step's
+    figure and grade there, or where it ran instead (a step that doesn't follow the level runs once), or that it
+    couldn't run (with why, under the table) or wasn't run. records: {(recipe run, step index): run record}, every run
+    of the series still in the project, those this report doesn't print too.
+    {rounds: [{id, round, level, outcome, partial}], rows: [{step, name, figure, cells: [{kind, text, grade, mark, where,
+    runId}]}], notes: [{col, text}]}; mark: the grade's word (pass, marginal, fail) where the cell is graded; where: a
+    step run once after the rounds, said under its figure; col: the round's column a note is for."""
+    rounds = b["rounds"]
+    n = max([len(e.get("steps") or []) for e in rounds] + [k[1] + 1 for k in records if k[0] in {e.get("id") for e in rounds}] + [0])
+    levels = [dict(e.get("levels") or {}) for e in rounds]
+    moving = [k for k in {k for lv in levels for k in lv} if len({str(lv.get(k) or "") for lv in levels}) > 1]
+    cols = [{"id": e.get("id"), "round": int((e.get("series") or {}).get("index") or 0) + 1, "level": _round_level(e),
+             "outcome": _outcome_short(e), "partial": _partial(e)} for e in rounds]
+    by_index = {int((e.get("series") or {}).get("index") or 0): e for e in rounds}
+    going = any(e.get("live") for e in rounds)
+    rows, notes = [], []
+    for i in range(n):
+        names, metrics, cells = [], [], []
+        for k, e in enumerate(rounds):
+            steps = e.get("steps") or []
+            st = steps[i] if i < len(steps) and isinstance(steps[i], dict) else {}
+            rec = records.get((e.get("id"), i))
+            name = st.get("name") or ((rec or {}).get("recipe") or {}).get("stepName") or ""
+            names.append((name, [str(levels[k].get(x) or "") for x in moving]))
+            state = st.get("state") or ("done" if rec is not None else "pending" if e.get("live") else "not run")
+            cell = {"kind": state, "text": "", "grade": "", "mark": None, "where": "", "runId": st.get("runId") or (rec or {}).get("id")}
+            if state in ("done", "cancelled") and rec is not None:
+                what, fig = _figure(rec)
+                metrics.append(what)
+                g = grade(rec["meas"], rec.get("verdict"), margin) if state == "done" else None
+                cell.update(kind="ran", text=fig, mark=g["grade"] if g else None,
+                            grade=("cancelled part-way" if state == "cancelled" else _cell_grade(g, margin) if g else
+                                   "not graded" if st.get("graded") is False else
+                                   "" if _had_limit(rec) else "no limit"))     # a limit, and nothing it could read: no grade
+                if st.get("after"):                    # run once after the last round: not at this round's level
+                    cell["where"] = "once, after the rounds"
+            elif state in ("done", "cancelled"):           # it ran, but its run is no longer in the project: the step kept pass or fail alone
+                cell.update(kind="gone", text="ran; its run was removed since", grade={True: "PASS or MARGINAL", False: "FAIL"}.get(st.get("pass"), ""))
+            elif state == "failed":
+                cell.update(kind="couldnt", text=COULDNT)
+                notes.append({"col": k, "text": f"Round {cols[k]['round']} ({cols[k]['level'] or e.get('id')}), step {i + 1}"
+                              + (f", {name}" if name else "") + f": {W.minus(str(st.get('why') or 'no reason kept')).rstrip('.')}."})
+            elif state == "once":
+                cell.update(kind="once", text=_once_words(st, i, by_index, going))
+            elif state == "pending":
+                cell.update(kind="pending", text="not yet run")
+            else:
+                cell.update(kind="not run", text="not run")
+            cells.append(cell)
+        shown = [x for x in metrics if x]
+        plain = {re.sub(r" against [^,]*", "", x) for x in shown}          # "S/N against 0 dBV, A-weighted" in one round, −6.02 dBV in the next
+        figure = shown[0] if len(set(shown)) == 1 else next(iter(plain)) if len(plain) == 1 else ""
+        rows.append({"step": i + 1, "name": _row_name(names) or f"Step {i + 1}", "figure": figure, "cells": cells})
+    return {"rounds": cols, "rows": rows, "notes": notes}
+
+
+_CSV_ASCII = str.maketrans({"\u2212": "-", "\u2013": "-", "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"'})
+
+
+def _write_series_csv(path: Path, tables: List[tuple]) -> None:
+    """series_summary.csv: each series of the report as its table (each step down; each round across, its reading,
+    grade and run), its rounds with how each went, and why a step couldn't run. Its signs are plain ASCII, as each run's
+    CSV beside it writes them ("-111.8 dB", "20-20k"), so a spreadsheet reads them whatever it takes the file's encoding
+    to be."""
+    import csv
+
+    class Plain:                                       # every cell's typographic minus, dash and quotes as ASCII
+        def __init__(self, w):
+            self.w = w
+
+        def writerow(self, row):
+            self.w.writerow([x.translate(_CSV_ASCII) if isinstance(x, str) else x for x in row])
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = Plain(csv.writer(f))
+        for k, (head, t) in enumerate(tables):
+            if k:
+                w.writerow([])
+            w.writerow(["series", head])
+            w.writerow(["each cell", "the step's figure (the worse channel's, as its limit grades it; else its main reading) and its grade"])
+            w.writerow([])
+            w.writerow(["step", "name", "figure"] + [f"round {c['round']}, {c['level'] or c['id']}: {x}" for c in t["rounds"] for x in ("reading", "grade", "run")])
+            for row in t["rows"]:
+                w.writerow([row["step"], row["name"], row["figure"]] + [v for cell in row["cells"] for v in (cell["text"], cell["grade"], cell["runId"] or "")])
+            w.writerow([])
+            w.writerow(["round", "level", "recipe run", "outcome"])
+            for c in t["rounds"]:
+                w.writerow([c["round"], c["level"], c["id"], c["outcome"]])
+            if t["notes"]:
+                w.writerow([])
+                w.writerow([COULDNT])
+                for note in t["notes"]:
+                    w.writerow([note["text"]])
 
 
 def _blocks(recs: List[dict], rr: List[dict], one_round: bool = False) -> List[dict]:
@@ -522,6 +806,31 @@ def _level_label(ctl, e: dict) -> str:
         return str(decl.get("label") or name or "its level")
     except Exception:                                  # noqa: BLE001  (the recipe deleted since, or renamed)
         return name or "its level"
+
+
+def _series_records(ctl, blocks: List[dict], recs: List[dict]) -> dict:
+    """Every run of the report's series still in the project, those it doesn't print too, by (recipe run, step index):
+    what their tables are made from (the lock held)."""
+    out: dict = {}
+    have = {r["id"]: r for r in recs}
+    present = {r["id"] for r in ctl.session.runs}       # a run in the trash is left out, as from the report itself
+    for b in blocks:
+        if b["kind"] != "series":
+            continue
+        qs = {e.get("id") for e in b["rounds"]}
+        ids = [r["id"] for r in ctl.session.runs if isinstance(r.get("recipe"), dict) and r["recipe"].get("run") in qs]
+        ids += [st.get("runId") for e in b["rounds"] for st in (e.get("steps") or []) if isinstance(st, dict) and st.get("runId")]
+        for rid in dict.fromkeys(ids):                 # in the order made: a nested sweep's last value last, the step's run
+            if rid not in present:
+                continue
+            try:
+                rec = have.get(rid) or ctl.session.run_record(rid)
+            except KeyError:
+                continue
+            ref = _ref(rec)
+            if ref is not None and ref.get("run") in qs and ref.get("step") is not None:
+                out[(ref["run"], int(ref["step"]))] = rec
+    return out
 
 
 def _scoped(ctl, rr: List[dict], recipe_run: Optional[str], series: Optional[str]) -> List[str]:
@@ -622,6 +931,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         run_views = {rec["id"]: _views_for(rec["meas"], rec["settings"], views) for rec in recs}
         blocks = _blocks(recs, rr, one_round=recipe_run is not None)
         labels = {b["group"]: _level_label(ctl, b["rounds"][0]) for b in blocks if b["kind"] == "series"}
+        records = _series_records(ctl, blocks, recs)
         entry_of = {e.get("id"): e for e in rr}
         session = dict(ctl.settings["session"])
         analyzer_line = _analyzer_line(recs, ctl)
@@ -636,16 +946,22 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         g = grade(rec["meas"], rec.get("verdict"), margin)
         if g is not None:
             grades.append(dict(g, runId=rec["id"], measurement=rec["meas"]))
+    tables = {b["group"]: _series_table(b, records, margin) for b in blocks if b["kind"] == "series"}
+    heads = {b["group"]: f"{_series_title(b['rounds'], labels[b['group']])} · {b['rounds'][0].get('job')}" for b in blocks if b["kind"] == "series"}
     files, pages = [], 0
     if fmt in ("csv", "both"):
         for rec in recs:
             p = out_dir / f"{rec['id']}_{rec['meas']}.csv"
             write_csv(p, rec["meas"], rec, entry_of.get((_ref(rec) or {}).get("run")))
             files.append(str(p))
+        if tables:                                     # each series of the report as its table: each step down, each level across
+            p = out_dir / "series_summary.csv"
+            _write_series_csv(p, [(heads[g], t) for g, t in tables.items()])
+            files.append(str(p))
     if fmt in ("pdf", "both"):
         p = out_dir / "report.pdf"
         job = {"recs": recs, "sec": sec, "theme": theme, "title": title, "session": session, "analyzer": analyzer_line,
-               "log": log, "views": run_views, "grades": grades, "margin": margin, "blocks": blocks, "labels": labels}
+               "log": log, "views": run_views, "grades": grades, "margin": margin, "blocks": blocks, "labels": labels, "tables": tables}
         toc = _write(_Book(None, True), job, None) if sec["contents"] else []      # a first pass for the page numbers
         with PdfPages(p) as pdf:
             book = _Book(pdf, False)
@@ -687,12 +1003,13 @@ def _verdict_words(meas: str, v: dict, how: str = "limit") -> str:
     return f"{v['metric']} " + (f"within ±{lim}" if tol else f"≥ {lim}" if v.get("atLeast") else f"≤ {lim}")
 
 
-def _grade_line(g: dict, head: Optional[str] = None) -> str:
-    """A run graded against its limit, in a line; head: a recipe's step's name, said before its measurement."""
+def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_DB) -> str:
+    """A run graded against its limit, in a line; head: a recipe's step's name, said before its measurement. A pass that
+    would have read marginal says why it doesn't (a tight tolerance, a step that grades pass or fail only)."""
     word = {"pass": "PASS", "marginal": "MARGINAL", "fail": "FAIL"}[g["grade"]]
     what = ST.TITLES[g["measurement"]] if head is None else f"{head} ({ST.TITLES[g['measurement']]})"
     if g.get("limit") is None or not g.get("values"):
-        own = f"{g['metric']}: {g.get('morePassed', 0)} of {g.get('more', 0)} pass"
+        own = f"{g['metric']}: {g.get('morePassed', 0)} of {g.get('more', 0)} pass" if g.get("more") else str(g.get("metric") or "")
         by = ""
     else:
         tol = g["measurement"] in TOLERANCE
@@ -704,10 +1021,39 @@ def _grade_line(g: dict, head: Optional[str] = None) -> str:
             by = f"{100 * g['used']:.0f} % of the tolerance used"
         else:
             by = f"by {abs(g['byDb']):.1f} dB" if g.get("byDb") is not None and abs(g["byDb"]) < 200 else ""
-    more = ("  (failed: " + ", ".join(g["failed"]) + ")") if g.get("failed") else ""
+    if g.get("curveUsed") is not None and g["grade"] != "fail":       # a response's limit curve, as a tolerance about the reference
+        cu = f"{100 * g['curveUsed']:.0f} % of the limit curve's tolerance used"
+        by = f"{by}; {cu}" if by else cu
+    why = []                                           # a pass that would have read marginal, and why it doesn't
+    if g["grade"] == "pass" and g.get("tight") and (g.get("used") or 0) > TOLERANCE_USED:
+        why.append(f"a tolerance under ±{LM.TOLERANCE_FLOOR:g} dB isn't graded marginal")
+    if g["grade"] == "pass" and g.get("marginalOff") and _close(g.get("used"), bool(g.get("tight")), g.get("byDb"), g.get("curveUsed"), margin_db):
+        why.append("its recipe step grades pass or fail only")
+    failed = [_failed_words(x, g) for x in g.get("failed") or []]
+    more = ("  (failed: " + ", ".join(failed) + ")") if failed else ""
+    kept = "" if g.get("limit") is None or not g.get("values") else (       # the room its own limit kept, where it passed
+        f"{100 * g['used']:.0f} % of its own tolerance used" if g.get("used") is not None else
+        f"its own limit passed by {abs(g['byDb']):.1f} dB" if g.get("byDb") is not None and abs(g["byDb"]) < 200 else "its own limit passed")
+    if g["grade"] == "fail" and failed and not (g.get("byDb") is not None and g["byDb"] < 0):
+        # its own limit passed (or it has none): the grade says what failed, then the room its own limit kept
+        by, more = ", ".join(failed) + (f"; {kept}" if kept else ""), ""
+    near = [f"{x} inside its margin" for x in g.get("inMargin") or []] if g["grade"] == "marginal" else []
+    if near and not _close(g.get("used"), bool(g.get("tight")), g.get("byDb"), g.get("curveUsed"), margin_db):
+        # marginal for a limit on a reading passed inside its own margin (F7), its own limit with room: the grade says
+        # which, as a fail by a rule does, then the room its own limit kept
+        by, near = ", ".join(near) + (f"; {kept}" if kept else ""), []
     passes = g["grade"] == "marginal" and by.startswith("by")
-    return W.minus(f"{g['runId']}  {what}  ·  {own}  ·  {word}{':' if by and not by.startswith('by') else ''} "
-                   f"{('passes ' + by) if passes else by}").rstrip() + more
+    by = (('passes ' + by) if passes else by) + "".join(f"; also {x}" for x in near)
+    return W.minus(f"{g['runId']}  {what}  ·  {own}  ·  {word}{':' if by and not by.startswith(('by', 'passes by')) else ''} "
+                   f"{by}").rstrip() + (f" ({'; '.join(why)})" if why else "") + more
+
+
+def _failed_words(what: str, g: dict) -> str:
+    """What failed a run, as its grade line names it: a rule by its reading ("Gain"); the limit curve with how far outside
+    it went and where, the worse channel's ("the limit curve by 0.80 dB at 20 kHz")."""
+    if what == "the limit curve" and g.get("curveBy") is not None and g["curveBy"] < 0:
+        return f"the limit curve by {W.fixed(abs(g['curveBy']), 2)} dB" + (f" at {W.hz(g['curveAt'])}" if g.get("curveAt") is not None else "")
+    return what
 
 
 def _answers_text(rec: dict) -> str:
@@ -754,11 +1100,11 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
                     lines.append("   " + _skipped(b["rounds"]))
                 for e in b["rounds"]:              # every round, one that couldn't run with its reason
                     lines.append(f"   {_round_words(e)[0].upper()}{_round_words(e)[1:]}" + (f" · at {_round_level(e)}" if _round_level(e) else "")
-                                 + f" · {e.get('id')}: {_outcome(e)}")
+                                 + f" · {e.get('id')}: {_mark(e)}{_outcome(e)}")
                     lines += [run_line(rec, "         ") for rec in b["recs"].get(e.get("id"), [])]
             else:
                 e = b["entry"]
-                lines.append(f"**{_recipe_title(e)} · {e.get('id')}: {_outcome(e)}")
+                lines.append(f"**{_recipe_title(e)} · {e.get('id')}: {_mark(e)}{_outcome(e)}")
                 lines += [run_line(rec, "      ") for rec in b["recs"]]
         loose = [b["rec"] for b in blocks if b["kind"] == "run"]
         if loose and kept:
@@ -770,8 +1116,10 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
         heads = {r["id"]: _run_title(r) for r in recs if _ref(r) is not None}
         tally = {k: sum(1 for g in gs if g["grade"] == k) for k in ("pass", "marginal", "fail")}
         lines.append(f"**Against the limits: {tally['pass']} pass, {tally['marginal']} marginal, {tally['fail']} fail"
-                     f"  (marginal: passes by less than {job['margin']:g} dB; a ± tolerance more than three quarters used)")
-        lines += [_grade_line(g, heads.get(g["runId"])) for g in sorted(gs, key=lambda g: (g["grade"] != "fail", g["grade"] != "marginal",
+                     f"  (marginal: passes by less than {job['margin']:g} dB, uses more than three quarters of a ± tolerance or of a "
+                     f"response's limit curve, or passes a limit on a reading inside its own margin; a tolerance under "
+                     f"±{LM.TOLERANCE_FLOOR:g} dB and a step graded pass or fail only are never marginal)")
+        lines += [_grade_line(g, heads.get(g["runId"]), job["margin"]) for g in sorted(gs, key=lambda g: (g["grade"] != "fail", g["grade"] != "marginal",
                                                                                              g["byDb"] if g["byDb"] is not None else 999))]   # the worst first
     per_run = any(sec[k] for k in ("graph", "harmonics", "readings", "checks", "settings", "notes"))
     groups = {}
@@ -784,26 +1132,31 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
     # the report's parts in order, each (its line in the contents, what draws it): a series' page of rounds, then each
     # round's runs, the first headed by its recipe run; a recipe run's runs, the first headed by it; a run of its own
     parts: list = []
-    if per_run:
-        for b in blocks:
-            if b["kind"] == "run":
-                parts.append((run_entry(b["rec"]), ("run", b["rec"], None, None)))
-            elif b["kind"] == "series":
-                head = f"{_series_title(b['rounds'], labels[b['group']])} · {b['rounds'][0].get('job')}"
-                parts.append((head, ("series", b, head)))
-                for e in b["rounds"]:
-                    rs = b["recs"].get(e.get("id"), [])
-                    for k, rec in enumerate(rs):
-                        if k == 0:
-                            parts.append((f"  {_round_words(e)[0].upper()}{_round_words(e)[1:]}" + (f" · at {_round_level(e)}" if _round_level(e) else "")
-                                          + f" · {e.get('id')}", None))
-                        parts.append(("    " + run_entry(rec), ("run", rec, _band(e) if k == 0 else None, e)))
-            else:
-                e = b["entry"]
-                for k, rec in enumerate(b["recs"]):
+    for b in blocks:
+        if b["kind"] == "series":
+            head = f"{_series_title(b['rounds'], labels[b['group']])} · {b['rounds'][0].get('job')}"
+            if sec["summary"] and b["group"] in job.get("tables", {}):         # the series at a glance, before its rounds
+                parts.append((f"{head}: each step at each level", ("table", b, head)))
+            if not per_run:
+                continue
+            parts.append((head, ("series", b, head)))
+            for e in b["rounds"]:
+                rs = b["recs"].get(e.get("id"), [])
+                for k, rec in enumerate(rs):
                     if k == 0:
-                        parts.append((f"{_recipe_title(e)} · {e.get('id')}", None))
-                    parts.append(("  " + run_entry(rec), ("run", rec, _band(e) if k == 0 else None, e)))
+                        parts.append((f"  {_round_words(e)[0].upper()}{_round_words(e)[1:]}" + (f" · at {_round_level(e)}" if _round_level(e) else "")
+                                      + f" · {e.get('id')}", None))
+                    parts.append(("    " + run_entry(rec), ("run", rec, _band(e) if k == 0 else None, e)))
+        elif not per_run:
+            continue
+        elif b["kind"] == "run":
+            parts.append((run_entry(b["rec"]), ("run", b["rec"], None, None)))
+        else:
+            e = b["entry"]
+            for k, rec in enumerate(b["recs"]):
+                if k == 0:
+                    parts.append((f"{_recipe_title(e)} · {e.get('id')}", None))
+                parts.append(("  " + run_entry(rec), ("run", rec, _band(e) if k == 0 else None, e)))
     # the contents' entries, known before the pages are: the first pass lays them out as the second will
     names = ([("Summary" if sec["summary"] or sec["grades"] else "Cover")] if lines else []) + [what for what, _ in parts] \
         + [f"{ST.TITLES[m]}: {len(rs)} runs together" for m, rs in together] + (["Project log"] if sec["log"] and job["log"] else [])
@@ -819,7 +1172,9 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
         toc.append((what, book.pages + 1))             # a recipe run's heading: the page its first run starts on
         if draw is None:
             continue
-        if draw[0] == "series":
+        if draw[0] == "table":
+            _series_table_pages(book, job["tables"][draw[1]["group"]], draw[2], theme)
+        elif draw[0] == "series":
             _series_page(book, draw[1], draw[2])
         else:
             rec = draw[1]
@@ -846,7 +1201,7 @@ def _band(e: dict) -> List[str]:
     """The heading a recipe run's first run page carries above the run's own title: the recipe, its round and level, then
     the recipe run's id, start and how it ended."""
     when = str(e.get("started") or "").replace("T", " ")[:16]
-    return [_recipe_title(e), " · ".join(x for x in (e.get("id"), f"started {when}" if when else "", _outcome(e)) if x)]
+    return [_recipe_title(e), " · ".join(x for x in (e.get("id"), f"started {when}" if when else "", _mark(e) + _outcome(e)) if x)]
 
 
 def _series_page(book, b: dict, head: str) -> None:
@@ -857,7 +1212,7 @@ def _series_page(book, b: dict, head: str) -> None:
         lines.append(f"**{_round_words(e)[0].upper()}{_round_words(e)[1:]}" + (f" · at {_round_level(e)}" if _round_level(e) else "")
                      + f" · {e.get('id')}")
         when = str(e.get("started") or "").replace("T", " ")[:16]
-        lines.append((f"Started {when}: " if when else "") + _outcome(e))
+        lines.append((f"Started {when}: " if when else "") + _mark(e) + _outcome(e))
         rs = b["recs"].get(e.get("id"), [])
         if rs:
             lines.append("In this report: " + ", ".join(f"{_run_title(r)} ({r['id']})" for r in rs))
@@ -865,6 +1220,112 @@ def _series_page(book, b: dict, head: str) -> None:
             lines.append("Its runs aren't in this report.")
         lines.append(None)
     _text_page(book, lines, head)
+
+
+def _table_title(fig, text: str) -> float:
+    """A table page's title, as _page_title draws it; returns the y under it."""
+    size = 14 if len(_wrap(text, RIGHT - LEFT, 14, "bold")) == 1 else 11
+    lines = _wrap(text, RIGHT - LEFT, size, "bold")
+    _put(fig, LEFT, 0.95, lines, size, weight="bold")
+    return 0.95 - _line_h(size) * len(lines) - 0.02
+
+
+def _series_table_pages(book, t: dict, head: str, theme: str) -> None:
+    """A series' table, on a page of its own (more if it needs them): each step down, each round across, headed by its
+    level, its round and recipe run and how it went; in each cell the step's figure there and its grade, or where it
+    ran instead, or that it couldn't run, with why under the band of rounds that holds it. TABLE_ROUNDS rounds to a
+    page; more go on the next, the steps named again. Every name and cell wrapped to its column as drawn."""
+    x0, x1 = LEFT, RIGHT
+    title = f"{head}: each step at each level"
+    colour = theme != "bw"
+    hs, cs, ns, ms = 7.5, 8.0, 8.0, 7.0               # head, cell, step name, its figure's name
+    pitch, gap = 0.006, 0.01
+    bands = [t["rounds"][k:k + TABLE_ROUNDS] for k in range(0, len(t["rounds"]), TABLE_ROUNDS)] or [[]]
+    once = any(c["kind"] == "once" for row in t["rows"] for c in row["cells"])
+    intro = _wrap("Each cell: the step's figure there (the worse channel's, as its limit grades it; a step with no limit, its "
+                  "main reading) and its grade."
+                  + (" A step that doesn't follow the level runs once in the series: the other rounds say where." if once else "")
+                  + ((" Why a step couldn't run is under the table" + (" that holds its round." if len(bands) > 1 else ".")) if t["notes"] else ""),
+                  x1 - x0, 8.5)
+    first_page = True
+    for bi, band in enumerate(bands):
+        k0 = bi * TABLE_ROUNDS
+        said = [x["text"] for x in t["notes"] if k0 <= x["col"] < k0 + len(band)]     # why, under the band that holds the round
+        name_w = 0.34 if len(band) <= 3 else 0.25 if len(band) == 4 else 0.24      # four rounds: "ran once, in round 1" on a line
+        cw = (x1 - x0 - name_w) / max(1, len(band))
+        lefts = [x0 + name_w + j * cw for j in range(len(band))]
+
+        def head_cells(c):
+            return ([(ln, "bold", "0") for ln in _wrap(c["level"] or c["id"], cw - gap, hs, "bold")]
+                    + [(ln, "normal", "0.3") for ln in _wrap(f"round {c['round']} · {c['id']}", cw - gap, hs)]
+                    + [(ln, "normal", AMBER if (colour and c["partial"]) else "0.3")
+                       for ln in _wrap(("⚠ " if c["partial"] else "") + c["outcome"], cw - gap, hs)])
+        heads = [head_cells(c) for c in band]
+        head_n = max([len(h) for h in heads] + [1])
+        r = 0
+        while first_page or r < len(t["rows"]):
+            fig = plt.figure(figsize=(PAGE_W, PAGE_H))
+            more = ("" if len(bands) == 1 else f" (round {band[0]['round']})" if len(band) == 1 else
+                    f" (rounds {band[0]['round']} to {band[-1]['round']})") if r == 0 else " (continued)"
+            y = _table_title(fig, title + more)
+            if first_page:
+                y = _put(fig, x0, y, intro, 8.5) - 0.006
+            first_page = False
+            fig.text(x0, y, "Step", fontsize=hs, weight="bold")
+            for j, h in enumerate(heads):
+                yy = y
+                for ln, wt, col in h:
+                    fig.text(lefts[j], yy, ln, fontsize=hs, weight=wt, color=col, parse_math=False)
+                    yy -= _line_h(hs)
+            y -= _line_h(hs) * head_n + 0.004
+            fig.add_artist(plt.Line2D([x0, x1], [y + 0.009, y + 0.009], linewidth=0.6, color="0.55", transform=fig.transFigure))
+            top = r
+            while r < len(t["rows"]):
+                row = t["rows"][r]
+                label = _wrap(_tight(f"{row['step']}. {row['name']}"), name_w - gap, ns, indent="    ")
+                sub = _wrap(_tight(row["figure"]), name_w - gap, ms) if row["figure"] else []
+                cells = []
+                for j, c in enumerate(row["cells"][k0:k0 + len(band)]):
+                    muted = c["kind"] in ("once", "not run", "pending", "gone")
+                    tcol = (AMBER if colour else "0") if c["kind"] == "couldnt" else (MUTED_GREY if muted else "0")
+                    lines = [(ln, "normal", tcol) for ln in _wrap(("⚠ " if c["kind"] == "couldnt" else "") + _tight(c["text"]), cw - gap, cs)]
+                    if c["grade"]:                 # a grade bold, coloured by its word; the step's kept pass, a non-grade: muted
+                        mark = c.get("mark")
+                        gcol = (plots.THEMES["light"]["fail"] if colour and mark == "fail" else AMBER if colour and mark == "marginal" else
+                                "0" if mark else MUTED_GREY)
+                        gw = "bold" if mark else "normal"
+                        lines += [(ln, gw, gcol) for ln in _wrap(_tight(c["grade"]), cw - gap, cs, gw)]
+                    if c.get("where"):
+                        lines += [(ln, "normal", MUTED_GREY) for ln in _wrap(_tight(c["where"]), cw - gap, cs)]
+                    cells.append(lines)
+                n = max([len(label) + len(sub)] + [len(c) for c in cells])
+                h = _line_h(cs) * n + pitch
+                if y - h < BOTTOM + 0.01 and r > top:          # on the next page (a row longer than a page is drawn as it is)
+                    break
+                yy = _put(fig, x0, y, label, ns)
+                _put(fig, x0, yy, sub, ms, color="0.35")
+                for j, lines in enumerate(cells):
+                    yy = y
+                    for ln, wt, col in lines:
+                        fig.text(lefts[j], yy, ln, fontsize=cs, weight=wt, color=col, parse_math=False)
+                        yy -= _line_h(cs)
+                y -= h
+                fig.add_artist(plt.Line2D([x0, x1], [y + _line_h(cs) - 0.002, y + _line_h(cs) - 0.002], linewidth=0.3, color="0.8",
+                                          transform=fig.transFigure))
+                r += 1
+            if r >= len(t["rows"]) and said:
+                notes = [ln for x in [f"{COULDNT[0].upper()}{COULDNT[1:]}:"] + said for ln in _wrap(x, x1 - x0, 8, indent="   ")]
+                y -= 0.01
+                while notes:                           # why each step couldn't run, under the table, over a page if need be
+                    room = max(0, int((y - BOTTOM) / _line_h(8)))
+                    if room == 0:
+                        book.save(fig)
+                        fig = plt.figure(figsize=(PAGE_W, PAGE_H))
+                        y = _table_title(fig, title + " (continued)")
+                        continue
+                    y = _put(fig, x0, y, notes[:room], 8)
+                    notes = notes[room:]
+            book.save(fig)
 
 
 BRAND_W = 0.13                                      # the Timbrescope mark above a graph's top right corner, as a share of the page
@@ -978,7 +1439,8 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
     y = 0.955
     if band:                                           # the recipe run this run begins: its heading, a rule under it
         y = _put(fig, LEFT, y, _wrap(band[0], width, 11, "bold"), 11, weight="bold")
-        y = _put(fig, LEFT, y, _wrap(band[1], width, 8.5), 8.5, color="0.3")
+        # how it ended: amber, beside its ⚠, for a recipe run that went on past steps that couldn't run (never a plain done)
+        y = _put(fig, LEFT, y, _wrap(band[1], width, 8.5), 8.5, color=AMBER if (theme != "bw" and entry is not None and _partial(entry)) else "0.3")
         rule = y + _line_h(8.5) - 0.012
         fig.add_artist(plt.Line2D([LEFT, RIGHT], [rule, rule], linewidth=0.6, color="0.55", transform=fig.transFigure))
         y = rule - 0.03

@@ -72,6 +72,11 @@ class Ctx:
     # {"trace": which pass or curve ("" where there is one), "x": where, "unit": "Hz" | "dBV" | "s", "L": {reading: value}, "R": {...}}.
     # The readings are quick ones (what the sweep itself reads to choose its ranges); the run's results come from its analysis.
     point: Callable[[dict], None] = lambda p: None
+    # The level a measurement set at the device's output plays at is found (its probe, and the level set: level_found),
+    # and nothing has been recorded at it yet: the app asks now what it held back until the step was known to reach its
+    # level (a recipe step's note, in a run at every level's rounds after the first), silencing the outputs meanwhile
+    # and allowing them again after. None: nothing held back.
+    ready: Optional[Callable[[], None]] = None
 
     def check(self) -> None:
         if self.should_stop():
@@ -1006,16 +1011,23 @@ def ext_db(s: dict) -> Tuple[float, float]:
 
 
 def rated_load(s: dict) -> float:
-    """The load a rating in watts is into: the one the Project page named when the rating was stated (session.ratedLoad,
-    kept while a recipe's step connects another), else the load named there; 0 for none."""
+    """The load a rating in watts is into: the one the Project page named (session.ratedLoad, kept while a recipe's step
+    connects another, and when the rating is edited then: only naming a load changes it), else the load named there;
+    0 for none. With none named when a step connected one (ratedLoad below 0), none: no load a step connects stands in
+    for the one the rating is into."""
     sess = s.get("session") or {}
-    return float(sess.get("ratedLoad") or 0.0) or float(sess.get("load") or 0.0)
+    rl = float(sess.get("ratedLoad") or 0.0)
+    if rl < 0:
+        return 0.0
+    return rl or float(sess.get("load") or 0.0)
 
 
 def rated_dbv(s: dict) -> Optional[float]:
     """The device's rated output (Project page), dBV at its output: the volts, or the watts into the load the Project page
-    names (rated_load): that voltage whatever load a recipe's step connects. None when none is given (or watts with no
-    load to put them into)."""
+    names (rated_load), whatever load a recipe's step connects: the rating itself, as a result quotes it (an S/N against
+    the rated output, maximum output's margin over it). A level taken from it is levels.rating()'s, of the rating's
+    kind into the load connected (a third of 50 W is 16.7 W into 4 Ω too). None when none is given (or watts with no
+    load named on the Project page to put them into: a load a step connects never stands in for it)."""
     sess = s.get("session") or {}
     x = float(sess.get("rated") or 0.0)
     if sess.get("dut") != "device" or x <= 0:
@@ -1467,10 +1479,56 @@ def drive_generator(d: dict, probe: dict, out_dbv: Optional[float] = None) -> fl
     top = drive_ceiling(d)
     held = at_ceiling(gen, top)
     if held is None:
-        raise MeasureError(f"{d['text']} ({want:+.2f} dBV) takes {gen:+.2f} dBV at the device, as the gain reads "
-                           f"{gain:+.2f} dB: above the {top:+.1f} dBV ceiling. Only the probe played, at "
-                           f"{probe['probeDbv']:+.1f} dBV.")
+        raise probed(MeasureError(f"{d['text']} ({want:+.2f} dBV) takes {gen:+.2f} dBV at the device, as the gain reads "
+                                  f"{gain:+.2f} dB: above the {top:+.1f} dBV ceiling. Only the probe played, at "
+                                  f"{probe['probeDbv']:+.1f} dBV."), probe, d.get("loadOhms"))
     return round(float(held), 4)
+
+
+def probed(e: MeasureError, probe: dict, load: Optional[float]) -> MeasureError:
+    """A refusal after the probe read the device's gain, carrying that reading (e.probe: {loadOhms, probeHz, gainDb}):
+    a gain is a gain whether or not the level it was read for could be reached, and the app works later steps out with
+    it (a run at every level's rounds after the first, before anything is asked for a step)."""
+    if getattr(e, "probe", None) is None and probe.get("gainDb") and probe.get("probeHz") is not None:
+        e.probe = {"loadOhms": float(load or 0.0), "probeHz": float(probe["probeHz"]), "gainDb": dict(probe["gainDb"])}
+    return e
+
+
+def level_found(ctx: Ctx) -> None:
+    """A measurement set at the device's output has found the level it plays at (the probe, and the level set) and has
+    recorded nothing at it yet: whatever the app held back until then is asked now (Ctx.ready)."""
+    if ctx.ready is not None:
+        ctx.ready()
+
+
+def probe_hz(meas: str, s: dict) -> float:
+    """The frequency a measurement's probe reads the device's gain at, as its acquire plays it with the settings `s`:
+    Level & distortion and the level sweep at their own frequency, a Square & triangle wave at its own, the rest at
+    PROBE_HZ; each moved onto a bin as the measurement and the probe's own reading move it (what probe_gain records as
+    probeHz)."""
+    g = s.get(meas) or {}
+    fs = int(s["analyzer"]["rate"])
+    if meas == "thd" and g.get("round") == "Off":    # played exactly where asked
+        return float(g["freq"])
+    if meas in ("thd", "wave"):
+        f = signals.bin_centred(float(g["freq"]), fs, int(g["fft"]))
+    elif meas == "tvl":
+        f = float(g["freq"])
+    else:
+        f = PROBE_HZ
+    return float(signals.bin_centred(f, fs, PROBE_FFT))
+
+
+def finds_its_level(meas: str, s: dict) -> bool:
+    """Whether a measurement, as the settings `s` have it, sets its level at the device's output from a gain it reads
+    first (the probe), saying so through level_found before it records anything: the measurements in DRIVEN with their
+    level at the output, and Square & triangle waves set in output volts."""
+    if meas == "wave":
+        return (s.get("wave") or {}).get("drive", "Generator") == "Output volts"
+    try:
+        return drive_of(meas, s) is not None
+    except MeasureError:
+        return False
 
 
 def drive_ceiling(d: dict) -> float:
@@ -1533,16 +1591,22 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     return gen, round(float(total), 4)
 
 
-def _drive_and_level(ctx: Ctx, meas: str, f: float, chans: str, exact: bool = False):
+def _drive_and_level(ctx: Ctx, meas: str, f: float, chans: str, exact: bool = False, found: bool = True):
     """For a measurement set at the device's output: probe, set the level, and return (drive record, generator level,
-    gain guess for auto-ranging)."""
+    gain guess for auto-ranging). `found`: say the level is found (level_found) once it is; False for a measurement
+    with a check of its own on the level still to make, which says it after that."""
     d = drive_of(meas, ctx.settings)
     if d is None:
         return None, float(ctx.settings[meas]["level"]), 0.0
     pr = probe_gain(ctx, d["targetDbv"], f, chans, exact)
-    gen = drive_generator(d, pr)
-    gen, trim = trim_level(ctx, d, gen, f, chans, exact)
+    try:
+        gen = drive_generator(d, pr)
+        gen, trim = trim_level(ctx, d, gen, f, chans, exact)
+    except MeasureError as e:                         # refused at the level: the probe's reading is still a gain read
+        raise probed(e, pr, d.get("loadOhms")) from None
     d.update(pr, generatorDbv=gen, trimDb=trim)
+    if found:
+        level_found(ctx)
     return d, gen, round(d["targetDbv"] - gen, 4)
 
 
@@ -4031,8 +4095,10 @@ def acquire_tvf(ctx: Ctx) -> Raw:
         raise MeasureError("no frequencies between From and To" if g["pts"] != "Custom" else
                            f"the list holds no frequency up to {top / 1000:g} kHz, the top at this sample rate")
     rng = g["range"]
-    drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"])
+    drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"], found=False)
     _emphasis_top(ctx, "tvf", dbv, max(pts))
+    if drive is not None:
+        level_found(ctx)
     hold = drive is not None and g.get("regulate") == "On" and g.get("emph") != "RIAA inv"
     res = SW.frequency_sweep(qa, pts, dbv, n=int(g["fft"]), channels=w["channels"], averages=int(g.get("avg") or 1), ns=ns,
                              levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
@@ -4073,6 +4139,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         kept = [(t, h) for t, h in ((t, at_ceiling(lv, drive_ceiling(drive))) for t, lv in zip(targets, levels)) if h is not None]
         if not kept:
             drive_generator(drive, pr, targets[0])              # raises: even the first step is above the ceiling
+        level_found(ctx)
         if len(kept) < len(levels):
             top = kept[-1][0]
             note = (f"The sweep's last step aims at {_out_value(top, drive)}: the gain reads {gain:+.2f} dB, so a step "
@@ -4595,13 +4662,72 @@ ACQUIRE["wf"], ANALYSE["wf"] = _flutter.acquire, _flutter.analyse
 ACQUIRE["gen"], ANALYSE["gen"] = _gen.acquire, _gen.analyse
 
 
+def step_notes(meta: dict) -> Tuple[List[dict], str]:
+    """What a recipe's step set up that its run says, from what the app kept with the recording (round three): each
+    level held to the ceiling (meta heldToCeiling: "The level was held to the 0 dBV ceiling (asked 1.005 V, played
+    1 V)"), so a gain read from it is never taken for one at the level asked; and a top the analyzer's inputs set, below
+    what the recipe would allow (meta inputTop), where the sweep reached it (not stopped by its distortion stop or an
+    overload, nor held lower by the ceiling, and its top step kept: one left out, its block not holding the tone, reached
+    nothing): "sweep top 26.7 V (88.9 W): the analyzer's 40 V peak input; a divider in Signal path reaches further", as a
+    check and as the summary's last words; and, for a run at every level's step recorded once and referred to each
+    round's level (meta referred {round, run, meas}: R3's second pass, (a)), "The noise recorded in round 1 (run r0003),
+    referred to this round's level", the summary ending "recorded in round 1". (checks, the summary's tail or "")."""
+    checks: List[dict] = []
+    held = [h for h in (meta.get("heldToCeiling") or []) if isinstance(h, dict)]
+    for h in held:
+        unit, asked, played = h.get("unit"), float(h.get("asked") or 0.0), float(h.get("played") or 0.0)
+        if unit == "dBV":                              # said in volts, as the levels are typed: 1.005 V, 1 V
+            asked_w, played_w = W.volts(10 ** (asked / 20), 4), W.volts(10 ** (played / 20), 4)
+        else:
+            asked_w, played_w = f"{W.sig(asked, 4)} {unit}", f"{W.sig(played, 4)} {unit}"
+        what = "The level" + (f" ({h.get('label')})" if len(held) > 1 and h.get("label") else "")
+        checks.append({"level": "ok", "text": W.minus(f"{what} was held to the {W.sig(float(h.get('ceilingDbv') or 0.0))} dBV ceiling "
+                                                      f"(asked {asked_w}, played {played_w}): a level within {CEILING_TOL_DB:g} dB "
+                                                      "above the ceiling plays at it, and the readings are at the level played.")})
+    tail = ""
+    top = meta.get("inputTop")
+    if (isinstance(top, dict) and not meta.get("stopped") and not meta.get("note") and not meta.get("cancelled")
+            and _top_reached(meta, top)):
+        level = W.volts(top.get("volts")) + (f" ({W.power(top['watts'])})" if top.get("watts") else "")
+        divider = "a larger divider" if float(top.get("extDb") or 0.0) < 0 else "a divider"
+        words = (f"{'sweep top' if top.get('sweep') else 'level'} {level}: the analyzer's {W.sig(float(top.get('peakV') or INPUT_PEAK_LIMIT_V))} V "
+                 f"peak input; {divider} in Signal path reaches further")
+        tail = " · " + words
+        checks.append({"level": "ok", "text": words[0].upper() + words[1:] + "."})
+    ref = meta.get("referred")
+    if isinstance(ref, dict) and ref.get("run"):
+        r = int(ref.get("round") or 0) + 1
+        what = "The noise recorded" if ref.get("meas") == "noise" else "The recording made"
+        checks.append({"level": "ok", "text": f"{what} in round {r} (run {ref['run']}), referred to this round's level: the same "
+                                              "recording, read with this round's settings."})
+        tail += f" · recorded in round {r}"
+    return checks, tail
+
+
+def _top_reached(meta: dict, top: dict) -> bool:
+    """Whether a sweep kept a step at its top (meta inputTop's volts at the device), by the output each kept step aimed
+    at: a top step left out of the curve (its block didn't hold the tone) leaves the sweep's highest reading a step
+    short of it. A setting that isn't a sweep's top, or a sweep whose steps carry no output target, is taken as reached."""
+    if not top.get("sweep") or not top.get("volts"):
+        return True
+    aims = [float(st["target"]) for st in (meta.get("steps") or []) if isinstance(st, dict) and st.get("target") is not None]
+    if not aims:
+        return True
+    return max(aims) >= 20 * math.log10(float(top["volts"])) - 0.05
+
+
 def _with_parts_checks(fn):
-    """An analysis, followed by the check of the bench's parts (parts_checks): whichever way a run comes to be analysed."""
+    """An analysis, followed by the check of the bench's parts (parts_checks) and what a recipe's step set up
+    (step_notes): whichever way a run comes to be analysed."""
     def analyse(raw, s):
         res = fn(raw, s)
         extra = parts_checks(res, s)
+        notes, tail = step_notes(getattr(raw, "meta", None) or {})
+        extra = extra + notes
         if extra:
             res["checks"] = list(res.get("checks") or []) + extra
+        if tail and isinstance(res.get("summary"), str):
+            res["summary"] += tail
         return res
     analyse.__name__, analyse.__doc__ = fn.__name__, fn.__doc__
     return analyse

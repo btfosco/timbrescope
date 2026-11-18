@@ -6,7 +6,9 @@ virtual environment, so it always runs the latest code and needs no rebuild afte
 
 What it means: the app runs the code in this folder, so moving or deleting the folder (or its .venv) breaks it until it
 is built again. There is no Terminal: what the app prints goes to ~/.timbrescope/app.log, between a start line and an exit line
-with the exit code, and a failed start shows an alert. It isn't signed: fine on this Mac, where it was built; another Mac would need it notarized (an Apple developer
+with the exit code, and a failed start shows an alert. Opening it while Timbrescope runs brings the window of the one
+that runs to the front, and nothing else starts (the launcher starts the app with --front-if-running).
+It isn't signed: fine on this Mac, where it was built; another Mac would need it notarized (an Apple developer
 account) or allowed once under System Settings > Privacy & Security (Open Anyway). The icon is drawn here (app/ui/icon.png), and the window uses it too."""
 from __future__ import annotations
 
@@ -70,7 +72,7 @@ if [ ! -x "$REPO/.venv/bin/python" ]; then
 fi
 cd "$REPO"
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') start" >>"$LOG"
-"$REPO/.venv/bin/python" -m app "$@" >>"$LOG" 2>&1
+"$REPO/.venv/bin/python" -m app --front-if-running "$@" >>"$LOG" 2>&1     # (already running: its window comes to the front, exit 0)
 code=$?
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') exit $code" >>"$LOG"
 if [ $code -ne 0 ] && [ $code -ne 3 ]; then     # (3: another Timbrescope runs; the app has said so in an alert of its own)

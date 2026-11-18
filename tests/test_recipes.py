@@ -78,6 +78,27 @@ def test_a_recipe_of_one_s_own_is_checked():
     assert RC.resolve({"timesLoad": 0.5}, s) == 4.0 and RC.resolve({"ceiling": True}, s) == 6.0 and RC.resolve(3, s) == 3
 
 
+def test_a_step_may_grade_pass_or_fail_only():
+    """R8: marginal false is a step's own (pass or fail only, never marginal); true or left out is the default and isn't
+    kept; anything else is refused, naming the step and the field. The file keeps it in its place among the step's keys,
+    and a draft's changes say it."""
+    c = RC.check({"name": "Production", "steps": [{"meas": "thd", "marginal": False}, {"meas": "thd", "marginal": True},
+                                                  {"meas": "fr", "marginal": None}, {"meas": "fr", "limit": 0.5}]})
+    assert [st.get("marginal") for st in c["steps"]] == [False, None, None, None] and "marginal" not in c["steps"][1]
+    kept = RC.stored(c)["steps"][0]
+    assert list(kept) == ["name", "meas", "settings", "preset", "load", "ask", "note", "limit", "marginal", "onFail"] and kept["marginal"] is False
+    assert RC.check(RC.stored(c))["steps"][0]["marginal"] is False                  # read back as it was written
+    for bad in ("no", 0, 1, "false", {"off": True}):
+        with pytest.raises(RC.RecipeError) as e:
+            RC.check({"name": "x", "steps": [{"meas": "thd"}, {"meas": "thd", "marginal": bad}]})
+        assert (e.value.step, e.value.field) == (1, "marginal") and "marginal is false" in str(e.value), bad
+    ch = RC._pair_changes({"meas": "thd", "name": "A"}, {"meas": "thd", "name": "A", "marginal": False})
+    assert [x["text"] for x in ch] == ["Marginal grade: was on, now off (pass or fail only)"]
+    assert RC._pair_changes({"meas": "thd", "marginal": True}, {"meas": "thd"}) == []      # true is the default, said or not
+    away = [e for e in RC.changes({"name": "P", "steps": [{"meas": "thd", "marginal": False}, {"meas": "thd"}]})["fromDefaults"] if e["key"] == "marginal"]
+    assert [(e["step"], e["kind"], e["text"]) for e in away] == [(0, "passfail", "Level & distortion, step 1: graded pass or fail only, never marginal")]
+
+
 def controller(tmp_path, **fake_kw):
     make = (lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **fake_kw)) if fake_kw else None
     c = Controller(Store(tmp_path), demo=True, fake_realtime=False, fake_factory=make)
@@ -295,4 +316,300 @@ def test_an_amplifier_recipe_runs_every_step_into_8_ohms(tmp_path, rid):
     assert sweep["meas"] == "tvl" and sweep["settings"]["tvl"]["toW"] == 88.92
     assert sweep["results"]["drive"]["target"] == 88.92 and sweep["results"]["drive"]["loadOhms"] == 8.0
     assert any("driven to" in a["text"] for a in asked)                     # the power bandwidth asked first, as ever
+    c.shutdown()
+
+
+@pytest.mark.parametrize("rid", ["amp-valve", "amp-solid"])
+def test_an_amplifier_recipe_at_every_level_shorts_its_inputs_once_and_drives_it_to_its_limits_after_the_rounds(tmp_path, rid):
+    """Round three, R3 as revised: on the demo amplifier, rated 3 W into 8 ohms (a third of it is 1 W again, and so is
+    2.83 V: two rounds, 1 W and the rated 3 W), the steps that don't follow the level run once: noise and the distortion across the
+    band in the first round, in the recipe's order; the level sweep to its distortion stop, the maximum output searches
+    and the output impedance's load swap after the last round, so no clean round follows a clipping run. The inputs are
+    shorted once, and "connect again" is asked once, right after it: the gain step of the second round, whose step
+    before ran once in the first, runs without it."""
+    c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0, "rated": 3.0, "ratedUnit": "W"}})
+    confirm(c)
+    steps = c.recipe(rid)["steps"]
+    n = len(steps)
+    hard = [i for i, st in enumerate(steps) if st["meas"] in ("maxout", "tvl")]
+    follow = [i for i, st in enumerate(steps) if st["meas"] in ("thd", "fr", "imd", "xtalk")]
+    first = [i for i, st in enumerate(steps) if st["meas"] in ("noise", "tvf")]
+    swap = [i for i, st in enumerate(steps) if st["meas"] == "zout"]
+    assert sorted(hard + follow + first + swap) == list(range(n))
+    job = c.run_recipe(rid, every=True)
+    assert job["series"]["of"] == 2 and job["series"]["entries"] == ["1 W", "rated power"]
+    assert [x["entry"] for x in job["series"]["skipped"]] == ["a third of rated power", "2.83 V"]
+    after = sorted(hard + swap)
+    assert job["series"]["once"] == [None if i in follow else {"round": 1 if i in after else 0, "after": i in after} for i in range(n)]
+    plan = [(0, i) for i in sorted(first + follow)] + [(1, i) for i in follow] + [(1, i) for i in after]
+    assert c.jobs[job["id"]].plan == plan
+    j, asked = through(c, job)
+    assert j["state"] == "done" and not j.get("error"), (j["state"], j.get("error"), j["recipe"].get("note"))
+    assert [(r["pass"], r["step"]) for r in j["results"]] == plan                 # every step ran, in that order
+    texts = [a["text"] for a in asked]
+    short = [k for k, t in enumerate(texts) if "Short the amplifier's inputs" in t]
+    again = [k for k, t in enumerate(texts) if "Connect the analyzer's outputs to the amplifier's inputs again" in t]
+    assert len(short) == 1 and again == [short[0] + 1], texts
+    rows = [r for r in j["results"] if r["measurement"] == "maxout"]
+    last_round = max(k for k, r in enumerate(j["results"]) if r["step"] in follow)
+    assert rows and all(r["pass"] == 1 for r in rows) and j["results"].index(rows[0]) > last_round
+    skipped = [e["text"] for e in c.log() if e.get("job") == j["id"] and "wasn't shown" in e["text"]]
+    assert skipped == [f"Step 2, Gain and distortion at rated power: its instruction (“Connect the analyzer's outputs to the amplifier's "
+                       "inputs again.”) wasn't shown: it undoes what step 1 changed on the bench, and that step didn't run just before it."]
+    assert not any("is shown before step" in e["text"] for e in c.log() if e.get("job") == j["id"])     # never carried: it came next
+    runs = [r for r in c.recipe_runs() if r["job"] == j["id"]]
+    assert [r["state"] for r in runs] == ["done", "done"]
+    one, two = runs[0]["steps"], runs[1]["steps"]
+    assert all(one[i]["state"] == "once" and one[i]["round"] == 1 and one[i]["after"] is True for i in after)
+    assert all(two[i]["state"] == "done" and two[i]["after"] is True for i in after)
+    assert all(two[i]["state"] == "once" and two[i]["round"] == 0 and "after" not in two[i] for i in first)
+    assert all("after" not in one[i] and "after" not in two[i] for i in follow + first if one[i]["state"] == "done")
+    c.shutdown()
+
+
+@pytest.mark.parametrize("rated, refused", [(10.0, "probe"), (9.7703, "level")])
+def test_the_valve_amplifier_recipe_s_rated_round_asks_nothing_for_a_step_the_device_can_t_reach(tmp_path, rated, refused):
+    """Round three, R3's second pass, (c), on the built-in valve amplifier recipe at every level: the demo push-pull
+    amplifier gives 18.9 dB from a quiet probe and sags about 0.1 dB at its rated power. Rated 10 W, the rated round's
+    gain step needs +0.15 dBV at the device by the probe's gain, past the ceiling's tenth of a dB: worked out with the
+    gain the job's latest probe read into 8 Ω, nothing is asked for it (before, the gain at a third of rated power
+    stood in, +0.06, the mains volts were asked for, and its probe refused it). Rated 9.77 W, the probe's gain says
+    +0.05 and the sag makes it +0.15 once the level is set: its note waits until the level is set, so it isn't asked
+    either. The earlier rounds ask it, and keep it with their runs."""
+    c = controller(tmp_path)
+    c.patch_settings({"analyzer": {"demoDevice": "Push-pull amp"}})
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0, "rated": rated, "ratedUnit": "W"}})
+    confirm(c)
+    job = c.run_recipe("amp-valve", every=True)
+    assert job["series"]["entries"] == ["1 W", "a third of rated power", "rated power"]
+    note = c.recipe("amp-valve")["steps"][1]["note"]
+    asked = []
+    for k in range(40):
+        j = c.wait_job(job["id"], 120)
+        if j["state"] != "waiting":
+            break
+        asked.append((j["series"]["index"], j["prompt"].get("recipeStep"), j["prompt"].get("note")))
+        c.continue_job(job["id"], by="the test", answer="230 V" if j["prompt"].get("note") else None)
+    assert j["state"] == "done", j.get("error")
+    assert [(r, s) for r, s, n in asked if n == note] == [(0, 1), (1, 1)]
+    assert not any(r == 2 and s == 1 for r, s, _ in asked)
+    why = c.jobs[job["id"]].couldnt[(2, 1)]
+    if refused == "probe":
+        assert "as the gain measured so far reads +18.88 dB" in why and why.endswith("Nothing was asked for it, and nothing played."), why
+    else:
+        assert "reaching it takes" in why and why.endswith("Nothing louder was played. Nothing was asked for it."), why
+    runs = [r for r in c.recipe_runs() if r["job"] == j["id"]]
+    assert [r["answers"] for r in runs] == [{note: "230 V"}, {note: "230 V"}, {}]
+    c.shutdown()
+
+
+def test_a_phono_recipe_at_every_level_puts_the_shorting_plugs_in_and_takes_them_out_once(tmp_path):
+    """Round three, R3 and its second pass: the phono stage's noise step asks for shorting plugs, and the step after it
+    to take them out (askAfterPrevious). The noise follows the cartridge level only in how it is read (the SNR against
+    the output for it, an analysis setting): it is recorded once, in the first round, and the other round keeps a run of
+    that recording referred to its own level, worked out from its own gain (a). So the plugs go in once and come out
+    once, right after (the second round's "take them out" isn't shown: nothing went in). The recipe's first step's ask
+    is its setup (connect the stage, as it will be used), shown in the first round only (b). The rounds run from the
+    lowest cartridge level to the highest, whatever the entries' order (d). The overload search starts 6 dB under the
+    cartridge level, but where a search starts doesn't change the maximum it finds: it runs once, after the last round,
+    so no clean round follows it."""
+    import copy
+    import math
+    c = controller(tmp_path, dut_gain_db=40.0, dut_clip_v=12.0, dut_knee=0.9)
+    c.patch_settings({"session": {"dut": "device", "device": "Test phono stage"}})
+    confirm(c)
+    raw = copy.deepcopy(next(r for r in RC.canned_raw() if r["id"] == "phono-solid"))
+    for k in ("id", "kind", "file", "order", "builtin"):
+        raw.pop(k, None)
+    raw["name"] = "Two cartridges"
+    raw["levels"]["level"]["choices"].append({"id": "2.5mv", "label": "2.5 mV at 1 kHz", "short": "2.5 mV", "mv": 2.5, "dbv": -52.0})
+    assert raw["steps"][2]["askAfterPrevious"] is True and "shorting plugs" in raw["steps"][1]["ask"]
+    rid = c.save_recipe(raw)["id"]
+    job = c.run_recipe(rid, every="level")
+    assert job["series"]["of"] == 2 and job["series"]["entries"] == ["2.5 mV", "5 mV"]           # the lower level first
+    assert job["series"]["once"][1] is None and job["series"]["referred"][1] == {"round": 0, "after": False}
+    assert job["series"]["once"][2] is None and job["series"]["referred"][2] is None              # the response follows the level
+    assert raw["steps"][4]["meas"] == "maxout" and job["series"]["once"][4] == {"round": 1, "after": True}
+    j, asked = through(c, job)
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    texts = [a["text"] for a in asked]
+    setup = raw["steps"][0]["ask"]
+    assert texts == [setup, raw["steps"][1]["ask"], raw["steps"][2]["ask"]], texts       # each once, the plugs out right after in
+    assert [(r["pass"], r["step"]) for r in j["results"]] == [(p, i) for p in (0, 1) for i in (0, 1, 2, 3, 5)] + [(1, 4)]
+    log = [e["text"] for e in c.log() if e.get("job") == j["id"]]
+    assert f"Step 1, Gain and distortion at 5 mV: its instruction (“{setup}”) is the recipe's setup, shown in the first round only." in log
+    assert any(t.startswith("Step 3, RIAA accuracy: its instruction") and "step 2 wasn't recorded again in this round" in t for t in log), log
+    noise = [r for r in j["results"] if r["step"] == 1]
+    assert "referred" not in noise[0] and noise[1]["referred"] == {"round": 0, "run": noise[0]["runId"]}
+    rec, ref = c.run_record(noise[0]["runId"]), c.run_record(noise[1]["runId"])
+    assert ref["recipe"]["referred"] == {"round": 0, "run": noise[0]["runId"]} and ref["recipe"]["pass"] == 1
+    # each SNR against the output its own round's gain gives for its cartridge level: 2.5 mV, then 5 mV, 6 dB apart
+    gains = [c.run_record(r["runId"])["results"]["channels"]["L"]["gain"] for r in j["results"] if r["step"] == 0]
+    assert abs(rec["settings"]["noise"]["snrRef"] - (20 * math.log10(2.5e-3) + gains[0])) < 0.01
+    assert abs(ref["settings"]["noise"]["snrRef"] - (20 * math.log10(5e-3) + gains[1])) < 0.01
+    snr = [x["results"]["channels"]["L"]["snr"] for x in (rec, ref)]
+    assert abs((snr[1] - snr[0]) - (ref["settings"]["noise"]["snrRef"] - rec["settings"]["noise"]["snrRef"])) < 0.01
+    assert any(x["text"].startswith(f"The noise recorded in round 1 (run {noise[0]['runId']}), referred to this round's level")
+               for x in ref["results"]["checks"])
+    kept = [r for r in c.recipe_runs() if r["job"] == j["id"]]
+    assert [s["state"] for s in kept[1]["steps"]][:3] == ["done", "done", "done"] and kept[1]["steps"][1]["referred"]["round"] == 0
+    c.shutdown()
+
+
+def test_the_line_stage_recipe_at_every_level_shorts_its_inputs_once_and_runs_from_the_lowest_level(tmp_path):
+    """Round three, R3's second pass, as the check found it on the built-in line stage: its noise step follows the level
+    only through its SNR reference, so it is recorded once, in the first round, and referred to each other round's
+    level (a): the inputs are shorted once and connected again once, right after (before, once in every round). Its
+    rounds run from the lowest level to the highest (d): 0.5 V, 1 V, 2 V, then 3 dB under the rated 4 V, whatever the
+    entries' order (1 V, 0.5 V, 2 V, 3 dB under rated)."""
+    c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)
+    c.patch_settings({"session": {"dut": "device", "device": "Test line stage", "load": 10000.0, "rated": 4.0, "ratedUnit": "V"}})
+    confirm(c)
+    job = c.run_recipe("line-solid", every=True)
+    assert job["series"]["entries"] == ["0.5 V", "1 V", "2 V", "3 dB under rated"]
+    assert job["series"]["once"][0] is None and job["series"]["referred"][0] == {"round": 0, "after": False}
+    j, asked = through(c, job)
+    assert j["state"] == "done" and not j["recipe"].get("note"), (j.get("error"), j["recipe"].get("note"))
+    texts = [a["text"] for a in asked]
+    short = [k for k, t in enumerate(texts) if "Short the stage's inputs" in t]
+    again = [k for k, t in enumerate(texts) if t == "Connect the analyzer's outputs to the stage's inputs again."]
+    assert len(short) == 1 and again == [short[0] + 1], texts
+    noise = [r for r in j["results"] if r["step"] == 0]
+    assert [r["pass"] for r in noise] == [0, 1, 2, 3] and all(r["referred"]["run"] == noise[0]["runId"] for r in noise[1:])
+    assert [c.run_record(r["runId"])["settings"]["noise"]["snrRef"] for r in noise] == pytest.approx([-6.02, 0.0, 6.02, 9.04], abs=0.01)
+    c.shutdown()
+
+
+@pytest.mark.parametrize("rid,session,entries", [
+    ("line-valve", {"load": 10000.0, "rated": 4.0, "ratedUnit": "V"}, ["0.5 V", "1 V", "2 V", "3 dB under rated"]),
+    ("headphone-valve", {"load": 32.0, "rated": 100.0, "ratedUnit": "mW"}, ["1 mW", "10 mW", "1 V"]),
+    ("headphone-solid", {"load": 32.0, "rated": 100.0, "ratedUnit": "mW"}, ["1 mW", "10 mW", "1 V"])])
+def test_the_built_in_noise_steps_are_recorded_once_in_a_run_at_every_level(tmp_path, rid, session, entries):
+    """Round three, R3's second pass, (a) and (d): the other line and headphone recipes plan their noise step as the line
+    stage's (recorded in the first round, referred to in every other), and their rounds from the lowest level to the
+    highest (1 mW into 32 Ω is 0.179 V, 10 mW 0.566 V, then 1 V)."""
+    c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)
+    c.patch_settings({"session": dict({"dut": "device", "device": "Test device"}, **session)})
+    confirm(c)
+    job = c.run_recipe(rid, every=True)
+    try:
+        assert job["series"]["entries"] == entries
+        assert job["series"]["once"][0] is None and job["series"]["referred"][0] == {"round": 0, "after": False}
+        assert [r for r, i in c.jobs[job["id"]].plan if i == 0] == list(range(len(entries)))
+    finally:
+        c.cancel_job(job["id"])
+        c.wait_job(job["id"], 60)
+        c.shutdown()
+
+
+def test_an_amplifier_recipe_at_every_level_runs_its_rounds_from_the_lowest_level_to_rated_power(tmp_path):
+    """Round three, R3's second pass, (d), as the check found it: rated 5 W into 4 Ω, where 2.83 V isn't 1 W, the rounds ran
+    in the entries' order, the rated power round before the 2.83 V one. They run from the lowest level to the highest,
+    as the project works them out (1 W is 2 V into 4 Ω, a third of the rating 2.58 V, then 2.83 V, then rated power,
+    4.47 V), so no clean round follows a round at rated power: in the preview, the job and its first round."""
+    c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 4.0, "rated": 5.0, "ratedUnit": "W", "ratedLoad": 4.0}})
+    confirm(c)
+    order = ["1 W", "a third of rated power", "2.83 V", "rated power"]
+    assert [x["entry"] for x in c.recipe_levels("amp-solid")["series"]["order"]] == order
+    assert [x["entry"] for x in c.state()["recipeSeries"]["amp-valve"]["order"]] == order
+    job = c.run_recipe("amp-solid", every=True)
+    try:
+        assert job["series"]["entries"] == order and job["recipe"]["levels"]["level"] == "1 W"
+        assert [c.jobs[job["id"]].passes[r]["levelText"]["level"] for r in range(4)] == order
+    finally:
+        c.cancel_job(job["id"])
+        c.wait_job(job["id"], 60)
+        c.shutdown()
+
+
+def test_a_sweep_top_the_analyzer_s_inputs_set_says_so_where_the_sweep_reached_it(tmp_path):
+    """Round three, R11: where {"inputMax": true} comes out below the recipe's own cap (sixteen times a 50 W rating is
+    800 W; the inputs allow 88.9 W into 8 ohms), the step's summary, its row in the job and the recipe run, and a check
+    on the run say what capped the sweep, and that a divider would reach further; where the cap comes first (a 2 W
+    amplifier: 31.7 W), nothing is said. A sweep stopped short of its top (its distortion stop, an overload, the ceiling)
+    isn't capped by the inputs, and says nothing of them."""
+    from app import engine as E
+    c = controller(tmp_path, dut_gain_db=30.0, dut_clip_v=60.0, dut_knee=0.9)
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0, "rated": 50.0, "ratedUnit": "W"}})
+    rid = c.save_recipe({"name": "Sweep to the inputs", "session": {"dut": "device"}, "steps": [
+        {"meas": "tvl", "name": "Distortion against power", "limit": False,
+         "settings": {"tvl": {"drive": "Output watts", "plan": "Steps", "fromW": 10.0, "step": 6.0, "stopAt": "Off", "fft": 8192,
+                              # the top in volts too, not played while the drive is in watts: the words are the watts top's
+                              "toV": {"inputMax": True, "dB": -6.0}, "toW": {"inputMax": True, "dB": -0.5, "rated": 12.0}}}}]}, None, "replace")["id"]
+    words = "sweep top 26.7 V (88.9 W): the analyzer's 40 V peak input; a divider in Signal path reaches further"
+    confirm(c)
+    j, _ = through(c, c.run_recipe(rid))
+    assert j["state"] == "done", j.get("error")
+    rec = c.run_record(j["runIds"][0])
+    assert rec["settings"]["tvl"]["toW"] == 88.92 and rec["results"]["summary"].endswith(" · " + words)
+    assert {"level": "ok", "text": "S" + words[1:] + "."} in rec["results"]["checks"]
+    assert j["results"][0]["summary"].endswith(words) and c.recipe_runs()[-1]["steps"][0]["summary"].endswith(words)
+    assert E.ANALYSE["tvl"](c.session.raw(j["runIds"][0]), rec["settings"])["summary"].endswith(words)     # analysed again: the same
+    c.patch_settings({"session": {"rated": 2.0}})                    # sixteen times 2 W, 31.7 W, comes first: the recipe's own cap
+    confirm(c)
+    j, _ = through(c, c.run_recipe(rid))
+    rec = c.run_record(j["runIds"][0])
+    assert rec["settings"]["tvl"]["toW"] == 31.69 and "sweep top" not in rec["results"]["summary"]
+    assert not any("peak input" in x["text"] for x in rec["results"]["checks"])
+    c.shutdown()
+    top = {"volts": 26.67, "watts": 88.92, "extDb": -20.0, "sweep": True, "peakV": 40.0}
+    checks, tail = E.step_notes({"inputTop": top})
+    assert tail == " · sweep top 26.7 V (88.9 W): the analyzer's 40 V peak input; a larger divider in Signal path reaches further"
+    for stopped in ({"stopped": "THD+N reached 3 % at step 9"}, {"note": "The sweep's last step aims at 40 W"}, {"cancelled": True}):
+        assert E.step_notes(dict(stopped, inputTop=top)) == ([], "")
+    checks, tail = E.step_notes({"inputTop": dict(top, watts=None, sweep=False, extDb=0.0)})
+    assert tail == " · level 26.7 V: the analyzer's 40 V peak input; a divider in Signal path reaches further"
+    # the top step kept (aimed at 26.67 V, 28.52 dBV), the words said; left out of the curve (its block didn't hold the
+    # tone), the sweep's highest reading is a step short of the top and nothing is said of it
+    reached = [{"target": 16.52}, {"target": 22.52}, {"target": 28.52}]
+    assert E.step_notes({"inputTop": top, "steps": reached})[1].startswith(" · sweep top 26.7 V")
+    short = {"inputTop": top, "steps": reached[:2], "missing": [{"dbv": 1.0, "target": 28.52, "why": "no tone"}]}
+    assert E.step_notes(short) == ([], "")
+
+
+@pytest.mark.parametrize("rid", ["amp-valve", "amp-solid"])
+def test_an_amplifier_recipe_into_8_ohms_with_a_4_ohm_step_plays_the_same_power_into_both(tmp_path, rid):
+    """R1 of the outside review (17 Nov 2026, a safety fault): a level taken from a rating in watts is that power into
+    whatever load a step connects. End to end on the demo amplifier rated 12 W into 8 Ω, at a third of the rated power:
+    the built-in recipe as it is, into 8 Ω, then its level-following steps again after a step that connects 4 Ω. A
+    third is 4 W into each (5.66 V, then 4 V: before, 5.66 V into 4 Ω, 8 W), half the rated power across the band 6 W
+    into each, and the level sweep's cap of four (or sixteen) times the rating that power into 4 Ω as into 8 Ω, where
+    the inputs' limit doesn't come first; the S/N is still against the rating's own voltage, and the rating still reads
+    "12 W into 8 Ω"."""
+    import copy
+    import math
+    c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.9)
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0, "rated": 12.0, "ratedUnit": "W"}})
+    confirm(c)
+    raw = c.recipe(rid, raw=True)
+    mine = {k: copy.deepcopy(raw[k]) for k in ("device", "about", "needs", "session", "levels", "steps") if k in raw}
+    again = {"thd": "Gain and distortion at {level} into 4 Ω", "tvf": "Half the rated power across the band into 4 Ω",
+             "tvl": "Distortion against power into 4 Ω"}
+    for i, m in enumerate(again):
+        st = copy.deepcopy(next(x for x in raw["steps"] if x["meas"] == m))
+        st.pop("askAfterPrevious", None)                                    # the copy asks nothing, so it undoes nothing
+        mine["steps"].append(dict(st, name=again[m], ask="", load=4.0 if i == 0 else None))
+    mine["name"] = f"{raw['name']}, then into 4 Ω"
+    saved = c.save_recipe(mine)
+    n = len(mine["steps"])
+    j, asked = through(c, c.run_recipe(saved["id"], levels={"level": "third"}))
+    assert j["state"] == "done" and not j.get("error") and len(j["runIds"]) == n, (j["state"], j.get("error"), j["recipe"].get("note"))
+    assert [s["state"] for s in c.recipe_runs()[-1]["steps"]] == ["done"] * n
+    assert any("Connect the 4 Ω load" in a["text"] for a in asked)
+    recs = [c.run_record(x) for x in j["runIds"]]
+    by = {(r["meas"], r["settings"]["session"]["load"]): r for r in recs if r["meas"] in again}
+    assert by[("thd", 8.0)]["settings"]["thd"]["outW"] == by[("thd", 4.0)]["settings"]["thd"]["outW"] == 4.0
+    for load in (8.0, 4.0):                                                  # 4 W into each, as played
+        assert by[("thd", load)]["results"]["channels"]["L"]["watts"] == pytest.approx(4.0, rel=0.05), load
+    assert by[("tvf", 8.0)]["settings"]["tvf"]["outW"] == by[("tvf", 4.0)]["settings"]["tvf"]["outW"] == 6.0
+    times = 10 ** (12.0 / 10) if rid == "amp-valve" else 10 ** (6.0 / 10)    # sixteen times the rating, or four
+    top8, top4 = by[("tvl", 8.0)]["settings"]["tvl"]["toW"], by[("tvl", 4.0)]["settings"]["tvl"]["toW"]
+    inputs8, inputs4 = 88.92, 177.8                                          # 0.5 dB under the inputs' 40 V peak into each load
+    assert top8 == pytest.approx(min(12.0 * times, inputs8), abs=0.02) and top4 == pytest.approx(min(12.0 * times, inputs4), abs=0.02)
+    assert top4 < 12.0 * times * 2 * 0.99                                    # never the rating's voltage into 4 Ω (twice the power)
+    noise = next(r for r in recs if r["meas"] == "noise")
+    assert noise["settings"]["noise"]["snrRef"] == pytest.approx(round(10 * math.log10(12.0 * 8.0), 3), abs=0.001)
+    assert noise["results"]["rated"] == "12 W into 8 Ω" and c.settings["session"]["ratedLoad"] == 8.0
     c.shutdown()

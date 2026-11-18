@@ -141,7 +141,10 @@
   function nav() {
     const st = QA.S.server, S = st.settings, page = QA.page(), w = QA.wiring(S.path);
     const job = st.job;
-    const item = (id, title, sub, icon, tip) => `<button type="button" class="nav-item${page === id ? ' current' : ''}" data-act="nav" data-page="${id}" aria-current="${page === id}" title="${esc(tip || title)}">${icon ? `<span style="color: ${page === id ? 'var(--accent)' : 'var(--text-3)'}; margin-top: 1px">${svg(icon)}</span>` : ''}<span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span></button>`;
+    const item = (id, title, sub, icon, tip, tag) => `<button type="button" class="nav-item${page === id ? ' current' : ''}" data-act="nav" data-page="${id}" aria-current="${page === id}" title="${esc(tip || title)}">${icon ? `<span style="color: ${page === id ? 'var(--accent)' : 'var(--text-3)'}; margin-top: 1px">${svg(icon)}</span>` : ''}<span class="grow"><b>${esc(title)}${tag || ''}</b><small class="num">${esc(sub)}</small></span></button>`;
+    // beside Recipes, how the run on show ended (R5): a short word, green only when every step it was to run ran; on the
+    // title's line, so the line under it keeps the item's width
+    const rm = QA.recipeMark(st), recipeTag = rm ? QA.endTag({ words: rm.words.split(',')[0], tone: rm.tone }) : '';
     const status = (id) => {
       const last = (st.runs || []).filter((r) => r.meas === id).pop();
       if (job && job.state === 'waiting' && job.progress.measurement === id) return ['Waiting', 'live'];
@@ -199,7 +202,7 @@
     ];
     const findBox = `<div class="nav-find"><input id="navFind" data-live type="search" value="${esc(QA.S.ui.navFind || '')}" placeholder="Find a page or setting" aria-label="Find a page or setting" autocomplete="off" spellcheck="false"></div>`;
     return badge(1, 'top: 6px; right: 8px')
-      + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}${item('recipes', 'Recipes', QA.recipeLine(QA.S.server) || 'A kind of device, measured whole', 'M5 6.5h14M5 12h14M5 17.5h8', 'Recipes: a list of steps run as one job, built in for each kind of device or your own')}${recipeList ? `<div class="nav-subs">${recipeList}</div>` : ''}</div>`
+      + `<div><div class="nav-head">Project</div>${item('session', sess.name || 'Project', sess.dut === 'none' ? 'Loopback check, no device' : sess.dut === 'jig' ? 'Impedance jig · ' + (sess.device || 'a part') : [sess.device || 'A device', sess.tubes].filter(Boolean).join(' · '), ICON.session, 'The open project: its name, what is connected, who is measuring; save a copy, open another')}${item('recipes', 'Recipes', QA.recipeLine(QA.S.server) || 'A kind of device, measured whole', 'M5 6.5h14M5 12h14M5 17.5h8', 'Recipes: a list of steps run as one job, built in for each kind of device or your own', recipeTag)}${recipeList ? `<div class="nav-subs">${recipeList}</div>` : ''}</div>`
       + `<div><div class="nav-head">Hardware</div>${item('analyzer', 'Analyzer', a.connected ? (a.demo ? 'Demo · ' : 'QA403 · ') + (a.rate / 1000) + ' kHz' : 'Not connected', ICON.analyzer)}${item('signal', 'Signal path', (w.mixed ? 'Mixed' : S.path.mode) + ' · ' + chText(w), ICON.signal)}</div>`
       + `<div><div class="nav-head" style="position: relative">${badge(2, 'top: -8px; left: -6px')}<span class="grow">Measurements</span>${QA.infoBtn('nav_find', 'About the list')}</div>${findBox}`
       + (q && !shownMeas ? `<div class="muted" style="font-size: 12px; padding: 6px 8px">Nothing has “${esc(QA.S.ui.navFind.trim())}” in its name or its settings.</div>` : '')
@@ -771,7 +774,10 @@
     if (!r) return 'The recipe plays each step at its own level.';
     const b = QA.boundFor ? QA.boundFor(r).recipe : null, steps = ((b || r).steps || []);
     const out = [], n = steps.length, tone = (st) => !SILENT[st.meas] && !(st.meas === 'thd' && ((st.settings || {}).thd || {}).wave && st.settings.thd.wave !== 'Sine');
-    const words = (b || r).levelText || {}, at = Object.keys(words).map((k) => words[k]).filter(Boolean);
+    // with the card's tick on, the level it steps through is said as the series the run is (R4), never as the one pick
+    const ev = QA.everyOf(r), lvE = ev ? (r.levels || {})[ev] : null;
+    const rn = lvE ? QA.seriesPreview(r, ev).rounds : 0;           // one round: the level it plays, as one run's
+    const words = (b || r).levelText || {}, at = Object.keys(words).map((k) => (lvE && k === ev && rn > 1 ? QA.everyWords(lvE.label, rn).replace(/^Run at /, '') + ' in turn' : words[k])).filter(Boolean);
     out.push('“' + r.name + '” runs ' + n + ' step' + (n === 1 ? '' : 's') + ', each at its own level' + (at.length ? ' (the recipe’s level: ' + at.join(', ') + ')' : '') + '.');
     const outSet = steps.some((st) => { const g = (st.settings || {})[st.meas] || {}; return g.drive === 'Output volts' || g.drive === 'Output watts'; });
     if (outSet) out.push('Where a step’s level is the device’s output, a quiet probe reads the gain first and the generator is set from it.');
@@ -923,13 +929,26 @@
   // An entry's label, and beside one worked out from the project (from the rated output, or the same as another level)
   // what it comes to as the project stands, as the app works it out: "A third of the rated power (3.33 W)", or what it
   // still needs, "(needs the load)". An entry held the same as another level leads with its rule, then what it comes to
-  // in both units: "Same power as 330 Ω — 1 mW (0.182 V)"; the entry it is held to, its voltage: "1 mW (0.574 V)".
-  // `worked`: the creator's check's own; else the state's recipeWorked for the recipe.
+  // in both units: "Same power as 330 Ω — 1 mW (0.182 V)"; the entry it is held to, its voltage: "1 mW (0.574 V)". One
+  // whose words name the loads its steps run into (from the rating, into a load other than the rating's; held the same
+  // as another, into more than one load) keeps its first figure here, "(Project page: 16.7 W)", "Same power as 8 Ω —
+  // 16.7 W", so the pulldown reads whole at the window's narrowest; the other unit into each load is said under it
+  // (QA.entryBoth). An entry stated in units whose words name loads (one in watts of a level another is held to, its
+  // steps running into more loads than that one: "1 W (2.83 V into 8 Ω, 2 V into 4 Ω)") is its own label, "1 W", the
+  // rest under it. `worked`: the creator's check's own; else the state's recipeWorked for the recipe.
   QA.entryLabel = (rid, n, c, worked) => {
     const W = worked || (((QA.S.server || {}).recipeWorked || {})[rid]) || {}, w = (W[n] || {})[c.id], t = String(c.label);
     if (!w || t.indexOf(w) >= 0) return t;
-    if (c.same && !/^needs/.test(w)) return t + ' — ' + w;
-    return /\)$/.test(t) ? t.slice(0, -1) + ': ' + w + ')' : t + ' (' + w + ')';       // "… (Project page: 3.33 W)", never two brackets
+    const first = / \(.+ into .+\)$/.test(w) ? w.replace(/ \(.+\)$/, '') : w;           // "16.7 W (8.16 V into 4 Ω)": 16.7 W
+    if (first !== w && ['volts', 'mv', 'dbv', 'watts', 'mw'].some((k) => c[k] !== undefined)) return t;
+    if (c.same && !/^needs/.test(w)) return t + ' — ' + first;
+    return /\)$/.test(t) ? t.slice(0, -1) + ': ' + first + ')' : t + ' (' + first + ')';   // "… (Project page: 3.33 W)", never two brackets
+  };
+  // What an entry comes to in both units where its words name the loads its steps run into, as the app works it out:
+  // "16.7 W (8.16 V into 4 Ω)", "16.7 W (11.5 V into 8 Ω, 8.16 V into 4 Ω)"; '' otherwise.
+  QA.entryBoth = (rid, n, c, worked) => {
+    const W = worked || (((QA.S.server || {}).recipeWorked || {})[rid]) || {}, w = String((W[n] || {})[c.id] || '');
+    return / \(.+ into .+\)$/.test(w) ? w : '';
   };
   // Whether a recipe runs at each entry of a level in turn, as its card's tick has it now: the level's name, or '' for one
   // run at the entry chosen. The tick as just clicked here (the window's own, until the project has it), else as the
@@ -946,8 +965,66 @@
     const k = QA.keptEvery(r);
     return k !== undefined ? k : r.every || '';
   };
-  // The tick's words, on the card and in the creator alike: the level's label quoted, whatever its shape
-  QA.everyWords = (label) => 'Run at each entry of “' + label + '” in turn';
+  // The tick's words, on the card and in the creator alike: how many levels a run at each would play, and the level's
+  // label quoted, whatever its shape (a person reads "level" here; "entry" stays where the list is built, in the creator).
+  // On a project where they all come to the same level, it says that one plays.
+  QA.everyWords = (label, n) => 'Run at all ' + (n > 1 ? n + ' ' : '') + 'levels in “' + label + '”' + (n === 1 ? ': one level here' : '');
+  // The Run button's words: "Run all 3 levels" while the tick is on (the rounds that will run), else "Run", as when the
+  // levels all come to one here (a single round)
+  QA.runWords = (n) => (n > 1 ? 'Run all ' + n + ' levels' : 'Run');
+  // What a run at each entry of level n would do on this project, as the app works it out before a run (the state's
+  // series preview, per recipe: {level, rounds, skipped: [{entry, same}]}, the entries left out as coming to the same
+  // level as an earlier one, by their words): {rounds, skipped: [{id, entry, same}]}, each skipped entry matched to its
+  // entry's id. Without a preview (or one for another level), every entry is a round and none is left out.
+  QA.seriesPreview = (r, n) => {
+    const st = QA.S.server || {}, lv = ((r && r.levels) || {})[n], cs = (lv && lv.choices) || [];
+    const norm = (x) => String(x === null || x === undefined ? '' : x).replace(/\u00a0/g, ' ').trim().toLowerCase();
+    const W = ((st.recipeWorked || {})[r.id] || {})[n] || {};
+    // the words an entry is said in (its id, short and label, and as a level held the same as another reads: "1 mW (same power as 330 Ω)")
+    const says = (c) => [c.id, c.short, c.label, W[c.id] && c.short ? String(W[c.id]).replace(/\s*\(.*\)$/, '') + ' (' + c.short + ')' : ''].filter(Boolean).map(norm);
+    const pick = (p) => {
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+      if (p.level === n || (p.level === undefined && (p.rounds !== undefined || p.skipped !== undefined))) return p;
+      return p[n] && typeof p[n] === 'object' ? pick(Object.assign({ level: n }, p[n])) : null;
+    };
+    const found = [st.recipeSeries, st.seriesPreview, st.recipeSeriesPreview].map((m) => pick(m && m[r.id])).find(Boolean) || pick(r.seriesPreview) || pick(r.series);
+    const skipped = [];
+    ((found && found.skipped) || []).forEach((x) => {
+      if (!x || typeof x !== 'object') return;
+      const id = [x.id, x.entryId, x.choice].find((v) => typeof v === 'string' && cs.some((c) => c.id === v))
+        || ((cs.find((c) => says(c).indexOf(norm(x.entry)) >= 0) || {}).id);
+      if (id && !skipped.some((y) => y.id === id)) skipped.push({ id, entry: String(x.entry || ''), same: String(x.same || '') });
+    });
+    const rounds = found && typeof found.rounds === 'number' && found.rounds >= 1 ? found.rounds : Math.max(1, cs.length - skipped.length);
+    return { rounds, skipped, given: !!found };
+  };
+  // The load a level's steps run into, as the recipe's steps connect it (app/levels.py's level_loads): a step's load
+  // stays connected for the steps after it; with none connected before them, the Project page's (a device's). 0 when
+  // its steps run into more than one load or none is named.
+  QA.levelLoad = (r, n) => {
+    const seen = [];
+    let load = null;
+    const walk = (v) => (v && typeof v === 'object' ? (typeof v.level === 'string' && (v.param || 'level') === n ? true : Object.keys(v).some((k) => walk(v[k]))) : false);
+    ((r && r.steps) || []).forEach((s) => {
+      if (s && s.load !== null && s.load !== undefined && isFinite(+s.load)) load = +s.load;
+      if (s && walk(s.settingsTpl || {}) && seen.indexOf(load) < 0) seen.push(load);
+    });
+    const S = (QA.S.server || {}).settings || {}, sess = S.session || {};
+    const own = sess.dut === 'device' && +sess.load > 0 ? +sess.load : 0;
+    if (seen.length !== 1) return seen.length ? 0 : own;
+    return seen[0] === null ? own : seen[0];
+  };
+  // An entry that comes to the same level as an earlier one on this project, as the card's pulldown says it: its own
+  // words, then what it is the same as and into which load: "2.83 V (same as 1 W into 8 Ω)", "A third of the rated power
+  // (same as 1 W into 8 Ω)" (what it comes to is that level: no figure of its own beside it). Its short words where the
+  // long ones wouldn't fit the card's pulldown at the window's narrowest, 1024 wide.
+  const SAME_FITS = 46;
+  QA.sameLabel = (r, n, c, sk) => {
+    const load = QA.levelLoad(r, n), tail = ' (same as ' + sk.same + (load > 0 ? ' into ' + QA.ohms(load) : '') + ')';
+    const own = String(c.label).replace(/\s*\([^()]*\)$/, '') || String(c.short || c.label), short = String(c.short || '').trim();
+    const lead = (own + tail).length > SAME_FITS && short && short.length < own.length ? short.charAt(0).toUpperCase() + short.slice(1) : own;
+    return lead + tail;
+  };
   QA.levelPicks = (r) => {
     const L = (r && r.levels) || {}, mine = ((QA.S.ui.recipeLevel || {})[r.id]) || {}, out = {};
     Object.keys(L).forEach((n) => { const k = QA.keptPick(r, n); out[n] = mine[n] !== undefined ? mine[n] : k !== undefined ? k : L[n].default; });
@@ -996,20 +1073,40 @@
   function levelChoices(r, bound) {
     const L = r.levels || {}, names = Object.keys(L);
     if (!names.length) return '';
-    const pk = QA.levelPicks(r);
+    const pk = QA.levelPicks(r), ev = QA.everyOf(r);
+    // an entry held the same as the level the card's tick steps through: what it comes to changes every round, so it
+    // reads as its rule, never one round's figure
+    const follows = (n, c) => !!(ev && ev !== n && c.same === ev);
     const rows = names.map((n) => {
       const lv = L[n], v = pk[n], own = v !== null && typeof v === 'object';
-      const opts = (lv.choices || []).map((c) => `<option value="${esc(c.id)}"${!own && v === c.id ? ' selected' : ''}>${esc(QA.entryLabel(r.id, n, c))}</option>`).join('')
+      // an entry that comes to the same level as an earlier one on this project says so before any run (R6)
+      // and one held the same as the level the card's tick steps through reads as its rule (follows)
+      const sk = (lv.choices || []).length > 1 ? QA.seriesPreview(r, n).skipped : [];
+      const words = (c) => { const s = sk.find((x) => x.id === c.id); return s ? QA.sameLabel(r, n, c, s) : follows(n, c) ? c.label : QA.entryLabel(r.id, n, c); };
+      const opts = (lv.choices || []).map((c) => `<option value="${esc(c.id)}"${!own && v === c.id ? ' selected' : ''}>${esc(words(c))}</option>`).join('')
         + (lv.custom ? `<option value="*own"${own ? ' selected' : ''}>Your own…</option>` : '');
-      const everyNow = QA.everyOf(r) === n;
-      return `<div class="rc-level"><span class="muted">${esc(lv.label)}<span class="rc-side">${lv.side === 'input' ? 'at its input' : 'at its output'}</span></span><select data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" aria-label="${esc(lv.label + ': ' + r.name)}" ${everyNow ? 'disabled title="Each entry in turn: the pulldown doesn’t choose one"' : ''}>${everyNow ? `<option selected>Each entry in turn</option>` : opts}</select>`
-        + (own ? `<span class="field rc-own"><input class="num" id="rlOwn-${esc(r.id)}-${esc(n)}" data-live data-recipe-level-own data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" value="${esc(v.own)}" placeholder="${esc(lv.custom)}" aria-label="${esc(lv.label + ', your own, in ' + lv.custom)}" spellcheck="false"><span>${esc(lv.custom)}</span></span>` : '') + '</div>';
+      const everyNow = ev === n;
+      // the entry chosen, from the rating, into another load than the rating's: both units, under the pulldown; one that
+      // follows each round, what it is held to
+      const chosen = !own && !everyNow ? (lv.choices || []).find((c) => c.id === v) : null;
+      const round = chosen && follows(n, chosen) ? 'In each round, the same ' + (chosen.keep === 'W' ? 'power' : 'voltage') + ' as that round’s level into ' + QA.ohms(chosen.at) : '';
+      const both = chosen && !round ? QA.entryBoth(r.id, n, chosen) : '';
+      return `<div class="rc-level"><span class="muted">${esc(lv.label)}<span class="rc-side">${lv.side === 'input' ? 'at its input' : 'at its output'}</span></span><select data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" aria-label="${esc(lv.label + ': ' + r.name)}" ${everyNow ? 'disabled title="Every level in turn: the pulldown doesn’t choose one while the tick below is on"' : ''}>${everyNow ? `<option selected>every level in turn</option>` : opts}</select>`
+        + (own ? `<span class="field rc-own"><input class="num" id="rlOwn-${esc(r.id)}-${esc(n)}" data-live data-recipe-level-own data-recipe-level="${esc(r.id)}" data-level="${esc(n)}" value="${esc(v.own)}" placeholder="${esc(lv.custom)}" aria-label="${esc(lv.label + ', your own, in ' + lv.custom)}" spellcheck="false"><span>${esc(lv.custom)}</span></span>` : '')
+        + (both ? `<small class="rc-worked">${esc(both)} on this project</small>` : round ? `<small class="rc-worked">${esc(round)}</small>` : '') + '</div>';
     }).join('');
     const err = bound.err ? `<div class="hint bad">${esc(bound.err)}</div>` : QA.levelAsk(r) === null ? '<div class="hint warn">Type the level, a number in its unit.</div>' : '';
-    // a level with more than one entry: the recipe can run once at each, in turn, each round a recipe run of its own
+    // a level with more than one entry: the recipe can run once at each, in turn, each round a recipe run of its own.
+    // The tick says how many levels that plays on this project, and its hint how many rounds and which entries come to
+    // the same level as another here (R4, R6): "3 rounds (2.83 V is 1 W here)"
     const multi = names.filter((n) => ((L[n].choices || []).length > 1));
     const everyOn = QA.everyOf(r) === multi[0] && multi.length ? multi[0] : '';
-    const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>${esc(QA.everyWords(L[multi[0]].label))}<small class="muted rc-every-hint">${esc((L[multi[0]].choices || []).map((c) => c.short || c.label).join(', '))}, each round kept as a run of its own; steps that don’t follow the level run once${multi.length > 1 ? '; the other level stays at the entry chosen on its pulldown' : ''}.</small></span></label>` : '';
+    const pv = multi.length ? QA.seriesPreview(r, multi[0]) : null;
+    const roundWords = pv ? pv.rounds + ' round' + (pv.rounds === 1 ? '' : 's') + (pv.skipped.length ? ' (' + pv.skipped.map((x) => x.entry + ' is ' + x.same + ' here').join('; ') + ')' : '') : '';
+    // one round: they all come to the same level here, so the recipe runs once
+    const roundsHint = !pv ? '' : pv.rounds > 1 ? roundWords + ', each kept as a run of its own; steps that don’t follow the level run once'
+      : roundWords + ': on this project they all come to the same level, so the recipe runs once, kept as a run of its own';
+    const every = multi.length ? `<label class="rc-every"><input type="checkbox" data-recipe-every="${esc(r.id)}" data-level="${esc(multi[0])}" ${everyOn ? 'checked' : ''}><span>${esc(QA.everyWords(L[multi[0]].label, pv.rounds))}<small class="muted rc-every-hint">${esc(roundsHint)}${multi.length > 1 ? '; any other level stays at what its pulldown shows' : ''}.</small></span></label>` : '';
     const ceil = 'A step at a level the project’s ceiling doesn’t allow isn’t played: it is kept as couldn’t run, and the steps after it still run' + (everyOn ? ', in each round.' : '.');
     return `<div class="rc-levels">${rows}${every}${err}<p class="muted rc-ceil">${ceil} ${QA.infoBtn('recipe_level', 'About the level a recipe runs at')}</p></div>`;
   }
@@ -1017,22 +1114,57 @@
   // What is on show: the recipe job while it runs; once it ended, the recipe run it kept (found by the id the job names),
   // or the job itself until that is kept; with no recipe job, the project's last kept recipe run.
   const STATE_WORDS = { failed: 'couldn’t run through', stopped: 'stopped', cancelled: 'cancelled', running: 'running', waiting: 'waiting for you' };
+  // How a recipe run (a round, a whole series) ended, as a person reads it: a state of the run, never a verdict (R5;
+  // Pass and Fail are the limits' word). Done with every step it was to run run through: a plain green "done"; done with
+  // some that couldn't run: "done, 6 of 8 ran", amber; stopped (at a failed step, as the recipe says), cancelled, or
+  // couldn't run through (not one step could): amber. `ran` and `of` count the steps it was to run. {words, tone}
+  QA.runEnd = (state, ran, of) => {
+    if (state === 'done') return ran >= of ? { words: 'done', tone: 'ok' } : { words: 'done, ' + ran + ' of ' + of + ' ran', tone: 'warn' };
+    return { words: STATE_WORDS[state] || String(state || ''), tone: 'warn' };
+  };
+  QA.endTag = (e) => (e && e.words ? `<span class="status-tag rr-end" style="background: var(--${e.tone}-weak); color: var(--${e.tone})">${esc(e.words.charAt(0).toUpperCase() + e.words.slice(1))}</span>` : '');
+  // A recipe run's steps counted: those it was to run (a step run once in another round of its series isn't one), those
+  // that ran (a cancelled sweep too: it ran as far as it got), and those that couldn't run
+  const counted = (steps) => {
+    const mine = (steps || []).filter((x) => x.state !== 'once');
+    return { of: mine.length, ran: mine.filter((x) => x.state === 'done' || x.state === 'cancelled').length, couldnt: mine.filter((x) => x.state === 'failed').length };
+  };
+  // A whole series, ended: its rounds' steps counted together, and its state (the job's while the state has it)
+  const seriesEnd = (se) => {
+    const n = { of: 0, ran: 0 };
+    se.rounds.forEach((x) => { const k = counted(x.steps); n.of += k.of; n.ran += k.ran; });
+    const state = se.job ? se.job.state : se.rounds.some((x) => x.state === 'cancelled') ? 'cancelled' : se.rounds.length && se.rounds.every((x) => x.state === 'failed') ? 'failed' : 'done';
+    return QA.runEnd(state, n.ran, n.of);
+  };
   QA.recipeShown = (st) => {
     const runs = st.recipeRuns || [], job = st.job && st.job.kind === 'recipe' && st.job.recipe ? st.job : null;
     if (job && QA.jobActive(job)) return { job, kept: null };
     if (job) return { job, kept: runs.find((x) => x.id === job.recipe.run) || null };
     return { job: null, kept: runs[runs.length - 1] || null };
   };
+  // Where a series runs step i once, from the job's series.once: one item a step, null for a step that follows the level,
+  // else {round, after} (the round it runs once in, and whether that is after the last round); a {step: round} map is
+  // read too. {round, after?}, or null for a step run in every round (or a series.once that doesn't say)
+  const onceAt = (once, i) => {
+    const v = once && typeof once === 'object' ? once[i] : undefined;
+    const r = v !== null && typeof v === 'object' ? v.round : v;
+    if (r === null || r === undefined || r === '' || typeof r === 'boolean' || !isFinite(+r)) return null;
+    return v !== null && typeof v === 'object' && typeof v.after === 'boolean' ? { round: +r, after: v.after } : { round: +r };
+  };
   // A step of the run, whichever it is drawn from: its name and measurement, the load, the result, its outcome, its run
   const shownSteps = (job, kept) => {
-    if (kept) return kept.steps.map((x) => Object.assign({}, x));
-    // a run at every level keeps every pass's rows, each saying its pass: the card shows the pass now running
+    if (kept) return kept.steps.map((x, i) => Object.assign({ i }, x));
+    // a run at every level keeps every pass's rows, each saying its pass: the card shows the pass now running; a step
+    // the series runs once, in another round (the job's series.once), is said as the kept rounds say it, with no load
+    // (as a kept round keeps it: the load is the round's that runs it). Never one of the round now running.
     const mine = job.results.filter((y) => !job.series || y.pass === undefined || y.pass === job.series.index);
     return job.recipe.steps.map((x, i) => {
       const r = mine.filter((y) => y.step === i).pop();
+      const o = job.series ? onceAt(job.series.once, i) : null;
+      if (!r && o && o.round !== job.series.index) return Object.assign({ i, name: x.name, meas: x.meas, load: null, summary: '', runId: null, pass: null, state: 'once', round: o.round, now: false }, 'after' in o ? { after: o.after } : {});
       const now = QA.jobActive(job) && job.progress.index === i;
       const failed = !r && job.state === 'failed' && job.progress.index === i;
-      return { name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: r ? r.summary || '' : '', runId: r ? r.runId : null,
+      return { i, name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: r ? r.summary || '' : '', runId: r ? r.runId : null,
                pass: r && r.verdict ? !!r.verdict.pass : null, graded: r ? r.graded : undefined, state: r ? 'done' : failed ? 'failed' : 'not run', now };
     });
   };
@@ -1069,19 +1201,23 @@
     const mine = job && job.id === jid ? job : null;
     return { jid, rounds, of: mine && mine.series ? mine.series.of : kept.series.of, active: !!mine && QA.jobActive(mine), job: mine };
   };
-  // How a round ended, as the series' summary counts it
-  // (a round with a step that couldn't run, as one whose run couldn't, counts as couldn't run through)
-  const ROUND_WORDS = { passed: 'passed', failed: 'failed', ran: 'ran through', couldnt: 'couldn’t run through', cancelled: 'cancelled' };
-  const couldntIn = (x) => ((x && x.steps) || []).filter((y) => y.state === 'failed').length;
-  const roundOf = (x) => (x.state === 'failed' || couldntIn(x) ? 'couldnt' : x.state === 'cancelled' ? 'cancelled' : x.failed > 0 || x.state === 'stopped' ? 'failed' : x.passed > 0 ? 'passed' : 'ran');
+  // How a round ended, as the series' summary counts it, in the words of the round's own mark: couldn't run through (not
+  // one step could), done with steps that didn't run ("1 done (2 of 3 ran)", those rounds' steps counted together),
+  // cancelled; else by its verdicts (stopped at a failed step counts as failed)
+  const ROUND_WORDS = { passed: 'passed', failed: 'failed', ran: 'ran through', part: 'done', couldnt: 'couldn’t run through', cancelled: 'cancelled' };
+  const roundOf = (x) => {
+    const k = counted(x.steps);
+    return x.state === 'failed' ? 'couldnt' : x.state === 'done' && k.ran < k.of ? 'part' : x.state === 'cancelled' ? 'cancelled' : x.failed > 0 || x.state === 'stopped' ? 'failed' : x.passed > 0 ? 'passed' : 'ran';
+  };
   QA.seriesWords = (rounds, of) => {
-    const n = {};
-    rounds.forEach((x) => { const k = roundOf(x); n[k] = (n[k] || 0) + 1; });
-    const parts = ['passed', 'failed', 'ran', 'couldnt', 'cancelled'].filter((k) => n[k]).map((k) => n[k] + ' ' + ROUND_WORDS[k]);
+    const n = {}, part = { ran: 0, of: 0 };
+    rounds.forEach((x) => { const k = roundOf(x); n[k] = (n[k] || 0) + 1; if (k === 'part') { const c = counted(x.steps); part.ran += c.ran; part.of += c.of; } });
+    const parts = ['passed', 'failed', 'ran', 'part', 'couldnt', 'cancelled'].filter((k) => n[k]).map((k) => n[k] + ' ' + ROUND_WORDS[k] + (k === 'part' ? ' (' + part.ran + ' of ' + part.of + ' ran)' : ''));
     return rounds.length + ' round' + (rounds.length === 1 ? '' : 's') + (of > rounds.length ? ' of ' + of : '') + (parts.length ? ': ' + parts.join(', ') : '');
   };
   // The left list's line for Recipes: the recipe, its round while a series runs, the step; once ended a series' summary,
-  // a single run's state when it didn't run through, else its verdicts
+  // led by how it ended when that isn't a plain done ("done, 5 of 6 ran · 3 rounds: …"), a single run's state when it
+  // didn't run through, else its verdicts
   QA.recipeLine = (st) => {
     const { job, kept } = QA.recipeShown(st);
     if (job && QA.jobActive(job)) return job.recipe.name + (job.series ? ' · round ' + (job.series.index + 1) + ' of ' + job.series.of : '') + ' · step ' + (job.progress.index + 1) + ' of ' + job.progress.of;
@@ -1089,15 +1225,50 @@
     if (!r) return '';
     const name = kept ? kept.name : job.recipe.name, state = kept ? kept.state : job.state;
     const se = seriesOf(st, job, kept);
-    if (se && se.rounds.length) return name + ' · ' + QA.seriesWords(se.rounds, se.of);
-    const steps = shownSteps(job, kept), ran = steps.filter((x) => x.state === 'done' || x.state === 'cancelled').length, of = steps.filter((x) => x.state !== 'once').length;
+    if (se && se.rounds.length) { const e = se.active ? null : seriesEnd(se); return name + ' · ' + (e && e.tone !== 'ok' ? e.words + ' · ' : '') + QA.seriesWords(se.rounds, se.of); }
+    const steps = shownSteps(job, kept), { ran, of, couldnt } = counted(steps);
     if (state && state !== 'done') return name + ' · ' + (STATE_WORDS[state] || state) + ', ' + ran + ' of ' + of + ' steps run';
-    const passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length, couldnt = steps.filter((x) => x.state === 'failed').length;
-    return name + ' · ' + (passed || failed ? passed + ' passed, ' + failed + ' failed' : ran + ' of ' + of + ' steps run') + (couldnt ? ', ' + couldnt + ' couldn’t run' : '');
+    const passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
+    // done with steps that couldn't run reads "done, 6 of 8 ran" (R5), never as if it ran through
+    if (ran < of) return name + ' · done, ' + ran + ' of ' + of + ' ran' + (couldnt ? ', ' + couldnt + ' couldn’t run' : '') + (passed || failed ? ' · ' + passed + ' passed, ' + failed + ' failed' : '');
+    return name + ' · ' + (passed || failed ? passed + ' passed, ' + failed + ' failed' : ran + ' of ' + of + ' steps run');
   };
-  const stepResult = (x) => (x.state === 'failed' ? x.why || x.summary || ''
-    : x.state === 'once' ? 'Doesn’t follow the level: ' + (x.round !== null && x.round !== undefined ? 'runs once, in round ' + (x.round + 1) : 'runs once in the series')
+  // The left list's mark beside Recipes for the run on show once it ended: green Done only when every step it was to run
+  // ran, else amber (done with some that couldn't run, stopped, cancelled, couldn't run through); none while it runs
+  QA.recipeMark = (st) => {
+    const { job, kept } = QA.recipeShown(st);
+    if ((job && QA.jobActive(job)) || (!kept && !job)) return null;
+    const se = seriesOf(st, job, kept);
+    if (se && se.rounds.length) return se.active ? null : seriesEnd(se);
+    const k = counted(shownSteps(job, kept));
+    return QA.runEnd(kept ? kept.state : job.state, k.ran, k.of);
+  };
+  // Where a step the series runs once ran, or will run, as its muted row says in the table of another round (R3): "ran
+  // once, in round 1"; "runs once, after the rounds" (one that changes the bench, or drives the device to its limits,
+  // runs after the last round's own steps); "was to run once, in round 1: couldn't run there". From the kept run of the
+  // round that runs it, when there is one. After the rounds as the series says it (the step's after, or the job's
+  // series.once); a record that doesn't say (one kept before it did) is read by its round: the last round's, or past it.
+  // While the series runs, the job's own plan is the newer word: a step a stopped round handed on runs where series.once
+  // now says, whatever a round kept before said; once the series has ended, the kept rounds say where it ran.
+  const onceWords = (x, se) => {
+    const of = se ? se.of : 0, live = se && se.job && QA.jobActive(se.job) && se.job.series && x.i !== undefined ? onceAt(se.job.series.once, x.i) : null;
+    const r = live ? live.round : x.round;
+    if (r === null || r === undefined) return 'runs once in the series';
+    const says = se && se.rounds.some((y) => (y.steps || []).some((z) => typeof z.after === 'boolean'));     // its records say after where it is
+    const after = live && typeof live.after === 'boolean' ? live.after : typeof x.after === 'boolean' ? x.after : says ? false : of > 1 && r >= of - 1;
+    const where = after ? 'after the rounds' : 'in round ' + (r + 1);
+    const rec = se ? se.rounds.find((y) => y.series && y.series.index === r) : null, there = rec && rec.steps && x.i !== undefined ? rec.steps[x.i] : null;
+    if (there && there.state === 'failed') return 'was to run once, ' + where + ': couldn’t run there';
+    return (there && (there.state === 'done' || there.state === 'cancelled') ? 'ran once, ' : 'runs once, ') + where;
+  };
+  const stepResult = (x, se) => (x.state === 'failed' ? x.why || x.summary || ''
+    : x.state === 'once' ? onceWords(x, se)
       : x.state === 'cancelled' ? (x.summary ? x.summary + ' · ' : '') + 'cut short by a cancel: no verdict' : x.summary || '');
+  // A round's words in the rounds' pulldown: its level, and how it ended unless it ran through ("· done, 1 of 2 ran")
+  const roundOption = (x) => {
+    const k = counted(x.steps), e = QA.runEnd(x.state, k.ran, k.of);
+    return passWords(null, x) + (e.tone === 'ok' ? '' : ' · ' + e.words);
+  };
   QA.recipeRunCard = (st) => {
     const now = QA.recipeShown(st);
     if (!now.job && !now.kept) return '';
@@ -1112,9 +1283,11 @@
     (st.runs || []).forEach((x) => { shown[x.id] = true; });
     (st.trash || []).forEach((x) => { gone[x.id] = true; });
     const opens = (x) => !!x.runId && (shown[x.runId] || (!x.trashed && !gone[x.runId]));    // the state lists the newest 60: an older run opens too
+    // a step's outcome: a verdict (Pass, Fail) only where it ran and was graded; what happened to it otherwise, in amber
+    // (couldn't run, cancelled), never in a verdict's red (R5)
     const mark = (x) => (x.now ? '<span class="status-tag pulse" style="background: var(--accent-weak); color: var(--accent)">' + (job.state === 'waiting' ? 'Waiting' : 'Running') + '</span>'
-      : x.state === 'not run' ? '<span class="muted">—</span>' : x.state === 'failed' ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">Couldn’t run</span>'
-        : x.state === 'once' ? '<span class="muted">Runs once</span>' : x.state === 'cancelled' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Cancelled</span>'
+      : x.state === 'not run' || x.state === 'once' ? '<span class="muted">—</span>' : x.state === 'failed' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Couldn’t run</span>'
+        : x.state === 'cancelled' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Cancelled</span>'
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
           : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
@@ -1122,32 +1295,39 @@
     const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="film-open" data-id="${esc(x.runId)}" title="Put this step’s run on show"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
     const steps = shownSteps(job, kept);
-    const rows = steps.map((x, i) => `<div class="table-row rr${x.now ? ' current' : ''}"><span class="num muted rr-n">${i + 1}</span><span class="rr-name">${nameOf(x)}</span><span class="rr-meas">${esc(QA.titles[x.meas] || x.meas)}</span>`
-      + `<span class="num rr-load">${x.load ? esc(x.load + ' Ω') : ''}</span><span class="num rr-res">${x.now ? esc(job.state === 'waiting' ? 'Waiting for you' : QA.progressWords(job.progress) || 'Running') : esc(QA.unitsWhole(stepResult(x)))}</span><span class="rr-out">${mark(x)}</span></div>`).join('');
-    const ran = steps.filter((x) => x.state === 'done' || x.state === 'cancelled').length, couldnt = steps.filter((x) => x.state === 'failed').length, once = steps.filter((x) => x.state === 'once').length, passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
+    // every step of the recipe has its row in every round, so the recipe keeps its shape: one the series runs once, in
+    // another round, is a muted row saying where (R3)
+    const rows = steps.map((x, i) => `<div class="table-row rr${x.now ? ' current' : ''}${x.state === 'once' ? ' once' : ''}"><span class="num muted rr-n">${i + 1}</span><span class="rr-name">${nameOf(x)}</span><span class="rr-meas">${esc(QA.titles[x.meas] || x.meas)}</span>`
+      + `<span class="num rr-load">${x.load ? esc(x.load + ' Ω') : ''}</span><span class="num rr-res">${x.now ? esc(job.state === 'waiting' ? 'Waiting for you' : QA.progressWords(job.progress) || 'Running') : esc(QA.unitsWhole(stepResult(x, se)))}</span><span class="rr-out">${mark(x)}</span></div>`).join('');
+    const k = counted(steps), passed = steps.filter((x) => x.pass === true).length, failed = steps.filter((x) => x.pass === false).length;
+    const end = live ? null : QA.runEnd(state, k.ran, k.of);
     const started = kept ? kept.started : job.created;
-    const when = (iso) => (iso ? QA.fmtDay(iso) + ' ' + time(iso) : '');
-    // what the table shows: its level (and round), how far it got, when
+    const when = (iso) => (iso ? (QA.fmtDay(iso) + ' ' + time(iso)).replace(/ /g, '\u00a0') : '');     // never split between the date and the time
+    // what the table shows: its level (and round), how far it got, when; how it ended is its mark ("Done, 6 of 8 ran")
+    const verdicts = passed || failed ? passed + ' passed, ' + failed + ' failed' : '';
     const stepLine = live ? 'step ' + (job.progress.index + 1) + ' of ' + job.progress.of
-      : (state && state !== 'done' ? (STATE_WORDS[state] || state) + ' · ' : '') + ran + ' of ' + (steps.length - once) + ' steps run' + (couldnt ? ', ' + couldnt + ' couldn’t run' : '') + (passed || failed ? ' · ' + passed + ' passed, ' + failed + ' failed' : '');
+      : state === 'done' ? [k.couldnt ? k.couldnt + ' couldn’t run' : '', verdicts].filter(Boolean).join(' · ') || (k.ran < k.of ? k.ran + ' of ' + k.of + ' steps run' : k.of + ' step' + (k.of === 1 ? '' : 's') + ' run')
+        : k.ran + ' of ' + k.of + ' steps run' + (k.couldnt ? ', ' + k.couldnt + ' couldn’t run' : '') + (verdicts ? ' · ' + verdicts : '');
     let head = [passWords(job, kept), stepLine, live ? '' : (now.job ? '' : 'the last recipe run here · ') + when(started)].filter(Boolean).join(' · '), roundsRow = '';
+    let headTag = QA.endTag(end);
     if (se) {
       // the series in one line, then the rounds by a pulldown, which switches the table to that round's kept run
       const first = se.rounds[0];
       head = se.active ? passWords(se.job, null) + ' · step ' + (se.job.progress.index + 1) + ' of ' + se.job.progress.of + (se.rounds.length ? ' · so far ' + QA.seriesWords(se.rounds, 0) : '')
         : QA.seriesWords(se.rounds, se.of) + ' · ' + (now.job ? '' : 'the last recipe run here · ') + when(first ? first.started : started);
-      const opts = se.rounds.map((x) => ({ v: x.id, t: passWords(null, x) + (x.state && x.state !== 'done' ? ' · ' + (STATE_WORDS[x.state] || x.state) : couldntIn(x) ? ' · ' + couldntIn(x) + ' step' + (couldntIn(x) === 1 ? '' : 's') + ' couldn’t run' : '') }));
+      headTag = se.active || !se.rounds.length ? '' : QA.endTag(seriesEnd(se));
+      const opts = se.rounds.map((x) => ({ v: x.id, t: roundOption(x) }));
       const cur = se.job && !se.rounds.some((x) => x.id === se.job.recipe.run) ? se.job : null;      // the round running, or ended and not kept yet
       if (cur) opts.push({ v: 'now', t: passWords(cur, null) + ' · ' + (STATE_WORDS[cur.state] || cur.state) });
       const sel = picked ? picked.id : cur && (se.active || !now.kept) ? 'now' : kept ? kept.id : '';
       roundsRow = `<div class="rr-rounds"><select class="rr-round" data-ui-select="roundPick" aria-label="The round the table shows" title="Each round is kept as a recipe run of its own: choose which the table shows">${opts.map((o) => `<option value="${esc(o.v)}"${o.v === sel ? ' selected' : ''}>${esc(o.t)}</option>`).join('')}</select>`
-        + (live ? '' : `<span class="muted num rr-round-line">${esc([stepLine, when(started)].filter(Boolean).join(' · '))}</span>`) + '</div>';
+        + (live ? '' : QA.endTag(end) + `<span class="muted num rr-round-line">${esc([stepLine, when(started)].filter(Boolean).join(' · '))}</span>`) + '</div>';
     }
     // a report of what the table shows, or of the whole series
     const report = !running && kept ? `<button type="button" class="small-btn" data-act="recipe-report" data-run="${esc(kept.id)}"${se ? ` data-series="${esc(se.jid)}"` : ''} title="${se ? 'A PDF of this round, or of the whole series' : 'A PDF of this recipe run'}: its steps’ runs, grouped under it">Report this run…</button>` : '';
     const notes = [];
     [job && (job.recipe.note || job.error), now.job && now.job !== job && (now.job.recipe.note || now.job.error), kept && kept.note].forEach((n) => { if (n && notes.indexOf(n) < 0) notes.push(n); });
-    return `<section class="card recipe-run" id="recipeRun"><div class="card-head"><b>${esc(name)}</b><span class="muted num rr-head">${esc(head)}</span><span class="grow"></span>${running ? '<button type="button" class="small-btn" data-act="stop">Stop the recipe</button>' : report}</div>`
+    return `<section class="card recipe-run" id="recipeRun"><div class="card-head"><b>${esc(name)}</b>${headTag}<span class="muted num rr-head">${esc(head)}</span><span class="grow"></span>${running ? '<button type="button" class="small-btn" data-act="stop">Stop the recipe</button>' : report}</div>`
       + roundsRow
       + `<div class="table-head rr"><span class="rr-n"></span><span class="rr-name">Step</span><span class="rr-meas">Measurement</span><span class="rr-load">Load</span><span class="rr-res">Result</span><span class="rr-out">Outcome</span></div>${rows}`
       + notes.map((n) => `<div class="hint warn" style="padding: 8px 12px">${esc(n)}</div>`).join('') + `</section>`;
@@ -1178,16 +1358,28 @@
       const want = (r.session || {}).dut, wrong = want && want !== dut;
       // at a level other than its default, the words are the app's for that level
       const bound = planned ? { ask: {}, recipe: null, err: null } : QA.boundFor(r), B = bound.recipe || r, ev = planned ? '' : everyOf(r);
+      const evRounds = ev ? QA.seriesPreview(r, ev).rounds : 0;      // the rounds a run at every level would play here
+      // in a run at every level, the level stepped through reads "every level", and one whose entry is held the same as
+      // it reads as that entry's rule (same power as 8 Ω): what it comes to changes every round
+      const pk = ev ? QA.levelPicks(r) : {}, words = Object.assign({}, B.levelText || r.levelText || {});
+      const heldTo = Object.keys(r.levels || {}).filter((n) => {
+        const c = ev && n !== ev ? (r.levels[n].choices || []).find((x) => x.id === pk[n]) : null;
+        if (c && c.same === ev) words[n] = c.short || c.label;
+        return !!(c && c.same === ev);
+      });
+      const roundTpl = (tpl) => ev && typeof tpl === 'string' && [ev].concat(heldTo).some((n) => tpl.indexOf('{' + n + '}') >= 0);
       const why = planned ? 'Not built yet' : !st.analyzer.connected ? 'Connect the analyzer first' : busy ? 'Something is running' : wrong ? (want === 'none' ? 'For cables only: the Project page says a device is connected' : 'For a device: the Project page says none is connected')
         : bound.ask === null ? 'Type the level first' : bound.err ? 'Choose a level the recipe can take' : '';
       // a built-in recipe with a help topic of its own (recipe_<its id>) has its (i) beside its name
       const topic = r.kind === 'builtin' ? 'recipe_' + r.id.replace(/-/g, '_') : '', info = topic && ((QA.S.help || {}).topics || {})[topic] ? QA.infoBtn(topic, 'About ' + r.name) : '';
       return `<div class="recipe-card${planned ? ' planned' : ''}${QA.S.ui.recipeFocus === r.id ? ' focus' : ''}" data-recipe="${esc(r.id)}"><div class="rc-head"><b>${esc(r.name)}</b>${info}${planned ? '<span class="later-tag">Later</span>' : own ? '<span class="later-tag">Yours</span>' : ''}<span class="grow"></span><span class="muted num" style="font-size: 12px">${planned ? '' : r.steps.length + ' step' + (r.steps.length === 1 ? '' : 's')}</span></div>`
-        + `<p>${esc(ev && typeof r.aboutTpl === 'string' && r.aboutTpl.indexOf('{' + ev + '}') >= 0 ? atEvery(r.aboutTpl, ev, B.levelText || r.levelText) : B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}`
+        + `<p>${esc(roundTpl(r.aboutTpl) ? atEvery(r.aboutTpl, ev, words) : B.about || '')}</p>${B.needs ? `<p class="muted"><b style="font-weight: 600">Needs:</b> ${esc(B.needs)}</p>` : ''}`
         + (r.id === 'analyzer' ? baselineLine(st) : '')
         + (planned ? '' : levelChoices(r, bound))
-        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const nm = ev && s.nameTpl && s.nameTpl.indexOf('{' + ev + '}') >= 0 ? s.nameTpl.split('{' + ev + '}').join('every level') : s.name; return `<li>${esc(QA.unitsWhole(nm))}${s.load && !QA.namesLoad(nm, s.load) ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`)
-        + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || 'Run its steps in order; it stops to ask whatever it needs')}">Run</button>`}`
+        + (planned ? '' : `<ol class="rc-steps${bound.loading ? ' loading' : ''}">${(B.steps || r.steps).map((s) => { const nm = roundTpl(s.nameTpl) ? atEvery(s.nameTpl, ev, words) : s.name; return `<li>${esc(QA.unitsWhole(nm))}${s.load && !QA.namesLoad(nm, s.load) ? ' <span class="muted">· ' + esc(s.load + ' Ω') + '</span>' : ''}</li>`; }).join('')}</ol>`)
+        // with the tick on, Run says the series it starts ("Run all 3 levels": the rounds that will run), so a run at
+        // every level is never started by accident from a card showing one level (R4)
+        + `<div class="rc-buttons">${planned ? '' : `<button type="button" class="primary" data-act="recipe-run" data-id="${esc(r.id)}" ${why ? 'disabled' : ''} title="${esc(why || (ev && evRounds > 1 ? 'Run its steps at each level of “' + ((r.levels || {})[ev] || {}).label + '” in turn, as one job, each round kept as a run of its own; it stops to ask whatever it needs' : ev ? 'Run its steps once: every level of “' + ((r.levels || {})[ev] || {}).label + '” comes to the same here; it stops to ask whatever it needs' : 'Run its steps in order; it stops to ask whatever it needs'))}">${esc(QA.runWords(ev ? evRounds : null))}</button>`}`
         + (planned ? '' : `<button type="button" class="tool" data-act="creator-open" data-from="${esc(r.id)}" title="Open a copy in the recipe creator, to change and save as yours: nothing is saved until you do">Copy…</button>`)
         + (own ? `<button type="button" class="tool" data-act="creator-open" data-edit="${esc(r.id)}" title="Change it in the recipe creator">Edit…</button>` : '')
         + (planned ? '' : `<button type="button" class="tool" data-act="recipe-export" data-id="${esc(r.id)}" title="Write it to a .json file, to keep, share or import elsewhere">Export…</button>`)

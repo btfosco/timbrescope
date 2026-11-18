@@ -307,6 +307,31 @@ def _roll_to_edge(y: np.ndarray, shape: str) -> int:
     return M // 8 - i
 
 
+def level_problem(s: dict, gain: Optional[float]) -> Optional[str]:
+    """Why a wave set in output volts can't play as the settings `s` have it, worked out before anything plays with the
+    device's gain `gain` (dB, the channel with more; None where it isn't known), as acquire finds it: its flat top and a
+    square's overshoot past the inputs' limit, or the peak to peak it takes at the device above the ceiling; None where
+    it can (as far as that tells), or where the level is the generator's own."""
+    g = s["wave"]
+    if g.get("drive", "Generator") != "Output volts":
+        return None
+    target = float(g["outVpp"])
+    flat = target / 2 * 10 ** (max(E.ext_db(s)) / 20)
+    if flat * (1 + OVERSHOOT_BUDGET) > E.INPUT_PEAK_LIMIT_V + 1e-9:
+        return (f"{target:g} V peak to peak at the device's output puts about {flat:.1f} V peak on the inputs, and a square's "
+                f"overshoot (budgeted at {100 * OVERSHOOT_BUDGET:.0f} % of the step) could take that past the "
+                f"{E.INPUT_PEAK_LIMIT_V:g} V they may take.")
+    if gain is None:
+        return None
+    vpp = target / 10 ** (gain / 20)
+    top_dbv = ceiling(s)
+    top_vpp = 2 * math.sqrt(2) * 10 ** (top_dbv / 20)
+    if vpp <= top_vpp * (1 + 1e-9):
+        return None
+    return (f"{target:g} V peak to peak at the device's output takes {vpp:.3f} V peak to peak at the device, as the gain "
+            f"measured so far reads {gain:+.2f} dB: above the {top_vpp:.2f} V the {top_dbv:+.1f} dBV ceiling allows (it is a peak).")
+
+
 def acquire(ctx: E.Ctx) -> E.Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["wave"], wiring(s["path"])
@@ -334,8 +359,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     top_dbv = ceiling(s) if drive else CEILING_DBV       # past 1 V RMS only from a measured gain, as far as the project allows
     top_vpp = 2 * math.sqrt(2) * 10 ** (top_dbv / 20)
     if vpp > top_vpp * (1 + 1e-9):
-        raise E.MeasureError(f"{vpp:.3f} V peak to peak at the device is above the {top_vpp:.2f} V the {top_dbv:+.1f} dBV "
-                             "ceiling allows (it is a peak). " + ("Only the probe played." if drive else "Nothing was played."))
+        e = E.MeasureError(f"{vpp:.3f} V peak to peak at the device is above the {top_vpp:.2f} V the {top_dbv:+.1f} dBV "
+                           "ceiling allows (it is a peak). " + ("Only the probe played." if drive else "Nothing was played."))
+        raise (E.probed(e, pr, E.load_ohms(s)) if drive else e)
     block = stimulus_block(g["shape"], k, n, fs, vpp / 2)
     lead = signals.lead_frames(fs)
     total = 2 * lead + avg * n
@@ -357,6 +383,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                              f"(budgeted at {100 * OVERSHOOT_BUDGET:.0f} % of the step) could take that past the {E.INPUT_PEAK_LIMIT_V:g} V they may "
                              f"take. Keep the flat top under {E.INPUT_PEAK_LIMIT_V / (1 + OVERSHOOT_BUDGET):.0f} V peak at the inputs, or put a divider "
                              "before them (Display: External gain) for a high-level ringing test.")
+    if drive:
+        E.level_found(ctx)
     if g["range"] == "Auto":
         rng = E.auto_range(qa, 20 * math.log10(max(flat_peak, 1e-6) * (1 + OVERSHOOT_BUDGET) / math.sqrt(2)))
     else:

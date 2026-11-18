@@ -335,10 +335,11 @@ class Client:
         {rate, relockS, steady, readings, waitS}. A minute or two; the analyzer is busy throughout."""
         return self.request("POST", "/api/v1/analyzer/relock", {"by": by} if by else {}, timeout=timeout)
 
-    def continue_job(self, jid: str, by: str, answer: Optional[str] = None):
-        """A waiting job: carry on, only once the person at the bench has done what its prompt asks. answer: what they
-        typed, where the prompt asks for something to note down."""
-        body = {"by": by}
+    def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None):
+        """A waiting job: carry on, only once the person at the bench has done what its prompt asks. by: who said so, and
+        how; left out, the app records the project's operator, else this computer's user. answer: what they typed, where
+        the prompt asks for something to note down."""
+        body = {"by": by} if by is not None else {}
         if answer is not None:
             body["answer"] = answer
         return self.request("POST", f"/api/v1/jobs/{jid}/continue", body)
@@ -691,6 +692,11 @@ class Client:
         window}: window is how it looks afterwards (None when no window is open), with the cursor's and pins' readings."""
         return self.request("POST", "/api/v1/window", {"command": command, "args": args, "timeout": timeout}, timeout=timeout + 10)
 
+    def window_front(self):
+        """Bring the window to the front (back from the Dock if minimised, the app made active): {window, front};
+        window is false when the app is headless."""
+        return self.request("POST", "/api/v1/window/front", {})
+
     def view(self, page: Optional[str] = None):
         """The page the window shows; with a page, show it."""
         if page is None:
@@ -846,7 +852,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("id", help="the job's id")
     p = sub.add_parser("continue", help="a waiting job (a load to swap, a question): carry on, only once the person at the bench has done it")
     p.add_argument("id", help="the job's id")
-    p.add_argument("--by", required=True, help="who did it, and how they said so")
+    p.add_argument("--by", help="who did it, and how they said so (left out: the project's operator, else this computer's user)")
     p.add_argument("--answer", help="what the job asked to have typed (a recipe's note, a reading taken by hand)")
     p = sub.add_parser("live", help="live mode on Level & distortion or Noise & hum: live start thd, live latest, live keep, live stop")
     p.add_argument("action", choices=["start", "stop", "latest", "keep"], help="start it, stop it, the latest block's readings, keep what is on show as a run")
@@ -872,6 +878,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("window", help="ask the window for something of its own, and print how it then looks: window looks, window theme-dark, window zoom x0=900 x1=1100, window cursor x=1000")
     p.add_argument("command", help="looks, a menu command, topic-KEY, zoom, cursor, pin, channel, tile, fold, dates, sort ... (docs/api.md lists them)")
     p.add_argument("args", nargs="*", metavar="key=value", help="what the command takes")
+    sub.add_parser("front", help="bring the app's window to the front (back from the Dock if it was minimised)")
     p = sub.add_parser("report", help="a report of the project's runs: a PDF, a CSV of every reading, or both")
     p.add_argument("format", nargs="?", default="both", choices=["pdf", "csv", "both"])
     p = sub.add_parser("log", help="the open project's log")
@@ -973,7 +980,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                               "settings": "settings", "hookup": "hookup", "revoke": "revoke_hookup", "runs": "runs",
                               "projects": "projects", "project": "project", "close-project": "close_project",
                               "selftest": "selftest", "quit": "quit", "undo": "undo", "redo": "redo", "recipes": "recipes",
-                              "outputs-off": "outputs_off"}[a.cmd])()
+                              "outputs-off": "outputs_off", "front": "window_front"}[a.cmd])()
     except ClientError as e:
         print(json.dumps({"error": {"status": e.status, "code": e.code, "message": e.message}}, indent=1))
         return 1

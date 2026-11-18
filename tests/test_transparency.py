@@ -67,6 +67,14 @@ SWEEP_TOP = ("the level sweep up to its own stop or what the analyzer's input al
 for _rid in ("amp-valve", "amp-solid"):
     ALLOWED[(_rid, "steps[4].name")] = SWEEP_TOP
     ALLOWED[(_rid, "steps[4].settings.tvl.toW")] = SWEEP_TOP
+# round three (17 Nov 2026, R3 as revised): a reconnect ask undoes what the step before changed on the bench, so in a run
+# at every level it is shown only right after that step (the shorted inputs, the shorting plugs); a single run
+# asks it as before
+PAIRED = ("the reconnect ask marked as undoing the step before (askAfterPrevious), so a run at every level asks it only "
+          "right after the shorting step (round three, R3 as revised, 17 Nov 2026)")
+for _rid, _i in (("amp-valve", 1), ("amp-solid", 1), ("line-valve", 1), ("line-solid", 1), ("headphone-valve", 1), ("headphone-solid", 1),
+                 ("phono-valve", 2), ("phono-solid", 2), ("phono-valve-mc", 2), ("phono-solid-mc", 2)):
+    ALLOWED[(_rid, f"steps[{_i}].askAfterPrevious")] = PAIRED
 
 
 def same(old, new, path=""):
@@ -152,9 +160,9 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         assert lv["default"] == "1mw" and [c["id"] for c in lv["choices"]] == ["1mw", "1v", "10mw"]
         new = {k: v for k, v in LV.apply(now[rid], {"level": "1v"}).items() if k not in NEW_KEYS}
         diffs = same({k: v for k, v in old.items() if k != "kind"}, new)
-        # only the about's limits sentence reads differently (and the valve one's Needs, which now says twice what, and the
-        # noise step's name, which says SNR as the tile does) ...
-        assert [d[0] for d in diffs] == (["about", "needs", "steps[0].name"] if rid == "headphone-valve" else ["about", "steps[0].name"])
+        # only the about's limits sentence reads differently (and the valve one's Needs, which now says twice what, the
+        # noise step's name, which says SNR as the tile does, and the reconnect ask marked as undoing the step before) ...
+        assert [d[0] for d in diffs] == (["about", "needs", "steps[0].name"] if rid == "headphone-valve" else ["about", "steps[0].name"]) + ["steps[1].askAfterPrevious"]
         assert new["steps"][0]["name"] == "Noise and hum, as SNR against 1 V"
         assert "were set at 1 V and apply at the level chosen" in new["about"]      # ... saying where the limits came from
 

@@ -86,13 +86,55 @@
     return out;
   };
 
+  // An entry an input level can't take (R7): one taken from the rated output, held the same as a level of the device's
+  // output, or held at the same power as another level (whichever side that is: a power can't be set at an input). Those
+  // are the output's quantities; an input level is what the generator plays. Nothing a person could retype: they are set
+  // aside, never refused as a power typed in watts is.
+  const outputOnly = (ch, L) => has(ch, 'rated') || (has(ch, 'same') && (ch.keep === 'W' || sideOf(L[ch.same]) !== 'input'));
+  // While a level is the device's input, the entries it can't take are set aside: kept by the creator, not in the recipe
+  // (so neither the check nor Save sees them, and the card can't offer them), and brought back where they were once it
+  // is the device's output again (or the level an entry is held the same as is an input level too). A default entry set
+  // aside hands the dot to the first one left, and gets it back with them; so does the tick to run at each entry, when
+  // fewer than two are left. Words for what moved, or ''.
+  const sortAside = (c) => {
+    const L = c.draft.levels || {}, A = c.aside || (c.aside = {}), said = [];
+    Object.keys(A).forEach((n) => { if (!L[n]) delete A[n]; });
+    Object.keys(L).forEach((n) => {
+      const lv = L[n], list = lv.choices || (lv.choices = []), a = A[n] || { list: [], def: null, auto: null, every: false };
+      a.list = a.list.filter((x) => !has(x.ch, 'same') || L[x.ch.same]);     // held the same as a level since taken away: gone with it
+      // back: those the level can take now, in their places
+      const takes = (ch) => sideOf(lv) !== 'input' || !outputOnly(ch, L);
+      const back = a.list.filter((x) => takes(x.ch) && !list.some((y) => y.id === x.ch.id));
+      if (back.length) {
+        back.sort((x, y) => x.j - y.j).forEach((x) => list.splice(Math.min(x.j, list.length), 0, x.ch));
+        a.list = a.list.filter((x) => back.indexOf(x) < 0);
+        if (a.def && lv.default === a.auto && list.some((y) => y.id === a.def)) lv.default = a.def;
+        if (a.every && list.length > 1 && !c.draft.every) c.draft.every = n;
+        said.push('“' + back.map((x) => x.ch.label).join('”, “') + '” back in “' + lv.label + '”');
+      }
+      // aside: those it can't take while it is the input (never all of them: the side isn't switched then)
+      const out = list.map((ch, j) => ({ ch, j })).filter((x) => !takes(x.ch));
+      if (out.length && out.length < list.length) {
+        out.slice().reverse().forEach((x) => list.splice(x.j, 1));
+        a.list = a.list.concat(out);
+        if (out.some((x) => x.ch.id === lv.default)) { a.def = lv.default; lv.default = list[0].id; a.auto = lv.default; }
+        if (c.draft.every === n && list.length < 2) { delete c.draft.every; a.every = true; }
+        said.push('“' + out.map((x) => x.ch.label).join('”, “') + '” set aside: an input level can’t take an entry from the rated output, held the same as an output level, or at another level’s power. '
+          + (out.length === 1 ? 'It comes' : 'They come') + ' back when This level is says the device’s output again');
+      }
+      if (a.list.length) A[n] = a; else delete A[n];
+    });
+    return said.length ? said.join('. ') + '.' : '';
+  };
+
   // -- opening and closing ---------------------------------------------------------------------------------------------------
   const load = async (c, id, copy) => {
     let raw;
     try { raw = await QA.get('/api/v1/recipes/' + id, { raw: 1 }); } catch (e) { QA.fail(e); return false; }
     const d = asDraft(raw);
     if (copy) { d.name = c.nameTyped && String(c.draft.name || '').trim() ? c.draft.name : raw.name + ', copy'; d.from = raw.name; }
-    Object.assign(c, { draft: d, original: asDraft(raw), originalId: raw.id, originalName: raw.name, copyFrom: copy ? raw.id : '', open: 0, picks: defaultPicks(d), fieldErr: {}, menuOpen: {}, ask: null, err: null });
+    Object.assign(c, { draft: d, original: asDraft(raw), originalId: raw.id, originalName: raw.name, copyFrom: copy ? raw.id : '', open: 0, picks: defaultPicks(d), fieldErr: {}, menuOpen: {}, ask: null, err: null, aside: {} });
+    sortAside(c);
     return true;
   };
   // {}: a new recipe from the defaults; {from: id}: a copy of any recipe, nothing saved until Save; {edit: id}: one of yours
@@ -111,6 +153,7 @@
   C.openImport = (recipe, ask, fileName) => {
     const c = fresh('import');
     Object.assign(c, { draft: asDraft(recipe), original: asDraft(recipe), fileName: fileName || '', ask: ask || null });
+    sortAside(c);
     c.picks = defaultPicks(c.draft);
     c.initial = JSON.stringify(c.draft);
     QA.S.ui.creator = c;
@@ -139,7 +182,7 @@
     if (v === '*file') { QA.render(); await C.fromFile(); return; }
     if (!v) {
       const name = c.nameTyped ? c.draft.name : '';
-      Object.assign(c, { draft: C.blank(), original: null, originalId: null, originalName: '', copyFrom: '', mode: 'new', picks: {}, open: 0, fieldErr: {} });
+      Object.assign(c, { draft: C.blank(), original: null, originalId: null, originalName: '', copyFrom: '', mode: 'new', picks: {}, open: 0, fieldErr: {}, aside: {} });
       c.draft.name = name;
       C.changed();
       return;
@@ -198,6 +241,16 @@
 
   // -- what a step would run with, and where each value comes from --------------------------------------------------------
   const presetOf = (step) => (step.preset ? (((QA.S.server.presets || {})[step.meas]) || []).find((p) => p.name === step.preset) || null : null);
+  // What a step that sets its own level plays beside it in place of the page's (the schema's alone: no other levels or
+  // frequencies, no shaping, the analyzer's tones), for the settings neither it nor its saved setup sets; {} for a step
+  // that leaves its level to the page
+  const aloneOf = (step) => {
+    const m = step.meas, own = (step.settings || {})[m] || {}, A = ((QA.S.schema && QA.S.schema.alone) || {})[m] || {};
+    if (!Object.keys(own).some((k) => settingSide(m, k))) return {};
+    const pre = presetOf(step), out = {};
+    Object.keys(A).forEach((k) => { if (!has(own, k) && !(pre && has(pre.settings || {}, k))) out[k] = A[k]; });
+    return out;
+  };
   const preview = (c, i, g, k) => { const cs = c.check && c.check.steps && c.check.steps[i]; return cs && cs.preview && cs.preview[g] ? cs.preview[g][k] : undefined; };
   // the page as it stands (the app's settings with no project open), or the defaults; its saved setup; its own values
   C.merged = (c, i) => {
@@ -206,6 +259,8 @@
     if ((step.base || 'page') === 'defaults') Object.keys(f).forEach((k) => { if (f[k].kind === 'run' || f[k].kind === 'analysis') S[m][k] = clone(f[k].default); });
     const pre = presetOf(step);
     if (pre) Object.keys(pre.settings || {}).forEach((k) => { if (has(S[m], k)) S[m][k] = clone(pre.settings[k]); });
+    const alone = aloneOf(step);
+    Object.keys(alone).forEach((k) => { if (has(S[m], k)) S[m][k] = clone(alone[k]); });
     const own = step.settings || {};
     Object.keys(own).forEach((g) => {
       if (!S[g] || !isTok(own[g])) return;
@@ -259,6 +314,7 @@
         const ws = !!orig && has((orig.settings || {})[g], k), was = ws ? orig.settings[g][k] : undefined;
         if (orig && (s || ws) && !same(v, was)) return { cls: 'run', text: 'Changed', title: 'Not as in “' + c.originalName + '”: ' + (ws ? 'there it was ' + show(was) : 'there the step didn’t set it'), unset: s ? unsetWords(base) : '' };
         if (s) return { cls: 'applied', text: 'Set here', title: base === 'defaults' ? 'The step sets it: not the app’s default' : 'The step sets it', unset: unsetWords(base) };
+        if (g === m && has(aloneOf(step), k)) return { cls: 'page', text: 'With its level', title: 'The step sets its own level, so it plays that level alone, flat and from the analyzer: not the page’s, unless the step sets it' };
         if (g === m && base === 'page') return { cls: 'page', text: 'The page’s', title: 'Not set by the step: as the page stands when it runs (shown as it stands now)' };
         return null;
       },
@@ -343,6 +399,8 @@
       if (!sch('limits')[raw] || st.limit !== false) st.limit = null;
       Object.keys(c.fieldErr).forEach((x) => { if (x.indexOf(i + ':') === 0) delete c.fieldErr[x]; });
     } else if (k === 'base') { if (raw === 'defaults') st.base = 'defaults'; else delete st.base; } else if (k === 'onFail') st.onFail = raw === 'stop' ? 'stop' : 'continue';
+    else if (k === 'askAfterPrevious') { if (raw === 'yes') st.askAfterPrevious = true; else delete st.askAfterPrevious; }
+    else if (k === 'series') { if (raw === 'first' || raw === 'last') st.series = raw; else delete st.series; }
     else if (k === 'preset' || k === 'name' || k === 'ask' || k === 'note') { const v = k === 'ask' ? txt.replace(/\s*\n\s*/g, ' ') : txt; if (st[k] === v) return; st[k] = v; }
     else return;
     C.changed();
@@ -367,13 +425,22 @@
     else if (k === 'every') { if (raw === 'yes') c.draft.every = l; else if (c.draft.every === l) delete c.draft.every; }
     else if (k === 'side') {
       if (raw !== 'output' && raw !== 'input') return;
-      if (raw === 'input' && ((L.choices || []).some((ch) => { const u = unitOf(ch); return u === 'W' || u === 'mW' || ch.keep === 'W'; }) || L.custom === 'W' || L.custom === 'mW')) {
+      // a power typed in watts can be put into volts; an entry from the rating or held the same as another level can't,
+      // and is set aside below instead
+      if (raw === 'input' && ((L.choices || []).some((ch) => { const u = unitOf(ch); return !outputOnly(ch, c.draft.levels) && (u === 'W' || u === 'mW' || ch.keep === 'W'); }) || L.custom === 'W' || L.custom === 'mW')) {
         QA.toast('An input level is a voltage: put the entries in watts into volts first (or take them out), then make it the input level.', 9000);
+        QA.render();
+        return;
+      }
+      if (raw === 'input' && (L.choices || []).length && L.choices.every((ch) => outputOnly(ch, c.draft.levels))) {
+        QA.toast('Every entry of “' + L.label + '” is taken from the rated output, or held the same as an output level or at another level’s power, and an input level is what the generator plays: add an entry in volts first, then make it the input level.', 9000);
         QA.render();
         return;
       }
       L.side = raw;
       (c.draft.steps || []).forEach((st, i) => C.rebind(c, i, l));     // every step bound to it follows to the other side's setting
+      const moved = sortAside(c);                                       // the entries an input level can't take: set aside, or back
+      if (moved) QA.toast(moved, 10000);
     } else return;
     C.changed();
   };
@@ -504,6 +571,7 @@
       c.draft.steps.forEach((st) => { put(st, 'name'); put(st, 'ask'); });
       delete LL[l];
       delete c.picks[l];
+      if (c.aside) delete c.aside[l];
       if (c.follow === l) c.follow = '';
       if (!Object.keys(LL).length) delete c.draft.levels;
       C.changed();
@@ -513,8 +581,9 @@
   C.choiceAdd = (l) => {
     const c = cur(), L = c && c.draft.levels && c.draft.levels[l];
     if (!L) return;
-    if (L.choices.length >= 12) { QA.toast('A level has twelve entries at most.'); return; }
-    const ids = L.choices.map((x) => x.id);
+    const aside = (((c.aside || {})[l] || {}).list || []);          // set aside while it is the input: they come back, and count
+    if (L.choices.length + aside.length >= 12) { QA.toast('A level has twelve entries at most' + (aside.length ? ', the ' + aside.length + ' set aside while it is the input among them' : '') + '.'); return; }
+    const ids = L.choices.map((x) => x.id).concat(aside.map((x) => x.ch.id));
     let n = L.choices.length + 1;
     while (ids.indexOf('c' + n) >= 0) n += 1;
     const u = L.custom || L.choices.map(unitOf).find(Boolean) || 'V', ch = { id: 'c' + n, label: '', short: '' };
@@ -735,8 +804,13 @@
     const free = typeof op === 'number' || !!unitOf((o.choices || []).find((x) => x.id === op));
     return free && w && !/^needs/.test(w) ? String(w).replace(/\s*\(.*\)$/, '') + ' (' + rule + ')' : ch.short || rule;
   };
-  const sideRow = (n, lv) => `<label class="cr-f"><span>This level is</span><select data-cl="side" data-l="${esc(n)}" aria-label="Which side of the device the level is">${opt('output', 'The device’s output', sideOf(lv) === 'output')}${opt('input', 'The device’s input', sideOf(lv) === 'input')}</select>`
-    + `<small class="cr-hint">${sideOf(lv) === 'output' ? 'Volts or watts out of the device, into its load: a quiet probe reads the device’s gain first, and the generator is set so the output comes to this level, never above the ceiling. Volts, dBV, watts or milliwatts.' : 'What the generator plays into the device: it is set to this level and the device gets it at its input. Volts, millivolts or dBV: a power can’t be set at an input.'}</small></label>`;
+  // An input level takes only levels typed in volts: entries from the rated output, or the same as an output level, are
+  // not offered (set aside while it is the input, said here), and the hint says how to have them (R7)
+  const sideRow = (n, lv, c) => {
+    const aside = ((((c && c.aside) || {})[n] || {}).list || []).map((x) => '“' + x.ch.label + '”');
+    return `<label class="cr-f"><span>This level is</span><select data-cl="side" data-l="${esc(n)}" aria-label="Which side of the device the level is">${opt('output', 'The device’s output', sideOf(lv) === 'output')}${opt('input', 'The device’s input', sideOf(lv) === 'input')}</select>`
+      + `<small class="cr-hint">${sideOf(lv) === 'output' ? 'Volts or watts out of the device, into its load: a quiet probe reads the device’s gain first, and the generator is set so the output comes to this level, never above the ceiling. Volts, dBV, watts or milliwatts.' : 'What the generator plays into the device: it is set to this level and the device gets it at its input. Volts, millivolts or dBV: a power can’t be set at an input. Set This level is to the device’s output to use a level from its rating.' + (aside.length ? ' Set aside while it is the input, and back when it is the output again: ' + esc(aside.join(', ')) + '.' : '')}</small></label>`;
+  };
   const levelsHtml = (c) => {
     // The measurement level: what every step marked Follow the level plays at. One level is the whole section; a recipe
     // that offers a choice of levels on its card (the built-in amplifier recipes do) shows the menu that choice is made of,
@@ -758,7 +832,7 @@
         // one level: a value and its unit, nothing else
         const ch = entries[0], u = unitOf(ch);
         const nameRow = names.length > 1 ? `<div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as this level">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The level’s name" aria-label="The level’s name" spellcheck="false"></span></div>` : '';
-        return `<div class="cr-level">${nameRow}${sideRow(n, lv)}<label class="cr-f"><span>${names.length > 1 ? 'Its level' : esc(lv.label)}</span><span class="cr-cfv">${entryBox(n, ch, 0)}</span>`
+        return `<div class="cr-level">${nameRow}${sideRow(n, lv, c)}<label class="cr-f"><span>${names.length > 1 ? 'Its level' : esc(lv.label)}</span><span class="cr-cfv">${entryBox(n, ch, 0)}</span>`
           + `<small class="cr-hint">Every step whose level setting is tagged The recipe’s level plays at it${u ? '; the card and the steps’ names say “' + esc(ch.label) + '”' : ': ' + esc(choiceWords(ch, L)) + ((worked[n] || {})[ch.id] ? ': ' + esc(/^needs/.test(worked[n][ch.id]) ? worked[n][ch.id] : worked[n][ch.id] + ' on this project') : '')}.</small></label>`
           + `<div class="cr-row"><button type="button" class="linkish" data-act="creator-level-menu" data-l="${esc(n)}" title="Let the person running the recipe choose the level from a pulldown of entries on its card">Offer a pulldown of levels on the card…</button>`
           + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take the level away: each value that follows it keeps what it is, as a plain value" aria-label="Take the level ${esc(lv.label)} away">×</button></div></div>`;
@@ -774,12 +848,12 @@
       return `<div class="cr-level"><p class="cr-hint">This recipe offers a pulldown of levels: the person running it chooses an entry from it on its card, and every step whose level setting is tagged The recipe’s level plays at the entry chosen.</p>`
         + `<div class="cr-row"><span class="cr-pid num" title="In a step’s name or instruction, {${esc(n)}} reads as the entry chosen">{${esc(n)}}</span><span class="field grow"><input data-cl="label" data-l="${esc(n)}" value="${esc(lv.label)}" placeholder="The pulldown’s name on the card" aria-label="The pulldown’s name on the card" spellcheck="false"></span>`
         + `<button type="button" class="cr-x" data-act="creator-level-del" data-l="${esc(n)}" title="Take the level away: each value that follows it keeps what it is at the entry shown, as a plain value, and {${esc(n)}} reads as that entry’s words" aria-label="Take the level ${esc(lv.label)} away">×</button></div>`
-        + sideRow(n, lv)
+        + sideRow(n, lv, c)
         + preview
         + `<div class="cr-ch"><b>What the pulldown lists</b><span class="cr-hint">Each entry is one level; the dot marks the one the pulldown starts on.</span></div>`
         + `<div class="cr-choices">${rows}</div>`
         + `<div class="cr-row"><button type="button" class="tool" data-act="creator-choice-add" data-l="${esc(n)}" title="One more entry in the pulldown">Add an entry</button></div>`
-        + (entries.length > 1 ? `<label class="cr-f"><span>${esc(QA.everyWords(lv.label))}</span><select data-cl="every" data-l="${esc(n)}" aria-label="${esc(QA.everyWords(lv.label))}: whether the card starts with it ticked">${opt('no', 'No: one level, the entry chosen on the card', c.draft.every !== n)}${opt('yes', 'Yes: each entry in turn', c.draft.every === n)}</select><small class="cr-hint">No: the entry chosen from the card’s pulldown is the one level a run plays at. Yes: the card starts with ${esc(QA.everyWords(lv.label))} ticked, and the recipe runs once at each entry above, in order, as one job, each round kept as a run of its own; steps that don’t follow the level run once. Unticked on the card, it stays unticked in that project until it is ticked again.</small></label>` : '')
+        + (entries.length > 1 ? `<label class="cr-f"><span>${esc(QA.everyWords(lv.label, entries.length))}</span><select data-cl="every" data-l="${esc(n)}" aria-label="${esc(QA.everyWords(lv.label, entries.length))}: whether the card starts with it ticked">${opt('no', 'No: one level, the entry chosen on the card', c.draft.every !== n)}${opt('yes', 'Yes: each entry in turn', c.draft.every === n)}</select><small class="cr-hint">No: the entry chosen from the card’s pulldown is the one level a run plays at. Yes: the card starts with ${esc(QA.everyWords(lv.label, entries.length))} ticked, and the recipe runs once at each entry above, from the lowest level to the highest, as one job, each round kept as a run of its own; steps that don’t follow the level run once. Two entries that come to the same level on a project are one round there, and the card counts them once. Unticked on the card, it stays unticked in that project until it is ticked again.</small></label>` : '')
         + `<label class="cr-f"><span>Also a “Your own…” entry, where any level is typed when it is chosen</span><select data-cl="custom" data-l="${esc(n)}" aria-label="Whether the pulldown ends with Your own, and the unit a level is typed in">${opt('', 'No', !lv.custom)}${unitsFor(lv).map((x) => opt(x, 'Yes, typed in ' + x, lv.custom === x)).join('')}</select></label>`
         + `<label class="cr-f"><span>Preview the steps at the entry</span><select data-creator="pick" data-l="${esc(n)}" aria-label="Preview the steps at an entry of ${esc(lv.label)}">${entries.map((ch) => opt(ch.id, QA.entryLabel('', n, ch, worked), picks[n] === ch.id)).join('')}</select><small class="cr-hint">Changes what this window shows, not the recipe.</small></label></div>`;
     }).join('');
@@ -866,7 +940,9 @@
       + `<div class="cr-grid">`
       + `<label class="cr-f cr-wide"><span>Load to connect</span><span class="field cr-short${fe('load') ? ' bad' : ''}"><input class="num" data-cs="load" data-i="${i}" value="${esc(fieldVal('load', s.load))}" placeholder="The one connected" aria-label="The load this step needs, ohms" spellcheck="false"><span>Ω</span></span>${hint('Only when this step needs a different load from the step before: the recipe pauses and asks for it to be connected, and keeps the run with that load.')}</label>`
       + `<label class="cr-f cr-wide"><span>Instruction shown first</span><textarea id="crAsk" class="cr-asktext" rows="2" data-cs="ask" data-i="${i}" data-live placeholder="None" maxlength="300" aria-label="The instruction shown before the step" spellcheck="false">${esc(s.ask || '')}</textarea>${hint('A line put on the screen before the step, with the outputs off and a Continue button: for example “Short the amplifier’s inputs” or “Let it warm up for a quarter of an hour”.')}</label>`
+      + (i > 0 || s.askAfterPrevious ? `<label class="cr-f cr-wide"><span>The instruction undoes the step before</span><select data-cs="askAfterPrevious" data-i="${i}" aria-label="Whether the instruction undoes what the step before changed on the bench">${opt('no', 'No: shown whenever the step runs', !s.askAfterPrevious)}${opt('yes', 'Yes: shown only right after the step before', !!s.askAfterPrevious)}</select>${hint('Yes for an instruction that puts back what the step before changed on the bench: “Connect the analyzer’s outputs to the inputs again” after “Short the inputs”. It is shown right after the step before, whenever that runs, and nowhere else: in a run at each entry in turn where this step doesn’t come next (it runs after the last round), before whatever does. A single run shows it as ever.')}</label>` : '')
       + `<label class="cr-f cr-wide"><span>Reading asked for</span><span class="field"><input id="crNote" data-cs="note" data-i="${i}" data-live value="${esc(s.note || '')}" placeholder="None" maxlength="80" aria-label="What the step asks to have typed in, kept with its run" spellcheck="false"></span>${hint('The name of something the step asks you to type in at that pause, kept with the run and in the report: for example “Mains volts” or “Bias current”.')}</label>`
+      + (Object.keys(d.levels || {}).some((n) => ((d.levels[n] || {}).choices || []).length > 1) || s.series ? `<label class="cr-f cr-wide"><span>In a run at each entry in turn</span><select data-cs="series" data-i="${i}" aria-label="Where the step runs once in a run at each entry in turn">${opt('', 'Where the app puts it', !s.series)}${opt('first', 'Once, in the first round', s.series === 'first')}${opt('last', 'Once, after the last round', s.series === 'last')}</select>${hint('For a step whose settings don’t follow the level, which runs once in the series. The app puts it in the first round, in the recipe’s order, or after the last round where it changes the bench or drives the device to its limits (a maximum output search, a sweep to a distortion stop or to the inputs’ limit), unless its own instruction, not marked as undoing the step before, comes right after a step with one in the first round. A step that follows the level runs in every round, whatever this says.')}</label>` : '')
       + `</div>`
       + group('Pass or fail', lim ? 'How the step’s reading is judged.' : `${esc(title(m))} has no limit to grade against: the step is run and kept, not judged.`)
       + (lim ? `<div class="cr-grid"><label class="cr-f${s.limit === false ? ' cr-wide' : ''}"><span>Graded</span><select data-cs="graded" data-i="${i}" aria-label="Whether the step is graded">${opt('yes', 'Graded against a limit', s.limit !== false)}${opt('no', 'Not graded', s.limit === false)}</select>${hint(s.limit !== false ? 'The reading is a pass or a fail against the limit.' : 'The reading is kept as it is: for a step that isn’t a pass or a fail, such as a sweep taken up to clipping.')}</label>`

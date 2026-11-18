@@ -314,7 +314,7 @@ class Session:
         if extra:
             info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat")})
             if isinstance(extra.get("recipe"), dict):  # a recipe's step: which recipe run, step and pass, in short
-                info["recipe"] = {k: extra["recipe"][k] for k in ("id", "run", "step", "pass", "level") if k in extra["recipe"]}
+                info["recipe"] = {k: extra["recipe"][k] for k in ("id", "run", "step", "pass", "level", "marginal") if k in extra["recipe"]}
         if flags:
             info["flags"] = flags
         self.data["runs"].append(info)

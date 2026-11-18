@@ -11,10 +11,14 @@ The window opens on the welcome screen (recent projects, New, Open) unless a pro
 reopen the last one is on. Options: --port N (default 8403, or a free one if a program other than Timbrescope holds
 it), --project PATH (open that project), --projects-dir PATH (the projects folder, default ~/Documents/Timbrescope),
 --rate 48000|96000|192000, --no-connect (don't connect at start), --standard-title-bar (the window keeps its own title
-bar; its three buttons are otherwise in the app's bar).
+bar; its three buttons are otherwise in the app's bar), --front-if-running (see below).
 Each start writes the address and a fresh token to ~/.timbrescope/api.json (readable by you only). Only one runs at a
 time: while another Timbrescope runs (the one api.json names answers, or one holds the port asked for), a start is
 refused, naming it (pid, port, the project it has open) and how to quit it, and exits 3; a self-test is the exception.
+A start from Timbrescope.app (its launcher passes --front-if-running, and is told as the start's parent in any case)
+is no refusal: the one that runs is asked to bring its window to the front (POST /api/v1/window/front), and the new
+start exits 0 with no alert. When that can't be done (the one that runs is headless, or doesn't answer the request),
+the start is refused as above.
 
 The red button, Cmd-W and Quit ask first while a measurement runs or a tone plays (the window puts the question).
 
@@ -57,6 +61,7 @@ def _args(argv):
     ap.add_argument("--smoke", action="store_true", help="hidden self-test in demo mode, then exit")
     ap.add_argument("--smoke-hw", action="store_true", help="hidden self-test on the QA403 with the outputs off, then exit")
     ap.add_argument("--standard-title-bar", action="store_true", help="keep the window's standard title bar (the close, minimise and zoom buttons are otherwise in the app's own bar)")
+    ap.add_argument("--front-if-running", action="store_true", help="when Timbrescope already runs with its window, bring that window to the front and exit 0, with no alert, rather than refuse to start (Timbrescope.app starts the app this way)")
     ap.add_argument("--smoke-timeout", type=float, default=900.0, help="seconds the self-test may take (default 900: it takes about ten minutes)")
     return ap.parse_args(argv)
 
@@ -373,6 +378,51 @@ def _nudge() -> None:
         pass
 
 
+def _front(app, win) -> bool:
+    """The window to the front, on the main thread: the app shown again if it was hidden (Cmd-H), the window back from
+    the Dock if it was minimised, then made the key window in front, and the app made active. The window is also put in
+    front of other apps' windows on its own, so it is seen even when macOS declines to make the app active (an app
+    asking for that while another is in use may be refused). False when there is no window (it has closed)."""
+    if win is None:
+        return False
+    if app.isHidden():
+        app.unhide_(None)
+    if win.isMiniaturized():
+        win.deminiaturize_(None)
+    win.makeKeyAndOrderFront_(None)
+    win.orderFrontRegardless()
+    app.activateIgnoringOtherApps_(True)
+    return True
+
+
+def _front_now() -> bool:
+    """_front with the app's own window (the one pywebview made; None while it is still being made). On the main thread."""
+    import AppKit
+    from webview.platforms.cocoa import BrowserView
+    views = list(BrowserView.instances.values())
+    return _front(AppKit.NSApp, getattr(views[0], "window", None) if views else None)
+
+
+def _bring_to_front(timeout: float = 3.0) -> bool:
+    """POST /api/v1/window/front, from the API's thread: _front_now on the main thread, waited for up to `timeout`
+    seconds. True once it is done; False when there is no window, or the main thread didn't get to it in time (it then
+    does it as soon as it can). main() sets it before the API answers, for a start with a window: asked while the app is
+    still starting (the analyzer connecting, the window not yet open), it is done once the window's run loop runs, the
+    window open by then."""
+    from PyObjCTools import AppHelper
+    done, out = threading.Event(), {"front": False}
+
+    def go():
+        try:
+            out["front"] = _front_now()
+        except Exception as e:                        # noqa: BLE001  (said in the log; the request answers false)
+            print(f"To the front: {type(e).__name__}: {e}", flush=True)
+        finally:
+            done.set()
+    AppHelper.callAfter(go)
+    return done.wait(timeout) and out["front"]
+
+
 def _headless(srv: AppServer) -> int:
     def stop(signum, _frame=None):
         srv.ctl.stopping(SIGNAL_WORDS.get(signum, f"signal {signum}"))
@@ -411,14 +461,15 @@ _crash_file: list = []              # the file a native crash's trace goes to (k
 ALREADY_RUNNING = 3                 # the exit code of a start refused because another Timbrescope is running
 
 
-def _probe(port: int, path: str, token: str = "", timeout: float = 2.0):
-    """GET http://127.0.0.1:<port><path> (with the token, if one is given): (status, Server header, the JSON answer or
-    None), or None when nothing there answers HTTP."""
+def _probe(port: int, path: str, token: str = "", timeout: float = 2.0, method: str = "GET"):
+    """GET (or POST, with no body) http://127.0.0.1:<port><path>, with the token if one is given: (status, Server
+    header, the JSON answer or None), or None when nothing there answers HTTP."""
     import http.client
     try:
         conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=timeout)
         try:
-            conn.request("GET", path, headers={"Authorization": "Bearer " + token} if token else {})
+            conn.request(method, path, body=b"" if method != "GET" else None,
+                         headers={"Authorization": "Bearer " + token} if token else {})
             r = conn.getresponse()
             status, server, raw = r.status, r.getheader("Server") or "", r.read()
         finally:
@@ -474,10 +525,12 @@ def _running_instance(api_file: Path, port: int):
 
 
 def _already_running_words(r: dict) -> str:
-    """Why this start doesn't go ahead, naming the Timbrescope that runs and how to quit it."""
-    who = [f"pid {r['pid']}" if r.get("pid") else "", f"port {r['port']}",
+    """Why this start doesn't go ahead, naming the Timbrescope that runs (headless, when it said it has no window) and
+    how to quit it."""
+    headless = r.get("window") is False
+    who = [f"pid {r['pid']}" if r.get("pid") else "", f"port {r['port']}", "headless" if headless else "",
            f"the project “{r['project']}” open" if r.get("project") else "no project open" if r.get("project") == "" else ""]
-    how, tail = ["Quit in its window (Cmd-Q)", "Ctrl-C where it runs headless"], ""
+    how, tail = ([] if headless else ["Quit in its window (Cmd-Q)"]) + ["Ctrl-C where it runs headless"], ""
     if r.get("named"):
         how.append("python -m app.client quit")
         tail = ", which reaches it through ~/.timbrescope/api.json"
@@ -498,25 +551,84 @@ def _alert(title: str, text: str) -> None:
         pass
 
 
-def _refuse_second_start(args, api_file: Path, config_dir: Path, alert=None) -> bool:
-    """When another Timbrescope already runs, this start is refused: the message on stderr (and in an alert, for a
-    start with a window), and a line in the app's events.log saying so. True when refused."""
-    r = _running_instance(api_file, args.port)
-    if r is None:
-        return False
-    text = _already_running_words(r)
-    print(text, file=sys.stderr, flush=True)
+def _event_line(config_dir: Path, text: str) -> None:
+    """A line in the app's events.log from a start that doesn't go ahead (it has no controller of its own to log with)."""
     try:
         import datetime as _dt
         config_dir.mkdir(parents=True, exist_ok=True)
         with open(config_dir / "events.log", "a", encoding="utf-8") as f:
-            f.write(f"{_dt.datetime.now().isoformat(timespec='seconds')} [-] app: A second start (pid {os.getpid()}) was "
-                    f"refused: {text}\n")
+            f.write(f"{_dt.datetime.now().isoformat(timespec='seconds')} [-] app: {text}\n")
     except OSError:
         pass
+
+
+def _ask_to_front(api_file: Path, port: int):
+    """Ask the Timbrescope the API file names to bring its window to the front (POST /api/v1/window/front, with the
+    file's token): its answer, {window, front}, or None when it gave none (one older than the request, or no answer)."""
+    try:
+        token = str(json.loads(Path(api_file).read_text(encoding="utf-8")).get("token") or "")
+    except (OSError, ValueError, AttributeError):
+        return None
+    got = _probe(port, "/api/v1/window/front", token, timeout=6.0, method="POST")     # (it waits up to 3 s for its window)
+    return got[2] if got is not None and got[0] == 200 and isinstance(got[2], dict) else None
+
+
+LAUNCHER_EXE = ".app/Contents/MacOS/Timbrescope"    # Timbrescope.app's launcher (scripts/make_app.py), as its process names it
+
+
+def _runs_the_launcher(command: str) -> bool:
+    """A process's command line, as ps gives it, runs Timbrescope.app's launcher: its interpreter (the launcher's
+    #!/bin/bash), then the launcher itself, a file whose path ends in LAUNCHER_EXE (the bundle's name may hold spaces),
+    then its arguments if any. A command that only names that path somewhere (a shell's -c text, another script's
+    argument) is not the launcher."""
+    interpreter, _, rest = command.strip().partition(" ")
+    if not interpreter or not rest or rest.startswith("-"):
+        return False
+    at = rest.find(LAUNCHER_EXE)
+    while at >= 0:
+        end = at + len(LAUNCHER_EXE)
+        if end == len(rest) or rest[end].isspace():
+            return Path(rest[:end]).is_file()
+        at = rest.find(LAUNCHER_EXE, end)
+    return False
+
+
+def _started_by_the_app() -> bool:
+    """This start's parent is Timbrescope.app's launcher: a double-click on the app (one built before the launcher
+    passed --front-if-running is told this way)."""
+    try:
+        out = subprocess.run(["ps", "-o", "command=", "-p", str(os.getppid())], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return _runs_the_launcher(out)
+
+
+def _second_start(args, api_file: Path, config_dir: Path, alert=None):
+    """What this start does when another Timbrescope already runs. None when none runs: this one starts.
+    Started from Timbrescope.app (--front-if-running, which its launcher passes, or the launcher as its parent) with a
+    window, it asks the one that runs to bring its window to the front; once that is done, this start ends quietly: a
+    line on stdout and in events.log, no alert, 0. Otherwise (a start from the command line or a headless one, or the
+    one that runs is headless or couldn't do it) this start is refused: the message on stderr (and in an alert, for a
+    start with a window), a line in events.log saying so, and ALREADY_RUNNING."""
+    r = _running_instance(api_file, args.port)
+    if r is None:
+        return None
+    if not args.headless and r.get("named") and (args.front_if_running or _started_by_the_app()):
+        said = _ask_to_front(api_file, r["port"])
+        if said is not None and said.get("window") is True and said.get("front") is True:
+            who = ", ".join(x for x in (f"pid {r['pid']}" if r.get("pid") else "", f"port {r['port']}") if x)
+            print(f"{APP_NAME} is already running ({who}): its window was brought to the front, and this start ends.", flush=True)
+            _event_line(config_dir, f"A second start (pid {os.getpid()}) brought the window of the one running ({who}) "
+                                    f"to the front, and ended.")
+            return 0
+        if said is not None and said.get("window") is False:
+            r = dict(r, window=False)                # it runs headless: no window to bring forward, and the refusal says so
+    text = _already_running_words(r)
+    print(text, file=sys.stderr, flush=True)
+    _event_line(config_dir, f"A second start (pid {os.getpid()}) was refused: {text}")
     if not args.headless:
         (alert or _alert)(f"{APP_NAME} is already running", text)
-    return True
+    return ALREADY_RUNNING
 
 
 def _crash_log(folder: Path) -> None:
@@ -534,8 +646,10 @@ def _crash_log(folder: Path) -> None:
 def main(argv=None) -> int:
     args = _args(argv)
     smoke = "hw" if args.smoke_hw else "demo" if args.smoke else None
-    if not smoke and _refuse_second_start(args, API_FILE, CONFIG_DIR):     # (a self-test keeps everything to itself)
-        return ALREADY_RUNNING
+    if not smoke:                                    # (a self-test keeps everything to itself)
+        ended = _second_start(args, API_FILE, CONFIG_DIR)
+        if ended is not None:
+            return ended
     if not smoke:
         moved = adopt_legacy_config()                # what the app kept under its first name comes along, once
         if moved:
@@ -551,7 +665,12 @@ def main(argv=None) -> int:
         return 2
     if args.rate:
         ctl.settings = ST.validate_patch(ctl.settings, {"analyzer": {"rate": args.rate}})
-    srv = AppServer(ctl, port=0 if smoke else args.port, api_file=None if smoke else API_FILE).start()
+    srv = AppServer(ctl, port=0 if smoke else args.port, api_file=None if smoke else API_FILE)
+    # A window is on its way: from the moment the API answers, a second start (Timbrescope.app opened again while the
+    # analyzer connects) hears there is one, and the window comes forward once it is open. A self-test's stays hidden.
+    if not smoke and not args.headless:
+        srv.front = _bring_to_front
+    srv.start()
     srv.request_trace = {"inflight": {}, "done": []}           # the last 40 requests: for the diagnostics bundle too
     if smoke:
         srv.selftest_trace = []
