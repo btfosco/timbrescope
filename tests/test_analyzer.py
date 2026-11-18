@@ -259,7 +259,7 @@ def test_any_waveform_follows_the_same_rules():
     rec = qa.record_waveform(n, left=full)
     assert rec.output_range == 8
     fr = frequency_response(block, rec.left, rec.fs)
-    assert fr.delay_frames == pytest.approx(46, abs=0.05)
+    assert fr.delay_frames == pytest.approx(fake.latency, abs=0.01)         # the real unit's 46.3036 frames at 48 kHz
     assert np.allclose(fr.gain_db, 0.0, atol=0.05)
     whole = qa.record_waveform(n, left=full, keep_all=True)
     assert len(whole.left) == len(full)
