@@ -911,7 +911,8 @@ def _steps(n: int, what: str = "") -> str:
     return f"{n} {what}step" + ("" if n == 1 else "s")
 
 
-def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None, reach: Optional[float] = None) -> List[dict]:
+def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None, reach: Optional[float] = None,
+                  thd_reach: Optional[float] = None) -> List[dict]:
     out = []
     loose = [st for st in steps if st["settled"] is False]
     if loose:
@@ -927,18 +928,43 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
             text += (f" At {W.hz(st['f'])} the tone is {W.hz(abs(st['f'] - n * mains), 2)} from the mains' {_ordinal(n) + ' multiple' if n > 1 else 'own frequency'}"
                      f" ({W.hz(n * mains)}): a beat with hum there would do it.")
         out.append({"level": "warn", "text": text})
-    # steps whose harmonics lie beyond the reach of the figures: the second beyond THD's top (0.45 fs) or the band's,
-    # and the third likewise, so distortion there reads as noise alone (or as nothing)
+    # steps whose harmonics lie beyond the reach of the figures. THD counts harmonics to 0.45 fs whatever the band
+    # (thd_reach); THD+N only to the band's top (reach). A harmonic past both can't be seen; one past the band alone is
+    # in THD and left out of THD+N, which is all that is said of it (THD reached H2 at 96 kHz while this said it couldn't)
     if reach is not None:
-        deaf = [st["f"] for st in steps if 2 * st["f"] > reach]
-        odd = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"]]
+        top = reach if thd_reach is None else max(reach, thd_reach)
+        lone = top > reach + 1.0                                  # the figures reach apart: say which misses what
+
+        def which(fs_, k, bounded=False):
+            n = len(fs_)
+            where = (f"from {W.hz(min(fs_))} to {W.hz(max(fs_))}" if n > 1 else f"at {W.hz(fs_[0])}") if bounded else f"from {W.hz(min(fs_))} up"
+            return f"{_steps(n)} {where} {'have their' if n > 1 else 'has its'} {k} harmonic beyond"
+
+        def bands(f2):
+            # the bands that take a harmonic at f2 into THD+N at this rate
+            ok = [b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= f2 and top >= f2]
+            return "the " + " or ".join(ok) + " band" if ok else ""
+        deaf = [st["f"] for st in steps if 2 * st["f"] > top]
+        deaf_n = [st["f"] for st in steps if 2 * st["f"] > reach and 2 * st["f"] <= top] if lone else []
         if deaf:
-            out.append({"level": "warn", "text": f"{_steps(len(deaf))} from {W.hz(min(deaf))} up {'have their' if len(deaf) > 1 else 'has its'} second harmonic beyond {W.hz(reach)}, "
-                                                 "the reach of THD and THD+N: distortion there can't be seen. 96 or 192 kHz with the "
-                                                 "20-30k or 20-80k band reaches it."})
-        elif odd:
-            out.append({"level": "warn", "text": f"{_steps(len(odd))} from {W.hz(min(odd))} up {'have their' if len(odd) > 1 else 'has its'} third harmonic beyond {W.hz(reach)}: "
-                                                 "symmetrical clipping can't be seen there, only even-order distortion."})
+            f2 = 2 * min(deaf)
+            rate = next((r for r in (96000, 192000) if 0.45 * r >= f2 and 0.45 * r > top + 1.0), None)
+            band = next((b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= f2), None)
+            out.append({"level": "warn", "text": f"{which(deaf, 'second')} {W.hz(top)}, the reach of THD and THD+N: distortion there can't be seen."
+                                                 + (f" {rate // 1000} kHz reaches it for THD, and with the {band} band for THD+N." if rate and band else
+                                                    f" {rate // 1000} kHz reaches it for THD." if rate else "")})
+        if deaf_n:
+            b = bands(2 * min(deaf_n))
+            out.append({"level": "warn", "text": f"{which(deaf_n, 'second', bool(deaf))} the band's top, {W.hz(reach)}: THD counts it there (to {W.hz(top)}), "
+                                                 "THD+N leaves it out." + (f" {b[0].upper() + b[1:]} takes it into THD+N." if b else "")})
+        if not deaf and not deaf_n:
+            odd = [st["f"] for st in steps if 3 * st["f"] > top >= 2 * st["f"]]
+            odd_n = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"] and 3 * st["f"] <= top] if lone else []
+            if odd:
+                out.append({"level": "warn", "text": f"{which(odd, 'third')} {W.hz(top)}: symmetrical clipping can't be seen there, only even-order distortion."})
+            elif odd_n:
+                out.append({"level": "warn", "text": f"{which(odd_n, 'third')} the band's top, {W.hz(reach)}: THD counts it there, THD+N leaves it out, "
+                                                     "so THD+N there shows even-order distortion only."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and st[c]["thd"] is None and st[c]["thdn"] is not None
                                                              and not st[c].get("hAll") for c in played))
@@ -4379,7 +4405,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             + ([{"level": "warn", "text": "Resampled onto bins and read with no window (Rectangle): the inputs' slow drift and hum, which don't repeat with "
                                           "the block, spread over the band. Hann or Blackman-Harris leak nothing of a tone on a bin and still taper them."}]
                if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
-            + _sweep_checks(steps, played, float(s["noise"]["mains"]), min(band_of(g, raw.fs)[1], 0.45 * raw.fs))
+            + _sweep_checks(steps, played, float(s["noise"]["mains"]), band_of(g, raw.fs)[1], 0.45 * raw.fs)
             + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta)
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])

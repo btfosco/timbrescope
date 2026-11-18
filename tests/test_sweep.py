@@ -245,3 +245,23 @@ def test_the_thdn_stop_judges_falling_by_half_the_level_step(monkeypatch):
     # a step a full 0.5 dB under the one before still falls (the hum and hiss a sweep climbs out of)
     sched.update({-18.0: -30.6, -16.0: -31.2, -14.0: -31.8, -12.0: -32.4, -10.0: -33.0})
     assert S.level_sweep(qa, list(sched), 1000.0, n=8192, stop_thdn_db=-40.0).stop_reason != "thdn"
+
+
+def test_the_reach_check_tells_thd_from_thdn():
+    """THD counts harmonics to 0.45 fs whatever the band; only THD+N stops at the band's top. At 96 kHz with the 20-20k
+    band, THD reads H2 of every step from 10 kHz up: the check said it couldn't, and advised a rate already in use."""
+    from app import engine as E
+    steps = [{"f": f, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}} for f in (2000.0, 10020.0, 12600.0, 15900.0, 20000.0)]
+    out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 43200.0) if "harmonic" in c["text"]]
+    assert out == ["4 steps from 10 kHz up have their second harmonic beyond the band's top, 20 kHz: THD counts it there (to 43.2 kHz), "
+                   "THD+N leaves it out. The 20-30k or 20-80k band takes it into THD+N."], out
+    assert not any("can't be seen" in t or "THD and THD+N" in t for t in out)
+    # at 48 kHz: past 21.6 kHz neither figure sees H2; the 10 kHz step's H2 (20.05 kHz) is in THD alone
+    out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 21600.0) if "harmonic" in c["text"]]
+    assert out[0].startswith("3 steps from 12.6 kHz up have their second harmonic beyond 21.6 kHz, the reach of THD and THD+N")
+    assert "96 kHz reaches it for THD" in out[0]
+    assert out[1].startswith("1 step at 10 kHz has its second harmonic beyond the band's top, 20 kHz: THD counts it there")
+    # third harmonic past the band alone (7 kHz at 96 kHz): THD+N shows only even-order distortion
+    out = [c["text"] for c in E._sweep_checks(steps[:1] + [{"f": 7000.0, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}}], "L", 60.0, 20000.0, 43200.0)]
+    assert out == ["1 step from 7 kHz up has its third harmonic beyond the band's top, 20 kHz: THD counts it there, THD+N leaves it out, "
+                   "so THD+N there shows even-order distortion only."], out
