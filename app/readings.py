@@ -760,6 +760,31 @@ def recipe_rows(rec: dict, recipe_run: Optional[dict] = None) -> list:
     return out
 
 
+def _size_row(m: str, g: dict) -> tuple:
+    """(label, value) of the size the run was read with, by the setting's own name (FFT size, FFT size per step, Length,
+    Block): the first of them that applies to the run's settings (a stepped response has none); (None, None) else."""
+    for key in ("fft", "len", "nfft"):
+        f = (ST.SCHEMA.get(m) or {}).get(key)
+        if f is None or g.get(key) in (None, ""):
+            continue
+        try:
+            applies = f.relevant is None or bool(f.relevant(g))
+        except (KeyError, TypeError):                  # settings from an older version, without what the rule reads
+            applies = True
+        if applies:
+            return f.label, g.get(key)
+    return None, None
+
+
+def _fr_rows(g: dict) -> list:
+    """A response's CSV: what its gain is against and whether the analyzer's delay is in its phase and delays."""
+    if not g:
+        return []
+    ref = W.hz(float(g.get("normHz") or 1000.0)).replace(W.MINUS, "-")
+    return [("gain against", f"the gain at {ref} (0 dB there)" if g.get("norm") == "1 kHz" else "the generator (absolute)"),
+            ("analyzer delay", "included in the phase and the delays" if g.get("delay") == "Included" else "removed from the phase and the delays")]
+
+
 def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) -> None:
     """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step), every
     reading, then every point of its graphs at full precision."""
@@ -780,11 +805,12 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                            ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")),
-                           ("FFT size", g.get("fft") or g.get("len")), ("window", g.get("win")),
+                           _size_row(m, g), ("window", g.get("win")),
                            ("band", g.get("band")), ("weighting", g.get("weight")),
                            ("load ohms", r.get("loadOhms")), ("level", drive_line(r)),
-                           ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None)):
-            if value not in (None, ""):
+                           ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None),
+                           *(_fr_rows(g) if m == "fr" else [])):
+            if key is not None and value not in (None, ""):
                 w.writerow([key, value])
         w.writerow([])
         w.writerow(["reading", "L", "R"])
@@ -885,12 +911,14 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                     row += [d[k][i] for k in ("mag", "phase", "r", "x", "df", "change")] if d else [""] * 6
                 w.writerow(row)
         elif m == "fr":
+            # the gain's reference in its heading: against the gain at 1 kHz (the default), else the device's own
+            rel = f" against {W.hz(float(g.get('normHz') or 1000.0)).replace(W.MINUS, '-')}" if g.get("norm") == "1 kHz" else ""
             g = r["graph"]
             if "coh" not in g["L"]:
-                w.writerow(["frequency Hz", "L gain dB", "L phase deg", "L group delay us", "R gain dB", "R phase deg", "R group delay us"])
+                w.writerow(["frequency Hz", f"L gain dB{rel}", "L phase deg", "L group delay us", f"R gain dB{rel}", "R phase deg", "R group delay us"])
             keys = ("gain", "phase", "gd") + (("coh",) if "coh" in g["L"] else ())
             if "coh" in g["L"]:
-                w.writerow(["frequency Hz", "L gain dB", "L phase deg", "L group delay us", "L coherence", "R gain dB", "R phase deg",
+                w.writerow(["frequency Hz", f"L gain dB{rel}", "L phase deg", "L group delay us", "L coherence", f"R gain dB{rel}", "R phase deg",
                             "R group delay us", "R coherence"])
             for i, fq in enumerate(g["L"]["f"]):
                 w.writerow([fq] + [g[c][k][i] if i < len(g[c][k]) else "" for c in "LR" for k in keys])

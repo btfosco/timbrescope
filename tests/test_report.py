@@ -939,3 +939,29 @@ def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_t
     rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "dBr", "dbrRef": "Left level", "extGain": 0.0})}
     assert rows["  in dBr (0 dBr is 20 dBV, the left channel's level)"] == ["0.0 dBr", "-6.0 dBr"]
     assert not any(x[0].startswith("  in ") for x in readings_rows("thd", r, {"units": "dBV", "extGain": 0.0}))
+
+
+def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_named_by_its_setting(ctl):
+    """Audit reports-6 and reports-9: the gain column of a response's CSV is against the gain at 1 kHz by default and
+    its heading and details say so (and whether the analyzer's delay is in the phase); the size the run was read with
+    is named by its own setting (a response's Length, not "FFT size"), and left out where none applies."""
+    confirm(ctl)
+    rid = ctl.wait_job(ctl.run("fr")["id"], 180)["runIds"][-1]
+
+    def parts(text):
+        rows = list(csv.reader(text.splitlines()))
+        head = next(r for r in rows if r and r[0] == "frequency Hz")
+        return {r[0]: r[1] for r in rows[:rows.index(head)] if len(r) > 1}, head
+    details, head = parts(ctl.run_csv(rid))
+    assert head[1] == "L gain dB against 1 kHz" and head[4] == "R gain dB against 1 kHz"
+    assert details["gain against"] == "the gain at 1 kHz (0 dB there)" and details["analyzer delay"] == "removed from the phase and the delays"
+    assert details["Length"] == "65536" and "FFT size" not in details
+    ctl.patch_settings({"fr": {"norm": "Absolute", "delay": "Included"}})
+    details, head = parts(ctl.run_csv(rid))
+    assert head[1] == "L gain dB" and details["gain against"] == "the generator (absolute)"
+    assert details["analyzer delay"] == "included in the phase and the delays"
+    ctl.patch_settings({"fr": {"norm": "1 kHz", "normHz": 400.0}})
+    assert parts(ctl.run_csv(rid))[1][1] == "L gain dB against 400 Hz"
+    from app.readings import _size_row
+    assert _size_row("fr", {"method": "Stepped", "len": 65536, "nfft": 8192, "view": "Gain"}) == (None, None)
+    assert _size_row("thd", {"fft": 8192}) == ("FFT size", 8192) and _size_row("wave", {"fft": 4096}) == ("Block", 4096)

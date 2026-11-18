@@ -2356,7 +2356,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details, every
   reading, then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
   the run as the window shows it, analysed again with the analysis settings and limits in force; `?analysis=measured`
-  as it was made; its `analysis` row says which. With `GET /api/v1/runs/{id}` (the record: settings,
+  as it was made; its `analysis` row says which. The details name the size the run was read with by its setting
+  (`FFT size`, `FFT size per step`, a sweep's `Length`, a block's `Block`; none where none applies, as a stepped
+  response); a response's say what its gain is against (`gain against`: the gain at `fr.normHz`, 0 dB there, which its
+  gain columns' heading names, `L gain dB against 1 kHz`, or the generator) and whether the analyzer's delay is in its
+  phase and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the
