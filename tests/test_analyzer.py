@@ -420,6 +420,25 @@ def test_a_ping_that_fails_in_a_live_session_stops_only_that_session_s_pings():
     qa.close()
 
 
+def test_a_live_stream_reads_the_status_registers_once_a_second_as_the_protocol_notes_say():
+    # docs/protocol.md said only register 0 was touched while streaming: the keepalive reads the status registers too
+    class Logged(FakeAnalyzer):
+        def read_register(self, reg):
+            if self.streaming:
+                self.reads.append(reg)
+            return super().read_register(reg)
+    fake = Logged(wiring={"IN L": "OUT L", "IN R": None}, realtime=True)
+    fake.reads = []
+    qa, _ = connected(fake, keepalive_s=0.25)
+    with qa.live(block=4096) as live:
+        for _ in range(30):                                      # about 2.5 s
+            live.next_block()
+    qa.close()
+    assert {P.REG_SCRATCH, P.REG_USB_MV, P.REG_USB_MA, P.REG_TEMPERATURE} == set(fake.reads)
+    assert 1 <= fake.reads.count(P.REG_TEMPERATURE) <= 4 < fake.reads.count(P.REG_SCRATCH)
+    assert "status registers (0x11, 0x12, 0x16" in open(__file__.replace("tests/test_analyzer.py", "docs/protocol.md")).read()
+
+
 def test_acquisitions_keep_link_lit():
     qa, fake = connected()
     fake.last_ping = -1e9
