@@ -481,8 +481,8 @@
       const two = (fn) => ['L', 'R'].map((c) => { const x = C && C[c]; const p = x ? fn(x) : [DASH, '', C ? 'no test tone' : '']; return row(c, p[0], p[1], p[2], x && p[3]); });
       return [
         tile('Wow & flutter' + (res ? ', ' + res.standard : ''), 'wf_standard', two((x) => [pc(x.reading), '%', res.how, failOf(v, x === C.L ? 'L' : 'R')]), res ? 'At ' + m(res.carrier, 0) + ' Hz' + (res.plays ? ', the analyzer’s own tone' : '') : 'Run to measure', { verdict: v }),
-        tile('Weighted and unweighted', 'wf_standard', two((x) => [pc(x.weightedPeak) + ' / ' + pc(x.unweightedPeak), '%', 'RMS ' + pc(x.weightedRms) + ' / ' + pc(x.unweightedRms) + ' % · average ' + pc(x.weightedAvg) + ' %']), 'Two-sigma peak, weighted / unweighted'),
-        tile('Wow and flutter, apart', 'wf', two((x) => [pc(x.wowRms) + ' / ' + pc(x.flutterRms), '%', 'drift ' + pc(x.driftRms) + ' %']), 'Unweighted RMS: wow 0.5–6 Hz / flutter 6–200 Hz'),
+        tile('Weighted and unweighted', 'wf_standard', two((x) => [pc(x.weightedPeak) + ' / ' + pc(x.unweightedPeak), '%', 'RMS ' + pc(x.weightedRms) + ' / ' + pc(x.unweightedRms) + ' % · average ' + pc(x.weightedAvg) + ' %']), res && res.peakHow ? res.peakHow.charAt(0).toUpperCase() + res.peakHow.slice(1) + ', weighted / unweighted' : 'Peak, weighted / unweighted'),
+        tile('Wow and flutter, apart', 'wf', two((x) => [pc(x.wowRms) + ' / ' + pc(x.flutterRms), '%', 'drift ' + pc(x.driftRms) + ' %']), 'Unweighted RMS: wow 0.5–6 Hz / flutter 6–' + (res && res.flutterBand ? res.flutterBand[1] : 200) + ' Hz'),
         tile('Speed', 'wf_speed', two((x) => [sg(x.speedErrorPct, 4), '%', m(x.carrierHz, 2) + ' Hz against ' + m(res.nominal, 0)]), 'The tone’s mean against the test tone’s: the speed error'),
         tile('The largest line', 'wf_view', two((x) => (x.lines && x.lines.length ? [pc(x.lines[0].pct), '%', 'at ' + QA.hzShort(x.lines[0].hz) + (x.lines[1] ? ' · next ' + pc(x.lines[1].pct) + ' % at ' + QA.hzShort(x.lines[1].hz) : '')] : [DASH, '', 'no line above the rest'])), 'In the speed’s spectrum: a line at f Hz is something turning f times a second'),
       ];

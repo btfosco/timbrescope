@@ -151,6 +151,14 @@ def _band(x: np.ndarray, fs: float, lo: float, hi: float, weighted: bool = False
     return np.fft.irfft(X * g, len(x))
 
 
+def unweighted_gain(f: float) -> float:
+    """The unweighted band's gain at f Hz (0.3 to 200 Hz, its lower edge the fourth-order roll-off of _band)."""
+    if f > UNWEIGHTED[1]:
+        return 0.0
+    r = (max(f, 1e-9) / UNWEIGHTED[0]) ** 4
+    return float(r / math.sqrt(1 + r * r))
+
+
 PEAKS = {"2σ (95th percentile)": "p95", "2 × standard deviation": "2sd", "Highest peak": "max",
          "Quasi-peak meter (IEC 60386 Method 2)": "qp"}                                              # wf.peak
 # the quasi-peak indicator of IEC 60386 / DIN 45507, AES6-2008's "Method 2" (deprecated there in favour of the 2-sigma
@@ -165,6 +173,8 @@ QP_PRE_S = 0.010
 QP_CHARGE_S = 0.030
 QP_DECAY_S = 0.8
 FLUTTER_BANDS = {"Flutter to 200 Hz (IEC, AMH)": (6.0, 200.0), "Flutter to 100 Hz (AES6)": (6.0, 100.0)}   # wf.split
+# the peak statistic in use, as the readings, the tile and the result's `peakHow` name it (weightedPeak, unweightedPeak)
+PEAK_WORDS = {"p95": "peak (2σ)", "2sd": "peak (2 × SD)", "max": "highest peak", "qp": "quasi-peak"}
 
 
 def _upsampled(d: np.ndarray) -> np.ndarray:
@@ -432,17 +442,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             checks.append({"level": "warn", "text": f"IN {c}'s tone is at {chans[c]['carrierHz']:.5g} Hz, {chans[c]['speedErrorPct']:+.2f} % from "
                                                     f"{nominal:g} Hz: the speed is far off, or the test tone isn't {nominal:g} Hz (set it under Test tone)."})
     if meta.get("plays") and meta.get("depth"):
-        wdep = meta['depth'] * 10 ** (float(weighting_db([meta['rate']])[0]) / 20)
+        # the swing through the headline's own band: the weighting, or the unweighted band's edge
+        unw = key.startswith("unweighted")
+        wdep = meta['depth'] * (unweighted_gain(float(meta['rate'])) if unw else 10 ** (float(weighting_db([meta['rate']])[0]) / 20))
         # what the headline's own statistic reads for a sine of that depth: a peak statistic by its sine factor, the
         # average-responding (NAB, JIS) and RMS meters a sine's RMS
         factor = {"p95": 0.997, "2sd": math.sqrt(2), "max": 1.0, "qp": 1.0}[peak] if key.endswith("Peak") else 1 / math.sqrt(2)
         checks.append({"level": "ok", "text": f"The analyzer played {carrier:g} Hz swinging ±{meta['depth']:g} % at {meta['rate']:g} Hz: "
-                                              f"a check reads about {wdep * factor:.3g} % weighted as the {how.split(', ', 1)[-1]} "
+                                              f"a check reads about {wdep * factor:.3g} % {'unweighted' if unw else 'weighted'} as the {how.split(', ', 1)[-1]} "
                                               f"({'a sine’s ' + format(factor, '.3g') + ' of its peak' if key.endswith('Peak') else 'a sine’s RMS'}), {wdep / math.sqrt(2):.3g} % as RMS."})
     # reported with the sign, as AES6-2008 clause 5 has it: a peak, not a peak-to-peak, value
     summary = ("W&F ±" + " / ±".join("—" if not chans[c] else pct_text(chans[c]["reading"]) for c in "LR") + f" % ({std}, {how})"
                if heard else "No test tone found")
     return {"meas": "wf", "fs": fs, "carrier": carrier, "nominal": nominal, "standard": std, "how": how, "plays": bool(meta.get("plays")),
-            "peak": g.get("peak", "2σ (95th percentile)"), "split": g.get("split", "Flutter to 200 Hz (IEC, AMH)"), "flutterBand": list(fband),
+            "peak": g.get("peak", "2σ (95th percentile)"), "peakHow": PEAK_WORDS[peak], "split": g.get("split", "Flutter to 200 Hz (IEC, AMH)"), "flutterBand": list(fband),
             "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded")), "channels": chans,
             "graph": graph, "summary": summary, "checks": checks}

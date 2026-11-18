@@ -1433,3 +1433,21 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     assert t["hw"] == SEQUENCE[:2] + ["connect (QA403)"] + PAGES + ["Level & distortion, listening only (outputs off)", "Noise & hum (outputs off)"] + [
         n for n in SEQUENCE if n.startswith(("the recipe creator from", "the overwrite prompt", "a built-in recipe’s name", "export a recipe",
                                              "a level chosen on the Recipes", "the self-test’s recipes deleted"))]
+
+
+def test_the_wow_and_flutter_tiles_name_the_peak_and_the_flutter_band_in_use(app):
+    """The tile said "Two-sigma peak" whatever Peak read as chose, and "flutter 6–200 Hz" under the AES6 split."""
+    import numpy as np
+
+    from app import engine as E
+    from app import flutter as F
+    from app import settings as ST
+    c, ctl, tmp = app
+    t = np.arange(10 * 48000) / 48000
+    x = (0.3 * np.sin(2 * np.pi * 3150 * t + 3150 * 0.001 / 4 * np.sin(2 * np.pi * 4 * t))).astype(np.float32)
+    s = ST.validate_patch(ST.defaults(), {"wf": {"peak": "Highest peak", "split": "Flutter to 100 Hz (AES6)"}})
+    r = F.analyse(E.Raw("wf", 48000, {"L": x, "R": x}, {"carrier": 3150.0, "input_range": 0, "overloaded": False}), s)
+    r.pop("graph")
+    tiles = run(tmp, c, ctl, "QA.S.results.wf = { results: " + json.dumps(r) + " }; QA.S.ui.tilesAll = { wf: true }; return QA.tiles('wf');")
+    assert "Highest peak, weighted / unweighted" in tiles and "Two-sigma" not in tiles
+    assert "flutter 6–100 Hz" in tiles and "6–200" not in tiles
