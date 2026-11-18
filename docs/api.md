@@ -1388,7 +1388,10 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   under 45 s. The loopback, the hookup confirmed (a tone plays); 409 `demo` in demo mode. The call takes a minute or
   two and holds the analyzer only: the rest of the API answers meanwhile, other calls that use the analyzer (a run,
   live, connecting, another project) are refused 409 `busy`, and `POST /outputs/off` or withdrawing the hookup (or a
-  path setting that unconfirms it) stops it, the call then answering 409 `relock_stopped` with nothing kept.
+  path setting that unconfirms it) stops it, the call then answering 409 `relock_stopped` with nothing kept. While its
+  tone plays, `outputOn` says `relock · 1000 Hz · -10.0 dBV`. A settings change meanwhile (to
+  `analyzer.relock` or anything else) never puts a wait after the rate change back while it reads: the readings time
+  the clock with none, and the wait the settings ask for takes effect when it ends.
 - `GET /api/v1/results/noise`, `/results/thd` and `/results/xtalk` then carry `own`: `{what, unit, channels {L|R: {own, above, alone}},
   least, close, same, text, at}`. `own` is what the analyzer itself reads there (noise: its floor on the run's input
   range; THD+N: about, from that floor under the tone's level, its outputs' own noise on the run's output range under
@@ -2357,7 +2360,7 @@ continuously, and every block is analysed as a run would be, averaged over the l
   Frequency response by noise up to about three minutes; the job ends `cancelled` when it has, a
   Repeat `done`), live stops, and so does the tone kept between runs (`analyzer.idle` `Keep playing`). That tone also
   stops when `analyzer.idle` goes back to `Off`, when Level & distortion's signal, frequency or level changes, and when
-  the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, outputOn}`: what it stopped. Safe to call when nothing
+  the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, relock, outputOn}`: what it stopped (`relock` true when it stopped the relock's tone) and what still plays. Safe to call when nothing
   plays.
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
@@ -2649,7 +2652,9 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   (`/references`, the design's simulations), their files with them.
 - `POST /api/v1/project/close`: back to the welcome screen. `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
-- `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched.
+- `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched. The path as the
+  list gives it, or one that comes to the same place; 404 `no_such_project` when none on the list is there (nothing is
+  taken off).
 - `PATCH /api/v1/prefs` `{openLastAtStart?: bool, followRuns?: bool}`. `followRuns` (on unless turned off; in the window
   under Scripts and the API on the Analyzer page): the window goes to whatever starts running. The state carries the
   preferences as `prefs`.

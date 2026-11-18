@@ -3026,7 +3026,7 @@ def test_outputs_off_silences_whatever_plays(ctl):
     time.sleep(0.3)
     assert ctl.outputs_off()["job"] == job["id"]
     assert ctl.wait_job(job["id"], 60)["state"] in ("done", "cancelled") and not ctl.status()["armed"]
-    assert ctl.outputs_off() == {"job": None, "live": False, "idle": False, "outputOn": ctl.status()["outputOn"]}   # nothing to stop: no harm
+    assert ctl.outputs_off() == {"job": None, "live": False, "idle": False, "relock": False, "outputOn": ctl.status()["outputOn"]}   # nothing to stop: no harm
 
 
 def test_the_sweeps_harmonics_do_not_move_with_a_correction_curve_or_calibration(ctl):

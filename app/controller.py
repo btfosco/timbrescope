@@ -1284,6 +1284,8 @@ class Controller:
             return "idle tone"
         if self.job is not None and self.job.state in ("running", "waiting") and self.qa is not None and self.qa.armed:
             return f"measuring · {ST.TITLES.get(self.job.step.get('measurement') or '', '')}"
+        if self._relocking is not None and self.qa is not None and self.qa.armed:
+            return "relock · 1000 Hz · -10.0 dBV"         # the tone measure_relock plays
         return None
 
     def calibration(self) -> dict:
@@ -5236,7 +5238,9 @@ class Controller:
         qa.unit = unit
         a = self.settings["analyzer"]
         qa.settle_s = BL.settle_wait(a.get("settle", "Measured"), unit)
-        if not a.get("demo"):
+        if not a.get("demo") and getattr(self, "_relocking", None) is None:
+            # while the relock is measured its readings time the clock, so no wait is put back on the driver (a settings
+            # change meanwhile takes effect when it ends)
             qa.relock_s = BL.relock_wait(a.get("relock", "Measured"), unit)
 
     def _baseline_of(self, serial: str, rate, wiring: str) -> Optional[dict]:
@@ -5833,7 +5837,8 @@ class Controller:
                                                                                 ("the tone between runs stopped", was_idle),
                                                                                 ("the relock measurement stopped", relock is not None)) if on))
             self._bump()
-            return {"job": job.id if job is not None else None, "live": was_live, "idle": was_idle, "outputOn": self._output_on()}
+            return {"job": job.id if job is not None else None, "live": was_live, "idle": was_idle, "relock": relock is not None,
+                    "outputOn": self._output_on()}
 
     def live_stop(self) -> dict:
         with self.lock:
@@ -7424,7 +7429,9 @@ class Controller:
 
     def forget_recent(self, path: str) -> dict:
         with self.lock:
-            self.store.forget(path)
+            if not self.store.forget(path):
+                raise ApiError(404, "no_such_project", f"No project at {path or '(no path given)'} is on the recent list: "
+                                                       "nothing was taken off it. Send the path as the list gives it.")
             self._bump()
             return {"recent": self.store.recent()}
 

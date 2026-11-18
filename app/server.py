@@ -809,7 +809,7 @@ class Handler(BaseHTTPRequestHandler):
     def delete_project(self):
         self._json(200, self.ctl.delete_project(str(self._body().get("confirm", ""))))
 
-    @route("DELETE", r"/api/v1/projects/recent", "Take a project off the recent list (nothing on disk is touched): {path}.")
+    @route("DELETE", r"/api/v1/projects/recent", "Take a project off the recent list (nothing on disk is touched): {path}, as the list gives it or one that comes to the same place (404 no_such_project: none on the list is there).")
     def delete_recent(self):
         self._json(200, self.ctl.forget_recent(str(self._body().get("path", ""))))
 
