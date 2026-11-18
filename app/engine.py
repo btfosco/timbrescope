@@ -1643,6 +1643,12 @@ def arm_dbv(meas: str, s: dict) -> float:
         return CEILING_DBV
 
 
+def trim_lo(f: float) -> float:
+    """The low edge of the band the trim reads THD+N over: 20 Hz, or for a tone under 13.3 Hz 1.5 times the tone, so its
+    second harmonic and up count wherever they fall."""
+    return min(20.0, 1.5 * float(f))
+
+
 def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool = False) -> Tuple[float, float]:
     """Short readings at `gen`, each followed by a correction towards the target (a gain that falls as the level
     rises, a device starting to compress, reads low otherwise), until the output is within TRIM_TOL_DB or TRIM_TRIES
@@ -1659,7 +1665,10 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
         if rec.overloaded:
             raise MeasureError(f"At {gen:+.2f} dBV in, the output overloaded the {ctx.qa.input_range:+d} dBV range: more than "
                                f"3 dB above {d['text']}, so the device's gain rises with level. Stopped there.")
-        tones = [M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz) for c in chans]
+        # THD+N from below the tone's second harmonic where that lies under 20 Hz: a 2 to 4 Hz tone's clipping puts most
+        # of its harmonics there, and from 20 Hz a device clipping hard read 1.2 % (-38.7 dB) at 2 Hz and ran on
+        tones = [M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz, lo=trim_lo(rec.tone_hz))
+                 for c in chans]
         out = max(t.fundamental_dbv for t in tones)
         thdn = max((t.thdn_db for t in tones if t.thdn_db is not None and math.isfinite(t.thdn_db)), default=None)
         err = d["targetDbv"] - out
@@ -2118,6 +2127,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # lagged the display by up to 85 s with averages), the first in a run
     newest = int(raw.arrays["L"].shape[0]) - 1 if meta.get("live") else 0
     sps, chans = {}, {}
+    misfit = {}                                   # per channel: the leakage model missed the bins it was fitted to
     f0, strongest = None, 0.0
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
@@ -2195,6 +2205,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         rh = M.analyse_tone_spectrum(spt, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"])
         rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi, **tone_kw) if (sync or leaky) else r
         fund = r.fundamental_dbv
+        misfit[c] = rn.leakage_misfit if rn.leakage_misfit is not None and abs(rn.leakage_misfit) > M.LEAK_MISFIT else None
         floors = dict(rh.harmonic_floors_dbc)
         x0 = M.aligned_mean(blocks, starts) if sync else blocks[newest]
         harm = [{"n": h, "hz": num(h * f0, 3), "dbc": num(v, 2), "dbv": num(rh.fundamental_dbv + v, 2),
@@ -2269,9 +2280,12 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     checks += out_of_band_checks(chans)
     over = [c for c in "LR" if c in chans and chans[c].get("thd") is not None and chans[c].get("thdn") is not None
             and chans[c]["thd"] > chans[c]["thdn"] + 0.2]
-    if over and harm_hi is None:
+    # (said only where a harmonic counted does lie above the band: a 31 Hz tone's H10 is at 313 Hz, and the check said
+    # they fell "as far as 21.6 kHz")
+    reach = min((maxh or 0) * float(f0 or 0.0), 0.45 * fs)
+    if over and harm_hi is None and reach > hi:
         checks.append({"level": "ok", "text": f"THD reads above THD+N: it counts harmonics to {g['harm']} wherever they fall, as far as "
-                                              f"{0.45 * fs / 1000:g} kHz, and some lie above the band THD+N stops at ({hi / 1000:g} kHz). "
+                                              f"{reach / 1000:.3g} kHz, and some lie above the band THD+N stops at ({hi / 1000:g} kHz). "
                                               "Harmonics counted: All in band keeps both to the band."})
     if leaky:
         how = ("leaks a tone across the whole band even on a bin (its sidelobes never vanish)" if win in LEAKY_FOR_NOISE else
@@ -2289,11 +2303,28 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # outside one resampled (Read the tone by is offered only when listening, and not where resampling just failed)
     onto_bin = ["Round to the FFT On"] if tone else ([] if fit.get("why") else ["Read the tone by Resample"])
     if over:
-        # those, or a window whose leakage stays far under the noise
-        ways = onto_bin + (["the Equiripple window"] if g["win"] != "Equiripple" else [])
-        checks.append({"level": "warn", "text": f"The tone's leakage through {g['win']} stands too far over what is left of the residual once it is "
-                                                f"taken off for its model to be trusted, so {'THD+N and SNR' if any(chans[c]['thdn'] is None for c in over) else 'SNR'} "
-                                                f"read nothing: the reading would be the model's error. {' or '.join(ways)} reads them."})
+        # what read nothing, per channel where the two differ or only one is over (the left's THD+N read -52 dB while
+        # the check said THD+N read nothing, the right's having read nothing); and why: the leakage too far over what
+        # it left, or a model that missed the bins it was fitted to. Only what puts the tone on a bin is named: the
+        # Equiripple window, named too, read nothing below 32k points, or 37 dB wrong at 4096
+        what = {c: "THD+N and SNR" if chans[c]["thdn"] is None else "SNR" for c in over}
+        side = {"L": "left", "R": "right"}
+        if len(over) == 2 and what["L"] == what["R"]:
+            subject = what["L"]
+        elif len(over) == 1:
+            subject = f"the {side[over[0]]} input's {what[over[0]]}"
+        else:
+            subject = f"the left input's {what['L']}, and the right's {what['R']},"
+        missed = [c for c in over if misfit.get(c) is not None]
+        if missed and len(missed) == len(over):
+            worst = max(abs(misfit[c]) for c in missed)
+            why = (f"couldn't be modelled closely enough to be taken off (the model missed the bins it was fitted to by "
+                   f"{100 * worst:.0f} %)")
+        else:
+            why = ("stands too far over what is left of the residual once it is taken off for its model to be trusted"
+                   + (" (or its model missed the bins it was fitted to)" if missed else ""))
+        checks.append({"level": "warn", "text": f"The tone's leakage through {g['win']} {why}, so {subject} read nothing: the reading "
+                                                "would be the model's error." + (f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
     elif lk:
         # a tone already on a bin leaks only through a window whose sidelobes never vanish (Kaiser): a cosine sum leaks none
         how = ("Hann or Blackman-Harris leaks none of a tone on a bin." if not window_between else

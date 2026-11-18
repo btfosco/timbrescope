@@ -377,3 +377,24 @@ def test_a_low_tone_is_probed_and_trimmed_on_readings_long_enough_to_read_its_th
     with pytest.raises(E.MeasureError, match="too few FFT bins up") as e:
         E.acquire_thd(E.Ctx(amp_at(192000), s))
     assert "nan" not in str(e.value) and "Is the device on" not in str(e.value)
+
+
+@pytest.mark.parametrize("rate,f", [(48000, 2.0), (48000, 3.0), (96000, 2.0), (96000, 3.0), (96000, 4.0)])
+def test_a_very_low_tone_driven_into_clipping_is_refused_not_run_on_as_short(rate, f):
+    """2 V asked of a 20 dB device that clips at 1 V, at 2 to 4 Hz: the trim read THD+N from 20 Hz, where a 2 Hz tone's
+    clipping harmonics mostly aren't (H3 at 6 Hz ... H9 at 18), so it read 1.2 % and 3.4 %, under the clipping bound,
+    and the run went on flagged only 'short'. From below the tone's second harmonic it reads 30 %, and is refused."""
+    s = amp_settings(drive="Output volts", outV=2.0, fft=131072, freq=f)
+    s["analyzer"]["rate"] = rate
+    with pytest.raises(E.MeasureError, match="it is clipping"):
+        E.acquire_thd(E.Ctx(amp_at(rate, clip_v=1.0), s))
+    assert E.trim_lo(f) == pytest.approx(1.5 * f) and E.trim_lo(1000.0) == 20.0
+
+
+def test_a_working_device_at_a_very_low_tone_runs_and_its_trim_counts_the_harmonics_under_20_hz():
+    s = amp_settings(drive="Output volts", outV=1.0, fft=131072, freq=2.0)
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(amp_at(48000), s)), s)
+    d = r["drive"]
+    assert d["achievedDbv"] == pytest.approx(0.0, abs=0.05) and d["shortDb"] < E.TRIM_SHORT_DB
+    assert d["thdnDb"] == pytest.approx(-58.7, abs=1.0)     # 12 V soft clip at 1 V: H3 -59 dB, at 6 Hz
+    assert not any(x["code"] in ("clipping", "short") for x in E.run_flags("thd", r))

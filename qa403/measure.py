@@ -616,7 +616,8 @@ class ToneResult:
     distortion_dbv: float = float("nan")   # the harmonics THD counts,
     noise_dbv: float = float("nan")        # and the SNR's noise (NaN where the ratio reads nothing)
     harmonics_unread: bool = False         # the tone is so few bins up that H2's lobe overlaps its own: THD, THD+N, SNR read nothing
-    leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over leak_trust() times what it left
+    leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over leak_trust() times what it left, or its model missed (below)
+    leakage_misfit: Optional[float] = None  # how far the leakage model missed the bins it was fitted to (leak_misfit); None: no model, or too few bins to tell
 
     @property
     def thd_pct(self) -> float:
@@ -657,6 +658,38 @@ LEAK_TRUST = {"hann": 10.0, "blackmanharris": 0.5, "flattop": 0.3, "kaiser14": 0
 def leak_trust(window_name: str) -> float:
     """How many times what it leaves the leakage taken off may be, through this window, for THD+N or SNR to be read."""
     return LEAK_TRUST.get(window_name, 1.0)
+
+
+# The bound above holds only where the model follows the leakage. It can fail to: for a tone a few bins up (31.3 Hz at
+# 8192 points, 5.3 bins), its harmonics' lobes leave only far bins to fit, where the offset and the image's phase look
+# alike, and the fit walked off (the offset 0.31 bin for a true 0.34). The model then stood twice or half the bins it
+# was fitted to, and what it left read THD+N 25 to 28 dB high, THD 51 dB, while the bound passed: the model's own error
+# was in what it left. So the model is held against those bins: where it stands LEAK_FIT_OVER times over the noise
+# (each bin then within about 15 % of it, by its beat with the noise alone), the median of (power - model) / model is
+# within a percent or two when it fits (0.014 at worst, over 5 to 400 bins, 4k to 64k points, 20 Hz to 5 kHz) and was
+# 0.37 to 1.0 where it walked off. Past LEAK_MISFIT the model is taken as out by that share of the leakage (a tone
+# drifting 500 ppm a block, resampled, missed by 0.26 and still read THD+N right, its leakage far under the rest).
+# Where too few fitted bins stand that far over the noise to tell (a 42.6 Hz tone at 8192 points, 7.3 bins up, its
+# harmonics' lobes covering the bins near it), it may be out by the whole of it unseen (it read THD+N 29 dB high,
+# and a 47 Hz tone's SNR 37 dB low, inside the bound). Either way a harmonic has to stand clear of that error in its
+# lobe, and the leakage taken off may be at most LEAK_ERR_TOL / that share times what it leaves, so that the model's
+# error moves THD+N or SNR at most 0.4 dB.
+LEAK_FIT_OVER = 100.0
+LEAK_FIT_BINS = 5                      # fewer such bins: nothing to tell by
+LEAK_MISFIT = 0.2
+LEAK_ERR_TOL = 0.1
+
+
+def leak_misfit(pwr: np.ndarray, leak: np.ndarray, fit_bins: np.ndarray, averages: int = 1) -> Optional[float]:
+    """How far a leakage model misses the bins it was fitted to: the median of (power - model) / model over those where
+    the model stands LEAK_FIT_OVER times over their noise (None: fewer than LEAK_FIT_BINS of them)."""
+    if not fit_bins.any():
+        return None
+    nf = float(np.median(pwr[fit_bins])) / _median_factor(averages)
+    m = fit_bins & (leak > LEAK_FIT_OVER * nf)
+    if np.count_nonzero(m) < LEAK_FIT_BINS:
+        return None
+    return float(np.median((pwr[m] - leak[m]) / leak[m]))
 HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
 
 
@@ -906,7 +939,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     med = _median_factor(s.averages)
     exact = frac == 0.0                           # a bin-centred tone: its harmonics sit exactly on their bins
     half = max(10.0, (lobe + 1) * s.bin_hz)
-    leak = None
+    leak = misfit = None
     hp = s.pwr                                    # what the harmonics are read from: the spectrum less the tone's leakage
     if frac != 0.0 or window_name not in _COSINE_SUMS:
         # The tone leaks past its lobe: between bins through any window, and on a bin through a window that isn't a
@@ -924,6 +957,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         floor = float(np.median(s.pwr[band])) / med
         if leak is not None:
             hp = s.pwr - leak
+            misfit = leak_misfit(s.pwr, leak, fit_bins, s.averages)
             if floor > 0:
                 over = np.flatnonzero(leak > 10 * floor)
                 if len(over):
@@ -935,6 +969,13 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     wgain = sw.pwr / np.where(s.pwr > 0, s.pwr, 1.0)            # the weighting's gain per bin (1 unweighted)
     hp_w = hp * wgain
     gate = harmonic_gate(s.averages, lobe, 1 if exact else 5, window_name=s.window)
+    # what the leakage model may be out by, as a share of the leakage: its usual error, what it was seen to miss the
+    # bins it was fitted to by, or for a tone between bins with too few of those to tell, the whole of it
+    model_err = LEAK_MODEL_ERR
+    if leak is not None and misfit is not None and abs(misfit) > LEAK_MISFIT:
+        model_err = abs(misfit)
+    elif leak is not None and misfit is None and not exact:
+        model_err = 1.0
     harmonics, floors, ph, ph_w = [], [], 0.0, 0.0
     for h in orders:
         c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is: on the bin, or searched over 2 bins either side
@@ -951,7 +992,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         noise = (2 * lobe + 1) * _local_noise(np.abs(hp) if leak is not None else hp, kh, lobe) / med
         if leak is not None:
             # and what the leakage model may be out by in this lobe: a harmonic has to stand clear of that as well
-            noise += LEAK_MODEL_ERR * float(leak[max(kh - lobe, 1):kh + lobe + 1].sum())
+            noise += model_err * float(leak[max(kh - lobe, 1):kh + lobe + 1].sum())
         if gated:
             p = raw - noise if raw > gate * noise else 0.0    # the floor isn't distortion; one not clear of it reads nothing
         else:
@@ -994,8 +1035,10 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # it, for this window: further over, the model's error (its offset and phase fitted from noisy bins) can be more
         # than what it leaves, and THD+N read 46 dB high or SNR 300 dB. Those read nothing (NaN) instead. A bin-centred
         # tone's leakage (Kaiser, Bartlett) is known but for its phase, and is taken off whatever its size.
-        if not exact:
-            trust = leak_trust(window_name)
+        trust = math.inf if exact else leak_trust(window_name)
+        if model_err > LEAK_MODEL_ERR:            # a model seen to miss, or that couldn't be checked (LEAK_ERR_TOL)
+            trust = min(trust, LEAK_ERR_TOL / model_err)
+        if math.isfinite(trust):
             thdn_ok = lk_w <= trust * rest_w
             snr_ok = lk_w <= trust * (rest_w - ph_w)
         leak_over = not (thdn_ok and snr_ok)
@@ -1017,7 +1060,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc,
                       thd_floor_db=db_power(sum(nz for _, nz in floors) / p1) if floors and p1 > 0 and sum(nz for _, nz in floors) > 0 else None,
                       notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))),
-                      leakage_over=leak_over, harmonics_unread=unread,
+                      leakage_over=leak_over, harmonics_unread=unread, leakage_misfit=misfit,
                       residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
                       distortion_dbv=db_power(ph) if not unread else float("nan"),
                       noise_dbv=db_power(rest_w - ph_w) if snr_ok else float("nan"))
