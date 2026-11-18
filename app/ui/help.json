@@ -1790,7 +1790,7 @@
   "trend_show": {
    "title": "What the graph follows",
    "paras": [
-    "Level: the RMS in the band, in dBV. Balance: the right input’s level less the left’s, in dB, for a volume control’s tracking or a channel that drifts. THD+N and THD: against the tone, in dB (with a tone playing). Frequency: of the largest tone in the band, interpolated between FFT bins to a small fraction of a bin: with Listen, a device’s own oscillator or a player’s clock drifting shows here. DC: the average voltage at the input, in millivolts; the analyzer’s inputs are AC-coupled, so only a changing DC gets through, as a slow wander."
+    "Level: the RMS in the band, in dBV. Balance: the right input’s level less the left’s, in dB, for a volume control’s tracking or a channel that drifts. THD+N and THD: against the tone, in dB (with a tone playing). Frequency: of the largest tone in the band, interpolated between FFT bins to a small fraction of a bin: with Listen, a device’s own oscillator or a player’s clock drifting shows here. A channel the tone doesn’t play has no tone of its own: its frequency and THD+N are a dash. DC: the average voltage at the input, in millivolts; the analyzer’s inputs are AC-coupled, so only a changing DC gets through, as a slow wander."
    ]
   },
   "cmrr": {

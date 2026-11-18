@@ -312,6 +312,29 @@ def test_a_trend_whose_thd_stayed_below_the_noise_says_so_not_that_it_only_liste
     assert model is None and "THD and THD+N need a tone playing: this run only listened." in said
 
 
+def test_the_trends_frequency_tile_gives_each_channel_its_own_unit_and_none_to_a_channel_not_played(app):
+    """Tone on the left only: the right read its noise's largest bin as '997.413 kHz span 29017.0 ppm', the unit taken
+    from the left's mean (1.002 kHz) and the figure from its own (997 Hz)."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(trend={"duration": 2, "fft": 8192}, path={"chan": "Left"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("trend", wait=True)
+    res = c.results("trend")
+
+    def freq(r):
+        t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.trend = " + json.dumps(r) + "; QA.S.ui.tilesAll = { trend: true }; return QA.tiles('trend');")))
+        return t[t.find("Frequency"):][:120], t
+    said, t = freq(res)
+    assert re.search(r"L 1\.\d+ kHz span", said) and re.search(r"R — not playing", said) and "ppm" not in said.split(" R ")[1]
+    assert re.search(r"THD\+N, lowest to highest .* R — not playing", t)
+    # two tones a little either side of 1 kHz: each in its own unit
+    R = res["results"]["channels"]["R"]
+    R["hz"] = dict(res["results"]["channels"]["L"]["hz"], mean=997.413, span=0.5)
+    said, _ = freq(res)
+    assert re.search(r"R 997\.413 Hz span", said) and "997.413 kHz" not in said
+
+
 # -- the window's layout and its words, piece by piece ------------------------------------------------------------------------
 RENDER = "QA.renderers.forEach(function (f) { f(); });"
 
