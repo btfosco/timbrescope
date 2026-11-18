@@ -949,16 +949,25 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         deaf = [st["f"] for st in steps if 2 * st["f"] > top]
         deaf_n = [st["f"] for st in steps if 2 * st["f"] > reach and 2 * st["f"] <= top] if lone else []
         if deaf:
-            f2 = 2 * min(deaf)
+            # the rate and band named take in the highest listed step's H2, not only the lowest's (the 20-30k band was
+            # named for steps whose H2 reached 40 kHz)
+            f2 = 2 * max(deaf)
             rate = next((r for r in (96000, 192000) if 0.45 * r >= f2 and 0.45 * r > top + 1.0), None)
             band = next((b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= f2), None)
             out.append({"level": "warn", "text": f"{which(deaf, 'second')} {W.hz(top)}, the reach of THD and THD+N: distortion there can't be seen."
                                                  + (f" {rate // 1000} kHz reaches it for THD, and with the {band} band for THD+N." if rate and band else
                                                     f" {rate // 1000} kHz reaches it for THD." if rate else "")})
         if deaf_n:
-            b = bands(2 * min(deaf_n))
+            b = bands(2 * max(deaf_n))                         # the bands that take in every listed step's H2
+            tail = f" {b[0].upper() + b[1:]} takes it into THD+N." if b else ""
+            if not b:
+                # none reaches the highest: the widest that reaches the lowest, and the steps it covers
+                wide = next((k for k in ("20-80k", "20-30k") if min(BAND_EDGES[k][1], top) >= 2 * min(deaf_n)), None)
+                if wide:
+                    to = max(f for f in deaf_n if 2 * f <= min(BAND_EDGES[wide][1], top))
+                    tail = f" The {wide} band takes it into THD+N for the steps to {W.hz(to)}."
             out.append({"level": "warn", "text": f"{which(deaf_n, 'second', bool(deaf))} the band's top, {W.hz(reach)}: THD counts it there (to {W.hz(top)}), "
-                                                 "THD+N leaves it out." + (f" {b[0].upper() + b[1:]} takes it into THD+N." if b else "")})
+                                                 "THD+N leaves it out." + tail})
         if not deaf and not deaf_n:
             odd = [st["f"] for st in steps if 3 * st["f"] > top >= 2 * st["f"]]
             odd_n = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"] and 3 * st["f"] <= top] if lone else []
@@ -4961,6 +4970,23 @@ def linear_reference(rows: List[dict], c: str) -> float:
     return float(np.median([st[c]["gain"] for st in pick]))
 
 
+def _stop_reach_checks(g: dict, f: float, fs: float) -> List[dict]:
+    """A level sweep's THD+N stop watches THD+N and THD, which see harmonics to 0.45 fs at most: a tone whose second or
+    third harmonic lies past that (8 kHz at 48 kHz: H3 at 24 kHz) can be driven into symmetrical clipping unseen. Said,
+    with the rate that reaches it."""
+    if g.get("stopAt", "Off") == "Off":
+        return []
+    top = 0.45 * fs
+    k = 2 if 2 * f > top else 3 if 3 * f > top else None
+    if k is None:
+        return []
+    rate = next((r for r in (96000, 192000) if r > fs and 0.45 * r >= k * f), None)
+    seen = "distortion" if k == 2 else "symmetrical clipping, only even-order distortion"
+    return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
+                                      f"reach of THD and THD+N at this rate: the THD+N stop couldn't see {seen}."
+                                      + (f" {rate // 1000} kHz reaches it." if rate else "")}]
+
+
 def analyse_tvl(raw: Raw, s: dict) -> dict:
     g = s["tvl"]
     steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting")), "tvl")
@@ -5026,6 +5052,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     checks += proof_checks(raw.meta, "dBV", "tvl")
     checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
+    checks += _stop_reach_checks(g, float(raw.meta.get("f") or g["freq"]), raw.fs)
     nm = noise_modulation(raw, steps, g, played)
     if nm and len(nm["ranges"]) > 1:
         checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])

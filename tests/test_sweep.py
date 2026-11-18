@@ -282,12 +282,12 @@ def test_the_reach_check_tells_thd_from_thdn():
     steps = [{"f": f, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}} for f in (2000.0, 10020.0, 12600.0, 15900.0, 20000.0)]
     out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 43200.0) if "harmonic" in c["text"]]
     assert out == ["4 steps from 10 kHz up have their second harmonic beyond the band's top, 20 kHz: THD counts it there (to 43.2 kHz), "
-                   "THD+N leaves it out. The 20-30k or 20-80k band takes it into THD+N."], out
+                   "THD+N leaves it out. The 20-80k band takes it into THD+N."], out
     assert not any("can't be seen" in t or "THD and THD+N" in t for t in out)
     # at 48 kHz: past 21.6 kHz neither figure sees H2; the 10 kHz step's H2 (20.05 kHz) is in THD alone
     out = [c["text"] for c in E._sweep_checks(steps, "L", 60.0, 20000.0, 21600.0) if "harmonic" in c["text"]]
     assert out[0].startswith("3 steps from 12.6 kHz up have their second harmonic beyond 21.6 kHz, the reach of THD and THD+N")
-    assert "96 kHz reaches it for THD" in out[0]
+    assert "96 kHz reaches it for THD, and with the 20-80k band for THD+N." in out[0], out[0]
     assert out[1].startswith("1 step at 10 kHz has its second harmonic beyond the band's top, 20 kHz: THD counts it there")
     # third harmonic past the band alone (7 kHz at 96 kHz): THD+N shows only even-order distortion
     out = [c["text"] for c in E._sweep_checks(steps[:1] + [{"f": 7000.0, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}}], "L", 60.0, 20000.0, 43200.0)]
@@ -323,3 +323,59 @@ def test_a_level_sweep_whose_thdn_stop_reads_nothing_goes_no_higher():
     assert "THD+N read nothing at step 1" in res.stopped and "larger FFT" in res.stopped
     res = S.level_sweep(qa, [-30.0, -27.0], 20.0, n=65536, stop_thdn_db=-40.0)       # a size that reads it: on as before
     assert res.stop_reason is None and len(res.steps) == 2 and all(math.isfinite(st.readings["L"].thdn_db) for st in res.steps)
+
+
+def test_the_thdn_stop_sees_clipping_when_the_band_leaves_the_harmonics_out():
+    """A band whose top lies under a 1 kHz tone's harmonics (20 Hz-1.5 kHz) read THD+N -58 dB at 33 % THD: the 1 % stop
+    never tripped, and the sweep played 10 dB into hard clipping. The stop watches THD as well, and says which tripped."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L"}, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.9)
+    qa = QA403(fake, settle_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(6.0)
+    levels = [-30.0 + 2 * k for k in range(16)]
+    res = S.level_sweep(qa, levels, 1000.0, n=16384, lo=20.0, hi=1500.0, stop_thdn_db=-40.0)
+    last = res.steps[-1].readings["L"]
+    assert res.stop_reason == "thdn" and len(res.steps) < len(levels), (res.stopped, len(res.steps))
+    assert last.thd_db > -40.0 and last.thdn_db < -40.0, (last.thd_db, last.thdn_db)
+    assert res.stopped.startswith(f"THD reached {last.thd_db:.1f} dB") and "THD+N, in the run's band of 20 Hz to 1.5 kHz, read" in res.stopped, res.stopped
+    # the band holding the harmonics: THD+N trips it, said as before
+    qa.arm(6.0)
+    res = S.level_sweep(qa, levels, 1000.0, n=16384, stop_thdn_db=-40.0)
+    assert res.stop_reason == "thdn" and res.stopped.startswith("THD+N reached ") and "band" not in res.stopped, res.stopped
+
+
+def test_the_reach_checks_band_takes_in_every_listed_steps_harmonic():
+    """The band named was worked out from the lowest listed step's H2 alone: at 96 kHz the 20-30k band was named for
+    steps from 10 to 20 kHz, yet left out the 15.9 and 20 kHz steps' H2 (31.8 and 40 kHz). The band named takes in the
+    highest step's; where none does, it says to which step the widest one reaches."""
+    from app import engine as E
+    st = lambda f: {"f": f, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}}          # noqa: E731
+    out = [c["text"] for c in E._sweep_checks([st(f) for f in (12600.0, 15900.0, 20000.0)], "L", 60.0, 30000.0, 43200.0)]
+    assert out == ["2 steps from 15.9 kHz up have their second harmonic beyond the band's top, 30 kHz: THD counts it there (to 43.2 kHz), "
+                   "THD+N leaves it out. The 20-80k band takes it into THD+N."], out
+    out = [c["text"] for c in E._sweep_checks([st(f) for f in (2000.0, 12600.0)], "L", 60.0, 20000.0, 43200.0)]
+    assert out[0].endswith("The 20-30k or 20-80k band takes it into THD+N."), out              # 25.2 kHz: either
+    # at 192 kHz (THD to 86.4 kHz) a step at 42 kHz has H2 at 84 kHz, past every band's top: the widest is named for the
+    # steps it covers
+    out = [c["text"] for c in E._sweep_checks([st(f) for f in (12600.0, 20000.0, 30000.0, 42000.0)], "L", 60.0, 20000.0, 86400.0)]
+    assert out[0].endswith("The 20-80k band takes it into THD+N for the steps to 30 kHz."), out
+
+
+def test_the_level_stop_places_its_level_by_the_input_it_came_from():
+    """A 20 dB divider before IN L only: the stop said 'about +31.0 dBV on the inputs' of L's level at the device's
+    output, when IN L would get about +11 dBV. With unequal gains before the inputs it says which input, and that input's
+    level beside it; before the first step (no channel read yet) each input's."""
+    qa, _ = armed(dut_gain_db=35.0)
+    qa.ext_db = (-20.0, 0.0)
+    res = S.level_sweep(qa, [-30.0, -28.0, -26.0, -24.0, -22.0], 1000.0, n=8192, channels="LR", stop_level_dbv=30.0,
+                        gain_guess_db=35.0)
+    assert res.stop_reason == "level" and "on the inputs" not in res.stopped, res.stopped
+    assert "at the device's output on L (" in res.stopped and " dBV on IN L)" in res.stopped, res.stopped
+    lvl = float(res.stopped.split("about ")[1].split(" dBV")[0])
+    on = float(res.stopped.split("(")[1].split(" dBV")[0])
+    assert on == pytest.approx(lvl - 20.0, abs=0.05) and lvl > 30.0, res.stopped
+    qa2, _ = armed(dut_gain_db=35.0)
+    qa2.ext_db = (-20.0, 0.0)
+    res2 = S.level_sweep(qa2, [-30.0, -20.0], 1000.0, n=8192, channels="LR", stop_level_dbv=4.0, gain_guess_db=35.0)
+    assert res2.stop_reason == "level" and res2.stopped.startswith(
+        "step 1 would put about +5.0 dBV at the device's output (-15.0 dBV on IN L, +5.0 dBV on IN R), above"), res2.stopped
