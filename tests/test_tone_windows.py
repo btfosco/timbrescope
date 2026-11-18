@@ -287,3 +287,18 @@ def test_a_perfect_sine_reads_level_both_peaks_and_crest_true_off_whole_cycles()
                                                                "fund": "Strongest peak"}))
     L = r["channels"]["L"]
     assert L["asym"] == pytest.approx(0.0, abs=0.01) and L["crest"] == pytest.approx(3.01, abs=0.01) and L["rmsWide"] == pytest.approx(-6.021, abs=0.005)
+
+
+@pytest.mark.parametrize("fm", [60.0, 59.95, 50.03])
+def test_the_mains_frequency_has_no_bias_from_its_own_multiples(fm):
+    """Exactly 60 Hz hum with its 2nd and 3rd multiples on one 32k block read 59.9868 Hz ('59.99') every time: the
+    untapered search was pulled by the other multiples' skirts and the line's mirror image."""
+    fft = 32768
+    t = np.arange(fft) / FS
+    x = np.random.default_rng(1).normal(0, 2e-9 * math.sqrt(FS / 2), fft)
+    for m, v in ((1, 10e-6), (2, 3e-6), (3, 5e-6)):
+        x += v * math.sqrt(2) * np.sin(2 * np.pi * m * fm * t + 0.3 * m)
+    raw = E.Raw("noise", FS, {"L": x[None, :], "R": x[None, :].copy()}, {"input_range": 0, "overloaded": False,
+                 "block_starts": [0], "block_segments": [0]})
+    r = E.analyse_noise(raw, ST.validate_patch(ST.defaults(), {"noise": {"fft": fft, "avg": 1, "mains": 50 if fm < 55 else 60}}))
+    assert r["mainsHz"] == pytest.approx(fm, abs=0.002)

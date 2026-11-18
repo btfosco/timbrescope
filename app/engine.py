@@ -2735,6 +2735,9 @@ def mains_cycle(xs: Dict[str, np.ndarray], fs: int, mains: float, lines: Dict[st
         x = np.concatenate([np.asarray(b, dtype=float) - float(np.mean(b)) for b in raw_xs[c0]])
         t = np.arange(len(x)) / fs
         target = l0["n"] * mains
+        # tapered (Hann): untapered, the other multiples' and the line's own mirror image's skirts pulled the peak, a
+        # fixed 0.013 Hz on one 32k block ("59.99 Hz" for exactly 60)
+        x = x * M.window("hann", len(x))
 
         def strength(ft):
             w = 2 * np.pi * ft * t
@@ -2743,7 +2746,14 @@ def mains_cycle(xs: Dict[str, np.ndarray], fs: int, mains: float, lines: Dict[st
         grid = np.linspace(target - span, target + span, 41)
         k = int(np.argmax([strength(ft) for ft in grid]))
         fine = np.linspace(grid[max(k - 1, 0)], grid[min(k + 1, 40)], 21)
-        f = float(fine[int(np.argmax([strength(ft) for ft in fine]))]) / l0["n"]
+        sf = [strength(ft) for ft in fine]
+        j = int(np.argmax(sf))
+        f = float(fine[j])
+        if 0 < j < 20:                                    # between the fine grid's points: a parabola through the top three
+            den = sf[j - 1] - 2 * sf[j] + sf[j + 1]
+            if den < 0:
+                f += 0.5 * (sf[j - 1] - sf[j + 1]) / den * float(fine[1] - fine[0])
+        f /= l0["n"]
     period = 1.0 / f
     out = {"ms": 2000.0 * period, "dt": 2.0 * period / HUM_FOLD_POINTS, "hz": num(f, 4), "locked": locked, "pp": {}}
     chs = list(xs)
