@@ -2228,11 +2228,13 @@ The results also say `kind` and `maxOrder`.
 with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
 multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
 The results add `crosstalk {LR, RL: {f, db, floor, bound, worst {db, hz, bound}, floorWorst}}` (the listening input at each tone
-against the driven one, its bin's power less the noise round it, null within 9 dB of that noise; `bound` per tone the noise with
-that threshold on it, what an uncounted tone is under; `worst` the largest of: the readings 30 dB or more clear of the noise
-(figures), the most a reading nearer the noise can hide (its bin's amplitude with one bin's noise, ten times the expected power,
-added in phase, rounded up) and the uncounted tones' bounds; `bound` true where that largest is a bound, which the leak at every
-tone is then under, by some decibels near the noise; `floorWorst` the highest uncounted bound) and per channel `snrSine` (the SNR the sine of `level`, the output's peak, would have: `snr` plus `level` less `rms`) and `snr` (the tones' total over the noise in
+against the driven one, its bin's power less the noise round it, null within 9 dB of that noise; `bound` per tone, counted or
+not, the most its leak can be: its bin's amplitude with one bin's noise (ten times the expected power) added in phase, rounded
+up, since the noise can stand against a leak as well as with it; `worst` the largest of the readings 30 dB or more clear of the
+noise (figures) and the other tones' bounds; `bound` true where that largest is a bound, which the leak at every tone is then
+under, by some decibels near the noise, and `hz` then the tone that sets it, which is not always where the leak leads (where the
+noise is higher there than at the leading tone); `floorWorst` the highest uncounted bound, what every tone is under when none
+counts) and per channel `snrSine` (the SNR the sine of `level`, the output's peak, would have: `snr` plus `level` less `rms`) and `snr` (the tones' total over the noise in
 the band with the generator off, dB) and `noiseOff` (dBV).
 
 ### DIM (dynamic intermodulation)
