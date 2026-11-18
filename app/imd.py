@@ -2,7 +2,7 @@
 single tone's harmonics can miss (they fall where nothing else does, often inside the band).
 
   SMPTE (RP120)  60 Hz + 7 kHz, 4:1    the sidebands 7 kHz ± n x 60 Hz out to about ±750 Hz (n = 1..12, orders 2-13;
-                                       n = 1..15 with a 50 Hz low tone), against the 7 kHz tone
+                                       n = 1..14 or 15 with a 50 Hz low tone, as it plays on the bins), against the 7 kHz tone
   DIN (45403)    250 Hz + 8 kHz, 4:1   the same, around 8 kHz, its first two sideband pairs (d2 and d3)
   CCIF (ITU-R)   19 + 20 kHz, 1:1      d2 at 1 kHz (f2 - f1) and d3 at 18 and 21 kHz (2f1 - f2, 2f2 - f1), against both
                                        tones' RMS sum
@@ -353,7 +353,7 @@ def standard_max_order(std: str, kind: str, f1: Optional[float] = None) -> int:
 def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None, f1: Optional[float] = None) -> dict:
     """How a two-tone recording is read: {kind, max_order, ref}. kind: "Sidebands" (a low tone modulating a high one:
     products at f2 +/- n f1, against f2) or "Difference" (two close tones: products at multiples of f2 - f1 and beside
-    the pair). max_order: the standard's own (standard_max_order: SMPTE 13, or 16 with a 50 Hz low tone; DIN and difference
+    the pair). max_order: the standard's own (standard_max_order: SMPTE 13, or 15 or 16 with a 50 Hz low tone as it plays on the bins; DIN and difference
     tones 3; other sidebands 5) unless the settings say more or fewer. ref, for difference tones: "rms" (both tones, the root of their squares' sum), "both" (their voltages
     summed) or "one" tone. sum: "volts" (an order's products add as voltages, the orders as powers) or "power" (all as
     powers)."""
@@ -506,20 +506,32 @@ MASK_ORDERS_OVER = 7           # the known-component mask takes the products thi
 
 def _known_mask(sp: M.Spectrum, std: str, f1: float, f2: float, fs: int, kind: Optional[str],
                 max_order: Optional[int] = None) -> np.ndarray:
-    """The bins holding a known component: the two tones, every product to a high order (MASK_ORDERS_OVER past the
-    highest read, 9 at least: a reading's neighbours included), and the tones' harmonics, each with its lobe and a bin
-    either side. Masked only to order 9 while SMPTE reads to 13 (16 at 50 Hz), at 192 kHz on 32k (the low tone 10 bins
-    wide) the noise window found its clean bins on the sidebands of order 10 and up, and real products read 'below the
-    noise'."""
-    lobe = M._LOBE[WINDOW] + 1
+    """The bins holding a known component: the two tones, the products, and the tones' harmonics, each with its lobe
+    and a bin either side. Sidebands: every f2 +/- n f1 in the record, whatever the order read, since a device makes
+    them past the orders read and the noise window widens until it finds clean bins (masked only to a few orders past
+    the highest read, at 192 kHz on 32k the window found them on the unmasked sidebands of higher order, and products
+    60 dB over the true floor read 'below the noise'). With the low tone too few bins wide for that margin, each
+    sideband's mask narrows to leave the bins halfway between: both tones are bin-centred, so every sideband sits on a
+    bin and the window's leakage ends within its lobe. Other kinds: the products MASK_ORDERS_OVER orders past the
+    highest read, 9 at least."""
+    lobe = M._LOBE[WINDOW]
+    half = lobe + 1
     mask = np.zeros(len(sp.pwr), dtype=bool)
     top = int(max_order or spec(std, None, kind)["max_order"])
-    fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, top + MASK_ORDERS_OVER), avoid_harmonics=False)]
+    kind = spec(std, None, kind)["kind"]
+    if kind == "Sidebands" and f1 > 0:
+        step = int(round(f1 / sp.bin_hz))                 # the sidebands' spacing in bins
+        half = min(lobe + 1, max(lobe - 1, (step - 2) // 2))
+        reach = int(math.ceil(max(f2, sp.f[-1] - f2) / f1))
+        fr = [f1, f2] + [f2 + j * f1 for j in range(-reach, reach + 1) if j]
+    else:
+        fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, top + MASK_ORDERS_OVER), avoid_harmonics=False)]
     fr += [m * f1 for m in range(2, HARMONICS_AVOIDED + 1)] + [m * f2 for m in range(2, HARMONICS_AVOIDED + 1)]
-    for f in fr:
-        if 0 < f < sp.f[-1]:
-            k = int(round(f / sp.bin_hz))
-            mask[max(0, k - lobe):k + lobe + 1] = True
+    fr = np.asarray(fr, dtype=float)
+    ks = np.rint(fr[(fr > 0) & (fr < sp.f[-1])] / sp.bin_hz).astype(int)
+    for d in range(-half, half + 1):
+        idx = ks + d
+        mask[idx[(idx >= 0) & (idx < len(mask))]] = True
     return mask
 
 
@@ -1081,7 +1093,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "
                                                 "lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains "
                                                 "plays 50 Hz instead; a pass with the high tone alone shows the ripple sidebands by themselves."})
-    elif mains and raw.arrays["L"].shape[-1] > 0:
+    elif mains and std not in PERIODIC and raw.arrays["L"].shape[-1] > 0:      # Multitone and NPR have no sidebands
         hit = mains_orders(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how["kind"], how["max_order"], mains)
         if hit:
             ords = ", ".join(str(o) for o, _ in hit[:-1]) + (" and " if len(hit) > 1 else "") + str(hit[-1][0])

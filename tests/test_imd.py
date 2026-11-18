@@ -489,6 +489,42 @@ def test_smpte_s_thirteen_orders_read_right_with_the_low_tone_ten_bins_wide(low)
     assert r["floor"] < -140
 
 
+@pytest.mark.parametrize("low", [60.0, 50.0])
+@pytest.mark.parametrize("mo", [2, 3, 5, 9])
+def test_fewer_orders_read_than_the_device_makes_still_read_right_with_the_low_tone_ten_bins_wide(low, mo):
+    # the mask followed the orders read (read + 7): reading to the 2nd, 3rd or 5th order of a device with sidebands to
+    # order 20, the noise window found the unmasked sidebands past them and every order read 'below the noise'
+    from qa403 import signals
+    fs, n = 192000, 32768
+    f1, f2 = signals.bin_centred(low, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    w1 = 2 * np.pi * f1 * t
+    env = 1 + sum(1e-3 * np.cos(k * w1 + 0.3 * k) for k in range(1, 20))
+    x = 0.8 * np.sin(w1) + 0.2 * env * np.sin(2 * np.pi * f2 * t) + 1e-8 * np.random.default_rng(2).standard_normal(n)
+    r = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", mo, "one", None, "volts")
+    assert r["imd"] == pytest.approx(10 * math.log10((mo - 1) * 1e-6), abs=0.05)
+    assert all(v == pytest.approx(-60.0, abs=0.1) for v in r["orders"].values())
+    assert r["floor"] < -140
+
+
+def test_a_clipping_device_s_weak_order_reads_at_32k_as_at_131k_with_the_low_tone_ten_bins_wide():
+    # asymmetric clipping: sidebands of every order. At 192 kHz on 32k the noise window went past the masked orders
+    # (to 20) onto the device's own sidebands: the floor read 20 dB high and order 9 (-65.9 dB) 'below the noise'
+    from qa403 import signals
+    fs = 192000
+    got = {}
+    for n in (32768, 131072):
+        f1, f2 = signals.bin_centred(60.0, fs, n), signals.bin_centred(7000.0, fs, n)
+        t = np.arange(n) / fs
+        s = 0.8 * np.sin(2 * np.pi * f1 * t) + 0.2 * np.sin(2 * np.pi * f2 * t)
+        x = s + 0.05 * s ** 2 - 0.8 * np.clip(s - 0.85, 0, None) + 1e-7 * np.random.default_rng(3).standard_normal(n)
+        got[n] = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 13, "one", None, "volts")
+    a, b = got[32768], got[131072]
+    assert all(v is not None for v in a["orders"].values())
+    assert all(a["orders"][o] == pytest.approx(b["orders"][o], abs=0.5) for o in b["orders"])
+    assert a["floor"] < b["floor"] + 8                     # 4 x the bin width: 6 dB more noise in each lobe, no more
+
+
 def test_a_sweep_s_worst_is_under_its_quietest_unseen_step_s_bound_not_the_last_step_s():
     from app import words as W
     sweep = dict(std="SMPTE", mode="Sweep", maxOrder="4 pairs (orders 2–5)", step=10.0, fft=32768, floor="Off")
@@ -519,6 +555,22 @@ def test_sidebands_on_a_multiple_of_the_mains_are_warned_of_not_only_a_low_tone_
     w = warns(60.0)                                   # the low tone on the mains: the warning there was, alone
     assert len(w) == 1 and "sits on the mains frequency" in w[0]
     assert warns(60.0, std="DIN") == []
+
+
+@pytest.mark.parametrize("std", ["Multitone", "NPR"])
+@pytest.mark.parametrize("mains", [50.0, 60.0])
+def test_multitone_and_npr_have_no_sidebands_to_warn_of_on_the_mains(std, mains):
+    # read from gap bins and notches, they have no sidebands, orders or high tone: the check spoke of 'Order 4 of the
+    # sidebands (60.0 Hz from the high tone)', (order - 1) x 20 Hz, on every default run on 60 Hz mains
+    for rate, fft in ((48000, 65536), (192000, 32768)):
+        s = ST.defaults()
+        s["imd"].update(dict(std=std, fft=fft))
+        s["noise"]["mains"] = mains
+        qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}), sample_rate=rate, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+        assert not [ch["text"] for ch in r["checks"] if "sidebands" in ch["text"] or "high tone" in ch["text"]]
 
 
 def test_a_multitone_s_and_dim_s_level_is_the_output_s_peak_through_a_device_that_isn_t_flat():

@@ -712,6 +712,10 @@ def test_the_standard_s_order_count_is_the_one_read(app):
     c.set(imd={"std": "SMPTE", "lowTone": "Off the mains"}, noise={"mains": 60})
     off = run(tmp, c, ctl, "return QA.panels('imd');")
     assert "The standard’s: 13th, to ±750 Hz" in got["SMPTE"] and "The standard’s: 16th, to ±750 Hz" in off
+    # from the low tone as played: 50 Hz on a 131k block at 48 kHz is 50.17 Hz, and 14 x 50.17 Hz is past 750 Hz
+    c.set(imd={"std": "SMPTE", "lowTone": "Off the mains", "fft": 131072}, noise={"mains": 60})
+    off131 = run(tmp, c, ctl, "return QA.rate() + ' ' + QA.panels('imd');")
+    assert off131.startswith("48000 ") and "The standard’s: 15th, to ±750 Hz" in off131
     assert "The standard’s: 3rd" in got["DIN"] and "The standard’s: 3rd" in got["CCIF"] and "The standard’s: 5th" in got["Custom"]
 
 
