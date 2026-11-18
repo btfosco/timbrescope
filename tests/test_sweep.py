@@ -265,3 +265,18 @@ def test_the_reach_check_tells_thd_from_thdn():
     out = [c["text"] for c in E._sweep_checks(steps[:1] + [{"f": 7000.0, "settled": None, "L": {"thd": -49.0, "thdn": -49.0}}], "L", 60.0, 20000.0, 43200.0)]
     assert out == ["1 step from 7 kHz up has its third harmonic beyond the band's top, 20 kHz: THD counts it there, THD+N leaves it out, "
                    "so THD+N there shows even-order distortion only."], out
+
+
+def test_the_level_stop_says_where_its_level_is():
+    """Behind a 20 dB divider the readings are at the device's output, 20 dB above the analyzer's inputs: the stop said
+    '+51.0 dBV on the inputs' when the inputs would get +31.0 dBV. Both are said; with nothing before the inputs, one."""
+    qa, _ = armed(dut_gain_db=35.0)
+    qa.ext_db = (-20.0, -20.0)
+    res = S.level_sweep(qa, [-30.0, -20.0, -10.0, 0.0], 1000.0, n=8192, stop_level_dbv=35.0, gain_guess_db=55.0)
+    assert res.stop_reason == "level" and "at the device's output (" in res.stopped and "dBV on the analyzer's inputs)" in res.stopped, res.stopped
+    lvl = float(res.stopped.split("about ")[1].split(" dBV")[0])
+    on = float(res.stopped.split("(")[1].split(" dBV")[0])
+    assert on == pytest.approx(lvl - 20.0, abs=0.05)
+    qa2, _ = armed(dut_gain_db=35.0)
+    res2 = S.level_sweep(qa2, [-30.0, -20.0, -10.0, 0.0], 1000.0, n=8192, stop_level_dbv=15.0, gain_guess_db=35.0)
+    assert res2.stop_reason == "level" and "dBV on the inputs, above" in res2.stopped and "device's output" not in res2.stopped, res2.stopped
