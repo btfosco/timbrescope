@@ -1991,6 +1991,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         blocks = raw.arrays[c].astype(float)
         sp = (M.average_spectra(list(blocks), fs, win, "sync" if sync else "power", None if sync else exp_weights(g, len(blocks)), starts)
               if len(blocks) > 1 else M.spectrum(blocks[0], fs, win))
+        if not sync:
+            # live blocks at the Faster hop overlap (87.5 % at 128k): the harmonic gate and the floors take the Welch
+            # count, not N (17 % of absent harmonics read as figures at 128k with 8 averages, for a stated 1 %)
+            effective_averages(sp, starts, meta.get("block_segments"))
         sps[c] = sp
     # The fundamental: the generator's tone, a typed frequency, or the strongest peak, and that across both inputs (it
     # was the left input's alone: with a signal on the right only, the right was read against the left's noise).
@@ -2045,11 +2049,13 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             effective_averages(spn, starts, meta.get("block_segments"))
             spt = spn
         elif leaky:
-            spn = M.average_spectra(list(blocks), fs, "hann", "power") if len(blocks) > 1 else M.spectrum(blocks[0], fs, "hann")
+            spn = effective_averages(M.average_spectra(list(blocks), fs, "hann", "power"), starts, meta.get("block_segments")) if len(blocks) > 1 else M.spectrum(blocks[0], fs, "hann")
             spt = (M.average_spectra(list(blocks), fs, "hann", "sync" if sync else "power", None if sync else exp_weights(g, len(blocks)), starts)
                    if len(blocks) > 1 else spn)
+            if not sync:
+                effective_averages(spt, starts, meta.get("block_segments"))
         elif sync:
-            spn = M.average_spectra(list(blocks), fs, win, "power")
+            spn = effective_averages(M.average_spectra(list(blocks), fs, win, "power"), starts, meta.get("block_segments"))
             spt = sp
         else:
             spn = spt = sp
@@ -2912,6 +2918,9 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     for c in "LR":
         blocks = raw.arrays[c].astype(float)
         sp = M.average_spectra(list(blocks), fs, win, "power", exp_weights(g, len(blocks))) if len(blocks) > 1 else M.spectrum(blocks[0], fs, win)
+        # live blocks at the Faster hop overlap: the noise statistics (the density's median, the hum gates, the spur
+        # thresholds) take the Welch count, not N (the density read 0.5 dB low at 128k)
+        effective_averages(sp, starts, segments)
         sps[c] = sp
         rms = _band_rms(sp, lo, hi, wt)
         # the multiples sought at the mains as it is, not as the project says it (E5): measured from the spectrum where

@@ -152,3 +152,37 @@ def test_the_notch_stops_short_of_h2():
     r = M.analyse_tone(x, FS, f, lo=10.0, hi=20000.0)
     assert r.thdn_db == pytest.approx(-60.0, abs=0.1) and r.thd_db == pytest.approx(-60.0, abs=0.1)
     assert f + r.notch_hz < 2 * f - 2 * FS / n
+
+
+def _live_raw(x, fft, starts, meas):
+    blocks = np.stack([x[s:s + fft] for s in starts]).astype(np.float64)
+    meta = {"live": True, "tone": meas == "thd", "f": round(1000 * fft / FS) * FS / fft, "dbv": -3.0, "channels": "L", "fft": fft,
+            "avg": len(starts), "exact": False, "drive": None, "load_ohms": 0, "ext_db": [0, 0], "input_range": 0, "output_range": 8,
+            "overloaded": False, "block_starts": list(starts), "block_segments": [0] * len(starts)}
+    return E.Raw(meas, FS, {"L": blocks, "R": blocks.copy()}, meta)
+
+
+def test_live_blocks_that_overlap_count_as_the_averages_they_are_worth(monkeypatch):
+    """Live mode's Faster hop overlaps the blocks 87.5 %: 8 of them are worth about 2 independent averages. Only the
+    resampled path said so; the analyzer's own tone and Noise & hum took 8, so 17 % of absent harmonics read as figures
+    (for a stated 1 %) and the noise density read 0.5 dB low at 128k."""
+    fft, hop = 16384, 2048
+    starts = [i * hop for i in range(8)]
+    rng = np.random.default_rng(4)
+    n = hop * 7 + fft
+    f0 = round(1000 * fft / FS) * FS / fft
+    x = 0.7 * math.sqrt(2) * np.sin(2 * np.pi * f0 * np.arange(n) / FS) + rng.normal(0, 1e-6, n)
+    seen = []
+    real = M.analyse_tone_spectrum
+    monkeypatch.setattr(M, "analyse_tone_spectrum", lambda sp, *a, **k: (seen.append(sp.averages), real(sp, *a, **k))[1])
+    E.analyse_thd(_live_raw(x, fft, starts, "thd"), ST.validate_patch(ST.defaults(), {"thd": {"fft": fft, "avg": 8, "xtalk": "Off"}}))
+    assert seen and set(seen) == {2}
+    monkeypatch.setattr(M, "analyse_tone_spectrum", real)
+    dens, fft, hop = 20e-9, 131072, 16384
+    starts = [i * hop for i in range(8)]
+    got = []
+    for seed in range(4):
+        xn = np.random.default_rng(seed).normal(0, dens * math.sqrt(FS / 2), hop * 7 + fft)
+        r = E.analyse_noise(_live_raw(xn, fft, starts, "noise"), ST.validate_patch(ST.defaults(), {"noise": {"fft": fft, "avg": 8}}))
+        got.append(r["channels"]["L"]["density"]["at"]["1000"])
+    assert 20 * math.log10(np.mean(got) / 20.0) == pytest.approx(0.0, abs=0.25)        # it read -0.67 dB on these
