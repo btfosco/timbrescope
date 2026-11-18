@@ -17,8 +17,9 @@ have it (3.01 dB lower); "One tone" (3.01 dB higher). The nine products of DIM a
 
 The level is the composite's peak, given as the sine with the same peak (as the APx500 sets it): the ceiling is a
 peak, and a two-tone signal at "0 dBV" peaks where a 0 dBV sine does. Every product is read like a harmonic, its lobe's
-power less the noise beside it, and none is claimed within 6 dB of the floor. IMD is the products' sum against the
-reference tone (each counted only 6 dB clear of its floor, so a clean device reads as below the noise, with a bound: the
+power less the noise beside it, and none is claimed within 6 dB of the floor (seen_gate: the gate rises with the
+number of products read, about 6.5 to 8 dB). IMD is the products' sum against the reference tone (each counted only
+that far clear of its floor, so a clean device reads as below the noise, with a bound: the
 detection threshold summed the way the reading is); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
 A sweep steps the level (by the generator, or at the device's output from a probe of the gain) and can stop at an IMD
 limit, as the level sweep does at THD+N.
