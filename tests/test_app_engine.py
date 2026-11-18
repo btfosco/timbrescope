@@ -121,6 +121,37 @@ def test_settling_is_timed_from_a_change_on_every_range_the_runs_own_too():
     timed = [(rng, changed) for n, rng, changed in fake.log if n > 1 << 18]          # the settling records
     assert [rng for rng, _ in timed] == list(ST.RANGES) and all(changed for _, changed in timed)
     assert set(r["settleS"]) == {str(x) for x in ST.RANGES} and q.input_range == 0
+    # each counted from its own change: the driver's wait, and the lead-in before the record's first frame
+    assert all(E.TIMING_WAIT_S + 2048 / 48000 <= v < E.TIMING_WAIT_S + 2048 / 48000 + 0.05 for v in raw.meta["settle_since_s"].values())
+
+
+def test_the_attenuator_s_release_is_counted_from_leaving_it():
+    # a simulated attenuator reading 24 dB low for 0.62 s after leaving +24 dBV and up: the release reads 0.62 s or a
+    # window more, never less (counting only the driver's wait, it read 0.60 s: the lead-in was left out)
+    class SlowRelease(FakeAnalyzer):
+        RELEASE_S, out_at = 0.62, None
+        def write_register(self, reg, value):
+            if reg == E.P.REG_INPUT_RANGE and E.P.INPUT_RANGES_DBV[self.registers.get(reg, 7)] >= 24 > E.P.INPUT_RANGES_DBV[value]:
+                self.out_at = self._clock()
+            super().write_register(reg, value)
+        def _process(self, out, delay, started, frames_before, rng):
+            data = super()._process(out, delay, started, frames_before, rng)
+            if self.out_at is None:
+                return data
+            fs = E.P.RATE_CODES[self.registers.get(E.P.REG_SAMPLE_RATE, 0)]
+            l, r = E.P.deinterleave_in(data)
+            t = started + (frames_before + np.arange(len(l))) / fs - self.out_at
+            g = np.where((t >= 0) & (t < self.RELEASE_S), 10 ** (-24 / 20), 1.0)
+            return E.P.interleave_in(np.round(l * g).astype(np.int64), np.round(r * g).astype(np.int64))
+    for rng in (6, 0):                                   # 0 dBV by way of +6 dBV and the wait there
+        fake = SlowRelease(wiring={"IN L": "OUT L", "IN R": "OUT R"})
+        q = QA403(fake, relock_s=0, settle_s=0.3)
+        q.connect()
+        q.arm(0.0)
+        s = cfg(path={"mode": "Unbalanced"}, thd={"level": -6.0, "fft": 16384, "avg": 1, "range": rng, "release": "Measure", "freq": 1000.0})
+        raw, r = run(q, "thd", s)
+        for c in "LR":
+            assert 0.62 <= r["releaseS"][c] <= 0.62 + E.RELEASE_WINDOW_S + 0.02
 
 
 def test_frequency_response_by_log_sweep_and_its_display_options(qa):

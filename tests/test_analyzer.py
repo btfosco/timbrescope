@@ -122,6 +122,15 @@ def test_overload_is_the_block_s_own_not_the_lead_in_s():
     assert not qa.record_waveform(16384, left=wave).overloaded
 
 
+def test_a_recording_says_how_long_after_the_range_change_its_stream_began():
+    qa, fake = connected(settle_s=0.2)
+    qa.set_input_range(6)
+    rec = qa.record(2048)
+    assert 0.2 <= rec.since_change_s < 0.3 and rec.block_start == 2048
+    later = qa.record(2048)                                     # no change since: counted from the same one
+    assert later.since_change_s > rec.since_change_s
+
+
 def test_output_range_choice():
     qa = QA403(FakeAnalyzer())
     assert qa.output_range_for(np.sqrt(2) * 10 ** (-20 / 20)) == -12

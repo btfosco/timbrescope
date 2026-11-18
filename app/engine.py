@@ -1664,7 +1664,10 @@ def acquire_thd(ctx: Ctx) -> Raw:
         finally:
             if wait0 is not None:
                 qa.settle_s = wait0
-        release = {"L": rr.left.astype(np.float32), "R": rr.right.astype(np.float32), "settle_s": TIMING_WAIT_S}
+        # counted from leaving the attenuated ranges: on the way to 0 dBV, the change to +6 dBV and the wait there before it
+        out_at = getattr(qa, "attenuator_out_at", None)
+        via = max(0.0, float(qa.input_changed_at) - float(out_at)) if out_at is not None and out_at > -1e8 else 0.0
+        release = {"L": rr.left.astype(np.float32), "R": rr.right.astype(np.float32), "settle_s": _since_change(rr, fs) + via}
         ctx.check()
     per = max(1, min(n_avg, MAX_FRAMES // fft, max(1, (1 << 22) // fft)))
     while True:
@@ -2131,7 +2134,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                     f"{RELEASE_RECORD_S:g} s: this unit's attenuator releases slowly. A longer wait after a range change is safer."})
         else:
             checks.append({"level": "ok", "text": f"The attenuator's release: the tone read within {RELEASE_WITHIN_DB:g} dB {worst:.2f} s after leaving the "
-                                                  "+42 dBV range (the driver's wait included)."})
+                                                  "+42 dBV range (counted from the change)."})
     if typed_missing:
         checks.append({"level": "warn", "text": f"No tone stands clear within 1 % of the typed fundamental ({float(g['fundHz']):g} Hz): the "
                                                 "readings there are of noise. Check the frequency, or let the app take the strongest peak."})
@@ -2227,6 +2230,7 @@ def acquire_noise(ctx: Ctx) -> Raw:
         # kept, the floor read from its settled end; the inputs drift by millivolts for seconds after a change (D7)
         n_settle = min(1 << 20, 1 << int(math.ceil(math.log2(SETTLE_RECORD_S * fs)))) if time_settle else 32768
         wait0 = getattr(qa, "settle_s", None)
+        since = {}                                     # per range: the record's first frame, seconds after the change
         if time_settle and wait0 is not None:
             qa.settle_s = TIMING_WAIT_S                # the record starts almost at the change, or the settling is over before it
         try:
@@ -2241,12 +2245,15 @@ def acquire_noise(ctx: Ctx) -> Raw:
                 f = qa.record(n_settle)
                 if time_settle:
                     arrays[f"S{r}L"], arrays[f"S{r}R"] = f.left.astype(np.float32), f.right.astype(np.float32)
+                    since[str(r)] = _since_change(f, fs)
                 arrays[f"F{r}L"], arrays[f"F{r}R"] = f.left[-32768:].astype(np.float32), f.right[-32768:].astype(np.float32)
         finally:
             if time_settle and wait0 is not None:
                 qa.settle_s = wait0
         _set_range(ctx, rng)
         meta["settle_s"] = TIMING_WAIT_S if time_settle else float(getattr(qa, "settle_s", 0.0) or 0.0)
+        if since:
+            meta["settle_since_s"] = since
     if outputs:
         # the outputs' own noise: silence played on each output range in turn (the generator's noise follows the range),
         # read on the run's input range; against the inputs' floor it says what the generator adds (D2)
@@ -2262,6 +2269,13 @@ def acquire_noise(ctx: Ctx) -> Raw:
             qa.output_pin = pin
         meta["output_ranges"] = list(outputs)
     return Raw("noise", fs, arrays, meta)
+
+
+def _since_change(rec, fs: int) -> float:
+    """Seconds from the last input-range change to a recording's first analysed frame: the driver's measure of the time
+    to the stream's start, and the lead-in (the driver's wait alone, TIMING_WAIT_S, where it doesn't say)."""
+    since = getattr(rec, "since_change_s", None)
+    return float(since if since is not None else TIMING_WAIT_S) + int(getattr(rec, "block_start", 0) or 0) / fs
 
 
 def unit_settle_s(qa, rng=None) -> Optional[float]:
@@ -2931,9 +2945,11 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
             own[str(r)] = {c: {"flat": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "none"), 2),
                                "a": num(_band_rms(fsp[c], 20.0, min(20000.0, fs / 2), "A"), 2)} for c in "LR"}
             if f"S{r}L" in raw.arrays:
-                # how long the inputs took to settle after the change to this range, the driver's wait included
+                # how long the inputs took to settle after the change to this range, counted from the change: the
+                # driver's wait, the time to the stream's start and the lead-in included (only the wait, before)
                 settle = settle or {}
-                settle[str(r)] = {c: num(settling_time(raw.arrays[f"S{r}{c}"], fs, float(raw.meta.get("settle_s") or 0.0)), 2) for c in "LR"}
+                at = (raw.meta.get("settle_since_s") or {}).get(str(r), raw.meta.get("settle_s"))
+                settle[str(r)] = {c: num(settling_time(raw.arrays[f"S{r}{c}"], fs, float(at or 0.0)), 2) for c in "LR"}
     if raw.meta.get("output_ranges"):
         # the outputs' own noise per output range: what the inputs read with the outputs silent on that range (20 Hz to
         # 20 kHz, unweighted), and the outputs alone with the inputs' floor on the run's range taken off as powers, where

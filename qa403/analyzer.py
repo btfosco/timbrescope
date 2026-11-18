@@ -56,6 +56,8 @@ class Recording:
     output_wiring: Optional[str] = None   # "unbalanced" or "balanced" when a signal played
     input_wiring: str = "unbalanced"      # as the caller described it: the analyzer always reads IN+ minus IN-
     block_start: int = 0                  # where the block starts in the played stream, in frames (for phase readings)
+    since_change_s: Optional[float] = None  # from the last input-range change to the stream's start, seconds on the analyzer's
+                                            # clock: the block's first frame came this plus block_start / fs after the change
 
 
 class QA403:
@@ -373,6 +375,12 @@ class QA403:
         """When the input range last changed (or the analyzer connected), on the analyzer's clock (clock())."""
         return self._input_changed_at
 
+    @property
+    def attenuator_out_at(self) -> float:
+        """When the input last left an attenuated range (+24 dBV and up), on the analyzer's clock (clock()); on the way
+        to 0 dBV that is the change to +6 dBV, VIA6_S before the input changed."""
+        return self._attenuator_out_at
+
     # -- the analyzer's own time ----------------------------------------------------------------------------------------
     @property
     def pace(self) -> float:
@@ -507,6 +515,7 @@ class QA403:
         else:
             data_out = P.interleave_out(P.volts_to_dac(out_l, self.output_range, dac_l_db),
                                         P.volts_to_dac(out_r, self.output_range, dac_r_db))
+        since_change = self.clock() - self._input_changed_at
         t0 = time.monotonic()
         told = self.on_capture
         if told is not None:
@@ -532,7 +541,7 @@ class QA403:
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
                          self.output_wiring if playing else None, self.input_wiring,
-                         block_start=0 if keep_all else start)
+                         block_start=0 if keep_all else start, since_change_s=since_change)
 
     def live(self, block: int = 32768, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
              channels: str = "L", queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,
