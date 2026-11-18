@@ -726,6 +726,9 @@ def schema_public() -> dict:
     return {g: {k: f.public() for k, f in fields.items()} for g, fields in SCHEMA.items()}
 
 
+WHOLE = ("hFrom", "hTo")                              # numbers that count (a harmonic's number): whole, never cut short
+
+
 def _coerce(group: str, key: str, f: Field, value):
     if f.type == "text":
         if value is None:
@@ -749,12 +752,16 @@ def _coerce(group: str, key: str, f: Field, value):
             return False
         raise SettingsError(group, key, "expected true or false")
     if f.type == "number":
+        if isinstance(value, bool):                    # true and false are not numbers (bool is an int to Python)
+            raise SettingsError(group, key, f"expected a number{(' in ' + f.unit) if f.unit else ''}, not {str(value).lower()}")
         try:
             v = float(str(value).replace("−", "-")) if not isinstance(value, (int, float)) else float(value)
         except (TypeError, ValueError):
             raise SettingsError(group, key, f"expected a number{(' in ' + f.unit) if f.unit else ''}") from None
         if not math.isfinite(v):
             raise SettingsError(group, key, "expected a finite number")
+        if key in WHOLE and not v.is_integer():
+            raise SettingsError(group, key, "expected a whole number")
         if f.lo is not None and v < f.lo:
             raise SettingsError(group, key, f"at least {f.lo:g}{(' ' + f.unit) if f.unit else ''}")
         if f.hi is not None and v > f.hi:

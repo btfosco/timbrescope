@@ -249,7 +249,11 @@ The app enforces these; a script must also respect them in what it asks for.
   they hold (a settings group's keys, a recipe's steps) is checked by the call. A recipe read with `GET` may be sent
   back as it is: the fields the app adds to it (`id`, `kind`, `file`, `order`, `made`, `changed`, `format`,
   `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl`) are taken back and ignored.
-- JSON in and out, UTF-8. Bodies are JSON objects. A list comes inside an object named for it: `GET /runs` answers
+- Send full paths in a body. The app takes a relative one from its own working folder, which isn't the caller's (a
+  recipe's import and export refuse one), so `python -m app.client` and the `Client` class make every path they send
+  whole from their own working folder (and expand `~`) first; a project made or opened by a relative path is kept by
+  its full path.
+- JSON in and out, UTF-8. Bodies are JSON objects. A body may be sent with a `Content-Length` or chunked. A list comes inside an object named for it: `GET /runs` answers
   `{runs: [...]}`, and likewise `/recipes` `{recipes}`, `/recipe-runs` `{recipeRuns}`, `/templates` `{templates}`,
   `/trash` `{runs}`, `/log` `{log}`, `/presets/{m}` `{measurement, presets}`. The Python client hands back the list
   itself: `runs()`, `recipes()`, `recipe_runs()`, `templates()`, `trash()`, `log()` and `presets(m)` return the bare
@@ -259,7 +263,8 @@ The app enforces these; a script must also respect them in what it asks for.
   and SNR are dB; phases degrees; frequencies Hz; times seconds unless the name says otherwise (`delayMs`, `gd20us`).
   The API always takes and returns dBV, whatever the window is set to print: `units` (dBV, dBu, V, dBr, W), `thdUnit`
   and `path.genUnit` only change what the window and the reports show. 0 dBu is 0.7746 V: dBu = dBV + 2.218. There
-  is no dBFS anywhere: a WAV the app writes is 32-bit float with 1.0 = 1 V, and an input range's number (0 to +42) is
+  is no dBFS anywhere: a WAV the app writes is 32-bit float with 1.0 = 1 V at the device (any gain before the inputs
+  taken out), and an input range's number (0 to +42) is
   the largest sine it reads before clipping, in dBV RMS.
 - Balanced wiring: a generator level is the voltage across the pair at the device, each leg playing half (QuantAsylum's
   own application counts one leg, so its 0 dBV is 6 dB more than this app's). A reading is IN+ less IN−. So balanced
@@ -298,7 +303,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry) and `glitch` (a crackle or dropout caught in live mode), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) and `ranged` (Noise & hum live raised its input range after a clipped block, its average started again), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
@@ -1353,7 +1358,8 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   1 kHz tone at −20 dBV plays on both outputs and each input's level against the generator is its gain (the wiring's own
   6 dB for balanced outputs into unbalanced inputs taken out). `pad` becomes `path.pad` (the channels' mean, as
   attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and `extR`. Returns `{what, at,
-  gainsDb, probeDbv, hz, applied}`, kept in the project as `pathMeasured`. `session.loadTol` (%) is the typed load's
+  gainsDb, probeDbv, hz, applied}`, kept in the project as `pathMeasured`. Live mode and the tone between runs stop
+  first, as for a run; with no analyzer connected it is 409 `not_connected`. `session.loadTol` (%) is the typed load's
   tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
 - `POST /api/v1/analyzer/relock` `{by?}` times this unit's clock relock at the rate in use: the rate is changed away and
   back (the driver's wait skipped), then a 1 kHz tone at -10 dBV is read about once a second until THD+N has held
@@ -2579,7 +2585,7 @@ Every measurement is started the same way and gives its data the same way:
 | The harmonics as bars over their table | `results.channels.{L,R}.harmonics` (`dbc`, `floorDbc`, `phase` per harmonic) |
 | Runs side by side under the graph, and as a file | `GET /api/v1/compare/{m}`, `POST /api/v1/compare/{m}/save`; in a report, `sections.combined` (the runs of one measurement on one chart, their readings side by side after it) |
 | Report… | `POST /api/v1/report` (every choice of the sheet is a field of the body) |
-| The warnings that stay up (clipped, lost data, a glitch) | `alerts` in the state; `POST /api/v1/alerts/clear` |
+| The warnings that stay up (clipped, lost data, a glitch, the input range raised) | `alerts` in the state; `POST /api/v1/alerts/clear` |
 | The Guide's topics | `GET /api/v1/help` |
 
 What differs from page to page:

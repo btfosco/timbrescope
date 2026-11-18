@@ -185,3 +185,184 @@ def test_the_relock_leaves_the_api_free_and_outputs_off_stops_it(ctl, monkeypatc
     ctl.settings["analyzer"]["demo"] = True
     confirm(ctl)
     thd_run(ctl)                                                         # the analyzer free again
+
+
+# -- api-5: an empty runIds from the client is refused, as over HTTP -------------------------------------------------------
+def test_the_clients_report_of_no_runs_is_refused_not_taken_for_the_runs_on_show(app):
+    c, ctl, srv, tmp = app
+    thd_run(ctl)
+    with pytest.raises(ClientError) as e:
+        c.report("csv", run_ids=[])
+    assert (e.value.status, e.value.code) == (409, "nothing_to_report")
+
+
+# -- api-6, api-7, api-16: the command line's paths and its readings with nothing on show ---------------------------------
+def cli(tmp, srv, cwd, *args):
+    home = tmp / "home"
+    (home / ".timbrescope").mkdir(parents=True, exist_ok=True)
+    (home / ".timbrescope" / "api.json").write_text(json.dumps({"url": srv.url, "token": srv.token}))
+    env = dict(os.environ, HOME=str(home), PYTHONPATH=str(ROOT))
+    return subprocess.run([sys.executable, "-m", "app.client", *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
+
+
+def test_the_command_lines_location_is_the_folder_to_make_it_in_from_the_shells_folder(app, monkeypatch):
+    c, ctl, srv, tmp = app
+    app_cwd, shell = tmp / "app_cwd", tmp / "shell"
+    app_cwd.mkdir()
+    shell.mkdir()
+    monkeypatch.chdir(app_cwd)                         # the app's own working folder is elsewhere
+    r = cli(tmp, srv, shell, "new-project", "Unit 2", "--location", "bench")
+    assert r.returncode == 0, r.stdout + r.stderr
+    made = shell / "bench" / "Unit 2.qa403"
+    assert made.is_dir() and os.listdir(app_cwd) == []
+    assert json.loads(r.stdout)["path"] == str(made)
+    r = cli(tmp, srv, shell, "readings", "thd")       # a new project: nothing on show
+    assert r.returncode == 1 and "no run on show" in r.stdout and "None" not in r.stdout
+
+
+def test_relative_paths_from_the_client_are_the_callers_and_a_project_is_kept_by_its_full_path(app, monkeypatch):
+    c, ctl, srv, tmp = app
+    app_cwd, mine = tmp / "app_cwd", tmp / "mine"
+    app_cwd.mkdir()
+    mine.mkdir()
+    monkeypatch.chdir(mine)
+    c.export_project("export.zip")
+    assert (mine / "export.zip").is_file()
+    c.save_project_as("Copy", folder="copies")
+    assert (mine / "copies" / "Copy.qa403").is_dir()
+    c.open_project(os.path.join("copies", "Copy.qa403"))
+    assert c.project()["path"] == str(mine / "copies" / "Copy.qa403")
+    monkeypatch.chdir(app_cwd)                         # the app given a relative path straight: kept whole
+    p = ctl.new_project("Relative", {"dut": "none"}, location="rel")["path"]
+    assert Path(p).is_absolute() and Path(p) == app_cwd / "rel.qa403"
+    assert ctl.store.recent()[0]["path"] == p
+
+
+def test_the_readme_waits_for_the_app_before_it_drives_it():
+    readme = (ROOT / "README.md").read_text()
+    block = readme[readme.index("## Driving it from a script"):]
+    block = block[block.index("```sh"):block.index("```", block.index("```sh") + 5)]
+    lines = [x for x in block.splitlines() if x.startswith(".venv") or x.startswith("until")]
+    assert lines[0].endswith("# no window: the API only") and lines[1].startswith("until ") and "app.client status" in lines[1]
+
+
+# -- api-17: the client's new_project takes folder and template; run names wf ----------------------------------------------
+def test_the_clients_new_project_takes_a_folder_and_a_template(app, tmp_path):
+    c, ctl, srv, tmp = app
+    p = c.new_project("In a folder", folder=str(tmp / "here"), dut="none")
+    assert p["path"] == str(tmp / "here" / "In a folder.qa403")
+    with pytest.raises(ClientError) as e:
+        c.new_project("From nothing", template="No such template", dut="none")
+    assert e.value.code == "no_template"
+    assert "|wf," in Client.run.__doc__ and "ranged" in Client.clear_alerts.__doc__
+
+
+# -- api-8: measuring the path with no analyzer, or while live ------------------------------------------------------------
+def test_measuring_the_path_says_not_connected_and_stops_live_first(tmp_path):
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=True)
+    try:
+        ctl.new_project("Path", {"dut": "none"})
+        ctl.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -6.0}})
+        ctl.connect()
+        confirm(ctl)
+        ctl.live_start("thd")
+        for _ in range(100):
+            if ctl.live is not None and ctl.live.blocks:
+                break
+            time.sleep(0.05)
+        out = ctl.measure_path("pad", by=BY)            # live stops first, as for a run
+        assert ctl.live is None and "gainsDb" in out
+        ctl.disconnect()
+        assert refused(ctl.measure_path, "pad", by=BY) == (409, "not_connected")
+    finally:
+        ctl.shutdown()
+
+
+# -- api-9: plot.png takes the setting's label, and a bad view is the request's fault ----------------------------------------
+def req(srv, method, path, body=None, headers=None, token=None):
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=60)
+    data = None if body is None else json.dumps(body).encode()
+    hdrs = {"Authorization": "Bearer " + (srv.token if token is None else token)}
+    if data is not None:
+        hdrs["Content-Type"] = "application/json"
+    hdrs.update(headers or {})
+    conn.request(method, path, body=data, headers=hdrs)
+    r = conn.getresponse()
+    raw = r.read()
+    conn.close()
+    try:
+        return r.status, json.loads(raw)
+    except ValueError:
+        return r.status, raw
+
+
+def test_plot_png_takes_the_label_and_refuses_a_view_it_does_not_have(app):
+    c, ctl, srv, tmp = app
+    thd_run(ctl)
+    png = c.plot("thd", view="Spectrum")
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    st, b = req(srv, "GET", "/api/v1/results/thd/plot.png?view=nonsense")
+    assert st == 400 and b["error"]["code"] == "bad_view" and "spectrum" in b["error"]["message"]
+
+
+# -- api-10: values of the wrong kind are 400s, a bad token 401 ------------------------------------------------------------
+def test_values_of_the_wrong_kind_are_refused_naming_the_field_and_a_strange_token_is_unauthorised(app):
+    c, ctl, srv, tmp = app
+    thd_run(ctl)
+    for w in ("wide", None, True, 1.5):
+        st, b = req(srv, "POST", "/api/v1/export/png", {"measurement": "thd", "width": w})
+        assert st == 400 and b["error"]["code"] == "bad_request" and "width" in b["error"]["message"], (w, st, b)
+    for s in (None, "ten", True):
+        st, b = req(srv, "POST", "/api/v1/live/record", {"seconds": s})
+        assert st == 400 and "seconds" in b["error"]["message"], (s, st, b)
+    st, b = req(srv, "POST", "/api/v1/projects", {"name": 5})
+    assert st == 400 and b["error"]["code"] == "bad_request" and "name" in b["error"]["message"]
+    st, b = req(srv, "GET", "/api/v1/status", token="café")
+    assert st == 401 and b["error"]["code"] == "unauthorised"
+
+
+# -- api-11: a boolean isn't a number, a harmonic's number is whole, demo is true or false ------------------------------------
+def test_a_boolean_is_not_a_number_a_harmonic_is_whole_and_demo_is_true_or_false(app):
+    c, ctl, srv, tmp = app
+    for patch in ({"thd": {"level": False}}, {"thd": {"level": True}}, {"thd": {"hFrom": 2.5}}, {"thd": {"hTo": 4.5}}):
+        with pytest.raises(ClientError) as e:
+            c.set(**patch)
+        assert (e.value.status, e.value.code) == (400, "invalid_setting"), patch
+    assert ctl.settings["thd"]["level"] == -20.0 and ctl.settings["thd"]["hFrom"] == 2
+    c.set(thd={"hFrom": 3.0, "hTo": "4"})
+    assert ctl.settings["thd"]["hFrom"] == 3 and ctl.settings["thd"]["hTo"] == 4
+    st, b = req(srv, "POST", "/api/v1/connect", {"demo": "false"})
+    assert st == 400 and "demo" in b["error"]["message"]
+
+
+# -- api-12: a chunked body is read ----------------------------------------------------------------------------------------
+def test_a_chunked_body_is_read_and_the_connection_goes_on(app):
+    c, ctl, srv, tmp = app
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=60)
+    body = json.dumps({"thd": {"freq": 2000}}).encode()
+    conn.request("PATCH", "/api/v1/settings", body=iter([body[:7], body[7:]]),
+                 headers={"Authorization": "Bearer " + srv.token, "Content-Type": "application/json"}, encode_chunked=True)
+    r = conn.getresponse()
+    r.read()
+    assert r.status == 200 and ctl.settings["thd"]["freq"] == 2000.0
+    conn.request("GET", "/api/v1/status", headers={"Authorization": "Bearer " + srv.token})
+    r = conn.getresponse()
+    assert r.status == 200 and "connected" in json.loads(r.read())
+    conn.close()
+
+
+# -- api-14, api-15: the fourth alert, its banner, its Clear and its docs ---------------------------------------------------
+def test_the_ranged_alert_says_what_happened_clears_itself_and_is_documented(app):
+    c, ctl, srv, tmp = app
+    pages = (ROOT / "app" / "ui" / "js" / "pages.js").read_text()
+    line = next(x for x in pages.splitlines() if "if (al.ranged)" in x)
+    assert "fell behind" not in line and 'data-kind="ranged"' in line and "al.ranged.where" in line
+    ctl._alert("ranged", "Noise & hum live: +0 to +6 dBV after a block clipped")
+    assert "ranged" in c.state()["alerts"]
+    c.clear_alerts("ranged")
+    assert "ranged" not in c.state()["alerts"]
+    doc = (ROOT / "docs" / "api.md").read_text()
+    row = next(x for x in doc.splitlines() if x.startswith("| `alerts` |"))
+    assert "`ranged`" in row
+    assert "clipped|dropped|glitch|ranged" in next(d for m, p, n, d in __import__("app.server", fromlist=["ROUTES"]).ROUTES
+                                                    if p.endswith("/alerts/clear"))

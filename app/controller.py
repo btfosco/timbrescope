@@ -1066,8 +1066,10 @@ class Controller:
         with self.lock:
             self._need_idle_analyzer("connect")
             patch = {}
+            if demo is not None and not isinstance(demo, bool):    # "false" is not false: only true or false is taken
+                raise ApiError(400, "bad_request", "demo is true (the simulated analyzer) or false (the real one).")
             if demo is not None:
-                patch["demo"] = bool(demo)
+                patch["demo"] = demo
             if rate is not None:
                 patch["rate"] = rate
             new = self.settings
@@ -5088,7 +5090,8 @@ class Controller:
             self._need_idle_analyzer("measure the path")
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
-            qa = self.qa
+            qa = self._need_qa()                       # 409 not_connected with none, as a run says
+            self._stop_live_and_idle()                 # live and the tone between runs stop first, as for a run
             w = ST.wiring(self.settings["path"])
             qa.arm(self.PATH_PROBE_DBV, output=w["out"])
             qa.set_input_range(6)
@@ -5715,8 +5718,15 @@ class Controller:
 
     def live_record(self, seconds: float) -> dict:
         """Record what the inputs hear while live, to a WAV file in the project's recordings folder (32-bit float, two
-        channels, 1.0 = 1 V at the inputs)."""
-        seconds = float(seconds)
+        channels, 1.0 = 1 V at the device: any gain before the inputs taken out)."""
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float, str)):
+            raise ApiError(400, "bad_request", "seconds is a number, from 0.5 to 600.")
+        try:
+            seconds = float(seconds)
+        except ValueError:
+            raise ApiError(400, "bad_request", "seconds is a number, from 0.5 to 600.") from None
+        if not math.isfinite(seconds):
+            raise ApiError(400, "bad_request", "seconds is a number, from 0.5 to 600.")
         if not 0.5 <= seconds <= 600:
             raise ApiError(400, "bad_request", "seconds is from 0.5 to 600.")
         with self.lock:
@@ -7168,6 +7178,8 @@ class Controller:
     def new_project(self, name: str, fields: Optional[dict] = None, location: Optional[str] = None,
                     folder: Optional[str] = None, template: Optional[str] = None) -> dict:
         with self.lock:
+            if name is not None and not isinstance(name, str):
+                raise ApiError(400, "bad_request", "name is the project's name, as text.")
             name = (name or "").strip()
             if not name:
                 raise ApiError(400, "bad_request", "A new project needs a name.")
@@ -7221,6 +7233,8 @@ class Controller:
                         folder: Optional[str] = None) -> dict:
         with self.lock:
             sess = self._need_project("save it under another name")
+            if name is not None and not isinstance(name, str):
+                raise ApiError(400, "bad_request", "name is the copy's name, as text.")
             name = (name or "").strip() or sess.name
             if folder and not location:
                 location = str(Path(folder).expanduser() / project_folder_name(name))

@@ -536,7 +536,7 @@ class Store:
 
     @staticmethod
     def _place(location, name: str, root: Path) -> Path:
-        path = Path(location).expanduser() if location else root / project_folder_name(name)
+        path = Path(location).expanduser().absolute() if location else root / project_folder_name(name)      # kept whole: a relative one breaks from elsewhere
         if path.suffix != PROJECT_EXT:
             path = path.with_name(path.name + PROJECT_EXT)
         if path.exists():
@@ -556,7 +556,7 @@ class Store:
         return s
 
     def open_project(self, path) -> Session:
-        p = Path(path).expanduser()
+        p = Path(path).expanduser().absolute()
         if not p.is_dir():
             raise KeyError(str(p))
         f = p / PROJECT_FILE if (p / PROJECT_FILE).exists() else p / LEGACY_FILE

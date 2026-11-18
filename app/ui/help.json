@@ -1470,10 +1470,11 @@
   "alerts": {
    "title": "Clipped and lost-data warnings",
    "paras": [
-    "These two warnings stay up until you clear them, so a problem that came and went while you were at the bench isn’t missed.",
+    "These warnings stay up until you clear them, so a problem that came and went while you were at the bench isn’t missed.",
     "The input clipped: a run’s block (or a step it kept), or a live block, went past the input range’s limit. Everything read from it is wrong: harmonics and noise that the clipping made, a level too low. The run’s own checks say so too. Choose a higher input range, or Auto, and measure again. A device that oscillates or a level set too high are the usual causes.",
     "Live mode lost data: the Mac didn’t collect a block in time, or the output queue ran dry for a moment (a busy Mac, the lid closing, a sleep). After an underrun (the output gapped) the average and the peak hold start again, so the readings stay right; a dropped block (the Mac lagging) is simply missing from the average, which carries on; single runs move their data in one transfer and aren’t affected.",
-    "Live mode caught a glitch: a sharp step that didn’t repeat (see the glitch catcher). The warning says where and how big."
+    "Live mode caught a glitch: a sharp step that didn’t repeat (see the glitch catcher). The warning says where and how big.",
+    "A transient raised the input range: in Noise & hum live, a block clipped (a plug-in pop, a switch), so the input range went up a step and the average started again. A higher range has a higher floor of its own, so until the range comes back down (once the signal has sat a range lower for a couple of seconds) the noise read may be the range’s rather than the device’s."
    ]
   },
   "plot_spectrogram": {

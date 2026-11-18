@@ -177,6 +177,7 @@ Everything the window does goes through a local HTTP API, so a script can do the
 
 ```sh
 .venv/bin/python -m app --demo --headless &            # no window: the API only
+until .venv/bin/python -m app.client status >/dev/null 2>&1; do sleep 0.5; done     # until it answers
 .venv/bin/python -m app.client new-project "From the shell"
 .venv/bin/python -m app.client confirm --by "the simulated analyzer: no bench to ask"
 .venv/bin/python -m app.client run thd --wait
