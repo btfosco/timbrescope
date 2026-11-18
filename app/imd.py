@@ -2,7 +2,7 @@
 single tone's harmonics can miss (they fall where nothing else does, often inside the band).
 
   SMPTE (RP120)  60 Hz + 7 kHz, 4:1    the sidebands 7 kHz ± n x 60 Hz out to about ±750 Hz (n = 1..12, orders 2-13;
-                                       n = 1..15 with a 50 Hz low tone), against the 7 kHz tone
+                                       n = 1..14 or 15 with a 50 Hz low tone, as it plays on the bins), against the 7 kHz tone
   DIN (45403)    250 Hz + 8 kHz, 4:1   the same, around 8 kHz, its first two sideband pairs (d2 and d3)
   CCIF (ITU-R)   19 + 20 kHz, 1:1      d2 at 1 kHz (f2 - f1) and d3 at 18 and 21 kHz (2f1 - f2, 2f2 - f1), against both
                                        tones' RMS sum
@@ -353,7 +353,7 @@ def standard_max_order(std: str, kind: str, f1: Optional[float] = None) -> int:
 def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None, f1: Optional[float] = None) -> dict:
     """How a two-tone recording is read: {kind, max_order, ref}. kind: "Sidebands" (a low tone modulating a high one:
     products at f2 +/- n f1, against f2) or "Difference" (two close tones: products at multiples of f2 - f1 and beside
-    the pair). max_order: the standard's own (standard_max_order: SMPTE 13, or 16 with a 50 Hz low tone; DIN and difference
+    the pair). max_order: the standard's own (standard_max_order: SMPTE 13, or 15 or 16 with a 50 Hz low tone as it plays on the bins; DIN and difference
     tones 3; other sidebands 5) unless the settings say more or fewer. ref, for difference tones: "rms" (both tones, the root of their squares' sum), "both" (their voltages
     summed) or "one" tone. sum: "volts" (an order's products add as voltages, the orders as powers) or "power" (all as
     powers)."""
