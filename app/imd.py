@@ -1,8 +1,9 @@
 """Intermodulation distortion: two tones at once, and the products a nonlinear device makes between them, which a
 single tone's harmonics can miss (they fall where nothing else does, often inside the band).
 
-  SMPTE (RP120)  60 Hz + 7 kHz, 4:1    the sidebands 7 kHz ± n x 60 Hz, n = 1..4, against the 7 kHz tone
-  DIN (45403)    250 Hz + 8 kHz, 4:1   the same, around 8 kHz
+  SMPTE (RP120)  60 Hz + 7 kHz, 4:1    the sidebands 7 kHz ± n x 60 Hz out to about ±750 Hz (n = 1..12, orders 2-13;
+                                       n = 1..15 with a 50 Hz low tone), against the 7 kHz tone
+  DIN (45403)    250 Hz + 8 kHz, 4:1   the same, around 8 kHz, its first two sideband pairs (d2 and d3)
   CCIF (ITU-R)   19 + 20 kHz, 1:1      d2 at 1 kHz (f2 - f1) and d3 at 18 and 21 kHz (2f1 - f2, 2f2 - f1), against both
                                        tones' RMS sum
 
@@ -71,7 +72,7 @@ NPR_WIDTH = 1 / 6                    # octaves
 NPR_MAINS_BINS = 4                   # bins either side of a mains multiple left out of a notch's power
 NPR_HUM_OVER_DB = 10.0               # ... and the notch marked humIn where those bins hold this much more than the rest
 WINDOW = "blackmanharris"
-SIDEBANDS = 4                  # SMPTE and DIN: 7 kHz +/- n x 60 Hz up to n = 4 (2nd to 5th order)
+SIDEBANDS = 4                  # "4 pairs" and a pair of your own read by sidebands: f2 +/- n x f1 up to n = 4 (2nd to 5th order)
 MAX_TONE_BIN_HZ = 1.5          # multitone: bins coarser than this put the lowest tones in equal steps (192 kHz on 32k: 13 tones 23.4 Hz apart)
 IMD_FALSE = 0.01               # a run of a clean device shows a noise-made product this often (C5: the gate is set from it per product count)
 SEEN = 3.0                     # a product counts when its power, the floor taken off, is at least 3 x the floor's (6 dB above), or more
@@ -322,8 +323,8 @@ def standard_max_order(std: str, kind: str, f1: Optional[float] = None) -> int:
 def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None, f1: Optional[float] = None) -> dict:
     """How a two-tone recording is read: {kind, max_order, ref}. kind: "Sidebands" (a low tone modulating a high one:
     products at f2 +/- n f1, against f2) or "Difference" (two close tones: products at multiples of f2 - f1 and beside
-    the pair). max_order: the standard's own (5 for sidebands, 3 for difference tones) unless the settings say more or
-    fewer. ref, for difference tones: "rms" (both tones, the root of their squares' sum), "both" (their voltages
+    the pair). max_order: the standard's own (standard_max_order: SMPTE 13, or 16 with a 50 Hz low tone; DIN and difference
+    tones 3; other sidebands 5) unless the settings say more or fewer. ref, for difference tones: "rms" (both tones, the root of their squares' sum), "both" (their voltages
     summed) or "one" tone. sum: "volts" (an order's products add as voltages, the orders as powers) or "power" (all as
     powers)."""
     g = g or {}

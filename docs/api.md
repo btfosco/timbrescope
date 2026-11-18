@@ -2060,8 +2060,8 @@ the left's, reading by reading, and `balance {worst, at, first, last}` sums it u
 
 ### Intermodulation (`imd`)
 
-`imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz, n = 1..4, against the
-7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
+`imd.std` SMPTE (60 Hz + 7 kHz, 4:1: sidebands 7 kHz ± n × 60 Hz out to about ±750 Hz, n = 1..12, orders 2-13, or
+n = 1..15 with a 50 Hz low tone, against the 7 kHz tone), DIN (250 Hz + 8 kHz, 4:1, likewise, orders 2 and 3) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 both tones' RMS sum unless `imd.ccifRef` says otherwise). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:
 `level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %,
 and the +29 dBV input stop). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
@@ -2100,7 +2100,9 @@ distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
 `imd.std` `Custom` plays `imd.f1` and `imd.f2` at `imd.ratio`:1,
 read as `imd.kind` `Sidebands` (f2 ± n·f1, against f2) or `Difference` (k(f2 − f1), and (k+1)f1 − k·f2, (k+1)f2 − k·f1,
 against a tone). `imd.maxOrder` (an analysis setting: `Standard`, 2, 3, 5, 7, 9) sets how far up products are read:
-the standards' own figures stop at the 5th order for sidebands and the 3rd for difference tones. Each step and channel
+`Standard` reads SMPTE to the 13th order (every pair to about ±750 Hz; the 16th with a 50 Hz low tone), DIN and
+difference tones to the 3rd, and a pair of your own read by sidebands to the 5th; `4 pairs (orders 2–5)` reads orders
+2 to 5. Each step and channel
 carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`, and `orderBounds {"2": dB, ...}`: what each order is under
 when nothing of it is seen (its products' detection thresholds, summed as the reading is; together they make `bound`),
 so an order below the noise reads `<` its own bound (the window's tiles and the readings: one `<` an order).

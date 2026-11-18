@@ -677,6 +677,18 @@ def test_a_sweep_s_worst_imd_tile_gives_the_bound_of_its_steps_below_the_noise(a
     assert "below the noise: &lt; 0.05" in t                         # seen: a step below the noise could be higher
 
 
+def test_the_standard_s_order_count_is_the_one_read(app):
+    c, ctl, tmp = app
+    got = {}
+    for std, extra in (("SMPTE", {}), ("DIN", {}), ("CCIF", {}), ("Custom", {})):
+        c.set(imd=dict(std=std, **extra))
+        got[std] = run(tmp, c, ctl, "return QA.panels('imd');")
+    c.set(imd={"std": "SMPTE", "lowTone": "Off the mains"}, noise={"mains": 60})
+    off = run(tmp, c, ctl, "return QA.panels('imd');")
+    assert "The standard’s: 13th, to ±750 Hz" in got["SMPTE"] and "The standard’s: 16th, to ±750 Hz" in off
+    assert "The standard’s: 3rd" in got["DIN"] and "The standard’s: 3rd" in got["CCIF"] and "The standard’s: 5th" in got["Custom"]
+
+
 def test_a_step_s_name_that_holds_its_load_isn_t_followed_by_it_again(app):
     c, ctl, tmp = app
     ans = run(tmp, c, ctl, "return [QA.namesLoad('1 kHz into 330 Ω at 1 mW', 330), QA.namesLoad('THD+N into 1 kΩ', 1000), QA.namesLoad('THD+N at 1 mW', 330), QA.namesLoad('Into 33 Ω', 330)];")
