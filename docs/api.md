@@ -2096,8 +2096,9 @@ gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against 
 `notches [{hz, npr, densBeside, mainsBinsOut}]` for NPR (per notch, the density played beside it and the bins on a mains multiple left out of its power), `segments [{lo, hi, hz, tdn, td, even, odd, noise}]` (distortion against frequency: each stretch between neighbouring
 tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from its odd bins and its neighbours', `td`
 the products less that noise summed over their bins, null unless 3 times its power clear of it, `even` and `odd` td split by order (bins that
-are multiples of 4, and twice an odd number; null when not clear or with no such bin; `tdn` and `noise` scaled to the stretch's width, the products not); dB against the tones' total, each
-the mean per bin scaled to the stretch's width, so they add as powers to about `imd`; the graph's view `imd.view`
+are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total. `tdn` and `noise` are the mean per bin scaled
+to the stretch's width, so the stretches' `tdn` add as powers to about `imd`; `td`, `even` and `odd` are summed over
+the bins they occupy, not scaled, so the stretches' `td` add to about `td`; the graph's view `imd.view`
 `Distortion against frequency`, `GET /api/v1/results/imd/plot.png?view=mtdist`);
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
 distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
