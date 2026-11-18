@@ -2617,7 +2617,8 @@
    "paras": [
     "When the analyzer stops answering (a cable pulled, a hub switched off, the Mac asleep) whatever was running ends, the banner at the top says why, and the hookup’s confirmation is withdrawn: the app can’t know the cables are as they were.",
     "Look for it (as it comes): the app tries to connect again every two seconds for a quarter of an hour, and connects by itself when the analyzer is back; Stop looking, in the banner, ends that. Only say so: it stays disconnected until you press Connect.",
-    "Either way nothing plays again until you confirm the hookup and press Run. The simulated analyzer of demo mode is never lost."
+    "Either way nothing plays again until you confirm the hookup and press Run. The simulated analyzer of demo mode is never lost.",
+    "Disconnect withdraws the confirmation too, for the same reason: the cables may be changed before you connect again."
    ]
   },
   "fr_emph": {

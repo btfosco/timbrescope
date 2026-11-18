@@ -376,7 +376,8 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   `analyzer_error`. The first two carry `demoAvailable: true`. A rate that isn't one of the three is `400 invalid_setting`.
   A `demo` that turns demo mode on or off withdraws the hookup's confirmation (below).
 - `POST /api/v1/disconnect`: leaves the analyzer at rest (input +42 dBV, output −12 dBV, streaming off) and lets go of
-  the USB.
+  the USB. The hookup's confirmation is withdrawn too: the app can't know the cables are as they were when it connects
+  again.
 - `GET /api/v1/calibration`: the corrections read from the analyzer, dB per range and channel.
 
 Changing `analyzer.rate`, `analyzer.demo` or `analyzer.demoDevice` reconnects. A rate change keeps the hookup's
@@ -540,8 +541,8 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
 - `GET /api/v1/hookup`: `{key, confirmed, checks: [text, ...], ceilingDbv, confirmedAt, confirmedBy, lead}`. The
   checks are written for the current `path` and `session` settings: what must be connected where. `ceilingDbv` is
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
-  the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: an unplug
-  and turning demo mode on or off withdraw it (a rate change keeps it).
+  the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
+  an unplug, and turning demo mode on or off withdraw it (a rate change keeps it).
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], by: "who confirmed it, and how"}`: one `true` for each
   entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, a gain before the inputs and a
   raised ceiling each add one; the impedance jig has four). The Python client fills `checks` in when it is left out; over HTTP it has to be sent. Only after the

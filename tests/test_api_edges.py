@@ -396,7 +396,9 @@ def test_measuring_the_path_says_not_connected_and_stops_live_first(tmp_path):
             time.sleep(0.05)
         out = ctl.measure_path("pad", by=BY)            # live stops first, as for a run
         assert ctl.live is None and "gainsDb" in out
-        ctl.disconnect()
+        ctl.disconnect()                                 # withdraws the hookup: confirmed again, the bench as it is
+        assert refused(ctl.measure_path, "pad", by=BY) == (409, "hookup_not_confirmed")
+        confirm(ctl)
         assert refused(ctl.measure_path, "pad", by=BY) == (409, "not_connected")
     finally:
         ctl.shutdown()

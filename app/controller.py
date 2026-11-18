@@ -1151,6 +1151,9 @@ class Controller:
             if self.error == self.LOOKING:
                 self.error = None
             self._log("analyzer", "Disconnected")
+            if self.hookup is not None:                # let go of, the analyzer may be rewired or swapped before Connect
+                self.hookup = None
+                self._log("hookup", "Hookup withdrawn: the analyzer was disconnected. Confirm it again before anything plays.")
             self._bump()
             return self.status()
 

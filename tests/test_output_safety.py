@@ -341,6 +341,14 @@ def test_connect_with_demo_changed_withdraws_the_hookup(ctl, monkeypatch):
     assert any("demo mode turned off" in t for t in _hookup_log(ctl))
 
 
+def test_disconnect_withdraws_the_hookup(ctl):
+    confirm(ctl)
+    ctl.disconnect()
+    assert any(t.startswith("Hookup withdrawn: the analyzer was disconnected") for t in _hookup_log(ctl))
+    ctl.connect()
+    assert not ctl.hookup_info()["confirmed"]
+
+
 def test_a_rate_change_keeps_the_hookup(ctl):
     confirm(ctl)
     ctl.patch_settings({"analyzer": {"rate": 96000}})
