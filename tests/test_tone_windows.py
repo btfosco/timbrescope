@@ -249,3 +249,22 @@ def test_even_and_odd_add_up_to_thd_whatever_it_counts(harm):
     assert 10 * math.log10(sum(10 ** (v / 10) for v in parts)) == pytest.approx(L["thd"], abs=0.01)
     if harm == "Band":
         assert L["thd"] == pytest.approx(-63.0, abs=0.05) and L["thdOdd"] is None
+
+
+def test_the_residual_levels_dont_move_with_what_the_ratios_are_against():
+    """A hard-clipped sine: thdnLevel read -20.141 dBV against the fundamental and -20.471 against the whole signal, on
+    the same recording; the residual's level is -20.141 either way (summed outside a 10 Hz notch by hand)."""
+    fft = 32768
+    f0 = round(1000 * fft / FS) * FS / fft
+    t = np.arange(fft) / FS
+    x = np.clip(np.sin(2 * np.pi * f0 * t), -0.4, 0.4) + np.random.default_rng(1).normal(0, 1e-6, fft)
+    raw = E.Raw("thd", FS, {"L": x[None, :], "R": x[None, :]}, {"tone": True, "f": f0, "dbv": -3.0, "channels": "L", "fft": fft,
+                 "avg": 1, "exact": False, "drive": None, "load_ohms": 0, "ext_db": [0, 0], "input_range": 6, "output_range": 8,
+                 "overloaded": False, "block_starts": [0]})
+    sp = M.spectrum(x, FS, "hann")
+    band = (sp.f >= 20) & (sp.f <= 20000) & (np.abs(sp.f - f0) > 10.0)
+    truth = 10 * math.log10(sp.pwr[band].sum())
+    for ref in ("Fundamental (IEEE)", "Whole signal (IEC, AP)"):
+        L = E.analyse_thd(raw, ST.validate_patch(ST.defaults(), {"thd": {"thdRef": ref, "xtalk": "Off", "fft": fft}}))["channels"]["L"]
+        assert L["thdnLevel"] == pytest.approx(truth, abs=0.01), ref
+        assert L["thdLevel"] == pytest.approx(-20.174, abs=0.01) and L["noiseLevel"] is not None

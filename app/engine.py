@@ -2094,9 +2094,11 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "noiseWindow": "Hann" if leaky else g["win"],
                     # the residuals as levels (dBV): distortion plus noise, distortion alone, noise alone; the noise's
                     # density with the tone on (medians, so the tone and its harmonics don't count)
-                    "thdnLevel": num(fund + rn.thdn_db, 3) if math.isfinite(rn.thdn_db) else None,
-                    "thdLevel": num(fund + r.thd_db, 3) if math.isfinite(r.thd_db) else None,
-                    "noiseLevel": num(fund - rn.snr_db, 3) if math.isfinite(rn.snr_db) else None,
+                    # (the residuals' own powers: fund + THD+N was the residual only with THD+N against the
+                    # fundamental, 0.33 dB low near clipping against the whole signal)
+                    "thdnLevel": num(rn.residual_dbv, 3),
+                    "thdLevel": num(r.distortion_dbv, 3),
+                    "noiseLevel": num(rn.noise_dbv, 3),
                     "density": noise_density(spn, float(g.get("extGain") or 0.0), float(s["noise"]["mains"]), f0),
                     "thdEven": hg["even"], "thdOdd": hg["odd"], "thdGroup": hg["group"],
                     **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),

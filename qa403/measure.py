@@ -612,6 +612,9 @@ class ToneResult:
     leakage_dbc: Optional[float] = None    # the tone's modelled leakage left in the band outside the notch, dBc (None: none)
     thd_floor_db: Optional[float] = None   # the harmonics' floors summed, dBc: what THD is under when none stands clear
     notch_hz: Optional[float] = None       # the half-width of the notch round the fundamental THD+N was read with
+    residual_dbv: float = float("nan")     # the residuals as levels, whatever `ref` the ratios are against: THD+N's (weighted as it is),
+    distortion_dbv: float = float("nan")   # the harmonics THD counts,
+    noise_dbv: float = float("nan")        # and the SNR's noise (NaN where the ratio reads nothing)
     harmonics_unread: bool = False         # the tone is so few bins up that H2's lobe overlaps its own: THD, THD+N, SNR read nothing
     leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over LEAK_TRUST times what it left
 
@@ -990,7 +993,10 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc,
                       thd_floor_db=db_power(sum(nz for _, nz in floors) / p1) if floors and p1 > 0 and sum(nz for _, nz in floors) > 0 else None,
                       notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))),
-                      leakage_over=leak_over, harmonics_unread=unread)
+                      leakage_over=leak_over, harmonics_unread=unread,
+                      residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
+                      distortion_dbv=db_power(ph) if not unread else float("nan"),
+                      noise_dbv=db_power(rest_w - ph_w) if snr_ok else float("nan"))
 
 
 @dataclass
