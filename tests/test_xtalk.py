@@ -288,3 +288,16 @@ def test_a_sweep_that_clips_on_a_pinned_range_says_so_rather_than_failing():
     assert raw.meta["overloaded"] and set(raw.arrays) == {"stim", "LL", "LR", "RL", "RR"}
     r = X.analyse(raw, s)
     assert {"level": "bad", "text": "The input clipped: choose a higher input range."} in r["checks"]
+
+
+def test_a_worst_that_is_a_bound_keeps_its_less_than_in_the_reports_figure(monkeypatch):
+    """channels-5: an uncounted tone's bound standing over every counted reading was printed in the report's figure as
+    a plain '−81.0 dB', where the summary and the readings say '< −81.0 dB (a bound)'."""
+    F = (316.4, 632.8, 1259.8, 2519.5)
+    table = {(1, hz): (1.0, 1e-20) for hz in F}
+    table.update({(2, 316.4): (10 ** -10.3, 1e-14), (2, 632.8): (1e-9, 1e-9),           # the second under a high floor
+                  (2, 1259.8): (10 ** -10.3, 1e-14), (2, 2519.5): (10 ** -10.3, 1e-14)})
+    r = _synthetic(monkeypatch, table, F)
+    assert r["directions"]["LR"]["worst"] == {"hz": 632.8, "db": -81.0, "bound": True} and r["channels"]["L"]["worstIsBound"]
+    from app import report as RP
+    assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"}) == ("Worst crosstalk", "< −81.0 dB")
