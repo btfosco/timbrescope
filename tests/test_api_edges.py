@@ -302,6 +302,39 @@ def test_relative_paths_from_the_client_are_the_callers_and_a_project_is_kept_by
     assert ctl.store.recent()[0]["path"] == p
 
 
+# -- api-r1-2: forget_recent by the path a project was opened by, and a forget that finds nothing says so -------------------
+def test_forget_recent_takes_the_path_a_project_was_opened_by_and_says_when_nothing_is_listed(app, monkeypatch):
+    c, ctl, srv, tmp = app
+    mine = tmp / "mine"
+    mine.mkdir()
+    monkeypatch.chdir(mine)
+    c.new_project("P", location=os.path.join("bench", "P"))
+    c.open_project(os.path.join("bench", "P.qa403"))
+    listed = lambda r: [e["path"] for e in r["recent"] if e["path"].endswith(os.path.join("bench", "P.qa403"))]   # noqa: E731
+    assert listed(c.projects())
+    sent = []
+    request = c.request
+
+    def spy(method, path, body=None, **kw):
+        sent.append((path, body))
+        return request(method, path, body, **kw)
+
+    monkeypatch.setattr(c, "request", spy)
+    assert listed(c.forget_recent(os.path.join("bench", "P.qa403"))) == []
+    assert sent[-1] == ("/api/v1/projects/recent", {"path": str(mine / "bench" / "P.qa403")})   # sent whole, from here
+    with pytest.raises(ClientError) as e:                                                         # gone: nothing to take off
+        c.forget_recent(os.path.join("bench", "P.qa403"))
+    assert e.value.status == 404 and e.value.code == "no_such_project"
+    with pytest.raises(ApiError):
+        ctl.forget_recent("")
+    c.open_project(os.path.join("bench", "P.qa403"))
+    assert listed(ctl.forget_recent(os.path.join("bench", "P.qa403"))) == []      # the app's own working folder: the same place
+    sent.clear()
+    with pytest.raises(ClientError):
+        c.reveal("nothing.txt")
+    assert sent[-1][1] == {"path": str(mine / "nothing.txt")}
+
+
 def test_the_readme_waits_for_the_app_before_it_drives_it():
     readme = (ROOT / "README.md").read_text()
     block = readme[readme.index("## Driving it from a script"):]

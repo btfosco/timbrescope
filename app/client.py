@@ -643,7 +643,7 @@ class Client:
 
     def forget_recent(self, path: str):
         """Take a project off the recent list (nothing on disk is touched)."""
-        return self.request("DELETE", "/api/v1/projects/recent", {"path": path})
+        return self.request("DELETE", "/api/v1/projects/recent", {"path": self._whole(path)})
 
     def dialog(self, kind: str = "open", types: Optional[List[str]] = None, name: Optional[str] = None, start: Optional[str] = None):
         """A native dialog in the app's window (kind: folder, open or save); the person at the Mac answers it."""
@@ -659,7 +659,7 @@ class Client:
 
     def reveal(self, path: str):
         """Show a file the app made in the Finder: {path} (inside the data directory)."""
-        return self.request("POST", "/api/v1/reveal", {"path": path})
+        return self.request("POST", "/api/v1/reveal", {"path": self._whole(path)})
 
     def selftest(self):
         """The window's last self-test result, or null."""

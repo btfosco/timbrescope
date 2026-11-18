@@ -1039,9 +1039,26 @@ class Store:
         lst.insert(0, {"path": str(sess.path), "name": sess.name, "opened": _now()})
         self._write("recent", lst[:RECENT_MAX])
 
-    def forget(self, path: str) -> None:
-        """Take a project off the recent list; nothing on disk is touched."""
-        self._write("recent", [e for e in (self._read("recent") or []) if e.get("path") != str(path)])
+    def forget(self, path: str) -> bool:
+        """Take a project off the recent list; nothing on disk is touched. The path as listed, or one that comes to the
+        same place (a relative one taken from this process's working folder, as a project opened by it is kept). False:
+        nothing on the list is there."""
+        def where(x) -> str:
+            try:
+                return str(Path(x).expanduser().resolve())
+            except (OSError, RuntimeError, ValueError):
+                return str(x)
+        path = str(path)
+        lst = self._read("recent") or []
+        if path.strip():
+            at = where(path)
+            keep = [e for e in lst if e.get("path") != path and where(e.get("path", "")) != at]
+        else:
+            keep = lst
+        if len(keep) == len(lst):
+            return False
+        self._write("recent", keep)
+        return True
 
     def prefs(self) -> dict:
         return dict(DEFAULT_PREFS, **(self._read("prefs") or {}))

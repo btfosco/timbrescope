@@ -2624,7 +2624,9 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   (`/references`, the design's simulations), their files with them.
 - `POST /api/v1/project/close`: back to the welcome screen. `DELETE /api/v1/project` `{confirm: its name}`: close it
   and delete its folder, runs and all (400 `confirm_name` if the name doesn't match).
-- `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched.
+- `DELETE /api/v1/projects/recent` `{path}`: take one off the recent list; nothing on disk is touched. The path as the
+  list gives it, or one that comes to the same place; 404 `no_such_project` when none on the list is there (nothing is
+  taken off).
 - `PATCH /api/v1/prefs` `{openLastAtStart?: bool, followRuns?: bool}`. `followRuns` (on unless turned off; in the window
   under Scripts and the API on the Analyzer page): the window goes to whatever starts running. The state carries the
   preferences as `prefs`.

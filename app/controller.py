@@ -7410,7 +7410,9 @@ class Controller:
 
     def forget_recent(self, path: str) -> dict:
         with self.lock:
-            self.store.forget(path)
+            if not self.store.forget(path):
+                raise ApiError(404, "no_such_project", f"No project at {path or '(no path given)'} is on the recent list: "
+                                                       "nothing was taken off it. Send the path as the list gives it.")
             self._bump()
             return {"recent": self.store.recent()}
 
