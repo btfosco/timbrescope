@@ -1574,8 +1574,9 @@ else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off:
 unwrapped, which the `Nyquist` and `Nichols` views draw; with `ref` `Right input`, one entry, L over R; the `Bode` view
 draws `gain` and `phase` on one graph),
 `refHz` (the reference frequency, `fr.normHz`, 1 kHz unless changed: with `fr.norm` `1 kHz`, which reads "relative", the
-graph's gain is against the gain there), `match {at1kDb, bandDevDb, phase1kDeg, phase10kDeg,
-phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz and its largest change across the band; the
+graph's gain is against the gain there), `match {at1kDb, bandDevDb, bandMaxDb, bandMaxAt, phase1kDeg, phase10kDeg,
+phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz, `bandDevDb` its largest change from that
+across 20 Hz – 20 kHz, `bandMaxDb` the largest difference itself across the band, signed, at `bandMaxAt` Hz; the
 phase between the channels at 1, 10 and 20 kHz and its largest across 20 Hz – 20 kHz, with where), `reference` (`Generator`, or `Right input`: then every reading of channel L below, the summary and the verdict are of L over R, the RIAA target when chosen taken out of that ratio, and channel R's are of the reference itself against the generator; each channel's `readOf` says which), and per channel `playing`, `gain1k` (dB against the
 generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz), `at`
 (`[{hz, gain, abs, phase}]`: the response at each frequency listed in `fr.marks`, text, twelve at most; `gain` against

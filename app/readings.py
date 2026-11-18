@@ -265,7 +265,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         mt = r.get("match") or {}
         if mt.get("phaseDevDeg") is not None:           # one figure for the pair, across both columns (not one under L and again under R)
             pair(rows, "Channel match, R−L, at 1 kHz", mt.get("at1kDb"), 3, "dB")
-            pair(rows, "  largest across 20 Hz – 20 kHz", mt.get("bandDevDb"), 3, "dB")
+            pair(rows, "  largest across 20 Hz – 20 kHz", mt.get("bandMaxDb"), 3, "dB")
+            pair(rows, "  its largest change from 1 kHz", mt.get("bandDevDb"), 3, "dB")
             rows.append(["Phase between the channels, R−L, largest", _fmt(mt["phaseDevDeg"], 1, "°") + " at " + _hz(mt["phaseDevAt"]), ""])
             rows.append(["  at 1 kHz / 10 kHz / 20 kHz", " / ".join(_fmt(mt.get(k), 1, "°") for k in ("phase1kDeg", "phase10kDeg", "phase20kDeg")), ""])
         if (r.get("refHz") or 1000.0) != 1000.0:

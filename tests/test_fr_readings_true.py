@@ -74,3 +74,16 @@ def test_with_the_right_input_as_reference_the_verdict_and_the_curve_judge_l_ove
     s2 = ST.validate_patch(s, {"fr": {"ref": "Generator"}})
     v2 = E.verdict("fr", E.analyse_fr(raw, s2), {"fr": 0.1})
     assert not v2["pass"] and set(v2["values"]) == {"L", "R"}
+
+
+def test_the_channel_match_names_the_largest_difference_across_the_band():
+    """R 0.5 dB below L at every frequency: the largest R-L across the band is -0.5 dB. Before, the row named 'largest
+    across 20 Hz - 20 kHz' read 0.000 dB (the difference's change from 1 kHz)."""
+    qa = analyzer(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: 10 ** (-0.5 / 20) * np.ones_like(f, dtype=complex)))
+    raw, s, r = measure(qa)
+    mt = r["match"]
+    assert mt["at1kDb"] == pytest.approx(-0.5, abs=0.01) and mt["bandMaxDb"] == pytest.approx(-0.5, abs=0.02) and mt["bandDevDb"] < 0.02
+    assert 20 <= mt["bandMaxAt"] <= 20000
+    rows = {x[0]: x[1:] for x in readings_rows("fr", r)}
+    assert rows["  largest across 20 Hz – 20 kHz"][0].startswith("-0.5") or rows["  largest across 20 Hz – 20 kHz"][0].startswith("−0.5")
+    assert rows["  its largest change from 1 kHz"][0].endswith("dB")

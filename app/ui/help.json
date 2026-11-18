@@ -682,7 +682,7 @@
   "frmatch": {
    "title": "Channel match",
    "paras": [
-    "Right against left: at 1 kHz, and the largest difference across 20 Hz – 20 kHz. A QA403’s own is within about 0.0003 dB across the band. Read from the smoothed response."
+    "Right against left: at 1 kHz, and the largest difference across 20 Hz – 20 kHz, with where. The readings table also gives the difference’s largest change from its value at 1 kHz: a constant imbalance changes by nothing. A QA403’s own is within about 0.0003 dB across the band. Read from the smoothed response."
    ]
   },
   "delay": {

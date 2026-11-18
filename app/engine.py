@@ -3745,7 +3745,12 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
         r1 = _interp(fL, dg, 1000.0)
         dev = [abs(v - r1) for f, v in zip(fL, dg) if 20 <= f <= 20000] if r1 is not None else []
-        match = {"at1kDb": num(-r1 if r1 is not None else None), "bandDevDb": num(max(dev) if dev else None)}
+        # the largest difference itself, R-L with its sign, and where: a constant imbalance has no change from 1 kHz
+        # (bandDevDb 0) but differs by its whole size across the band
+        inb = [(f, -v) for f, v in zip(fL, dg) if 20 <= f <= 20000]
+        big = max(inb, key=lambda x: abs(x[1])) if inb else None
+        match = {"at1kDb": num(-r1 if r1 is not None else None), "bandDevDb": num(max(dev) if dev else None),
+                 "bandMaxDb": num(big[1]) if big else None, "bandMaxAt": num(big[0], 4) if big else None}
         # the phase between the two channels across the band, right against left: what a stereo spec quotes as "±2° 20 Hz -
         # 20 kHz", and what sets a stereo image; both channels have had the same delay taken out, so it is the device's
         rp = (-dp + 180.0) % 360.0 - 180.0
