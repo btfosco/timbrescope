@@ -216,8 +216,12 @@ The app enforces these; a script must also respect them in what it asks for.
    A script may send that confirmation only after the person has said, in their own words, how the analyzer is wired,
    and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`).
    If the wiring or what's connected changes (an attenuator after the outputs fitted or taken out, `path.pad`,
-   among them), the confirmation lapses by itself and must be given again.
-2. **The ceiling.** Nothing plays above 0.0 dBV at the device (1.00 V RMS; on balanced outputs, half on each leg).
+   among them), the confirmation lapses by itself and must be given again. Whatever plays then stops: live mode
+   (`liveStopped` says why), the tone kept between runs, and a sequence, which plays none of its later measurements
+   (it ends `failed`, its error saying the hookup changed).
+2. **The ceiling.** Nothing plays above 0.0 dBV at the device, counted at the peak: no signal's peak goes past a
+   sine's at that level (1.41 V peak, 1.00 V RMS; on balanced outputs, half on each leg). A signal with less crest
+   factor than a sine carries more RMS at the same peak: a square at the ceiling is up to 3 dB above it (1.41 V RMS).
    Settings above it are refused (`invalid_setting`), and so is a run that would exceed it (`above_ceiling`). A level
    set at the device's output ([below](#the-level-at-the-devices-output)) plays a quiet probe first and is refused,
    after the probe, if reaching it would take the generator above the ceiling.
@@ -2307,15 +2311,21 @@ continuously, and every block is analysed as a run would be, averaged over the l
   `SEQ`. Each result is a full `thd` or `noise` result plus `live {seq, index, averaged, of, segment}` and `verdict`.
 - `POST /api/v1/live/keep`: keep the current average as a run (film strip, on show).
 - `POST /api/v1/live/stop`.
-- `POST /api/v1/outputs/off`: silence the analyzer now, whatever is playing. A running job is cancelled, live stops, and
-  so does the tone kept between runs (`analyzer.idle` `Keep playing`), which nothing else stops short of withdrawing the
-  hookup; setting `analyzer.idle` back to `Off` stops that tone at once too. Returns `{job, live, idle, outputOn}`: what
-  it stopped. Safe to call when nothing plays.
+- `POST /api/v1/outputs/off`: silence the analyzer now, whatever is playing. A running job is cancelled (the outputs
+  disarmed at once, as `POST /api/v1/jobs/{id}/cancel` does too: a stream fades out there and then, and a single
+  recording already under way plays out, a few seconds at most at the largest FFT sizes; the job ends `cancelled`, a
+  Repeat `done`), live stops, and so does the tone kept between runs (`analyzer.idle` `Keep playing`). That tone also
+  stops when `analyzer.idle` goes back to `Off`, when Level & distortion's signal, frequency or level changes, and when
+  the hookup lapses or is withdrawn. Returns `{job, live, idle, outputOn}`: what it stopped. Safe to call when nothing
+  plays.
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
 pauses the stream for a moment, an analysis setting is applied to the next result (or at once, under a new `seq`).
 The average restarts whenever the tone or the range changes. A change of wiring, channels, what's connected or its load
-stops live (`liveStopped` in the PATCH reply says why). State's `live` has `blocks`, `dropped` and `underruns`.
+stops live, as does any other change the hookup check covers (the attenuator after the outputs, the gain before the
+inputs, a raised ceiling); and live never starts a tone without the hookup confirmed for the settings it restarts with
+(a listen-only Level & distortion turned to a sine, say). `liveStopped` in the PATCH reply says why. State's `live`
+has `blocks`, `dropped` and `underruns`.
 
 Set at the output, live probes first (single acquisitions, a second or two) and then streams at the level it found:
 state's `live.probing` says what it is doing until then, and `live.drive` is the probe's record once streaming. A new

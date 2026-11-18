@@ -1,0 +1,250 @@
+"""What plays, and when it stops: the hookup lapsing while live, while the tone between runs plays and between the
+measurements of a sequence; the path measured with nothing a run set left on the driver; Stop disarming at once; and
+the words that promise a limit saying only what the app keeps to."""
+import threading
+import time
+
+import pytest
+
+from app import engine as E
+from app.controller import Controller
+from app.store import Store
+from qa403 import QA403
+from qa403 import sweep as SW
+from qa403.fake import FakeAnalyzer
+
+QUICK = {"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "level": -30.0, "range": "Auto"},
+         "fr": {"len": 65536, "level": -6.0, "range": 6}, "noise": {"fft": 8192, "range": 0}}
+
+
+@pytest.fixture
+def ctl(tmp_path):
+    c = Controller(Store(tmp_path, config_dir=tmp_path), demo=True, fake_realtime=False)
+    c.new_project("Safety")
+    c.patch_settings(QUICK)
+    c.connect()
+    yield c
+    c.shutdown()
+
+
+def confirm(c):
+    return c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
+
+
+def playing(c):
+    return c.live is not None and c.live.session is not None and c.live.session.running
+
+
+def wait_live(c, timeout=10.0):
+    t = time.monotonic() + timeout
+    while time.monotonic() < t and not playing(c):
+        time.sleep(0.02)
+    return playing(c)
+
+
+# -- live: the hookup lapsing stops it, and a restart never plays without it (safety-2) -------------------------------
+
+@pytest.mark.parametrize("patch", [{"path": {"pad": 40}}, {"session": {"ceiling": 12.0}}])
+def test_live_stops_when_the_hookup_lapses(ctl, patch):
+    confirm(ctl)
+    ctl.live_start("thd")
+    assert wait_live(ctl)
+    out = ctl.patch_settings(patch)
+    assert not ctl.hookup_info()["confirmed"]
+    assert out["liveStopped"] and "hookup" in out["liveStopped"]
+    assert ctl.live is None and not ctl.qa.armed
+    ctl.patch_settings({"thd": {"fft": 16384}})                    # what restarted live before: nothing to restart now
+    assert ctl.live is None and not ctl.qa.armed
+
+
+def test_live_listening_never_starts_a_tone_without_the_hookup(ctl):
+    ctl.patch_settings({"thd": {"wave": "Off: listen only"}})
+    ctl.live_start("thd")                                          # listening needs no hookup
+    assert wait_live(ctl)
+    out = ctl.patch_settings({"thd": {"wave": "Sine"}})            # the tone turned on: a restart, which would play
+    assert out["liveStopped"] and "hookup" in out["liveStopped"]
+    assert ctl.live is None and not ctl.qa.armed
+
+
+def test_live_carries_on_through_a_change_that_keeps_the_hookup(ctl):
+    confirm(ctl)
+    ctl.live_start("thd")
+    assert wait_live(ctl)
+    out = ctl.patch_settings({"thd": {"fft": 16384}})
+    assert out["liveStopped"] is None and wait_live(ctl) and ctl.qa.armed
+    ctl.live_stop()
+
+
+# -- the tone kept between runs (safety-3) ---------------------------------------------------------------------------
+
+def idle_after_a_run(c):
+    c.patch_settings({"analyzer": {"idle": "Keep playing"}})
+    confirm(c)
+    j = c.run("thd")
+    assert c.wait_job(j["id"], 60)["state"] == "done"
+    assert c.idle is not None and c.idle.running and c.qa.armed
+
+
+@pytest.mark.parametrize("patch", [{"path": {"mode": "Unbalanced"}}, {"session": {"dut": "device", "device": "Other amp", "load": 8.0}},
+                                   {"path": {"pad": 20}}, {"path": {"chan": "Left"}}, {"thd": {"wave": "Off: listen only"}},
+                                   {"thd": {"level": -10.0}}, {"thd": {"freq": 100.0}}])
+def test_the_tone_between_runs_stops_when_its_page_or_the_hookup_changes(ctl, patch):
+    idle_after_a_run(ctl)
+    ctl.patch_settings(patch)
+    assert ctl.idle is None and not ctl.qa.armed
+
+
+def test_the_tone_between_runs_carries_on_through_other_changes(ctl):
+    idle_after_a_run(ctl)
+    ctl.patch_settings({"thd": {"avg": 2}, "noise": {"fft": 16384}})
+    assert ctl.idle is not None and ctl.idle.running and ctl.qa.armed
+    ctl.outputs_off()
+
+
+# -- a sequence: each measurement plays only by the hookup confirmed (safety-4) -------------------------------------
+
+def test_a_sequence_plays_nothing_more_once_the_hookup_lapses(ctl, monkeypatch):
+    confirm(ctl)
+    noise = E.ACQUIRE["noise"]
+
+    def noise_then_pad(ctx):                                       # the attenuator typed while noise runs
+        ctl.patch_settings({"path": {"pad": 40}})
+        return noise(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "noise", noise_then_pad)
+    tones = []
+    record = ctl.qa.record
+
+    def spy(n, **kw):
+        if kw.get("tone_dbv") is not None:
+            tones.append((kw["tone_dbv"], ctl.qa.pad_db))
+        return record(n, **kw)
+    ctl.qa.record = spy
+    j = ctl.run_sequence(["noise", "thd"])
+    j = ctl.wait_job(j["id"], 60)
+    assert j["state"] != "done" and "hookup" in (j.get("error") or "")
+    assert tones == [] and len(j["runIds"]) == 1                    # noise kept; thd never played
+
+
+# -- measuring the path: the probe as asked, whatever a run left on the driver (safety-5) ----------------------------
+
+def test_measuring_the_path_plays_its_probe_as_asked_after_a_run_through_a_pad(ctl):
+    ctl.patch_settings({"path": {"pad": 40}})
+    confirm(ctl)
+    j = ctl.run("thd")
+    assert ctl.wait_job(j["id"], 60)["state"] == "done" and ctl.qa.pad_db == 40
+    # the pad measured with it in the loop (the simulated bench has it fitted, as the page says): it reads 40 dB
+    got = ctl.measure_path("pad", by="the test")
+    assert got["applied"]["pad"] == pytest.approx(40.0, abs=0.05)
+    ctl.patch_settings({"path": {"pad": 40}})
+    j = ctl.run("thd")
+    assert ctl.wait_job(j["id"], 60)["state"] == "done" and ctl.qa.pad_db == 40
+    ctl.patch_settings({"path": {"pad": 0}})                       # the pad taken out; a divider measured next
+    confirm(ctl)
+    played = []
+    record = ctl.qa.record
+
+    def spy(n, **kw):
+        played.append((kw.get("tone_dbv"), ctl.qa.pad_db, tuple(ctl.qa.ext_db)))
+        return record(n, **kw)
+    ctl.qa.record = spy
+    ctl.measure_path("divider", by="the test")
+    assert played == [(-20.0, 0.0, (0.0, 0.0))]                    # -20 dBV played as -20 dBV, read as heard
+    assert ctl.qa.output_range < 8 and not ctl.qa.armed
+
+
+# -- Stop disarms at once (safety-6), and a stopped job ends cancelled (safety-9) -------------------------------------
+
+def held_job(c, monkeypatch, meas, start):
+    """Start `meas` with its acquisition held until the test lets it go: (job, entered, go)."""
+    entered, go = threading.Event(), threading.Event()
+    real = E.ACQUIRE[meas]
+
+    def held(ctx):
+        entered.set()
+        assert go.wait(10)
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, meas, held)
+    j = start()
+    assert entered.wait(10)
+    return j, entered, go
+
+
+@pytest.mark.parametrize("how", ["outputs_off", "cancel_job"])
+def test_stop_disarms_the_outputs_at_once_and_the_job_ends_cancelled(ctl, monkeypatch, how):
+    confirm(ctl)
+    j, _, go = held_job(ctl, monkeypatch, "fr", lambda: ctl.run("fr"))
+    assert ctl.qa.armed
+    ctl.outputs_off() if how == "outputs_off" else ctl.cancel_job(j["id"])
+    assert not ctl.qa.armed                                        # at once, not when the block has played out
+    go.set()
+    j = ctl.wait_job(j["id"], 60)
+    assert j["state"] == "cancelled" and j["runIds"] == []
+
+
+def test_a_one_block_measurement_stopped_as_it_plays_ends_cancelled(ctl, monkeypatch):
+    confirm(ctl)
+    real = E.ACQUIRE["fr"]
+    holder = {}
+
+    def stopped_as_it_plays(ctx):                                  # Stop pressed while the block plays: it plays out
+        raw = real(ctx)
+        holder["job"].cancel.set()
+        return raw
+    monkeypatch.setitem(E.ACQUIRE, "fr", stopped_as_it_plays)
+    j = ctl.run("fr")
+    holder["job"] = ctl.jobs[j["id"]]
+    j = ctl.wait_job(j["id"], 60)
+    assert j["state"] == "cancelled" and j["runIds"] == []
+
+
+def test_stop_ends_a_repeat_done_with_its_last_whole_pass(ctl, monkeypatch):
+    confirm(ctl)
+    real = E.ACQUIRE["fr"]
+    passes = []
+    entered, go = threading.Event(), threading.Event()
+
+    def second_held(ctx):
+        passes.append(1)
+        if len(passes) == 2:
+            entered.set()
+            assert go.wait(10)
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "fr", second_held)
+    j = ctl.repeat("fr")
+    assert entered.wait(30)
+    ctl.cancel_job(j["id"])
+    assert not ctl.qa.armed
+    go.set()                                                       # the pass plays nothing: not armed
+    j = ctl.wait_job(j["id"], 60)
+    assert j["state"] == "done" and len(j["runIds"]) == 1
+
+
+def test_a_sweep_step_takes_no_further_try_once_stopped():
+    for kw in ({"settle_db": 1e-9, "settle_tries": 5}, {"regulate": {"target": -9.0, "tol": 1e-9, "tries": 5}}):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"})
+        qa = QA403(fake, settle_s=0.0, via6_s=0.0)
+        qa.connect()
+        qa.arm(0.0)
+        n = []
+        record = qa.record
+        qa.record = lambda *a, **k: (n.append(1), record(*a, **k))[1]
+        res = SW.frequency_sweep(qa, [1000.0, 2000.0], -10.0, channels="L", delay_frames=fake.latency,
+                                 should_stop=lambda: len(n) >= 1, **kw)
+        assert len(n) == 1 and len(res.steps) == 1, kw              # the one step taken, as it got; nothing after Stop
+
+
+# -- the words (safety-1, safety-7) -----------------------------------------------------------------------------------
+
+def test_the_load_rating_check_says_what_the_app_keeps_to(ctl):
+    ctl.patch_settings({"session": {"dut": "device", "device": "An amplifier", "load": 8.0, "loadWatts": 1.0}})
+    text = " ".join(ctl.hookup_info()["checks"])
+    assert "keeps the output under" not in text
+    assert "2.828 V RMS" in text and "generator" in text and "red" in text
+
+
+def test_the_ceiling_is_stated_as_a_peak(ctl):
+    info = ctl.hookup_info()
+    assert "never above +0.0 dBV at the device" in info["lead"] and "1.41 V peak" in info["lead"]
+    ctl.patch_settings({"session": {"ceiling": 6.0}})
+    raised = ctl.hookup_info()["checks"][-1]
+    assert "2.82 V peak" in raised and "a sine of 2.00 V RMS" in raised and "square of 2.82 V RMS" in raised   # +6 dBV: 1.995 V RMS
