@@ -2593,7 +2593,6 @@ def out_of_band_checks(chans: dict) -> List[dict]:
 
 
 HUM_TOP_HZ = 3000.0          # mains multiples are looked for up to here (a rectifier's buzz reaches this far)
-HUM_CLEAR_DB = 10.0          # a multiple counts as hum when its peak stands this far over the noise around it
 HUM_FOLD_POINTS = 480        # points across the two mains cycles of the hum's waveform
 
 
