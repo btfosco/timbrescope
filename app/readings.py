@@ -821,7 +821,7 @@ def _size_row(m: str, g: dict) -> tuple:
 
 def _fr_rows(g: dict, r: Optional[dict] = None) -> list:
     """A response's CSV: what its gain is against, with what the analysis took out of it (the loopback calibration, a
-    correction curve, the RIAA target curve, as the run's results say), and whether the analyzer's delay is in its phase
+    correction curve, the RIAA target curve, its phase and so its group delay with it, as the run's results say), and whether the analyzer's delay is in its phase
     and delays."""
     if not g:
         return []
@@ -838,7 +838,7 @@ def _fr_rows(g: dict, r: Optional[dict] = None) -> list:
     rows = [("gain against", (f"the gain at {ref} (0 dB there)" + (f", after taking out {said}" if said else "")) if rel
              else "the generator (absolute)" + (f", less {said}" if said else ""))]
     if curve:
-        rows.append(("phase", f"{curve}'s phase taken out"))
+        rows.append(("phase", f"{curve}'s phase taken out, and so its group delay out of the group delay"))   # the delays come from the phase
     return rows + [("analyzer delay", "included in the phase and the delays" if g.get("delay") == "Included" else "removed from the phase and the delays")]
 
 

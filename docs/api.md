@@ -2466,8 +2466,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   response); a response's say what its gain is against (`gain against`: the gain at `fr.normHz`, 0 dB there, which its
   gain columns' heading names, `L gain dB against 1 kHz`, or the generator), naming what the analysis took out of it
   first (the loopback calibration, a correction curve, the RIAA curve: read against the curve, the column is how far
-  the device departs from it, and a `phase` row says the curve's phase is out of the phase too) and whether the
-  analyzer's delay is in its phase and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
+  the device departs from it, and a `phase` row says the curve's phase is out of the phase too, and so its group
+  delay out of the group delay columns, which come from that phase) and whether the analyzer's delay is in its phase
+  and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the

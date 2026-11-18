@@ -1009,6 +1009,34 @@ def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_nam
     assert _size_row("thd", {"fft": 8192}) == ("FFT size", 8192) and _size_row("wave", {"fft": 4096}) == ("Block", 4096)
 
 
+def test_a_response_s_csv_read_against_the_riaa_curve_says_the_curve_s_delay_is_out_of_its_group_delay(ctl):
+    """Audit reports-r2-1: read against the RIAA curve, the curve's phase is taken out of the phase, and the group delay
+    column comes from that phase, so the curve's own group delay is out of it too: the column moves from the Flat
+    reading by the curve's group delay, and the details say so."""
+    import numpy as np
+    from qa403.measure import riaa_response
+    confirm(ctl)
+    rid = ctl.wait_job(ctl.run("fr")["id"], 180)["runIds"][-1]
+
+    def read():
+        rows = list(csv.reader(ctl.run_csv(rid).splitlines()))
+        i = next(k for k, r in enumerate(rows) if r and r[0] == "frequency Hz")
+        assert rows[i][3] == "L group delay us"
+        return ({r[0]: r[1] for r in rows[:i] if len(r) > 1},
+                np.array([[float(r[0]), float(r[3]) if r[3] else np.nan] for r in rows[i + 1:] if r and r[0]]))
+    ctl.patch_settings({"fr": {"norm": "Absolute", "target": "Flat"}})
+    _, flat = read()
+    ctl.patch_settings({"fr": {"target": "RIAA"}})
+    details, riaa = read()
+    assert details["phase"] == "the RIAA curve's phase taken out, and so its group delay out of the group delay"
+    for f0 in (100.0, 400.0, 1000.0, 10000.0):
+        k = int(np.argmin(np.abs(riaa[:, 0] - f0)))
+        f = riaa[k, 0] * np.array([0.999, 1.001])
+        ph = np.unwrap(np.radians(riaa_response(f)[1]))
+        curve_gd = -(ph[1] - ph[0]) / (2 * np.pi * (f[1] - f[0])) * 1e6
+        assert abs((riaa[k, 1] - flat[k, 1]) + curve_gd) < 1.0 + 0.01 * abs(curve_gd), (f0, riaa[k, 1] - flat[k, 1], curve_gd)
+
+
 def test_a_response_s_csv_read_against_the_riaa_curve_says_the_curve_is_taken_out_of_its_gain(ctl):
     """Audit reports-r1-2: read against the RIAA curve, a response's gain column is the device's departure from the
     curve (the gain against the generator less the curve, 0 dB at 1 kHz), not its gain against the generator: the
@@ -1030,7 +1058,7 @@ def test_a_response_s_csv_read_against_the_riaa_curve_says_the_curve_is_taken_ou
     ctl.patch_settings({"fr": {"target": "RIAA"}})
     details, riaa = read()
     assert details["gain against"] == "the generator (absolute), less the RIAA curve (0 dB at 1 kHz)"
-    assert details["phase"] == "the RIAA curve's phase taken out"
+    assert details["phase"] == "the RIAA curve's phase taken out, and so its group delay out of the group delay"
     # the column is what the words say: the gain against the generator less the curve
     assert np.allclose(riaa[:, 0], against[:, 0])
     assert np.allclose(riaa[:, 1], against[:, 1] - riaa_response(riaa[:, 0])[0], atol=1e-3)
