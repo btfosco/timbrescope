@@ -1429,7 +1429,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row
   on one of its own: `  in dBu, input-referred (less the 34 dB external gain)` under `Noise (band, weighting)` (or
   under the detector's row), `  in V`, `  in W` (into the run's load; `—` where it named none), `  in dBr (0 dBr is
-  …)` under `Level`. The report and the run's CSV have the same row, the CSV a `level reading as the window shows it`
+  …)` under `Level` (against the left channel's level no gain comes off, as on the tile: both sides of the ratio have
+  it, so the left channel reads 0 dBr whatever `extGain` is). The report and the run's CSV have the same row, the CSV a `level reading as the window shows it`
   row among its details, and the report's settings line says which readings Units and External gain apply to.
 
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
@@ -2457,8 +2458,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   as it was made; its `analysis` row says which. The details name the size the run was read with by its setting
   (`FFT size`, `FFT size per step`, a sweep's `Length`, a block's `Block`; none where none applies, as a stepped
   response); a response's say what its gain is against (`gain against`: the gain at `fr.normHz`, 0 dB there, which its
-  gain columns' heading names, `L gain dB against 1 kHz`, or the generator) and whether the analyzer's delay is in its
-  phase and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
+  gain columns' heading names, `L gain dB against 1 kHz`, or the generator), naming what the analysis took out of it
+  first (the loopback calibration, a correction curve, the RIAA curve: read against the curve, the column is how far
+  the device departs from it, and a `phase` row says the curve's phase is out of the phase too) and whether the
+  analyzer's delay is in its phase and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the

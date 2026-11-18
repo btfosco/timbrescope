@@ -941,6 +941,27 @@ def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_t
     assert not any(x[0].startswith("  in ") for x in readings_rows("thd", r, {"units": "dBV", "extGain": 0.0}))
 
 
+def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_tile_does(ctl):
+    """Audit reports-r1-1: in dBr against the left channel's level the tile (tiles.js QA.unitOff) takes nothing off for
+    an External gain, since both sides of the ratio have it: the left level reads 0 dBr, the right R less L. The report's
+    and the CSV's row gave every cell the gain too low and called a ratio input-referred."""
+    r = {"channels": {"L": {"level": 20.0}, "R": {"level": 14.0}}, "loadOhms": 8.0}
+    for m in ("thd", "gen"):
+        rows = {x[0]: x[1:] for x in readings_rows(m, r, {"units": "dBr", "dbrRef": "Left level", "extGain": 20.0})}
+        assert rows["  in dBr (0 dBr is 20 dBV, the left channel's level)"] == ["0.0 dBr", "-6.0 dBr"]
+        assert not any("input-referred" in k for k in rows)
+    # a typed reference is a level of its own: the gain still comes off the reading (the tile's -dbrVal - eg)
+    rows = {x[0]: x[1:] for x in readings_rows("thd", r, {"units": "dBr", "dbrRef": "Typed", "dbrVal": -10.0, "extGain": 20.0})}
+    assert rows["  in dBr, input-referred (less the 20 dB external gain) (0 dBr is -10 dBV)"] == ["10.0 dBr", "4.0 dBr"]
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192, "xtalk": "Off", "extGain": 20.0, "units": "dBr", "dbrRef": "Left level"}})
+    rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    rows = {x[0]: x for x in csv.reader(ctl.run_csv(rid).splitlines()) if x}
+    win = next(v for k, v in rows.items() if k.startswith("  in dBr"))
+    assert "input-referred" not in win[0] and win[1] == "0.0 dBr"
+    assert rows["level reading as the window shows it"][1].startswith("in dBr; ")
+
+
 def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_named_by_its_setting(ctl):
     """Audit reports-6 and reports-9: the gain column of a response's CSV is against the gain at 1 kHz by default and
     its heading and details say so (and whether the analyzer's delay is in the phase); the size the run was read with
@@ -965,6 +986,42 @@ def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_nam
     from app.readings import _size_row
     assert _size_row("fr", {"method": "Stepped", "len": 65536, "nfft": 8192, "view": "Gain"}) == (None, None)
     assert _size_row("thd", {"fft": 8192}) == ("FFT size", 8192) and _size_row("wave", {"fft": 4096}) == ("Block", 4096)
+
+
+def test_a_response_s_csv_read_against_the_riaa_curve_says_the_curve_is_taken_out_of_its_gain(ctl):
+    """Audit reports-r1-2: read against the RIAA curve, a response's gain column is the device's departure from the
+    curve (the gain against the generator less the curve, 0 dB at 1 kHz), not its gain against the generator: the
+    details say so, and that the curve's phase is out of the phase; a correction curve and the loopback calibration
+    taken out are named the same way."""
+    import numpy as np
+    from qa403.measure import riaa_response
+    from app.readings import _fr_rows
+    confirm(ctl)
+    rid = ctl.wait_job(ctl.run("fr")["id"], 180)["runIds"][-1]
+
+    def read():
+        rows = list(csv.reader(ctl.run_csv(rid).splitlines()))
+        i = next(k for k, r in enumerate(rows) if r and r[0] == "frequency Hz")
+        return {r[0]: r[1] for r in rows[:i] if len(r) > 1}, np.array([[float(r[0]), float(r[1])] for r in rows[i + 1:] if r and r[0]])
+    ctl.patch_settings({"fr": {"norm": "Absolute"}})
+    details, against = read()
+    assert details["gain against"] == "the generator (absolute)"
+    ctl.patch_settings({"fr": {"target": "RIAA"}})
+    details, riaa = read()
+    assert details["gain against"] == "the generator (absolute), less the RIAA curve (0 dB at 1 kHz)"
+    assert details["phase"] == "the RIAA curve's phase taken out"
+    # the column is what the words say: the gain against the generator less the curve
+    assert np.allclose(riaa[:, 0], against[:, 0])
+    assert np.allclose(riaa[:, 1], against[:, 1] - riaa_response(riaa[:, 0])[0], atol=1e-3)
+    ctl.patch_settings({"fr": {"norm": "1 kHz"}})
+    details = {r[0]: r[1] for r in csv.reader(ctl.run_csv(rid).splitlines()) if len(r) > 1}
+    assert details["gain against"] == "the gain at 1 kHz (0 dB there), after taking out the RIAA curve"
+    ctl.patch_settings({"fr": {"target": "Flat"}})
+    details = {r[0]: r[1] for r in csv.reader(ctl.run_csv(rid).splitlines()) if len(r) > 1}
+    assert details["gain against"] == "the gain at 1 kHz (0 dB there)" and "phase" not in details
+    done = {"target": "RIAA + IEC", "corrected": {"cal": {"runId": "r0001"}, "curve": "mic.txt"}}
+    assert _fr_rows({"norm": "Absolute"}, done)[0][1] == ("the generator (absolute), less the loopback calibration, the "
+                                                         "correction curve mic.txt and the RIAA + IEC curve (0 dB at 1 kHz)")
 
 
 def test_latest_is_the_newest_by_date_and_the_runs_together_list_every_run_they_count(ctl, tmp_path):

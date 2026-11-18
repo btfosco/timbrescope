@@ -177,10 +177,13 @@ DBU = 2.2185                           # 0 dBu is 0.775 V: +2.2185 dB on dBV
 def as_window(m: str, g: Optional[dict]) -> Optional[tuple]:
     """(units, external gain dB) where the window shows a run's level reading (Level & distortion's and the generator
     page's Level, Noise & hum's Noise) otherwise than as dBV at the analyzer's inputs: in the Units chosen, less the
-    External gain (input-referred); None where it shows it as it is."""
+    External gain (input-referred); None where it shows it as it is. In dBr against the left channel's level (tiles.js
+    QA.unitOff) both sides of the ratio have the gain in them, so none is taken off: the gain given is 0."""
     if m not in ("thd", "gen", "noise") or not g:
         return None
     u, eg = str(g.get("units") or "dBV"), float(g.get("extGain") or 0.0)
+    if u == "dBr" and not (g.get("dbrRef") == "Typed" or m == "noise"):
+        eg = 0.0
     return None if u == "dBV" and not eg else (u, eg)
 
 
@@ -816,13 +819,27 @@ def _size_row(m: str, g: dict) -> tuple:
     return None, None
 
 
-def _fr_rows(g: dict) -> list:
-    """A response's CSV: what its gain is against and whether the analyzer's delay is in its phase and delays."""
+def _fr_rows(g: dict, r: Optional[dict] = None) -> list:
+    """A response's CSV: what its gain is against, with what the analysis took out of it (the loopback calibration, a
+    correction curve, the RIAA target curve, as the run's results say), and whether the analyzer's delay is in its phase
+    and delays."""
     if not g:
         return []
+    r = r or {}
     ref = W.hz(float(g.get("normHz") or 1000.0)).replace(W.MINUS, "-")
-    return [("gain against", f"the gain at {ref} (0 dB there)" if g.get("norm") == "1 kHz" else "the generator (absolute)"),
-            ("analyzer delay", "included in the phase and the delays" if g.get("delay") == "Included" else "removed from the phase and the delays")]
+    done = r.get("corrected") or {}
+    target = str(r.get("target") or g.get("target") or "Flat")
+    curve = ("the RIAA + IEC curve" if target.startswith("RIAA + IEC") else "the RIAA curve") if target.startswith("RIAA") else None
+    rel = g.get("norm") == "1 kHz"
+    out = [x for x in ("the loopback calibration" if done.get("cal") else None,
+                       f"the correction curve {done['curve']}" if done.get("curve") else None,
+                       curve + ("" if rel else " (0 dB at 1 kHz)") if curve else None) if x]
+    said = ", ".join(out[:-1]) + " and " + out[-1] if len(out) > 1 else out[0] if out else ""
+    rows = [("gain against", (f"the gain at {ref} (0 dB there)" + (f", after taking out {said}" if said else "")) if rel
+             else "the generator (absolute)" + (f", less {said}" if said else ""))]
+    if curve:
+        rows.append(("phase", f"{curve}'s phase taken out"))
+    return rows + [("analyzer delay", "included in the phase and the delays" if g.get("delay") == "Included" else "removed from the phase and the delays")]
 
 
 def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) -> None:
@@ -849,7 +866,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                            ("band", g.get("band")), ("weighting", g.get("weight")),
                            ("load ohms", r.get("loadOhms")), ("level", drive_line(r)),
                            ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None),
-                           *(_fr_rows(g) if m == "fr" else [])):
+                           *(_fr_rows(g, r) if m == "fr" else [])):
             if key is not None and value not in (None, ""):
                 w.writerow([key, value])
         w.writerow([])
