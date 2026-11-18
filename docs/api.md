@@ -1647,8 +1647,9 @@ phaseLast, thdFirst` (the worst and best, the normalised THD and the gains over 
 analyzer's input, which stay in `steps` and are said in a check; over every step only when all overloaded); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
 `regulated {steps, held, capped, missed, tolDb}` (a frequency sweep with `tvf.regulate` On and the level set at the
 output: at how many steps the output was held within `tolDb` of the target; the frequencies where the generator reached
-the ceiling first, or the output wasn't held in four readings; each step's meta carries its own `regulated`), `gainRef` (the gain a linear device would have: the median over the reference stretch, from 3 dB under the loudest
-step down 20 dB), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
+the ceiling first, or the output wasn't held in four readings; each step's meta carries its own `regulated`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
+within 3 dB of its lowest, overloaded steps left out; with fewer than three such, over the stretch from 3 dB under the
+loudest step down 20 dB; with fewer again, the middle half of the sweep), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
 where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`
 (`tvl`; Fielder's noise modulation, as Cabot's Fundamentals of Modern Audio Measurement describes it): `{f (the
 third-octave centres, 20 Hz to 20 kHz), levels (each step's generator level, dBV), chanceDb, ranges (the input ranges

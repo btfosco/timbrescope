@@ -4623,8 +4623,9 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             continue
         g0 = rows[0][c]["gain"]
         # Linearity: the gain (the tone alone, read selectively, so it holds down into the noise) against a reference
-        # taken from the middle of the sweep, away from its quietest steps and its loudest few dB, where a device is
-        # surest to be linear (Metzler, AMH pp.23-26, 129): compression reads below 0, expansion above
+        # taken where the sweep is cleanest (linear_reference: THD+N within LINEAR_CLEAN_DB of its lowest), away from
+        # clipping above and noise below, where a device is surest to be linear (Metzler, AMH pp.23-26, 129):
+        # compression reads below 0, expansion above
         ref = linear_reference(rows, c)
         sound = [st for st in rows if not st.get("overloaded")] or rows       # overloaded steps stay in the table, not the summaries
         dep = max(sound, key=lambda st: abs(st[c]["gain"] - ref))

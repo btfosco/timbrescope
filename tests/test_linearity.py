@@ -1,4 +1,4 @@
-"""The level sweep's linearity: the gain read from the tone alone, against a reference from the middle of the sweep
+"""The level sweep's linearity: the gain read from the tone alone, against a reference from where the sweep is cleanest
 (Metzler, AMH pp.23-26, 129), so compression near the top shows and noise at the bottom doesn't bend it."""
 import math
 
@@ -20,7 +20,7 @@ def sweep(**fake_kw):
 def test_the_reference_is_the_middle_of_the_sweep_and_compression_reads_below_it():
     r = sweep(dut_gain_db=6.0, dut_clip_v=2.5, dut_knee=0.8)    # 6 dB of gain, straight until 2 V peak, then rounding off
     L = r["channels"]["L"]
-    assert abs(L["gainRef"] - 6.0) < 0.05                    # the middle of the sweep: the device's own gain
+    assert abs(L["gainRef"] - 6.0) < 0.05                    # where the sweep is cleanest: the device's own gain
     assert L["gainDeparture"] < -0.3 and L["departureAt"] >= -6.0        # the largest departure, near the top, below 0
     top, quiet = r["steps"][-1]["L"], r["steps"][0]["L"]
     assert top["linDev"] < -0.3 and abs(quiet["linDev"]) < 0.05
@@ -36,3 +36,23 @@ def test_noise_at_the_bottom_doesnt_bend_the_tone():
     # (noise 10 dB over the tone moves its fundamental a little: up to 0.68 dB at the bottom step over twenty seeds of the
     # simulated analyzer; the band RMS, which this must not follow, is more than 3 dB off there)
     assert abs(L["gainDeparture"]) < 1.0
+
+
+def test_the_reference_is_the_gain_where_the_sweep_is_cleanest_as_the_words_say():
+    """The help, tiles, graph hints and docs said the reference was 'the middle of the sweep: the median gain over the 20
+    dB that end 3 dB under the loudest step'; it is the median over the steps whose THD+N is within 3 dB of the lowest
+    (0.34 dB apart on a soft-clipping stage). The words now say what the code does."""
+    import json
+    from pathlib import Path
+    import numpy as np
+    import pytest
+    r = sweep(dut_gain_db=20.0, dut_clip_v=8.0, dut_noise=20e-6)
+    rows, L = r["steps"], r["channels"]["L"]
+    best = min(st["L"]["thdn"] for st in rows)
+    clean = [st["L"]["gain"] for st in rows if st["L"]["thdn"] <= best + E.LINEAR_CLEAN_DB and not st["overloaded"]]
+    assert len(clean) >= 3 and L["gainRef"] == pytest.approx(float(np.median(clean)), abs=1e-4)
+    root = Path(__file__).resolve().parent.parent
+    help_ = json.loads((root / "app/ui/help.json").read_text(encoding="utf-8"))["topics"]
+    assert "within 3 dB of the sweep’s lowest" in " ".join(help_["gainlvl"]["paras"])
+    for f in ("app/ui/help.json", "app/ui/js/tiles.js", "app/ui/js/graph.js", "app/ui/js/panels.js", "docs/api.md"):
+        assert "gain in the middle of the sweep" not in (root / f).read_text(encoding="utf-8"), f
