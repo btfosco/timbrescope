@@ -496,7 +496,12 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
                      "dbv": E.num(M.db_power(p), 2) if seen else None,
                      "floorDbc": E.num(M.db_power(noise / ref), 1) if ref > 0 and noise > 0 else None})
 
+    if summing == "am" and kind != "Sidebands":
+        summing = "power"                             # AM only needs sidebands round a carrier: other kinds add as powers
     volts = summing == "volts" and kind != "DIM"
+    # an order's pair added as phasors (as voltages, or AM only's |u + conj l|) can reach the voltage sum of its
+    # products' thresholds: that is the bound a reading of nothing is under; added as powers, the thresholds' power sum
+    pairs = summing in ("volts", "am") and kind != "DIM"
     if volts:
         # an order's two products add as voltages, the orders as powers; in an order with one product seen, the
         # unseen partner adds its net power (what is there, down to nothing), rather than nothing at all: dropped, the
@@ -507,26 +512,32 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         by_order = {o: a * a for o, a in amps.items()}
         total = sum(by_order.values())
     # the bound a reading of nothing is under: the detection threshold of every product, summed as the reading is
-    bound = sum(a * a for a in bound_amps.values()) if volts else bound_pow
+    bound = sum(a * a for a in bound_amps.values()) if pairs else bound_pow
     # and each order's own: what an order with nothing of it seen is under ("< −121 dB" for d2, one "<" an order)
-    order_bound = {o: (bound_amps[o] ** 2 if volts else bound_pows[o]) for o in bound_amps}
+    order_bound = {o: (bound_amps[o] ** 2 if pairs else bound_pows[o]) for o in bound_amps}
 
     def db(p):
         return E.num(M.db_power(p / ref), 3) if ref > 0 and p > 0 else None
     level = M.dbv(math.sqrt(2 * p1) + math.sqrt(2 * p2)) - M.dbv(math.sqrt(2)) if p1 > 0 and p2 > 0 else None
     if peak_over_tone2_db is not None:                # a composite that isn't two sines: its peak from the sine's level
         level = M.db_power(p2) + peak_over_tone2_db if p2 > 0 else None
-    # sidebands: the products split into AM and FM, from the orders whose pair both stand clear of the noise
+    # sidebands: the products split into AM and FM, from the orders with a sideband clear of the noise. The split
+    # |u + conj l|, |u - conj l| holds with the lower one near nothing: a single sideband is AM and FM of equal size (AM
+    # and PM in quadrature cancel one side). Taking only orders whose pair both stood clear dropped such an order, and
+    # AM only read it 'below the noise' 100 dB over its floor
     split = None
     if kind == "Sidebands":
-        clear = sorted({r["order"] for r in rows if r["dbc"] is not None} - {r["order"] for r in rows if r["dbc"] is None})
-        split = am_fm(x, fs, f1, f2, clear)
+        heard = sorted({r["order"] for r in rows if r["dbc"] is not None})
+        split = am_fm(x, fs, f1, f2, heard)
     if summing == "am" and kind == "Sidebands":
         # AM only, as SMPTE RP120 defines it (percentage amplitude modulation of the high tone, read by a demodulator)
-        # and as Audio Precision's SMPTE reads it: the AM part of each clear pair, the orders summed as powers; pure
-        # phase modulation reads nothing here where the voltage sum read it in full
+        # and as Audio Precision's SMPTE reads it: the AM part of each order with a sideband heard, the orders summed as
+        # powers. An order's AM part counts where it stands over that order's bound (the voltage sum of its products'
+        # thresholds); else the order reads under that bound. Pure phase modulation reads nothing here where the
+        # voltage sum read it in full
         am_orders = (split or {}).get("orders") or {}
         am_pow = {int(o): 10 ** (v["am"] / 10) * ref for o, v in am_orders.items() if v.get("am") is not None}
+        am_pow = {o: v for o, v in am_pow.items() if v > order_bound.get(o, 0.0)}
         total = sum(am_pow.values())
         by_order = am_pow
     return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
@@ -541,8 +552,8 @@ def am_fm(x: np.ndarray, fs: int, f1: float, f2: float, orders: List[int]) -> Op
     """Sidebands split into AM and FM (Cabot): with both tones on bins, the record's transform (no window) gives each
     sideband's exact phasor; against the high tone's phase, amplitude modulation makes the lower sideband the conjugate
     of the upper (l = conj u) and frequency modulation its negative (l = -conj u). Per order n (the pair f2 -/+ (n-1) f1):
-    AM = |u + conj l|, FM = |u - conj l|, against the high tone's amplitude; summed over `orders` (those clear of the
-    noise) as powers. Returns {am, fm: dB against the high tone, None with no order given; orders: {n: {am, fm}}}."""
+    AM = |u + conj l|, FM = |u - conj l|, against the high tone's amplitude; summed over `orders` (those with a
+    sideband clear of the noise; one sideband alone is AM and FM of equal size) as powers. Returns {am, fm: dB against the high tone, None with no order given; orders: {n: {am, fm}}}."""
     x = np.asarray(x, dtype=float)
     n = len(x)
     X = np.fft.rfft(x - x.mean())
@@ -1001,7 +1012,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
             "reference": None if std in PERIODIC else (REF_TEXT[how["ref"]] if how["kind"] == "Difference"
                                                        else "the 15 kHz sine" if how["kind"] == "DIM" else "the upper tone"),
-            "summing": None if std in PERIODIC else SUM_TEXT[how["sum"]],
+            "summing": None if std in PERIODIC else SUM_TEXT["power" if how["sum"] == "am" and how["kind"] != "Sidebands" else how["sum"]],
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
             "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,

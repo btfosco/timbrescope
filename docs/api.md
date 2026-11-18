@@ -2109,7 +2109,8 @@ products split by their phases into an AM part (the high tone's level moving wit
 phase moving), after Cabot. Each order's pair f2 ± n·f1 is read without a window (the tones sit on bins), turned to the
 high tone's phase; the lower sideband is the upper's conjugate for AM and its negative conjugate for FM, so
 |u + conj l| is the order's AM depth and |u − conj l| its peak phase swing in radians. `am`, `fm`: dB against the high
-tone, the orders whose two products both stand clear of the noise added as powers, null when no order does;
+tone, the orders with at least one product clear of the noise added as powers (a sideband alone, the other cancelled,
+is AM and FM of equal size), null when no order has one;
 `orders {"2": {am, fm}, ...}` the same per order. Both are on the scale of `imd` summed as `Voltages`: a device with
 only AM reads `am` equal to `imd`. Null for difference tones, DIM and the periodic tests.
 
@@ -2118,8 +2119,11 @@ Two conventions differ between analyzers, so both are analysis settings, stored 
 - `imd.sum`: how an order's products add. `Voltages` (the default): an order's two products as voltages, the orders
   as powers. For sidebands that is the modulation depth SMPTE RP 120 describes, what QuantAsylum's application does
   from its release 1.198, and what a demodulating analyzer (Audio Precision) reads. `Powers`: every product as a power,
-  3.01 dB lower for an equal pair (this app before November 2026; QuantAsylum before 1.198). DIM's nine products
-  always add as powers.
+  3.01 dB lower for an equal pair (this app before November 2026; QuantAsylum before 1.198). `AM only (RP120)`: each
+  order's AM part from `amfm` (|u + conj l|, the FM part left out, as RP120's demodulator reads), the orders as powers;
+  an order counts where its AM part stands over its `orderBounds` entry, which, like `bound`, is then the voltage sum
+  of the products' thresholds (a pair added as phasors can reach it). Sidebands only: difference tones under it add as
+  powers, and `summing` says so. DIM's nine products always add as powers.
 - `imd.ccifRef`: what difference products are read against. `Both, RMS` (the default): √(V1² + V2²), as QuantAsylum's
   ITU test (two tones at −3.01 dBV count as 0 dBV). `Both tones`: V1 + V2, as Audio Precision's DFD (IEC 60268) and REW have it (3.01 dB
   lower). `One tone`: V1 (3.01 dB higher; this app's default before November 2026).

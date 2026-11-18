@@ -73,3 +73,41 @@ def test_none_clear_and_other_kinds():
     a, b = signals.bin_centred(19000.0, FS, N), signals.bin_centred(20000.0, FS, N)
     y = 0.1 * np.sin(2 * np.pi * a * t) + 0.1 * np.sin(2 * np.pi * b * t)
     assert imd.analyse_block(y, FS, "CCIF", a, b)["amfm"] is None
+
+
+def _single_sideband(m=0.01):
+    """AM of depth m and PM of m rad a quarter turn apart: the upper first sideband m, the lower cancelled."""
+    f1, f2 = _tones()
+    t = np.arange(N) / FS
+    w1 = 2 * np.pi * f1 * t
+    hi = 0.2 * (1 + m * np.cos(w1)) * np.cos(2 * np.pi * f2 * t + m * np.sin(w1))
+    return 0.8 * np.sin(w1) + hi + 1e-6 * np.random.default_rng(1).standard_normal(N), f1, f2
+
+
+def test_a_single_sideband_splits_as_equal_am_and_fm_and_am_only_reads_it():
+    x, f1, f2 = _single_sideband()
+    r = imd.analyse_block(x, FS, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "volts")
+    assert r["amfm"]["orders"]["2"]["am"] == pytest.approx(-40.0, abs=0.05)       # the order with one sideband heard is split
+    assert r["amfm"]["orders"]["2"]["fm"] == pytest.approx(-40.0, abs=0.05)
+    a = imd.analyse_block(x, FS, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "am")
+    assert a["d2"] == pytest.approx(-40.0, abs=0.05) and a["imd"] == pytest.approx(-40.0, abs=0.05)   # not 'below the noise'
+
+
+def test_am_only_s_bound_is_the_voltage_sum_and_an_am_part_under_it_counts_for_nothing():
+    f1, f2 = _tones()
+    t = np.arange(N) / FS
+    clean = 0.4 * np.sin(2 * np.pi * f1 * t) + 0.1 * np.sin(2 * np.pi * f2 * t) + 1e-6 * np.random.default_rng(1).standard_normal(N)
+    v = imd.analyse_block(clean, FS, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "volts")
+    a = imd.analyse_block(clean, FS, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "am")
+    assert a["imd"] is None and a["bound"] == v["bound"] and a["orderBounds"] == v["orderBounds"]
+    x, f1, f2 = _signal(pm=0.003)                                   # both sidebands heard, their AM part far under the floor
+    a = imd.analyse_block(x, FS, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "am")
+    assert a["d2"] is None and a["orderBounds"]["2"] is not None
+
+
+def test_am_only_on_difference_tones_says_it_added_as_powers():
+    t = np.arange(N) / FS
+    a, b = signals.bin_centred(19000.0, FS, N), signals.bin_centred(20000.0, FS, N)
+    y = 0.1 * np.sin(2 * np.pi * a * t) + 0.1 * np.sin(2 * np.pi * b * t) + 1e-6 * np.random.default_rng(2).standard_normal(N)
+    r = imd.analyse_block(y, FS, "CCIF", a, b, None, 3, "rms", None, "am")
+    assert r["summing"] == "power"
