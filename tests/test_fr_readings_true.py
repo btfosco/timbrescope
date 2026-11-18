@@ -52,6 +52,14 @@ def measure(qa, **fr):
     return raw, s, E.ANALYSE["fr"](raw, s)
 
 
+def sim_offset_us(qa, fs):
+    """What the simulated analyzer's own latency adds over the analyzer's, which the app takes out (µs)."""
+    from qa403.sweep import LOOPBACK_DELAY_FRAMES
+    fake = qa.transport
+    total = fake.latency_frames(fs) if hasattr(fake, "latency_frames") else fake.latency
+    return (total - LOOPBACK_DELAY_FRAMES[fs]) / fs * 1e6
+
+
 def lowpass(hz):
     return lambda f: 1 / (1 + 1j * np.asarray(f, dtype=float) / hz)
 
@@ -101,3 +109,29 @@ def test_an_inverting_device_reads_half_a_cycle_late_whichever_way_a_hair_of_pha
     # a non-inverting device keeps its own branch: a lag reads late, a lead of under a quarter cycle early
     assert E._phase_delay(f, -np.degrees(np.arctan(f / 2000.0)), 1000.0)[i1k] > 0
     assert E._phase_delay(f, np.degrees(np.arctan(500.0 / f)), 1000.0)[i1k] < 0
+
+
+def test_a_stepped_sweep_follows_a_devices_own_delay_and_leaves_out_what_it_cant_follow():
+    """A flat device adding 0.5 ms turns 180 degrees between the 4 and 5 kHz tones of an ISO third series: the plain
+    unwrap read 93.7 us of phase delay at 20 kHz and group delays from -173 to +59 us. The delay is now found from the
+    tones and the phase followed with it."""
+    qa = analyzer(Filter(lambda f: np.ones_like(f, dtype=complex), delay_s=0.5e-3))
+    raw, s, r = measure(qa, method="Stepped", ppo="3", marks="10k")
+    fs = r["fs"]
+    truth = 500.0 + sim_offset_us(qa, fs)
+    L = r["channels"]["L"]
+    assert L["pd20kUs"] == pytest.approx(truth, abs=1.0) and L["gd20us"] == pytest.approx(truth, abs=1.0)
+    gd = [v for v, f in zip(r["graph"]["L"]["gd"], r["graph"]["L"]["f"]) if 100 <= f <= 20000]
+    assert all(v is not None and abs(v - truth) < 2.0 for v in gd), gd
+    a = L["at"][0]
+    want = (-360.0 * 10000.0 * truth * 1e-6 + 180.0) % 360.0 - 180.0
+    assert abs((a["phase"] - want + 180.0) % 360.0 - 180.0) < 2.0, (a["phase"], want)
+    assert not any("can't be followed" in c["text"] for c in r["checks"])
+    # a phase reversal between two tones (as at a notch) can't be followed: dashes and a check, not an aliased figure
+    f = 1000.0 * 2 ** (np.arange(-15, 14) / 3.0)
+    ph = (-360.0 * f * 0.5e-3 + np.where(f > 9000, 170.0, 0.0) + 180.0) % 360.0 - 180.0
+    p = {"f": f.tolist(), "phase": ph.tolist(), "delay": 46.0, "fitted": None, "sparse": True}
+    gd, pd = E._delays_of(p, 48000, False, 1000.0)
+    i = int(np.flatnonzero(f > 9000)[0])
+    assert math.isnan(gd[i]) and math.isnan(pd[-1]) and pd[0] == pytest.approx(500.0, abs=1.0) and gd[3] == pytest.approx(500.0, abs=1.0)
+    assert E._phase_at(p, (f[i - 1] + f[i]) / 2) is None and E._phase_at(p, 1000.0) == pytest.approx(ph[15], abs=0.01)

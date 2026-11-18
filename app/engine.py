@@ -3137,9 +3137,64 @@ def _delays_of(p: dict, fs: int, included: bool, anchor_hz: float = 1000.0) -> T
     if len(f) == 0:
         return [], []
     own = (p["fitted"] - p["delay"]) if p.get("fitted") is not None and p.get("delay") is not None else 0.0     # frames
+    followed = None
+    if p.get("fitted") is None and p.get("sparse"):          # a stepped sweep: no fit, the delay found from the tones
+        tau, followed = _sparse_delay(f, ph)
+        own = tau * fs
     res = (ph + 360.0 * f * own / fs + 180.0) % 360.0 - 180.0
     back = own / fs * 1e6 + ((p["delay"] or 0.0) / fs * 1e6 if included else 0.0)
-    return [v + back for v in _group_delay(f, res)], [v + back for v in _phase_delay(f, res, anchor_hz)]
+    gd, pd = [v + back for v in _group_delay(f, res)], [v + back for v in _phase_delay(f, res, anchor_hz)]
+    if followed is not None and not followed.all():
+        # where the phase turns too far between neighbouring tones to be followed: NaN, not an aliased figure; the
+        # group delay beside such a step, the phase delay beyond the first one out from the reference
+        k = int(np.argmin(np.abs(np.log(np.maximum(f, 1e-9) / anchor_hz))))
+        for i in range(len(f)):
+            if (i > 0 and not followed[i - 1]) or (i < len(f) - 1 and not followed[i]):
+                gd[i] = float("nan")
+            if not followed[min(i, k):max(i, k)].all():
+                pd[i] = float("nan")
+    return gd, pd
+
+
+SPARSE_STEP_DEG = 120.0       # a stepped sweep's phase turning more than this between neighbouring tones can't be told from its alias
+
+
+def _sparse_delay(f, phase_deg) -> Tuple[float, Optional[np.ndarray]]:
+    """A response read at sparse tones (a stepped sweep), which no impulse response gives a delay for: (the delay in
+    seconds that best explains the phase's slope, and for each interval between neighbouring tones whether the phase
+    with that delay taken out turns under SPARSE_STEP_DEG there, so it can be followed). The phase is followed up from
+    the lowest tone, each step taken on the branch nearest the slope so far (the median of the last three steps', so one
+    jump doesn't set the next; a 0.5 ms device turns 180 degrees between the 4 and 5 kHz tones of an ISO third series,
+    which a plain unwrap read as no turn at all), and the delay is the least-squares slope of that. (0, None) where the
+    tones aren't in rising order."""
+    f, ph = np.asarray(f, dtype=float), np.asarray(phase_deg, dtype=float)
+    if len(f) < 2 or not np.all(np.diff(f) > 0):
+        return 0.0, None
+    u = np.empty(len(f))
+    u[0], slopes = ph[0], []
+    for i in range(1, len(f)):
+        pred = u[i - 1] + (float(np.median(slopes[-3:])) if slopes else 0.0) * (f[i] - f[i - 1])
+        u[i] = pred + ((ph[i] - pred + 180.0) % 360.0 - 180.0)
+        slopes.append((u[i] - u[i - 1]) / (f[i] - f[i - 1]))
+    tau = float(-np.polyfit(f, u, 1)[0] / 360.0) if len(f) >= 3 else float(-slopes[-1] / 360.0)
+    res = (ph + 360.0 * f * tau + 180.0) % 360.0 - 180.0
+    return tau, np.abs((np.diff(res) + 180.0) % 360.0 - 180.0) < SPARSE_STEP_DEG
+
+
+def _phase_at(p: dict, at: float) -> Optional[float]:
+    """A channel's wrapped phase at `at` (_interp_phase); for a stepped sweep's sparse tones, interpolated with the delay
+    found from the tones taken out and put back, and None between two tones whose phase can't be followed."""
+    if p.get("fitted") is not None or not p.get("sparse"):
+        return _interp_phase(p["f"], p["phase"], at)
+    f, ph = np.asarray(p["f"], dtype=float), np.asarray(p["phase"], dtype=float)
+    tau, followed = _sparse_delay(f, ph)
+    if followed is None:
+        return _interp_phase(f, ph, at)
+    j = int(np.searchsorted(f, at))
+    if 0 < j < len(f) and not np.isclose(f[j], at, rtol=1e-9) and not followed[j - 1]:
+        return None
+    v = _interp_phase(f, (ph + 360.0 * f * tau + 180.0) % 360.0 - 180.0, at)
+    return None if v is None else float((v - 360.0 * at * tau + 180.0) % 360.0 - 180.0)
 
 
 def _group_delay(f, phase_deg) -> list:
@@ -3620,7 +3675,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         for c in "LR":
             pts = [st for st in steps if st[c] is not None]
             per[c] = {"f": [st["f"] for st in pts], "gain": [st[c]["gain"] for st in pts], "phase": [st[c]["phase"] if st[c]["phase"] is not None else 0.0 for st in pts],
-                      "delay": loop_delay(raw), "fitted": None}
+                      "delay": loop_delay(raw), "fitted": None, "sparse": True}
     elif meta["method"] == "Noise":
         n_oct = SMOOTH_PER_OCTAVE[g["smooth"]]
         lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
@@ -3716,12 +3771,12 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         gd, pd = _delays_of(p, fs, False, ref_hz)
         at = []
         for hz in marks:
-            ga, pa = _interp(p["f"], p["gain"], hz), _interp_phase(p["f"], p["phase"], hz)
+            ga, pa = _interp(p["f"], p["gain"], hz), _phase_at(p, hz)
             at.append({"hz": hz, "gain": num(ga - g1, 4) if ga is not None and g1 is not None else None, "abs": num(ga, 4),
                        "phase": num(pa, 3)})
         chans[c] = {"playing": c in played, "gain1k": num(_interp(p["f"], p["gain"], 1000.0)), "gainRef": num(g1), "at": at,
                     "flatMin": num(flat[0]), "flatMax": num(flat[1]),
-                    "phase20": num(_interp_phase(p["f"], p["phase"], 20.0), 3), "phase20k": num(_interp_phase(p["f"], p["phase"], 20000.0), 3),
+                    "phase20": num(_phase_at(p, 20.0), 3), "phase20k": num(_phase_at(p, 20000.0), 3),
                     "gd20us": num(_interp(p["f"], gd, 20.0), 2), "pd20kUs": num(_interp(p["f"], pd, 20000.0), 3),
                     "delayFrames": num(p["delay"], 4),
                     "delayMs": num(p["delay"] / fs * 1000, 5) if p["delay"] is not None else None,
@@ -3775,20 +3830,20 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             phase = ((phase - 360 * f * tau + 180) % 360 + 360) % 360 - 180
         gd, pd = _delays_of(p, fs, g["delay"] == "Included", ref_hz)       # from the phase with every delay out, the delay added as time
         graph[c] = {"f": [round(float(v), 3) for v in f], "gain": [round(float(v), 5) for v in gain],
-                    "phase": [round(float(v), 4) for v in phase], "gd": [round(float(v), 3) for v in gd],
-                    "pd": [round(float(v), 3) for v in pd]}
+                    "phase": [round(float(v), 4) for v in phase], "gd": [num(v, 3) for v in gd],
+                    "pd": [num(v, 3) for v in pd]}           # null where a stepped sweep's phase can't be followed
         if p.get("coh") is not None:
             graph[c]["coh"] = [round(float(v), 4) for v in p["coh"]]
     if rel is not None:
         r1 = _interp(rel["f"], rel["gain"], ref_hz) or 0.0
         # L over R's delay is what L's fit holds over R's; the analyzer's own cancels
-        rel_p = {"f": rel["f"], "phase": rel["phase"], "delay": 0.0,
+        rel_p = {"f": rel["f"], "phase": rel["phase"], "delay": 0.0, "sparse": stepped,
                  "fitted": (per["L"]["fitted"] - per["R"]["fitted"]) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None}
         rgd, rpd = _delays_of(rel_p, fs, False, ref_hz)
         graph["rel"] = {"f": [round(float(v), 3) for v in rel["f"]],
                         "gain": [round(float(v) - (r1 if g["norm"] == "1 kHz" else 0.0), 5) for v in rel["gain"]],
-                        "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [round(float(v), 3) for v in rgd],
-                        "pd": [round(float(v), 3) for v in rpd]}
+                        "phase": [round(float(v), 4) for v in rel["phase"]], "gd": [num(v, 3) for v in rgd],
+                        "pd": [num(v, 3) for v in rpd]}
     loop = None
     src = {"L": ("L over R", rel)} if g["ref"] == "Right input" and rel is not None else {c: (c, per[c]) for c in "LR" if c in played}
     if g.get("loop") != "On":
@@ -3861,6 +3916,18 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
     checks += proof_checks(meta, meas="fr")
+    if stepped:                                     # where the tones are too far apart to follow the phase between them
+        def _hzw(x):
+            return f"{x / 1000:.3g} kHz" if x >= 1000 else f"{x:.3g} Hz"
+        for c in (judged if rel_ref else played):
+            fc = np.asarray(read[c]["f"], dtype=float)
+            _, followed = _sparse_delay(fc, read[c]["phase"])
+            if followed is not None and not followed.all():
+                i = int(np.flatnonzero(~followed)[0])
+                checks.append({"level": "warn", "text": f"{'L over R' if rel_ref else 'IN ' + c}: the phase turns more than a third of a cycle between "
+                                                        f"the {_hzw(fc[i])} and {_hzw(fc[i + 1])} tones, even with the delay found from the tones taken out, "
+                                                        "so it can't be followed there: the group delay beside such a step and the phase delay beyond it "
+                                                        "are left out. More points per octave would follow it."})
     if meta["method"] == "Chirp" and not stepped and any(not per[c].get("gated") for c in played if len(per[c]["f"])):
         n_sw = len(raw.arrays["stim"])
         need = gate_length_needed(fs, float(meta["f1"]), float(meta["f2"]))
