@@ -1467,7 +1467,7 @@ that isn't one steady tone.
 | `releaseS` | with `thd.release` `Measure` (the analyzer's own tone, a range under +24 dBV): `{L, R}`, how long after leaving the +42 dBV range the tone read within 0.1 dB of its final level (counted from the range change: the driver's own wait, the time to the stream's start and the record's lead-in included, and on the way to 0 dBV the wait on +6 dBV; null: not within 2.5 s). Check the analyzer times it; the driver's wait after a range change follows it on `Measured` |
 | `thdFloor` | the harmonics' floors summed, dB against the fundamental: THD is under this when no harmonic stands clear (`thd` null), and the window shows it as `<` |
 | `harmonicsUnread` | true when the tone is so few FFT bins up that H2's lobe overlaps its own: `thd`, `thdn`, `snr` and `made` are null (a larger FFT reads them); also on each step of a frequency sweep |
-| `leakageOver` | true when, for a tone between bins, the leakage taken off stood over what it left: `thdn` and/or `snr` are null rather than the model's error |
+| `leakageOver` | true when, for a tone between bins, the leakage taken off stood too far over what it left for the window's model of it to be trusted (more than 10 times through Hann, 0.5 through Blackman-Harris, 0.3 through the flat top, 0.2 through Kaiser 14, 1 through the others): `thdn` and/or `snr` are null rather than the model's error |
 | `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 12.5 dB in a single spectrum so that noise alone shows one in about 20 spectra (the floor estimate's scatter counted in), neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains` up to the 50th, else `spur` (Noise & hum has them too, without `dbc`) |
 | `oob` | what lies above the audio band (from 20 kHz, or the band's top, to 0.45 × the rate; null at 48 kHz): `{from, to, rms, peak {hz, dbv, above, aboveRef}, suspect, wideDb, wide}`: `rms` the power up there, `peak` its largest line that isn't a harmonic of the tone (`above` over a bin's noise, `aboveRef` over the noise in a kilohertz around it), `suspect` when that stands 10 dB over the kilohertz's noise (the same tone then clears the same margin whatever the FFT size), `wide` when the band's power stands 10 dB over what its own floor accounts for with the peak left out (broad energy: a wideband or bursting oscillation) |
 
@@ -1488,8 +1488,8 @@ How these are worked out:
   outside (the tone's offset read from the window's own shape, the phase of its mirror image at -f fitted), and the
   harmonics are read from the spectrum less it; per channel `leakageDbc` says how much was in the band (null when
   none), and a check warns when it comes within 10 dB of the THD+N or the SNR's noise. For a tone between bins, where
-  the leakage taken off stands over what it leaves, THD+N or SNR (whichever) is null and `leakageOver` true, with a
-  check: the reading would be the model's error. With Kaiser 5, Kaiser 7 or Bartlett chosen, or Rectangle or Hamming
+  the leakage taken off stands too far over what it leaves for the window's model to be trusted (see `leakageOver`),
+  THD+N or SNR (whichever) is null and `leakageOver` true, with a check: the reading would be the model's error. With Kaiser 5, Kaiser 7 or Bartlett chosen, or Rectangle or Hamming
   for a tone between bins read by Window, THD, the harmonics, THD+N, SNR and the noise readings are all taken through
   Hann from the same blocks (`noiseWindow` Hann); the spectrum keeps the window chosen. Resample (the default) is the
   best reading of an external source; Kaiser 14 the best window.

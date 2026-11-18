@@ -616,7 +616,7 @@ class ToneResult:
     distortion_dbv: float = float("nan")   # the harmonics THD counts,
     noise_dbv: float = float("nan")        # and the SNR's noise (NaN where the ratio reads nothing)
     harmonics_unread: bool = False         # the tone is so few bins up that H2's lobe overlaps its own: THD, THD+N, SNR read nothing
-    leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over LEAK_TRUST times what it left
+    leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over leak_trust() times what it left
 
     @property
     def thd_pct(self) -> float:
@@ -643,7 +643,20 @@ def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float 
 
 
 LEAK_MODEL_ERR = 1e-3                  # the leakage model taken as good to this share of the leakage in a harmonic's lobe
-LEAK_TRUST = 1.0                       # THD+N and SNR are read where the leakage taken off is at most what it leaves
+# THD+N and SNR are read, for a tone between bins, where the leakage taken off is at most this many times what it leaves,
+# per window: the largest ratio at which the model's error still stayed within the reading's own scatter (0.3 dB at
+# worst, a single block), measured on tones between bins from 20 Hz to 5 kHz, 16k and 64k points, the noise 90 and 110
+# dB under the tone. Hann's skirt is a smooth curve its model follows closely: its SNR read within 0.3 dB up to thirty
+# times the noise (1.9 dB low at seventy, a 97 Hz tone). Blackman-Harris's, the flat top's and Kaiser 14's sidelobes
+# are tiny but harder to fit: with the leakage at the noise's level the SNR read 2.8, 4.7 and 0.4 dB out. One bound of
+# 1 for every window had Hann's THD+N and SNR read nothing where its model is good (a 20 Hz tone, the leakage four
+# times the noise) and let those three read dB out. Equiripple's leakage stayed a hundredth of the noise: unmeasured, 1.
+LEAK_TRUST = {"hann": 10.0, "blackmanharris": 0.5, "flattop": 0.3, "kaiser14": 0.2}
+
+
+def leak_trust(window_name: str) -> float:
+    """How many times what it leaves the leakage taken off may be, through this window, for THD+N or SNR to be read."""
+    return LEAK_TRUST.get(window_name, 1.0)
 HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
 
 
@@ -977,13 +990,14 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         lk = float(leak[outside].sum())
         lk_w = float((leak[outside] * wgain[outside]).sum())
         leak_dbc = db_power(lk / p1) if lk > 0 and p1 > 0 else None
-        # For a tone between bins, what is left is read only where the leakage taken off is at most LEAK_TRUST times
-        # it: further over, the model's error (its offset and phase fitted from noisy bins) can be more than what it
-        # leaves, and THD+N read 46 dB high or SNR 300 dB. Those read nothing (NaN) instead. A bin-centred tone's
-        # leakage (Kaiser, Bartlett) is known but for its phase, and is taken off whatever its size.
+        # For a tone between bins, what is left is read only where the leakage taken off is at most leak_trust() times
+        # it, for this window: further over, the model's error (its offset and phase fitted from noisy bins) can be more
+        # than what it leaves, and THD+N read 46 dB high or SNR 300 dB. Those read nothing (NaN) instead. A bin-centred
+        # tone's leakage (Kaiser, Bartlett) is known but for its phase, and is taken off whatever its size.
         if not exact:
-            thdn_ok = lk_w <= LEAK_TRUST * rest_w
-            snr_ok = lk_w <= LEAK_TRUST * (rest_w - ph_w)
+            trust = leak_trust(window_name)
+            thdn_ok = lk_w <= trust * rest_w
+            snr_ok = lk_w <= trust * (rest_w - ph_w)
         leak_over = not (thdn_ok and snr_ok)
     # The SNR's noise: what is left with the harmonics out. None left (a harmonic's lobe holding the whole residual, or
     # leakage taken off) is no reading at all; it read 300 dB.

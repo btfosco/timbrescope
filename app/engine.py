@@ -2209,21 +2209,28 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": f"{g['win']} {how}, so THD, the harmonics, THD+N, SNR and the noise readings were "
                                               "taken through Hann from the same blocks; the spectrum keeps the window chosen."})
     # the leakage against both residuals it was taken from: THD+N's, and the SNR's noise (THD+N less the harmonics);
-    # where it stood over what it left, those read nothing (measure.LEAK_TRUST)
+    # where it stood too far over what it left for the window's model to be trusted, those read nothing (measure.leak_trust)
     def _near(ch):
         lk_, res = ch.get("leakageDbc"), [v for v in (ch.get("thdn"), -ch["snr"] if ch.get("snr") is not None else None) if v is not None]
         return lk_ is not None and bool(res) and lk_ > min(res) - 10
     lk = [chans[c]["leakageDbc"] for c in "LR" if _near(chans[c])]
     over = [c for c in "LR" if chans[c].get("leakageOver")]
+    # what puts a tone between bins onto one, as this run was made: the analyzer's own tone rounded to the FFT, an
+    # outside one resampled (Read the tone by is offered only when listening, and not where resampling just failed)
+    onto_bin = ["Round to the FFT On"] if tone else ([] if fit.get("why") else ["Read the tone by Resample"])
     if over:
-        checks.append({"level": "warn", "text": f"The tone's leakage through {g['win']} stands over what is left of the residual once it is "
-                                                f"taken off, so {'THD+N and SNR' if any(chans[c]['thdn'] is None for c in over) else 'SNR'} "
-                                                "read nothing: the reading would be the model's error. Round to the FFT On, Read the tone by "
-                                                "Resample, or the Hann window reads them."})
+        # those, or a window whose leakage stays far under the noise
+        ways = onto_bin + (["the Equiripple window"] if g["win"] != "Equiripple" else [])
+        checks.append({"level": "warn", "text": f"The tone's leakage through {g['win']} stands too far over what is left of the residual once it is "
+                                                f"taken off for its model to be trusted, so {'THD+N and SNR' if any(chans[c]['thdn'] is None for c in over) else 'SNR'} "
+                                                f"read nothing: the reading would be the model's error. {' or '.join(ways)} reads them."})
     elif lk:
+        # a tone already on a bin leaks only through a window whose sidelobes never vanish (Kaiser): a cosine sum leaks none
+        how = ("Hann or Blackman-Harris leaks none of a tone on a bin." if not window_between else
+               f"{' or '.join(onto_bin)} keeps the tone on a bin instead." if onto_bin else "")
         checks.append({"level": "warn", "text": f"The tone's leakage through the window reaches {max(lk):.0f} dB in the band, within 10 dB of "
                                                 "the residual read: what was taken off it is modelled, and THD+N and SNR are only as good as the "
-                                                "model. Round to the FFT On, or Read the tone by Resample, keeps the tone on a bin instead."})
+                                                f"model. {how}".rstrip()})
     unread = [c for c in "LR" if chans[c].get("harmonicsUnread")]
     if unread:
         checks.append({"level": "warn", "text": f"The tone ({float(f0):.3g} Hz) is so few FFT bins up that its second harmonic's lobe overlaps its "

@@ -96,7 +96,7 @@ def test_flat_top_between_bins_says_less_rather_than_an_snr_11_db_low():
     L = r["channels"]["L"]
     assert L["snr"] is None and L["leakageOver"] and L["thdn"] == pytest.approx(-80.0, abs=0.2)
     assert L["made"] is None
-    assert any("stands over what is left" in c["text"] and "SNR" in c["text"] for c in r["checks"])
+    assert any("stands too far over what is left" in c["text"] and "SNR" in c["text"] for c in r["checks"])
 
 
 def test_the_residual_isnt_floored_bin_by_bin_where_the_leakage_is_taken_off():
@@ -302,3 +302,41 @@ def test_the_mains_frequency_has_no_bias_from_its_own_multiples(fm):
                  "block_starts": [0], "block_segments": [0]})
     r = E.analyse_noise(raw, ST.validate_patch(ST.defaults(), {"noise": {"fft": fft, "avg": 1, "mains": 50 if fm < 55 else 60}}))
     assert r["mainsHz"] == pytest.approx(fm, abs=0.002)
+
+
+def _outside_at(f, seed=1):
+    qa = make_qa(seed=seed, hum=[(f, 0.5), (3 * f, 0.5e-4)])                    # from outside, between bins, H3 -80 dBc
+    s = cfg(thd={"wave": "Off: listen only", "fft": 65536, "range": 0, "xtalk": "Off", "fund": "Strongest peak"})
+    return run(qa, s)[0], s
+
+
+def test_hann_reads_a_low_outside_tone_where_its_leakage_model_is_good_and_the_check_names_what_reads_the_rest():
+    """One bound for every window (the leakage taken off at most what it leaves) had Hann's THD+N read nothing for a
+    31.3 Hz tone it reads to 0.01 dB (H3 -80 dBc, the leakage 2.4 times the residual) and its SNR nothing at 20.5 Hz,
+    read within 0.1 dB (the leakage 4 times the noise). Hann's skirt is a curve its model follows closely; its SNR at
+    31.3 Hz, the leakage 3000 times the noise, still reads nothing (it read 0.5 dB out). The check named Round to the
+    FFT, which can't put an outside tone on a bin, and Hann, the window already chosen."""
+    raw, s = _outside_at(31.3)
+    ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Resample"}}))["channels"]["L"]
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))
+    L = r["channels"]["L"]
+    assert L["thdn"] == pytest.approx(ref["thdn"], abs=0.05) and L["thdn"] == pytest.approx(-80.0, abs=0.1)
+    assert L["snr"] is None and L["leakageOver"]
+    text = [c["text"] for c in r["checks"] if "stands too far over" in c["text"]]
+    assert len(text) == 1 and "so SNR read nothing" in text[0]
+    assert "Read the tone by Resample or the Equiripple window reads them" in text[0]
+    assert "Round to the FFT" not in text[0] and "Hann window" not in text[0]
+    raw, s = _outside_at(20.5)
+    ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Resample"}}))["channels"]["L"]
+    L = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Hann", "fit": "Window"}}))["channels"]["L"]
+    assert L["snr"] == pytest.approx(ref["snr"], abs=0.2) and not L["leakageOver"]
+
+
+def test_blackman_harris_says_less_where_its_leakage_model_is_out():
+    """Blackman-Harris's sidelobes are tiny but hard to fit: a 31.3 Hz tone between bins with its leakage at about
+    the noise's level read SNR 2.4 dB out in one of four. Its SNR reads nothing there; THD+N, which the leakage is far
+    under, stands."""
+    raw, s = _outside_at(31.3)
+    L = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Blackman-Harris", "fit": "Window"}}))["channels"]["L"]
+    assert L["snr"] is None and L["leakageOver"] and L["thdn"] == pytest.approx(-80.0, abs=0.1)
+    assert M.leak_trust("hann") > 1 > M.leak_trust("blackmanharris")
