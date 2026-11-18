@@ -76,7 +76,10 @@ def test_a_loopback_swept_with_the_shaped_generator_still_reads_flat_and_against
     j = done(c, c.run("fr"))
     rec = c.run_record(j["runIds"][-1])
     r = c.results("fr")["results"]
-    assert max(abs(r["channels"]["L"]["flatMin"]), abs(r["channels"]["L"]["flatMax"])) < 0.05
+    # every tone in the band reads flat (the shaping undone); not flatMin, which reads 20 kHz between the 11.4 and 23 kHz
+    # tones, and 23 kHz (0.48 x the rate) lies where the simulated analyzer's delay filter, as a real one's, rolls off
+    g = r["graph"]["L"]
+    assert max(abs(v) for f, v in zip(g["f"], g["gain"]) if f <= 20000.0) < 0.05
     pts = c.job_points(j["id"])["points"]
     lv = {round(p["x"]): p["L"]["level"] for p in pts}
     lo, hi = min(lv), max(lv)
