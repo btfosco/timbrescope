@@ -54,3 +54,16 @@ def test_with_one_channel_playing_the_silent_input_has_no_polarity_phase_or_matc
     s2 = ST.validate_patch(ST.defaults(), {"thd": {"fft": 16384}})                 # both playing: the match is there
     r = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s2)), s2)
     assert r["match"]["db"] is not None and abs(r["match"]["db"]) < 0.1
+
+
+def test_the_channel_match_across_the_band_is_labelled_as_a_change_from_1_khz():
+    """channels-15: 'largest across 20 Hz – 20 kHz' under 'Channel match, R−L, at 1 kHz' read as the largest match, where
+    it is the largest change from the 1 kHz match (a device 1 dB out flat reads 0 there)."""
+    r = {"meas": "fr", "match": {"at1kDb": -1.0, "bandDevDb": 0.0, "phaseDevDeg": 0.1, "phaseDevAt": 20.0,
+                                  "phase1kDeg": 0.0, "phase10kDeg": 0.0, "phase20kDeg": 0.0}}
+    by = {row[0]: row[1:] for row in RD.readings_rows("fr", r)}
+    assert "  largest change from 1 kHz, 20 Hz – 20 kHz" in by and "  largest across 20 Hz – 20 kHz" not in by
+    import json
+    from pathlib import Path
+    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    assert "largest change from that" in help_["topics"]["frmatch"]["paras"][0]

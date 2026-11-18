@@ -301,3 +301,13 @@ def test_a_worst_that_is_a_bound_keeps_its_less_than_in_the_reports_figure(monke
     assert r["directions"]["LR"]["worst"] == {"hz": 632.8, "db": -81.0, "bound": True} and r["channels"]["L"]["worstIsBound"]
     from app import report as RP
     assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"}) == ("Worst crosstalk", "< −81.0 dB")
+
+
+def test_the_help_says_the_live_points_have_no_threshold():
+    """channels-14: the help said the live points 'keep the looser 6 dB'; feed() draws the reading or the floor,
+    whichever is larger, with no threshold at all."""
+    import json
+    from pathlib import Path
+    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    text = " ".join(help_["topics"]["xtalk"]["paras"])
+    assert "looser 6 dB" not in text and "have no threshold" in text

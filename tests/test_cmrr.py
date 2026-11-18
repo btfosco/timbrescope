@@ -171,3 +171,12 @@ def test_the_imbalance_prompt_names_a_leg_of_each_channel():
     assert CM.imbalance_text("−", "device", "LR").count("XLR pin 3 of each") == 1
     assert "the device's + leg (XLR pin 2)" in CM.imbalance_text("+", "device", "L")             # one channel: as it was
     assert "each cable from a tee to IN L+ and IN R+" in CM.imbalance_text("+", "none", "LR")
+
+
+def test_the_help_points_to_the_method_for_the_iec_imbalance():
+    """channels-13: the help said to add the 10 ohm resistor yourself; Method IEC 60268-3, 10 Ω imbalance runs it."""
+    import json
+    from pathlib import Path
+    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    text = " ".join(help_["topics"]["cmrr"]["paras"])
+    assert "add the resistor yourself" not in text and "usually credited" not in text and "Method IEC 60268-3, 10 Ω imbalance runs" in text
