@@ -719,3 +719,30 @@ def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_m
     assert mark({"meas": "thd", "base": "page", "settings": {"thd": {"outV": 2.0, "drive": "Generator"}}}) == (False, True)
     assert mark({"meas": "thd", "base": "defaults", "settings": {"thd": {"outV": 2.0}}}) == (False, True)       # the defaults' drive: Generator
     assert mark({"meas": "thd", "base": "page", "settings": {"thd": {"outV": 2.0, "drive": "Output volts"}}}) == (True, False)
+
+
+def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
+    """A step's name is cut to 80 characters when a recipe is checked: a built-in name never is (the analyzer's first
+    step lost its last word). The amplifiers' noise step names the reference it falls back to with no rating given, as
+    their across-the-band step does; the power bandwidth's instruction doesn't promise octaves the sample rate can't read."""
+    for raw in RC.canned_raw():
+        for st in raw["steps"]:
+            assert len(st["name"]) <= 80, (raw["id"], st["name"])
+            assert len(st.get("ask") or "") <= 300, (raw["id"], st["name"])
+    by = {r["id"]: r for r in RC.canned_raw()}
+    assert by["analyzer"]["steps"][0]["name"].endswith("the inputs' settling")
+    for rid in ("amp-solid", "amp-valve"):
+        noise = by[rid]["steps"][0]
+        assert noise["settings"]["noise"]["snrRef"]["else"] == pytest.approx(9.03) and noise["name"].endswith("(2.83 V if none is given)")
+        pb = next(st for st in by[rid]["steps"] if st["name"] == "Power bandwidth")
+        assert "at 48 kHz the top two are left out" in pb["ask"]
+
+
+def test_the_change_summary_against_the_original_states_a_limit_with_its_unit():
+    def said(o, d):
+        return [x["text"] for x in RC._pair_changes(o, d) if x["field"] == "limit"]
+    assert said({"meas": "thd", "limit": -80}, {"meas": "thd", "limit": -70}) == ["Limit: was -80 dB, now -70 dB"]
+    assert said({"meas": "wave", "limit": 10}, {"meas": "wave", "limit": 5}) == ["Limit: was 10 %, now 5 %"]
+    snr = {"noise": {"grade": "S/N against the reference"}}
+    assert said({"meas": "noise", "limit": -110}, {"meas": "noise", "limit": 90, "settings": snr}) == ["Limit: was -110 dBV, now 90 dB"]
+    assert said({"meas": "thd", "limit": None}, {"meas": "thd", "limit": False}) == ["Limit: was the project’s, now not graded"]

@@ -525,7 +525,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         v = W.power(ch["watts"]) if load > 0 else W.volts(ch["volts"])
         why = ch.get("why", "")
         return v if ch["reached"] else ("at most " if why == "compression" else "over " if why.startswith("over") else "more than ") + v
-    summary = f"Maximum output at {target:g} % {metric}: " + " / ".join(fmt(chans[c]) for c in played)
+    across = meta["mode"] == "Across frequency"
+    # across frequency the figure is the one at 1 kHz: said, so it doesn't read as the whole band's (recipes-5)
+    summary = f"Maximum output at {target:g} % {metric}{' at ' + W.hz(points[main]['f']) if across else ''}: " + " / ".join(fmt(chans[c]) for c in played)
+    if all(chans[c] and chans[c]["reached"] and chans[c].get("genDbv") is not None for c in played):
+        # the input that gives it: a phono stage's overload is quoted so (recipes-8)
+        summary += " · input for it " + " / ".join(W.volts(10 ** (chans[c]["genDbv"] / 20)) for c in played)
     fell = [chans[c]["compressedDb"] for c in played if chans[c] and chans[c].get("why") == "compression" and chans[c].get("compressedDb") is not None]
     if fell:
         drops = sorted({W.sig(v) for v in fell}, key=float)
@@ -535,6 +540,25 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         summary += f" · {margins} dB against rated"
     if burst and all(chans[c]["burst"].get("headroomDb") is not None for c in played):
         summary += " · headroom " + " / ".join(W.fixed(chans[c]["burst"]["headroomDb"], 1, signed=True) for c in played) + " dB"
+    if across:
+        def band(bw):
+            """A power bandwidth in words; an edge at the end of what was measured is 'or lower' / 'or higher'."""
+            if not bw:
+                return None
+            if bw.get("underAtRef"):
+                return "under half the rated power at 1 kHz already"
+            lo, hi = bw.get("lo"), bw.get("hi")
+            if not lo or not hi:
+                return None
+            return (f"{W.hz(lo['hz'])}{' or lower' if lo.get('beyond') else ''} to "
+                    f"{W.hz(hi['hz'])}{' or higher' if hi.get('beyond') else ''}")
+        key_bw = "ratedBandwidth" if rated is not None else "bandwidth"
+        bands = [band(chans[c].get(key_bw)) for c in played]
+        if all(bands):
+            summary += (" · power bandwidth " + (bands[0] if len(set(bands)) == 1 else " / ".join(bands))
+                        + (" (−3 dB against the rated output)" if rated is not None else " (−3 dB against its maximum at 1 kHz)"))
+        if meta.get("skipped"):
+            summary += f" · left out: {W.where(meta['skipped'], most=8)} (beyond the reach of {metric})"
     checks = []
     for c in played:
         if chans[c].get("why") == "compression":

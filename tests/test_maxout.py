@@ -242,3 +242,31 @@ def test_a_compression_stop_reads_at_most_and_a_small_power_in_milliwatts():
     r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
     assert re.search(r": (more than )?\d+(\.\d+)? (mW|µW) / ", r["summary"]), r["summary"]
     assert not re.search(r"\d\.\d{4,} W|e-0", r["summary"])
+
+
+def test_across_frequency_the_summary_says_its_frequency_its_power_bandwidth_and_what_was_left_out():
+    """Across frequency, the summary's figure is the one at 1 kHz, and says so; then the power bandwidth it found (a
+    band edge at the end of what was measured reads 'or lower' / 'or higher'), and the frequencies left out (beyond the
+    reach of the metric at this sample rate): never only the 1 kHz figure, as if it were a bandwidth."""
+    raw, r, s = go(amp(), mode="Across frequency", start=20.0, stop=20000.0, pts="1")
+    bw = r["channels"]["L"]["bandwidth"]
+    assert bw["lo"]["beyond"] and bw["hi"]["beyond"]
+    lead = r["summary"].split(" · ")[0]
+    assert lead.startswith("Maximum output at 1 % THD+N at 1 kHz: ")
+    from app import words as W
+    assert f"power bandwidth {W.hz(bw['lo']['hz'])} or lower to {W.hz(bw['hi']['hz'])} or higher (−3 dB against its maximum at 1 kHz)" in r["summary"]
+    assert "left out: 10 kHz, 20 kHz (beyond the reach of THD+N)" in r["summary"]
+    one = go(amp(), freq=1000.0)[1]                                       # one frequency: as it was
+    assert one["summary"].startswith("Maximum output at 1 % THD+N: ") and "bandwidth" not in one["summary"]
+
+
+def test_the_summary_gives_the_input_that_reaches_the_target():
+    """A phono stage's overload is quoted as its input at the target: the summary gives the input for it beside the
+    output (where every channel reached the target; one that didn't has no input for it)."""
+    from app import words as W
+    raw, r, s = go(amp())
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    want = " / ".join(W.volts(10 ** (ch["genDbv"] / 20)) for ch in (L, R))
+    assert f" · input for it {want}" in r["summary"] and r["summary"].split(" · ")[0].startswith("Maximum output at 1 % THD+N: ")
+    never = go(amp(dut_gain_db=0.0, dut_clip_v=None))[1]
+    assert "input for it" not in never["summary"]

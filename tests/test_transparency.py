@@ -76,6 +76,13 @@ for _rid, _i in (("amp-valve", 1), ("amp-solid", 1), ("line-valve", 1), ("line-s
                  ("phono-valve", 2), ("phono-solid", 2), ("phono-valve-mc", 2), ("phono-solid-mc", 2)):
     ALLOWED[(_rid, f"steps[{_i}].askAfterPrevious")] = PAIRED
 
+# the audit of 18 Nov 2026 (recipes): the analyzer's first step named in 80 characters, so the check's cut no longer takes
+# its last word (recipes-9); the power bandwidth's instruction no longer promises the octaves 48 kHz can't read (recipes-5)
+ALLOWED[("analyzer", "steps[0].name")] = "named in 80 characters: the check cut its last word off (audit of 18 Nov 2026, recipes-9)"
+for _rid, _i in (("amp-solid", 6), ("amp-valve", 8)):
+    ALLOWED[(_rid, f"steps[{_i}].ask")] = ("the power bandwidth's instruction says that at 48 kHz the top two octaves are left out "
+                                           "(audit of 18 Nov 2026, recipes-5)")
+
 
 def same(old, new, path=""):
     """Every place two JSON-like values differ, as [(path, what)]: dicts by their keys, lists item by item, leaves under ==

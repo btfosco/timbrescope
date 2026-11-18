@@ -1315,7 +1315,17 @@ def _pair_changes(o: Any, d: Any) -> List[dict]:
         elif k == "marginal":                          # left out (or true): on; only false turns it off
             was, now = was is not False, now is not False
         if not _same(was, now):
-            words = {"limit": lambda x: "not graded" if x is False else "the project’s" if x is None else _fmt(x),
+            def lim(x, st):                            # in its unit, the step's own (dB for a noise step graded on its S/N)
+                if x is False:
+                    return "not graded"
+                if x is None:
+                    return "the project’s"
+                m = st.get("meas")
+                return _fmt(x, limit_unit(m, st.get("settings") or {}) if m in ST.SCHEMA["limits"] else "")
+            if k == "limit":
+                out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), "text": f"{label}: was {lim(was, o)}, now {lim(now, d)}"})
+                continue
+            words = {
                      "base": lambda x: "the app’s defaults" if x == "defaults" else "as the page stands",
                      "marginal": lambda x: "on" if x else "off (pass or fail only)",
                      "series": lambda x: SERIES_WORDS.get(x, str(x)),
