@@ -60,6 +60,11 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
     arrays, over = {"stim": block.astype(np.float32)}, False
     while True:
         E._set_range(ctx, rng)
+        # where Auto can go a range up, a clip stops this range at once; otherwise (a pinned range, or Auto at the top)
+        # both directions are recorded and the clip said in a check: stopping after the first left the second unread,
+        # and the analysis failed looking for it
+        up = g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]
+        over = False
         for k, drv in enumerate("LR"):
             ctx.check()
             ctx.progress(k, 2, f"{drv} driven: sweeping")
@@ -76,10 +81,10 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
             if pre:
                 rec = dataclasses.replace(rec, left=rec.left[pre:], right=rec.right[pre:])
             arrays[drv + "L"], arrays[drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
-            over = rec.overloaded
-            if over:
+            over = over or bool(rec.overloaded)
+            if over and up:
                 break
-        if not (over and g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]):
+        if not (over and up):
             break
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
     return E.Raw("xtalk", fs, arrays, {"method": "Sweep", "restS": round(pre / fs, 2), "dbv": gen, "drive": drive, "f1": f1, "f2": f2, "input_range": qa.input_range,
@@ -262,7 +267,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             j = int(np.searchsorted(f, hz))
             pair = [i for i in (j - 1, j) if 0 <= i < len(f)]
             if any(db[i] is None for i in pair):
-                fl = [bound[i] for i in pair if bound[i] is not None]
+                # the uncounted tone's bound, and the counted one's reading (not its bound, which sits far under it): the
+                # crosstalk between them is no more than the larger
+                fl = [bound[i] if db[i] is None else db[i] for i in pair if (bound[i] if db[i] is None else db[i]) is not None]
                 return {"hz": hz, "db": None, "floor": max(fl) if fl else None, "bound": True}
             return {"hz": hz, "db": E.num(E._interp(f, [v if v is not None else -999 for v in db], hz), 2), "floor": None}
         # the worst: the worse of the worst counted reading and the highest uncounted bound, and which it is

@@ -58,10 +58,19 @@ IEC_OHMS = 10.0
 
 
 def imbalance_text(which: str, dut: str = "device", chans: str = "L") -> str:
+    """The resistor's place: one leg of each channel measured (both channels need it, or the one without reads the
+    balanced figure again, some 20 dB too good)."""
     other = "−" if which == "+" else "+"
-    loop = dut == "none"
-    where = " and ".join(f"IN {c}{which}" for c in chans) if loop else f"the device's {which} leg (XLR pin {2 if which == '+' else 3})"
-    as_was = " and ".join(f"IN {c}{other}" for c in chans) if loop else f"the {other} leg"
+    loop, pin, two = dut == "none", 2 if which == "+" else 3, len(chans) > 1
+    if loop:
+        where, as_was = " and ".join(f"IN {c}{which}" for c in chans), " and ".join(f"IN {c}{other}" for c in chans)
+    elif two:
+        where, as_was = "the device's " + " and ".join(f"{c} {which}" for c in chans) + f" legs (XLR pin {pin} of each)", f"the {other} legs"
+    else:
+        where, as_was = f"the device's {which} leg (XLR pin {pin})", f"the {other} leg"
+    if two:
+        return (f"IEC 60268-3's imbalance: put a {IEC_OHMS:g} Ω resistor in each cable from a tee to {where}, one a channel, "
+                f"with {as_was} fed as they were. Then Continue.")
     return (f"IEC 60268-3's imbalance: put a {IEC_OHMS:g} Ω resistor in the cable from the tee to {where}, with {as_was} fed as it was. "
             "Then Continue.")
 
@@ -194,7 +203,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             if not pair:
                 return None
             if any(db[i] is None for i in pair):
-                fl = [floor[i] for i in pair if floor[i] is not None]
+                # the uncounted tone's bound, and the counted one's reading (not its bound, which sits far over it): the
+                # rejection between them is more than the smaller
+                fl = [floor[i] if db[i] is None else db[i] for i in pair if (floor[i] if db[i] is None else db[i]) is not None]
                 return {"hz": hz, "db": None, "floor": min(fl) if fl else None, "tones": [E.num(float(f[i]), 4) for i in pair]}
             v = E._interp(f, [x if x is not None else 0.0 for x in db], hz)
             return {"hz": hz, "db": E.num(v, 2), "floor": None, "tones": [E.num(float(f[i]), 4) for i in pair]}
@@ -239,7 +250,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "cmrr", "fs": fs, "level": meta["dbv"], "channelsPlayed": played, "cmDriveDb": E.num(cm_drive, 2),
             "method": meta.get("method", "Balanced source"),
             "loadOhms": meta.get("load_ohms") or None, "channels": chans, "graph": graph,
-            "summary": "CMRR, lowest: " + " / ".join(fmt(c) for c in played) + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="cmrr"),
+            # each figure named for its input, as the readings put them under L and R
+            "summary": "CMRR, lowest: " + " / ".join(f"{c} {fmt(c)}" for c in played) + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="cmrr"),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or [])}
 
 

@@ -1389,3 +1389,18 @@ def test_the_frequency_sweeps_summaries_leave_an_overloaded_step_out():
     assert all(v < -60.0 for v in E.verdict("tvf", r, {"tvf": -100.0})["values"].values())
     assert any("overloaded step at 20 kHz is left out" in c["text"] for c in r["checks"])
     assert r["steps"][-1]["L"]["thdn"] > -30.0                       # the table keeps the step as read
+
+
+def test_level_and_distortion_crosstalk_counts_where_the_crosstalk_page_does():
+    """channels-7: Level & distortion counted the listening input's tone 6 dB clear of its floor, said to be 'as the
+    Crosstalk page reads it', which counts at 9 dB; on noise alone it printed a crosstalk figure about once in 250."""
+    from app import xtalk as X
+    assert E.XTALK_SEEN == X.SEEN
+    fs, n = 48000, 8192
+    f = E.signals.bin_centred(1000.0, fs, n)
+    rng = np.random.default_rng(7)
+    hits = 0
+    for _ in range(1500):
+        pv, nv = E._tone_power(rng.normal(0.0, 1e-6, n), f, fs)
+        hits += pv > E.XTALK_SEEN * nv
+    assert hits <= 1

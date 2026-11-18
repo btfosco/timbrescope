@@ -567,8 +567,9 @@ def _figure(rec: dict) -> tuple:
             x, unit = vals[c], "dB" if v.get("atLeast") else UNITS.get(m, "dB")
             if m in TOLERANCE:
                 text = f"±{W.fixed(x, 3)} dB"
-            elif m == "xtalk" and ((r.get("channels") or {}).get(c) or {}).get("worst") is None:
-                text = "< " + _num(x, unit)                # under the noise there: a bound
+            elif m == "xtalk" and (((r.get("channels") or {}).get(c) or {}).get("worst") is None
+                                   or ((r.get("channels") or {}).get(c) or {}).get("worstIsBound")):
+                text = "< " + _num(x, unit)                # under the noise there, or an uncounted tone's bound: a bound
             else:
                 text = _num(x, unit)
             what = str(v.get("metric") or "") + (f", {v['qualifier']}" if v.get("qualifier") else "")     # its band, weighting, detector

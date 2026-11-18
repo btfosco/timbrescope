@@ -1388,8 +1388,9 @@ below say, measurement by measurement, what is in it and which settings shape it
   most eight); left out, they are the runs laid over the graph, then the run on show. `{measurement, runs: [{id, label,
   created, name, load, summary}], rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta}`: every reading the
   report prints, one text per run, and `deltaL`/`deltaR` the second less the first (`delta` `difference`: two runs; a
-  percentage follows for volts, watts and ohms) or the spread between least and most (`spread`: more), null where the
-  runs have no number in the same unit there. A run's `label` is its name, else its load where the loads differ, else
+  percentage follows for volts, watts and ohms) or the spread between least and most (`spread`: more; angles on the
+  circle, never negative), null where the runs have no number in the same unit there, with the same words after it
+  ("62.3 dB at 1 kHz": the unit is dB, the words after it are kept on the difference). A run's `label` is its name, else its load where the loads differ, else
   its id and time. `?format=csv` gives the table as CSV; `POST /api/v1/compare/{m}/save` `{runs?}` writes that CSV into
   the project's reports folder and returns `{path, name, rows, runs}`.
 - `GET /api/v1/results/{m}/readings`: the readings as a table, as the report prints them:
@@ -1430,7 +1431,7 @@ that isn't one steady tone.
 | `level` | RMS in the band, dBV |
 | `fundamental` | the fundamental alone, dBV |
 | `gain` | fundamental against the generator, dB |
-| `phase` | against the generator, the analyzer's own delay removed, degrees (null at a rate without a known delay) |
+| `phase` | against the generator, the analyzer's own delay removed, degrees (null on an input the generator didn't play into, and at a rate without a known delay) |
 | `thd`, `thdn`, `snr` | dB (THD and THD+N against the fundamental, or against the whole signal with `thd.thdRef` `Whole signal (IEC, AP)`; the top-level `thdRef`, `notch` (`±10 Hz (QA40x)` or `One octave (AES17-2015)`: how much round the fundamental is taken as the signal) and `thdCount` (`Clear harmonics`, or `Every harmonic bin`: each harmonic's bins as they are, noise and all, never `<`) say how they were read) |
 | `peakHz` | the strongest bin's frequency |
 | `snrMeasured`, `noiseOff`, `ein`, `dynamicRange`, `dynamicRangeRef`, `snrRange` | with `thd.snr` `Measured` (two extra acquisitions): the tone over the noise read with the generator off (dB), that noise (dBV, the band and weighting; on input range `snrRange`), the noise less the measured gain (equivalent input noise, dBV), and the tone over the THD+N residual read with it 60 dB lower (dynamic range after AES17, dB); `dynamicRangeRef` is the level the dynamic range is measured from (dBV, the tone's own, not the device's maximum) |
@@ -1478,7 +1479,7 @@ How these are worked out:
 - **Weighting** (A, C) applies to the noise only, THD+N and SNR, as on an analogue analyzer where the filter follows
   the notch. `level`, `fundamental`, `gain` and the harmonics stay unweighted.
 
-plus `match {db, deg}` (R against L at the fundamental), `crosstalk {LR, RL, floorLR, floorRL}` dB (the listening input's tone as its lobe less the noise beside it, counted only 6 dB clear of that noise, else null with `floor…` what it is under, as the Crosstalk page reads it; when both channels play and
+plus `match {db, deg}` (R against L at the fundamental; null when the generator plays one channel only), `crosstalk {LR, RL, floorLR, floorRL}` dB (the listening input's tone as its lobe less the noise beside it, counted only 9 dB clear of that noise, else null with `floor…` what it is under (the noise with that threshold on it), as the Crosstalk page reads it; when both channels play and
 `thd.xtalk` is On), `graph.bands {perOctave, base, f, lo, hi, nominal, L, R, unresolved}` (the spectrum added up into bands 1 / `rta` of an octave
 wide, `rta` 1, 3, 6 or 12, on the IEC 61260-1 grid: `rtaBase` `Base 10` (centres 1000 × 10^(3k/10 rta) Hz, an even `rta` half a band off the 1 kHz line) or `Base 2`,
 from 20 Hz to 20 kHz; each FFT bin counted by how much of it lies in the band, so a band's level depends little on the FFT size; `nominal` the ISO 266
@@ -1825,7 +1826,7 @@ bins off it (`moved [[from, to]]`, and a check), so the device's own hum isn't r
 at20k, worst, counted, boundMax, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
 less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
 threshold on it, floor × (1 + need): what an uncounted tone is under, and `boundMax` the highest of those); `at…` are read
-between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`; `null` beyond the
+between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`, where either tone is uncounted: the larger of the uncounted tone's bound and the other tone's reading; `null` beyond the
 tones played: `ISO`'s two-thirds of an octave stop at 16 kHz), and, tone by tone, `atLo` and `atHi` the same at the series' first and
 last tones, which the result's `ends {lo, hi}` names as set (the readings' and the window's top end is `atHi`, named for it; a sweep has
 neither); `worst {hz, db, bound}` is the worse of the worst
@@ -1876,7 +1877,7 @@ common-mode pass's drive against the first's: −6.02 with balanced outputs, whe
 noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
 and per channel `worst {db, hz, bound}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
 which; null with no tone at all), `counted`, `floorWorst` (the lowest uncounted bound), and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
-floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check).
+floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check).
 The first pass's tones prove themselves as a stepped sweep's do (`retaken`, `missing`); the passes after it read what
 the input rejects, which may lie under the noise by design, so they prove nothing and play only the tones the first
 pass kept. It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
@@ -2170,8 +2171,11 @@ The results also say `kind` and `maxOrder`.
 
 with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
 multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
-The results add `crosstalk {LR, RL: {f, db, floor, worst {db, hz}, floorWorst}}` (the listening input at each tone
-against the driven one, null within 9 dB of the noise round it) and per channel `snrSine` (the SNR the sine of `level`, the output's peak, would have: `snr` plus `level` less `rms`) and `snr` (the tones' total over the noise in
+The results add `crosstalk {LR, RL: {f, db, floor, bound, worst {db, hz, bound}, floorWorst}}` (the listening input at each tone
+against the driven one, its bin's power less the noise round it, null within 9 dB of that noise; `bound` per tone the noise with
+that threshold on it, what an uncounted tone is under; `worst` the largest reading, or the highest uncounted bound where that
+stands over it, with `bound` true where it is a bound: a reading under 30 dB clear of the noise is one too, since a single bin's
+noise added to the leak and the largest of the tones then stood over it; `floorWorst` the highest uncounted bound) and per channel `snrSine` (the SNR the sine of `level`, the output's peak, would have: `snr` plus `level` less `rms`) and `snr` (the tones' total over the noise in
 the band with the generator off, dB) and `noiseOff` (dBV).
 
 ### DIM (dynamic intermodulation)

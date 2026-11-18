@@ -15,6 +15,9 @@ from . import readings as RD
 from .readings import readings_rows
 
 _NUM = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(.*?)\s*$")
+# what follows the number, as its unit (the first word) and any words after that ("dB at 1 kHz": dB, then "at 1 kHz"): the
+# unit alone says how a difference is put, and the words must be the same in every run
+_UNIT = re.compile(r"^([^\s,;(]*)\s*(.*?)$")
 DIFF_UNIT = {"dBV": "dB", "dBu": "dB", "dBr": "dB", "dBc": "dB"}
 RELATIVE = ("dB", "dBV", "dBu", "dBr", "dBc", "°", "deg")        # units whose difference is already a ratio or an angle
 
@@ -28,21 +31,40 @@ def _parse(text: str):
     return float(num), m.group(2), dp
 
 
+def _parse_unit(text: str):
+    """(the number, its unit, the words after the unit, its decimal places); None for the number where there is none."""
+    v, rest, dp = _parse(text)
+    if v is None:
+        return None, None, None, 0
+    u = _UNIT.match(rest)
+    return v, u.group(1), u.group(2), dp
+
+
+def _circular_spread(vals: List[float]) -> float:
+    """The spread of angles on the circle: 360 less the widest gap between them, never negative (178, 179 and -179 are
+    3 apart; 0, 170 and -175 are 185 apart)."""
+    a = sorted(v % 360.0 for v in vals)
+    gaps = [b - x for x, b in zip(a, a[1:])] + [a[0] + 360.0 - a[-1]]
+    return 360.0 - max(gaps)
+
+
 def _delta(cells: List[str], raw=None) -> Optional[str]:
     """The last less the first (two runs), or the spread (more), as text; None where the runs can't be compared."""
-    parsed = [_parse(c) for c in cells]
-    if len(cells) < 2 or any(p[0] is None for p in parsed) or len({p[1] for p in parsed}) != 1:
+    parsed = [_parse_unit(c) for c in cells]
+    if len(cells) < 2 or any(p[0] is None for p in parsed) or len({(p[1], p[2]) for p in parsed}) != 1:
         return None
-    vals, unit, dp = [p[0] for p in parsed], parsed[0][1], max(p[2] for p in parsed)
+    vals, unit, words, dp = [p[0] for p in parsed], parsed[0][1], parsed[0][2], max(p[3] for p in parsed)
     if raw is not None and all(v is not None for v in raw):
         vals = list(raw)                                           # the values themselves, not their printed rounding
-    d = vals[-1] - vals[0] if len(vals) == 2 else max(vals) - min(vals)
     if unit in ("°", "deg"):
-        d = (d + 180.0) % 360.0 - 180.0                            # angles: 179.9 against -179.9 is +0.2, not -359.8
+        # angles: 179.9 against -179.9 is +0.2, not -359.8; the spread of more is on the circle
+        d = ((vals[-1] - vals[0] + 180.0) % 360.0 - 180.0) if len(vals) == 2 else _circular_spread(vals)
+    else:
+        d = vals[-1] - vals[0] if len(vals) == 2 else max(vals) - min(vals)
     t = f"{d:+.{dp}f}" if len(vals) == 2 else f"{d:.{dp}f}"
     if float(t) == 0:
         t = t.replace("-", "+") if len(vals) == 2 else t
-    out = t + (" " + DIFF_UNIT.get(unit, unit) if unit else "")       # two levels in dBV differ by so many dB
+    out = t + (" " + DIFF_UNIT.get(unit, unit) if unit else "") + (" " + words if words else "")   # two levels in dBV differ by so many dB
     base = vals[0] if len(vals) == 2 else min(vals, key=abs)
     if unit not in RELATIVE and base and len(vals) == 2:
         out += f" ({100 * d / abs(base):+.1f} % relative)"

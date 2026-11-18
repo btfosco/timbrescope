@@ -308,7 +308,7 @@
       }
       if (!res || tone) {
         const POL = { same: 'Normal', inverted: 'Inverted', unclear: 'Unclear' };
-        if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? 'phase ' + sg(C[c].phase, 1) + '°' : '', C[c] && C[c].polarity === 'inverted' && C.L.polarity !== C.R.polarity)),
+        if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? 'phase ' + sg(C[c].phase, 1) + '°' : tone.channels.indexOf(c) < 0 ? 'not playing' : '', C[c] && C[c].polarity === 'inverted' && !!C.L.polarity && !!C.R.polarity && C.L.polarity !== C.R.polarity)),
           ['L', 'R'].some((c) => C[c] && C[c].polarity === 'unclear') ? 'Assumes the device adds no delay of its own (half a cycle at 1 kHz is 0.5 ms) · From the tone’s phase against the generator: near 0° is normal, near 180° inverted. This phase is near neither, so one tone can’t say'
             : (C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ · ' : '') + 'From the tone’s phase against the generator: near 0° is normal, near 180° inverted'));
         tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
@@ -316,7 +316,8 @@
           const on = res && tone.channels.indexOf(c) >= 0;
           return row(c, x && on ? sg(x.gain, 3) : DASH, 'dB', x && on && x.phase !== null ? sg(x.phase, 2) + '°' : x && !on ? 'not playing' : '');
         }), res ? 'Against the generator, the analyzer’s delay removed' : ''));
-        tiles.push(tile('Channel match', 'match', [row('R−L', res ? sg(res.match.db, 3) : DASH, 'dB', res && res.match.deg !== null ? sg(res.match.deg, 3) + '°' : '')], res ? 'At ' + QA.hzShort(res.fundamentalHz) : ''));
+        // no match unless both channels played (the server gives none: the silent input holds only noise)
+        tiles.push(tile('Channel match', 'match', [row('R−L', res && res.match ? sg(res.match.db, 3) : DASH, 'dB', res && res.match && res.match.deg !== null ? sg(res.match.deg, 3) + '°' : '')], res ? (res.match ? 'At ' + QA.hzShort(res.fundamentalHz) : 'Needs both channels playing') : ''));
         const x = res && res.crosstalk;
         tiles.push(tile('Crosstalk', 'xtalk', ['L→R', 'R→L'].map((lbl, i) => { const v = x ? (i ? x.RL : x.LR) : null, fl = x ? (i ? x.floorRL : x.floorLR) : null; return row(lbl, x ? (ok(v) ? m(v, 1) : ok(fl) ? lt(fl, 0) : DASH) : DASH, 'dB', x ? (ok(v) ? (i ? '' : 'at ' + QA.hzShort(res.fundamentalHz)) : 'below the listening input’s noise') : res ? (S.xtalk === 'Off' ? 'disabled' : 'not measured') : ''); }),
           x ? 'Each output alone; the other input listens' : res ? (S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : 'Needs both channels playing') : ''));
@@ -646,7 +647,7 @@
           ...(res && C && C.L && C.L.noise !== undefined ? [tile('Noise, with the tones playing', 'imd_noise', lr((c) => (C[c].noise === null || C[c].noise === undefined ? [DASH, '', 'no noise above the floor'] : [m(C[c].noise, 1), 'dB']),
             (c) => (C[c].noiseDbv !== null && C[c].noiseDbv !== undefined ? m(C[c].noiseDbv, 1) + ' dBV' + (C[c].noiseOff !== null && C[c].noiseOff !== undefined ? ' · silent ' + m(C[c].noiseOff, 1) + ' dBV' : '') : '')),
             'In the odd bins, which no product reaches: against the tones' + (C.L.td !== undefined && C.L.td !== null ? ' · distortion alone ' + m(C.L.td, 1) + ' dB' : ''))] : []),
-          ...(res && res.crosstalk ? [tile('Crosstalk, worst tone', 'imd_multi', [['L→R', 'LR'], ['R→L', 'RL']].map(([lbl, d]) => { const x = res.crosstalk[d]; return x.worst ? row(lbl, m(x.worst.db, 1), 'dB', 'at ' + QA.hzShort(x.worst.hz)) : (x.floorWorst !== null ? row(lbl, lt(x.floorWorst, 0), 'dB', BELOW) : row(lbl, DASH, '', BELOW)); }), 'The multitone on one output alone, each way')] : []),
+          ...(res && res.crosstalk ? [tile('Crosstalk, worst tone', 'imd_multi', [['L→R', 'LR'], ['R→L', 'RL']].map(([lbl, d]) => { const x = res.crosstalk[d]; return x.worst ? row(lbl, x.worst.bound ? lt(x.worst.db, 1) : m(x.worst.db, 1), 'dB', 'at ' + QA.hzShort(x.worst.hz)) : (x.floorWorst !== null ? row(lbl, lt(x.floorWorst, 0), 'dB', BELOW) : row(lbl, DASH, '', BELOW)); }), 'The multitone on one output alone, each way' + (['LR', 'RL'].some((d) => res.crosstalk[d].worst && res.crosstalk[d].worst.bound) ? ' · <: too near the noise to read closer; it is no more than this' : ''))] : []),
           ...(res && C && ((C.L && C.L.snr !== undefined) || (C.R && C.R.snr !== undefined)) ? [tile('SNR', 'imd_multi', lr((c) => (C[c].snr === null || C[c].snr === undefined ? [DASH, ''] : [m(C[c].snr, 1), 'dB']), (c) => (C[c].noiseOff !== null && C[c].noiseOff !== undefined ? 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].snrSine !== null && C[c].snrSine !== undefined ? ' · as a sine with the same peak ' + m(C[c].snrSine, 1) + ' dB' : '') : '')), 'The tones’ RMS over the noise with nothing playing; beside it, the SNR a sine with the same peak would have')] : []),
           tile('Response across the tones', 'imd_multi', lr((c) => [m(C[c].flatMin, 1) + ' / ' + sg(C[c].flatMax, 1), 'dB']), 'Lowest / highest against the tone nearest 1 kHz; there the gain is ' + (C && (C.L || C.R) ? sg((C.L || C.R).gain1k, 2) + ' dB' : '—')),
           lvTile(),

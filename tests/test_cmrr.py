@@ -1,6 +1,7 @@
 """Common-mode rejection: two passes with a rewiring between, against a simulated input that rejects 80 dB at low
 frequencies and less above 1 kHz, by a central difference's slope (6 dB an octave at first, sin(wT)/(wT) of that higher up)."""
 import math
+import re
 import time
 
 import numpy as np
@@ -105,7 +106,7 @@ def test_the_floor_is_a_bound_with_the_threshold_on_it_and_tones_leave_the_mains
     raw, r, asked, s = run(cmrr_db=160.0)
     L = r["channels"]["L"]
     assert L["worst"] is None and L["counted"] == 0 and L["floorWorst"] > 100
-    assert r["summary"].startswith("CMRR, lowest: more than") and readings_rows("cmrr", r)[0][1].startswith("more than")
+    assert r["summary"].startswith("CMRR, lowest: L more than") and readings_rows("cmrr", r)[0][1].startswith("more than")
     # the bound is 6 dB under the floor alone (the tone counts only 3 x its floor over it)
     fs, n = raw.fs, int(s["cmrr"]["fft"])
     st = raw.meta["steps"][0]
@@ -129,3 +130,53 @@ def test_at_marks_interpolate_between_tones_and_the_gate_is_nine_db():
     db = np.array([v if v is not None else np.nan for v in r["graph"]["L"]["cmrr"]])
     i, j = int(np.searchsorted(f, 1000.0)) - 1, int(np.searchsorted(f, 1000.0))
     assert min(db[i], db[j]) - 0.01 <= at["db"] <= max(db[i], db[j]) + 0.01
+
+
+def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_reading(monkeypatch):
+    """channels-1: 'At 1 kHz' between 632.8 Hz (uncounted, more than 121 dB) and 1259.8 Hz (counted, 110 dB) read
+    'more than 121 dB' where the truth between them is about 114 dB: the bound is now the smaller of the uncounted
+    tone's bound and the counted tone's reading."""
+    F = [316.4, 632.8, 1259.8, 2519.5]
+    table = {(1, f): (1.0, 1e-14) for f in F}
+    table.update({(2, 316.4): (5e-13, 1e-13), (2, 632.8): (5e-13, 1e-13), (2, 1259.8): (1e-11, 1e-13), (2, 2519.5): (4e-11, 1e-13)})
+    monkeypatch.setattr(CM, "_tone", lambda x, f, fs: table[(int(round(float(x[0]))), f)])
+    arr = lambda k: np.full((len(F), 16), float(k), dtype=np.float32)
+    raw = E.Raw("cmrr", 48000, {"L1": arr(1), "L2": arr(2)},
+                {"channels": "L", "dbv": 0.0, "steps": [{"f": f, "dbv": 0.0, "range1": 0, "range2": 0, "overloaded": False} for f in F],
+                 "out_wiring": "unbalanced", "in_wiring": "balanced", "cm_drive_db": 0.0, "load_ohms": 0.0, "moved": [],
+                 "method": "Balanced source", "passes": 2, "retaken": [], "missing": []})
+    r = CM.analyse(raw, ST.defaults())
+    assert r["graph"]["L"]["cmrr"][:3] == [None, None, 110.0] and r["graph"]["L"]["floor"][1] == 121.0
+    at = r["channels"]["L"]["at1k"]
+    assert at["db"] is None and at["floor"] == 110.0
+    assert [row for row in readings_rows("cmrr", r) if row[0] == "At 1 kHz"] == [["At 1 kHz", "more than 110 dB", "—"]]
+
+
+def test_the_summary_names_each_input():
+    """channels-11: 'CMRR, lowest: 110.6 dB at 10 kHz / 110.1 dB at 10 kHz' named neither input."""
+    raw, r2, asked, s = run(cmrr_db=80.0)
+    assert r2["channelsPlayed"] == "LR"
+    assert re.match(r"CMRR, lowest: L \d+\.\d dB at [\d.]+ k?Hz / R \d+\.\d dB at [\d.]+ k?Hz", r2["summary"]), r2["summary"]
+    from app import report as RP
+    assert RP._figure({"meas": "cmrr", "results": r2, "settings": s, "id": "r0001"})[1].count(" dB") == 2   # both in the report's figure
+    raw.meta["channels"] = "L"                                                  # one input played: named too
+    assert CM.analyse(raw, s)["summary"].startswith("CMRR, lowest: L ")
+
+
+def test_the_imbalance_prompt_names_a_leg_of_each_channel():
+    """channels-12: with a device and both channels, the prompt named one '+ leg (XLR pin 2)' and 'the tee', though two
+    tees feed two inputs; a channel left without the resistor reads the balanced figure again."""
+    t = CM.imbalance_text("+", "device", "LR")
+    assert "the device's L + and R + legs (XLR pin 2 of each)" in t and "each cable from a tee" in t and "the − legs" in t
+    assert CM.imbalance_text("−", "device", "LR").count("XLR pin 3 of each") == 1
+    assert "the device's + leg (XLR pin 2)" in CM.imbalance_text("+", "device", "L")             # one channel: as it was
+    assert "each cable from a tee to IN L+ and IN R+" in CM.imbalance_text("+", "none", "LR")
+
+
+def test_the_help_points_to_the_method_for_the_iec_imbalance():
+    """channels-13: the help said to add the 10 ohm resistor yourself; Method IEC 60268-3, 10 Ω imbalance runs it."""
+    import json
+    from pathlib import Path
+    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    text = " ".join(help_["topics"]["cmrr"]["paras"])
+    assert "add the resistor yourself" not in text and "usually credited" not in text and "Method IEC 60268-3, 10 Ω imbalance runs" in text

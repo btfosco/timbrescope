@@ -436,6 +436,8 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
         for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
             if any((ch.get(c) or {}).get(key) for c in "LR"):
                 rows.append([label, cm("L", key), cm("R", key)])
+        # which figure this is: the IEC 10 ohm imbalance reads some 20 dB under the balanced source on the same input
+        rows.append(["Method", str(r.get("method") or "Balanced source"), ""])
     elif m == "trend" and r.get("hand"):
         h = r["hand"]
         rows.append(["Readings by hand", str(r.get("points")), ""])
@@ -560,7 +562,10 @@ def readings_rows(m: str, r: dict) -> List[List[str]]:
             if r.get("crosstalk"):
                 def xt(d):
                     x = r["crosstalk"][d]
-                    return (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])) if x.get("worst") else "< " + _fmt(x.get("floorWorst"), 0, "dB") + ", below the noise"
+                    if x.get("worst"):
+                        return (("< " if x["worst"].get("bound") else "") + _fmt(x["worst"]["db"], 1, "dB") + " at " + _hz(x["worst"]["hz"])
+                                + (" (a bound: too near the noise to read closer)" if x["worst"].get("bound") else ""))
+                    return "< " + _fmt(x.get("floorWorst"), 0, "dB") + ", below the noise"
                 rows.append(["Crosstalk at the tones, worst, L→R / R→L", xt("LR"), xt("RL")])
         elif std == "NPR":
             both("NPR, worst notch", "npr", 2, "dB")
@@ -741,9 +746,11 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
         elif m == "xtalk":
             D = r["directions"]
             w.writerow(["frequency Hz", "L→R dB", "L→R floor dB", "R→L dB", "R→L floor dB"])
-            for i, fq in enumerate(D["LR"]["f"]):
-                w.writerow([fq, D["LR"]["db"][i], D["LR"]["floor"][i], D["RL"]["db"][i] if i < len(D["RL"]["db"]) else "",
-                            D["RL"]["floor"][i] if i < len(D["RL"]["floor"]) else ""])
+            # each direction by its own tones: a tone left out one way is missing from that direction's f alone, so a
+            # row is the tones of both, each direction's cells blank where it has no reading at that tone
+            by = {d: {fq: (D[d]["db"][i], D[d]["floor"][i]) for i, fq in enumerate(D[d]["f"])} for d in ("LR", "RL")}
+            for fq in sorted(set(by["LR"]) | set(by["RL"])):
+                w.writerow([fq] + [x for d in ("LR", "RL") for x in (by[d][fq] if fq in by[d] else ("", ""))])
         elif m == "pop":
             z = r["graph"]["zoom"]
             w.writerow(["seconds", "L volts", "R volts"])

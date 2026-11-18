@@ -555,3 +555,33 @@ def test_a_multitone_on_coarse_bins_names_the_band_it_played():
     warn = [c["text"] for c in r["checks"] if "bins are" in c["text"]]
     assert warn and "23.4 Hz apart at the least" in warn[0] and "starts at 35.2 Hz" in warn[0]
     assert 10.0 < r["crestDb"] < 14.0
+
+
+def test_multitone_crosstalk_near_the_noise_is_a_bound_and_the_floor_carries_the_threshold():
+    """channels-6: a flat leak only a few dB over the listening input's noise read 'worst' 6 to 8 dB over the leak (one
+    bin's noise added to it, the largest of 31 taken); and the bound where nothing counted was the plain floor, 9 dB
+    under what an uncounted tone could hold. Now each reading has the noise taken off, a worst near the noise is a bound
+    no less than the leak, a worst well clear reads the leak, and the bound carries the threshold."""
+    from app import imd as IM
+    fs, n = 48000, 65536
+    ks = np.unique(np.round(np.geomspace(20.0, 20000.0, 31) * n / fs).astype(int))
+    t = np.arange(n)
+    drive = sum(0.1 * np.sin(2 * np.pi * k * t / n + 0.7 * k) for k in ks)
+    tone_p = 0.1 ** 2 / 2                                                    # each tone's power in the driven channel
+    for seed in range(4):
+        rng = np.random.default_rng(seed)
+        for over_db, leak_db in ((2.0, -120.0), (40.0, -90.0), (None, -300.0)):
+            nz = 10 ** (leak_db / 10) * tone_p / 10 ** ((over_db or 0.0) / 10) if over_db is not None else 10 ** (-130 / 10) * tone_p
+            sigma = math.sqrt(nz * n / 2)                                    # per-bin noise power nz
+            vic = 10 ** (leak_db / 20) * drive + rng.normal(0.0, sigma, n)
+            arr = lambda x: x.astype(np.float32)[None, :]                    # noqa: E731
+            raw = E.Raw("imd", fs, {"L": arr(drive), "R": arr(vic), "xLL": drive.astype(np.float32), "xLR": vic.astype(np.float32),
+                                    "xRR": drive.astype(np.float32), "xRL": vic.astype(np.float32)}, {})
+            x = IM.multitone_extras(raw, {"bins": ks}, "LR")["crosstalk"]["LR"]
+            w = x["worst"]
+            if over_db is None:                                              # nothing leaks: under the bound, 9 dB over the floor
+                assert w is None and x["floorWorst"] == pytest.approx(max(x["floor"]) + 9.0, abs=0.1)
+            elif over_db < 10:                                               # near the noise: never a figure over the leak
+                assert w is None or (w["bound"] and w["db"] >= leak_db)
+            else:                                                            # well clear: the leak itself
+                assert not w["bound"] and w["db"] == pytest.approx(leak_db, abs=0.5)

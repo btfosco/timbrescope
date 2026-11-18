@@ -1527,3 +1527,20 @@ def test_the_steps_tiles_read_the_run_not_the_page_and_plan_as_the_engine_plays(
     assert one.startswith("Steps L R 5 ≈"), one
     secs = lambda s: float(re.search(r"≈ ([\d.]+) s", s).group(1))                     # noqa: E731
     assert secs(many) > 8 * secs(one), (one, many)                                       # 16 averages: about 16 times as long
+
+
+def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(app):
+    """channels-2: the silent input's polarity read 'Inverted · the two channels differ' and the match -154 dB."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(path={"chan": "Left"}, thd={"fft": 16384})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    assert thd["results"]["match"] is None and thd["results"]["channels"]["R"]["polarity"] is None
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+    pol = text[text.find("Polarity"):text.find("Gain and phase")]
+    assert "R — not playing" in pol and "differ" not in pol and "Inverted" not in pol
+    mt = text[text.find("Channel match"):text.find("Crosstalk", text.find("Channel match"))]
+    assert "R−L — no reading Needs both channels playing" in mt and "dB +" not in mt
