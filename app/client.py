@@ -587,7 +587,8 @@ class Client:
         return self.get("/api/v1/runs", **({"suspect": 1} if suspect else {}))["runs"]
 
     def run_audio(self, run_id: str, out: Optional[str] = None, part: Optional[str] = None, normalise: bool = False) -> bytes:
-        """A run's recording as WAV bytes (2 channels, 32-bit float, 1.0 = 1 V at the input); out: also written there."""
+        """A run's recording as WAV bytes (2 channels, 32-bit float, 1.0 = 1 V at the device: any gain before the inputs
+        taken out); out: also written there."""
         q = {k: v for k, v in (("part", part), ("normalise", 1 if normalise else None)) if v}
         wav = self.request("GET", f"/api/v1/runs/{run_id}/audio.wav", query=q, raw=True, timeout=120)
         if out:

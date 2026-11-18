@@ -1546,7 +1546,7 @@
   "recorder": {
    "title": "The recorder",
    "paras": [
-    "While live mode runs, Record writes what the inputs hear to a WAV file in the project’s recordings folder, for 10 s to 5 min, both channels, 32-bit float, at the sample rate in use. 1.0 in the file is 1 V at the inputs (the analyzer’s calibration applied), so a level read in another program is the level the device put out. The tone keeps playing as it was; nothing changes at the outputs."
+    "While live mode runs, Record writes what the inputs hear to a WAV file in the project’s recordings folder, for 10 s to 5 min, both channels, 32-bit float, at the sample rate in use. 1.0 in the file is 1 V at the device (the analyzer’s calibration applied, and any Gain before IN L and IN R taken out: behind a −20 dB divider, 1.0 is 0.1 V at the analyzer’s inputs), so a level read in another program is the level the device put out. The tone keeps playing as it was; nothing changes at the outputs."
    ]
   },
   "diagnostics": {

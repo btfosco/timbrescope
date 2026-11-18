@@ -143,6 +143,31 @@ def test_a_runs_wav_is_volts_at_the_device_as_the_docs_say(ctl):
     assert "run's rate, 1.0 for 1 V at the device" in doc
 
 
+def test_every_text_on_the_wavs_scale_says_1_v_at_the_device():
+    """The run's WAV and the live recording are both stored with the gain before the inputs taken out (api-3): every
+    text that says what 1.0 stands for says at the device, none says at the analyzer's input."""
+    assert "1.0 = 1 V at the device" in Client.run_audio.__doc__
+    guide = json.loads((ROOT / "app" / "ui" / "help.json").read_text())
+    said = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, str) and "WAV" in x and ("1.0 in the file" in x or "1.0 for one volt" in x):
+            said.append(x)
+
+    walk(guide)
+    assert len(said) == 2 and all("at the device" in x and "1 V at the inputs (" not in x for x in said), said
+    assert "1.0 = 1 V at the device'" in (ROOT / "app" / "ui" / "js" / "main.js").read_text()
+    for path in ("app/client.py", "app/controller.py", "app/server.py", "docs/api.md"):
+        text = (ROOT / path).read_text()
+        assert "1.0 = 1 V at the input)" not in text and "1.0 for 1 V at the analyzer's input" not in text, path
+
+
 # -- api-4: the relock leaves the API free, and Outputs off stops it -------------------------------------------------------
 def test_the_relock_leaves_the_api_free_and_outputs_off_stops_it(ctl, monkeypatch):
     monkeypatch.setattr(ctl, "connect", lambda **kw: None)            # the simulated analyzer stays: never a real one
