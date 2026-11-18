@@ -609,6 +609,40 @@ def test_a_multitone_on_coarse_bins_names_the_band_it_played():
     assert 10.0 < r["crestDb"] < 14.0
 
 
+def test_multitone_crosstalk_worst_bound_holds_where_a_few_tones_lead():
+    """channels-r1-1: a capacitive leak (rising with frequency, so a few top tones lead) about 24 dB over the noise read
+    '< -109.3 dB at 12.6 kHz' where the leak there was -108.4 dB: the largest noisy reading was said as a bound, but noise
+    pulls a reading down as often as up, and where a few tones lead nothing stands over the leading one. The bound now
+    leaves room for one bin's noise either way, so the truth never breaks it; a leak well clear still reads as a figure."""
+    from app import imd as IM
+    fs, n = 48000, 65536
+    ks = np.unique(np.round(np.geomspace(20.0, 20000.0, 31) * n / fs).astype(int))
+    t = np.arange(n)
+    ph = 0.7 * ks
+    drive = sum(0.1 * np.sin(2 * np.pi * k * t / n + p) for k, p in zip(ks, ph))
+    tone_p = 0.1 ** 2 / 2
+    hz = ks * fs / n
+    misses = []
+    for leak_1k, nz_db in ((-126.0, -132.5), (-100.0, -150.0)):
+        # the leak at each tone: a central difference's response, -126 dB at 1 kHz, about -108 dB at its peak
+        g = 10 ** (leak_1k / 20) * np.sin(2 * np.pi * hz / fs) * fs / (2 * np.pi * 1000.0)
+        truth = 20 * np.log10(g)
+        nz = 10 ** (nz_db / 10) * tone_p
+        for seed in range(30):
+            rng = np.random.default_rng(seed)
+            vic = sum(gk * 0.1 * np.sin(2 * np.pi * k * t / n + p) for gk, k, p in zip(g, ks, ph)) + rng.normal(0.0, math.sqrt(nz * n / 2), n)
+            arr = lambda x: x.astype(np.float32)[None, :]                    # noqa: E731
+            raw = E.Raw("imd", fs, {"L": arr(drive), "R": arr(vic), "xLL": drive.astype(np.float32), "xLR": vic.astype(np.float32),
+                                    "xRR": drive.astype(np.float32), "xRL": vic.astype(np.float32)}, {})
+            w = IM.multitone_extras(raw, {"bins": ks}, "LR")["crosstalk"]["LR"]["worst"]
+            if leak_1k < -110:
+                if not (w["bound"] and w["db"] >= truth.max()):
+                    misses.append((seed, w, round(float(truth.max()), 2)))
+            else:                                                            # 50 dB clear: the leak itself, as a figure
+                assert not w["bound"] and w["db"] == pytest.approx(truth.max(), abs=0.1)
+    assert not misses, misses
+
+
 def test_multitone_crosstalk_near_the_noise_is_a_bound_and_the_floor_carries_the_threshold():
     """channels-6: a flat leak only a few dB over the listening input's noise read 'worst' 6 to 8 dB over the leak (one
     bin's noise added to it, the largest of 31 taken); and the bound where nothing counted was the plain floor, 9 dB

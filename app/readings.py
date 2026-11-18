@@ -34,6 +34,18 @@ def _fmt(v, dp=2, unit=""):
     return str(v)
 
 
+def _outward(v, dp, up):
+    """A bound rounded away from what it bounds (up for "<", down for "more than"), so the figure printed never claims
+    more than the bound does: -126.55 is "< -126.5", 110.59 "more than 110.5"."""
+    if not isinstance(v, (int, float)):
+        return v
+    k = 10 ** dp
+    return (math.ceil(v * k - 1e-9) if up else math.floor(v * k + 1e-9)) / k
+
+
+MIXED = "(a bound: the leak at one tone beside it is below the noise)"   # a mark between a counted tone and an uncounted one
+
+
 def drive_line(r: dict) -> str:
     """How the level was set, in words: '' for the generator's own level."""
     d = r.get("drive")
@@ -493,7 +505,11 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             x = (ch.get(c) or {}).get(key)
             if not x:
                 return "—"
-            return _fmt(x.get("db"), 1, "dB") if x.get("db") is not None else "more than " + _fmt(x.get("floor") if key != "worst" else None, 0, "dB")
+            if x.get("db") is not None:
+                return _fmt(x.get("db"), 1, "dB")
+            if x.get("mixed"):
+                return "more than " + _fmt(_outward(x.get("floor"), 1, False), 1, "dB") + " " + MIXED
+            return "more than " + _fmt(_outward(x.get("floor"), 0, False) if key != "worst" else None, 0, "dB")
         rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else "more than " + _fmt(x.get("floorWorst"), 0, "dB") if not x.get("worst") else
                                          ("more than " + _fmt(x["worst"]["db"], 0, "dB") + " at " + _hz3(x["worst"]["hz"]) + " (a bound)") if x["worst"].get("bound")
                                          else (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz3(x["worst"]["hz"])))(ch.get(c)) for c in "LR"])
@@ -592,7 +608,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return "—"
             if v.get("db") is not None:
                 return ("< " if v.get("bound") else "") + _fmt(v["db"], 1, "dB") + (" (a bound: nothing counted stands over it)" if v.get("bound") else "")
-            return "< " + _fmt(v.get("floor"), 0, "dB") + ", below the noise (a bound)"
+            if v.get("mixed"):
+                return "< " + _fmt(_outward(v.get("floor"), 1, True), 1, "dB") + " " + MIXED
+            return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + ", below the noise (a bound)"
         ends = r.get("ends")
         # the top: the series' last tone, named for what it was (16 kHz for ISO's 2/3 octaves), else 20 kHz as read
         top = ("atHi", "At " + _hz(ends["hi"])) if ends and ends.get("hi") else ("at20k", "At 20 kHz")

@@ -1855,7 +1855,7 @@ bins off it (`moved [[from, to]]`, and a check), so the device's own hum isn't r
 at20k, worst, counted, boundMax, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
 less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
 threshold on it, floor × (1 + need): what an uncounted tone is under, and `boundMax` the highest of those); `at…` are read
-between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`, where either tone is uncounted: the larger of the uncounted tone's bound and the other tone's reading; `null` beyond the
+between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`, where either tone is uncounted: the larger of the uncounted tone's bound and the other tone's reading, with `mixed: true` where the other tone counted, so the bound may be a reading over the noise; `null` beyond the
 tones played: `ISO`'s two-thirds of an octave stop at 16 kHz), and, tone by tone, `atLo` and `atHi` the same at the series' first and
 last tones, which the result's `ends {lo, hi}` names as set (the readings' and the window's top end is `atHi`, named for it; a sweep has
 neither); `worst {hz, db, bound}` is the worse of the worst
@@ -1910,7 +1910,7 @@ common-mode pass's drive against the first's: −6.02 with balanced outputs, whe
 noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
 and per channel `worst {db, hz, bound}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
 which; null with no tone at all), `counted`, `floorWorst` (the lowest uncounted bound), and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
-floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check).
+floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading, `mixed` true where the other tone came through, so the bound may be a reading over the noise). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check).
 The first pass's tones prove themselves as a stepped sweep's do (`retaken`, `missing`); the passes after it read what
 the input rejects, which may lie under the noise by design, so they prove nothing and play only the tones the first
 pass kept. It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
@@ -2208,9 +2208,10 @@ with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by t
 multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
 The results add `crosstalk {LR, RL: {f, db, floor, bound, worst {db, hz, bound}, floorWorst}}` (the listening input at each tone
 against the driven one, its bin's power less the noise round it, null within 9 dB of that noise; `bound` per tone the noise with
-that threshold on it, what an uncounted tone is under; `worst` the largest reading, or the highest uncounted bound where that
-stands over it, with `bound` true where it is a bound: a reading under 30 dB clear of the noise is one too, since a single bin's
-noise added to the leak and the largest of the tones then stood over it; `floorWorst` the highest uncounted bound) and per channel `snrSine` (the SNR the sine of `level`, the output's peak, would have: `snr` plus `level` less `rms`) and `snr` (the tones' total over the noise in
+that threshold on it, what an uncounted tone is under; `worst` the largest of: the readings 30 dB or more clear of the noise
+(figures), the most a reading nearer the noise can hide (its bin's amplitude with one bin's noise, ten times the expected power,
+added in phase, rounded up) and the uncounted tones' bounds; `bound` true where that largest is a bound, which the leak at every
+tone is then under, by some decibels near the noise; `floorWorst` the highest uncounted bound) and per channel `snrSine` (the SNR the sine of `level`, the output's peak, would have: `snr` plus `level` less `rms`) and `snr` (the tones' total over the noise in
 the band with the generator off, dB) and `noiseOff` (dBV).
 
 ### DIM (dynamic intermodulation)

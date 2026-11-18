@@ -270,7 +270,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 # the uncounted tone's bound, and the counted one's reading (not its bound, which sits far under it): the
                 # crosstalk between them is no more than the larger
                 fl = [bound[i] if db[i] is None else db[i] for i in pair if (bound[i] if db[i] is None else db[i]) is not None]
-                return {"hz": hz, "db": None, "floor": max(fl) if fl else None, "bound": True}
+                # mixed: one of the two counted, so the bound may be that tone's reading, well over the noise: the words
+                # beside it say a tone beside the mark is under the noise, not that the leak at the mark is
+                return {"hz": hz, "db": None, "floor": max(fl) if fl else None, "bound": True,
+                        "mixed": any(db[i] is not None for i in pair)}
             return {"hz": hz, "db": E.num(E._interp(f, [v if v is not None else -999 for v in db], hz), 2), "floor": None}
         # the worst: the worse of the worst counted reading and the highest uncounted bound, and which it is
         wi = int(np.argmax([v if v is not None else -999 for v in db])) if vals else None

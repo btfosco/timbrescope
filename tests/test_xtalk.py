@@ -252,7 +252,27 @@ def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_re
     assert at["db"] is None and at["bound"] and at["floor"] == pytest.approx(-126.55, abs=0.01)
     from app.readings import readings_rows
     by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
-    assert by["At 1 kHz, L→R / R→L"][0].startswith("< -127 dB")
+    # channels-r1-2, r1-3: the bound is the counted reading, over the noise, so the words don't say the leak is under it;
+    # and it is rounded up (outward), never to the tighter -127
+    assert at["mixed"]
+    assert by["At 1 kHz, L→R / R→L"][0] == "< -126.5 dB (a bound: the leak at one tone beside it is below the noise)"
+
+
+def test_a_mark_between_two_uncounted_tones_says_below_the_noise_rounded_outward(monkeypatch):
+    """channels-r1-3: a mark's noise bound was rounded to the nearest whole dB, which could claim 0.5 dB more than the
+    bound: -130.6 printed '< -131'. Rounded up it is '< -130'; between two uncounted tones the words still say below the
+    noise, and the mark is not flagged mixed."""
+    fl = 10 ** (-140.0 / 10)
+    table = {(1, hz): (1.0, 1e-20) for hz in (316.4, 632.8, 1259.8, 2519.5)}
+    b = 10 ** (-130.6 / 10) / (1 + X.SEEN)                                       # the floor whose bound (threshold on) is -130.6 dB
+    table.update({(2, 316.4): (1e-16, b), (2, 632.8): (1e-16, b), (2, 1259.8): (1e-16, b), (2, 2519.5): (10 ** (-110 / 10), fl)})
+    r = _synthetic(monkeypatch, table)
+    D = r["directions"]["LR"]
+    at = D["at1k"]
+    assert at["db"] is None and at["bound"] and not at["mixed"] and at["floor"] == pytest.approx(-130.6, abs=0.01)
+    from app.readings import readings_rows
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
+    assert by["At 1 kHz, L→R / R→L"][0] == "< -130 dB, below the noise (a bound)"
 
 
 def test_the_csv_puts_each_direction_at_its_own_tones(monkeypatch, tmp_path):

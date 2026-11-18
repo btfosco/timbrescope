@@ -206,7 +206,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 # the uncounted tone's bound, and the counted one's reading (not its bound, which sits far over it): the
                 # rejection between them is more than the smaller
                 fl = [floor[i] if db[i] is None else db[i] for i in pair if (floor[i] if db[i] is None else db[i]) is not None]
-                return {"hz": hz, "db": None, "floor": min(fl) if fl else None, "tones": [E.num(float(f[i]), 4) for i in pair]}
+                # mixed: one of the two came through, so the bound may be that tone's reading: the words beside it say a
+                # tone beside the mark is under the noise, not that the leak at the mark is
+                return {"hz": hz, "db": None, "floor": min(fl) if fl else None, "tones": [E.num(float(f[i]), 4) for i in pair],
+                        "mixed": any(db[i] is not None for i in pair)}
             v = E._interp(f, [x if x is not None else 0.0 for x in db], hz)
             return {"hz": hz, "db": E.num(v, 2), "floor": None, "tones": [E.num(float(f[i]), 4) for i in pair]}
         seen = [(v, graph["f"][i]) for i, v in enumerate(db) if v is not None]

@@ -663,6 +663,35 @@ def test_the_end_tiles_are_named_for_the_ends_measured_never_dashes(app):
     assert "At 16 kHz" in t and "At 20 kHz" not in t and "&lt; -123" in t.replace("−", "-")
 
 
+def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_below_the_noise(app):
+    """channels-r1-2, r1-3: a mark between a counted tone and an uncounted one carries the counted reading as its bound,
+    yet the tile said '< -127 dB below the noise · too small to tell from the noise there' (crosstalk) and '>110 dB the
+    leak is below the noise' (CMRR), and rounded the bound to the nearer whole dB, tighter than it is. Now the note says
+    a tone beside the mark is under the noise, and the bound is rounded outward to 0.1 dB."""
+    c, ctl, tmp = app
+    c.new_project("Marks")
+    d = {"f": [632.8, 1259.8, 10000], "db": [None, -126.55, -110.0], "floor": [-140, -140, -140], "bound": [-131.0, -131.3, -131.0],
+         "driven": [0, 0, 0], "at1k": {"hz": 1000, "db": None, "floor": -126.55, "bound": True, "mixed": True},
+         "at10k": {"hz": 10000, "db": -110.0, "floor": None}, "at20k": None, "worst": {"hz": 10000, "db": -110.0, "bound": False},
+         "counted": 2, "boundMax": -131.0, "floorBest": -140}
+    q = dict(d, at1k={"hz": 1000, "db": None, "floor": -130.6, "bound": True, "mixed": False})
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": q}, "level": -10}) + " }; return QA.tiles('xtalk');")
+    t = t.replace("\u2212", "-").replace("\u00A0", " ").replace("\u00a0", " ")
+    one = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[t.find("At 1 kHz"):t.find("At 10 kHz")]))
+    assert "&lt; -126.5 dB the leak at one tone beside it is below the noise" in one, one
+    assert "&lt; -130 dB below the noise" in one, one                                  # a noise bound, rounded up to whole dB
+    assert "too small to tell" not in one and "a bound, read from the tones either side" in one
+    cm = {"channelsPlayed": "L", "channels": {"L": {"worst": {"db": 110.0, "hz": 1259.8, "bound": False}, "floorWorst": 121.0, "counted": 2,
+                                                    "at60": None, "at50": None, "at20k": None,
+                                                    "at1k": {"hz": 1000, "db": None, "floor": 110.59, "tones": [632.8, 1259.8], "mixed": True},
+                                                    "at10k": {"hz": 10000, "db": None, "floor": 121.4, "tones": [5021.5, 12500], "mixed": False}},
+                                              "R": None}}
+    t = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');")
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")))
+    assert "At 1 kHz L &gt;110.5 dB the leak at one tone beside it is below the noise" in t, t
+    assert "At 10 kHz L &gt;121 dB the leak is below the noise" in t, t
+
+
 def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
     c, ctl, tmp = app
     bench(c, ctl)
