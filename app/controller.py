@@ -1090,6 +1090,7 @@ class Controller:
                     raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key) from None
             self._stop_live_and_idle()
             self._close_qa()
+            self._demo_withdraw(self.settings, new)
             self.settings = new
             a = self.settings["analyzer"]
             try:
@@ -1133,6 +1134,14 @@ class Controller:
             self._bump()
             return self.status()
 
+    def _demo_withdraw(self, old: dict, new: dict) -> None:
+        """(the lock held) Demo mode turned on or off: the analyzer the hookup was confirmed on is let go of, so the
+        confirmation goes with it (one given to the simulation, where nothing is wired, never lets the real outputs play)."""
+        was, now = bool(old["analyzer"].get("demo")), bool(new["analyzer"].get("demo"))
+        if was != now and self.hookup is not None:
+            self.hookup = None
+            self._log("hookup", f"Hookup withdrawn: demo mode turned {'on' if now else 'off'}. Confirm it again before anything plays.")
+
     def disconnect(self) -> dict:
         with self.lock:
             self._need_idle_analyzer("disconnect")
@@ -1142,6 +1151,9 @@ class Controller:
             if self.error == self.LOOKING:
                 self.error = None
             self._log("analyzer", "Disconnected")
+            if self.hookup is not None:                # let go of, the analyzer may be rewired or swapped before Connect
+                self.hookup = None
+                self._log("hookup", "Hookup withdrawn: the analyzer was disconnected. Confirm it again before anything plays.")
             self._bump()
             return self.status()
 
@@ -1474,6 +1486,7 @@ class Controller:
             touched = self._undo_keys(old, new) if record and not by_recipe else []
             if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
                 self._noise_limit_as()
+            self._demo_withdraw(old, new)
             self.settings = new
             if self.hookup is not None and self.hookup_key_of(new) != self.hookup["key"]:
                 # a confirmation covers one hookup: once the settings need another it is gone, and putting the setting
@@ -1873,8 +1886,9 @@ class Controller:
     def _hookup_parts(settings: dict) -> Dict[str, Any]:
         """The parts of the hookup a set of settings needs confirmed, by name: the outputs' and inputs' wiring, the
         channels, what's connected, the device's name, its load, the jig's series resistor (None but on the jig), the gain
-        before the inputs (None for none), a raised ceiling (None unless raised) and the attenuator after the outputs (None
-        for none)."""
+        before the inputs (None for none), a raised ceiling (None unless raised), the attenuator after the outputs (None
+        for none) and whether it is the simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup
+        shows the key."""
         w = ST.wiring(settings["path"])
         s = settings["session"]
         ext = E.ext_db(settings)
@@ -1883,23 +1897,28 @@ class Controller:
         return {"out": w["out"], "in": w["in"], "channels": w["channels"], "dut": s["dut"], "device": s["device"].strip(),
                 "load": E.load_ohms(settings), "rs": float(s.get("rs") or 0) if s["dut"] == "jig" else None,
                 "ext": ext if any(ext) else None, "ceiling": top if top > ST.CEILING_DBV else None,
-                "pad": pad if pad else None}           # fitted or taken out, the device gets that much less or more: confirm again
+                "pad": pad if pad else None,           # fitted or taken out, the device gets that much less or more: confirm again
+                # given to the simulation, where nothing is wired, it says nothing of the analyzer's own outputs (nor the other way)
+                "demo": bool(settings["analyzer"].get("demo"))}
 
     @classmethod
     def hookup_key_of(cls, settings: dict) -> str:
         """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
-        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs)."""
+        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs), and whether it is the
+        simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup shows the key."""
         p = cls._hookup_parts(settings)
         jig = f"|rs {p['rs']:g}" if p["rs"] is not None else ""
         before = f"|ext {p['ext'][0]:g} {p['ext'][1]:g}" if p["ext"] is not None else ""
         raised = f"|ceiling {p['ceiling']:g}" if p["ceiling"] is not None else ""
         padded = f"|pad {p['pad']:g}" if p["pad"] is not None else ""
-        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{jig}{before}{raised}{padded}"
+        demo = "|demo" if p["demo"] else ""
+        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{jig}{before}{raised}{padded}{demo}"
 
     _HOOKUP_PART_WORDS = {"out": "the outputs' wiring", "in": "the inputs' wiring", "channels": "the channels",
                           "dut": "what's connected", "device": "the device's name", "load": "the load",
                           "rs": "the jig's series resistor", "ext": "the gain before the inputs",
-                          "ceiling": "the raised ceiling", "pad": "the attenuator after the outputs"}
+                          "ceiling": "the raised ceiling", "pad": "the attenuator after the outputs",
+                          "demo": "demo mode"}
 
     @classmethod
     def _hookup_changed_words(cls, was: dict, now: dict) -> str:
@@ -1914,6 +1933,8 @@ class Controller:
                 return {"LR": "both", "L": "left", "R": "right"}.get(v, str(v))
             if k == "dut":
                 return {"none": "nothing (loopback)", "device": "a device", "jig": "the impedance jig"}.get(v, str(v))
+            if k == "demo":
+                return "on" if v else "off"
             if k == "device":
                 return f"“{v}”" if v else "none"
             if k in ("load", "rs"):
