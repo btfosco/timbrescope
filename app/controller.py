@@ -5320,10 +5320,10 @@ class Controller:
                                 # (the one confirmed when the job started; a recipe's step has its own, _recipe_step_setup)
                                 same = job.kind == "recipe" or self.hookup is None or self.hookup["key"] == job.hookup_key
                                 if not (self.hookup_holds(snap) and self.hookup_holds() and same):
-                                    raise _HookupLost(f"{ST.TITLES[m]}: the hookup was withdrawn or changed (the wiring, what's "
-                                                      "connected, the attenuator after the outputs, the gain before the inputs "
-                                                      "or the ceiling) before it started, so nothing more was played. Confirm "
-                                                      "the hookup and run it again.")
+                                    raise _HookupLost("The hookup was withdrawn or changed (the wiring, what's connected, the "
+                                                      "attenuator after the outputs, the gain before the inputs or the ceiling) "
+                                                      "before this measurement started, so it didn't play. Confirm the hookup "
+                                                      "and run it again.")
                         qa.input_wiring = w["in"]
                         E.set_bench(qa, snap)
                         if E.needs_tone(m, snap):
