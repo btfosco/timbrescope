@@ -2945,7 +2945,7 @@
    "paras": [
     "Two lists in the recipe creator, worked out by the app after every change. Away from the app’s defaults: every setting a step sets that isn’t the app’s default, each value that follows the level or is worked out when the step runs, a step not graded or graded against a limit of its own, a step graded pass or fail only, a saved setup it puts on first, and a step that leaves the rest as its page stands.",
     "Changed from the recipe copied (or the one being edited, or the file being imported): the recipe’s name, about, needs, what it runs with and its levels, then step by step what was added, taken out or changed. Steps are matched by their measurement and name, so a step moved or renamed can show as one taken out and one added.",
-    "Click a line to open its step. “No effect as set” marks a setting that the step’s other settings leave unused, such as a custom band’s edges while the band is 20 Hz to 20 kHz: it is kept, but changes nothing."
+    "Click a line to open its step. “No effect as set” marks a setting that the step’s other settings leave unused, such as a custom band’s edges while the band is 20 Hz to 20 kHz: it is kept, but changes nothing. On a step that leaves the rest to the page, only the step’s own settings decide it: one that the page’s settings decide is not marked, since that is known only when the step runs."
    ]
   },
   "recipe_files": {

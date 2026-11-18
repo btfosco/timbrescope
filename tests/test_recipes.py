@@ -706,3 +706,16 @@ def test_a_noise_step_graded_on_its_s_n_never_takes_the_project_s_noise_level_fo
     j, _ = through(c, c.run_recipe(lvl["id"], show=False))
     assert j["results"][0]["verdict"] is None
     c.shutdown()
+
+
+def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_make_it_so():
+    """'No effect as set' is said where it is known: a step that starts from the app's defaults, or one whose own settings
+    leave the setting unused. A step that leaves the rest to the page, whose page decides (Set the level by), isn't
+    marked: with the page on Output volts its output level plays."""
+    def mark(st):
+        e = next(x for x in RC.changes(RC.check({"name": "x", "steps": [st]}))["fromDefaults"] if x["key"] == "outV")
+        return e["inEffect"], e["text"].endswith("(no effect as set)")
+    assert mark({"meas": "thd", "settings": {"thd": {"outV": 2.0}}}) == (True, False)                          # the page's drive decides
+    assert mark({"meas": "thd", "base": "page", "settings": {"thd": {"outV": 2.0, "drive": "Generator"}}}) == (False, True)
+    assert mark({"meas": "thd", "base": "defaults", "settings": {"thd": {"outV": 2.0}}}) == (False, True)       # the defaults' drive: Generator
+    assert mark({"meas": "thd", "base": "page", "settings": {"thd": {"outV": 2.0, "drive": "Output volts"}}}) == (True, False)

@@ -1156,7 +1156,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   follows a level or the project (`relative`), a step not graded (`ungraded`) or graded against another limit, a step
   graded pass or fail only (`passfail`, its `marginal` false), a saved setup it takes first (`preset`) and a step that leaves the rest as the page stands (`page`), each `{step, stepName,
   meas, group, key, label, unit, kind, value, default, inEffect, text}` (`inEffect` false: the setting does nothing as
-  the step sets the rest); `fromOriginal`, given `original` (a recipe's id, read as written, or a recipe), what changed
+  the step sets the rest: by the app's defaults for a step that starts from them, else by the step's own settings alone,
+  since what it leaves to the page is known only when it runs); `fromOriginal`, given `original` (a recipe's id, read as written, or a recipe), what changed
   from it: the name (when editing), about, needs, what it runs with and its levels, then steps `added`, `removed` and
   `changed` with their `fields`, steps paired by measurement and name. `steps` gives each step's level and relative
   values in words, with what they work out at now (`preview`, against the open project, or the app's settings with

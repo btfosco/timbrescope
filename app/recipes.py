@@ -1158,12 +1158,15 @@ def changes(draft: dict, original: Optional[dict] = None) -> dict:
             if g not in ST.SCHEMA or not isinstance(kv, dict):
                 continue
             leaves = dict(D[g], **{k: v for k, v in kv.items() if k in D[g] and not isinstance(v, dict)})
+            from_defaults = st.get("base") == "defaults"
             for k, v in kv.items():
                 f = ST.SCHEMA[g].get(k)
                 if f is None:
                     continue
-                entry = dict(head, group=g, key=k, label=f.label, unit=f.unit, default=copy.deepcopy(f.default),
-                             value=copy.deepcopy(v), inEffect=_relevant(g, k, leaves))
+                # no effect only where it is known: against the app's defaults for a step that starts from them; for one
+                # that leaves the rest to the page, only by the step's own settings (what the page leaves is known when it runs)
+                entry = dict(head, group=g, key=k, label=f.label, unit=f.unit, default=copy.deepcopy(f.default), value=copy.deepcopy(v),
+                             inEffect=_relevant(g, k, leaves) if from_defaults else no_effect(g, k, kv) is None)
                 tail = "" if entry["inEffect"] else " (no effect as set)"
                 if isinstance(v, dict):
                     words = token_words(v, levels, f.unit)
