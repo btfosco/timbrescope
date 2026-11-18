@@ -241,7 +241,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "cmrr", "fs": fs, "level": meta["dbv"], "channelsPlayed": played, "cmDriveDb": E.num(cm_drive, 2),
             "method": meta.get("method", "Balanced source"),
             "loadOhms": meta.get("load_ohms") or None, "channels": chans, "graph": graph,
-            "summary": "CMRR, lowest: " + " / ".join(fmt(c) for c in played) + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="cmrr"),
+            # each figure named for its input, as the readings put them under L and R
+            "summary": "CMRR, lowest: " + " / ".join(f"{c} {fmt(c)}" for c in played) + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="cmrr"),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or [])}
 
 

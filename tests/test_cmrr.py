@@ -1,6 +1,7 @@
 """Common-mode rejection: two passes with a rewiring between, against a simulated input that rejects 80 dB at low
 frequencies and 6 dB an octave less above 1 kHz."""
 import math
+import re
 import time
 
 import numpy as np
@@ -105,7 +106,7 @@ def test_the_floor_is_a_bound_with_the_threshold_on_it_and_tones_leave_the_mains
     raw, r, asked, s = run(cmrr_db=160.0)
     L = r["channels"]["L"]
     assert L["worst"] is None and L["counted"] == 0 and L["floorWorst"] > 100
-    assert r["summary"].startswith("CMRR, lowest: more than") and readings_rows("cmrr", r)[0][1].startswith("more than")
+    assert r["summary"].startswith("CMRR, lowest: L more than") and readings_rows("cmrr", r)[0][1].startswith("more than")
     # the bound is 6 dB under the floor alone (the tone counts only 3 x its floor over it)
     fs, n = raw.fs, int(s["cmrr"]["fft"])
     st = raw.meta["steps"][0]
@@ -149,3 +150,14 @@ def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_re
     at = r["channels"]["L"]["at1k"]
     assert at["db"] is None and at["floor"] == 110.0
     assert [row for row in readings_rows("cmrr", r) if row[0] == "At 1 kHz"] == [["At 1 kHz", "more than 110 dB", "—"]]
+
+
+def test_the_summary_names_each_input():
+    """channels-11: 'CMRR, lowest: 110.6 dB at 10 kHz / 110.1 dB at 10 kHz' named neither input."""
+    raw, r2, asked, s = run(cmrr_db=80.0)
+    assert r2["channelsPlayed"] == "LR"
+    assert re.match(r"CMRR, lowest: L \d+\.\d dB at [\d.]+ k?Hz / R \d+\.\d dB at [\d.]+ k?Hz", r2["summary"]), r2["summary"]
+    from app import report as RP
+    assert RP._figure({"meas": "cmrr", "results": r2, "settings": s, "id": "r0001"})[1].count(" dB") == 2   # both in the report's figure
+    raw.meta["channels"] = "L"                                                  # one input played: named too
+    assert CM.analyse(raw, s)["summary"].startswith("CMRR, lowest: L ")
