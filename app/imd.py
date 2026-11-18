@@ -79,7 +79,7 @@ IMD_FALSE = 0.01               # a run of a clean device shows a noise-made prod
 SEEN = 3.0                     # a product counts when its power, the floor taken off, is at least 3 x the floor's (6 dB above), or more
                                # with eight products to read, 3 dB lets the noise pass for one too often
 HARMONICS_AVOIDED = 10         # a product within a lobe of m x f1 or m x f2, m up to this, is a tone's own harmonic, not IMD
-NOISE_SPAN = 16                # the noise beside a product: the median of this many clean bins each side of its lobe, at least
+NOISE_SPAN = 16                # the noise beside a product: the median of twice this many clean bins beside its lobe, at least
 
 
 def _top(fs: int) -> float:
@@ -485,8 +485,11 @@ def seen_gate(n_products: int, averages: int = 1, window_name: str = WINDOW) -> 
 def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[float, float]:
     """(power less the noise beside it, the noise in the lobe) at f: volts squared. `mask` marks the bins that hold a
     known component (the tones, every product, their harmonics): the noise is the median of the clean bins beside the
-    lobe, NOISE_SPAN each side at least, the window widened until it holds them (with the low tone 10 bins wide the
-    neighbouring sidebands filled a fixed window and read as noise: sidebands 70 dB clear read 'below the noise')."""
+    lobe, 2 x NOISE_SPAN of them in all, the window widened until it holds them (with the low tone 10 bins wide the
+    neighbouring sidebands filled a fixed window and read as noise: sidebands 70 dB clear read 'below the noise'). The
+    count is the one seen_gate's scatter term assumes: stopped at a quarter of it (12 bins between SMPTE's masked
+    sidebands at 192 kHz on 32k), the floor scattered more than the gate allows and a clean device read a noise-made
+    product in 6.6 % of runs, not 1 %."""
     lobe = M._LOBE[WINDOW]
     k = int(round(f / sp.bin_hz))
     a = max(k - 1, 1)
@@ -502,7 +505,7 @@ def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[
             hi_a, hi_b = min(len(sp.pwr), k + lobe + 2), min(len(sp.pwr), k + lobe + 2 + span)
             idx = np.concatenate([np.arange(lo_a, lo_b), np.arange(hi_a, hi_b)])
             idx = idx[~mask[idx]]
-            if len(idx) >= NOISE_SPAN // 2 or span >= 16 * NOISE_SPAN:
+            if len(idx) >= 2 * NOISE_SPAN or span >= 16 * NOISE_SPAN:
                 per_bin = float(np.median(sp.pwr[idx])) if len(idx) else M._local_noise(sp.pwr, k, lobe)
                 break
             span *= 2

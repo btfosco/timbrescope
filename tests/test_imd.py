@@ -12,6 +12,7 @@ from app import imd as I
 from app import settings as ST
 from app.readings import readings_rows, write_csv
 from qa403 import QA403
+from qa403 import measure as M
 from qa403 import signals
 from qa403.fake import FakeAnalyzer
 
@@ -373,6 +374,27 @@ def test_sidebands_are_read_against_clean_noise_when_the_low_tone_is_few_bins_wi
     assert r["d2"] is not None and r["d2"] == pytest.approx(-70.0 + 6.02, abs=1.0)        # the pair as voltages: 6 dB over one sideband
     assert r["floor"] < -95 and r["bound"] < -90
 
+
+
+def test_a_clean_device_reads_a_noise_made_sideband_no_more_often_than_the_gate_allows_at_192k():
+    """imd-r2-1: with every sideband in the record masked, at 192 kHz on 32k (the low tone 9 or 10 bins wide) the noise
+    beside each product was the median of 12 clean bins, not the 32 seen_gate's scatter term assumes: a clean two-tone
+    signal read a noise-made product in 5 % of runs (and up to 6.6 % on more seeds), against IMD_FALSE = 1 %."""
+    fs, n, seeds = 192000, 32768, 300
+    for low in (50.0, 60.0):                                     # 52.7 Hz (9 bins) and 58.6 Hz (10 bins) on the bins
+        f1, f2 = signals.bin_centred(low, fs, n), signals.bin_centred(7000.0, fs, n)
+        t = np.arange(n) / fs
+        clean = 0.8 * np.sin(2 * np.pi * f1 * t) + 0.2 * np.sin(2 * np.pi * f2 * t)
+        hits, err = 0, []
+        for seed in range(seeds):
+            w = 1e-5 * np.random.default_rng(50000 + seed).standard_normal(n)
+            a = I.analyse_block(clean + w, fs, "SMPTE", f1, f2, "Sidebands", None)
+            hits += any(v is not None for v in a["orders"].values())
+            sp = M.spectrum(w, fs, I.WINDOW)                     # the true noise in the products' lobes, from the noise alone
+            true = (2 * M._LOBE[I.WINDOW] + 1) * float(np.mean(sp.pwr[int(5000 / sp.bin_hz):int(9000 / sp.bin_hz)])) * a["productsRead"]
+            err.append(a["floor"] - 10 * math.log10(true / 10 ** (a["tone2"] / 10)))
+        assert hits <= 4, (low, hits)                            # 1 % of 300 is 3
+        assert abs(float(np.mean(err))) < 0.2 and float(np.std(err)) < 0.82, (low, np.mean(err), np.std(err))
 
 def test_the_imd_bound_is_the_detection_threshold_summed_as_the_reading_is():
     """A36: '<' showed the plain noise sum, 4.8 to 7.8 dB under what could hide there; an unseen partner was dropped."""
