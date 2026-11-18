@@ -503,3 +503,19 @@ def test_a_sweep_s_worst_is_under_its_quietest_unseen_step_s_bound_not_the_last_
     ch = r["channels"]["L"]
     assert ch["worst"] is not None and ch["unseenBound"] > ch["worst"]
     assert f"{W.pct_of_db(ch['worst'])} (< {W.pct_of_db(ch['unseenBound'])} where below the noise)" in r["summary"]
+
+
+def test_sidebands_on_a_multiple_of_the_mains_are_warned_of_not_only_a_low_tone_on_the_mains():
+    def warns(mains, **g):
+        s = ST.defaults()
+        s["imd"].update(dict(fft=65536, maxOrder="Standard"), **g)
+        s["noise"]["mains"] = mains
+        r = I.analyse(I.acquire(E.Ctx(qa_with(), s)), s)
+        return [ch["text"] for ch in r["checks"] if "mains" in ch["text"]]
+    w = warns(50.0)                                   # 60 Hz on 50 Hz mains: 300 and 600 Hz are multiples of both
+    assert len(w) == 1 and "Orders 6 and 11 of the sidebands (300.3, 600.6 Hz from the high tone)" in w[0]
+    w = warns(60.0, lowTone="Off the mains")          # 49.8 Hz on 60 Hz mains: 12 x 49.8 lies 2.4 Hz from 600
+    assert len(w) == 1 and "Orders 7 and 13" in w[0]
+    w = warns(60.0)                                   # the low tone on the mains: the warning there was, alone
+    assert len(w) == 1 and "sits on the mains frequency" in w[0]
+    assert warns(60.0, std="DIN") == []

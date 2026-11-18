@@ -415,6 +415,24 @@ def _on_harmonic(f: float, f1: float, f2: float, lobe: float) -> bool:
     return False
 
 
+def mains_orders(std: str, f1: float, f2: float, fs: int, n: int, kind: Optional[str], max_order: Optional[int],
+                 mains: float) -> List[Tuple[int, float]]:
+    """[(order, offset Hz)] of the sideband orders read whose offset from the high tone, (order - 1) x f1, lies within
+    a lobe (and a bin) of a multiple of the mains: where a device's supply ripple (twice the mains and its harmonics)
+    or hum on the high tone lands, read as IMD. With 13 orders read that is not only a low tone on the mains: 300 and
+    600 Hz are multiples of 50 Hz and of 60 Hz, and 12 x 49.8 Hz lies 2.4 Hz from 600."""
+    if not mains or kind != "Sidebands":
+        return []
+    tol = (M._LOBE[WINDOW] + 1) * fs / n
+    out = []
+    for order in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)}):
+        off = (order - 1) * f1
+        m = round(off / mains)
+        if m >= 1 and abs(off - m * mains) <= tol:
+            out.append((order, off))
+    return out
+
+
 def seen_gate(n_products: int, averages: int = 1, window_name: str = WINDOW) -> float:
     """How many times its floor a product's net power must stand to count: SEEN at least, or the quantile that lets
     noise alone pass in IMD_FALSE of runs across every product read (measure.ratio_gate, the lobe and the floor estimate's
@@ -1027,6 +1045,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "
                                                 "lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains "
                                                 "plays 50 Hz instead; a pass with the high tone alone shows the ripple sidebands by themselves."})
+    elif mains and raw.arrays["L"].shape[-1] > 0:
+        hit = mains_orders(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how["kind"], how["max_order"], mains)
+        if hit:
+            ords = ", ".join(str(o) for o, _ in hit[:-1]) + (" and " if len(hit) > 1 else "") + str(hit[-1][0])
+            offs = ", ".join(f"{off:.1f}" for _, off in hit)
+            checks.append({"level": "warn", "text": f"Order{'s' if len(hit) > 1 else ''} {ords} of the sidebands ({offs} Hz from the high tone) "
+                                                    f"{'lie' if len(hit) > 1 else 'lies'} on a multiple of the {mains:g} Hz mains: the device's own supply "
+                                                    "ripple or hum on the high tone lands there and reads as IMD. A pass with the high tone alone shows "
+                                                    "the ripple sidebands by themselves."})
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     extras = multitone_extras(raw, meta["plan"], played) if std == "Multitone" and single and meta.get("plan") else {}
