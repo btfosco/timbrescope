@@ -191,6 +191,27 @@ def test_both_channels_reach_their_own_maximum():
     assert rb["channels"]["L"]["burst"]["reached"] and rb["channels"]["R"]["burst"]["reached"]
 
 
+def test_the_help_says_how_far_the_channel_that_crosses_first_is_driven_past_it():
+    """loads-r1-1: the help said a device started under the target is never driven more than one 3 dB step past it;
+    with channels 6 dB apart the search for the second drove the first 6.5 dB past its own 1 % point."""
+    import json
+    import os
+    import app as A
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R"}, dut_gain_db=20.0, dut_clip_v=12.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, startLevel=-40.0, top=6.0)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    past = max(st["dbv"] for st in r["steps"]) - L["genDbv"]
+    assert past > MO.COARSE_DB                                          # more than one step past L's own target
+    assert past <= (R["genDbv"] - L["genDbv"]) + MO.COARSE_DB + 0.01      # at most the gap and one step more
+    help_ = json.load(open(os.path.join(A.__path__[0], "ui", "help.json"), encoding="utf-8"))
+    para = help_["topics"]["maxout"]["paras"][0]
+    assert "the device is never driven more than one 3 dB step past it" not in para
+    assert "the gap between the two channels’ maxima" in para and "one 3 dB step more" in para
+
+
 def test_the_iso_list_holds_1_khz_and_a_search_over_at_the_start_climbs_through_noise():
     """A87: the 'ISO' list skipped 1 kHz (800 Hz stood in); A88: over at the first level the search went down to -80 dBV."""
     assert 1000.0 in E.step_points({"start": 20.0, "stop": 20000.0, "pts": "ISO", "spacing": "Log"}, "tvf")

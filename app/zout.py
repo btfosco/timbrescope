@@ -69,20 +69,23 @@ def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[s
     """The pause between the passes, worded for the kind of device: a power amplifier into a loudspeaker's load (its
     output terminals, the speaker cable), or a line or headphone stage into a load resistor (its output connector, the
     lead to the resistor). device: the project's kind (device_of); none known, the first load says it (16 Ω or less
-    stands for a loudspeaker). power_w: the power the second load takes at the voltage the first pass reads (V² ÷ R2,
+    stands for a loudspeaker). power_w: the power the voltage the first pass reads puts into the second load (V² ÷ R2,
     as the recipe card and the check of Your loads have it); the load asked for is rated for twice that, the common
-    derating of a resistor without a heatsink."""
+    derating of a resistor without a heatsink. Into a smaller second load (or after no load) the output falls by the
+    output impedance's share, so that is the most it takes; into a larger one it rises, so that is the least."""
     def name(r):
         return "no load (the analyzer's inputs only)" if r <= 0 else f"the {W.ohms(r)} load"
-    p = (f" (rated for at least {W.power(2 * power_w)}: it takes about {W.power(power_w)} at this level, and a load is best run at "
+    takes = (f"it takes at most {W.power(power_w)} at this level" if r1 <= 0 or r2 < r1 else
+             f"it takes {W.power(power_w)} at this level, or more where the output impedance is a sizeable part of the loads")
+    p = (f" (rated for at least {W.power(2 * power_w)}: {takes}, and a load is best run at "
          "half its rating)") if power_w else ""
     if r2 <= 0:
         return f"Take {name(r1)} off each measured output, leaving the analyzer's inputs across it, then Continue."
     if r1 <= 0:
         return f"Connect {name(r2)}{p} across each measured output, with the analyzer's inputs across it, then Continue."
     power_amp = (device == "amp") if device else (r1 <= SPEAKER_LOAD_MAX_OHM)
-    nominal = (f"The result uses the loads as given, {W.ohms(r1)} and {W.ohms(r2)}, not their measured values: a load a few % off its "
-               f"value puts {_load_error_words(r1, r2)} into the figure, more when both are off in opposite directions.")
+    nominal = (f"The result uses the loads as given, {W.ohms(r1)} and {W.ohms(r2)}, not their measured values: {_load_error_words(r1, r2)}; "
+               "more where the output impedance is a sizeable part of the loads, and when both are off in opposite directions.")
     if power_amp:
         return (f"Swap {name(r1)} for {name(r2)}{p} on each measured output, then Continue. Keep the analyzer's inputs on the amplifier's own output "
                 "terminals, with separate wires to the load (speaker-cable resistance in the sensing path reads as output impedance). " + nominal)
@@ -92,13 +95,19 @@ def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[s
 
 
 def _load_error_words(r1: float, r2: float) -> str:
-    """How far a load's error carries into the output impedance read, in words. Z read against Z is about
-    (1/R1 - 1/R2) true over (1/R1 - 1/R2) typed, so a load off by x % moves the figure by x % times that load's
-    conductance over the difference of the two (8 and 4 Ω: 2 times for the 4 Ω); both off in opposite directions add."""
+    """How far each load's error carries into the output impedance read, in words, each load named. Z read against Z
+    is about (1/R1 - 1/R2) true over (1/R1 - 1/R2) typed, so a load off by x % moves the figure by x % times that
+    load's conductance over the difference of the two (8 and 4 Ω: about once for the 8 Ω, 2 times for the 4 Ω). That is
+    with no output impedance: with Zo it is 1/(R + Zo) over the difference of 1/(R1 + Zo) and 1/(R2 + Zo), larger for
+    both loads; both off in opposite directions add."""
     if r1 <= 0 or r2 <= 0 or abs(1 / r1 - 1 / r2) < 1e-15:
-        return "as much or more"
-    k = max(1 / r1, 1 / r2) / abs(1 / r1 - 1 / r2)
-    return f"about {k:.2g} times that" if k >= 1.05 else "about as much"
+        return "a load a few % off its value puts as much or more into the figure"
+
+    def k(r):
+        x = (1 / r) / abs(1 / r1 - 1 / r2)
+        return "about as much" if 0.95 <= x < 1.05 else f"about {x:.2g} times that"
+    return (f"the {W.ohms(r1)} load a few % off its value puts {k(r1)} into the figure, "
+            f"the {W.ohms(r2)} load {k(r2)}")
 
 
 SOURCE_OHM_PER_LEG = 100.0       # the analyzer's own output impedance, each leg (the QA403's)

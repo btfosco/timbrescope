@@ -269,10 +269,11 @@ def test_the_inputs_capacitance_is_part_of_each_load_when_typed():
 def test_the_swap_prompt_is_worded_for_the_kind_of_device_in_plain_figures():
     # a power amplifier into a loudspeaker's load: its terminals and the speaker cable
     amp_text = Z.swap_text(8.0, 4.0, 0.5)
-    assert "the 8 Ω load for the 4 Ω load (rated for at least 1 W: it takes about 500 mW at this level" in amp_text and "speaker-cable" in amp_text
+    assert "the 8 Ω load for the 4 Ω load (rated for at least 1 W: it takes at most 500 mW at this level" in amp_text and "speaker-cable" in amp_text
     # a line stage into kilohms: its output connector and the load resistor, figures with SI prefixes, no exponents
     line = Z.swap_text(10000.0, 100000.0, 5e-6)
-    assert "the 10 kΩ load for the 100 kΩ load (rated for at least 10 µW: it takes about 5 µW at this level" in line
+    assert ("the 10 kΩ load for the 100 kΩ load (rated for at least 10 µW: it takes 5 µW at this level, or more where the output "
+            "impedance is a sizeable part of the loads" in line)
     assert "output connector" in line and "load resistor" in line
     assert not any(w in line for w in ("speaker", "amplifier", "e-0", "10000", "Ω typed as"))
     # a headphone stage (32 Ω, a second load a tenth of it) is worded as a stage too
@@ -286,9 +287,10 @@ def test_the_swap_prompt_is_worded_for_the_kind_of_device_in_plain_figures():
     assert "speaker-cable" in Z.swap_text(16.0, 8.0, 0.5, None)                  # none named: the load says it
     # the pause has nowhere to type a measured load (decision W-35): it says the values given are used, and what a
     # load's error puts into the figure, rather than asking for measured resistances
-    for text, k in ((amp_text, "2"), (line, "1.1")):
+    for text, k in ((amp_text, "the 8 Ω load a few % off its value puts about as much into the figure, the 4 Ω load about 2 times that"),
+                    (line, "the 10 kΩ load a few % off its value puts about 1.1 times that into the figure, the 100 kΩ load about 0.11 times that")):
         # Z read over Z is about (1/R1 - 1/R2) true over typed: 4 Ω 2 % off against 8 Ω reads about 4 % off
-        assert "The result uses the loads as given" in text and f"a load a few % off its value puts about {k} times that into the figure" in text
+        assert "The result uses the loads as given" in text and k in text, text
         assert "use the loads' measured" not in text and "measured resistances" not in text
     assert "8 Ω and 4 Ω" in amp_text and "10 kΩ and 100 kΩ" in line
 
@@ -341,8 +343,42 @@ def test_the_swap_asks_for_twice_what_the_second_load_takes_and_says_what_it_tak
     assert v8 == pytest.approx(0.869, rel=0.01)                        # 0 dBV from a 1.2 Ω + 40 µH output into 8 Ω
     takes = v8 * v8 / 4.0                                              # V² ÷ R2, as the recipe card and Your loads' check
     text = prompts[0][0]
-    assert f"it takes about {E.W.power(takes)} at this level" in text and f"rated for at least {E.W.power(2 * takes)}" in text, text
+    assert f"it takes at most {E.W.power(takes)} at this level" in text and f"rated for at least {E.W.power(2 * takes)}" in text, text
     assert r["channels"]["L"]["watts2"] <= takes * 1.001               # into the smaller load the voltage only falls
+    # loads-r1-2: "about" was a quarter high here (148 mW taken, 189 mW said); into a larger second load the voltage
+    # rises, so what the first pass's level puts into it is the least it takes
+    assert r["channels"]["L"]["watts2"] < 0.85 * takes and "it takes about" not in text
+    stage = OutputStage(r_ohm=1.2, l_h=40e-6, load_ohm=8.0, input_ohm=100e3)
+    qa, fake = amp(stage)
+    r, prompts = run(qa, stage, zsettings(load2=16.0), 16.0)
+    v8 = 10 ** (r["channels"]["L"]["level"] / 20)
+    takes = v8 * v8 / 16.0
+    assert r["channels"]["L"]["watts2"] >= takes
+    import re
+    m = re.search(r"it takes ([0-9.]+) mW at this level, or more where the output impedance is a sizeable part of the loads", prompts[0][0])
+    assert m and float(m.group(1)) == pytest.approx(1000 * takes, rel=0.01), prompts[0][0]
+
+
+def test_the_swap_prompt_names_each_loads_error_as_it_carries_into_the_figure():
+    """loads-r1-3: the factor given was the worse load's, said of 'a load': with 8 and 4 Ω typed, the 8 Ω load 2 % off
+    moved the figure 2.5 %, not the 2 times (4 %) said. Each load's factor is now its own, checked on the simulated
+    bench, each load 2 % off in turn against a 1 Ω output."""
+    import re
+
+    def read(t1, t2, b1, b2):
+        stage = OutputStage(r_ohm=1.0, l_h=0.0, load_ohm=b1, input_ohm=100e3)
+        qa, fake = amp(stage)
+        r, prompts = run(qa, stage, zsettings(load1=t1, load2=t2), b2)
+        return 100 * abs(r["channels"]["L"]["z1k"] - 1.0), prompts[0][0]
+    for t1, t2 in ((8.0, 4.0), (8.0, 16.0), (8.0, 6.0)):
+        for which in (0, 1):
+            err, text = read(t1, t2, t1 * (1.02 if which == 0 else 1), t2 * (1.02 if which == 1 else 1))
+            r = (t1, t2)[which]
+            m = re.search(rf"the {r:g} Ω load(?: a few % off its value puts)? about (as much|([0-9.]+) times that)", text)
+            assert m, text
+            k = 1.0 if m.group(1) == "as much" else float(m.group(2))
+            # the words give the factor with no output impedance; a 1 Ω output adds a little, never takes any away
+            assert k * 2.0 * 0.95 <= err <= k * 2.0 * 1.35, (t1, t2, which, err, k, text)
 
 
 def test_a_generator_level_past_the_loads_rating_stops_before_the_sweeps():
