@@ -66,6 +66,10 @@
   // way is ">". The note beside the figure says which, in words, and why. A dash carries no unit.
   const lt = (v, dp) => '<' + (v < 0 ? '\u00A0' : '') + m(v, dp === undefined ? 0 : dp);
   const BELOW = 'below the noise';
+  // A bound rounded away from what it bounds (up for "<", down for ">"), so the figure never claims more than the bound does
+  const outward = (v, dp, up) => { if (typeof v !== 'number') return v; const k = Math.pow(10, dp); return (up ? Math.ceil(v * k - 1e-9) : Math.floor(v * k + 1e-9)) / k; };
+  // A mark between a tone that counted and one under the noise: the bound may be the counted tone's reading, well over the noise
+  const MIXED = 'the leak at one tone beside it is ' + BELOW;
   const UNREAD = 'too few bins up: a larger FFT reads it';      // the tone so low in the FFT that H2's lobe overlaps its own
   const LEAKS = 'the window leaks too much here';               // the tone's leakage stood over what it left (measure.LEAK_TRUST)
   let notRun = false;                                      // the page has no run to show: every dash on it says so
@@ -526,7 +530,7 @@
     },
     cmrr(res, S, v, all) {
       const C = res ? res.channels : null, pl = played(res);
-      const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? ['>' + m(x.floor, 0), 'dB', 'the leak is ' + BELOW] : [m(x.db, 1), 'dB', '']);
+      const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? (x.mixed ? ['>' + m(outward(x.floor, 1, false), 1), 'dB', MIXED] : ['>' + m(outward(x.floor, 0, false), 0), 'dB', 'the leak is ' + BELOW]) : [m(x.db, 1), 'dB', '']);
       const rowsAt = (key) => ['L', 'R'].map((c) => { const p = C && C[c] ? val(C[c][key]) : [DASH, '', C && pl.indexOf(c) < 0 ? 'not playing' : '']; return row(c, p[0], p[1], p[2]); });
       const mains = all && all.noise ? all.noise.mains : 60;
       return [
@@ -587,7 +591,7 @@
     },
     xtalk(res, S, v) {
       const D = res ? res.directions : null;
-      const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? (x.floor !== null && x.floor !== undefined ? [lt(x.floor, 0), 'dB', BELOW] : [DASH, '', BELOW]) : [m(x.db, 1), 'dB', '']);
+      const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? (x.floor !== null && x.floor !== undefined ? (x.mixed ? [lt(outward(x.floor, 1, true), 1), 'dB', MIXED] : [lt(outward(x.floor, 0, true), 0), 'dB', BELOW]) : [DASH, '', BELOW]) : [m(x.db, 1), 'dB', '']);
       const rowsAt = (key) => [['L→R', 'LR'], ['R→L', 'RL']].map(([lbl, d]) => { const p = D ? val(key === 'top' ? topAt(d) : D[d][key]) : [DASH, '', '']; return row(lbl, p[0], p[1], p[2]); });
       // the top end as measured: 20 kHz where the sweep reaches it (the app reads there), else its last tone (an ISO
       // 2/3-octave series ends at 16 kHz); before a run, the end it will play
@@ -601,7 +605,8 @@
       const planTop = () => { const p = S.method === 'Sweep' ? [S.stop] : QA.stepPoints({ start: S.start, stop: S.stop, pts: S.pts, spacing: 'Log' }, 'tvf'); const t = p[p.length - 1]; return t && t < 20000 / 1.05 ? t : 20000; };
       const topHz = D ? (res.ends && res.ends.hi ? res.ends.hi : ['LR', 'RL'].some((d) => D[d].at20k) ? 20000 : Math.max.apply(null, ['LR', 'RL'].map((d) => (D[d].f || []).slice(-1)[0] || 0)) || 20000) : planTop();
       // a tile with a "<" in it says what that is: the leak couldn't be told from the listening channel's own noise, which is at that level
-      const under = (key) => (D && ['LR', 'RL'].some((d) => D[d][key] && (D[d][key].db === null || D[d][key].db === undefined)) ? '<: too small to tell from the noise there; it is no more than this' : '');
+      // (a mark between a counted tone and an uncounted one is a bound for that reason, not because the leak there is under the noise)
+      const under = (key) => { const b = D ? ['LR', 'RL'].map((d) => D[d][key]).filter((x) => x && (x.db === null || x.db === undefined)) : []; return !b.length ? '' : b.some((x) => x.mixed) ? '<: a bound, read from the tones either side; it is no more than this' : '<: too small to tell from the noise there; it is no more than this'; };
       const worstRows = [['L→R', 'LR', 'L'], ['R→L', 'RL', 'R']].map(([lbl, d, c]) => {
         const w = D && D[d].worst;
         return row(lbl, D ? (w ? (w.bound ? lt(w.db, 1) : m(w.db, 1)) : lt(ok(D[d].boundMax) ? D[d].boundMax : D[d].floorBest, 0)) : DASH, 'dB', D ? (w ? 'at ' + QA.hzShort(w.hz) + (w.bound ? ' · a bound: an uncounted tone could hold this much' : '') : BELOW + ' everywhere') : '', failOf(v, c));
