@@ -354,7 +354,7 @@
   "extgain": {
    "title": "External gain",
    "paras": [
-    "A gain taken off the page’s level reading (Level, or Noise) and its graph, so they refer to the device’s input rather than the analyzer’s; the tile says input-referred. A report gives that figure on a row of its own, marked so, beside the readings at the analyzer’s inputs. Type a preamp’s gain, say 34 dB, and its noise reads as equivalent input noise. 0 dB shows what the analyzer sees. QuantAsylum calls it External gain."
+    "A gain taken off the page’s level reading (Level, or Noise) and its graph, so they refer to the device’s input rather than the analyzer’s; the tile says input-referred. A report gives that figure on a row of its own, marked so, beside the readings at the analyzer’s inputs. In dBr against the left channel’s level the gain falls out of the ratio, since both levels have it: nothing is taken off the dBr figures, the graph or the report’s row, which is not marked input-referred; only the tile’s small dBV figure is less the gain. Type a preamp’s gain, say 34 dB, and its noise reads as equivalent input noise. 0 dB shows what the analyzer sees. QuantAsylum calls it External gain."
    ]
   },
   "markers": {

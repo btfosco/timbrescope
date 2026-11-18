@@ -983,6 +983,22 @@ def test_dbr_against_the_left_level_takes_no_external_gain_off_as_the_level_tile
     assert dbr and dbr[0][0] == "0.0 dBr"
 
 
+def test_the_external_gain_help_says_the_gain_falls_out_of_dbr_against_the_left_level():
+    """Audit window-r2-1: the help's External gain topic promised the gain taken off the level reading and its graph,
+    and a report row marked input-referred; in dBr against the left channel's level (as_window gives no gain) neither
+    holds, and the help says so."""
+    import json
+    from pathlib import Path
+    from app.readings import as_window
+    para = json.loads((Path(RP.__file__).parent / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["extgain"]["paras"][0]
+    g = {"units": "dBr", "dbrRef": "Left level", "extGain": 20.0}
+    assert as_window("thd", g) == ("dBr", 0.0) and as_window("gen", g) == ("dBr", 0.0)
+    rows = [x[0] for x in readings_rows("thd", {"channels": {"L": {"level": 0.0}, "R": {"level": 0.0}}}, g)]
+    assert not any("input-referred" in k for k in rows)
+    assert "In dBr against the left channel’s level the gain falls out of the ratio" in para
+    assert "nothing is taken off the dBr figures, the graph or the report" in para
+
+
 def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_named_by_its_setting(ctl):
     """Audit reports-6 and reports-9: the gain column of a response's CSV is against the gain at 1 kHz by default and
     its heading and details say so (and whether the analyzer's delay is in the phase); the size the run was read with
