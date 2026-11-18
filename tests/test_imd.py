@@ -222,7 +222,12 @@ def test_dim_a_square_and_a_sine():
     assert (clean["imd"] is None or clean["imd"] < -150) and clean["level"] == pytest.approx(20 * math.log10(0.5 / math.sqrt(2)), abs=0.05)
     bent = 0.5 * unit + 0.3 * (0.5 * unit) ** 3
     dirty = I.analyse_block(bent, fs, "DIM30", f1, f2, "DIM", 10, "one", peak_db)
-    assert dirty["imd"] is not None and -60 < dirty["imd"] < -10 and len(dirty["orders"]) == 9
+    assert dirty["imd"] is not None and -60 < dirty["imd"] < -10 and set(dirty["orders"]) == {"2", "3"}
+    # the square has odd harmonics only: against an odd one the product is second order, an even k needs two (third)
+    assert [p[2] for p in names] == [2, 3, 2, 3, 2, 3, 2, 3, 2]
+    square = 0.5 * unit + 0.05 * (0.5 * unit) ** 2 + 1e-7 * np.random.default_rng(4).standard_normal(n)     # a pure square law: second order only
+    sq = I.analyse_block(square, fs, "DIM30", f1, f2, "DIM", 3, "one", peak_db)
+    assert sq["d3"] is None and sq["d2"] == pytest.approx(sq["imd"], abs=0.01) and all(p["order"] == 2 for p in sq["products"] if p["dbc"] is not None)
     # through the app: refused at 48 kHz, measured at 96 kHz
     qa = qa_with(distortion=(0.0, 0.05))
     with pytest.raises(E.MeasureError, match="96 kHz"):

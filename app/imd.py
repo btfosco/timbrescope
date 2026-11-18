@@ -330,7 +330,7 @@ def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None, f1: Opt
     powers)."""
     g = g or {}
     if std in DIM:
-        return {"kind": "DIM", "max_order": DIM_PRODUCTS + 1, "ref": "one", "sum": "power"}
+        return {"kind": "DIM", "max_order": 3, "ref": "one", "sum": "power"}
     kind = kind or ("Difference" if std == "CCIF" else g.get("kind", "Sidebands") if std == "Custom" else "Sidebands")
     mo = g.get("maxOrder", "Standard")
     if mo in ("Standard", None):
@@ -382,8 +382,11 @@ def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None
     kind, top = sp["kind"], int(max_order or sp["max_order"])
     out = []
     if kind == "DIM":                             # the 15 kHz sine against the square's k-th harmonic
+        # the square has odd harmonics only: with k odd the product is the sine against one of them, second order;
+        # with k even it needs two of them (k = a + b), third order. Keyed k + 1 before, a pure square law read as
+        # 'd2, d4, d6, d8, d10' and the readings' d2 and d3 were one product each
         for k in range(1, DIM_PRODUCTS + 1):
-            out.append((f"sine − {k}× square" if k * f1 < f2 else f"{k}× square − sine", abs(f2 - k * f1), k + 1))
+            out.append((f"sine − {k}× square" if k * f1 < f2 else f"{k}× square − sine", abs(f2 - k * f1), 2 if k % 2 else 3))
     elif kind == "Difference":
         for m in range(2, top + 1):
             k = m // 2

@@ -2149,8 +2149,9 @@ the band with the generator off, dB) and `noiseOff` (dBV).
 30 or 100 kHz and built from its odd harmonics below 0.45 × the rate, with a 15 kHz sine a quarter of its size (4:1
 peak to peak), and reads the nine products `|15 kHz − k × 3.15 kHz|`, k = 1..9 (0.75 to 13.35 kHz), summed, against the
 15 kHz sine (after IEC 60268-3). It needs a sample rate of 96 kHz or more and refuses otherwise. `kind` reads `DIM`,
-`reference` `the 15 kHz sine`; `tone1` is the square's fundamental, `tone2` the sine; `orders` holds the products one by
-one, keyed k + 1. At one level or against level, not against frequency.
+`reference` `the 15 kHz sine`; `tone1` is the square's fundamental, `tone2` the sine; `orders` (and `d2`, `d3`) hold them by
+their true order, each summed as powers: `"2"` the five with k odd (the sine against one of the square's odd harmonics,
+second order), `"3"` the four with k even (the sine against two of them, third order); `products` lists all nine. At one level or against level, not against frequency.
 
 ### Intermodulation against frequency
 
