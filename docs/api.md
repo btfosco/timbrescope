@@ -1668,7 +1668,10 @@ per channel (`tvl`): the static curve, the fundamental against the generator's l
 meeting at a knee (`app/dynamics.py`): `{kind ("linear", "compression", "limiting" (10 : 1 or more), "expansion",
 "upward compression", "upward expansion"), ratio (the steeper slope over the shallower; a linear device's 1 / its
 slope), ratioAtLeast (true at 100 : 1, a slope flat to within the readings), thresholdIn, thresholdOut (dBV at the
-knee; null when linear), slopeBelow, slopeAbove, fitDb (the fit's RMS error), points}`; steps with THD+N above −10 dB
+knee; null when linear), slopeBelow, slopeAbove, fitDb (the fit's RMS error), points, clipping}`; `clipping` is true where a compression or
+limiting bend's steps above the knee reach 1 % THD+N, 20 dB or more over the steps below it (a plain stage swept past
+clipping, which two lines fit as a 'ratio' that only says how far past it the sweep ran), with `thdnAbove` (the worst
+THD+N above the knee, dB): the window and the readings then give no ratio; steps with THD+N above −10 dB
 or that clipped are left out; null under three steps. A knee needs three steps each side, slopes 0.1 apart, and two
 lines leaving under a quarter of one line's squared error.
 

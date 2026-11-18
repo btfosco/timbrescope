@@ -208,6 +208,7 @@
       const r = (d.ratioAtLeast ? '≥ ' : '') + m(d.ratio, 2);
       if (d.kind === 'linear') return row(c, r + ' : 1', '', 'no knee: linear');
       const at = sg(d.thresholdIn, 1) + ' dBV in';
+      if (d.clipping) return row(c, DASH, '', 'flattens above ' + at + ' with THD+N to ' + QA.pct(d.thdnAbove) + ': clipping, no ratio');
       return d.kind === 'expansion' ? row(c, '1 : ' + r, '', 'expands below ' + at) : d.kind === 'upward expansion' ? row(c, '1 : ' + r, '', 'expands above ' + at)
         : d.kind === 'upward compression' ? row(c, r + ' : 1', '', 'compresses below ' + at) : row(c, r + ' : 1', '', (d.kind === 'limiting' ? 'limits' : 'compresses') + ' above ' + at);
     });

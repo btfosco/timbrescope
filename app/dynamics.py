@@ -26,6 +26,8 @@ KNEE_SLOPES = 0.1            # the two slopes must differ by this much ...
 KNEE_FIT = 0.25              # ... and two lines must leave under a quarter of one line's squared error
 LIMITING = 10.0              # a ratio of 10 : 1 or more is limiting
 RATIO_MAX = 100.0            # past this the slope above is flat to within the readings: "100 : 1 or more"
+CLIP_THDN_DB = -40.0         # a bend whose steps above the knee reach 1 % THD+N ...
+CLIP_RISE_DB = 20.0          # ... 20 dB or more over the steps below it, is clipping, not a compressor: no ratio is given
 
 
 def _line(x: np.ndarray, y: np.ndarray):
@@ -36,10 +38,11 @@ def _line(x: np.ndarray, y: np.ndarray):
 def fit(rows: List[dict], c: str) -> Optional[dict]:
     """The static curve of channel c from a level sweep's steps (each with dbv and c's fundamental): {kind, ratio,
     ratioAtLeast, thresholdIn, thresholdOut, slopeBelow, slopeAbove, fitDb, points}; None with too few usable steps."""
-    pts = [(float(st["dbv"]), float(st[c]["fundamental"])) for st in rows
+    pts = [(float(st["dbv"]), float(st[c]["fundamental"]), float(st[c]["thdn"])) for st in rows
            if st.get(c) and st[c].get("fundamental") is not None and st[c].get("thdn") is not None and st[c]["thdn"] < -10.0
            and not st.get("overloaded") and st.get("dbv") is not None]
     pts.sort()
+    thdn = [p[2] for p in pts]
     if len(pts) < 3:
         return None
     x, y = np.array([p[0] for p in pts]), np.array([p[1] for p in pts])
@@ -75,7 +78,15 @@ def fit(rows: List[dict], c: str) -> Optional[dict]:
         kind = "upward compression"
     else:                                                         # steeper above
         kind = "upward expansion"
-    out.update(kind=kind, ratio=round(r, 3), ratioAtLeast=r >= RATIO_MAX)
+    out.update(kind=kind, ratio=round(r, 3), ratioAtLeast=r >= RATIO_MAX, clipping=False)
+    if kind in ("compression", "limiting"):
+        # a plain amplifier swept past clipping flattens too, and two lines fit it with a 'ratio' that is only how far
+        # past clipping the sweep ran (a tanh stage read 1.42 : 1 at 4 to 11 % THD+N): its steps above the knee distort,
+        # a compressor's hardly do. Such a bend is called clipping, and no ratio is read from it.
+        above = [d for xx, d in zip(x, thdn) if xx > xk]
+        below = [d for xx, d in zip(x, thdn) if xx <= xk]
+        if above and below and max(above) >= CLIP_THDN_DB and max(above) - float(np.median(below)) >= CLIP_RISE_DB:
+            out.update(clipping=True, thdnAbove=round(max(above), 2))
     # AMH p.100 takes the ratio from the slope above the knee alone (one over it), and a soft knee reads short of its
     # ratio until the sweep is well past it: the slope of the top MIN_EACH steps gives the ratio at the top
     out["ratioAbove"] = round(1.0 / sb, 3) if sb > 1.0 / RATIO_MAX else RATIO_MAX
@@ -92,6 +103,9 @@ def text(d: Optional[dict]) -> str:
         return "linear" + (f", {d['slopeAbove']:.3f} dB out per dB in" if d.get("slopeAbove") is not None else "")
     r = ("≥ " if d.get("ratioAtLeast") else "") + f"{d['ratio']:.2f}"
     at = f"{d['thresholdIn']:+.1f} dBV in ({d['thresholdOut']:+.1f} dBV out)"
+    if d.get("clipping"):
+        pct = 100 * 10 ** (d["thdnAbove"] / 20)
+        return f"flattens above {at}, THD+N reaching {pct:.2g} % there: that reads as clipping, so no ratio is given"
     return {"compression": f"compresses {r} : 1 above {at}", "limiting": f"limits, {r} : 1 above {at}",
             "expansion": f"expands 1 : {r} below {at}", "upward compression": f"compresses {r} : 1 below {at} (upward)",
             "upward expansion": f"expands 1 : {r} above {at} (upward)"}[d["kind"]]
