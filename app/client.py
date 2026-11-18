@@ -137,7 +137,7 @@ class Client:
         return self.request("POST", "/api/v1/hookup/revoke", {})
 
     def clear_alerts(self, kind=None):
-        """Clear the sticky warnings: {kind?: clipped|dropped} (none: both)."""
+        """Clear the sticky warnings: {kind?: clipped|dropped|glitch|ranged} (none: all of them)."""
         return self.request("POST", "/api/v1/alerts/clear", {"kind": kind} if kind else {})
 
     @staticmethod
@@ -147,7 +147,7 @@ class Client:
 
     def run(self, measurement: str, wait: bool = False, timeout: float = 600, show: Optional[bool] = None):
         """Run one measurement: {measurement:
-        thd|fr|noise|tvf|tvl|xtalk|zout|cmrr|wave|imd|maxout|trend|pop|gen|imp, show?: bool}. Returns the job.
+        thd|fr|noise|tvf|tvl|xtalk|zout|cmrr|wave|imd|maxout|trend|pop|gen|imp|wf, show?: bool}. Returns the job.
         The window goes to the measurement's page unless show is false (left out: as the preference followRuns
         has it)."""
         job = self.request("POST", "/api/v1/run", self._shown({"measurement": measurement}, show))
@@ -282,7 +282,7 @@ class Client:
 
     def set_speaker(self, points=None, name: Optional[str] = None, path: Optional[str] = None, run: Optional[str] = None):
         """Set it from points, a ZMA-style text file, or an Impedance run of the project; zout.spk "Imported" then uses it."""
-        return self.request("PUT", "/api/v1/speaker", {k: v for k, v in {"points": points, "name": name, "path": path, "run": run}.items() if v is not None})
+        return self.request("PUT", "/api/v1/speaker", {k: v for k, v in {"points": points, "name": name, "path": self._whole(path), "run": run}.items() if v is not None})
 
     def delete_speaker(self):
         """Remove it."""
@@ -309,7 +309,7 @@ class Client:
 
     def set_limit_curve(self, measurement: str, points=None, name: Optional[str] = None, path: Optional[str] = None):
         """A limit curve for fr or tvf: points [[Hz, lowest, highest], ...], or path to a text file of such lines."""
-        body = {k: v for k, v in {"points": points, "name": name, "path": path}.items() if v is not None}
+        body = {k: v for k, v in {"points": points, "name": name, "path": self._whole(path)}.items() if v is not None}
         return self.request("PUT", f"/api/v1/limits/curve/{measurement}", body)
 
     def delete_limit_curve(self, measurement: str):
@@ -360,7 +360,7 @@ class Client:
     def import_ltspice(self, path=None, text=None, name=None, traces=None, f0=None, cycles=None):
         """A simulation from LTspice: an AC analysis or a transient, as a text export or the .raw file. traces: names to
         take from a .raw; f0, cycles: a transient's fundamental and how many of its last cycles to analyse."""
-        return self.request("POST", "/api/v1/references", {k: v for k, v in (("path", path), ("text", text), ("name", name), ("traces", traces),
+        return self.request("POST", "/api/v1/references", {k: v for k, v in (("path", self._whole(path)), ("text", text), ("name", name), ("traces", traces),
                                                                              ("f0", f0), ("cycles", cycles)) if v}, timeout=120)
 
     def reference(self, ref_id: str):
@@ -392,14 +392,14 @@ class Client:
 
     def set_fr_curve(self, points=None, path: Optional[str] = None, name: Optional[str] = None):
         """points [[Hz, dB] or [Hz, dB, degrees], ...], or path to a text file; neither clears the curve."""
-        body = {"path": path} if path else {"points": points}
+        body = {"path": self._whole(path)} if path else {"points": points}
         if name:
             body["name"] = name
         return self.request("PUT", "/api/v1/fr/curve", body)
 
     def set_weighting(self, points=None, path: Optional[str] = None, name: Optional[str] = None):
         """The user weighting curve: points [[Hz, dB], ...], or path to a two-column text file; neither clears it."""
-        body = {"path": path} if path else {"points": points}
+        body = {"path": self._whole(path)} if path else {"points": points}
         if name:
             body["name"] = name
         return self.request("PUT", "/api/v1/weighting", body)
@@ -415,11 +415,11 @@ class Client:
     def apply_setup(self, setup=None, path=None):
         """Apply a setup: {setup: {...}}, {path: a .qa403setup.json file} or {template: a name}. Returns {applied,
         changed, ignored}."""
-        return self.request("POST", "/api/v1/setup", {"path": path} if path else {"setup": setup})
+        return self.request("POST", "/api/v1/setup", {"path": self._whole(path)} if path else {"setup": setup})
 
     def export_setup(self, path: str):
         """Write the open project's setup to a file: {path}."""
-        return self.request("POST", "/api/v1/setup/export", {"path": path})
+        return self.request("POST", "/api/v1/setup/export", {"path": self._whole(path)})
 
     def templates(self):
         """The saved templates, as a list: [{name, from, made}]."""
@@ -435,11 +435,14 @@ class Client:
 
     def export_project(self, path: str):
         """Write the open project, runs and all, to a zip: {path}."""
-        return self.request("POST", "/api/v1/project/export", {"path": path}, timeout=300)
+        return self.request("POST", "/api/v1/project/export", {"path": self._whole(path)}, timeout=300)
 
     def import_project(self, path: str, folder=None):
         """Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}."""
-        return self.request("POST", "/api/v1/projects/import", {"path": path, "folder": folder} if folder else {"path": path}, timeout=300)
+        body = {"path": self._whole(path)}
+        if folder:
+            body["folder"] = self._whole(folder)
+        return self.request("POST", "/api/v1/projects/import", body, timeout=300)
 
     def set_note(self, run_id: str, note: str):
         """A run's note: {note} (free text; empty removes it)."""
@@ -447,15 +450,15 @@ class Client:
 
     def export_runs(self, run_ids: List[str], path: str):
         """Runs of the open project, recordings and all, as one archive (.qa403runs.zip) another project can import."""
-        return self.request("POST", "/api/v1/runs/export", {"runIds": run_ids, "path": path}, timeout=300)
+        return self.request("POST", "/api/v1/runs/export", {"runIds": run_ids, "path": self._whole(path)}, timeout=300)
 
     def runs_in(self, path: str):
         """The runs in a runs archive, a project's export (.zip) or a project folder."""
-        return self.request("POST", "/api/v1/runs/import", {"path": path, "list": True}, timeout=120)
+        return self.request("POST", "/api/v1/runs/import", {"path": self._whole(path), "list": True}, timeout=120)
 
     def import_runs(self, path: str, run_ids: Optional[List[str]] = None):
         """Copy runs from such a source into the open project: all, or the ones named by the source's numbers."""
-        body = {"path": path}
+        body = {"path": self._whole(path)}
         if run_ids is not None:
             body["runIds"] = run_ids
         return self.request("POST", "/api/v1/runs/import", body, timeout=300)
@@ -593,7 +596,7 @@ class Client:
 
     def export_run_audio(self, run_id: str, path: Optional[str] = None, part: Optional[str] = None, normalise: bool = False):
         """Have the app write a run's recording to a WAV file (the project's recordings folder without a path)."""
-        return self.request("POST", f"/api/v1/runs/{run_id}/audio", {k: v for k, v in (("path", path), ("part", part), ("normalise", normalise)) if v})
+        return self.request("POST", f"/api/v1/runs/{run_id}/audio", {k: v for k, v in (("path", self._whole(path)), ("part", part), ("normalise", normalise)) if v})
 
     def run_residual(self, run_id: str, out: Optional[str] = None) -> bytes:
         """What's left of a run, to be heard, as WAV bytes (a Level & distortion or generator run's residual, an SMPTE / DIN
@@ -605,7 +608,7 @@ class Client:
 
     def export_run_residual(self, run_id: str, path: Optional[str] = None):
         """Have the app write what's left of a run, to be heard, to a WAV file (the project's recordings folder without a path)."""
-        return self.request("POST", f"/api/v1/runs/{run_id}/residual", {"path": path} if path else {})
+        return self.request("POST", f"/api/v1/runs/{run_id}/residual", {"path": self._whole(path)} if path else {})
 
     def run_stretch(self, run_id: str, frm_ms: float, to_ms: float):
         """A stretch of a Level & distortion, Signal generator or Noise & hum run's first block, from and to in ms: its
@@ -614,7 +617,7 @@ class Client:
 
     def tvf_testfile(self, path: Optional[str] = None):
         """Have the app write a WAV file of the frequency sweep's tones, for an outside source to play (tvf.file* settings)."""
-        return self.request("POST", "/api/v1/tvf/testfile", {"path": path} if path else {})
+        return self.request("POST", "/api/v1/tvf/testfile", {"path": self._whole(path)} if path else {})
 
     def run_csv(self, run_id: str, out: Optional[str] = None, analysis: Optional[str] = None) -> str:
         """A run's data as CSV text (details, readings, every graph point); out: also written there. analysis: "now" (as
@@ -713,24 +716,36 @@ class Client:
         """{folder, projects, recent, prefs}."""
         return self.get("/api/v1/projects")
 
-    def new_project(self, name: str, location: Optional[str] = None, **fields):
+    def new_project(self, name: str, location: Optional[str] = None, folder: Optional[str] = None,
+                    template: Optional[str] = None, **fields):
         """Make a new project and open it: {name, fields?: the Project page's settings (dut: none|device|jig, kind,
         device, model, serial, tubes, load, loadWatts, loadTol, rated, ratedUnit, ceiling, rs, operator, notes),
-        location?: its folder, or folder?: the folder to put it in, template?: a template's name}."""
-        body = {"name": name, "fields": fields}
+        location?: the project's own folder (.qa403 added), or folder?: the folder to put it in (named after the
+        project), template?: a template's name}. A relative location or folder is taken from this program's working
+        folder."""
+        body: Dict[str, Any] = {"name": name, "fields": fields}
         if location:
-            body["location"] = location
+            body["location"] = self._whole(location)
+        if folder:
+            body["folder"] = self._whole(folder)
+        if template:
+            body["template"] = template
         return self.request("POST", "/api/v1/projects", body)["project"]
 
     def open_project(self, path: str):
-        """Open a project: {path}."""
-        return self.request("POST", "/api/v1/projects/open", {"path": str(path)})["project"]
+        """Open a project: {path}. A relative path is taken from this program's working folder."""
+        return self.request("POST", "/api/v1/projects/open", {"path": self._whole(str(path))})["project"]
 
-    def save_project_as(self, name: str = "", location: Optional[str] = None, include_runs: bool = True):
-        """Copy the open project and continue in the copy: {name?, location? or folder?, includeRuns?: true}."""
-        body = {"name": name, "includeRuns": include_runs}
+    def save_project_as(self, name: str = "", location: Optional[str] = None, include_runs: bool = True,
+                        folder: Optional[str] = None):
+        """Copy the open project and continue in the copy: {name?, location? (the copy's own folder) or folder? (the
+        folder to put it in), includeRuns?: true}. A relative location or folder is taken from this program's working
+        folder."""
+        body: Dict[str, Any] = {"name": name, "includeRuns": include_runs}
         if location:
-            body["location"] = location
+            body["location"] = self._whole(location)
+        if folder:
+            body["folder"] = self._whole(folder)
         return self.request("POST", "/api/v1/project/save-as", body)["project"]
 
     def delete_project(self, confirm: str):
@@ -761,7 +776,7 @@ class Client:
         body = {"format": fmt, "theme": theme}
         for k, v in (("runIds", run_ids), ("scope", scope), ("recipeRun", recipe_run), ("series", series), ("sections", sections),
                      ("title", title), ("views", views), ("analysis", analysis)):
-            if v:
+            if v is not None and v != "":              # an empty list is sent: runIds [] is refused, not taken for the runs on show
                 body[k] = v
         if margin_db is not None:
             body["marginDb"] = margin_db
@@ -871,7 +886,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = sub.add_parser("plot", help="save a PNG of the run on show, or of a run on file")
     p.add_argument("measurement", nargs="?", help="the run on show of this measurement; or give --run")
     p.add_argument("--run", help="a run on file by its id")
-    p.add_argument("--view", help="which of the measurement's graphs (Spectrum, Waveform, Gain, Phase, ...): the page's own unless given")
+    p.add_argument("--view", help="which of the measurement's graphs (spectrum, waveform, gain, phase, ...; the page's label, Spectrum, is taken too): the page's own unless given")
     p.add_argument("--out", required=True, help="the file to write")
     p.add_argument("--theme", default="light", choices=["light", "dark", "bw"], help="light, dark, or black and white")
     sub.add_parser("runs", help="the open project's runs, oldest first")
@@ -891,7 +906,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("project", help="the open project")
     p = sub.add_parser("new-project", help="make a project and open it")
     p.add_argument("name", help="the project's name: its folder is Name.qa403")
-    p.add_argument("--location", help="the folder to make it in (the projects folder unless given)")
+    p.add_argument("--location", help="the folder to make it in, as Name.qa403 (the projects folder unless given)")
     p = sub.add_parser("open-project", help="open a project folder")
     p.add_argument("path", help="the project's folder (Name.qa403)")
     sub.add_parser("close-project", help="close the open project (back to the welcome screen)")
@@ -950,6 +965,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             out = c.results(a.measurement, graph=a.graph)
         elif a.cmd == "readings":
             r = c.readings(a.measurement)
+            if r.get("runId") is None:                 # nothing to print: say so, and end 1
+                print(f"{r.get('measurement', a.measurement)}: no run on show. Run it first (run {a.measurement} --wait), or open a run of it.")
+                return 1
             width = max([len(x[0]) for x in r["rows"]] + [8])
             print(f"{r['measurement']} {r['runId']}: {r['summary']}")
             for row in r["rows"]:
@@ -976,7 +994,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "log":
             out = c.log(a.after)
         elif a.cmd == "new-project":
-            out = c.new_project(a.name, a.location)
+            out = c.new_project(a.name, folder=a.location)       # --location is the folder to make it in, as its help says
         elif a.cmd == "open-project":
             out = c.open_project(a.path)
         else:

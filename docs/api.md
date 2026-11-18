@@ -253,7 +253,11 @@ The app enforces these; a script must also respect them in what it asks for.
   they hold (a settings group's keys, a recipe's steps) is checked by the call. A recipe read with `GET` may be sent
   back as it is: the fields the app adds to it (`id`, `kind`, `file`, `order`, `made`, `changed`, `format`,
   `version`, `builtin`, `picks`, `levelText`, `aboutTpl`, `needsTpl`) are taken back and ignored.
-- JSON in and out, UTF-8. Bodies are JSON objects. A list comes inside an object named for it: `GET /runs` answers
+- Send full paths in a body. The app takes a relative one from its own working folder, which isn't the caller's (a
+  recipe's import and export refuse one), so `python -m app.client` and the `Client` class make every path they send
+  whole from their own working folder (and expand `~`) first; a project made or opened by a relative path is kept by
+  its full path.
+- JSON in and out, UTF-8. Bodies are JSON objects. A body may be sent with a `Content-Length` or chunked. A list comes inside an object named for it: `GET /runs` answers
   `{runs: [...]}`, and likewise `/recipes` `{recipes}`, `/recipe-runs` `{recipeRuns}`, `/templates` `{templates}`,
   `/trash` `{runs}`, `/log` `{log}`, `/presets/{m}` `{measurement, presets}`. The Python client hands back the list
   itself: `runs()`, `recipes()`, `recipe_runs()`, `templates()`, `trash()`, `log()` and `presets(m)` return the bare
@@ -263,7 +267,8 @@ The app enforces these; a script must also respect them in what it asks for.
   and SNR are dB; phases degrees; frequencies Hz; times seconds unless the name says otherwise (`delayMs`, `gd20us`).
   The API always takes and returns dBV, whatever the window is set to print: `units` (dBV, dBu, V, dBr, W), `thdUnit`
   and `path.genUnit` only change what the window and the reports show. 0 dBu is 0.7746 V: dBu = dBV + 2.218. There
-  is no dBFS anywhere: a WAV the app writes is 32-bit float with 1.0 = 1 V, and an input range's number (0 to +42) is
+  is no dBFS anywhere: a WAV the app writes is 32-bit float with 1.0 = 1 V at the device (any gain before the inputs
+  taken out), and an input range's number (0 to +42) is
   the largest sine it reads before clipping, in dBV RMS.
 - Balanced wiring: a generator level is the voltage across the pair at the device, each leg playing half (QuantAsylum's
   own application counts one leg, so its 0 dBV is 6 dB more than this app's). A reading is IN+ less IN−. So balanced
@@ -302,7 +307,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry) and `glitch` (a crackle or dropout caught in live mode), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) and `ranged` (Noise & hum live raised its input range after a clipped block, its average started again), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
@@ -1359,7 +1364,8 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   6 dB for balanced outputs into unbalanced inputs taken out; the `path.pad`, `extL` and `extR` already set are not
   applied to the probe, so it reads the part itself). `pad` becomes `path.pad` (the channels' mean, as
   attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and `extR`. Returns `{what, at,
-  gainsDb, probeDbv, hz, applied}`, kept in the project as `pathMeasured`. `session.loadTol` (%) is the typed load's
+  gainsDb, probeDbv, hz, applied}`, kept in the project as `pathMeasured`. Live mode and the tone between runs stop
+  first, as for a run; with no analyzer connected it is 409 `not_connected`. `session.loadTol` (%) is the typed load's
   tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
 - `POST /api/v1/analyzer/relock` `{by?}` times this unit's clock relock at the rate in use: the rate is changed away and
   back (the driver's wait skipped), then a 1 kHz tone at -10 dBV is read about once a second until THD+N has held
@@ -1367,8 +1373,10 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   [{t, thdn}], waitS}`; `relockS` null (and `steady` false) when it hadn't settled in 120 s. It is kept with the
   analyzer's baseline for this rate and wiring (`relock`, `relockReadings`, `relockAt`; a stub with `relockOnly` where
   none is kept yet), and the wait after a rate change follows it on `analyzer.relock` `Measured`: half again over, never
-  under 45 s. The loopback, the hookup confirmed (a tone plays); 409 `demo` in demo mode. The call holds the analyzer
-  for a minute or two.
+  under 45 s. The loopback, the hookup confirmed (a tone plays); 409 `demo` in demo mode. The call takes a minute or
+  two and holds the analyzer only: the rest of the API answers meanwhile, other calls that use the analyzer (a run,
+  live, connecting, another project) are refused 409 `busy`, and `POST /outputs/off` or withdrawing the hookup (or a
+  path setting that unconfirms it) stops it, the call then answering 409 `relock_stopped` with nothing kept.
 - `GET /api/v1/results/noise`, `/results/thd` and `/results/xtalk` then carry `own`: `{what, unit, channels {L|R: {own, above, alone}},
   least, close, same, text, at}`. `own` is what the analyzer itself reads there (noise: its floor on the run's input
   range; THD+N: about, from that floor under the tone's level, its outputs' own noise on the run's output range under
@@ -2323,7 +2331,7 @@ continuously, and every block is analysed as a run would be, averaged over the l
   recording already under way plays out, a few seconds at most at the largest FFT sizes; the job ends `cancelled`, a
   Repeat `done`), live stops, and so does the tone kept between runs (`analyzer.idle` `Keep playing`). That tone also
   stops when `analyzer.idle` goes back to `Off`, when Level & distortion's signal, frequency or level changes, and when
-  the hookup lapses or is withdrawn. Returns `{job, live, idle, outputOn}`: what it stopped. Safe to call when nothing
+  the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, outputOn}`: what it stopped. Safe to call when nothing
   plays.
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
@@ -2475,7 +2483,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `POST /api/v1/report` `{format: "pdf"|"csv"|"both", runIds? | scope?: "shown"|"latest"|"all" | recipeRun?: "q0003" |
   series?: "j0004", sections?, views?, analysis?: "now"|"measured", marginDb?, theme?: "light"|"bw", title?}` → `{dir,
   files, runs, recipeRuns, pages, grades, views, analysis}`: a PDF and/or a CSV per run (with `series_summary.csv` beside them for a report that covers a series,
-  below), in a new folder under the project's `reports/` (never written over: two in the same second get `-2`). The runs: `runIds`, or `scope` (the runs on show, the
+  below), in a new folder under the project's `reports/` (never written over: two in the same second get `-2`). While it is written its project stays open (opening, making, importing, copying or closing a project answers
+  409 `busy`), so the report and its line in the log are that project's. The runs: `runIds`, or `scope` (the runs on show, the
   default; the latest of each measurement, the newest by when it was made, an imported run by its own date; every run), or `recipeRun` (one recipe run's: its steps' runs, a nested
   sweep's every value among them), or `series` (a run at every level in turn: the job id its rounds were kept under,
   each recipe run's `job`; every round's runs). One of them only: two give 400 `bad_request`. A run moved to the trash
@@ -2664,7 +2673,7 @@ Every measurement is started the same way and gives its data the same way:
 | The harmonics as bars over their table | `results.channels.{L,R}.harmonics` (`dbc`, `floorDbc`, `phase` per harmonic) |
 | Runs side by side under the graph, and as a file | `GET /api/v1/compare/{m}`, `POST /api/v1/compare/{m}/save`; in a report, `sections.combined` (the runs of one measurement on one chart, their readings side by side after it) |
 | Report… | `POST /api/v1/report` (every choice of the sheet is a field of the body) |
-| The warnings that stay up (clipped, lost data, a glitch) | `alerts` in the state; `POST /api/v1/alerts/clear` |
+| The warnings that stay up (clipped, lost data, a glitch, the input range raised) | `alerts` in the state; `POST /api/v1/alerts/clear` |
 | The Guide's topics | `GET /api/v1/help` |
 
 What differs from page to page:
@@ -2831,7 +2840,7 @@ shown to a person.
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
-| 409 | `busy` | a job is running or waiting (while a recipe runs, also a change to the Project page's rating, its unit and load, the load or what's connected) |
+| 409 | `busy` | a job is running or waiting, or the relock is being measured (while a recipe runs, also a change to the Project page's rating, its unit and load, the load or what's connected); a report being written holds its project open (opening, making, importing, copying or closing a project) |
 | 409 | `not_live` | recording, or resetting the peak hold, with live mode off |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |
 | 409 | `session_unreadable` | the project's file can't be read, or is from a newer version |

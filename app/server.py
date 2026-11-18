@@ -82,6 +82,13 @@ class Handler(BaseHTTPRequestHandler):
     def _read_body(self) -> None:
         """Read the whole body before anything else, so a handler that ignores it can't leave it on a kept-alive
         connection (where it would be taken for the start of the next request)."""
+        te = (self.headers.get("Transfer-Encoding") or "").strip().lower()
+        if te:                                         # a chunked body is read, never left on the connection unread
+            if te != "chunked":
+                self.close_connection = True
+                raise ApiError(400, "bad_request", f"Transfer-Encoding {te} isn't read: send the body with a Content-Length, or chunked.")
+            self._raw_body = self._read_chunked()
+            return
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -90,6 +97,31 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             raise ApiError(413, "too_large", "Request body too large.")
         self._raw_body = self.rfile.read(n) if n > 0 else b""
+
+    def _read_chunked(self) -> bytes:
+        """A body sent with Transfer-Encoding: chunked, its chunks joined (2 MB at most, as any body)."""
+        parts, total = [], 0
+        while True:
+            line = self.rfile.readline(1026)
+            try:
+                size = int(line.split(b";")[0].strip(), 16)
+            except ValueError:
+                self.close_connection = True
+                raise ApiError(400, "bad_request", "The chunked body can't be read: a chunk's size isn't a number.") from None
+            if size == 0:
+                while self.rfile.readline(1026) not in (b"\r\n", b"\n", b""):     # the trailer, to its blank line
+                    pass
+                return b"".join(parts)
+            total += size
+            if total > 2_000_000:
+                self.close_connection = True
+                raise ApiError(413, "too_large", "Request body too large.")
+            chunk = self.rfile.read(size)
+            if len(chunk) < size:
+                self.close_connection = True
+                raise ApiError(400, "bad_request", "The chunked body ended before its last chunk.")
+            parts.append(chunk)
+            self.rfile.readline(1026)                  # the chunk's closing CRLF
 
     def _body(self) -> dict:
         raw = getattr(self, "_raw_body", b"")
@@ -130,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization") or ""
         if auth.startswith("Bearer "):
             tok = auth[7:].strip()
-        return secrets.compare_digest(tok, self.app.token)
+        return secrets.compare_digest(tok.encode("utf-8"), self.app.token.encode("utf-8"))    # bytes: any character is compared, none crashes
 
     def _origin_ok(self) -> bool:
         origin = self.headers.get("Origin")
@@ -320,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.confirm_hookup(b.get("checks"), b.get("by")))
 
-    @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped|glitch} (none: all of them).")
+    @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped|glitch|ranged} (none: all of them).")
     def post_alerts_clear(self):
         self._json(200, self.ctl.clear_alerts(self._body().get("kind")))
 
@@ -437,7 +469,7 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         self._json(200, self.ctl.measure_path(str(b.get("what") or "pad"), b.get("by")))
 
-    @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured.")
+    @route("POST", r"/api/v1/analyzer/relock", "Time this unit's clock relock at the rate in use (the rate changed away and back, THD+N read until steady; a minute or two, the analyzer busy throughout, Outputs off stops it: 409 relock_stopped): {by?}. Kept with the baseline; the wait after a rate change follows it on Measured.")
     def post_relock(self):
         self._json(200, self.ctl.measure_relock(self._body().get("by")))
 
@@ -626,8 +658,12 @@ class Handler(BaseHTTPRequestHandler):
     @route("POST", r"/api/v1/export/png", "Save a graph as a PNG in the project's reports/graphs folder: {runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text}.")
     def post_export_png(self):
         b = self._body()
+        width, height = b.get("width", 1800), b.get("height", 780)
+        for k, v in (("width", width), ("height", height)):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not float(v).is_integer():
+                raise ApiError(400, "bad_request", f"{k} is a whole number of pixels.")
         self._json(200, self.ctl.export_png(b.get("runId"), b.get("measurement"), b.get("view"), str(b.get("theme", "light")),
-                                            int(b.get("width", 1800)), int(b.get("height", 780)), b.get("overlays"), b.get("zoom"),
+                                            int(width), int(height), b.get("overlays"), b.get("zoom"),
                                             b.get("title"), b.get("stamp")))
 
     @route("GET", r"/api/v1/runs/(r[0-9]+)/steps/([0-9]+)", "A stepped sweep's step (from 0): its spectrum and triggered waveform.")
@@ -965,10 +1001,15 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, p.read_bytes() if p.exists() else b"{}", "application/json; charset=utf-8")
 
     def _png(self, m: str, results: dict, annotations=None) -> None:
-        from .plots import render_png
+        from .plots import VIEW_MAP, VIEWS, render_png
         with self.ctl.lock:
             settings = self.ctl.get_settings()
         view = self.query.get("view") or None
+        if view is not None and view not in VIEWS[m]:  # the setting's label (Spectrum) is taken for the view's name, as export/png takes it
+            if VIEW_MAP[m].get(view) is None:
+                raise ApiError(400, "bad_view", f"view for {m} is one of {', '.join(VIEWS[m])} (or the setting's label: "
+                                                f"{', '.join(VIEW_MAP[m])}).")
+            view = VIEW_MAP[m][view]
         png = render_png(m, results, settings, view=view, width=self._int("width", 1200), height=self._int("height", 520),
                          theme=self.query.get("theme", "light"), annotations=annotations)
         self._send(200, png, "image/png")

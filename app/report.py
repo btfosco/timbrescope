@@ -964,8 +964,25 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         while out_dir.exists():                        # two reports in the same second: never write over the first
             out_dir, k = base.with_name(f"{base.name}-{k}"), k + 1
         out_dir.mkdir(parents=True)
-    for rec in again:                                  # analysed outside the lock, as an overlay is: the window goes on
-        _analyse_again(ctl, rec, made)
+        sess = ctl.session
+        ctl.reports_writing += 1                       # the project stays open until the report and its log line are written
+    try:
+        for rec in again:                              # analysed outside the lock, as an overlay is: the window goes on
+            _analyse_again(ctl, rec, made)
+        files, pages, grades = _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title,
+                                             session, analyzer_line, log, run_views, how, made)
+        with ctl.lock:
+            sess.log("report", f"Report: {', '.join(Path(f).name for f in files)}", dir=str(out_dir))
+    finally:
+        with ctl.lock:
+            ctl.reports_writing -= 1
+    return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
+            "pages": pages, "grades": grades, "views": run_views, "analysis": how}
+
+
+def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title, session, analyzer_line,
+                  log, run_views, how, made):
+    """The report's files written into out_dir: (files, pages, grades)."""
     grades = []
     for rec in recs:
         g = grade(rec["meas"], rec.get("verdict"), margin)
@@ -995,10 +1012,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             _write(book, job, toc)
             pages = book.pages
         files.append(str(p))
-    with ctl.lock:
-        ctl.session.log("report", f"Report: {', '.join(Path(f).name for f in files)}", dir=str(out_dir))
-    return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
-            "pages": pages, "grades": grades, "views": run_views, "analysis": how}
+    return files, pages, grades
 
 
 def _as_measured(rec: dict, why: str = "") -> str:
