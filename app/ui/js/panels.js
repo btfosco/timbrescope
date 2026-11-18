@@ -177,7 +177,9 @@
 
   // -- shared pieces ------------------------------------------------------------------------------------------------------
   const vt = (dbv) => QA.volts(dbv);
-  const ceilLine = () => (QA.ceiling() > 0 ? '+' : '') + QA.ceiling().toFixed(1) + ' dBV at the device (' + vt(QA.ceiling()) + ' RMS)' + (QA.ceiling() > 0 ? ', raised for this project on its Project page' : '');
+  // the ceiling is a peak: a sine's at that level (a square at the same peak carries up to 3 dB more RMS)
+  const PEAK_DB = 20 * Math.log10(Math.SQRT2);
+  const ceilLine = () => (QA.ceiling() > 0 ? '+' : '') + QA.ceiling().toFixed(1) + ' dBV at the device, counted at the peak (' + vt(QA.ceiling() + PEAK_DB) + ' peak, a sine’s at ' + vt(QA.ceiling()) + ' RMS)' + (QA.ceiling() > 0 ? ', raised for this project on its Project page' : '');
   // The project's ceiling, on its Project page: 0 dBV unless raised for a device that needs more than 1 V in
   // The bench's own parts: choose one (its values go onto the page), keep the page's values as one, or remove one.
   const partsRow = (kind) => {
@@ -189,8 +191,8 @@
       + `<button type="button" class="tool" data-act="part-keep" data-kind="${kind}" ${can && now < 0 ? '' : 'disabled'} title="Keep the values on this page in the list">Keep</button><button type="button" class="tool" data-act="part-remove" data-kind="${kind}" data-i="${now}" ${now >= 0 ? '' : 'disabled'} title="Take the chosen one off the list">Remove</button></div></div>`;
   };
   const ceilRow = () => { const top = +QA.settings().session.ceiling || 0; return R.inp('session', 'ceiling', 'Ceiling: the most the outputs may play', 'dBV', 'ceiling',
-    top > 0 ? '+' + top + ' dBV is ' + vt(top) + ' RMS at the device. Above 1 V the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it.'
-      : '1 V RMS at the device: the usual. Raise it (+17.5 dBV at most) only for a device that needs more than 1 V in to reach full output.', top > 0 ? 'warn' : '', false, (v) => (v > 0 ? '+' + v : '0')); };
+    top > 0 ? '+' + top + ' dBV is ' + vt(top + PEAK_DB) + ' peak at the device, a sine’s at ' + vt(top) + ' RMS (a square at that peak carries up to 3 dB more). Above 0 dBV the app goes only where it has measured the gain first: a level set at the device’s output, or the Maximum output search. The hookup check asks about it.'
+      : '1.414 V peak at the device, a sine’s at 1 V RMS (a square at that peak carries up to 3 dB more): the usual. Raise it (+17.5 dBV at most) only for a device that needs more than 1 V in to reach full output.', top > 0 ? 'warn' : '', false, (v) => (v > 0 ? '+' + v : '0')); };
   function common() {
     const w = QA.wiring(S.path);
     const rate = QA.rate();
@@ -731,7 +733,7 @@
             : s.dut === 'jig' ? [R.inp('session', 'device', 'Part under test', '', 'session_device'), R.inp('session', 'rs', 'The jig’s series resistor', 'Ω', 'imp_rs', 'OUT L+ through it to the part; IN L+ before it, IN R+ after it. Choose it near the impedances you want to read.')]
             : [R.inp('session', 'device', 'Device', '', 'session_device'), R.inp('session', 'model', 'Model or build', '', 'session_model'), R.inp('session', 'serial', 'Serial', '', 'session_serial'), R.inp('session', 'tubes', 'Valves or op-amps fitted', '', 'session_tubes'),
               held(R.inp('session', 'load', 'Load on its output', 'Ω', 'load_ohms', s.load > 0 ? 'Output power is worked out across it (V² ÷ ' + s.load + ' Ω), and the hookup check asks for it.' : 'None named: the analyzer’s input is the only load. Output power, and setting the level in watts, need one.', '', false, (v) => (v > 0 ? String(v) : '0'))),
-              R.inp('session', 'loadWatts', 'The load is rated for', 'W', 'load_rating', s.load > 0 && s.loadWatts > 0 ? 'Sweeps stop short of ' + m(Math.sqrt(s.loadWatts * s.load), 2) + ' V RMS and a level set at the output beyond it is refused; one set at the generator that passes it shows in red after the run.' : s.load > 0 ? '0: not given. With a rating, the app keeps the output inside it.' : 'Name the load first.', '', false, (v) => (v > 0 ? String(v) : '0')),
+              R.inp('session', 'loadWatts', 'The load is rated for', 'W', 'load_rating', s.load > 0 && s.loadWatts > 0 ? 'A level set at the output beyond ' + m(Math.sqrt(s.loadWatts * s.load), 2) + ' V RMS is refused; a sweep stops before a step that would pass it or once one has; a level set at the generator that passes it shows in red after the run.' : s.load > 0 ? '0: not given. With a rating, the app keeps the output inside it.' : 'Name the load first.', '', false, (v) => (v > 0 ? String(v) : '0')),
               R.inp('session', 'loadTol', 'The load’s tolerance', '%', 'load_ohms', !(s.load > 0) ? 'Name the load first.' : +s.loadTol > 0 ? 'The output power is given with what ±' + m(+s.loadTol, +s.loadTol % 1 ? 1 : 0) + ' % of the load makes it: ±' + m(Math.abs(10 * Math.log10(1 + s.loadTol / 100)), 2) + ' dB.' : '0: the load is taken as exactly what is typed.'),
               // the device's rated output, as its maker states it: results are stated against it (SNR, maximum output, power bandwidth, headroom).
               // A rating in watts with no load to put them into: none named, or none named when a recipe's step connected the
@@ -839,7 +841,7 @@
         panel('Inputs', 'input', [w.mixed ? R.seg('path', 'in', 'Inputs wired', ['Unbalanced', 'Balanced'], 'measures') : R.txt('Wired', (w.balIn ? 'Balanced' : 'Unbalanced') + ', from Wiring', 'var(--text-2)', 'measures'),
           R.txt('Measures', c.inText, 'var(--text-2)', 'measures'),
           R.txt('Load on the device', w.balIn ? '200 kΩ across IN+ and IN−, each channel' : '100 kΩ to ground, each channel', 'var(--text-3)', 'load'),
-          R.inp('path', 'extMaxV', 'The most a divider before the inputs takes', 'V', 'ext_max', S.path.extMaxV > 0 ? (S.path.extL < 0 || S.path.extR < 0 ? 'Sweeps stop short of ' + S.path.extMaxV + ' V RMS and a level set at the output beyond it is refused; one set at the generator that passes it shows in red after the run.' : 'Counts once a gain before the inputs is negative.') : '0: not given.', '', false, (v) => (v > 0 ? String(v) : '0')),
+          R.inp('path', 'extMaxV', 'The most a divider before the inputs takes', 'V', 'ext_max', S.path.extMaxV > 0 ? (S.path.extL < 0 || S.path.extR < 0 ? 'A level set at the output beyond ' + S.path.extMaxV + ' V RMS is refused; a sweep stops before a step that would pass it or once one has; a level set at the generator that passes it shows in red after the run.' : 'Counts once a gain before the inputs is negative.') : '0: not given.', '', false, (v) => (v > 0 ? String(v) : '0')),
           partsRow('dividers'),
           R.inp('path', 'extL', 'Gain before IN L', 'dB', 'ext_in'), R.inp('path', 'extR', 'Gain before IN R', 'dB', 'ext_in',
             S.path.extL || S.path.extR ? 'Readings are given at the device: IN L ' + QA.sg(-S.path.extL, 1) + ' dB, IN R ' + QA.sg(-S.path.extR, 1) + ' dB from what the analyzer sees.' : '0: the device connects straight to the inputs. A 10:1 probe or divider is −20; a preamp is positive.')], [w.balIn ? 'Balanced' : 'Unbalanced', w.balIn ? 'var(--accent-weak)' : 'transparent', w.balIn ? 'var(--accent)' : 'var(--text-3)']),

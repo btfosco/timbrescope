@@ -269,7 +269,7 @@ def _wav_header(fs: int, frames: int) -> bytes:
 
 
 def _cut_short(results: Optional[dict]) -> bool:
-    """A run a cancel cut short (a sweep kept as far as it got: `stopped` reads "cancelled before step k of n"): it has
+    """A run a cancel cut short (a sweep kept as far as it got: `stopped` reads "cancelled before step k of n", or "during"): it has
     no verdict, wherever it is shown, and never counts as passed."""
     stopped = (results or {}).get("stopped")
     return isinstance(stopped, str) and stopped.startswith("cancelled")
@@ -1894,9 +1894,10 @@ class Controller:
             if load > 0:
                 watts = float(s["session"].get("loadWatts") or 0.0)
                 checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, "
-                                 + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: sweeps and levels set at the "
-                                    "output stay under that, and a level set at the generator that passes it is shown in red after "
-                                    "the run), " if watts > 0 else "rated for the power these tests reach, ")
+                                 + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: a level set at the output "
+                                    "beyond that is refused, a sweep or a search stops before a step that would pass it or once one "
+                                    "has, and a level set at the generator that passes it is shown in red after the run), "
+                                    if watts > 0 else "rated for the power these tests reach, ")
                                  + "and the analyzer's inputs are across the load.")
             if dut == "jig":
                 part = s["session"]["device"].strip() or "The part"

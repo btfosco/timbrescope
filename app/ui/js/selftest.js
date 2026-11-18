@@ -1343,7 +1343,7 @@
       const was = { ceiling: QA.settings().session.ceiling, top: QA.settings().maxout.top, start: QA.settings().maxout.startLevel };
       await nav('session');
       await type('input[data-set="session.ceiling"]', '6');
-      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /1\.995 V RMS at the device/.test($('#panels').textContent));
+      await until('the ceiling raised, and said so', () => QA.settings().session.ceiling === 6 && /a sine’s at 1\.995 V RMS/.test($('#panels').textContent));
       await nav('maxout');
       await type('input[data-set="maxout.startLevel"]', '-6');
       await type('input[data-set="maxout.top"]', '12');

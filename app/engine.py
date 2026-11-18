@@ -1150,21 +1150,52 @@ def parts_limit(s: dict) -> Tuple[Optional[float], str]:
 def input_limit_dbv(s: dict) -> float:
     """The most a run may reach at the device's output: the level that puts INPUT_PEAK_LIMIT_V on an analyzer input
     (higher behind a divider), or less where the load's rating or the divider's own limit comes first. Sweeps and
-    searches stop short of it."""
+    searches stop before a step they expect to pass it, or after the first step that does."""
     lim = INPUT_LIMIT_DBV - max(ext_db(s))
     part, _ = parts_limit(s)
     return lim if part is None else min(lim, part)
 
 
-def parts_checks(results: dict, s: dict) -> List[dict]:
+# Measurements whose raw "L" and "R" arrays are what the inputs recorded, in volts at the device, and whose results give
+# no level of their own: the parts check reads the level from the recordings (raw_top_dbv).
+RAW_LEVEL_MEAS = ("fr", "wave")
+RAW_LEVEL_WINDOW_S = 0.1
+
+
+def raw_top_dbv(raw) -> Optional[float]:
+    """The highest RMS level at the device in any tenth of a second of a run's recordings, either input, dBV (each
+    block's mean taken off: the analyzer's own offset is not the device's), for a measurement whose results give no
+    level (RAW_LEVEL_MEAS: a frequency response's sweep, noise or steps, a square or triangle); None for the others."""
+    if getattr(raw, "meas", None) not in RAW_LEVEL_MEAS:
+        return None
+    win = max(1, int(RAW_LEVEL_WINDOW_S * int(raw.fs)))
+    top = 0.0
+    for c in "LR":
+        x = (getattr(raw, "arrays", None) or {}).get(c)
+        if x is None:
+            continue
+        for y in np.atleast_2d(np.asarray(x, dtype=float)):
+            if y.size == 0:
+                continue
+            y = y - y.mean()
+            k = y.size // win
+            seg = y[:k * win].reshape(k, win) if k else y.reshape(1, -1)
+            top = max(top, float(np.sqrt(np.mean(seg * seg, axis=1)).max()))
+    return 20 * math.log10(top) if top > 0 else None
+
+
+def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None) -> List[dict]:
     """After a run: did the output go past what the bench's parts are rated for? The highest level read at the device,
-    on any channel and at any step, against parts_limit."""
+    on any channel and at any step (a reading over time: its highest), or from the recordings where the results give
+    none (raw_top: raw_top_dbv), against parts_limit."""
     lim, why = parts_limit(s)
     if lim is None or not isinstance(results, dict):
         return []
-    top = None
+    top = raw_top if isinstance(raw_top, (int, float)) and math.isfinite(raw_top) else None
     for ch in (results.get("channels") or {}).values():
         v = (ch or {}).get("level") if isinstance(ch, dict) else None
+        if isinstance(v, dict):                        # a reading over time (Level over time): its highest
+            v = v.get("max")
         if isinstance(v, (int, float)) and math.isfinite(v):
             top = v if top is None else max(top, v)
     for st in results.get("steps") or []:
@@ -1173,6 +1204,10 @@ def parts_checks(results: dict, s: dict) -> List[dict]:
             if isinstance(v, (int, float)) and math.isfinite(v):
                 top = v if top is None else max(top, v)
     if top is None or top <= lim + 0.1:
+        if results.get("overloaded") is True:          # a clipped recording reads less than the output was
+            least = f" (at least {10 ** (top / 20):.4g} V RMS was read)" if top is not None else ""
+            return [{"level": "warn", "text": f"The input clipped, so the level the output reached isn't known{least}: whether it "
+                                              f"stayed within {why} can't be told. Take it again on a higher input range."}]
         return []
     volts, load = 10 ** (top / 20), load_ohms(s)
     return [{"level": "bad", "text": f"The output reached {volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
@@ -1409,6 +1444,8 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
 
 def drive_problem(meas: str, s: dict) -> Optional[str]:
     """Why a drive can't be met, found before anything plays; None if it can (or the level is the generator's)."""
+    if meas == "wave":                                 # a square or triangle set at the output: its RMS against the parts
+        return _wave.parts_problem(s)
     try:
         drive_of(meas, s)
     except MeasureError as e:
@@ -5155,7 +5192,7 @@ def _with_parts_checks(fn):
     (step_notes): whichever way a run comes to be analysed."""
     def analyse(raw, s):
         res = fn(raw, s)
-        extra = parts_checks(res, s)
+        extra = parts_checks(res, s, raw_top_dbv(raw))
         notes, tail = step_notes(getattr(raw, "meta", None) or {})
         extra = extra + notes
         if extra:

@@ -161,6 +161,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                              input_range="auto" if g["range"] == "Auto" else int(g["range"]), stop_level_dbv=E.input_limit_dbv(s))
         if not res.steps:
             raise E.MeasureError(res.stopped or "the level is more than the inputs may take")
+        if res.stop_reason == "level":
+            # the first reading already put more at the device than the inputs or the bench's parts allow: the run
+            # stops there, rather than holding that level for its whole duration
+            part, why = E.parts_limit(s)
+            got = [float(v) for c in chans for v in res.series(c, "level_dbv") if math.isfinite(v)]
+            read = f"{W.volts(10 ** (max(got) / 20), 4)} RMS ({max(got):+.1f} dBV)" if got else "more"
+            limit = (why if part is not None and part <= E.input_limit_dbv(s) + 1e-9
+                     else f"the {E.input_limit_dbv(s):+.1f} dBV there that the analyzer's inputs allow")
+            raise E.MeasureError(W.minus(f"The first reading put {read} at the device's output, more than {limit}: the run "
+                                         "stopped there rather than hold that level. Lower the level."))
         st = res.steps[0]
         f = st.freq_hz
         if g["range"] == "Auto":

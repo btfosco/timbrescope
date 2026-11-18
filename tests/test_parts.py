@@ -67,7 +67,7 @@ def test_a_level_sweep_stops_short_of_the_load_s_rating(tmp_path):
     c = controller(tmp_path, dut_gain_db=20.0)                       # a device with 20 dB of gain
     c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 2.0},
                       "tvl": {"drive": "Generator", "from": -30.0, "to": -6.0, "step": 2.0, "fft": 8192, "stopAt": "Off"}})
-    assert "rated for 2 W (4 V RMS across it: sweeps and levels set at the output stay under that" in " ".join(c.hookup_info()["checks"])
+    assert "rated for 2 W (4 V RMS across it: a level set at the output beyond that is refused, a sweep or a search stops before a step that would pass it or once one has" in " ".join(c.hookup_info()["checks"])
     confirm(c)
     j = c.wait_job(c.run("tvl")["id"], 120)
     assert j["state"] == "done", j
@@ -93,6 +93,47 @@ def test_a_level_sweep_stops_short_of_the_load_s_rating(tmp_path):
     with pytest.raises(ApiError) as e:
         c.run("thd")
     assert e.value.code == "drive_unmet" and "rated for" in str(e.value)
+
+
+def test_the_rating_check_reads_a_level_over_time_and_a_clipped_run():
+    s = settings(session={"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 1.0})      # 2.83 V, +9.03 dBV
+    # a reading over time gives its level as a dict: its highest is what the load saw
+    chk = E.parts_checks({"channels": {"L": {"level": {"first": 5.0, "max": 13.0, "min": 5.0}}}}, s)
+    assert len(chk) == 1 and chk[0]["level"] == "bad" and "4.467 V RMS" in chk[0]["text"]
+    assert E.parts_checks({"channels": {"L": {"level": {"max": 8.0}}}}, s) == []
+    # the recordings' level where the results give none, and a clipped recording can't clear the load
+    assert E.parts_checks({"channels": {"L": {"vpp": 18.0}}}, s, raw_top=18.6)[0]["level"] == "bad"
+    w = E.parts_checks({"overloaded": True, "channels": {}}, s, raw_top=8.7)
+    assert len(w) == 1 and w[0]["level"] == "warn" and "isn't known" in w[0]["text"] and "at least 2.723 V RMS" in w[0]["text"]
+    # a square or triangle set at the output: refused by its RMS
+    s["wave"].update(drive="Output volts", shape="Square", outVpp=7.0)                          # 3.5 V RMS
+    assert "a square of 3.5 V RMS, more than the 1 W" in E.drive_problem("wave", s)
+    s["wave"].update(shape="Triangle")                                                          # 2.02 V RMS
+    assert E.drive_problem("wave", s) is None
+    s["wave"].update(drive="Generator")
+    assert E.drive_problem("wave", s) is None
+
+
+def test_runs_at_a_generator_level_past_the_rating_say_so_or_stop(tmp_path):
+    """The hookup check's promise: a level set at the output past the load's rating is refused, and one set at the
+    generator that passes it is shown in red after the run (Frequency response, Square & triangle), or stops the run
+    (Level over time), where these used to end done with nothing said, or play past the rating as asked."""
+    c = controller(tmp_path, dut_gain_db=20.0)
+    c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 1.0},     # 2.83 V RMS
+                      "fr": {"level": -6.0, "range": 18}, "wave": {"vpp": 1.0, "fft": 16384, "avg": 1},
+                      "trend": {"signal": "Tone", "by": "Time", "level": -6.0, "duration": 2.0, "fft": 8192}})
+    confirm(c)
+    for m in ("fr", "wave"):                                           # -6 dBV and 1 V peak to peak: about 4 and 5 V RMS out
+        j = c.wait_job(c.run(m)["id"], 120)
+        bad = [k["text"] for k in c.results(m)["results"]["checks"] if k["level"] == "bad" and "rated for" in k["text"]]
+        assert j["state"] == "done" and len(bad) == 1 and "more than the 1 W the 8 Ω load is rated for" in bad[0], (m, bad)
+    j = c.wait_job(c.run("trend")["id"], 120)
+    assert j["state"] == "failed" and "The first reading put 5.012 V RMS (+14.0 dBV)" in j["error"] and "rated for" in j["error"], j
+    c.patch_settings({"wave": {"drive": "Output volts", "outVpp": 16.0}})
+    confirm(c)
+    with pytest.raises(ApiError) as e:
+        c.run("wave")
+    assert e.value.code == "drive_unmet" and "a square of 8 V RMS" in str(e.value)
 
 
 def test_the_parts_list_is_kept_with_the_app_and_gives_a_listed_load_its_rating(tmp_path):
