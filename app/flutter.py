@@ -33,6 +33,7 @@ from . import engine as E
 from . import words as W
 from .settings import wiring
 from qa403 import measure as M
+from qa403.errors import NotArmed
 
 BLOCK = 8192
 EDGE_S = 0.3                        # the demodulated record's ends (the filters settling) aren't read
@@ -111,6 +112,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             if ctx.should_stop():
                 cancelled = True
                 break
+            past = getattr(qa, "input_over", None)
+            if past is not None and plays:
+                # a block read past what the analyzer's inputs take: the stream has silenced the analyzer's tone, and the
+                # run ends here rather than read the speed of silence (as every other run does: NotArmed)
+                raise NotArmed(past["words"])
             blk = sess.next_block()
             if blk is None:
                 break

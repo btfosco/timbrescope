@@ -19,6 +19,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from qa403 import signals
+from qa403.errors import NotArmed
 
 from . import engine as E
 from . import settings as ST
@@ -131,6 +132,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             if ctx.should_stop():
                 cancelled = True
                 break
+            past = getattr(qa, "input_over", None)
+            if past is not None:
+                # a block read past what the analyzer's inputs take: the stream has silenced the outputs, and a run that
+                # would take another block ends here rather than read on in silence (as every other run does: NotArmed)
+                raise NotArmed(past["words"])
             blk = sess.next_block()
             if blk is None:
                 break
