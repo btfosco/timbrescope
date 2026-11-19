@@ -844,6 +844,36 @@ def off_mains(pts: List[float], fs: int, n: int, mains: float, start: Optional[f
     return out, moved, dropped
 
 
+STEADY_MIN_STEPS = 3               # a tone's steady background is read from this many other steps or more
+
+
+def step_spectra(records: Sequence[np.ndarray], fs: int, window_name: str = "hann") -> np.ndarray:
+    """Each step's power spectrum of one input (steps x bins), as a tone's lobe is read from it."""
+    return np.stack([M.spectrum(np.asarray(x, dtype=float), fs, window_name).pwr for x in records])
+
+
+def steady_lobes(pwr: np.ndarray, tones: Sequence[float], fs: int, lobe: int) -> List[Optional[float]]:
+    """For each step's tone: the power the listening input holds in that tone's lobe in the other steps, their median:
+    what stays there whatever plays (a hum line's skirt; a tone 6 bins from a 100 uV line still read -130 dB of it as
+    leak), each step's own tone left out. None with fewer than STEADY_MIN_STEPS other steps."""
+    m = len(tones)
+    if m < STEADY_MIN_STEPS + 1 or pwr.shape[0] != m:
+        return [None] * m
+    hz = fs / (2 * (pwr.shape[1] - 1))
+    out = []
+    for i, f in enumerate(tones):
+        k = int(round(f / hz))
+        p = pwr[:, max(k - lobe, 1):k + lobe + 1].sum(axis=1)
+        out.append(float(np.median(np.delete(p, i))))
+    return out
+
+
+def on_steady(p: float, noise: float, steady: Optional[float], need: float) -> bool:
+    """Whether a tone's reading (p, its lobe less the noise beside it) can't be told from what its lobe holds in every
+    step (steady_lobes): the steady part over the noise is more than 1 / need of it."""
+    return steady is not None and (steady - noise) * need > p
+
+
 def mains_move_checks(meta: dict, what: str) -> List[dict]:
     """The checks for the tones off_mains moved or left out (`what`: what the hum would be read as)."""
     out = []

@@ -2017,8 +2017,10 @@ recovery taken out before the bands are read) runs at the full rate. A stepped t
 every mains multiple's own (fractional) bin, up to the 6th multiple of `noise.mains` (a tone's Hann lobe and the hum's, 2 bins each side of
 a line that falls between bins, then don't meet): one nearer is moved to the nearest such bin of a long period that lies between its neighbours and
 inside From..To (`moved [[from, to]]`, and a check), and left out where there is none (`dropped [from]`, and a check: a larger FFT reads it), so
-the device's own hum isn't read as leak; the tones stay rising, each on its own bin. `directions {LR, RL}`, each `{f, db, floor, bound, driven, at1k, at10k,
-at20k, worst, counted, boundMax, floorBest, unheard, lone}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
+the device's own hum isn't read as leak; the tones stay rising, each on its own bin. A stepped tone whose reading doesn't stand 7 × over
+what the listening input holds in that tone's lobe in every other step (the median over them: a hum line's skirt, which can reach past 6 bins) is
+not counted: it is listed in `hum`, its bound is at least its own reading (the leak is no more than it), and a check names it. `directions {LR, RL}`, each `{f, db, floor, bound, driven, at1k, at10k,
+at20k, worst, counted, boundMax, floorBest, unheard, lone, hum}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
 less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
 threshold on it, floor × (1 + need), never under the band's own reading (a `lone` band's): what an uncounted tone is under, and `boundMax` the highest of those).
 The driven input must hold the tone (or the sweep's response) clear of its own floor by the same gate: a tone or band where it doesn't (a channel that
@@ -2094,7 +2096,7 @@ common-mode pass's drive against the first's: −6.02 with balanced outputs, whe
 noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
 and per channel `worst {db, hz, bound}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
 which; null with no tone at all), `counted`, `floorWorst` (the lowest uncounted bound), and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
-floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading, `mixed` true where the other tone came through, so the bound may be a reading over the noise). Tones are kept 6 bins or more from every mains multiple as Crosstalk's are: moved to the nearest clear bin between their neighbours (`moved`, and a check), or left out where there is none (`dropped`, and a check).
+floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading, `mixed` true where the other tone came through, so the bound may be a reading over the noise). Tones are kept 6 bins or more from every mains multiple as Crosstalk's are: moved to the nearest clear bin between their neighbours (`moved`, and a check), or left out where there is none (`dropped`, and a check). A common-mode tone whose reading doesn't stand 7 × over what the input holds in its lobe in every other step of that pass (hum beside it) is not counted: its `floor` is at most the rejection it read (more than that), the tone is listed in `graph.L.hum` / `graph.R.hum`, and a check names it.
 The first pass's tones prove themselves as a stepped sweep's do (`retaken`, `missing`); the passes after it read what
 the input rejects, which may lie under the noise by design, so they prove nothing and play only the tones the first
 pass kept. It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.

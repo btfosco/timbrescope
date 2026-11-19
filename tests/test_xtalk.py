@@ -618,6 +618,21 @@ def test_tones_off_the_mains_stay_rising_inside_from_to_and_clear_of_every_multi
     assert moved and abs(out[0] / (48000 / 32768) - 100.0 / (48000 / 32768)) >= 6
 
 
+def test_a_device_s_hum_beside_a_tone_isn_t_read_as_leak():
+    """channels2-3 (n01): humming 100 uV at 100 Hz with Mains 50 Hz and no leak, the tone moved off 100 Hz read
+    -104.9 dB of 'crosstalk' at 105 Hz, the hum in its lobe."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(100.0, 1e-4), (50.0, 3e-5)])
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"noise": {"mains": 50}, "xtalk": {"level": 0.0}})
+    r = X.analyse(X.acquire(E.Ctx(qa, s)), s)
+    for d in ("LR", "RL"):
+        D = r["directions"][d]
+        assert not [f for f, v in zip(D["f"], D["db"]) if v is not None and 80.0 < f < 120.0], D
+    assert any("6 bins or more from it" in c["text"] for c in r["checks"])
+
+
 def test_the_demo_push_pull_amp_s_hum_is_no_leak(tmp_path):
     """channels2-3 (p24): the demo Push-pull amp hums at 120 Hz and has no crosstalk; ISO 1/3 octave, FFT 32768, Mains 60
     read -97.8 dB at 125 Hz (124.5 Hz, 3.08 bins from the hum)."""

@@ -224,6 +224,18 @@ def _hum_run(hum, mains, **g):
     return CM.analyse(CM.acquire(E.Ctx(qa, s, pause=pause)), s)
 
 
+def test_a_device_s_hum_beside_a_tone_isn_t_read_as_the_common_mode_tone():
+    """channels2-3 (n01): humming 100 uV at 100 Hz with Mains 50 Hz, an input of 110 dB read 88.9 dB at the tone moved
+    to 105 Hz, the hum in its lobe."""
+    r = _hum_run([(100.0, 1e-4), (50.0, 3e-5)], 50)
+    g = r["graph"]
+    for c in "LR":
+        near = [(f, v, fl) for f, v, fl in zip(g["f"], g[c]["cmrr"], g[c]["floor"]) if 80.0 < f < 120.0]
+        # within 1 dB of the input's 110 dB, or a 'more than' bound no higher than that
+        assert near and all(abs(v - 110.0) < 1.0 if v is not None else fl is not None and fl < 111.0 for f, v, fl in near), near
+        assert not 80.0 < r["channels"][c]["worst"]["hz"] < 120.0          # the lowest is the input's own fall at the top
+
+
 def test_moved_tones_stay_in_order_and_the_marks_read_between_their_neighbours():
     """channels2-13 (p30): at 48 kHz on 8192 points, ISO 1/3 octave, the moved tones left the list out of order and
     'At 50 Hz' was read between 29.3 and 87.9 Hz."""

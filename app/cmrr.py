@@ -168,6 +168,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         db, floor, gain_d, gain_c = [], [], [], []
         iec_passes = [k for k in (3, 4) if f"{c}{k}" in raw.arrays]        # the imbalance passes (IEC 60268-3), where run
         per_pass = {k: [] for k in [2] + iec_passes}                         # each common-mode pass's rejection per step
+        # what each common-mode pass's input holds at each tone in every other step (a hum line's skirt): a tone that
+        # doesn't stand SEEN x over it is the device's hum as much as the rejected tone, and gives a bound (more than)
+        steady = {k: E.steady_lobes(E.step_spectra(raw.arrays[f"{c}{k}"], fs, WINDOW), [st["f"] for st in meta["steps"]], fs, M._LOBE[WINDOW])
+                  for k in [2] + iec_passes}
+        hummed = []
         for i, st in enumerate(meta["steps"]):
             pd, _ = _tone(raw.arrays[c + "1"][i].astype(float), st["f"], fs)
             gd = M.db_power(pd) - st["dbv"] if pd > 0 else None
@@ -176,9 +181,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             for k in [2] + iec_passes:
                 pk, nk = _tone(raw.arrays[f"{c}{k}"][i].astype(float), st["f"], fs)
                 seen_k = pk > SEEN * nk and pd > 0
+                hum_k = seen_k and gd is not None and E.on_steady(pk, nk, steady[k][i], SEEN)
                 reads[k] = (E.num(gd - (M.db_power(pk) - (st["dbv"] + cm_drive)), 2) if seen_k and gd is not None else None,
                             E.num(gd - (M.db_power(nk * (1.0 + SEEN)) - (st["dbv"] + cm_drive)), 1) if gd is not None and nk > 0 else None,
                             E.num(M.db_power(pk) - (st["dbv"] + cm_drive), 2) if seen_k else None)
+                if hum_k:
+                    # the hum is in the reading, so the rejection is at least it: a bound no higher than the reading
+                    reads[k] = (None, min(x for x in (reads[k][1], reads[k][0]) if x is not None), None)
+                    if st["f"] not in hummed:
+                        hummed.append(st["f"])
                 per_pass[k].append(reads[k][0])
             # the figure: the balanced source's pass, or with IEC's imbalance passes the lower of the two (a bound only
             # where both are bounds; a counted reading beats a bound)
@@ -194,7 +205,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # tone counts only SEEN times its floor over it, so an uncounted one can still be floor x (1 + SEEN): the
             # floor alone overstated the bound by 6 dB
         graph[c] = {"cmrr": db, "floor": floor, "gainDiff": gain_d, "gainCm": gain_c,
-                    "cmrrBalanced": per_pass[2], "cmrrPlus": per_pass.get(3), "cmrrMinus": per_pass.get(4)}
+                    "cmrrBalanced": per_pass[2], "cmrrPlus": per_pass.get(3), "cmrrMinus": per_pass.get(4),
+                    "hum": [E.num(x, 4) for x in sorted(hummed)]}
 
         def at(hz, db=db, floor=floor):
             """The rejection at hz, read between the tones either side (log frequency), as the Crosstalk page reads its
@@ -236,6 +248,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": "Nothing came through in the common-mode pass clear of the floor: the rejection is "
                                               "better than this level and FFT size can read."})
     checks += E.mains_move_checks(meta, "the common-mode tone")
+    hum = sorted({x for c in played if graph.get(c) for x in graph[c]["hum"]})
+    if hum:
+        checks.append({"level": "warn", "text": (
+            f"{len(hum)} tone{'s' if len(hum) > 1 else ''} of the common-mode pass read no more than the input holds there in every step "
+            f"(hum beside {'them' if len(hum) > 1 else 'it'}): given as 'more than' {'their' if len(hum) > 1 else 'its'} own reading, "
+            "not as the rejection: " + ", ".join(E.W.hz(x) for x in hum[:6]) + (", …" if len(hum) > 6 else "") + ".")})
     low = [c for c in played if chans[c] and chans[c]["worst"] and not chans[c]["worst"]["bound"] and chans[c]["worst"]["db"] < 10]
     if low:
         checks.append({"level": "warn", "text": "The second pass reads about what the first did: was the input rewired for common "
