@@ -465,6 +465,49 @@ def test_a_repeat_ends_at_the_pass_past_the_inputs_limit_keeping_it(amp34):
     assert any(e["text"].startswith("Cancelled: ") and limit_words(e["text"][11:]) for e in c.log(0))
 
 
+def _silenced_words(text):
+    """The driver's words for a block past the inputs' limit, on any range (+30 dBV clips first, and says so)."""
+    import re
+    return bool(re.fullmatch(r"IN [LR] read \d+(\.\d+)? V peak.*, more than the 40 V peak this app lets the analyzer's inputs "
+                             r"take: the outputs were silenced\.", text or ""))
+
+
+@pytest.mark.parametrize("rng", [42, 30])
+def test_the_signal_generator_past_the_inputs_limit_ends_failed_not_read_on_in_silence(amp34, rng):
+    # gate-b3-1: on a fixed range it read on to the end of its duration after the outputs were silenced, and was kept
+    # as done with "back -77.1 dBV": the readings of that silence
+    c = amp34
+    c.patch_settings({"gen": {"range": rng, "duration": 3.0, "level": 0.0, "fft": 8192}})
+    confirm(c)
+    j = c.wait_job(c.run("gen")["id"], 60)
+    assert j["state"] == "failed" and _silenced_words(j["error"]) and j["runIds"] == []
+    assert not c.hookup_info()["confirmed"] and not c.qa.armed and "inputLimit" in c.alerts
+    if rng == 42:
+        assert limit_words(j["error"]) and _withdrawn_for_the_limit(c)
+
+
+@pytest.mark.parametrize("rng", [42, 30])
+def test_wow_and_flutter_of_its_own_tone_past_the_inputs_limit_ends_failed(amp34, rng):
+    # gate-b3-1: it read the speed of the silence after the outputs stopped and was kept as done ("W&F ±0.0077 %")
+    c = amp34
+    c.patch_settings({"wf": {"source": "The analyzer", "range": rng, "duration": 7.0, "level": 0.0}})
+    confirm(c)
+    j = c.wait_job(c.run("wf")["id"], 120)
+    assert j["state"] == "failed" and _silenced_words(j["error"]) and j["runIds"] == []
+    assert not c.hookup_info()["confirmed"] and not c.qa.armed and "inputLimit" in c.alerts
+
+
+def test_a_repeat_of_the_signal_generator_keeps_no_pass_read_in_silence(amp34):
+    # its first pass would take another block after the one past the limit: no pass before it, so none is kept
+    c = amp34
+    c.patch_settings({"gen": {"range": 42, "duration": 3.0, "level": 0.0, "fft": 8192}})
+    confirm(c)
+    j = c.wait_job(c.repeat("gen")["id"], 60)
+    assert j["state"] == "cancelled" and j["runIds"] == []
+    assert _withdrawn_for_the_limit(c)
+    assert any(e["text"].startswith("Cancelled: ") and limit_words(e["text"][11:]) for e in c.log(0))
+
+
 def test_live_past_the_inputs_limit_stops_and_says_why(amp34):
     c = amp34
     confirm(c)

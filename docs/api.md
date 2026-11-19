@@ -251,7 +251,8 @@ The app enforces these; a script must also respect them in what it asks for.
    more than the 40 V peak this app lets the analyzer's inputs take: the outputs were silenced."); a sequence plays
    none of its later measurements; a Repeat keeps that pass (or, where the pass had another block to take, the pass
    before it) and ends `cancelled`, saying why; a stepped sweep keeps the steps it read and stops there, `stopped`
-   saying why; Readings over time ends `failed`; live stops, `live.error` saying why. Nothing plays again until the
+   saying why; Readings over time, the Signal generator and Wow & flutter playing the analyzer's own tone end `failed`,
+   keeping nothing read after the outputs fell silent; live stops, `live.error` saying why. Nothing plays again until the
    hookup is confirmed afresh.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
