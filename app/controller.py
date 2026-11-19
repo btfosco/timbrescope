@@ -5502,7 +5502,7 @@ class Controller:
         wiring = ST.wiring(self.settings["path"])["in"]
         base.update({"serial": rec.get("serial") or "", "firmware": rec.get("firmware"), "rate": rec.get("rate"), "wiring": wiring,
                      "demo": bool(rec.get("demo")), "at": _now(), "project": self.session.name if self.session else None,
-                     "recipeRun": job.recipe_run, "runs": {m: r["runId"] for m, r in rows.items()}})
+                     "projectPath": str(self.session.path) if self.session else None, "recipeRun": job.recipe_run, "runs": {m: r["runId"] for m, r in rows.items()}})
         allb = self.store.baselines()
         allb.setdefault(base["serial"], {})[BL.key(base["rate"], wiring)] = base
         self.store.save_baselines(allb)
@@ -5759,7 +5759,9 @@ class Controller:
         """How the result on show stands against the baseline of the analyzer that measured it (the lock held)."""
         if m not in ("thd", "noise", "xtalk") or not rid:
             return None
-        who = self._own_who.get(rid) if hasattr(self, "_own_who") else None
+        # run numbers start again at r0001 in each project: who measured a run is kept by the project and the run
+        where = str(self.session.path) if self.session else ""
+        who = self._own_who.get((where, rid)) if hasattr(self, "_own_who") else None
         if who is None:
             if not hasattr(self, "_own_who"):
                 self._own_who = {}
@@ -5773,10 +5775,17 @@ class Controller:
                 who = ("", None, "", None, (0.0, 0.0))
             if len(self._own_who) > 400:
                 self._own_who.clear()
-            self._own_who[rid] = who
+            self._own_who[(where, rid)] = who
         base = self._baseline_of(who[0], who[1], who[2])
-        if base is None or rid in (base.get("runs") or {}).values():      # the baseline's own runs are it, not above it
+        if base is None:
             return None
+        if rid in (base.get("runs") or {}).values():      # the baseline's own runs are it, not above it: in its own project only
+            if base.get("projectPath") is not None:
+                home = base["projectPath"] == where
+            else:                                          # a baseline kept before its project's folder was kept with it
+                home = base.get("project") == (self.session.name if self.session else None)
+            if home:
+                return None
         return BL.against(m, res, base, who[4] if len(who) > 4 else (0.0, 0.0))
 
     def _job_main(self, job: Job) -> None:

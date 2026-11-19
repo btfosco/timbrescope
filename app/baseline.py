@@ -265,44 +265,83 @@ def against(meas: str, res: dict, base: Optional[dict], ext_db=(0.0, 0.0)) -> Op
             "text": text, "at": base.get("at")}
 
 
+def _own_is_bound(f: float, fs: List[float], dbs: List[Optional[float]], vals: List[Optional[float]]) -> bool:
+    """Whether the analyzer's own figure at f (interpolated as _interp_db does) leans on a bound: true where any own point it
+    is drawn from has no counted reading, only the bound its noise could hide."""
+    pts = sorted((math.log(x), d is not None) for x, d, v in zip(fs, dbs, vals) if v is not None and x > 0)
+    if not pts or f <= 0:
+        return False
+    lf = math.log(f)
+    if lf <= pts[0][0]:
+        return not pts[0][1]
+    if lf >= pts[-1][0]:
+        return not pts[-1][1]
+    for (a, ra), (b, rb) in zip(pts, pts[1:]):
+        if a <= lf <= b:
+            return not (ra if lf == a else rb if lf == b else ra and rb)
+    return False
+
+
 def _against_xtalk(res: dict, base: dict) -> Optional[dict]:
     """A crosstalk result against the analyzer's own loopback curve (kept per direction by Check the analyzer): for
-    each direction the own figure at each of the device's frequencies (its counted reading, or its bound), the margin,
-    and how many points lie within XTALK_OWN_DB of it (partly the analyzer's, or its cabling). channels: per direction
-    at the device's worst point, as the window's tile reads them."""
+    each direction the own figure at each of the device's frequencies (its counted reading, or its bound), whether it is
+    a bound (ownBound), the margin, how many counted points lie within XTALK_OWN_DB of an own counted reading (partly the
+    analyzer's, or its cabling: analyzers) and how many within XTALK_OWN_DB of an own bound (couldBe: the analyzer read
+    nothing over its noise there, so they could be partly its own, no more). channels: per direction at the device's worst
+    point, as the window's tile reads them, with ownIsBound. close and same follow only from a counted own reading; set
+    against a bound, couldBe says the worst point could be partly the analyzer's."""
     curves = base.get("crosstalkCurve") or {}
     chans, dirs = {}, {}
     for d in ("LR", "RL"):
         x, own = (res.get("directions") or {}).get(d) or {}, curves.get(d)
         if not x or not own or not x.get("f") or not own.get("f"):
             continue
-        own_vals = [a if a is not None else b for a, b in zip(own.get("db") or [], own.get("bound") or [])]
+        own_db = list(own.get("db") or [])
+        own_vals = [a if a is not None else b for a, b in zip(own_db, own.get("bound") or [])]
         if not own_vals or len(own_vals) != len(own["f"]):
-            own_vals = own.get("db") or []
-        owns, above = [], []
+            own_vals = own_db
+        if len(own_db) != len(own_vals):
+            own_db = list(own_vals)
+        owns, above, bound = [], [], []
         for f, db, bd in zip(x["f"], x.get("db") or [], x.get("bound") or []):
             o = _interp_db(float(f), own["f"], own_vals)
             dev = db if db is not None else bd
             owns.append(None if o is None else round(o, 1))
             above.append(None if o is None or dev is None else round(dev - o, 1))
-        near = sum(1 for a, db in zip(above, x.get("db") or []) if a is not None and db is not None and a < XTALK_OWN_DB)
-        dirs[d] = {"own": owns, "above": above, "analyzers": near, "counted": sum(1 for v in (x.get("db") or []) if v is not None)}
+            bound.append(None if o is None else _own_is_bound(float(f), own["f"], own_db, own_vals))
+        close = [a is not None and db is not None and a < XTALK_OWN_DB for a, db in zip(above, x.get("db") or [])]
+        near = sum(1 for c, b in zip(close, bound) if c and b is False)
+        could = sum(1 for c, b in zip(close, bound) if c and b)
+        dirs[d] = {"own": owns, "ownBound": bound, "above": above, "analyzers": near, "couldBe": could,
+                   "counted": sum(1 for v in (x.get("db") or []) if v is not None)}
         w = x.get("worst")
         if w and w.get("hz") is not None and w.get("db") is not None:
             o = _interp_db(float(w["hz"]), own["f"], own_vals)
             if o is not None:
-                chans[d] = {"own": round(o, 1), "above": round(float(w["db"]) - o, 1), "alone": None, "hz": w["hz"]}
+                chans[d] = {"own": round(o, 1), "above": round(float(w["db"]) - o, 1), "alone": None, "hz": w["hz"],
+                            "ownIsBound": _own_is_bound(float(w["hz"]), own["f"], own_db, own_vals)}
     if not dirs:
         return None
     parts = []
     for d, v in dirs.items():
         if v["counted"]:
-            parts.append(f"{d[0]}→{d[1]}: {v['analyzers']} of {v['counted']} counted points within {XTALK_OWN_DB:g} dB of the analyzer's own loopback")
+            said = []
+            if v["analyzers"] or not v["couldBe"]:
+                said.append(f"{v['analyzers']} of {v['counted']} counted points within {XTALK_OWN_DB:g} dB of the analyzer's own loopback reading")
+            if v["couldBe"]:
+                said.append(f"{v['couldBe']}{'' if said else ' of ' + str(v['counted']) + ' counted points'} within {XTALK_OWN_DB:g} dB"
+                            " of what the analyzer's own loopback could hide there (it read nothing over its noise)")
+            parts.append(f"{d[0]}→{d[1]}: " + ", ".join(said))
     least = min((ch["above"] for ch in chans.values()), default=None)
+    read = [ch["above"] for ch in chans.values() if not ch["ownIsBound"]]
+    least_read = min(read, default=None)
     text = ("Crosstalk against the analyzer's own loopback curve. " + "; ".join(parts) + "."
-            + (" Points that close are partly the analyzer's (or its cabling), not the device's." if any(v["analyzers"] for v in dirs.values()) else ""))
-    return {"channels": chans, "directions": dirs, "what": "Crosstalk", "unit": "dB", "close": least is not None and least < XTALK_OWN_DB,
-            "same": least is not None and least < SAME_DB, "least": least, "text": text, "at": base.get("at")}
+            + (" Points that close to a reading are partly the analyzer's (or its cabling), not the device's." if any(v["analyzers"] for v in dirs.values()) else "")
+            + (" Points that close to what it could hide could be partly the analyzer's: how much isn't known." if any(v["couldBe"] for v in dirs.values()) else ""))
+    return {"channels": chans, "directions": dirs, "what": "Crosstalk", "unit": "dB", "close": least_read is not None and least_read < XTALK_OWN_DB,
+            "same": least_read is not None and least_read < SAME_DB,
+            "couldBe": any(ch["ownIsBound"] and ch["above"] < XTALK_OWN_DB for ch in chans.values()),
+            "least": least, "text": text, "at": base.get("at")}
 
 
 def summary(base: Optional[dict]) -> Optional[dict]:

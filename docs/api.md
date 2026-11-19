@@ -1518,11 +1518,16 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   least, close, same, text, at}`. `own` is what the analyzer itself reads there (noise: its floor on the run's input
   range; THD+N: about, from that floor under the tone's level, its outputs' own noise on the run's output range under
   the generator's level, and its distortion at 0 dBV; crosstalk: its loopback curve at the device's worst point, per
-  direction `LR`/`RL`, with `directions {LR|RL: {own, above, analyzers, counted}}` per point and how many counted points
-  lie within 10 dB of it), `above` how many dB the
+  direction `LR`/`RL`, with `ownIsBound` true where the loopback read nothing over its noise there and `own` is only the
+  bound its noise could hide; `directions {LR|RL: {own, ownBound, above, analyzers, couldBe, counted}}` per point, with
+  how many counted points lie within 10 dB of an own counted reading (`analyzers`: partly the analyzer's) and of an own
+  bound (`couldBe`: they could be, no more); `close` and `same` follow only from a counted own reading, and against a
+  bound `couldBe` is true where the worst point lies within 10 dB of it), `above` how many dB the
   reading stands over it, `alone` (noise, 1 to 10 dB above) the reading with the analyzer's own taken off as powers.
-  `close` is under 6 dB above, `same` under 1 dB. Null when nothing is kept for the run's analyzer, rate and wiring,
-  for other bands than 20 Hz to 20 kHz, and for a weighted THD+N.
+  `close` is under 6 dB above (crosstalk: under 10 dB), `same` under 1 dB. Null when nothing is kept for the run's analyzer, rate and wiring,
+  for other bands than 20 Hz to 20 kHz, for a weighted THD+N, and for the baseline's own runs (in the project where
+  Check the analyzer kept it: run numbers start again in each project, and a run is set against the analyzer, rate,
+  wiring and gain before the inputs it was measured with in its own project).
 
 ## Results
 
