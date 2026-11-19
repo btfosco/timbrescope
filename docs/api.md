@@ -916,7 +916,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   A placeholder (`{level}`) in `name` or `ask` names one of the recipe's levels, and `note` takes none (it is the name
   the reading is kept under, never filled in): either is refused otherwise, as the recipe's `about` and `needs` are.
 - `limit`: a number in the measurement's unit to grade the step against (it becomes the project's limit for that
-  measurement); left out: the project's limit as it is (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or saved setup, in this run or an earlier one. The project keeps what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step; a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a recipe next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
+  measurement, and turns `limits.on` true). A noise step's own limit is a level in dBV, and the step grades the level
+  (`noise.grade` `Level` is set with it), unless its settings or its saved setup set `noise.grade` to the S/N, when it
+  is an S/N floor in dB. Left out: the project's limit as it is, while the project's limits are shown (`limits.on` true
+  when the run started); with them off the step has no verdict (`graded` stays `true`), even after an earlier step's
+  own limit turned them on (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or saved setup, in this run or an earlier one. The project keeps what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step; a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a recipe next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
   or fail only, never marginal (a production test's verdict); left out (or `true`), a pass close to its limit reads
   marginal as anywhere else. Anything but `true`, `false` or nothing is refused. The step's run record and its entry in
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
@@ -2579,7 +2583,8 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 0 dBV (`tvl`; over the whole sweep when no step lies there; set at the output, every step short of one that stopped
 it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
-most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out, and each carries `limitsOn`: whether `limits.on` was true when it was
+most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
+while `limits.on` was false when the run started: it has none), and each carries `limitsOn`: whether `limits.on` was true when it was
 graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
 film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as
 measured keep a verdict graded with limits on after they are turned off, and a recipe run's card, its `passed` and

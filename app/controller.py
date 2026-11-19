@@ -182,6 +182,9 @@ class Job:
         # the step now running leaves its limit to the project, whose noise limit is the other quantity: a level in dBV
         # where the step grades the S/N, or an S/N floor where it grades the level (_recipe_step_setup): not graded
         self.limit_unfit = False
+        # Show limits (limits.on) as it was when the run started: a step that leaves its limit to the project is graded
+        # against the project's limits only while they were shown
+        self.limits_on0 = False
         # the device's gain as the job's steps read it, in the order they read it: {load, hz, gain} (ohms, 0 for none; the
         # frequency read at; dB, the channel with more), a probe's reading kept whether or not its level could be reached
         # (_gain_so_far)
@@ -3445,6 +3448,7 @@ class Controller:
             # the load on the bench as the hookup confirmed it: the job keeps its own record from here (L2)
             job.bench_load = float(self.settings["session"].get("load") or 0.0) if self.settings["session"]["dut"] == "device" else 0.0
             job.checked = (clean, copy.deepcopy(self.settings))     # what the check above worked from: again for another order
+            job.limits_on0 = bool(self.settings["limits"]["on"])
             job.expect, job.expect_key, job.presets_seen = expect, tuple(plan), seen
             n = int(self.session.data.get("recipeRunCount", 0)) + 1
             self.session.data["recipeRunCount"] = n
@@ -5879,6 +5883,9 @@ class Controller:
                             snap.pop("moreLimits", None)
                         elif rstep is not None and job.limit_unfit:
                             snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
+                        elif rstep is not None and rstep["limit"] is None and not job.limits_on0:
+                            snap["limits"][m] = None       # the project's limits weren't shown when the run started: not graded
+                            snap.pop("moreLimits", None)
 
                     def progress(k, n, msg, m=m, i=i, of=of):
                         with self.lock:

@@ -146,6 +146,7 @@ def bench(c, ctl):
 def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_couldn_t_run_through(app):
     c, ctl, tmp = app
     bench(c, ctl)
+    c.set(limits={"on": True})                       # the project's limits shown: its steps are graded against them
     rid = c.save_recipe(TWO)["id"]
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
     # step 2 is refused at the ceiling: nothing louder played. Kept "couldn't run" while the rest goes on, the run ending
@@ -652,6 +653,7 @@ SERIES = {"name": "Every level", "session": {"dut": "device"}, "every": "level",
 def test_a_series_shows_every_round_by_a_pulldown_under_a_heading_that_sums_it_up(app):
     c, ctl, tmp = app
     bench(c, ctl)
+    c.set(limits={"on": True})                       # the project's limits shown: its steps are graded against them
     rid = c.save_recipe(SERIES)["id"]
     job = c.run_recipe(rid, wait=True, timeout=180, show=False)
     assert job["state"] == "done"
