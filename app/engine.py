@@ -881,6 +881,40 @@ def on_steady(p: float, noise: float, steady: Optional[float], need: float) -> b
     return steady is not None and (steady - noise) * need > p
 
 
+def _hann_kernel(d: float) -> float:
+    """The power a Hann-windowed line puts in a bin d bins from it, against its power in its own centre bin (a long record)."""
+    if abs(abs(d) - 1.0) < 1e-9:
+        return 0.25
+    return float((np.sinc(d) / (1.0 - d * d)) ** 2)
+
+
+def hum_skirts(pwr: np.ndarray, tones: Sequence[float], fs: int, mains: float, window_name: str = "hann") -> List[float]:
+    """For each step's tone: the power the mains' own lines (to HUM_ORDERS) put in its lobe through the window's skirt,
+    each line read from its own lobe (less the noise beside it) in the steps' per-bin median spectrum (a step's own tone
+    stands in one step only). A tone even MAINS_CLEAR_BINS from a 1 mV line reads -50 dB of it, with any number of steps;
+    steady_lobes needs STEADY_MIN_STEPS others to see it. Nothing (0) for a window other than Hann, or no mains."""
+    m = len(tones)
+    if not mains or window_name != "hann" or not m or pwr.shape[0] == 0:
+        return [0.0] * m
+    n = 2 * (pwr.shape[1] - 1)
+    hz, lobe = fs / n, M._LOBE[window_name]
+    med = np.median(pwr, axis=0)
+    lines = []
+    for h in mains_bins(float(mains), fs, n):
+        k = int(round(h))
+        if k - lobe < 1 or k + lobe + 18 >= len(med):
+            continue
+        p = float(med[k - lobe:k + lobe + 1].sum()) - (2 * lobe + 1) * M._local_noise(med, k, lobe) / M._median_factor(1)
+        if p > 0:
+            lines.append((h, p / sum(_hann_kernel(b - h) for b in range(k - lobe, k + lobe + 1))))
+    out = []
+    for f in tones:
+        k = int(round(f / hz))
+        out.append(sum(a * sum(_hann_kernel(b - h) for b in range(max(k - lobe, 1), k + lobe + 1))
+                       for h, a in lines if abs(k - h) > lobe))
+    return out
+
+
 MAINS_OTHER = {50.0: 60.0, 60.0: 50.0}
 MAINS_OTHER_FALSE = 1e-3           # a line of the other family counts where noise alone would pass this often, its positions together
 
@@ -939,8 +973,8 @@ def mains_move_checks(meta: dict, what: str) -> List[dict]:
     mv, dr = meta.get("moved") or [], meta.get("dropped") or []
     if mv:
         out.append({"level": "ok", "text": (
-            f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, to the nearest bin its hum can't reach "
-            f"({MAINS_CLEAR_BINS} bins or more from it), so the device's own hum isn't read as {what}: "
+            f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, to the nearest bin {MAINS_CLEAR_BINS} or more "
+            f"from it, out of the hum line's own lobe (a strong line's skirt reaching further is checked tone by tone): "
             + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
     if dr:
         out.append({"level": "warn", "text": (

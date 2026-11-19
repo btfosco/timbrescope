@@ -281,7 +281,13 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         row = rows.get(r["reading"])
         item = dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={})
         for c, k in (("L", 1), ("R", 2)):
-            if c not in r["channel"] or c not in graded or row is None or len(row) <= k:
+            if c not in r["channel"] or row is None or len(row) <= k:
+                continue
+            # a row with nothing under R holds a figure of the run under L (how many readings, over how long): it is the
+            # run's, read whichever channel played, so it is graded though L was silent; a channel's own figure, and one
+            # of the pair (R−L, a balance) which needs L, are held back for a silent channel
+            run = c == "L" and len(row) > 2 and row[2] == "" and "R−L" not in row[0] and "balance" not in row[0].lower()
+            if c not in graded and not run:
                 continue
             v, unit, _ = _parse(row[k])
             if (r["reading"], c) in raw:

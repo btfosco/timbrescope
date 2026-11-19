@@ -901,6 +901,31 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
     assert "At 10 kHz L &gt;121 dB the leak is below the noise" in t, t
 
 
+def test_a_mark_beside_a_tone_made_a_bound_by_hum_says_the_hum_not_below_the_noise(app):
+    """channels-04-b6-1: a 60 Hz device with Mains 50 Hz: the 63 Hz tone read the other family's hum and is a bound,
+    yet 'At 50 Hz' said 'the leak at one tone beside it is below the noise'. Now it names the hum, from the mark's own
+    flag or, for a run stored before it, from the graph's lists (crosstalk likewise)."""
+    c, ctl, tmp = app
+    c.new_project("Hum marks")
+    at = {"hz": 50.0, "db": None, "floor": 79.83, "tones": [41.0156, 62.9883], "mixed": True}
+    for mark, graph in ((dict(at, hum=True), {"hum": [], "mainsOther": []}), (at, {"hum": [], "mainsOther": [62.9883, 124.5117]})):
+        cm = {"channelsPlayed": "L", "graph": {"L": graph, "R": None},
+              "channels": {"L": {"worst": {"db": 62.3, "hz": 12500, "bound": False}, "floorWorst": 121.0, "counted": 2,
+                                 "at50": mark, "at60": mark, "at1k": None, "at10k": None, "at20k": None}, "R": None}}
+        c.set(noise={"mains": 50})
+        t = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');")
+        t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")))
+        assert "At 50 Hz L &gt;79 dB a bound: the hum at a tone beside it" in t, t
+        assert "below the noise" not in t[t.find("At 50 Hz"):t.find("At 1 kHz")], t
+    d = {"f": [950.0, 1000.0, 10000], "db": [-120.0, None, -110.0], "floor": [-140, -140, -140], "bound": [-131.0, -100.4, -131.0],
+         "driven": [0, 0, 0], "at10k": None, "at20k": None, "hum": [1000.0], "mainsOther": [],
+         "at1k": {"hz": 1000, "db": None, "floor": -100.4, "bound": True, "mixed": True, "hum": True},
+         "worst": {"hz": 10000, "db": -110.0, "bound": False}, "counted": 2, "boundMax": -100.4, "floorBest": -140}
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": d}, "level": -10}) + " }; return QA.tiles('xtalk');")
+    one = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")[t.find("At 1 kHz"):t.find("At 10 kHz")]))
+    assert "&lt; -100 dB a bound: the hum at a tone beside it" in one and "below the noise" not in one, one
+
+
 def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
     c, ctl, tmp = app
     bench(c, ctl)

@@ -468,3 +468,18 @@ def test_the_loopback_check_never_quotes_a_mean_no_channel_has():
     raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
                        {"IN L": "OUT L±", "IN R": "OUT R±"}, settings={"fr": {"level": -10.0, "range": 6}})
     assert [c["text"][:30] for c in r["checks"] if "loopback" in c["text"]] == ["Reads like a straight loopback"]
+
+
+def test_a_run_with_one_channel_played_prints_no_match_between_the_channels_even_if_stored():
+    # an fr run saved before the engine stopped storing it still holds a match made against the silent input; the
+    # window hides it, and so do the report, CSV, compare and limits (and a thd run's match likewise)
+    mt = {"at1kDb": -116.911, "bandDevDb": 29.878, "bandMaxDb": 29.878, "bandMaxAt": 20.0, "phase1kDeg": -116.4,
+          "phase10kDeg": -84.7, "phase20kDeg": -53.0, "phaseDevDeg": -179.4, "phaseDevAt": 30.8}
+    fr = {"meas": "fr", "channelsPlayed": "L", "refHz": 1000.0, "flatSpan": [20.0, 20000.0],
+          "channels": {"L": {"gain1k": 0.0}, "R": {"gain1k": -116.911}}, "match": mt}
+    labels = [row[0] for row in readings_rows("fr", fr)]
+    assert not any("R−L" in x for x in labels), labels
+    both = dict(fr, channelsPlayed="LR")
+    assert any(x.startswith("Channel match, R−L") for x in (row[0] for row in readings_rows("fr", both)))
+    thd = {"meas": "thd", "channelsPlayed": "R", "channels": {"L": {}, "R": {}}, "match": {"db": -0.2, "deg": 1.0}}
+    assert not any("R−L" in row[0] for row in readings_rows("thd", thd))

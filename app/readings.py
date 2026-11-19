@@ -304,7 +304,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         rows.append(["Noise density at 1 kHz, tone on"] + [_fmt((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000"), 2, "nV/√Hz") for c in "LR"])
         both("Wideband RMS", "rmsWide", 1, "dBV"); both("Peak, true (between samples)", "peakV", "sig", "V"); both("  the largest sample", "samplePeakV", "sig", "V")
         both("Crest factor", "crest", 2, "dB")
-        if r.get("match"):                      # one figure for the pair, across both columns; the phase a row of its own
+        # (only where both channels played: a run stored with one channel playing may still hold a match against the
+        # silent input, which the window doesn't show either)
+        if r.get("match") and set("LR") <= set(r.get("channelsPlayed") or (r.get("tone") or {}).get("channels") or "LR"):
             pair(rows, "Channel match, R−L", r["match"].get("db"), 3, "dB")
             pair(rows, "Phase between the channels, R−L", r["match"].get("deg"), 1, "°")
         if r.get("crosstalk"):
@@ -358,7 +360,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         ch = {c: ch.get(c) if c in played else None for c in "LR"}
         ref = _hz(r.get("refHz") or 1000.0)
         both("Gain at 1 kHz", "gain1k", 3, "dB")
-        mt = r.get("match") or {}
+        # the match between the channels only where both played (a run stored before this held one against the silent
+        # input; the window's tile checks the same)
+        mt = (r.get("match") or {}) if set("LR") <= set(played) else {}
         if mt.get("phaseDevDeg") is not None:           # one figure for the pair, across both columns (not one under L and again under R)
             pair(rows, "Channel match, R−L, at 1 kHz", mt.get("at1kDb"), 3, "dB")
             pair(rows, "  largest across " + W.hz_span(r.get("flatSpan")), mt.get("bandMaxDb"), 3, "dB")
@@ -537,6 +541,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return "—"
             if x.get("db") is not None:
                 return _fmt(x.get("db"), x.get("dp", 1), "dB")
+            if x.get("hum"):                    # a tone beside the mark read the input's hum, so is a bound
+                return "more than " + _fmt(_outward(x.get("floor"), 0, False), 0, "dB") + " (a bound: the hum at a tone beside it)"
             if x.get("mixed"):
                 return "more than " + _fmt(_outward(x.get("floor"), 0, False), 0, "dB") + " " + MIXED
             return "more than " + _fmt(_outward(x.get("floor"), 0, False) if key != "worst" else None, 0, "dB")
@@ -655,6 +661,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (a bound: nothing counted stands over it)"
             if v.get("db") is not None:
                 return _fmt(v["db"], v.get("dp", 1), "dB")
+            if v.get("hum"):                    # a tone beside the mark read the input's hum, so is a bound
+                return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + " (a bound: the hum at a tone beside it)"
             if v.get("mixed"):
                 return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + " " + MIXED
             return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + ", below the noise (a bound)"
