@@ -250,3 +250,68 @@ def test_a_step_that_grades_pass_or_fail_only_is_never_marginal():
     bad = LM.grade("thd", dict(res, channels={"L": {"thdn": -79.0}}), {"thd": -80.0}, marginal=False)
     assert bad["pass"] is False and bad["marginalOff"] is True
     assert LM.grade("thd", res, {"thd": None}, marginal=False) is None              # nothing to grade: no verdict
+
+
+def test_a_put_with_no_usable_points_is_refused_and_removes_nothing(tmp_path):
+    """api2-16: a PUT of a limit curve, the weighting curve or the correction curve whose body gave no points list removed
+    the curve that was set, answered 200, and a failing verdict turned to pass."""
+    from app.client import Client, ClientError
+    from app.server import AppServer
+    c = controller(tmp_path)
+    srv = AppServer(c, port=0, api_file=tmp_path / "api.json").start()
+    assert srv.port != 8403
+    try:
+        cl = Client(srv.url, srv.token)
+        run(c, "fr")
+        tight = [[20, 0.5, 1.0], [20000, 0.5, 1.0]]
+        cl.set_limit_curve("fr", tight, name="Tight")
+        assert c.results("fr")["verdict"]["pass"] is False
+        for body in ({"points": "20 0.5 1.0\n20000 0.5 1.0"}, {"points": {"20": [0.5, 1.0]}}, {"points": None}, {}, {"name": "Renamed"}):
+            with pytest.raises(ClientError) as e:
+                cl.request("PUT", "/api/v1/limits/curve/fr", body)
+            assert e.value.status == 400 and e.value.code == "bad_limit", body
+            assert c.more_limits()["curves"]["fr"]["name"] == "Tight" and c.results("fr")["verdict"]["pass"] is False
+        cl.set_weighting([[20, -10], [1000, 0], [20000, -10]], name="Mine")
+        cl.set_fr_curve([[20, 1], [1000, 0], [20000, 1]], name="Mic")
+        for route, kept in (("/api/v1/weighting", lambda: c.settings["userWeighting"]["name"] == "Mine"),
+                            ("/api/v1/fr/curve", lambda: c.settings["frCorrection"]["curve"]["name"] == "Mic")):
+            for body in ({"name": "Renamed"}, {}, {"points": "20 0"}):
+                with pytest.raises(ClientError) as e:
+                    cl.request("PUT", route, body)
+                assert e.value.status == 400 and e.value.code == "bad_curve" and kept(), (route, body)
+            cl.request("PUT", route, {"points": None})                     # asked plainly: cleared
+        assert "userWeighting" not in c.settings and not (c.settings.get("frCorrection") or {}).get("curve")
+        cl.delete_limit_curve("fr")
+        assert c.more_limits()["curves"] == {} and c.results("fr")["verdict"]["pass"] is True
+    finally:
+        c.shutdown()
+        srv.stop()
+
+
+def test_limits_on_readings_and_limit_curves_move_the_stamps_of_what_they_grade(tmp_path):
+    """api2-21: GET /results' verdict changed with a limit on a reading or a limit curve, but state.stamps didn't move, so
+    a script following the stamps kept a verdict that was no longer the app's."""
+    c = controller(tmp_path)
+    c.patch_settings({"tvf": {"pts": "1", "fft": 8192, "start": 100.0, "stop": 10000.0}})
+    for m in ("thd", "fr", "tvf"):
+        run(c, m)
+    st = lambda: dict(c.state()["stamps"])
+    s0 = st()
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": 5}])
+    s1 = st()
+    assert c.results("thd")["verdict"]["pass"] is False and s1["thd"] > s0["thd"]
+    assert s1["noise"] == s0["noise"]                                   # nothing on show there: nothing to fetch again
+    c.set_limit_curve("fr", {"points": [[20, 0.5, 1.0], [20000, 0.5, 1.0]]})
+    s2 = st()
+    assert s2["fr"] > s1["fr"] and s2["thd"] == s1["thd"] and s2["tvf"] == s1["tvf"]
+    c.set_limit_curve("tvf", {"points": [[100, -160], [10000, -160]]})
+    s3 = st()
+    assert s3["tvf"] > s2["tvf"] and s3["fr"] == s2["fr"]
+    c.set_limit_curve("tvf", {"points": [[100, -160], [10000, -160]]})     # the same again: nothing changed
+    assert st() == s3
+    # a setup bringing other limits moves them too
+    su = c.setup()
+    su["moreLimits"] = {"rules": [], "curves": {}}
+    c.apply_setup(su)
+    s4 = st()
+    assert all(s4[m] > s3[m] for m in ("thd", "fr", "tvf")) and c.results("thd")["verdict"]["pass"] is True

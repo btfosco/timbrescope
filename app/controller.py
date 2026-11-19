@@ -1056,14 +1056,13 @@ class Controller:
             # Saved before the IMD conventions became settings (November 2026), when "One tone" was simply the default:
             # it takes today's default with the rest. A choice of "One tone" made since is saved beside `sum`, and stays.
             s["imd"]["ccifRef"] = ST.SCHEMA["imd"]["ccifRef"].default
-        if isinstance(saved.get("userWeighting"), dict):     # the project's own weighting curve, beside the settings
-            s["userWeighting"] = saved["userWeighting"]
-        if isinstance(saved.get("frCorrection"), dict):      # and its response calibration and correction curve
-            s["frCorrection"] = saved["frCorrection"]
+        # the project's own weighting curve, its response calibration and correction curve, and its limits on other
+        # readings and limit curves, beside the settings: each passes the same check as when it is set, and one that
+        # fails is dropped (one NaN written into project.json had GET /state answer 500 for good)
+        checked, _ = Controller._checked_extras(saved)
+        s.update(checked)
         if isinstance(saved.get("speaker"), dict):           # and the loudspeaker impedance it predicts responses into
             s["speaker"] = saved["speaker"]
-        if isinstance(saved.get("moreLimits"), dict):        # and its limits on other readings and its limit curves
-            s["moreLimits"] = saved["moreLimits"]
         return s
 
     # -- revisions ------------------------------------------------------------------------------------------------------
@@ -7106,6 +7105,104 @@ class Controller:
             self._bump()
             return {"deleted": rid}
 
+    @staticmethod
+    def _weighting_points(points) -> list:
+        """A weighting curve's points, checked and sorted: [[Hz, dB], ...], 2 to 2000 of them, all finite (points at or
+        below 0 Hz are left out). Whatever route the curve comes by (PUT /weighting, a setup, a template, a project file)
+        it passes this; ApiError 400 bad_curve otherwise."""
+        try:
+            if not isinstance(points, list) or not all(isinstance(q, (list, tuple)) for q in points):
+                raise TypeError
+            pts = sorted([float(f), float(db)] for f, db in points if float(f) > 0)
+        except (TypeError, ValueError):
+            raise ApiError(400, "bad_curve", "points is a list of [Hz, dB].")
+        if len(pts) < 2 or len(pts) > 2000 or not all(math.isfinite(v) for p in pts for v in p):
+            raise ApiError(400, "bad_curve", "A weighting curve needs 2 to 2000 points, [Hz, dB], all finite.")
+        return pts
+
+    @staticmethod
+    def _fr_curve_points(points) -> list:
+        """A correction curve's points, checked and sorted: [[Hz, dB] or [Hz, dB, degrees], ...], 2 to 5000 of them, all
+        finite, phase for every point or for none. ApiError 400 bad_curve otherwise, whatever the route."""
+        try:
+            if not isinstance(points, list) or not all(isinstance(q, (list, tuple)) for q in points):
+                raise TypeError
+            pts = sorted([float(v) for v in q[:3]] for q in points if float(q[0]) > 0)
+        except (TypeError, ValueError, IndexError):
+            raise ApiError(400, "bad_curve", "points is a list of [Hz, dB] or [Hz, dB, degrees].")
+        if len(pts) < 2 or len(pts) > 5000 or any(len(q) < 2 for q in pts) or not all(math.isfinite(v) for q in pts for v in q):
+            raise ApiError(400, "bad_curve", "A correction curve needs 2 to 5000 points, [Hz, dB] or [Hz, dB, degrees], all finite.")
+        if not all(len(q) > 2 for q in pts):
+            pts = [q[:2] for q in pts]             # phase for every point, or for none
+        return pts
+
+    @staticmethod
+    def _fr_cal_ok(cal) -> bool:
+        """Whether a stored loopback calibration (frCorrection.cal, as set_fr_calibration makes one) is one the analysis can
+        take: f, 3 or more finite frequencies above 0 Hz, rising; L and R each absent or {gain, phase}, as many finite
+        values as f; the sample rate a number."""
+        def finite(xs, n=None):
+            return (isinstance(xs, list) and (n is None or len(xs) == n)
+                    and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in xs))
+        if not isinstance(cal, dict):
+            return False
+        f = cal.get("f")
+        if not finite(f) or len(f) < 3 or f[0] <= 0 or any(b <= a for a, b in zip(f, f[1:])):
+            return False
+        for c in "LR":
+            ch = cal.get(c)
+            if ch is None:
+                continue
+            if not isinstance(ch, dict) or not finite(ch.get("gain"), len(f)) or not finite(ch.get("phase"), len(f)):
+                return False
+        rate = cal.get("rate")
+        return rate is None or (isinstance(rate, (int, float)) and not isinstance(rate, bool) and math.isfinite(rate))
+
+    @classmethod
+    def _checked_extras(cls, src: dict) -> tuple:
+        """What rides beside the settings (userWeighting, frCorrection, moreLimits) in a setup, a template or a project
+        file, each passed through the same checks as PUT /weighting, PUT /fr/curve and the limit routes: ({key: value
+        checked, None where src has it as none}, [what was refused and why]). A key src doesn't carry as a dict is left
+        out of the first, so the caller keeps what it has."""
+        out, refused = {}, []
+        uw = src.get("userWeighting")
+        if isinstance(uw, dict):
+            try:
+                out["userWeighting"] = {"name": (str(uw.get("name") or "User").strip() or "User")[:60],
+                                        "points": cls._weighting_points(uw.get("points"))}
+            except ApiError as e:
+                refused.append(f"userWeighting: {e.message}")
+        fc = src.get("frCorrection")
+        if isinstance(fc, dict):
+            new, ok = {}, True
+            if fc.get("cal") is not None:
+                if cls._fr_cal_ok(fc["cal"]):
+                    new["cal"] = copy.deepcopy(fc["cal"])
+                else:
+                    ok = False
+                    refused.append("frCorrection.cal: not a loopback calibration this app can take (f, 3 or more rising "
+                                   "frequencies; L and R each {gain, phase} at those frequencies, all finite)")
+            cv = fc.get("curve")
+            if cv is not None:
+                try:
+                    if not isinstance(cv, dict):
+                        raise ApiError(400, "bad_curve", "{name?, points: [[Hz, dB] or [Hz, dB, degrees], ...]}.")
+                    new["curve"] = {"name": (str(cv.get("name") or "Curve").strip() or "Curve")[:60],
+                                    "points": cls._fr_curve_points(cv.get("points"))}
+                except ApiError as e:
+                    ok = False
+                    refused.append(f"frCorrection.curve: {e.message}")
+            if ok:
+                out["frCorrection"] = new
+        ml = src.get("moreLimits")
+        if isinstance(ml, dict):
+            try:
+                out["moreLimits"] = {"rules": LM.check_rules(ml.get("rules") or []),
+                                     "curves": {k: LM.check_curve(k, v) for k, v in (ml.get("curves") or {}).items()}}
+            except LM.LimitError as e:
+                refused.append(f"limits on readings: {e}")
+        return out, refused
+
     def set_user_weighting(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
         """The project's own weighting curve: [[Hz, dB], ...], or a text file of two columns (Hz, dB; anything else on
         a line, commas, tabs and headers, is ignored). None clears it."""
@@ -7126,12 +7223,7 @@ class Controller:
             if points is None:
                 self.settings.pop("userWeighting", None)
             else:
-                try:
-                    pts = sorted([float(f), float(db)] for f, db in points if float(f) > 0)
-                except (TypeError, ValueError):
-                    raise ApiError(400, "bad_curve", "points is a list of [Hz, dB].")
-                if len(pts) < 2 or len(pts) > 2000 or not all(math.isfinite(v) for p in pts for v in p):
-                    raise ApiError(400, "bad_curve", "A weighting curve needs 2 to 2000 points, [Hz, dB], all finite.")
+                pts = self._weighting_points(points)
                 self.settings["userWeighting"] = {"name": (str(name or "User").strip() or "User")[:60], "points": pts}
             for m in ("thd", "noise"):
                 if self.current[m] and self.settings[m].get("weight") == "User":
@@ -7257,7 +7349,20 @@ class Controller:
             ml = self.settings.get("moreLimits") or {}
             return {"rules": copy.deepcopy(ml.get("rules") or []), "curves": copy.deepcopy(ml.get("curves") or {})}
 
+    def _restamp_limits(self, was: Optional[dict], now: Optional[dict], skip: Optional[dict] = None) -> None:
+        """Raise the stamp of each measurement on show whose verdict the change of limits on readings or limit curves
+        (moreLimits, `was` to `now`) can change: GET /results grades with them, so a script that follows the stamps
+        fetches it again. `skip`: stamps as they stood before something that may have raised them already."""
+        def key(ml, m):
+            ml = ml or {}
+            rules, curve = ml.get("rules") or [], (ml.get("curves") or {}).get(m)
+            return (bool(rules) or bool(curve), [r for r in rules if r.get("meas") == m], curve)
+        for m in ST.MEASUREMENTS:
+            if self.current.get(m) and key(was, m) != key(now, m) and (skip is None or self._stamps.get(m) == skip.get(m)):
+                self._stamps[m] = self._stamps.get(m, 0) + 1
+
     def _set_more_limits(self, rules=None, curves=None) -> dict:
+        was = copy.deepcopy(self.settings.get("moreLimits"))
         ml = self.more_limits()
         if rules is not None:
             ml["rules"] = rules
@@ -7267,6 +7372,7 @@ class Controller:
             self.settings["moreLimits"] = ml
         else:
             self.settings.pop("moreLimits", None)
+        self._restamp_limits(was, self.settings.get("moreLimits"))
         self._save_settings()
         self._bump()
         return self.more_limits()
@@ -7391,14 +7497,7 @@ class Controller:
             if points is None:
                 (self.settings.get("frCorrection") or {}).pop("curve", None)
                 return self._fr_changed()
-            try:
-                pts = sorted([float(v) for v in q[:3]] for q in points if float(q[0]) > 0)
-            except (TypeError, ValueError, IndexError):
-                raise ApiError(400, "bad_curve", "points is a list of [Hz, dB] or [Hz, dB, degrees].")
-            if len(pts) < 2 or len(pts) > 5000 or any(len(q) < 2 for q in pts) or not all(math.isfinite(v) for q in pts for v in q):
-                raise ApiError(400, "bad_curve", "A correction curve needs 2 to 5000 points, [Hz, dB] or [Hz, dB, degrees], all finite.")
-            if not all(len(q) > 2 for q in pts):
-                pts = [q[:2] for q in pts]             # phase for every point, or for none
+            pts = self._fr_curve_points(points)
             self.settings.setdefault("frCorrection", {})["curve"] = {"name": (str(name or "Curve").strip() or "Curve")[:60], "points": pts}
             self._log("project", f"Correction curve {name or 'Curve'}: {len(pts)} points")
             return self._fr_changed()
@@ -7654,6 +7753,8 @@ class Controller:
             demo = self.settings["analyzer"]["demo"]
             self.settings = self._no_384(self._merge_defaults(sess.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = demo
+            for why in self._checked_extras(sess.data.get("settings") or {})[1]:
+                self._log("project", f"Left out of the project's settings, as it couldn't be used: {why}")
         self.current = {m: None for m in ST.MEASUREMENTS}
         for r in sess.runs if sess else []:
             self.current[r["meas"]] = r["id"]
@@ -7738,18 +7839,14 @@ class Controller:
             # what goes on beside the settings, kept to put back where the settings are refused as a whole (409 busy: a
             # held field of the Project page's while a recipe runs), so nothing of the setup is applied then
             extras = {k: copy.deepcopy(self.settings[k]) for k in ("userWeighting", "frCorrection", "moreLimits") if k in self.settings}
-            uw = setup.get("userWeighting")
-            if isinstance(uw, dict) and uw.get("points"):
-                self.settings["userWeighting"] = {"name": str(uw.get("name") or "User")[:60], "points": uw["points"]}
-            if isinstance(setup.get("frCorrection"), dict):
-                self.settings["frCorrection"] = copy.deepcopy(setup["frCorrection"])
-            ml = setup.get("moreLimits")
-            if isinstance(ml, dict):
-                try:
-                    self.settings["moreLimits"] = {"rules": LM.check_rules(ml.get("rules") or []),
-                                                   "curves": {k: LM.check_curve(k, v) for k, v in (ml.get("curves") or {}).items()}}
-                except LM.LimitError as e:
-                    ignored.append(f"limits on readings: {e}")
+            # each passes the same check as when it is PUT on its own (and as when a project is opened): what is refused
+            # is listed, not applied, and what was in force stays
+            checked, refused = self._checked_extras(setup)
+            ignored += refused
+            for k, v in checked.items():
+                self.settings[k] = v
+            moved = {k for k in checked if checked[k] != extras.get(k)}
+            stamps0 = dict(self._stamps)
             if patch:
                 try:
                     self.patch_settings(patch)
@@ -7760,6 +7857,21 @@ class Controller:
                         else:
                             self.settings.pop(k, None)
                     raise
+            if moved:
+                # the runs on show that the changed curves touch are worked out again (as PUT /weighting, PUT /fr/curve and
+                # the limit routes do), unless the settings just did so; then the project keeps it and the state moves
+                again = set()
+                if "userWeighting" in moved:
+                    again |= {m for m in ("thd", "noise") if self.settings[m].get("weight") == "User"}
+                if "frCorrection" in moved:
+                    again |= {"fr", "tvf", "tvl"}
+                for m in sorted(again):
+                    if self.current[m] and self._stamps.get(m) == stamps0.get(m):
+                        self._reanalyse(m)
+                if "moreLimits" in moved:
+                    self._restamp_limits(extras.get("moreLimits"), self.settings.get("moreLimits"), skip=stamps0)
+                self._save_settings()
+                self._bump()
             self._log("project", f"Setup applied from {setup.get('from') or 'a file'}: {applied} settings"
                                  + (f", {len(ignored)} left out" if ignored else ""))
             return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored}

@@ -3805,3 +3805,74 @@ def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
         assert any(e["text"].startswith("Live stopped:") for e in c.log())
     finally:
         c.shutdown()
+
+
+def _noise_l(c):
+    return c.results("noise")["results"]["channels"]["L"]["rms"]
+
+
+def test_a_setup_bringing_another_weighting_curve_works_the_run_on_show_out_again(ctl):
+    """api2-7: a setup carrying only another weighting curve left the run on show made with the old one (20 dB off),
+    with neither the rev nor the stamp moved."""
+    ctl.patch_settings({"noise": {"weight": "User"}})
+    ctl.set_user_weighting("Flat", [[20, 0], [1000, 0], [20000, 0]])
+    confirm(ctl)
+    finish(ctl, ctl.run("noise"))
+    was = _noise_l(ctl)
+    setup = ctl.setup()
+    setup["userWeighting"] = {"name": "Minus 20", "points": [[20, -20], [1000, -20], [20000, -20]]}
+    rev, stamp = ctl.rev, ctl.state()["stamps"]["noise"]
+    r = ctl.apply_setup(setup)
+    assert r["changed"] == 0 and r["ignored"] == []
+    assert ctl.rev > rev and ctl.state()["stamps"]["noise"] > stamp
+    assert _noise_l(ctl) == pytest.approx(was - 20, abs=0.2)
+    assert ctl.session.data["settings"]["userWeighting"]["name"] == "Minus 20"        # the project keeps it
+
+
+def test_what_a_setup_carries_beside_the_settings_is_checked_and_a_damaged_project_still_opens(tmp_path):
+    """api2-8: a setup's weighting curve and response correction were taken unchecked; one NaN had GET /state answer 500
+    for good, also after the project was opened again."""
+    import json as _json
+    from app.client import Client
+    from app.server import AppServer
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Test")
+    c.patch_settings(QUICK)
+    c.patch_settings({"noise": {"weight": "User"}})
+    c.connect()
+    srv = AppServer(c, port=0, api_file=tmp_path / "api.json").start()
+    assert srv.port != 8403
+    try:
+        cl = Client(srv.url, srv.token)
+        c.set_user_weighting("Flat", [[20, 0], [20000, 0]])
+        good = copy.deepcopy(c.settings["userWeighting"])
+        bad = {"userWeighting": [{"name": "Text", "points": "20 0\n20000 0"}, {"name": "One", "points": [[1000, 0]]},
+                                 {"name": "NaN", "points": [[20, float("nan")], [20000, 0]]}],
+               "frCorrection": [{"cal": 5}, {"cal": {"f": [20, 1000], "L": {"gain": [0, 0], "phase": [0, 0]}}},
+                                {"curve": {"name": "x", "points": "nope"}}]}
+        for k, vals in bad.items():
+            for v in vals:
+                su = c.setup()
+                su[k] = v
+                r = cl.request("POST", "/api/v1/setup", {"setup": su})
+                assert any(x.startswith(k) for x in r["ignored"]), (k, v, r)
+                assert c.settings.get("userWeighting") == good
+                cl.state()
+                cl.request("GET", "/api/v1/fr/correction")
+        confirm(c)
+        finish(c, c.run("noise"))
+        # a NaN written into project.json by hand: the project opens, the curve is left out, and the state answers
+        path = c.session.path
+        c.close_project()
+        f = path / "project.json"
+        data = _json.loads(f.read_text())
+        data["settings"]["userWeighting"] = {"name": "NaN", "points": [[20, float("nan")], [20000, 0]]}
+        data["settings"]["frCorrection"] = {"cal": {"f": "x"}}
+        f.write_text(_json.dumps(data))
+        c.open_project(str(path))
+        assert "userWeighting" not in c.settings and "frCorrection" not in c.settings
+        assert cl.state()["settings"] and cl.request("GET", "/api/v1/fr/correction") == {"cal": None, "curve": None}
+        assert any("couldn't be used: userWeighting" in e["text"] for e in c.log())
+    finally:
+        c.shutdown()
+        srv.stop()
