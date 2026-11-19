@@ -39,7 +39,7 @@ def main() -> int:
     c.set(path={"mode": "Balanced", "chan": "Both"})
     for rate in [int(x) for x in a.rates.split(",")]:
         c.set(analyzer={"rate": rate})
-        c.confirm_hookup(by=a.by)
+        c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         top = rate * 0.05
         for shape, f, vpp in (("Square", 1000, 2.0), ("Square", 50, 2.0), ("Square", top, 2.0), ("Triangle", 1000, 2.0)):
             c.set(wave={"shape": shape, "freq": f, "vpp": vpp, "drive": "Generator", "fft": 131072 if f < 100 else 65536,

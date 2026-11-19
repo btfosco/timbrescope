@@ -125,7 +125,7 @@ def test_the_points_over_http(tmp_path):
         c.connect()
         c.new_project("Over HTTP")
         c.set(**QUICK)
-        c.confirm_hookup(by="the test")
+        c.confirm_hookup(key=c.hookup()["key"], by="the test")
         job = c.run("tvf")
         got, series = [], None
         while True:

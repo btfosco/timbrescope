@@ -32,7 +32,7 @@ def main() -> int:
         lines.append(t)
     c.new_project("Crosstalk check " + time.strftime("%d %b %H.%M"), location=a.location, dut="none")
     c.set(analyzer={"rate": 48000}, path={"mode": "Balanced", "chan": "Both"})
-    c.confirm_hookup(by=a.by)
+    c.confirm_hookup(key=c.hookup()["key"], by=a.by)
     for fft in (32768, 131072):
         c.set(xtalk={"level": 0.0, "drive": "Generator", "pts": "ISO", "fft": fft, "range": "Auto"})
         job = c.run("xtalk", wait=True, timeout=900)

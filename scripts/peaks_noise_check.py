@@ -41,7 +41,7 @@ def main() -> int:
 
     c.new_project("Peaks and noise check " + time.strftime("%d %b %H.%M"), location=a.location, dut="none")
     c.set(analyzer={"rate": 48000}, path={"mode": "Balanced", "chan": "Both"})
-    c.confirm_hookup(by=a.by)
+    c.confirm_hookup(key=c.hookup()["key"], by=a.by)
 
     c.set(thd={"wave": "Sine", "freq": 1000.0, "level": -6.0, "fft": 65536, "avg": 1, "range": "Auto", "drive": "Generator"})
     job = c.run("thd", wait=True, timeout=300)

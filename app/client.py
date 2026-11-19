@@ -4,6 +4,7 @@
     c = Client()                         # finds the running app through ~/.timbrescope/api.json
     c.connect(demo=False)
     c.set(thd={"freq": 1000, "level": -6})
+    print(c.hookup()["checks"])          # read out to the person at the bench
     c.confirm_hookup(by="Sam, at the bench: balanced loopback cables on both channels")
     job = c.run("thd", wait=True)
     print(c.results("thd")["results"]["channels"]["L"]["thdn"])
@@ -41,6 +42,10 @@ class Client:
                 raise ClientError(0, "no_app", f"The app isn't running, or {api_file} is missing: start it with python -m app")
             url, token = url or info["url"], token or info["token"]
         self.url, self.token, self.timeout = url.rstrip("/"), token, timeout
+        # what this client last read, so that a confirmation or a Continue is of what was read, never of what is up when
+        # it is sent: the hookup's key (hookup()), and each job's prompt number (job(), wait())
+        self.hookup_read: Optional[str] = None
+        self.prompts_read: Dict[str, int] = {}
 
     # -- transport ------------------------------------------------------------------------------------------------------
     def request(self, method: str, path: str, body: Optional[dict] = None, query: Optional[dict] = None,
@@ -123,18 +128,28 @@ class Client:
         return self.request("POST", "/api/v1/settings/revert", {"measurement": measurement, "kind": kind}, timeout=60)
 
     def hookup(self):
-        """The hookup checks for the current wiring, and whether they're confirmed."""
-        return self.get("/api/v1/hookup")
+        """The hookup checks for the current wiring, and whether they're confirmed. Its `key` is kept: confirm_hookup
+        without one confirms the checks of this read."""
+        h = self.get("/api/v1/hookup")
+        self.hookup_read = h.get("key")
+        return h
 
     def confirm_hookup(self, by: str, checks: Optional[List[bool]] = None, key: Optional[str] = None):
-        """Confirm the hookup's checks. Only after the person at the bench has confirmed the hookup. A script that reads
-        the checks out to a person passes the `key` it read with them (GET /hookup's), so what is recorded is what the
-        person was told: if the hookup has changed since, it is refused 409 hookup_changed. Left out, `checks` and `key`
-        are filled in from one read of GET /hookup made now (every check true, and that read's key)."""
-        if checks is None or key is None:
-            h = self.hookup()
-            checks = [True] * len(h["checks"]) if checks is None else checks
-            key = h["key"] if key is None else key
+        """Confirm the hookup's checks. Only after the person at the bench has confirmed the hookup. `key`: the key read
+        with the checks the person was given; left out, the key of this client's last hookup() read. Either way what is
+        recorded is what the person was told: if the hookup has changed since, it is refused (ClientError 409
+        hookup_changed) and nothing is recorded. Never the hookup as it is when this is sent: with no key given and no
+        hookup() read by this client, it is refused here (ClientError 400 bad_request) and nothing is sent. `checks`
+        left out: every one of that key's checks true."""
+        if key is None:
+            key = getattr(self, "hookup_read", None)
+            if key is None:
+                raise ClientError(400, "bad_request", "No hookup key: this client hasn't read the hookup's checks. Read them "
+                                                      "(hookup()), have the person at the bench confirm them, then confirm "
+                                                      "with the key read with them. Nothing was sent.")
+        if checks is None:
+            h = self.get("/api/v1/hookup")          # the count only: a key other than this one is refused whatever is sent
+            checks = [True] * len(h["checks"])
         return self.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "key": key, "by": by})
 
     def revoke_hookup(self):
@@ -167,9 +182,18 @@ class Client:
         job = self.request("POST", "/api/v1/sequence", self._shown({"measurements": list(measurements)}, show))
         return self.wait(job["id"], timeout) if wait else job
 
+    def _read_prompt(self, j: Any) -> Any:
+        """Keep the number of the prompt a job read shows (continue_job without one answers that one)."""
+        n = (j.get("prompt") or {}).get("n") if isinstance(j, dict) else None
+        if isinstance(n, int) and isinstance(j.get("id"), str):
+            if not hasattr(self, "prompts_read"):
+                self.prompts_read = {}
+            self.prompts_read[j["id"]] = n
+        return j
+
     def job(self, jid: str):
-        """A job: state, progress, run ids, results, error."""
-        return self.get(f"/api/v1/jobs/{jid}")
+        """A job: state, progress, run ids, results, error. The number of a prompt it shows is kept for continue_job."""
+        return self._read_prompt(self.get(f"/api/v1/jobs/{jid}"))
 
     def job_points(self, jid: str, after: int = 0, series: Optional[int] = None):
         """The points of the sweep a job is running, as far as it has got: {measurement, series, xUnit, count, after,
@@ -183,7 +207,7 @@ class Client:
         end = time.monotonic() + timeout
         while True:
             left = end - time.monotonic()
-            j = self.request("GET", f"/api/v1/jobs/{jid}/wait", query={"timeout": max(0.1, min(60.0, left))}, timeout=75)
+            j = self._read_prompt(self.request("GET", f"/api/v1/jobs/{jid}/wait", query={"timeout": max(0.1, min(60.0, left))}, timeout=75))
             if j["state"] != "running" or left <= 0:
                 return j
 
@@ -343,13 +367,17 @@ class Client:
     def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None, prompt: Optional[int] = None):
         """A waiting job: carry on, only once the person at the bench has done what its prompt asks. by: who said so, and
         how; left out, the app records the project's operator, else this computer's user. answer: what they typed, where
-        the prompt asks for something to note down. prompt: the number of the prompt answered (the job's prompt["n"]): a
-        script that showed a prompt to a person passes the n it showed, so a Continue meant for a stop already answered
-        never answers the next one (ClientError 409 prompt_changed, nothing carried on). Left out, the prompt up now is
-        read and answered."""
+        the prompt asks for something to note down. prompt: the number of the prompt answered (the job's prompt["n"], as
+        shown to the person), so a Continue meant for a stop already answered never answers the next one (ClientError 409
+        prompt_changed, nothing carried on). Left out, the number of the last prompt this client read of the job (job(),
+        wait()); never the prompt up when this is sent: with none read, it is refused here (ClientError 400 bad_request)
+        and nothing is sent."""
         if prompt is None:
-            # 0 is no prompt's number: a job that isn't waiting answers not_waiting
-            prompt = (self.job(jid).get("prompt") or {}).get("n", 0)
+            prompt = getattr(self, "prompts_read", {}).get(jid)
+            if prompt is None:
+                raise ClientError(400, "bad_request", f"No prompt: this client hasn't read a prompt of job {jid}. Read it "
+                                                      "(job(), wait()), show it to the person at the bench, and Continue with "
+                                                      "its number once they have done it. Nothing was sent.")
         body = {"prompt": prompt}
         if by is not None:
             body["by"] = by
@@ -849,8 +877,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
     p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has said it is so)")
     p.add_argument("--by", required=True, help="who confirmed it, and how: kept in the project's log")
-    p.add_argument("--key", help="the key the hookup command gave with the checks that were read out: refused if the hookup "
-                                 "has changed since (left out: the hookup as it is now)")
+    p.add_argument("--key", required=True, help="the key the hookup command gave with the checks that were read out: refused "
+                                                "if the hookup has changed since")
     sub.add_parser("revoke", help="withdraw the hookup's confirmation: nothing plays until it is confirmed again")
     sub.add_parser("outputs-off", help="silence the outputs now, whatever is playing")
     p = sub.add_parser("run", help="run a measurement once, as its page is set")
@@ -889,7 +917,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("id", help="the job's id")
     p.add_argument("--by", help="who did it, and how they said so (left out: the project's operator, else this computer's user)")
     p.add_argument("--answer", help="what the job asked to have typed (a recipe's note, a reading taken by hand)")
-    p.add_argument("--prompt", type=int, help="the number of the prompt answered (the job's prompt.n, as shown); left out: the one up now")
+    p.add_argument("--prompt", type=int, required=True, help="the number of the prompt answered (the job's prompt.n, as the job "
+                                                             "command showed it): refused if the job asks something else now")
     p = sub.add_parser("live", help="live mode on Level & distortion or Noise & hum: live start thd, live latest, live keep, live stop")
     p.add_argument("action", choices=["start", "stop", "latest", "keep"], help="start it, stop it, the latest block's readings, keep what is on show as a run")
     p.add_argument("measurement", nargs="?", choices=["thd", "noise"], help="with start: which")

@@ -40,7 +40,7 @@ def main() -> int:
 
     c.new_project("Analysis check " + time.strftime("%d %b %H.%M"), location=a.location, dut="none")
     c.set(analyzer={"rate": 48000}, path={"mode": "Balanced", "chan": "Both"})
-    c.confirm_hookup(by=a.by)
+    c.confirm_hookup(key=c.hookup()["key"], by=a.by)
 
     c.set(fr={"method": "Chirp", "len": 262144, "level": -6.0, "drive": "Generator", "range": "Auto", "start": 10.0, "stop": 23000.0})
     job = c.run("fr", wait=True, timeout=600)
