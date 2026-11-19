@@ -899,3 +899,65 @@ def test_live_two_quick_level_changes_play_the_second_as_the_status_says(tmp_pat
         _stop_fades_at_once(c, sess)
     finally:
         c.shutdown()
+
+
+# -- Only the outputs the confirmed hookup names play ---------------------------------------------------------------------
+import numpy as np                                                          # noqa: E402
+from qa403 import NotArmed                                                  # noqa: E402
+
+
+def _armed_for(channels):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=False)
+    qa = QA403(fake, settle_s=0.0, via6_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, channels=channels)
+    streams = []
+    inner = fake.stream
+    fake.stream = lambda out, *a: streams.append(out) or inner(out, *a)
+    return qa, fake, streams
+
+
+def test_the_driver_refuses_a_signal_on_an_output_it_wasnt_armed_for():
+    # armed for the hookup's outputs (OUT L alone): a tone or a waveform on OUT R is refused before anything streams
+    qa, fake, streams = _armed_for("L")
+    assert qa.armed_channels == "L"
+    with pytest.raises(NotArmed, match="OUT R is not among the outputs the confirmed hookup names"):
+        qa.record(8192, tone_hz=1000.0, tone_dbv=-20.0, channels="LR")
+    with pytest.raises(NotArmed, match="OUT R"):
+        qa.record(8192, tone_hz=1000.0, tone_dbv=-20.0, channels="R")
+    x = 0.1 * np.sin(2 * np.pi * 1000 * np.arange(8192 + 2 * qa_lead(qa)) / qa.sample_rate)
+    with pytest.raises(NotArmed, match="OUT R"):
+        qa.record_waveform(8192, left=x, right=x)
+    assert streams == []
+    qa.record(8192, tone_hz=1000.0, tone_dbv=-20.0, channels="L")         # the output it was armed for plays
+    qa.record_waveform(8192, left=x, right=np.zeros_like(x))                # and silence on the other is no signal
+    qa.record(8192)                                                         # nothing playing needs no arming at all
+    assert len(streams) == 3
+    with pytest.raises(ValueError):
+        qa.arm(0.0, channels="B")
+    qa.arm(0.0)                                                             # by default both, as before
+    qa.record(8192, tone_hz=1000.0, tone_dbv=-20.0, channels="LR")
+
+
+def qa_lead(qa):
+    from qa403 import signals
+    return signals.lead_frames(qa.sample_rate)
+
+
+def test_live_refuses_a_tone_on_an_output_it_wasnt_armed_for_and_fades_out_when_re_armed_without_it():
+    qa, fake, _ = _armed_for("R")
+    with pytest.raises(NotArmed, match="OUT L"):
+        qa.live(block=8192, tone_hz=1000.0, tone_dbv=-20.0, channels="L")
+    z = np.zeros(4800)
+    with pytest.raises(NotArmed, match="OUT L"):
+        qa.live(block=8192, waveform=(0.1 * np.sin(2 * np.pi * 1000 * np.arange(4800) / 48000), z))
+    with qa.live(block=8192, tone_hz=1000.0, tone_dbv=-20.0, channels="R", queue_blocks=2, wait_when_full=True) as sess:
+        with pytest.raises(NotArmed, match="OUT L"):
+            sess.set_tone(1000.0, -20.0, "LR")
+        for _ in range(3):
+            assert sess.next_block(10) is not None
+        assert sess._tone is not None
+        qa.arm(0.0, channels="L")                                           # armed again, for the other output alone
+        for _ in range(3):
+            assert sess.next_block(10) is not None
+        assert sess._tone is None                                           # what played on OUT R faded out

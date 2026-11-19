@@ -153,6 +153,7 @@ class QA403:
         # time.monotonic(); None otherwise. Disarming doesn't stop a block in flight: it plays to its end (see playing).
         self._playing_until: Optional[float] = None
         self.output_wiring = "unbalanced"     # set by arm()
+        self.armed_channels = "LR"            # set by arm(): the outputs the confirmed hookup names, the only ones that play
         if input_wiring not in WIRINGS:
             raise ValueError(f"input wiring {input_wiring!r}: choose one of {WIRINGS}")
         self.input_wiring = input_wiring      # labels recordings; the hardware always reads IN+ minus IN-
@@ -461,15 +462,28 @@ class QA403:
         return need
 
     # -- arming -----------------------------------------------------------------------------------------------------
-    def arm(self, ceiling_dbv: float = 0.0, output: str = "unbalanced") -> None:
+    def arm(self, ceiling_dbv: float = 0.0, output: str = "unbalanced", channels: str = "LR") -> None:
         """Allow signals up to `ceiling_dbv` (RMS of a sine) at the device, for the output wiring the user confirmed:
-        "unbalanced" (OUT+ only) or "balanced" (OUT+ and OUT-). Call only after that hookup has been confirmed. After a
-        block read past the inputs' limit (input_over) nothing plays, armed or not, until input_over is set back to None."""
+        "unbalanced" (OUT+ only) or "balanced" (OUT+ and OUT-), on the outputs that hookup names (`channels`: "L", "R"
+        or "LR"); a signal on any other output is refused (NotArmed). Call only after that hookup has been confirmed.
+        After a block read past the inputs' limit (input_over) nothing plays, armed or not, until input_over is set back
+        to None."""
         self._need()
         if output not in WIRINGS:
             raise ValueError(f"output wiring {output!r}: choose one of {WIRINGS}")
+        if channels not in ("L", "R", "LR"):
+            raise ValueError("channels is 'L', 'R' or 'LR'")
         self.ceiling_dbv = float(ceiling_dbv)
         self.output_wiring = output
+        self.armed_channels = channels
+
+    def _need_outputs(self, plays: str) -> None:
+        """Refuse a signal on an output the hookup armed for doesn't name (arm's channels): NotArmed, before it plays.
+        `plays`: the outputs that carry something ("L", "R", "LR" or "")."""
+        off = [f"OUT {c}" for c in "LR" if c in plays and c not in self.armed_channels]
+        if off:
+            raise NotArmed(f"{' and '.join(off)} {'is' if len(off) == 1 else 'are'} not among the outputs the confirmed hookup "
+                           "names: nothing played.")
 
     def disarm(self) -> None:
         self.ceiling_dbv = None
@@ -624,9 +638,11 @@ class QA403:
         freq = tone_hz
         at_device = (out_l, out_r)
         scale = self.out_scale
+        plays = ("L" if np.any(out_l) else "") + ("R" if np.any(out_r) else "")
         if playing:
             self._no_playing()
             self._check_ceiling(out_l, out_r)
+            self._need_outputs(plays)
             out_l, out_r = out_l * scale, out_r * scale                         # volts on each leg, ahead of any attenuator
             # the range from the waveform's true peak: a stimulus held to the ceiling on its samples still runs higher
             # between them, and the margin was set against samples
@@ -650,6 +666,7 @@ class QA403:
             if self.out_scale != scale:
                 raise NotArmed("The output's wiring or attenuator changed while the analyzer waited to play: nothing played.")
             self._check_ceiling(*at_device)
+            self._need_outputs(plays)                  # re-armed meanwhile for other outputs
         cal = self.calibration
         dac_r_db, dac_l_db = cal.dac_db[self.output_range]          # slot 0 (OUT R) takes the 'left' factor
         if self.capture_only:                          # zeros, whatever the calibration would make of silence
