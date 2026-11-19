@@ -86,7 +86,8 @@ def test_runs_side_by_side_through_the_controller(tmp_path):
     three = c.compare("thd", ids)
     assert three["delta"] == "spread" and {r["reading"]: r for r in three["rows"]}["Level"]["deltaL"].startswith("20.0")
     text = CP.to_csv(three)
-    assert text.splitlines()[0].startswith("reading,") and "spread L" in text.splitlines()[0] and len(text.splitlines()) == len(three["rows"]) + 1
+    lines = text.splitlines()
+    assert lines[0].startswith("analysis,") and lines[1].startswith("reading,") and "spread L" in lines[1] and len(lines) == len(three["rows"]) + 2
     c.patch_settings({"noise": {"fft": 16384}})
     j = c.wait_job(c.run("noise")["id"], 60)
     with pytest.raises(ApiError) as e:
@@ -112,3 +113,73 @@ def test_two_cmrr_runs_by_different_methods_say_which_is_which():
     t = CP.table("cmrr", [rec(1, "Balanced source", 92.0), rec(2, "IEC 60268-3, 10 Ω imbalance", 66.0)])
     row = next(r for r in t["rows"] if r["reading"] == "Method")
     assert row["L"] == ["Balanced source", "IEC 60268-3, 10 Ω imbalance"] and row["deltaL"] is None
+
+
+def test_a_driver_s_frequencies_printed_in_khz_change_by_hertz():
+    """Two drivers on the simulated jig, fs 1202.2 and 1262.4 Hz: the cells print 1.2 kHz and 1.26 kHz, the change is
+    worked out from the values in hertz and printed as such (it read "+60.22 kHz"), and none of the row's words."""
+    from app import engine as E
+    from app import imp as Z
+    from app import settings as ST
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer, LoudspeakerDriver
+    recs = []
+    for i, fs in enumerate((1200.0, 1260.0), 1):
+        fake = FakeAnalyzer(jig=LoudspeakerDriver(re=5.6, le_h=0.02e-3, fs=fs, qms=3.0, qes=1.2, mms_g=0.3, sd_cm2=7.0))
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="unbalanced")
+        s = ST.defaults()
+        s["session"].update(dut="jig", device="part", rs=100.0)
+        s["path"].update(mode="Unbalanced")
+        recs.append({"id": f"r000{i}", "created": f"2026-11-18T10:0{i}:00", "name": None, "results": Z.analyse(Z.acquire(E.Ctx(qa, s)), s)})
+    rows = {r["reading"]: r for r in CP.table("imp", recs)["rows"]}
+    assert rows["Driver: fs"]["L"][0].startswith("1.2 kHz") and rows["Driver: fs"]["deltaL"] == "+60.2 Hz (+5.0 % relative)"
+    assert rows["Driver: f2"]["deltaL"] == "+80.6 Hz (+5.0 % relative)"
+    assert all("|Z|" not in (r["deltaL"] or "") for k, r in rows.items() if k.startswith("Driver"))
+    assert rows["Driver: Re"]["deltaL"] == "+0.0 Ω (+0.0 % relative)"
+    assert CP._delta(["880 Hz", "1.02 kHz"]) == "+140 Hz (+15.9 % relative)"          # prefixes apart: one unit
+    assert CP._delta(["1.2 kHz", "1.26 kHz"], raw=[1202.2, 1262.4]) == "+60.2 Hz (+5.0 % relative)"
+    assert CP._delta(["1.2 kHz", "1.26 kHz"], raw=[1.2022, 1.2624]).startswith("+60 Hz")   # raw not in hertz: the printed figures
+    assert CP._delta(["1 kHz", "1 V"]) is None
+
+
+def test_a_cell_of_several_figures_changes_figure_by_figure():
+    assert CP._delta(["-7.2 ° / -72.0 ° / -144.0 °", "-7.2 ° / -72.0 ° / -144.0 °"]) == "+0.0 ° / +0.0 ° / +0.0 °"
+    assert CP._delta(["1.0 ° / 5.0 ° / 9.0 °", "1.5 ° / 5.0 ° / 9.0 °"]) == "+0.5 ° / +0.0 ° / +0.0 °"
+    assert CP._delta(["100 % (-59.2 dB)", "100 % (-59.2 dB)"]) == "+0 %"
+    assert CP._delta(["-140.0 ° at 19.4 kHz", "-140.0 ° at 19.4 kHz"]) == "+0.0 ° at 19.4 kHz"
+    assert CP._delta(["1.0 ° / 5.0 °", "1.0 ° / 5.0 ° / 9.0 °"]) is None                   # not the same figures
+    assert CP._delta(["5.6 Ω, the lowest |Z|", "5.6 Ω, the lowest |Z| at 10 Hz"]) is None
+
+
+def test_runs_side_by_side_are_analysed_as_the_page_shows_them(tmp_path):
+    """Two Level & distortion runs, one laid over the graph, then Weighting A: the table's figure for the run on show is
+    its tile's (it gave the run as measured, 2 dB apart, without a word); analysis=measured gives that and says so."""
+    c = Controller(Store(tmp_path, config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("P")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"}, "thd": {"fft": 32768, "xtalk": "Off"}})
+        c.connect()
+        ids = []
+        for level in (-30.0, -10.0):
+            c.patch_settings({"thd": {"level": level}})
+            c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="probe")
+            ids.append(c.wait_job(c.run("thd")["id"], 60)["runIds"][-1])
+        c.set_overlays("thd", [ids[0]])
+        before = {r["reading"]: r for r in c.compare("thd", analysis="measured")["rows"]}["THD+N"]["L"][1]
+        c.patch_settings({"thd": {"weight": "A"}})
+        tile = c.results("thd")["results"]["channels"]["L"]["thdn"]
+        t = c.compare("thd")
+        assert {r["reading"]: r for r in t["rows"]}["THD+N"]["L"][1] == f"{tile:.1f} dB" != before
+        assert t["analysis"].startswith("Analysed again")
+        m = c.compare("thd", analysis="measured")
+        assert {r["reading"]: r for r in m["rows"]}["THD+N"]["L"][1] == before and m["analysis"].startswith("As measured")
+        assert CP.to_csv(t).splitlines()[0].startswith("analysis,\"Analysed again")
+        with pytest.raises(ApiError) as e:
+            c.compare("thd", analysis="later")
+        assert e.value.code == "bad_analysis"
+        saved = c.save_compare("thd", analysis="measured")
+        assert open(saved["path"], encoding="utf-8").read().startswith("analysis,As measured")
+    finally:
+        c.shutdown()

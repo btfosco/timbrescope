@@ -12,6 +12,7 @@ import re
 from typing import List, Optional
 
 from . import readings as RD
+from . import words as W
 from .readings import readings_rows
 
 _NUM = re.compile(r"^\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(.*?)\s*$")
@@ -48,26 +49,89 @@ def _circular_spread(vals: List[float]) -> float:
     return 360.0 - max(gaps)
 
 
-def _delta(cells: List[str], raw=None) -> Optional[str]:
-    """The last less the first (two runs), or the spread (more), as text; None where the runs can't be compared."""
+# SI prefixes the readings print and the base units that take them: 880 Hz and 1.02 kHz are one quantity
+_PREFIX = {"k": 1e3, "M": 1e6, "m": 1e-3, "µ": 1e-6, "u": 1e-6, "n": 1e-9}
+_BASE = {"Hz": W.hz, "Ω": W.ohms, "V": W.volts, "W": W.power, "s": W.seconds}
+
+
+def _scale(unit: str):
+    """(base unit, its factor) for a unit with or without an SI prefix ("kHz": ("Hz", 1000)); (unit, 1) for any other."""
+    if unit in _BASE:
+        return unit, 1.0
+    if len(unit) > 1 and unit[0] in _PREFIX and unit[1:] in _BASE:
+        return unit[1:], _PREFIX[unit[0]]
+    return unit, 1.0
+
+
+def _prefixed(d: float, base: str, signed: bool) -> str:
+    """A change in a base unit, to 3 significant figures with the prefix its size takes: +60.2 Hz, +1.2 kHz, -4 mV."""
+    t = "0 " + base if d == 0 else _BASE[base](abs(d))
+    return (("-" if d < 0 else "+") if signed else "") + t
+
+
+def _part(cells: List[str], raw=None):
+    """One figure of each run's cell, differenced: (the change as text, its unit, the base for a relative share, the
+    values in the unit's base); None where they can't be compared."""
     parsed = [_parse_unit(c) for c in cells]
-    if len(cells) < 2 or any(p[0] is None for p in parsed) or len({(p[1], p[2]) for p in parsed}) != 1:
+    if any(p[0] is None for p in parsed):
         return None
-    vals, unit, words, dp = [p[0] for p in parsed], parsed[0][1], parsed[0][2], max(p[3] for p in parsed)
+    units, words = [p[1] for p in parsed], [p[2] for p in parsed]
+    if len(set(words)) != 1:
+        return None                                                # a figure at another place, or another kind of reading
+    scales = [_scale(u) for u in units]
+    if len({s[0] for s in scales}) != 1:
+        return None                                                # another unit, not another prefix of the same one
+    base = scales[0][0]
+    prefixed = len(set(units)) != 1 or scales[0][1] != 1.0       # the figures carry a prefix: work in the base unit
+    vals = [p[0] * s[1] for p, s in zip(parsed, scales)]
+    dp = max(p[3] for p in parsed)
     if raw is not None and all(v is not None for v in raw):
-        vals = list(raw)                                           # the values themselves, not their printed rounding
-    if unit in ("°", "deg"):
+        if not prefixed:
+            vals = list(raw)                                       # the values themselves, not their printed rounding
+        else:
+            # the raw values are kept in the base unit (hertz, ohms); where they don't match the printed figures in it,
+            # they are left out rather than given the wrong unit
+            tol = [0.51 * 10 ** -p[3] * s[1] for p, s in zip(parsed, scales)]
+            if all(abs(r - v) <= t + 1e-9 * abs(v) for r, v, t in zip(raw, vals, tol)):
+                vals = [float(r) for r in raw]
+    two = len(vals) == 2
+    if base in ("°", "deg"):
         # angles: 179.9 against -179.9 is +0.2, not -359.8; the spread of more is on the circle
-        d = ((vals[-1] - vals[0] + 180.0) % 360.0 - 180.0) if len(vals) == 2 else _circular_spread(vals)
+        d = ((vals[-1] - vals[0] + 180.0) % 360.0 - 180.0) if two else _circular_spread(vals)
     else:
-        d = vals[-1] - vals[0] if len(vals) == 2 else max(vals) - min(vals)
-    t = f"{d:+.{dp}f}" if len(vals) == 2 else f"{d:.{dp}f}"
-    if float(t) == 0:
-        t = t.replace("-", "+") if len(vals) == 2 else t
-    out = t + (" " + DIFF_UNIT.get(unit, unit) if unit else "") + (" " + words if words else "")   # two levels in dBV differ by so many dB
-    base = vals[0] if len(vals) == 2 else min(vals, key=abs)
-    if unit not in RELATIVE and base and len(vals) == 2:
-        out += f" ({100 * d / abs(base):+.1f} % relative)"
+        d = vals[-1] - vals[0] if two else max(vals) - min(vals)
+    if prefixed and base in _BASE:
+        t = _prefixed(d, base, two)
+    else:
+        t = f"{d:+.{dp}f}" if two else f"{d:.{dp}f}"
+        if float(t) == 0:
+            t = t.replace("-", "+") if two else t
+        t += (" " + DIFF_UNIT.get(base, base)) if base else ""   # two levels in dBV differ by so many dB
+    w = words[0]
+    if w.startswith("at "):
+        t += " " + w                                               # the place the figure is read at; other words are the run's own
+    return t, base, (vals[0] if two else min(vals, key=abs)), d
+
+
+def _delta(cells: List[str], raw=None) -> Optional[str]:
+    """The last less the first (two runs), or the spread (more), as text; None where the runs can't be compared. A cell
+    of several figures ("-7.2 ° / -72.0 ° / -144.0 °") is differenced figure by figure; the words after a figure are
+    not part of its change, save the place it is read at ("at 1 kHz")."""
+    if len(cells) < 2:
+        return None
+    split = [str(c).split(" / ") for c in cells]
+    n = len(split[0])
+    if any(len(s) != n for s in split):
+        return None
+    got = [_part([s[i] for s in split], raw if n == 1 else None) for i in range(n)]
+    if any(g is None for g in got):
+        return None
+    out = " / ".join(g[0] for g in got)
+    if n == 1 and len(cells) == 2:
+        _t, unit, base, d = got[0]
+        if unit not in RELATIVE and unit != "%" and base:
+            r = f"{100 * d / abs(base):+.1f}"
+            out += f" ({'+0.0' if float(r) == 0 else r} % relative)"
     return out
 
 
@@ -144,6 +208,11 @@ def to_csv(t: dict) -> str:
     f = io.StringIO()
     w = csv.writer(f)
     d = {"difference": "second less first", "spread": "spread"}.get(t["delta"])
+    if t.get("analysis"):
+        w.writerow(["analysis", t["analysis"]])                   # as the window shows the runs, or as each was made
+    for r in t["runs"]:
+        if r.get("analysis"):
+            w.writerow([f"analysis of {r['label']} ({r['id']})", r["analysis"]])     # a run given as made, and why
     w.writerow(["reading"] + [f"{r['label']} ({r['id']}) {c}" for c in "LR" for r in t["runs"]] + ([f"{d} L", f"{d} R"] if d else []))
     for row in t["rows"]:
         w.writerow([row["reading"]] + row["L"] + row["R"] + ([row["deltaL"] or "", row["deltaR"] or ""] if d else []))

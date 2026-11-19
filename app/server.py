@@ -581,20 +581,21 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
-    @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?format=csv).")
+    @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now (as the window shows them, the default) or measured; ?format=csv).")
     def get_compare(self, m):
         from . import compare as CP
         ids = [x for x in (self.query.get("runs") or "").split(",") if x]
-        t = self.ctl.compare(m, ids or None)
+        t = self.ctl.compare(m, ids or None, self.query.get("analysis") or "now")
         if self.query.get("format") == "csv":
             self._send(200, CP.to_csv(t).encode("utf-8"), "text/csv; charset=utf-8")
         else:
             self._json(200, t)
 
-    @route("POST", r"/api/v1/compare/" + M_RE + r"/save", "Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?}.")
+    @route("POST", r"/api/v1/compare/" + M_RE + r"/save", "Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?, analysis?: now|measured}.")
     def post_compare_save(self, m):
         b = self._body()
-        self._json(200, self.ctl.save_compare(m, [str(x) for x in b["runs"]] if isinstance(b.get("runs"), list) and b["runs"] else None))
+        self._json(200, self.ctl.save_compare(m, [str(x) for x in b["runs"]] if isinstance(b.get("runs"), list) and b["runs"] else None,
+                                              str(b.get("analysis") or "now")))
 
     @route("GET", r"/api/v1/results/" + M_RE + r"/plot\.png", "A PNG of the run on show: ?view=&width=&height=&theme=.")
     def get_results_plot(self, m):
@@ -1086,7 +1087,7 @@ BODY: Dict[str, tuple] = {
     "post_job_continue": ("prompt", "by", "answer"),
     "post_live_start": ("measurement", "show"),
     "post_live_record": ("seconds",),
-    "post_compare_save": ("runs",),
+    "post_compare_save": ("runs", "analysis"),
     "post_run_audio": ("path", "part", "normalise"),
     "post_run_residual": ("path",),
     "post_tvf_testfile": ("path",),
