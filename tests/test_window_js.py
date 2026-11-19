@@ -2169,11 +2169,12 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     bench(c, ctl)
     c.set(analyzer={"demoDevice": "Line stage"}, thd={"fft": 16384, "level": 0.0})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set(limits={"on": True, "thd": -100.0})              # graded with limits on, so the runs list keeps its verdict
     c.run("noise", wait=True)
     c.run("thd", wait=True)
     first = ctl.current["thd"]
-    # (i) Limits on, the THD+N limit moved to -50 dB: the run kept FAIL against -100, the page passes it
-    c.set(limits={"on": True, "thd": -50.0})
+    # (i) the THD+N limit moved to -50 dB: the run kept FAIL against -100, the page passes it
+    c.set(limits={"thd": -50.0})
     res = c.results("thd")
     assert res["verdict"]["pass"] is True and [r for r in c.runs() if r["id"] == first][0]["verdict"] is False
     cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
