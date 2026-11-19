@@ -220,7 +220,7 @@
     if (!QA.isMeas(page)) return;
     const st = QA.S.server, ov = (st.overlays[page] || []).filter((id) => id !== st.current[page]);
     if (!ov.length || !st.current[page]) { delete QA.S.compare[page]; return; }
-    const key = JSON.stringify([st.project ? st.project.path : '', st.current[page], ov]);
+    const key = JSON.stringify([st.project ? st.project.path : '', st.current[page], ov, resultsKey(st, page)]);   // analysed again as the tiles are
     const c = QA.S.compare[page];
     if (c && c.key === key) return;
     QA.S.compare[page] = { key, t: c ? c.t : null };

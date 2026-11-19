@@ -7738,11 +7738,16 @@ class Controller:
             self._bump()
             return {"id": rid, "note": text}
 
-    def compare(self, m: str, run_ids: Optional[List[str]] = None) -> dict:
+    def compare(self, m: str, run_ids: Optional[List[str]] = None, analysis: str = "now") -> dict:
         """One measurement's runs side by side: every reading, a column for each run, and the second less the first (two
         runs) or the spread (more). run_ids: in column order, at most eight; left out: the runs laid over the graph, then
-        the run on show. Each is analysed as it was measured (its own settings)."""
+        the run on show. analysis: "now", each run analysed again with the page's analysis settings, as its tile and its
+        overlay show it (the default), or "measured", each as it was made (its own settings); the table's `analysis` says
+        which, and a run that couldn't be analysed again is given as made, with its own `analysis` saying why."""
         from . import compare as CP
+        from .readings import as_measured_words, as_now_words
+        if analysis not in ("now", "measured"):
+            raise ApiError(400, "bad_analysis", 'analysis is "now" (as the window shows the runs) or "measured" (as each was made).')
         with self.lock:
             if m not in ST.MEASUREMENTS:
                 raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
@@ -7757,15 +7762,28 @@ class Controller:
                 if rec["meas"] != m:
                     raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
                 recs.append(rec)
-            return CP.table(m, recs)
+        why = {}
+        if analysis == "now":
+            for rec in recs:                           # outside the lock, as run_csv: an analysis can take a while
+                try:
+                    rec["results"] = self.run_results(rec["id"])["results"]
+                except ApiError as e:                  # its recording unreadable, or an analysis that fails now: as made, saying why
+                    why[rec["id"]] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
+        t = CP.table(m, recs)
+        t["analysis"] = (as_now_words(_dt.datetime.now()) if analysis == "now"
+                         else "As measured: each run analysed with the analysis settings and limits in force when it was made")
+        for r in t["runs"]:
+            if r["id"] in why:
+                r["analysis"] = why[r["id"]]
+        return t
 
-    def save_compare(self, m: str, run_ids: Optional[List[str]] = None) -> dict:
-        """The side-by-side table as a CSV in the project's reports folder: {path, name, rows}."""
+    def save_compare(self, m: str, run_ids: Optional[List[str]] = None, analysis: str = "now") -> dict:
+        """The side-by-side table as a CSV in the project's reports folder: {path, name, rows}. analysis: as compare."""
         from . import compare as CP
+        t = self.compare(m, run_ids, analysis)
         with self.lock:
-            t = self.compare(m, run_ids)
             stamp = time.strftime("%Y-%m-%d_%H%M%S")
-            where = self.session.reports_dir() / f"compare_{m}_{stamp}.csv"
+            where = self._need_project("save runs side by side").reports_dir() / f"compare_{m}_{stamp}.csv"
             where.write_text(CP.to_csv(t), encoding="utf-8")
             self._log("report", f"Runs side by side saved: {ST.TITLES[m]}, {', '.join(r['id'] for r in t['runs'])} · reports/{where.name}")
             return {"path": str(where), "name": f"reports/{where.name}", "rows": len(t["rows"]), "runs": [r["id"] for r in t["runs"]]}

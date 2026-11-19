@@ -86,7 +86,8 @@ def test_runs_side_by_side_through_the_controller(tmp_path):
     three = c.compare("thd", ids)
     assert three["delta"] == "spread" and {r["reading"]: r for r in three["rows"]}["Level"]["deltaL"].startswith("20.0")
     text = CP.to_csv(three)
-    assert text.splitlines()[0].startswith("reading,") and "spread L" in text.splitlines()[0] and len(text.splitlines()) == len(three["rows"]) + 1
+    lines = text.splitlines()
+    assert lines[0].startswith("analysis,") and lines[1].startswith("reading,") and "spread L" in lines[1] and len(lines) == len(three["rows"]) + 2
     c.patch_settings({"noise": {"fft": 16384}})
     j = c.wait_job(c.run("noise")["id"], 60)
     with pytest.raises(ApiError) as e:
@@ -150,3 +151,35 @@ def test_a_cell_of_several_figures_changes_figure_by_figure():
     assert CP._delta(["-140.0 ° at 19.4 kHz", "-140.0 ° at 19.4 kHz"]) == "+0.0 ° at 19.4 kHz"
     assert CP._delta(["1.0 ° / 5.0 °", "1.0 ° / 5.0 ° / 9.0 °"]) is None                   # not the same figures
     assert CP._delta(["5.6 Ω, the lowest |Z|", "5.6 Ω, the lowest |Z| at 10 Hz"]) is None
+
+
+def test_runs_side_by_side_are_analysed_as_the_page_shows_them(tmp_path):
+    """Two Level & distortion runs, one laid over the graph, then Weighting A: the table's figure for the run on show is
+    its tile's (it gave the run as measured, 2 dB apart, without a word); analysis=measured gives that and says so."""
+    c = Controller(Store(tmp_path, config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("P")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"}, "thd": {"fft": 32768, "xtalk": "Off"}})
+        c.connect()
+        ids = []
+        for level in (-30.0, -10.0):
+            c.patch_settings({"thd": {"level": level}})
+            c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="probe")
+            ids.append(c.wait_job(c.run("thd")["id"], 60)["runIds"][-1])
+        c.set_overlays("thd", [ids[0]])
+        before = {r["reading"]: r for r in c.compare("thd", analysis="measured")["rows"]}["THD+N"]["L"][1]
+        c.patch_settings({"thd": {"weight": "A"}})
+        tile = c.results("thd")["results"]["channels"]["L"]["thdn"]
+        t = c.compare("thd")
+        assert {r["reading"]: r for r in t["rows"]}["THD+N"]["L"][1] == f"{tile:.1f} dB" != before
+        assert t["analysis"].startswith("Analysed again")
+        m = c.compare("thd", analysis="measured")
+        assert {r["reading"]: r for r in m["rows"]}["THD+N"]["L"][1] == before and m["analysis"].startswith("As measured")
+        assert CP.to_csv(t).splitlines()[0].startswith("analysis,\"Analysed again")
+        with pytest.raises(ApiError) as e:
+            c.compare("thd", analysis="later")
+        assert e.value.code == "bad_analysis"
+        saved = c.save_compare("thd", analysis="measured")
+        assert open(saved["path"], encoding="utf-8").read().startswith("analysis,As measured")
+    finally:
+        c.shutdown()
