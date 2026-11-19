@@ -1726,7 +1726,8 @@ def test_the_wave_and_generator_hints_give_the_frequency_played(app):
 
 def test_the_play_for_hint_says_how_long_the_generator_really_plays(app):
     """time2-15: the hint said 'Play for 0:03, without a break' where a 131072 block plays whole blocks, the lead-in and
-    the output queued ahead of the inputs: 5.86 s (tests/test_gen.py measures it on the simulated analyzer)."""
+    the output queued ahead of the inputs: 5.86 s (tests/test_gen.py measures it on the simulated analyzer). time2-16:
+    the second of two tones is named as it plays, on a bin."""
     import re
     c, ctl, tmp = app
     c.set(analyzer={"settle": 0.1}, gen={"signal": "Sine", "duration": 3.0, "fft": 131072, "avg": 1})
@@ -1736,6 +1737,9 @@ def test_the_play_for_hint_says_how_long_the_generator_really_plays(app):
     assert f"for about {said:.2f} s (whole blocks)" in ans["run"] and ans["est"] > said
     c.set(gen={"avg": 4, "duration": 1.0})
     assert "4 whole blocks of 2.73 s (at least 0:01 and 4 averages)" in run(tmp, c, ctl, "return QA.panels('gen');")
+    c.set(gen={"signal": "Two tones", "freq": 100.0, "f2": 150.0, "fft": 4096, "avg": 1})
+    ans = run(tmp, c, ctl, "return { g: QA.panels('gen'), run: QA.pages.runLine('gen') };")
+    assert "Plays 152.3 Hz: on a bin of the FFT block" in ans["g"] and "152.3 Hz" in ans["run"] and "150 Hz" not in ans["run"]
 
 
 def test_the_square_waves_period_view_scales_the_stimulus_by_the_flat_tops_gain(app):

@@ -2046,7 +2046,9 @@ blockMs}`; the window draws it under the graph (Spectrum of this stretch, on the
 ### Signal generator (`gen`): what it plays
 
 plays one loop of `gen.signal` round and round without a break
-(`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise` (to `noiseTop`: 20 kHz, the band's top, or 0.45 × the rate);
+(`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio` (each tone moved onto a bin of
+the `fft` block as a tone's frequency is placed: 7000 Hz plays 6984.38 Hz at 192 kHz on 4096; `signal.hz2` gives the
+second as played, and a check says when it is more than 1 % from `gen.f2`); `White noise`, `Pink noise` (to `noiseTop`: 20 kHz, the band's top, or 0.45 × the rate);
 `Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,
 `deviation` (the loop is one `fft` block, so the modulation plays at a whole number of cycles in it: `modHz` moved to a multiple of the rate over `fft`: the nearest, or the one beside it when the nearest would repeat within 256 frames, as a tone's frequency is placed (375 Hz on 131072 at 48 kHz plays 374.634 Hz); `signal.modHz` gives the rate played); `File`: `file`, a WAVE at the analyzer's rate, looped, scaled by the true peak of the loop as it repeats (between the
 samples, the step from its end back to its start and the overshoot at the ends of flat tops included), so it plays at
@@ -2060,7 +2062,7 @@ about 5.9 s (`signal.playedS` is what the outputs carried, all of that included)
 frames that came back are kept and analysed as Level & distortion analyses a
 signal it listens to, with this group's own `win`, `band`, `weight`, `fund`, `units`, `view` …: the results are that
 page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics against `fundamentalHz`), with
-`meas` `gen`, `signal {kind, text, hz, dbv, rmsDbv, modHz, channels, playedS, phaseR}` (`dbv` the level setting, the RMS of the sine with the same peak; `rmsDbv` the signal's own RMS as played; `modHz` the AM or FM rate as played, null for other signals; a check says when it is more than 1 % from `gen.modHz`) (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
+`meas` `gen`, `signal {kind, text, hz, dbv, rmsDbv, modHz, hz2, channels, playedS, phaseR}` (`dbv` the level setting, the RMS of the sine with the same peak; `rmsDbv` the signal's own RMS as played; `modHz` the AM or FM rate as played, null for other signals; a check says when it is more than 1 % from `gen.modHz`) (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
 blocks are kept). The driver side is `QA403.live(waveform=(left, right))` and `qa403.signals.loop_wave`.
 
 ### A frequency sweep from an outside source (`tvf.source`)

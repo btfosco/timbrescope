@@ -287,3 +287,19 @@ def test_play_for_plays_whole_blocks_and_the_result_says_how_long_the_outputs_ca
     assert carried == pytest.approx(5.86, abs=0.1)
     assert r["signal"]["playedS"] == pytest.approx(carried, abs=0.1) and f"for {r['signal']['playedS']:.3g} s" in readings_rows("gen", r)[0][1]
 
+
+def test_two_tones_name_the_second_tone_they_play():
+    """time2-16: 'Played 984.375 Hz and 7000 Hz' at 192 kHz on a 4096 block while 6984.375 Hz played: both tones go to
+    bins, only the first was named there."""
+    g = dict(ST.defaults()["gen"], signal="Two tones", freq=1000.0, f2=7000.0, ratio=1.0)
+    left, right, hz, text = G.build(g, 192000, 4096, "LR")
+    assert "984.375 Hz and 6984.38 Hz" in text and "7000 Hz" not in text
+    X = np.abs(np.fft.rfft(left))
+    assert sorted(np.argsort(-X)[:2] * 192000 / 4096) == pytest.approx([hz, 6984.375])
+    qa = bench()
+    raw, r, s = play(qa, signal="Two tones", freq=100.0, f2=150.0, ratio=1.0, fft=4096)
+    assert r["signal"]["hz2"] == pytest.approx(signals.bin_centred(150.0, 48000, 4096)) and "152.344 Hz" in r["signal"]["text"]
+    assert any(c["text"].startswith("The second tone plays at 152.3 Hz, +1.6 % from the 150 Hz asked") for c in r["checks"])
+    raw, r, s = play(qa, signal="Two tones", freq=1000.0, f2=7000.0, fft=32768)
+    assert not any("second tone" in c["text"] for c in r["checks"])
+

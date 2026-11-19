@@ -73,7 +73,7 @@
     const padT = padDb ? ', ' + m(padDb, padDb % 1 ? 1 : 0) + ' dB more than the device gets, for the attenuator to take off' : '';
     return QA.hz(S.thd.freq) + ' at ' + at(S.thd.level) + ' ' + where + ': ' + (w.bal ? vt(v) + ' across each OUT+ and OUT− pair, ' + vt(v / 2) + ' on each leg' : vt(v) + ' on each OUT+ that plays') + padT;
   };
-  QA.genText = (G) => ({ Sine: 'a sine at ' + QA.hzShort(G.freq), 'Two tones': QA.hzShort(G.freq) + ' and ' + QA.hzShort(G.f2) + ', ' + G.ratio + ':1', 'White noise': 'white noise', 'Pink noise': 'pink noise',
+  QA.genText = (G) => ({ Sine: 'a sine at ' + QA.hzShort(G.freq), 'Two tones': QA.hzShort(QA.binCentred(G.freq, QA.rate(), G.fft)) + ' and ' + QA.hzShort(QA.binCentred(G.f2, QA.rate(), G.fft)) + ', ' + G.ratio + ':1', 'White noise': 'white noise', 'Pink noise': 'pink noise',
     Burst: 'a ' + QA.hzShort(G.freq) + ' burst, ' + G.on + ' cycles in ' + G.period, AM: QA.hzShort(G.freq) + ' with ' + G.depth + ' % AM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)), FM: QA.hzShort(G.freq) + ' with ±' + G.deviation + ' Hz FM at ' + QA.hzShort(QA.binCentred(G.modHz, QA.rate(), G.fft)),
     File: (G.file ? String(G.file).split('/').pop() : 'a file') + ', looped' }[G.signal] || 'a ' + G.signal.toLowerCase() + ' wave at ' + QA.hzShort(G.freq));
   QA.needsTone = (meas) => { const S = QA.settings(); return meas === 'noise' ? false : meas === 'thd' ? S.thd.wave === 'Sine' : true; };

@@ -33,6 +33,12 @@ def played_mod_hz(g: dict, fs: int, n: int) -> float:
     return signals.bin_centred(float(g["modHz"]), fs, n)
 
 
+def played_f2_hz(g: dict, fs: int, n: int) -> float:
+    """Two tones: the second tone as the loop plays it, moved onto a bin of the n-frame block as the first is
+    (signals.loop_wave): 7000 Hz asked plays 6984.38 Hz at 192 kHz with a 4096 block."""
+    return signals.bin_centred(float(g["f2"]), fs, n)
+
+
 def level_text(sig: dict) -> str:
     """The level as played, in words: for any signal but a sine the setting is the RMS of the sine with the same peak,
     so the signal's own RMS is given beside it (noise at -10 dBV that way is about -20 dBV RMS)."""
@@ -85,7 +91,8 @@ def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray,
             right = np.fft.irfft(X * np.exp(2j * np.pi * fk * d), len(x))
         fz = hz or 0.0
         fm = played_mod_hz(g, fs, n)                    # the modulation as the one-block loop plays it, not as typed
-        text = {"Sine": f"sine, {fz:g} Hz", "Two tones": f"{fz:g} Hz and {float(g['f2']):g} Hz, {float(g['ratio']):g}:1",
+        f2 = played_f2_hz(g, fs, n)                     # the second tone as the loop plays it, on a bin as the first is
+        text = {"Sine": f"sine, {fz:g} Hz", "Two tones": f"{fz:g} Hz and {f2:g} Hz, {float(g['ratio']):g}:1",
                 "Burst": f"{fz:g} Hz burst, {int(g['on'])} cycles in {int(g['period'])}", "AM": f"{fz:g} Hz, AM {float(g['depth']):g} % at {fm:.4g} Hz",
                 "FM": f"{fz:g} Hz, FM ±{float(g['deviation']):g} Hz at {fm:.4g} Hz"}.get(
                     kind, f"{kind.lower()}, {fz:g} Hz" if hz else kind.lower())
@@ -154,7 +161,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                                      "signal": g["signal"], "text": text, "played_s": round(played, 2), "cancelled": cancelled,
                                      # the loop's own RMS, dBV: the level setting is the RMS of the sine with the same peak
                                      "rms_dbv": _rms_dbv(left if "L" in chans else right),
-                                     "mod_hz": played_mod_hz(g, fs, n) if g["signal"] in ("AM", "FM") else None})
+                                     "mod_hz": played_mod_hz(g, fs, n) if g["signal"] in ("AM", "FM") else None,
+                                     "f2": played_f2_hz(g, fs, n) if g["signal"] == "Two tones" else None})
 
 
 def _rms_dbv(x: np.ndarray) -> Optional[float]:
@@ -184,7 +192,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                                        f"{asked:g} Hz asked: a burst's cycle is a whole number of frames ({round(raw.fs / meta['f'])} here). "
                                                                        "A frequency the rate divides evenly plays as typed."})
     r["signal"] = {"kind": meta["signal"], "text": meta["text"], "hz": E.num(meta.get("f"), 4), "dbv": meta["dbv"], "rmsDbv": meta.get("rms_dbv"),
-                   "modHz": E.num(meta.get("mod_hz"), 4), "channels": meta["channels"], "playedS": meta.get("played_s"),
+                   "modHz": E.num(meta.get("mod_hz"), 4), "hz2": E.num(meta.get("f2"), 4), "channels": meta["channels"], "playedS": meta.get("played_s"),
                    "phaseR": float(g_phase) if (g_phase := float((s.get("gen") or {}).get("phaseR") or 0.0)) and meta.get("f") else None}
     # AM and FM: the loop is one block long, so the modulation plays at a whole number of cycles a block; more than 1 %
     # from the rate typed is said (1 Hz asked played 5.86 Hz with an 8k block at 48 kHz)
@@ -194,6 +202,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             r.setdefault("checks", []).append({"level": "warn", "text": f"The modulation plays at {got:.4g} Hz, {100 * (got / asked - 1):+.1f} % from the "
                                                                        f"{asked:g} Hz asked: the signal repeats once an FFT block ({int(meta.get('fft') or 0)} frames), so "
                                                                        f"the modulation makes a whole number of cycles in it, steps of {raw.fs / int(meta.get('fft') or 1):.3g} Hz. "
+                                                                       "A larger FFT size brings it nearer."})
+    # two tones: the second is moved onto a bin as the first is; more than 1 % from the frequency typed is said
+    if meta.get("f2") and (s.get("gen") or {}).get("f2"):
+        asked, got = float(s["gen"]["f2"]), float(meta["f2"])
+        if abs(got / asked - 1.0) > 0.01:
+            r.setdefault("checks", []).append({"level": "warn", "text": f"The second tone plays at {got:.4g} Hz, {100 * (got / asked - 1):+.1f} % from the "
+                                                                       f"{asked:g} Hz asked: the signal repeats once an FFT block ({int(meta.get('fft') or 0)} frames), so "
+                                                                       f"each tone sits on a bin, steps of {raw.fs / int(meta.get('fft') or 1):.3g} Hz. "
                                                                        "A larger FFT size brings it nearer."})
     # a signal with no tone in it (noise, a file): THD, THD+N, SNR, SINAD, ENOB and the harmonics read against its
     # strongest random bin and mean nothing; the level, wideband, crest and spectrum stand
