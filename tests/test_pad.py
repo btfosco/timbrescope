@@ -186,3 +186,41 @@ def test_the_pad_put_back_doesnt_bring_the_confirmation_back(tmp_path, back):
         assert "the attenuator after the outputs, from 40 dB to none" in lapsed[0] and "Confirm it again" in lapsed[0]
     finally:
         c.shutdown()
+
+
+def test_measuring_the_path_plays_only_the_channels_that_play(tmp_path):
+    # Channels that play = Left: the hookup confirmed names OUT L alone, and measuring the path played OUT R too
+    from qa403 import protocol as P
+
+    class Outputs(FakeAnalyzer):
+        peaks = None
+
+        def _process(self, out, delay, started, frames_before, rng):
+            rng_out = P.OUTPUT_RANGES_DBV[self.registers.get(P.REG_OUTPUT_RANGE, 0)]
+            l, r = P.deinterleave_out(out)
+            d0, d1 = self.cal.dac_db[rng_out]
+            pk = self.peaks if self.peaks is not None else {"L": 0.0, "R": 0.0}
+            pk["L"] = max(pk["L"], float(np.max(np.abs(P.dac_to_volts(l, rng_out, d1)), initial=0.0)))
+            pk["R"] = max(pk["R"], float(np.max(np.abs(P.dac_to_volts(r, rng_out, d0)), initial=0.0)))
+            self.peaks = pk
+            return super()._process(out, delay, started, frames_before, rng)
+
+    fake = Outputs(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    c = Controller(Store(tmp_path / "p", config_dir=tmp_path / "c"), demo=True, fake_realtime=False, fake_factory=lambda: fake)
+    try:
+        c.new_project("Pad")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "path": {"chan": "Left", "extR": -6.0}})
+        c.connect()
+        confirm(c)
+        fake.peaks = None
+        r = c.measure_path("pad", by="test")
+        assert fake.peaks["L"] > 0.01 and fake.peaks["R"] == 0.0
+        assert r["channels"] == "L" and set(r["gainsDb"]) == {"L"} and abs(r["gainsDb"]["L"]) < 0.05
+        assert c.session.data["pathMeasured"]["pad"]["channels"] == "L"
+        confirm(c)
+        fake.peaks = None
+        r = c.measure_path("divider", by="test")
+        assert fake.peaks["R"] == 0.0 and set(r["gainsDb"]) == {"L"} and set(r["applied"]) == {"extL"}
+        assert abs(c.settings["path"]["extL"]) < 0.05 and c.settings["path"]["extR"] == -6.0     # the other as typed
+    finally:
+        c.shutdown()

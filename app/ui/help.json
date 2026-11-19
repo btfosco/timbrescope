@@ -210,7 +210,7 @@
   "channels": {
    "title": "Channels that play",
    "paras": [
-    "Which outputs play: left, right or both. Both inputs are always measured, so with one channel playing, the other input shows crosstalk."
+    "Which outputs play: left, right or both. Both inputs are always measured, so with one channel playing, the other input shows crosstalk. Crosstalk needs both: it is refused with one channel playing."
    ]
   },
   "legs": {
@@ -654,7 +654,7 @@
   "xtalk": {
    "title": "Crosstalk against frequency",
    "paras": [
-    "How much of one channel leaks into the other. Each output plays alone, stepped through the band (or swept, with the log sweep method), while the other channel’s input listens; then the other way round. In dB: −60 dB is a thousandth of the voltage.",
+    "How much of one channel leaks into the other. Each output plays alone, stepped through the band (or swept, with the log sweep method), while the other channel’s input listens; then the other way round. In dB: −60 dB is a thousandth of the voltage. Both outputs play in turn, so Channels that play must be Both. Set at the device’s output, each output is probed and set alone, so each is driven at the level set even where the two channels’ gains differ.",
     "Capacitance between the channels’ wiring makes crosstalk rise 6 dB an octave, so a valve amplifier that reads −70 dB at 1 kHz may read −50 dB at 10 kHz. A flat line is coupling through a shared ground or power supply: it often shows at low frequencies.",
     "The listening channel’s input on the device stays on the analyzer’s silent output, which terminates it with 100 Ω a leg (IEC 60268-3 and Audio Precision measure with a stated source impedance in the same way); a high-impedance source (a volume control’s wiper, a valve stage) couples more capacitively, so the bench figure can be optimistic for it. Both outputs stay loaded as in use. The floor is the listening channel’s own noise at each frequency, with nothing leaking into it (the dotted lines on the graph). A leak that doesn’t stand 9 dB above it can’t be told from that noise, so no figure is given for it: the tile shows < a bound, the floor there with the detection threshold added, as in < −81 dB. Read it as “no more than −81 dB”; the worst figure is the worse of what counted and the highest such bound, and says which. A tone that would sit on a multiple of the mains is moved a few bins off it, so the device’s own hum isn’t read as leak: a good result, limited by the noise and not by the device. To turn it into a figure, raise the level if the device allows it, or use a longer FFT. The analyzer itself leaks a little: one QA403 read −123 dB flat to 3 kHz and −112 dB at 20 kHz on its loopback (Check the analyzer keeps yours, and the points are given their margin over it).",
     "Level & distortion also reads crosstalk at its one frequency, with both channels playing in turn.",
@@ -2668,7 +2668,7 @@
     "The figure you type is taken at its word, so a gain reads wrong by however far the pad is from it. To check it, connect the pad’s output straight to the analyzer’s input with this set and run Level & distortion: the gain reads how far the pad is from the figure (0.00 dB when it is exact); change the figure by that. A sweep of the pad alone can also be stored as the response correction, and is then taken out of every later sweep.",
     "The most the device can be given falls by the pad: the outputs stop at +17.5 dBV a leg, so through 40 dB an unbalanced device gets −22.5 dBV at most. A level beyond that is refused before anything plays; the Maximum output search stops there and says “the generator’s limit”.",
     "Fitting it, changing it or taking it out changes what the device receives a hundredfold, so the hookup check asks again each time: with a figure typed and no pad in the lead, the device would get all of what the analyzer plays. The impedance jig takes no pad, and the input’s impedance (Output & input impedance) is read with it out.",
-    "Measure it rather than type it: with the attenuator alone in the loop (the analyzer’s outputs through it to the inputs, the device out), POST /api/v1/path/measure with what ‘pad’ plays 1 kHz at −20 dBV and puts what it read into this field; ‘divider’ does the same for the gain before each input. The figures already set for the attenuator and the divider are left out while it plays and reads, so there is no need to clear them first. The project keeps the reading with the time."
+    "Measure it rather than type it: with the attenuator alone in the loop (the analyzer’s outputs through it to the inputs, the device out), POST /api/v1/path/measure with what ‘pad’ plays 1 kHz at −20 dBV on the outputs Channels that play names, and no other, and puts what it read into this field; ‘divider’ does the same for the gain before each of those channels’ inputs, leaving the other as typed. The figures already set for the attenuator and the divider are left out while it plays and reads, so there is no need to clear them first. The project keeps the reading with the time."
    ]
   },
   "noise_input": {
