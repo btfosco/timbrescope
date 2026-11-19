@@ -4877,10 +4877,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     pair = rel_ref or ("L" in played and "R" in played)
     if pair and len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
         dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
-        dp = np.array(per["L"]["phase"]) - np.array(per["R"]["phase"])
+        # wrapped to +/-180, as the readings' are: a raw difference of two wrapped phases read +359.75 degrees for -0.25
+        dp = (np.array(per["L"]["phase"]) - np.array(per["R"]["phase"]) + 180.0) % 360.0 - 180.0
         if rel_ref and riaa:                           # the L/R graph is the response: against the target, as the readings are
             rg, rp = M.riaa_response(fL, iec=riaa_iec)
-            dg, dp = dg - rg, dp - rp
+            dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
         rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
         r1 = _interp(fL, dg, 1000.0)
         # over the band's points and its ends where they are read between two near points (_edge_values), as the marks

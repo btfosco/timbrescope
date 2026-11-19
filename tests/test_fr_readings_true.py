@@ -499,3 +499,19 @@ def test_a_correction_curve_on_one_input_corrects_l_over_r_and_on_both_says_it_c
     assert any("cancels in L over R" in c["text"] for c in both["checks"])
     assert not any("cancels" in c["text"] for c in r["checks"])
     assert "corrOn" in ST.defaults()["fr"] and ST.defaults()["fr"]["corrOn"] == "Both inputs"
+
+
+def test_the_l_over_r_phase_is_wrapped_to_half_a_cycle():
+    """IN R after an inverting first stage, IN L after a second that lags a little: L over R runs from +10.7 to -20
+    degrees. Before, the graph's series was the raw difference of two wrapped phases and read +359.75 for -0.25."""
+    st1 = lambda f: -(1j * np.asarray(f, float) / 5.0) / (1 + 1j * np.asarray(f, float) / 5.0) / (1 + 1j * np.asarray(f, float) / 80000.0)
+    st2 = lambda f: st1(f) / (1 + 1j * np.asarray(f, float) / 60000.0) * (1j * np.asarray(f, float) / 2.0) / (1 + 1j * np.asarray(f, float) / 2.0)
+    qa = analyzer(Filter(st2), Filter(st1))
+    raw, s, r = measure(qa, ref="Right input", range=6)
+    rel = r["graph"]["rel"]
+    f, ph = np.array(rel["f"]), np.array(rel["phase"])
+    truth = np.degrees(np.angle(st2(f) / st1(f)))
+    assert np.all(np.abs(ph) <= 180.0)
+    inb = (f >= 20) & (f <= 20000)
+    assert np.max(np.abs((ph - truth + 180) % 360 - 180)[inb]) < 1.0 and np.max(np.abs(ph - truth)[inb]) < 1.0
+    assert abs(r["match"]["phaseDevDeg"]) >= abs(r["match"]["phase20kDeg"]) - 1e-9
