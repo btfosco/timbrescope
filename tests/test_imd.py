@@ -984,7 +984,8 @@ def test_multitone_crosstalk_bound_holds_at_an_uncounted_tone_and_names_the_tone
     was 17 dB less. Now an uncounted tone's bound leaves room for one bin's noise as a counted one's does: the worst is
     no less than the leak at any tone, and the tone it names is the one whose bound sets it."""
     i5, i6 = 24, 25                                                          # 5.02 kHz and 6.32 kHz
-    x, hz = _xtalk_crafted({i6: (-110.0, -121.0, 2.0, -1), i5: (-127.0, -127.0, 2.0, +1)})
+    # 5.02 kHz's own bin 4 times the noise's amplitude (16 times its power): over the crosstalk gate, about 14 times
+    x, hz = _xtalk_crafted({i6: (-110.0, -121.0, 2.0, -1), i5: (-127.0, -127.0, 3.0, +1)})
     assert hz[i5] == pytest.approx(5022.9, abs=1) and hz[i6] == pytest.approx(6323.7, abs=1)
     assert x["db"][i6] is None and x["db"][i5] is not None                   # 6.32 kHz uncounted, 5.02 kHz counted near the noise
     w = x["worst"]

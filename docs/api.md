@@ -2393,12 +2393,12 @@ output's own peak, the played tones (or noise) rebuilt from the block (a device'
 factor: 0.8 dB through a one-pole all-pass at 1 kHz), and `rms` their RMS; DIM's `level` is read the same way, from the
 square's harmonics and the sine.
 Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the tones' total, dB), `td` the products alone
-(the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless 3 × the noise clear of it), `even` and `odd`
+(the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless clear of the noise by the gate the stretches use, below), `even` and `odd`
 the same for the gaps on multiples of 4 (even orders) and twice an odd number (odd orders), adding to `td`, `tones [{hz, dbv,
 gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV),
 `notches [{hz, npr, densBeside, mainsBinsOut}]` for NPR (per notch, the density played beside it and the bins on a mains multiple left out of its power), `segments [{lo, hi, hz, tdn, td, even, odd, noise}]` (distortion against frequency: each stretch between neighbouring
 tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from its odd bins and its neighbours', `td`
-the products less that noise summed over their bins, null unless 3 times its power clear of it, `even` and `odd` td split by order (bins that
+the products less that noise summed over their bins, null unless their mean stands clear of the noise's where noise alone passes less than once in 1000 measurements, every stretch's td, even and odd and the band's on the channels read together (about 18 times the noise for a stretch with one product bin, never under 4 times; the noise from 16 odd bins at least, further neighbours' taken in as needed), `even` and `odd` td split by order (bins that
 are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total. `tdn` and `noise` are the mean per bin scaled
 to the stretch's width, so the stretches' `tdn` add as powers to about `imd`; `td`, `even` and `odd` are summed over
 the bins they occupy, not scaled, so the stretches' `td` add to about `td`; the graph's view `imd.view`
@@ -2461,7 +2461,7 @@ The results also say `kind` and `maxOrder`.
 with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
 multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
 The results add `crosstalk {LR, RL: {f, db, floor, bound, worst {db, hz, bound}, floorWorst}}` (the listening input at each tone
-against the driven one, its bin's power less the noise round it, null within 9 dB of that noise; `bound` per tone, counted or
+against the driven one, its bin's power less the noise round it, null unless its bin stands about 11.5 dB clear of that noise (the gate for noise alone to count a tone less than once in 1000 measurements, every tone both ways, from the bins round it); `bound` per tone, counted or
 not, the most its leak can be: its bin's amplitude with one bin's noise (ten times the expected power) added in phase, rounded
 up, since the noise can stand against a leak as well as with it; `worst` the largest of the readings 30 dB or more clear of the
 noise (figures) and the other tones' bounds; `bound` true where that largest is a bound, which the leak at every tone is then
