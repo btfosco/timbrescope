@@ -2380,6 +2380,11 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             ph = phase_against_generator(blocks[newest], meta["f"], fs, meta["block_starts"][newest], loop_delay(raw),
                                          meta.get("phase0", 0.0))
         volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
+        # the generator didn't play into this input: it holds crosstalk and noise (its own level, THD and noise stay),
+        # and has no gain, output voltage or power to give (a -150 dB 'gain' was read off its floor)
+        silent = tone and c not in (meta.get("channels") or "LR")
+        if silent:
+            volts = watts = None
         sp_list = spurs(spn, f0, float(s["noise"]["mains"]))
         chans[c] = {"spurs": sp_list, "made": thdn_made_of(spn, rn, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(rn.thdn_db, 3),
                     "thdFloor": num(r.thd_floor_db, 2),       # the harmonics' floors summed: THD is under this when none stands clear
@@ -2404,7 +2409,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),
                     # (an outside tone's frequency too, where resampling found it to a ten-millionth of a hertz)
                     **_wideband(blocks[newest], f0 if (tone or meta.get("f") or fit.get("how") == "Resampled") else None, fs),
-                    "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
+                    "gain": num(fund - meta["dbv"], 4) if tone and not silent and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
     xl, xr = dft_at(raw.arrays["L"][newest].astype(float), f0, fs), dft_at(raw.arrays["R"][newest].astype(float), f0, fs)
     # R against L: only where both channels carry the signal (with the generator on one channel the other input holds noise)

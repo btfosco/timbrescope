@@ -1575,7 +1575,7 @@ that isn't one steady tone.
 |---|---|
 | `level` | RMS in the band, dBV |
 | `fundamental` | the fundamental alone, dBV |
-| `gain` | fundamental against the generator, dB |
+| `gain` | fundamental against the generator, dB (null on an input the generator didn't play into, as `volts` and `watts` are then: it holds crosstalk and noise, whose `level`, `thd` and `thdn` stay) |
 | `phase` | against the generator, the analyzer's own delay removed, degrees (null on an input the generator didn't play into, and at a rate without a known delay) |
 | `thd`, `thdn`, `snr` | dB (THD and THD+N against the fundamental, or against the whole signal with `thd.thdRef` `Whole signal (IEC, AP)`; the top-level `thdRef`, `notch` (`±10 Hz (QA40x)` or `One octave (AES17-2015)`: how much round the fundamental is taken as the signal) and `thdCount` (`Clear harmonics`, or `Every harmonic bin`: each harmonic's bins as they are, noise and all, never `<`) say how they were read) |
 | `peakHz` | the strongest bin's frequency |
