@@ -407,6 +407,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 return None
             j = int(np.searchsorted(f, hz))
             pair = [i for i in (j - 1, j) if 0 <= i < len(f)]
+            if len(pair) == 2 and any(f[pair[0]] < x < f[pair[1]] for x in meta.get("dropped") or []):
+                return None                            # a tone asked for between them was left out (off the mains): not read
             if any(f[i] in unheard for i in pair):
                 return None                            # a tone beside the mark whose driven input held nothing: not read
             if any(db[i] is None for i in pair):

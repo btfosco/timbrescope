@@ -230,6 +230,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             pair = [i for i in (j - 1, j) if 0 <= i < len(f)]
             if not pair:
                 return None
+            if len(pair) == 2 and any(f[pair[0]] < x < f[pair[1]] for x in meta.get("dropped") or []):
+                return None                            # a tone asked for between them was left out (off the mains): not read
             if any(db[i] is None for i in pair):
                 # the uncounted tone's bound, and the counted one's reading (not its bound, which sits far over it): the
                 # rejection between them is more than the smaller

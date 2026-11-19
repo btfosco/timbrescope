@@ -262,9 +262,14 @@ def test_moved_tones_stay_in_order_and_the_marks_read_between_their_neighbours()
         k = st["f"] / (raw.fs / 8192)
         assert all(abs(k - h) >= E.MAINS_CLEAR_BINS for h in E.mains_bins(60.0, raw.fs, 8192))
     at = r["channels"]["L"]["at50"]
-    if at is not None:
-        lo, hi = at["tones"]
-        j = [i for i, x in enumerate(f) if x > 50.0][0]
-        assert (lo, hi) == (f[j - 1], f[j])
+    j = [i for i, x in enumerate(f) if x > 50.0][0]
+    if any(f[j - 1] < x < f[j] for x in raw.meta["dropped"]):
+        assert at is None                              # 23.4 to 398 Hz with the tones between left out: not read across that
+    else:
+        assert at["tones"] == [f[j - 1], f[j]]
+    raw2, r2, _, _ = run(cmrr_db=80.0, pts="ISO3", fft=32768)                 # room for every tone: read between its neighbours
+    f2 = r2["graph"]["f"]
+    j = [i for i, x in enumerate(f2) if x > 50.0][0]
+    assert f2 == sorted(set(f2)) and not raw2.meta["dropped"] and r2["channels"]["L"]["at50"]["tones"] == [f2[j - 1], f2[j]]
     assert raw.meta["dropped"] and any(c["text"].startswith(f"{len(raw.meta['dropped'])} tones left out: no bin between their neighbours")
                                        for c in r["checks"])
