@@ -161,6 +161,31 @@ def test_check_the_analyzer_grades_its_own_noise_whatever_a_phono_recipe_left_on
     assert c.baseline()["baseline"]["flags"] == ["noise"]
 
 
+def test_a_noise_mark_failed_flags_the_baseline_though_its_step_passed_a_looser_limit(tmp_path, monkeypatch):
+    """The baseline is flagged where a mark against the published figures failed (the recipe's About promises it), not
+    only where a step failed its limit: Check the analyzer with its noise limit loosened to -90 dBV passes a loopback
+    with 6 uV on it, and the noise mark (-115 dBV, with 3 dB to spare) still fails, so the baseline is kept flagged."""
+    from app import canned
+    load = canned.load
+
+    def loose():
+        out = load()
+        for r in out:
+            if r["id"] == "analyzer":
+                r["steps"][0]["limit"] = -90.0
+        return out
+
+    monkeypatch.setattr(canned, "load", loose)
+    c = controller(tmp_path, dut_noise=6e-6)
+    j = run(c, "analyzer", recipe=True)
+    noise = next(r for r in j["results"] if r["measurement"] == "noise")
+    assert noise["verdict"]["pass"] is True
+    kept = c.baseline()["baseline"]
+    assert any(not mk["pass"] for mk in kept["marks"] if mk["what"].startswith("noise"))
+    assert kept["flags"] == ["noise"]
+    assert any("Baseline kept, flagged" in e["text"] for e in c.log())
+
+
 def test_the_comparison_allows_for_a_divider_or_preamp_before_the_inputs():
     base = {"floors": {"0": {"L": {"flat": -112.0, "a": -114.0}, "R": {"flat": -111.0, "a": -113.0}}}, "thd": {"L": {"thd": -115.0}, "R": {"thd": -115.0}}}
     noise = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0, "channels": {"L": {"unweighted": -72.0}, "R": {"unweighted": -71.0}}}
