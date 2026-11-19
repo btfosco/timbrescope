@@ -269,7 +269,7 @@
     const kHz = ts.fs >= 1000, mass = ts.massG ? s3(ts.massG) + ' g' : '';
     const out = [
       tile('Driver: fs', 'ts', [one('fs', s3(kHz ? ts.fs / 1000 : ts.fs), kHz ? 'kHz' : 'Hz', 'f1 ' + QA.hzShort(ts.f1) + ' · f2 ' + QA.hzShort(ts.f2))],
-        mass ? 'With ' + mass + ' on the cone: the added-mass run' : 'The resonance: the |Z| peak, where the phase crosses zero'),
+        mass ? 'With ' + mass + ' on the cone: the added-mass run' : 'The resonance as a driver in free air: the |Z| peak, where the phase crosses zero'),
       tile('Driver: Qts', 'ts', [one('Qts', s3(ts.qts), '', 'Qms ' + s3(ts.qms) + ' / Qes ' + s3(ts.qes))],
         mass ? 'With ' + mass + ' on the cone; the free-air run gives the driver’s own' : 'Mechanical and electrical damping together'),
       tile('Driver: Re and Zmax', 'ts', [one('Re', ...ohm3(ts.re), ts.reTyped ? 'as typed' : 'the lowest |Z|'), one('Zmax', ...ohm3(ts.zmax), 'r0 ' + s3(ts.r0))],

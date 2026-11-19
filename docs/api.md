@@ -2062,7 +2062,8 @@ fewer where the fit's 95 % half-width is wider than ten times the last one's ste
 `ts` is a loudspeaker driver's Thiele–Small parameters (`app/ts.py`), read on the curve at its finest (1/96-octave bands,
 whatever `imp.smooth` draws), where it shows a driver's resonance: a |Z| peak, climbed to from where the phase crosses
 zero from positive to negative, at least 1.5 times Re, with that crossing inside the peak's own width (between f1 and f2),
-whose sides fall to √r0 × Re inside the sweep (of several, the highest). A resonance no driver could have is not read: one
+whose sides fall to √r0 × Re inside the sweep. A curve with more than one such resonance (a loudspeaker in a box, a
+vented box's two peaks, a crossover's) is a system, not a driver in free air: not read, `why` naming the resonances. A resonance no driver could have is not read: one
 that would give a Qes under 0.05 (a transformer's or a choke's winding with its own capacitance, a large inductor with the
 cable's), or, with `imp.re` not typed, one on a curve whose lowest |Z| has a phase more than 30° from 0 (it never comes
 down to a resistance, as a driver's does at Re). It is `null` for a part with no driver's resonance (a resistor, a
@@ -2079,8 +2080,8 @@ Impedance run of the project before it made without a mass (worked out again whe
 `freeFs` (that run's fs, Hz), `mms` (g) = M / ((freeFs / fs)² − 1), `cms` (mm/N) = 1 / ((2π freeFs)² mms), and `vas`
 (litres) = ρ c² Sd² cms with `sdCm2` (`imp.sd`, cm²) and the air at 20 °C, 1013 hPa (ρ 1.204 kg/m³, c 343 m/s), `null`
 until `imp.sd` is typed. Not paired (`pairedWith` null), `unpaired` says why: no free-air run before it, one that shows
-no resonance, or a mass that moved fs by under 1 %. The summary adds `fs …, Qts …` (and `Vas …`; on an added-mass run
-`fs … and Qts … with 10 g`, both with the mass on); the readings add a
+no resonance, or a mass that moved fs by under 1 %. The summary adds `fs …, Qts … as a driver in free air` (on an added-mass run
+`fs … and Qts … with 10 g, Vas …`, both with the mass on); the readings add a
 `Driver: …` row for each figure, its method beside it. The settings, each 0 until typed: `imp.re` (Ω, the DC resistance
 as measured) and `imp.sd` (cm², the cone's effective area) are analysis settings, so the run on show is read again with
 them; `imp.mass` (g) is a run setting.

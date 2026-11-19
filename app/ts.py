@@ -72,7 +72,8 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
     {"found": False, "why", "driver"}. A resonance is a |Z| peak (climbed to from where the phase crosses zero from
     positive to negative) at least MIN_R0 times Re, with that crossing inside its own width (between f1 and f2), whose
     sides fall to sqrt(r0) x Re inside the curve. Re: the one typed, else the lowest |Z| on the curve (|Z| is never below
-    Re: the motional part only adds a resistance). Of several, the highest.
+    Re: the motional part only adds a resistance). More than one resonance is a loudspeaker in a box or a
+    system (a vented box's two peaks, a crossover's), not a driver in free air: refused, with the frequencies.
 
     A resonance no driver could have is refused: a Qes under MIN_QES (a transformer's or a choke's winding with its own
     capacitance, or a large inductor with the cable's), or, with Re untyped, a curve whose lowest |Z| isn't a resistance
@@ -99,6 +100,7 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
             if p not in peaks or abs(xc - x[p]) < abs(peaks[p] - x[p]):
                 peaks[p] = xc
     best, refused = None, []                          # refused: (|Z| at the peak, why, a driver's)
+    resonances = []                                    # ln f of every peak that passes as a resonance, read or not
     for p, xc in peaks.items():
         if mag[p] < MIN_R0 * rdc:
             if mag[p] > 1.05 * rdc:                    # a peak of some size that isn't a resonance: say why
@@ -137,6 +139,7 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
                                       f"driver's is under {MIN_QES:g}. A transformer's or a choke's winding with its own "
                                       "capacitance reads like this.", False))
                 continue
+        resonances.append(xf)
         if x1 is None or x2 is None:
             low = x1 is None
             refused.append((zmax, f"The resonance at {W.hz(math.exp(xf))} reaches past the {'bottom' if low else 'top'} "
@@ -148,6 +151,12 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
                 "f1": math.exp(x1), "f2": math.exp(x2), "level": level}
         if best is None or cand["zmax"] > best["zmax"]:
             best = cand
+    if len(resonances) > 1:
+        at = sorted(math.exp(v) for v in resonances)
+        return {"found": False, "driver": False,
+                "why": f"The curve has resonances at {', '.join(W.hz(v) for v in at[:-1])} and {W.hz(at[-1])}: a "
+                       "loudspeaker in a box or a system, not a driver in free air. Thiele–Small parameters are a "
+                       "driver's alone, measured out of any box."}
     if best is not None:
         return best
     if refused:
@@ -229,14 +238,15 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
 
 
 def summary(ts: Optional[dict]) -> str:
-    """The driver's figures for a run's summary line: "fs 42 Hz, Qts 0.374, Vas 19.7 litres"; on an added-mass run both
-    with the mass on, "fs 33.7 Hz and Qts 0.479 with 10 g, Vas 19.7 litres"; '' without a resonance."""
+    """The driver's figures for a run's summary line: "fs 42 Hz, Qts 0.374 as a driver in free air"; on an added-mass run
+    both with the mass on, "fs 33.7 Hz and Qts 0.479 with 10 g, Vas 19.7 litres"; '' without a resonance."""
     if not ts or not ts.get("found"):
         return ""
+    qts = f" and Qts {W.sig(ts['qts'])}" if ts.get("massG") else f", Qts {W.sig(ts['qts'])}"
     if ts.get("massG"):
-        parts = [f"fs {W.hz(ts['fs'])} and Qts {W.sig(ts['qts'])} with {W.sig(ts['massG'])} g"]
+        parts = [f"fs {W.hz(ts['fs'])}{qts} with {W.sig(ts['massG'])} g"]
     else:
-        parts = [f"fs {W.hz(ts['fs'])}", f"Qts {W.sig(ts['qts'])}"]
+        parts = [f"fs {W.hz(ts['fs'])}{qts} as a driver in free air"]
     if ts.get("vas") is not None:
         parts.append(f"Vas {W.sig(ts['vas'])} litres")
     return ", ".join(parts)

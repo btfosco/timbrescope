@@ -67,7 +67,7 @@ def test_the_readout_recovers_a_driver_s_parameters_from_its_curve():
     # no Sd: Mms and Cms, but no Vas, and the reason
     m = TS.readout(*curve(driver_z(F, added_g=10.0), F), mass_g=10.0, free={"id": "r0007", "fs": t["fs"]})
     assert m["vas"] is None and m["mms"] == pytest.approx(mms_g, rel=0.05) and "Sd" in m["how"]["vas"]
-    assert TS.summary(t) == f"fs {TS.W.hz(t['fs'])}, Qts {TS.W.sig(t['qts'])}"
+    assert TS.summary(t) == f"fs {TS.W.hz(t['fs'])}, Qts {TS.W.sig(t['qts'])} as a driver in free air"
 
 
 def test_a_part_with_no_resonance_says_nothing_unless_a_driver_is_typed():
@@ -289,3 +289,28 @@ def test_an_added_mass_run_s_q_rows_say_they_are_with_the_mass():
     rows = []
     _driver_rows(rows, free)                                            # a free-air run's are the driver's own: no words added
     assert not any("mass" in r[1] for r in rows)
+
+
+FA = np.geomspace(10.0 * 1.05, 23000.0 / 1.05, int(96 * math.log2(23000 / 10)))      # the app's own: 1/96 octave, 10 Hz - 23 kHz
+
+
+def _res(f, r, f0, q):
+    return r / (1 + 1j * q * (f / f0 - f0 / f))
+
+
+def test_a_curve_with_several_resonances_is_a_system_not_a_driver():
+    """A loudspeaker in a box or a two-way shows two resonances: no Driver figures from it (the highest peak was given as
+    fs, a crossover's at 2.49 kHz among them); a driver in free air still reads."""
+    from app import speaker as SPK
+    systems = {"two-way": (SPK.simulated(FA, 8.0), "49.8 Hz", "1.78 kHz"),
+               "vented": (5.6 + 2j * np.pi * FA * 0.5e-3 + _res(FA, 30.0, 24.0, 3.0) + _res(FA, 22.0, 68.0, 2.2), "23.7 Hz", "69.4 Hz"),
+               "closed two-way": (6.0 + 2j * np.pi * FA * 0.05e-3 + _res(FA, 14.0, 70.0, 1.0) + _res(FA, 24.0, 2500.0, 1.2), "Hz", "2.49 kHz")}
+    for name, (z, lo, hi) in systems.items():
+        r = TS.find(*curve(z, FA))
+        assert not r["found"] and not r["driver"], name
+        assert lo in r["why"] and hi in r["why"] and "not a driver in free air" in r["why"], (name, r["why"])
+        assert TS.readout(*curve(z, FA)) is None, name
+        t = TS.readout(*curve(z, FA), re=5.0)
+        assert t == {"found": False, "why": r["why"]}, name
+    t = TS.readout(*curve(5.6 + 2j * np.pi * FA * 0.45e-3 + _res(FA, 56.0, 42.0, 4.2), FA))
+    assert t["found"] and t["fs"] == pytest.approx(42.0, rel=0.01)
