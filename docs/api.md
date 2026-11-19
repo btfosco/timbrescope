@@ -249,9 +249,10 @@ The app enforces these; a script must also respect them in what it asks for.
    (Signal path), then confirm the hookup again." in the log, and `alerts.inputLimit`). A run of that one block is
    kept as read; a run that would have taken another block ends `failed`, its error saying so ("IN L read 70.9 V peak,
    more than the 40 V peak this app lets the analyzer's inputs take: the outputs were silenced."); a sequence plays
-   none of its later measurements; a Repeat keeps that pass and ends `cancelled`, saying why; a stepped sweep keeps
-   the steps it read and stops there, `stopped` saying why; Readings over time ends `failed`; live stops, `live.error`
-   saying why. Nothing plays again until the hookup is confirmed afresh.
+   none of its later measurements; a Repeat keeps that pass (or, where the pass had another block to take, the pass
+   before it) and ends `cancelled`, saying why; a stepped sweep keeps the steps it read and stops there, `stopped`
+   saying why; Readings over time ends `failed`; live stops, `live.error` saying why. Nothing plays again until the
+   hookup is confirmed afresh.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts.
