@@ -1773,7 +1773,7 @@
   "maxout_view": {
    "title": "What the graph shows",
    "paras": [
-    "Search: every level tried, as distortion against output level, the target dashed. Across frequency it is the maximum output against frequency instead.",
+    "Search: every level tried, as distortion against output level, the target dashed. Across frequency it is the maximum output against frequency instead: faint dots where the target wasn’t reached, each said on the cursor as what it is, at most that (the gain fell first) or more than that (a limit stopped the search); a frequency over the target at every level has no maximum and isn’t drawn.",
     "Burst waveform (burst mode): the last burst as it came back, a few cycles either side: the 20 dB step up and down, and any sag or overshoot of the envelope during the burst."
    ]
   },
