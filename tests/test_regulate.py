@@ -173,3 +173,13 @@ def test_a_reading_at_the_ceiling_past_the_limit_is_brought_down(ceiling):
     r, log = held_run(fake, {"ceiling": ceiling, "loadWatts": 5.0}, points="500, 1k, 2k, 5k, 10k")
     assert max(_load_volts(log)) <= 6.33
     assert r["regulated"]["cappedWhy"] == ["limit"] * 3 and not r.get("stopped")
+
+
+def test_a_step_that_ended_at_the_ceiling_is_not_said_to_have_come_back():
+    # a step started at the ceiling and held there within the tolerance played at the ceiling, but did end there
+    reg = lambda held: {"tries": 1, "held": held, "capped": False, "why": None, "lost": False, "ceilingTries": 1}  # noqa: E731
+    meta = {"drive": {"ceilingDbv": 0.0}, "channels": "L",
+            "steps": [{"f": 5000.0, "dbv": 0.0, "regulated": reg(True)}, {"f": 8000.0, "dbv": -1.5, "regulated": reg(True)}]}
+    texts = [c["text"] for c in E.regulated_checks(meta)]
+    assert "At 5 kHz the generator played at the ceiling for 1 reading, and the step ended there." in texts
+    assert "At 8 kHz the generator played at the ceiling for 1 reading, though the step did not end there." in texts
