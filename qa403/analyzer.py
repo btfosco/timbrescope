@@ -21,6 +21,7 @@
 Nothing here knows about high voltage: keeping anything above +/-50 V away from the inputs stays with whoever wires the bench."""
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -42,6 +43,30 @@ OVERLOAD_FRACTION = 0.999       # ADC counts this close to full scale mean the i
 WIRINGS = ("unbalanced", "balanced")
 RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
 _RATE_CHANGED_AT: Dict[str, float] = {}   # per analyzer serial: when this process last changed its sample rate
+INPUT_PEAK_LIMIT_V = 40.0       # peak, at the inputs: they take 40 V RMS (56 V at the peak, DC included), so this leaves room for overshoot
+REACH_WINDOW_S = 0.1            # what a run reached (QA403.reach): the highest RMS over this long
+
+
+def top_rms(x: np.ndarray, fs: int) -> float:
+    """The highest RMS, volts, over any REACH_WINDOW_S of x, its mean taken off (the analyzer's own offset is not the
+    device's). Each window is Hann-weighted and they overlap by half, so a low tone that doesn't fit a window a whole
+    number of times reads its own RMS (within 0.01 dB from 33 Hz up) rather than what the window's ends add or leave out."""
+    x = np.asarray(x, dtype=float)
+    if x.size == 0:
+        return 0.0
+    x = x - x.mean()
+    sq = x * x
+    win = max(16, int(REACH_WINDOW_S * fs))
+    if sq.size <= win:
+        w = np.hanning(sq.size + 2)[1:-1]
+        return float(np.sqrt(sq @ w / w.sum()))
+    w = np.hanning(win + 2)[1:-1]
+    top = float(sq[-win:] @ w)                      # the block's end: a window ending there
+    for off in (0, win // 2):
+        k = (sq.size - off) // win
+        if k:
+            top = max(top, float((sq[off:off + k * win].reshape(k, win) @ w).max()))
+    return float(np.sqrt(top / w.sum()))
 
 
 @dataclass
@@ -124,6 +149,36 @@ class QA403:
         self._ka_thread: Optional[threading.Thread] = None
         self._ka_stop = threading.Event()
         self._pings_off_in = None             # the live session in which a ping failed: no more pings during it
+        # What every block read since reach_reset() reached, per input ("L", "R"): {"rmsV": the highest RMS at the
+        # device (top_rms, after the gain before the inputs), "peakV": the largest peak on the analyzer's input itself,
+        # DC included}. Single acquisitions and live blocks alike, kept or not: probes, retakes and regulating tries too.
+        self.reach: Dict[str, Dict[str, float]] = {}
+        self._reach_lock = threading.Lock()
+
+    # -- what the inputs read ---------------------------------------------------------------------------------------
+    def reach_reset(self) -> None:
+        """Start counting what the inputs reach afresh (a run, or live mode, starting)."""
+        with self._reach_lock:
+            self.reach = {}
+
+    def reach_add(self, at_device: Tuple[np.ndarray, np.ndarray], at_inputs: Tuple[np.ndarray, np.ndarray]) -> None:
+        """Count a block read: (IN L, IN R) in volts at the device, and the same on the analyzer's inputs."""
+        fs = self.sample_rate
+        for c, d, i in zip("LR", at_device, at_inputs):
+            if d is None or i is None or len(d) == 0:
+                continue
+            rms, pk = top_rms(d, fs), float(np.abs(i).max())
+            with self._reach_lock:
+                r = self.reach.get(c) or {"rmsV": 0.0, "peakV": 0.0}
+                self.reach[c] = {"rmsV": max(r["rmsV"], rms), "peakV": max(r["peakV"], pk)}
+
+    def reach_summary(self) -> Dict[str, Dict[str, Optional[float]]]:
+        """What the inputs reached since reach_reset(), per input: {"rmsDbv": the highest RMS at the device, dBV (None
+        for silence), "peakV": the largest peak on the analyzer's input, volts}, to 3 decimals. {} if nothing was read."""
+        with self._reach_lock:
+            reach = {c: dict(r) for c, r in self.reach.items()}
+        return {c: {"rmsDbv": round(20 * math.log10(r["rmsV"]), 3) if r["rmsV"] > 0 else None,
+                    "peakV": round(float(r["peakV"]), 3)} for c, r in sorted(reach.items())}
 
     # -- connection -------------------------------------------------------------------------------------------------
     def connect(self) -> DeviceInfo:
@@ -548,8 +603,11 @@ class QA403:
         keep = slice(None) if keep_all else slice(start, start + n)
         # overload in what is returned: a spike in the lead-in or the dwell, thrown away, doesn't make a clean block clipped
         peak = float(max(np.abs(raw_l[keep]).max(initial=0), np.abs(raw_r[keep]).max(initial=0)) / P.FULL_SCALE)
-        left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep] * 10 ** (-self.ext_db[0] / 20)
-        right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep] * 10 ** (-self.ext_db[1] / 20)
+        in_l = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep]          # volts on the analyzer's inputs
+        in_r = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep]
+        left = in_l * 10 ** (-self.ext_db[0] / 20)                                # volts at the device
+        right = in_r * 10 ** (-self.ext_db[1] / 20)
+        self.reach_add((left, right), (in_l, in_r))
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
                          self.output_wiring if playing else None, self.input_wiring,

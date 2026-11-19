@@ -498,8 +498,13 @@ class LiveSession:
         if f is None:
             dbv, chans = None, None
         ext = getattr(qa, "ext_db", (0.0, 0.0))            # what sits before the inputs: volts at the device
-        blk = LiveBlock(self._index, P.adc_to_volts(raw_l.copy(), qa.input_range, cal_l) * 10 ** (-ext[0] / 20),
-                        P.adc_to_volts(raw_r.copy(), qa.input_range, cal_r) * 10 ** (-ext[1] / 20), self.fs, seg, start, qa.input_range,
+        in_l = P.adc_to_volts(raw_l.copy(), qa.input_range, cal_l)              # volts on the analyzer's inputs
+        in_r = P.adc_to_volts(raw_r.copy(), qa.input_range, cal_r)
+        vl, vr = in_l * 10 ** (-ext[0] / 20), in_r * 10 ** (-ext[1] / 20)
+        add = getattr(qa, "reach_add", None)               # what every block reached (QA403.reach), dropped or not
+        if add is not None:
+            add((vl, vr), (in_l, in_r))
+        blk = LiveBlock(self._index, vl, vr, self.fs, seg, start, qa.input_range,
                         qa.output_range if f is not None else None, f, dbv, chans, phase, settled,
                         peak >= 0.999, peak, qa.output_wiring if f is not None else None, qa.input_wiring,
                         time.monotonic())

@@ -638,3 +638,41 @@ def test_a_sped_up_simulation_waits_for_its_live_reader_rather_than_drop_a_block
     real, _ = connected(FakeAnalyzer(realtime=True))
     with real.live(block=4096, queue_blocks=2) as sess:
         assert not sess.wait_when_full                        # at real time, as the real analyzer: never held up
+
+
+def test_every_block_read_counts_in_what_the_inputs_reached():
+    """qa.reach: the highest RMS at the device and the largest peak on the analyzer's own inputs, over every block read
+    since reach_reset(), each input on its own; the gain before the inputs divided out of the first, not the second."""
+    import math
+    qa, fake = connected()
+    qa.set_input_range(18)
+    qa.arm(6.0)
+    assert qa.reach_summary() == {}
+    qa.record(32768, tone_hz=1000, tone_dbv=0.0)
+    r = qa.reach_summary()
+    assert r["L"]["rmsDbv"] == pytest.approx(0.0, abs=0.02) and r["L"]["peakV"] == pytest.approx(math.sqrt(2), abs=0.01)
+    assert r["R"]["rmsDbv"] < -90                                    # the tone went to OUT L only
+    qa.record(32768, tone_hz=1000, tone_dbv=-20.0)                   # a quieter block doesn't lower what was reached
+    assert qa.reach_summary()["L"]["rmsDbv"] == pytest.approx(0.0, abs=0.02)
+    qa.reach_reset()
+    qa.ext_db = (-20.0, -20.0)                                       # a 20 dB divider before the inputs
+    qa.record(32768, tone_hz=1000, tone_dbv=-6.0)
+    r = qa.reach_summary()
+    assert r["L"]["rmsDbv"] == pytest.approx(14.0, abs=0.02)         # at the device
+    assert r["L"]["peakV"] == pytest.approx(math.sqrt(2) * 10 ** (-6 / 20), abs=0.01)    # on the input itself
+
+
+def test_the_top_rms_reads_a_low_tone_s_own_rms():
+    """A tone that doesn't fit the tenth of a second a whole number of times reads its own RMS (plain windows read a
+    33 Hz tone 0.16 dB high and a 12.5 Hz one 0.37 dB high), and the analyzer's offset is not counted."""
+    import math
+    from qa403.analyzer import top_rms
+    fs = 48000
+    t = np.arange(fs) / fs
+    for f, tol in ((33.0, 0.01), (47.0, 0.01), (12.5, 0.15), (1000.0, 0.001)):
+        x = math.sqrt(2) * np.sin(2 * np.pi * f * t + 0.3) + 0.05
+        assert 20 * math.log10(top_rms(x, fs)) == pytest.approx(0.0, abs=tol), f
+    burst = np.zeros(fs)
+    burst[30000:30000 + 4800] = math.sqrt(2) * np.sin(2 * np.pi * 1000 * t[:4800])        # 0.1 s at 1 V in silence
+    assert top_rms(burst, fs) > 0.7
+    assert top_rms(np.zeros(100), fs) == 0.0 and top_rms(np.array([]), fs) == 0.0
