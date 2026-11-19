@@ -5746,22 +5746,31 @@ def tvl_worst_words(results: dict) -> str:
     return W.minus("Worst THD+N, " + window)
 
 
+def graded_channels(meas: str, results: dict) -> str:
+    """The channels a run's figures are graded on: those that played (channelsPlayed, else the tone's channels, else
+    both); every channel for a measurement that plays nothing (noise, pop, wow & flutter); L alone for a response read
+    with the right input as the reference (R is then the reference itself, against the generator)."""
+    if meas in ("noise", "pop", "wf"):
+        return "LR"
+    if meas == "fr" and (results or {}).get("reference") == "Right input":
+        return "L"
+    return (results or {}).get("channelsPlayed") or ((results or {}).get("tone") or {}).get("channels") or "LR"
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
     if lim is None or results is None:
         return None
     ch = results.get("channels") or {}
-    played = results.get("channelsPlayed") or (results.get("tone") or {}).get("channels") or "LR"
     # a response read with the right input as the reference: the device is L over R, and the right channel's readings
     # are of the reference itself, against the generator; only the device is judged (as the summary is)
     rel_ref = meas == "fr" and results.get("reference") == "Right input"
-    if rel_ref:
-        played = "L"
+    played = graded_channels(meas, results)
     vals = {}
     for c in "LR":
         r = ch.get(c)
-        if r is None or (meas not in ("noise", "pop", "wf") and c not in played):
+        if r is None or c not in played:
             continue
         if meas == "thd":
             v = r.get("thdn")

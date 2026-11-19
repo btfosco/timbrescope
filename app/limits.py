@@ -275,12 +275,13 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         return []
     rows = {row[0]: row for row in readings_rows(m, results)}
     raw = RD.last_raw()
+    graded = E.graded_channels(m, results)          # a channel that did not play has no figure to grade (as the verdict)
     out = []
     for r in mine:
         row = rows.get(r["reading"])
         item = dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={})
         for c, k in (("L", 1), ("R", 2)):
-            if c not in r["channel"] or row is None or len(row) <= k:
+            if c not in r["channel"] or c not in graded or row is None or len(row) <= k:
                 continue
             v, unit, _ = _parse(row[k])
             if (r["reading"], c) in raw:

@@ -2531,7 +2531,9 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   limit alone: true, false, or null without one), `more` (each rule: `{meas, reading, channel, min, max, margin, values
   {L|R}, unit, passes {L|R}, marginal {L|R}, by {L|R}, bounds {L|R}, ok, state}`, state `pass`, `marginal`, `fail` or
   `not read`; `ok` true when every channel read passes, `null` when nothing was read; `bounds` true for a channel whose
-  reading was a bound under the noise, `< −95 dB`, that settles an at-most rule), `curve` (`{name, pass, channels {L|R:
+  reading was a bound under the noise, `< −95 dB`, that settles an at-most rule; a rule grades only the channels the
+  measurement's own limit grades, those that played (every channel for noise, pop and wow & flutter; `L` alone for a
+  response read against the right input), so a channel that did not play is left out of `values` and fails nothing), `curve` (`{name, pass, channels {L|R:
   {pass, by, at, points, used?, usedAt?}}, from, to}`: the least room left inside the curve, dB, negative when
   outside, and where; `from` and `to` the curve's first and last frequencies) and `marginal`; `pass` is all of them
   together. A response's curve (`fr`) is a tolerance about the reference, 0 dB: `used` is the largest share of it the

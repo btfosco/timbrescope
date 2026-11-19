@@ -250,3 +250,18 @@ def test_a_step_that_grades_pass_or_fail_only_is_never_marginal():
     bad = LM.grade("thd", dict(res, channels={"L": {"thdn": -79.0}}), {"thd": -80.0}, marginal=False)
     assert bad["pass"] is False and bad["marginalOff"] is True
     assert LM.grade("thd", res, {"thd": None}, marginal=False) is None              # nothing to grade: no verdict
+
+
+def test_a_rule_grades_only_the_channels_that_played(tmp_path):
+    # Channels that play = Left: the right input holds only the floor, and a rule set for both channels grades L alone
+    # (as the measurement's own verdict does) rather than failing the run on R's -150 dB 'gain'
+    c = controller(tmp_path)
+    c.patch_settings({"path": {"chan": "Left"}})
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "channel": "LR", "min": -1.0},
+                       {"meas": "fr", "reading": "Gain at 1 kHz", "channel": "LR", "min": -1.0}])
+    for m in ("thd", "fr"):
+        run(c, m)
+        v = c.results(m)["verdict"]
+        rule = v["more"][0]
+        assert list(rule["values"]) == ["L"] and rule["state"] == "pass", (m, rule)
+        assert v["pass"] is True and v["perChannel"] == {"L": True}, (m, v)
