@@ -795,3 +795,14 @@ def test_the_command_line_s_readings_say_what_passed_what_failed_and_a_marginal_
     code, out = cli("readings", "thd")
     assert "Levl: not read: no reading of that name in this run" in out and "PASS" in out.split(), out
 
+
+def test_the_command_line_sets_a_text_setting_to_what_was_typed_api2_15(app, capsys, monkeypatch):
+    c, ctl, srv, tmp = app
+    cli = _cli_on(srv, monkeypatch, capsys)
+    code, out = cli("set", "session.model=300")
+    assert code == 0 and json.loads(out)["settings"]["session"]["model"] == "300", out
+    code, out = cli("set", "session.operator=1e3", 'session.device="Line stage"')
+    s = json.loads(out)["settings"]["session"]
+    assert code == 0 and s["operator"] == "1e3" and s["device"] == "Line stage", out
+    code, out = cli("set", "thd.freq=1000")                  # a number setting still takes a number
+    assert code == 0 and json.loads(out)["settings"]["thd"]["freq"] == 1000, out

@@ -23,6 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from . import settings as ST
 from .settings import MEASUREMENTS
 
 API_FILE = Path.home() / ".timbrescope" / "api.json"       # app.CONFIG_DIR (spelt out: the client stands alone)
@@ -924,7 +925,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("schema", help="every setting: its choices or range, unit, default, and what a change does")
     sub.add_parser("settings", help="the settings as they stand")
     p = sub.add_parser("set", help="change settings: set thd.freq=1000 thd.level=-6 path.chan=Both")
-    p.add_argument("pairs", nargs="+", metavar="group.key=value", help="as many as wanted; the whole set is checked before any applies")
+    p.add_argument("pairs", nargs="+", metavar="group.key=value", help="as many as wanted; the whole set is checked before any applies. Values are JSON where they parse; a text setting takes what is typed as text")
     sub.add_parser("undo", help="take back the last change of settings")
     sub.add_parser("redo", help="put back what undo took back")
     p = sub.add_parser("revert", help="one measurement's settings back to those of the run on show")
@@ -1029,8 +1030,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 g, dot, key = k.partition(".")
                 if not eq or (a.cmd == "set" and not (dot and key)):
                     ap.error(f"{pair!r}: " + ("group.key=value" if a.cmd == "set" else "key=value"))
-                groups.setdefault(g, {})[key] = _parse_value(v)
-                flat[k] = _parse_value(v)
+                val = _parse_value(v)
+                if a.cmd == "set" and getattr(ST.SCHEMA.get(g, {}).get(key), "type", None) == "text" and not isinstance(val, str):
+                    val = v                            # a text setting takes what was typed as text: model 300, operator 1e3
+                groups.setdefault(g, {})[key] = val
+                flat[k] = val
             out = c.set(**groups) if a.cmd == "set" else c.window(a.command, **flat)
         elif a.cmd == "connect":
             out = c.connect(demo=True if a.demo else None, rate=a.rate)

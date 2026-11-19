@@ -3327,7 +3327,8 @@ COMMAND --help` its arguments. In short:
 
 ```
 state | status | connect [--demo] [--rate R] | disconnect | schema | settings
-set group.key=value ...          values are JSON where they parse (numbers, null, true) or text
+set group.key=value ...          values are JSON where they parse (numbers, null, true) or text; a text setting
+                                 (session.model=300, session.operator=1e3) takes the value as typed, as text
 undo | redo | revert M run|applied
 hookup | confirm --by "who, how" --key KEY | revoke | outputs-off
 run M [--wait] [--no-show] | repeat M | sequence M [M ...] [--wait] [--no-show]
