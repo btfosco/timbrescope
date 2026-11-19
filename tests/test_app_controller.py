@@ -2671,7 +2671,7 @@ def test_a_report_with_every_view_graded_results_contents_and_the_runs_together(
     from pathlib import Path
     from app import report as RP
     confirm(ctl)
-    ctl.patch_settings({"thd": {"fft": 8192}, "noise": {"fft": 8192}, "limits": {"thd": -100.0, "noise": -200.0}})
+    ctl.patch_settings({"thd": {"fft": 8192}, "noise": {"fft": 8192}, "limits": {"thd": -100.0, "noise": -200.0, "on": True}})
     a = finish(ctl, ctl.run("thd"))["runIds"][0]
     b = finish(ctl, ctl.run("thd"))["runIds"][0]
     c = finish(ctl, ctl.run("noise"))["runIds"][0]
@@ -3103,7 +3103,7 @@ def test_reports_grade_from_the_verdict_and_survive_rules_only_runs(ctl):
     from app import report as RP
     from pathlib import Path
     confirm(ctl)
-    ctl.patch_settings({"maxout": {"fft": 8192, "startLevel": -20.0, "top": -10.0}, "fr": {"len": 65536, "level": -6.0}, "limits": {"fr": 0.5}})
+    ctl.patch_settings({"maxout": {"fft": 8192, "startLevel": -20.0, "top": -10.0}, "fr": {"len": 65536, "level": -6.0}, "limits": {"fr": 0.5, "on": True}})
     ctl.set_limit_rules([{"meas": "maxout", "reading": "Gain there", "max": -1.0}])    # a rule the loopback (0 dB) fails
     mo = finish(ctl, ctl.run("maxout"))["runIds"][0]                                   # a run graded by that rule alone
     v = ctl.results("maxout")["verdict"]

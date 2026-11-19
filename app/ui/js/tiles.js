@@ -883,7 +883,9 @@
     fetching = !res && QA.fetching(page);
     unread = !res && QA.unread(page);
     notRun = !res && !fetching && !unread;
-    const list = T[page](res, settings[page], r ? r.verdict : null, settings).filter(Boolean);
+    // a verdict is shown only where it is in force: graded with limits on, and limits on now (the graph's rule)
+    const vf = r && r.verdict && r.verdict.limitsOn !== false && settings.limits && settings.limits.on ? r.verdict : null;
+    const list = T[page](res, settings[page], vf, settings).filter(Boolean);
     tileShown = list.length;
     const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good ? `<span class="hl-good">${esc(r.headline.good)}</span>` : ''}</div>` : '';
     // while this page's measurement runs, what is here is the run before: dimmed, and said so

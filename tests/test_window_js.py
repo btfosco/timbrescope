@@ -296,6 +296,32 @@ def test_the_verdict_on_an_at_least_limit_says_at_least(app):
     assert " ≥ 60.0" in head and " ≤ " not in head and "at least 60" in head
 
 
+def test_with_limits_off_no_tile_shows_a_verdict_and_with_them_on_it_does(app):
+    """Audit consistency2-1: limits start off. A fresh project's Level & distortion and Noise & hum on the demo line stage
+    (worse than the analyzer-class default limits): no tile carries a PASS or FAIL chip, none is drawn failed, no value
+    is red. With limits on, the THD+N tile has its FAIL chip."""
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.set(analyzer={"settle": 0.1, "demoDevice": "Line stage"}, thd={"fft": 8192, "xtalk": "Off"}, noise={"fft": 8192})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    assert c.settings()["limits"]["on"] is False
+    c.run("thd", wait=True)
+    c.run("noise", wait=True)
+    thd, noise = c.results("thd"), c.results("noise")
+    assert thd["verdict"]["pass"] is False and thd["verdict"]["limitsOn"] is False      # graded all the same, and kept out
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
+              + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
+    for m in ("thd", "noise"):
+        assert 'class="fv ' not in ans[m] and "tile fail" not in ans[m] and "tval num fail" not in ans[m], m
+    c.set(limits={"on": True, "thd": -100.0})
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    assert thd["verdict"]["limitsOn"] is True
+    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    assert re.search(r'<span class="fv fail" title="Limit: THD\+N -100">FAIL</span>', t) and "tile fail" in t
+
+
 def test_a_trend_whose_thd_stayed_below_the_noise_says_so_not_that_it_only_listened(app):
     """Readings over time with a tone playing, every THD reading below the noise (a quiet device, a loopback): the THD
     view has nothing to draw and says it needs a harmonic above the noise, not that the run only listened; a run that
