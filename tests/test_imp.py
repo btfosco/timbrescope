@@ -116,6 +116,35 @@ def test_a_coil_and_a_capacitor_are_still_named():
     assert a["cF"] == pytest.approx(1e-6, rel=0.01) and a["lH"] is None
 
 
+class TankJig(Jig):
+    """A resistance in series with a parallel resonance (rp, L, C), as a tweeter's or a crossover's: a reactance that is
+    not a series L and C."""
+
+    def __init__(self, rs, re, rp, f0, q):
+        super().__init__(rs)
+        self.re, self.rp = re, rp
+        self.lp = rp / (2 * np.pi * f0 * q)
+        self.cp = 1 / ((2 * np.pi * f0) ** 2 * self.lp)
+
+    def z(self, f):
+        w = 2j * np.pi * np.where(np.asarray(f, dtype=float) > 0, np.asarray(f, dtype=float), 1e-3)
+        return self.re + 1 / (1 / self.rp + 1 / (w * self.lp) + w * self.cp)
+
+
+@pytest.mark.parametrize("re, rp, f0, q", [(4.0, 20.0, 1100.0, 0.5), (4.0, 20.0, 1200.0, 2.0), (4.0, 20.0, 800.0, 2.0), (5.0, 30.0, 1300.0, 4.0)])
+def test_a_resonance_near_1k_reads_its_own_l_or_c(re, rp, f0, q):
+    # X = a w + b / w over a third of an octave was biased for a resonance near 1 kHz, and the bias didn't show in its
+    # error: 1.52 mH read "1.1 mH", 1.84 mH "1.74 mH", 16 µF "20 µF"; the figures kept must hold the true value
+    jig = TankJig(10.0, re, rp, f0, q)
+    x = float(jig.z(np.array([1000.0]))[0].imag)
+    a = sweep(jig)["channels"]["Z"]["at1k"]
+    assert a["x"] == pytest.approx(x, rel=0.005)
+    named, true = (a["lH"], x / (2 * np.pi * 1000)) if x > 0 else (a["cF"], -1 / (2 * np.pi * 1000 * x))
+    assert named is not None
+    figs = len(f"{named:.3e}".split("e")[0].replace(".", "").rstrip("0")) or 1
+    assert named == pytest.approx(float(f"{true:.{figs}g}"), rel=1e-9), (named, true)
+
+
 def test_l_or_c_keeps_only_the_figures_the_reading_holds():
     # three at most, fewer where the last one's step would be finer than a tenth of the 95 % half-width
     assert Z._figures(1.234e-3, 1e-4) == 3

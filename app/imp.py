@@ -30,7 +30,9 @@ from .settings import wiring
 PRECISE_DECADES = 2.0          # |Z| within this many decades of rs reads precisely
 X_GATE = 4.0                   # a reactance is named an L or a C only beyond this many standard errors of its own noise:
                                # 3.3 is two-sided 0.1 %, the rest for an error estimated from some 60 points
-X_FIT_OCT = 1 / 3              # the reactance at 1 kHz is fitted over the finest curve's points this far either side
+X_FIT_OCT = 1 / 12             # the reactance at 1 kHz is fitted over the finest curve's points this far either side: narrow
+                               # enough that a resonance near 1 kHz bends the quadratic little (a Q 4 tank 0.38 octave off
+                               # reads within 0.01 %; a series L + C over a third of an octave read it 5 to 28 % off)
 
 
 def si(v: float, unit: str) -> str:
@@ -75,20 +77,25 @@ def acquire(ctx: E.Ctx) -> E.Raw:
 
 
 def reactance_fit(f, z, at: float):
-    """The reactance at `at` and its standard error, (x, sigma) in ohms: X(w) = a w + b / w fitted by least squares to
-    the points within X_FIT_OCT octave of it (an inductance and a capacitance in series, which a part is that close to
-    over two thirds of an octave), the error from the fit's residuals. None where too few points lie there."""
-    f, xs = np.asarray(f, dtype=float), np.imag(np.asarray(z))
+    """The reactance at `at` and its standard error, (x, sigma) in ohms: a quadratic in log frequency fitted by least
+    squares to the finest curve's points within X_FIT_OCT octave of it, the error from the fit's residuals. A local
+    curve, not a model of the part: over that span any part's reactance is that close to a quadratic, a resonance's too,
+    and where it is less so the residuals and the error grow with it. None where too few points lie there."""
+    return _local_fit(f, np.imag(np.asarray(z)), at)
+
+
+def _local_fit(f, y, at: float):
+    f, y = np.asarray(f, dtype=float), np.asarray(y, dtype=float)
     sel = np.abs(np.log2(f / at)) <= X_FIT_OCT
     n = int(sel.sum())
     if n < 8:
         return None
-    u = f[sel] / at
-    A = np.column_stack([u, 1 / u])
-    coef, *_ = np.linalg.lstsq(A, xs[sel], rcond=None)
-    res = xs[sel] - A @ coef
-    cov = float(res @ res) / (n - 2) * np.linalg.inv(A.T @ A)
-    return float(coef.sum()), math.sqrt(max(float(cov.sum()), 0.0))       # at u = 1: a + b, variance 1'C1
+    t = np.log2(f[sel] / at)
+    A = np.column_stack([np.ones(n), t, t * t])
+    coef, *_ = np.linalg.lstsq(A, y[sel], rcond=None)
+    res = y[sel] - A @ coef
+    cov = float(res @ res) / (n - 3) * np.linalg.inv(A.T @ A)
+    return float(coef[0]), math.sqrt(max(float(cov[0, 0]), 0.0))       # at t = 0: the constant term
 
 
 def _figures(v: float, rel: float, most: int = 3) -> int:

@@ -2067,8 +2067,9 @@ phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, x, lH, cF, xBoundOhm}}`, `
 `null` further out: a sweep that doesn't reach 1 kHz has `z1k`, `phase1k` and `at1k` `null` (its summary says "1 kHz
 not in it"), never the end's value. `at1k` is the part there as a resistance `r` in series with a reactance `x` (ohms),
 given as an inductance `lH` (henries) or a capacitance `cF` (farads) by its sign only where it stands clear of its own
-noise: `x` is fitted as `a ω + b / ω` to the finest curve's points within a third of an octave either side, and must be
-more than 4 standard errors of that fit from zero (a resistor names neither in under 0.1 % of runs). Otherwise `lH` and
+noise: `x` is a quadratic in log frequency fitted to the finest curve's points within a twelfth of an octave either
+side (a local curve, not a model of the part, so a resonance near 1 kHz reads true), and must be more than 4 standard
+errors of that fit from zero (a resistor names neither in under 0.1 % of runs). Otherwise `lH` and
 `cF` are `null` and `xBoundOhm` is the reactance's bound, those 4 standard errors (the summary: "no reactance
 measurable (|X| < …)"); it is `null` where an L or a C is named. `lH` and `cF` carry three significant figures at most,
 fewer where the fit's 95 % half-width is wider than ten times the last one's step.
