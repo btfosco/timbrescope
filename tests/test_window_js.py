@@ -274,6 +274,14 @@ def test_the_hookup_sheet_before_a_recipe_says_what_the_recipe_does(app):
     c.set(session={"load": 0})
     plays = run(tmp, c, ctl, "return QA.recipePlays(QA.recipeOf('amp-valve'));")
     assert "It stops to ask for a second load, twice the load named on the Project page, at step 12." in plays
+    # the wiring a step sets, where its hookup is another than the one before it (the attenuator alone, then the left
+    # channel; a step that sets what is already so stops for nothing)
+    wired = {"name": "Wiring by step", "session": {"dut": "device"}, "steps": [
+        {"meas": "thd", "settings": {"path": {"chan": "Both"}}}, {"meas": "thd", "settings": {"path": {"pad": 20.0}}},
+        {"meas": "thd", "settings": {"path": {"chan": "Left"}}}, {"meas": "thd", "settings": {"path": {"genUnit": "dBrG"}}}]}
+    rid = c.save_recipe(wired)["id"]
+    plays = run(tmp, c, ctl, f"return QA.recipePlays(QA.recipeOf('{rid}'));")
+    assert "It stops for the wiring to be changed, as the step sets it, before steps 2 and 3." in plays, plays
 
 
 def test_the_verdict_on_an_at_least_limit_says_at_least(app):
