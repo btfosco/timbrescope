@@ -287,3 +287,31 @@ def test_a_put_with_no_usable_points_is_refused_and_removes_nothing(tmp_path):
         c.shutdown()
         srv.stop()
 
+
+def test_limits_on_readings_and_limit_curves_move_the_stamps_of_what_they_grade(tmp_path):
+    """api2-21: GET /results' verdict changed with a limit on a reading or a limit curve, but state.stamps didn't move, so
+    a script following the stamps kept a verdict that was no longer the app's."""
+    c = controller(tmp_path)
+    c.patch_settings({"tvf": {"pts": "1", "fft": 8192, "start": 100.0, "stop": 10000.0}})
+    for m in ("thd", "fr", "tvf"):
+        run(c, m)
+    st = lambda: dict(c.state()["stamps"])
+    s0 = st()
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": 5}])
+    s1 = st()
+    assert c.results("thd")["verdict"]["pass"] is False and s1["thd"] > s0["thd"]
+    assert s1["noise"] == s0["noise"]                                   # nothing on show there: nothing to fetch again
+    c.set_limit_curve("fr", {"points": [[20, 0.5, 1.0], [20000, 0.5, 1.0]]})
+    s2 = st()
+    assert s2["fr"] > s1["fr"] and s2["thd"] == s1["thd"] and s2["tvf"] == s1["tvf"]
+    c.set_limit_curve("tvf", {"points": [[100, -160], [10000, -160]]})
+    s3 = st()
+    assert s3["tvf"] > s2["tvf"] and s3["fr"] == s2["fr"]
+    c.set_limit_curve("tvf", {"points": [[100, -160], [10000, -160]]})     # the same again: nothing changed
+    assert st() == s3
+    # a setup bringing other limits moves them too
+    su = c.setup()
+    su["moreLimits"] = {"rules": [], "curves": {}}
+    c.apply_setup(su)
+    s4 = st()
+    assert all(s4[m] > s3[m] for m in ("thd", "fr", "tvf")) and c.results("thd")["verdict"]["pass"] is True

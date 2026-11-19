@@ -337,7 +337,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40 V peak on an analyzer input: the outputs were silenced and the hookup withdrawn), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
-| `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
+| `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a limit on a reading or a limit curve that grades it, a setup that brings any of those, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
 | `quitAsk` | The question the window puts before quitting while something plays, `{n, question}`, or `null` (see [quitting](#the-window-pages-self-test-quitting)) |
 | `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
@@ -2529,7 +2529,8 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   lines: Hz, lowest, highest, separated by spaces, tabs or commas, a dash for an open side) sets a curve the frequency
   response must stay between, in dB against its gain at the reference frequency, straight lines between points on a
   log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it;
-  a `PUT` with neither a points list nor a path is 400 `bad_limit`, and the curve set stays.
+  a `PUT` with neither a points list nor a path is 400 `bad_limit`, and the curve set stays. A change to the rules or a
+  curve raises `state.stamps` of each measurement on show whose verdict it can change.
 - A `verdict` then carries, beside the measurement's own (`metric`, `limit`, `values`): `own` (the measurement's own
   limit alone: true, false, or null without one), `more` (each rule: `{meas, reading, channel, min, max, margin, values
   {L|R}, unit, passes {L|R}, marginal {L|R}, by {L|R}, bounds {L|R}, ok, state}`, state `pass`, `marginal`, `fail` or

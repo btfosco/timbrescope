@@ -7349,7 +7349,20 @@ class Controller:
             ml = self.settings.get("moreLimits") or {}
             return {"rules": copy.deepcopy(ml.get("rules") or []), "curves": copy.deepcopy(ml.get("curves") or {})}
 
+    def _restamp_limits(self, was: Optional[dict], now: Optional[dict], skip: Optional[dict] = None) -> None:
+        """Raise the stamp of each measurement on show whose verdict the change of limits on readings or limit curves
+        (moreLimits, `was` to `now`) can change: GET /results grades with them, so a script that follows the stamps
+        fetches it again. `skip`: stamps as they stood before something that may have raised them already."""
+        def key(ml, m):
+            ml = ml or {}
+            rules, curve = ml.get("rules") or [], (ml.get("curves") or {}).get(m)
+            return (bool(rules) or bool(curve), [r for r in rules if r.get("meas") == m], curve)
+        for m in ST.MEASUREMENTS:
+            if self.current.get(m) and key(was, m) != key(now, m) and (skip is None or self._stamps.get(m) == skip.get(m)):
+                self._stamps[m] = self._stamps.get(m, 0) + 1
+
     def _set_more_limits(self, rules=None, curves=None) -> dict:
+        was = copy.deepcopy(self.settings.get("moreLimits"))
         ml = self.more_limits()
         if rules is not None:
             ml["rules"] = rules
@@ -7359,6 +7372,7 @@ class Controller:
             self.settings["moreLimits"] = ml
         else:
             self.settings.pop("moreLimits", None)
+        self._restamp_limits(was, self.settings.get("moreLimits"))
         self._save_settings()
         self._bump()
         return self.more_limits()
@@ -7854,6 +7868,8 @@ class Controller:
                 for m in sorted(again):
                     if self.current[m] and self._stamps.get(m) == stamps0.get(m):
                         self._reanalyse(m)
+                if "moreLimits" in moved:
+                    self._restamp_limits(extras.get("moreLimits"), self.settings.get("moreLimits"), skip=stamps0)
                 self._save_settings()
                 self._bump()
             self._log("project", f"Setup applied from {setup.get('from') or 'a file'}: {applied} settings"
