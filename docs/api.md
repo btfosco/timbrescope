@@ -1002,8 +1002,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   is worked out against the project before anything is asked at the bench, in the order the run takes them, each from
   the page as the steps before it leave it (within a round, and from the round before in a run at every level: a step
   that leaves its drive to the page finds the drive an earlier step set), each as it will be set up (its load
-  connected, a load it changes taking its power rating from the parts list, its saved setup or the app's defaults
-  first, then its settings): a value the project doesn't give is
+  connected, a load it changes taking its power rating from the parts list, or, for the load the Project page named
+  with its rating when the run began, that rating (the smaller where both give one), its saved setup or the app's
+  defaults first, then its settings): a value the project doesn't give is
   refused with 409 `level_unmet` (a level that needs the load or the rated output, `timesLoad` or watts with no load
   named, and with nothing connected there is no load whatever load was named for a device before; `rated` or
   `ratedDbv` without `else` and no rated output, which a rating in watts with no load named on the Project page is
