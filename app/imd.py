@@ -1154,14 +1154,15 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             # -80 dBV on a loopback) and falls a dB a dB as the level rises. The first step may be over, and so may a step
             # reading under the one before by half the level step (SW.STOP_FALLING_DB at most, SW.STOP_FALLING_MIN_DB at
             # least), or one where the last four steps fall more than 0.4 dB a dB; distortion level or rising stops it.
-            # The first step is the sweep's own (a reading after steps that read a dash isn't), and the step before is the
+            # The first step is the sweep's own first level (a reading after steps that read a dash or were left out
+            # isn't, though it be the first kept), and the step before is the
             # one right before: after a dash there is none to fall from, and a sweep from a dash played on into clipping.
             before_w = worst_hist[-1] if worst_hist else None
             worst_hist.append((float(lv), float(worst)))
             recent = worst_hist[-4:]
             trend = (len(recent) >= 3 and recent[-1][0] - recent[0][0] > 0
                      and np.polyfit([a for a, _ in recent], [b for _, b in recent], 1)[0] < -0.4)
-            falling = len(steps) == 1 or trend or before_w is not None and worst < before_w[1] - min(
+            falling = i == 0 or trend or before_w is not None and worst < before_w[1] - min(
                 SW.STOP_FALLING_DB, max(SW.STOP_FALLING_MIN_DB, 0.5 * abs(float(lv) - before_w[0])))
             if worst > stop and not falling:
                 pct = f"{100 * 10 ** (worst / 20):.2g} %"

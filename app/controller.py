@@ -1344,10 +1344,12 @@ class Controller:
         lv, qa = self.live, self.qa
         if lv is not None and lv.probing and qa is not None and (qa.armed or getattr(qa, "playing", False)):
             return f"live · {lv.probing}"
-        if lv is not None and lv.error is None and self._sounding(lv.session) and lv._tone(lv.settings):
+        # lv.error is not asked: an analysis that failed leaves the stream, and so the tone, running
+        if lv is not None and self._sounding(lv.session) and lv._tone(lv.settings):
             f, dbv, ch = lv._tone(lv.settings)
-            if lv.drive:
-                dbv = lv.drive["generatorDbv"]
+            drive = lv.drive                               # read once: quit_question comes here without the lock
+            if drive:
+                dbv = drive["generatorDbv"]
             return f"live · {f:g} Hz · {dbv:+.1f} dBV · {ch}"
         if self._sounding(self.idle):
             return "idle tone"

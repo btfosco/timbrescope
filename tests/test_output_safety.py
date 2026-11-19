@@ -661,6 +661,33 @@ def test_live_that_has_ended_by_itself_isnt_said_to_play(tmp_path, fault):
         c.shutdown()
 
 
+def test_live_whose_analysis_failed_once_is_still_said_to_play(tmp_path):
+    """An analysis that raises leaves live mode's error set and its stream, and so its tone, running: the pill and the
+    question on quitting go on saying so."""
+    c = _realtime(tmp_path, lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=True),
+                  analyzer={"settle": 0.1}, path={"mode": "Unbalanced"}, thd={"level": -20.0, "fft": 8192})
+    try:
+        confirm(c)
+        c.live_start("thd")
+        assert wait_live(c)
+        lv, real, n = c.live, c.live.analyse, []
+
+        def once(settings):
+            n.append(1)
+            if len(n) == 1:
+                raise RuntimeError("simulated analysis fault")
+            return real(settings)
+        lv.analyse = once
+        t = time.monotonic() + 5
+        while time.monotonic() < t and len(n) < 3:
+            time.sleep(0.05)
+        assert len(n) >= 3 and lv.error == "analysis failed: simulated analysis fault"
+        assert lv.session.running and c.qa.armed                    # the tone plays on
+        assert c.status()["outputOn"].startswith("live · 1000 Hz · -20.0 dBV") and c.quit_question() == c.QUIT_TONE_QUESTION
+    finally:
+        c.shutdown()
+
+
 def test_the_tone_between_runs_isnt_said_to_play_once_the_analyzer_is_lost(tmp_path):
     c = _realtime(tmp_path, analyzer={"settle": 0.1, "reconnect": "Off"}, thd={"fft": 8192, "level": -30.0, "range": 6})
     try:

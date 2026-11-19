@@ -233,6 +233,30 @@ def test_the_imd_stop_compares_no_reading_across_a_step_left_out(monkeypatch):
     assert raw.meta["stopped"].endswith("above the -40.0 dB stop, at step 2"), raw.meta["stopped"]
 
 
+def test_the_first_step_kept_after_a_first_step_left_out_is_not_the_imd_stop_s_first(monkeypatch):
+    """The sweep's own first level is left out (set at the output, so it has a level to be expected at, and silent
+    twice): the first step kept reads over the limit, and it is not the first step the stop lets pass, so the sweep
+    ends there and the next level, 10 dB louder, never plays."""
+    qa, fake = bench()
+    s = cfg(imd={"std": "DIN", "mode": "Sweep", "drive": "Output volts", "fromV": 0.01, "toV": 1.0, "step": 10.0,
+                 "fft": 32768, "floor": "Off", "stopAt": 1})
+    f1, f2, ratio = I.tones("DIN", 48000, 32768, dict(s["imd"], _mains=60.0))
+    a1, a2 = I.amplitudes(-40.0, ratio)
+    fake.spoil = [{"hz": f2, "dbv": 20 * math.log10(math.sqrt((a1 ** 2 + a2 ** 2) / 2)), "faults": ["silent"] * 2}]   # -40 dBV, left out
+    real, script, seen = I.read_block, [-30.0, -29.0, -28.0], []
+
+    def scripted(*a, **k):                      # the steps kept, each read on both inputs: over 1 % and rising
+        r = dict(real(*a, **k))
+        r["imd"] = script[min(len(seen) // 2, len(script) - 1)]
+        seen.append(1)
+        return r
+    monkeypatch.setattr(I, "read_block", scripted)
+    raw = I.acquire(E.Ctx(qa, s))
+    assert [m["dbv"] for m in raw.meta["missing"]] == [-40.0]
+    assert [round(st["dbv"], 2) for st in raw.meta["steps"]] == [-30.0], raw.meta["stopped"]
+    assert raw.meta["stopped"].endswith("above the -40.0 dB stop, at step 1"), raw.meta["stopped"]
+
+
 def test_imd_against_frequency_retakes_a_step_whose_upper_tone_was_the_one_before():
     qa, fake = bench()
     s = cfg(imd={"std": "SMPTE", "mode": "Frequency", "fStart": 1000.0, "fStop": 16000.0, "fPts": "1", "level": -6.0, "fft": 32768, "floor": "Off"})
