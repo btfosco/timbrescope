@@ -258,6 +258,17 @@ def test_a_mains_setting_the_hum_contradicts_is_said_and_its_tones_are_bounds():
     assert not any("Mains is set to" in c["text"] for c in r["checks"])
 
 
+def test_a_mark_beside_a_tone_the_other_mains_hum_made_a_bound_says_the_hum():
+    """channels-04-b6-1 (q02): a device humming at 60 Hz multiples with Mains 50 Hz: the 63 Hz tone read that hum and is
+    a bound, and the At 50 Hz mark beside it said the leak at a tone beside it was below the noise."""
+    r = _hum_run([(60.0, 1e-4), (120.0, 3e-5), (180.0, 1e-5)], 50, pts="ISO3", fft=32768)
+    for c in "LR":
+        x = r["channels"][c]["at50"]
+        assert x and x["db"] is None and x.get("hum") is True, x
+    rows = {row[0]: row for row in readings_rows("cmrr", r)}
+    assert "(a bound: the hum at a tone beside it)" in rows["At 50 Hz"][1] and "below the noise" not in rows["At 50 Hz"][1], rows["At 50 Hz"]
+
+
 def test_moved_tones_stay_in_order_and_the_marks_read_between_their_neighbours():
     """channels2-13 (p30): at 48 kHz on 8192 points, ISO 1/3 octave, the moved tones left the list out of order and
     'At 50 Hz' was read between 29.3 and 87.9 Hz."""

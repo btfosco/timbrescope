@@ -229,7 +229,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                     "cmrrBalanced": per_pass[2], "cmrrPlus": per_pass.get(3), "cmrrMinus": per_pass.get(4),
                     "hum": [E.num(x, 4) for x in sorted(hummed)], "mainsOther": [E.num(x, 4) for x in sorted(off_f)]}
 
-        def at(hz, db=db, floor=floor):
+        # the tones given as a bound because the input's hum was in their reading (this family's or the other nominal's)
+        hum_at = {i for i, st in enumerate(meta["steps"]) if st["f"] in hummed or st["f"] in off_f}
+
+        def at(hz, db=db, floor=floor, hum_at=hum_at):
             """The rejection at hz, read between the tones either side (log frequency), as the Crosstalk page reads its
             marks; a bound where either is under the floor. The nearest tone, labelled with the frequency asked, was
             1.25 kHz for 'At 1 kHz' and 12.5 kHz for 'At 10 kHz' on the default list."""
@@ -247,8 +250,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 fl = [floor[i] if db[i] is None else db[i] for i in pair if (floor[i] if db[i] is None else db[i]) is not None]
                 # mixed: one of the two came through, so the bound may be that tone's reading: the words beside it say a
                 # tone beside the mark is under the noise, not that the leak at the mark is
+                # hum: a tone beside the mark is a bound because the hum was in it, not because its leak was under the noise
                 return {"hz": hz, "db": None, "floor": min(fl) if fl else None, "tones": [E.num(float(f[i]), 4) for i in pair],
-                        "mixed": any(db[i] is not None for i in pair)}
+                        "mixed": any(db[i] is not None for i in pair), "hum": any(db[i] is None and i in hum_at for i in pair)}
             v = E._interp(f, [x if x is not None else 0.0 for x in db], hz)
             return {"hz": hz, "db": E.num(v, 2), "floor": None, "tones": [E.num(float(f[i]), 4) for i in pair],
                     "dp": min(dps[i] for i in pair)}      # no finer than the coarser of its two tones

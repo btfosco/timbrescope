@@ -541,6 +541,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return "—"
             if x.get("db") is not None:
                 return _fmt(x.get("db"), x.get("dp", 1), "dB")
+            if x.get("hum"):                    # a tone beside the mark read the input's hum, so is a bound
+                return "more than " + _fmt(_outward(x.get("floor"), 0, False), 0, "dB") + " (a bound: the hum at a tone beside it)"
             if x.get("mixed"):
                 return "more than " + _fmt(_outward(x.get("floor"), 0, False), 0, "dB") + " " + MIXED
             return "more than " + _fmt(_outward(x.get("floor"), 0, False) if key != "worst" else None, 0, "dB")
@@ -659,6 +661,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (a bound: nothing counted stands over it)"
             if v.get("db") is not None:
                 return _fmt(v["db"], v.get("dp", 1), "dB")
+            if v.get("hum"):                    # a tone beside the mark read the input's hum, so is a bound
+                return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + " (a bound: the hum at a tone beside it)"
             if v.get("mixed"):
                 return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + " " + MIXED
             return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + ", below the noise (a bound)"
