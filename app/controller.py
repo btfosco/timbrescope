@@ -4109,7 +4109,8 @@ class Controller:
         plays (a level the generator sets, the output not known before the gain is; an outside source) or can't be
         worked out. A sweep's: its top. A stepped frequency sweep's: the most of its level and each of its Also at these
         levels (tvf.nest, in the drive's unit), which it plays as well (the follow-up pass: a load named for 1 W took a
-        0.5 W sweep nested at 5 W unasked)."""
+        0.5 W sweep nested at 5 W unasked). Intermodulation's: what its signal plays (its level is the sine's with the
+        same peak: a 1:1 pair puts half that power into the load)."""
         if m in ("noise", "pop"):
             return 0.0
         try:
@@ -4122,12 +4123,13 @@ class Controller:
             if m == "tvf":                             # its extra levels, in the drive's unit (outW or outV)
                 key = "out" + d["unit"]
                 top = max([top] + [float(p[key]) for _, p in E.nest_plan(m, s) if key in p])
+            share = E._imd.rms_ratio(s["imd"], int(s["analyzer"]["rate"])) ** 2 if m == "imd" else 1.0
         except (E.MeasureError, KeyError, TypeError, ValueError):
             return None
         if d["unit"] == "W":
-            return top
+            return top * share
         r = E.load_ohms(s)
-        return top ** 2 / r if r > 0 else None
+        return top ** 2 / r * share if r > 0 else None
 
     def _named_load(self, job: Job, load: float, on_it: List[Tuple[int, int]], first: Optional[int],
                     was: Optional[dict] = None) -> dict:

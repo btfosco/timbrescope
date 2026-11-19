@@ -1499,6 +1499,12 @@ def out_text(x: float, by: str, load: float) -> str:
     return f"{x:.4g} V RMS" if by == "Output volts" else f"{x:.4g} W into {load:g} Ω"
 
 
+def imd_out_text(x: float, by: str, load: float) -> str:
+    """An Intermodulation level set at the output (imd.outV, imd.outW) in words: the sine's with the same peak, not
+    what the pair plays (a 1:1 pair is 3.01 dB under it)."""
+    return f"{x:.4g} V RMS peak as a sine" if by == "Output volts" else f"{x:.4g} W peak as a sine into {load:g} Ω"
+
+
 def drive_key(meas: str, s: dict) -> str:
     """Everything a drive depends on: a run's generator level holds while this is unchanged."""
     g = s[meas]
@@ -1535,17 +1541,25 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
     else:
         lo, hi = (float(g["from" + unit]), float(g["to" + unit])) if swept else (float(g["out" + unit]),) * 2
     top = _out_dbv(hi, by, load)
+    text = imd_out_text(hi, by, load) if meas == "imd" else out_text(hi, by, load)
     part, why = parts_limit(s)
-    if part is not None and not swept and top > part + 1e-6:          # a sweep stops short of it by itself; one level is refused
-        raise MeasureError(f"{out_text(hi, by, load)} is more than {why}. Nothing was played.")
+    if part is not None and not swept:          # a sweep stops short of it by itself; one level is refused
+        # IMD's level is the sine's with the same peak: the load's rating is held against the RMS of what plays
+        rms = top + (20 * math.log10(_imd.rms_ratio(g, int(s["analyzer"]["rate"]))) if meas == "imd" else 0.0)
+        if rms > part + 1e-6:
+            if meas != "imd":
+                raise MeasureError(f"{text} is more than {why}. Nothing was played.")
+            v = 10 ** (rms / 20)
+            raise MeasureError(f"{text}: {v:.4g} V RMS in all" + (f", {W.power(v * v / load)}" if load > 0 else "")
+                               + f", more than {why}. Nothing was played.")
     peak = math.sqrt(2) * 10 ** ((top + max(ext_db(s))) / 20)          # at the analyzer, after whatever sits before it
     if peak > INPUT_PEAK_LIMIT_V + 1e-9:
-        raise MeasureError(f"{out_text(hi, by, load)} is {peak:.1f} V peak at the analyzer's inputs, above the "
+        raise MeasureError(f"{text} is {peak:.1f} V peak at the analyzer's inputs, above the "
                            f"{INPUT_PEAK_LIMIT_V:g} V this app drives to (the inputs take 40 V RMS at most, 56 V at the peak). Nothing was played.")
     return {"by": by, "unit": unit, "loadOhms": load or None, "target": hi, "from": lo if swept else None,
             "targetDbv": round(top, 4), "fromDbv": round(_out_dbv(lo, by, load), 4), "ceilingDbv": ST.ceiling(s),
             "probeHz": float(g["freq"]) if meas in ("thd", "tvl") else PROBE_HZ,
-            "text": out_text(hi, by, load), "key": drive_key(meas, s)}
+            "text": text, "key": drive_key(meas, s)}
 
 
 XTALK_ONE_CHANNEL = ("Crosstalk plays each output alone while the other output stays on the listening channel's input: set "

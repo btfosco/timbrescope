@@ -190,8 +190,11 @@ def test_an_imd_sweep_stopped_by_the_rating_names_the_rating_s_level(tmp_path):
     c = rated_amp(tmp_path, imd={"mode": "Frequency", "std": "CCIF", "level": -6.0, "range": 18})
     j = c.wait_job(c.run("imd")["id"], 300)
     r = c.results("imd")["results"]
-    assert j["state"] == "done" and r["stopped"] and "on the inputs, above the +9.0 dBV this sweep may reach there" in r["stopped"], r["stopped"]
-    assert "+29.0" not in r["stopped"]
+    # the pair's RMS against the rating: a CCIF pair is 3.01 dB under its level, peak as a sine
+    assert j["state"] == "done" and r["stopped"] and re.search(r"an RMS of about \+(\d+\.\d) dBV on the inputs \(\+(\d+\.\d) dBV peak as a "
+                                                               r"sine\), above the \+9\.0 dBV this sweep may reach there", r["stopped"]), r["stopped"]
+    rms, peak = (float(x) for x in re.search(r"about \+(\d+\.\d) dBV.*?\(\+(\d+\.\d) dBV", r["stopped"]).groups())
+    assert rms > 9.0 and peak - rms == pytest.approx(3.0, abs=0.3) and "+29.0" not in r["stopped"], r["stopped"]
     # a multitone whose peak is a +10 dBV sine's puts about +1 dBV RMS into the load: inside a 0.395 W rating (+5.0 dBV),
     # where its level read as volts RMS was flagged at about 1.2 W
     c.patch_settings({"session": {"loadWatts": 0.395}, "imd": {"mode": "Single", "std": "Multitone", "level": -10.0}})
