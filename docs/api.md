@@ -3399,5 +3399,5 @@ projects | project | new-project NAME [--location P] | open-project PATH | close
 
 Each prints JSON (readings prints a table, then the run's grade, PASS, MARGINAL or FAIL, and what decided it: the
 measurement's own limit, each limit on another reading with its state, the limit curve held or broken, and each limit not
-read; nothing when the run has no verdict; `results` leaves the graph's arrays out unless `--graph`) and exits 1 on an
+read; nothing when the run has no verdict, or its verdict was graded with the limits off (`limitsOn` false); `results` leaves the graph's arrays out unless `--graph`) and exits 1 on an
 error, with `{"error": {status, code, message}}`.
