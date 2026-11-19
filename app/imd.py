@@ -18,7 +18,7 @@ default, sqrt(V1^2 + V2^2), as QuantAsylum's ITU test has it; "Both tones", V1 +
 The level is the composite's peak, given as the sine with the same peak (as the APx500 sets it): the ceiling is a
 peak, and a two-tone signal at "0 dBV" peaks where a 0 dBV sine does. Every product is read like a harmonic, its lobe's
 power less the noise beside it, and none is claimed within 6 dB of the floor (seen_gate: the gate rises with the
-number of products read, about 6.5 to 8 dB). IMD is the products' sum against the reference tone (each counted only
+number of products read, about 6.7 to 8.5 dB). IMD is the products' sum against the reference tone (each counted only
 that far clear of its floor, so a clean device reads as below the noise, with a bound: the
 detection threshold summed the way the reading is); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
 A sweep steps the level (by the generator, or at the device's output from a probe of the gain) and can stop at an IMD
@@ -569,30 +569,67 @@ def mains_orders(std: str, f1: float, f2: float, fs: int, n: int, kind: Optional
     return out
 
 
-def seen_gate(n_products: int, averages: int = 1, window_name: str = WINDOW) -> float:
+def seen_gate(n_tests: int, averages: int = 1, window_name: str = WINDOW, noise_bins: int = 2 * NOISE_SPAN) -> float:
     """How many times its floor a product's net power must stand to count: SEEN at least, or the quantile that lets
-    noise alone pass in IMD_FALSE of runs across every product read (measure.ratio_gate, the lobe and the floor estimate's
-    scatter in), less one (the test is on the power with the floor taken off). With 4 pairs 6 dB stands; with SMPTE's
-    12 pairs the gate rises to about 8 dB, where 6 dB let a noise-made product through in about 15 % of clean runs."""
+    noise alone pass in IMD_FALSE of measurements across every test made (`n_tests`: the products read, times the
+    channels and the steps of a sweep), less one (the test is on the power with the floor taken off). The lobe and the
+    floor estimate's scatter are in (measure.ratio_gate), the latter from the `noise_bins` clean bins the product's noise
+    was read from (_read). At 1 % a block and channel, a lognormal floor and the scatter of 32 bins assumed where the
+    noise came from 8 to 16, a clean device showed a noise-made product in 2 % of single runs and a third to a half of
+    default sweeps."""
     lobe = M._LOBE[window_name]
-    g = M.ratio_gate(round(IMD_FALSE / max(1, n_products), 12), round(M.lobe_dof(window_name, 2 * lobe + 1, max(1, averages)), 6),
-                     round(M.noise_rel_sd(window_name, 2 * NOISE_SPAN, max(1, averages)), 6))
+    false = round(IMD_FALSE / max(1, n_tests), 12)
+    nu = round(M.lobe_dof(window_name, 2 * lobe + 1, max(1, averages)), 6)
+    if max(1, averages) == 1:
+        # one spectrum: the floor is the median of exponential bins, whose low tail (what lets noise through) is far
+        # heavier than measure.ratio_gate's lognormal at these rates: it let 2 to 2.5 times IMD_FALSE through
+        one_sided = sum(M.bin_correlation(window_name, d) ** 2 for d in range(0, 9))
+        g = _median_gate(false, nu, round(max(1.0, int(noise_bins) / one_sided), 4))
+    else:
+        g = M.ratio_gate(false, nu, round(M.noise_rel_sd(window_name, max(1, int(noise_bins)), max(1, averages)), 6))
     return max(SEEN, g - 1.0)
 
 
-def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[float, float]:
-    """(power less the noise beside it, the noise in the lobe) at f: volts squared. `mask` marks the bins that hold a
+_MEDIAN_Z = np.linspace(-40.0, 25.0, 651)          # the median's quantile u = 1 / (1 + e^-z), from far down its low tail
+
+
+@functools.lru_cache(maxsize=None)
+def _median_gate(false: float, nu: float, m: float) -> float:
+    """How many times its floor estimate a lobe's power (chi-squared with nu degrees of freedom, over nu) reads with
+    noise alone this seldom, the estimate being the median of m independent exponential bins over ln 2: m is the clean
+    bins over the window's correlation (the one-sided sum measure.noise_rel_sd uses). The median's quantile u is
+    Beta((m + 1) / 2, (m + 1) / 2), integrated over; checked against Monte Carlo on Blackman-Harris spectra (32 bins
+    beside the lobe, 1 % to 0.004 %): 0.91 to 0.97 times the rate asked; with 8 or 16 bins it lets through less."""
+    a = (m + 1) / 2
+    u = 1.0 / (1.0 + np.exp(-_MEDIAN_Z))
+    w = np.exp(a * np.log(u) + a * np.log1p(-u) - (2 * math.lgamma(a) - math.lgamma(2 * a)))   # Beta density x du/dz
+    y = -np.log1p(-u) / math.log(2.0)              # the median over the mean it estimates
+
+    def tail(g: float) -> float:
+        h = np.array([M.chi2_tail(nu, g * float(v)) if nu * g * v < 1400 else 0.0 for v in y])
+        return float(np.trapezoid(w * h, _MEDIAN_Z))
+    lo, hi = 1.0, 1e5
+    while hi / lo > 1 + 1e-6:
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if tail(mid) > false else (lo, mid)
+    return float(math.sqrt(lo * hi))
+
+
+def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[float, float, int]:
+    """(power less the noise beside it, the noise in the lobe, the clean bins that noise is the median of) at f: volts
+    squared. `mask` marks the bins that hold a
     known component (the tones, every product, their harmonics): the noise is the median of the clean bins beside the
     lobe, 2 x NOISE_SPAN of them in all, the window widened until it holds them (with the low tone 10 bins wide the
     neighbouring sidebands filled a fixed window and read as noise: sidebands 70 dB clear read 'below the noise'). The
     count is the one seen_gate's scatter term assumes: stopped at a quarter of it (12 bins between SMPTE's masked
     sidebands at 192 kHz on 32k), the floor scattered more than the gate allows and a clean device read a noise-made
-    product in 6.6 % of runs, not 1 %."""
+    product in 6.6 % of runs, not 1 %. Where even the widest window holds fewer, the count is returned for seen_gate."""
     lobe = M._LOBE[WINDOW]
     k = int(round(f / sp.bin_hz))
     a = max(k - 1, 1)
     k = a + int(np.argmax(sp.amp[a:k + 2]))
     raw = float(sp.pwr[max(k - lobe, 1):k + lobe + 1].sum())
+    used = 2 * NOISE_SPAN                         # _local_noise's ring: 16 bins either side
     if mask is None:
         per_bin = M._local_noise(sp.pwr, k, lobe)
     else:
@@ -605,10 +642,11 @@ def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[
             idx = idx[~mask[idx]]
             if len(idx) >= 2 * NOISE_SPAN or span >= 16 * NOISE_SPAN:
                 per_bin = float(np.median(sp.pwr[idx])) if len(idx) else M._local_noise(sp.pwr, k, lobe)
+                used = len(idx) or used
                 break
             span *= 2
     noise = (2 * lobe + 1) * per_bin / M._median_factor(sp.averages)
-    return max(raw - noise, 0.0), noise
+    return max(raw - noise, 0.0), noise, used
 
 
 MASK_ORDERS_OVER = 7           # the known-component mask takes the products this many orders past the highest read
@@ -654,8 +692,8 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     kind = how["kind"]
     sp = M.spectrum(x, fs, WINDOW)
     mask = _known_mask(sp, std, f1, f2, fs, kind, max_order)
-    p1, _ = _read(sp, f1, mask)
-    p2, _ = _read(sp, f2, mask)
+    p1, _, _ = _read(sp, f1, mask)
+    p2, _, _ = _read(sp, f2, mask)
     # against the high tone (sidebands and DIM), or for difference tones: both tones' RMS sum, their voltages summed,
     # or one of the pair
     ref = (p2 if kind != "Difference" else p1 + p2 if ref == "rms" else (math.sqrt(p1) + math.sqrt(p2)) ** 2 if ref == "both" else p1)
@@ -663,9 +701,11 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     net, bound_amps, bound_pow = {}, {}, 0.0          # per order: each product's net power (seen or not); the detection threshold
     bound_pows: Dict[int, float] = {}                 # per order: the products' detection thresholds, as powers
     prods = products(std, f1, f2, fs, kind, max_order, n=len(x))
-    seen_x = seen_gate(len(prods), sp.averages, sp.window)
+    n_tests, gate_top = len(prods), 0.0
     for name, f, order in prods:
-        p, noise = _read(sp, f, mask)
+        p, noise, used = _read(sp, f, mask)
+        seen_x = seen_gate(n_tests, sp.averages, sp.window, used)       # each product's own: its noise from `used` clean bins
+        gate_top = max(gate_top, seen_x)
         seen = p > seen_x * noise                     # clearly above the floor: only those count
         floor += noise
         net.setdefault(order, []).append((p, seen))
@@ -678,7 +718,8 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         rows.append({"name": name, "hz": E.num(f, 3), "order": order,
                      "dbc": E.num(M.db_power(p / ref), 2) if seen and ref > 0 else None,
                      "dbv": E.num(M.db_power(p), 2) if seen else None,
-                     "floorDbc": E.num(M.db_power(noise / ref), 1) if ref > 0 and noise > 0 else None})
+                     "floorDbc": E.num(M.db_power(noise / ref), 1) if ref > 0 and noise > 0 else None,
+                     "seenDb": E.num(10 * math.log10(1 + seen_x), 1)})
 
     if summing == "am" and kind != "Sidebands":
         summing = "power"                             # AM only needs sidebands round a carrier: other kinds add as powers
@@ -731,7 +772,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         total = sum(am_pow.values())
         by_order = am_pow
     return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
-            "summing": summing, "seenDb": E.num(10 * math.log10(1 + seen_x), 1), "productsRead": len(prods),
+            "summing": summing, "seenDb": E.num(10 * math.log10(1 + gate_top), 1) if prods else None, "productsRead": len(prods),
             "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
             "orderBounds": {str(o): db(order_bound.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
             "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
