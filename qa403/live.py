@@ -417,9 +417,10 @@ class LiveSession:
         if self._tone is not None and not self.qa.armed and not g.silent:
             self._tone = None                            # disarmed from outside: fade out at once
             g.quiet()
-        if stopping and not self._ending:
+        if stopping:                                     # whatever was ending already: stopping always fades out
             self._ending = True
-            g.quiet()
+            if not g.silent:
+                g.quiet()
 
     def _end_for(self, what) -> None:
         with self._lock:

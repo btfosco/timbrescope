@@ -362,6 +362,21 @@ def test_two_quick_level_changes_the_first_needing_another_output_range_end_on_t
     assert not live._registers
 
 
+def test_stop_fades_out_at_once_even_while_a_register_change_waits():
+    qa, fake = setup()
+    qa.set_input_range(0)
+    fake.keep_stream_out = True
+    live = qa.live(block=N, tone_hz=1000, tone_dbv=-20.0, channels="L", wait_when_full=True)
+    take(live, 2, settled=True)
+    _at_once(live, ("range", 6), ("tone", live._checked(1000, -18.0, "L"), qa.output_range))
+    t0 = time.monotonic()
+    live.stop()
+    assert time.monotonic() - t0 < 1.0 and not live.running and not live.stats.stop_late
+    l, r = played(fake)
+    assert np.all(l[-L.TAIL_CHUNKS * P.CHUNK_FRAMES:] == 0) and np.all(r == 0)
+    assert not fake.streaming and qa._live is None and qa.armed
+
+
 def test_a_stop_that_runs_out_of_time_disarms_and_says_so():
     qa, fake = setup()
     fake.keep_stream_out = True
