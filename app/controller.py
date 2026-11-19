@@ -7333,12 +7333,29 @@ class Controller:
             else:
                 pts = self._weighting_points(points)
                 self.settings["userWeighting"] = {"name": (str(name or "User").strip() or "User")[:60], "points": pts}
-            for m in ("thd", "noise"):
-                if self.current[m] and self.settings[m].get("weight") == "User":
-                    self._reanalyse(m)
+            for m in self._on_the_user_curve():
+                self._reanalyse(m)
             self._save_settings()
             self._bump()
             return {"userWeighting": self.settings.get("userWeighting")}
+
+    def _on_the_user_curve(self) -> List[str]:
+        """(the lock held) The measurements whose run on show is analysed with the project's weighting curve: Weighting
+        User, or With the user curve On over a standard one (engine.weighting_of), as the run is analysed again (its
+        own settings where the weighting is the run's, as in Readings over time)."""
+        out = []
+        for m in ST.MEASUREMENTS:
+            rid = self.current.get(m)
+            if not rid or "weight" not in ST.SCHEMA.get(m, {}) or m not in E.ANALYSE:
+                continue
+            try:
+                g = self._analysis_settings(m, rid).get(m) or {}
+            except Exception:                          # noqa: BLE001  a run that can't be read: analysed again, to say so
+                out.append(m)
+                continue
+            if g.get("weight") == "User" or g.get("weightUser") == "On":
+                out.append(m)
+        return out
 
     # -- a loudspeaker's impedance, for the response an output impedance gives into it ----------------------------------------
     def speaker(self) -> dict:
@@ -7977,7 +7994,7 @@ class Controller:
                 # the limit routes do), unless the settings just did so; then the project keeps it and the state moves
                 again = set()
                 if "userWeighting" in moved:
-                    again |= {m for m in ("thd", "noise") if self.settings[m].get("weight") == "User"}
+                    again |= set(self._on_the_user_curve())
                 if "frCorrection" in moved:
                     again |= {"fr", "tvf", "tvl"}
                 for m in sorted(again):

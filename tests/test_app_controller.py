@@ -3869,6 +3869,31 @@ def test_a_setup_bringing_another_weighting_curve_works_the_run_on_show_out_agai
     assert ctl.session.data["settings"]["userWeighting"]["name"] == "Minus 20"        # the project keeps it
 
 
+def test_a_curve_taken_through_with_the_user_curve_is_worked_out_again_when_the_curve_changes(ctl):
+    """api-05-b6-1: Noise & hum with Weighting A and With the user curve On kept the figure of the old curve on show
+    (20 dB off) after a setup, or PUT /weighting, brought another; the stepped sweeps couldn't take the curve at all."""
+    flat, down = [[20, 0], [1000, 0], [20000, 0]], [[20, -20], [1000, -20], [20000, -20]]
+    ctl.patch_settings({"noise": {"weight": "A", "weightUser": "On"}, "tvl": {"weight": "User"}})
+    ctl.set_user_weighting("Flat", flat)
+    confirm(ctl)
+    finish(ctl, ctl.run("noise"))
+    finish(ctl, ctl.run("tvl"))
+
+    def tvl():
+        return ctl.results("tvl")["results"]["steps"][-1]["L"]["noise"]
+    was, was_tvl = _noise_l(ctl), tvl()
+    setup = ctl.setup()
+    setup["userWeighting"] = {"name": "Minus 20", "points": down}
+    st = ctl.state()["stamps"]
+    assert ctl.apply_setup(setup)["ignored"] == []
+    assert ctl.state()["stamps"]["noise"] > st["noise"] and ctl.state()["stamps"]["tvl"] > st["tvl"]
+    assert _noise_l(ctl) == pytest.approx(was - 20, abs=0.2)
+    assert tvl() == pytest.approx(was_tvl - 20, abs=0.2)
+    st = ctl.state()["stamps"]
+    ctl.set_user_weighting("Flat", flat)
+    assert ctl.state()["stamps"]["noise"] > st["noise"]
+    assert _noise_l(ctl) == pytest.approx(was, abs=0.2) and tvl() == pytest.approx(was_tvl, abs=0.2)
+
 
 def test_what_a_setup_carries_beside_the_settings_is_checked_and_a_damaged_project_still_opens(tmp_path):
     """api2-8: a setup's weighting curve and response correction were taken unchecked; one NaN had GET /state answer 500

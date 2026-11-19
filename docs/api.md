@@ -2701,7 +2701,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - Weightings (`weight` on `thd`, `noise`, `tvf`, `tvl`): `None`, `A`, `C`, `468`, `ARM`, `RIAA` (the playback curve,
   0 dB at 1 kHz), `RIAA inv`, `User`; `weightUser` `On` applies the project's curve on top of a standard one.
 - `PUT /api/v1/weighting` `{name?, points: [[Hz, dB], ...]}` or `{path}` (a text file, two columns) sets the project's
-  own weighting curve, used where a weighting setting is `User` (Level & distortion, Noise & hum, the stepped sweeps);
+  own weighting curve, used where a weighting setting is `User` or `weightUser` is `On` (Level & distortion, Noise & hum,
+  the stepped sweeps, Maximum output, Readings over time); the runs on show that use it are worked out again (their `stamps` go up);
   `{points: null}` removes it; a body with neither a points list nor a path, or points that aren't 2 to 2000 finite
   `[Hz, dB]` pairs, is 400 `bad_curve` and the curve set stays. It is kept in `settings.userWeighting`, saved with each
   run and carried by setups.
@@ -2729,8 +2730,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `PUT /fr/curve` and the limit routes: one refused is listed in `ignored` (`"userWeighting: why"`,
   `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays. One that changes what is in
   force works the runs on show it touches out again (their `stamps` go up) and moves `rev`, even when no setting
-  changed (a run that takes the user curve through `weightUser` `On`, and not as its weighting, is not worked out again
-  until an analysis setting next changes). A project file whose curves fail those checks opens without them, and the log says so.
+  changed (for the weighting curve, every run on show that takes it, as its weighting `User` or through `weightUser`
+  `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them, and the log says so.
   While a recipe runs, a setup that would
   change what its run was checked against (as `PATCH /settings` holds it: the rating, its unit and load, the load,
   `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,
