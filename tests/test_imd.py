@@ -560,7 +560,8 @@ def test_the_products_gate_lets_noise_through_at_the_rate_it_is_set_for(monkeypa
     """imd2-2: the gate's model of noise alone, checked directly: a clean SMPTE pair in white noise, one block and
     channel (family 1), shows a noise-made product in IMD_FALSE of blocks. With the floor's scatter taken as lognormal it
     let 1.95 % through for 1 % with the low tone 20 bins wide (96 kHz on 32k), and 2 to 2.5 times the rate asked at
-    the 0.1 % a measurement it is now set for."""
+    the 0.1 % a measurement it is now set for. Products with more than 32 clean bins beside them keep the 32-bin gate
+    (imd-02-b5-1), so where most have 63 (48 kHz on 65k) the gate lets through less than asked, not more."""
     f1n, f2n, ratio = I.STANDARDS["SMPTE"]
     f1, f2 = signals.bin_centred(f1n, fs, n), signals.bin_centred(f2n, fs, n)
     t = np.arange(n) / fs
@@ -572,7 +573,7 @@ def test_the_products_gate_lets_noise_through_at_the_rate_it_is_set_for(monkeypa
         hits = sum(I.analyse_block(clean + w, fs, "SMPTE", f1, f2, "Sidebands", None, "one", None, "volts")["imd"] is not None
                    for w in noise)
         lo, hi = _wilson(hits, seeds)
-        assert lo <= rate <= hi, (fs, n, rate, hits)
+        assert lo <= rate and hi >= rate / 4, (fs, n, rate, hits)       # no more often than asked, nor far less
 
 
 def test_the_products_gate_holds_across_the_whole_measurement():
@@ -589,6 +590,39 @@ def test_the_products_gate_holds_across_the_whole_measurement():
         for st in r["steps"]:
             gates = [p["seenDb"] for p in st["L"]["products"]]
             assert all(g is not None for g in gates) and st["L"]["seenDb"] == max(gates)
+
+
+def test_more_clean_bins_than_32_never_lower_the_products_gate():
+    """imd-02-b5-1: at 48 kHz on 65k _read widens its window to 63 clean bins for most of SMPTE's products, and the
+    gate the median model gave them (8.2 dB a block, where 32 bins give 9.9) let noise through 1.3 to 2.6 times as
+    often as asked: SMPTE showed a noise-made figure in 0.18 % of clean blocks for 0.1 %."""
+    for n_tests in (1, 24, 48, 24 * 42):
+        g32 = I.seen_gate(n_tests, noise_bins=32)
+        assert I.seen_gate(n_tests, noise_bins=63) == g32 and I.seen_gate(n_tests, noise_bins=128) == g32
+        assert I.seen_gate(n_tests, noise_bins=16) > g32
+
+
+@pytest.mark.parametrize("bins", [32, 64, 128])
+def test_the_products_gate_on_noise_read_from_many_clean_bins(bins):
+    """imd-02-b5-1: pure Blackman-Harris noise read as _read reads it (the largest of three bins, its lobe less the
+    median of `bins` clean bins beside it): the gate lets noise through no more often than asked, whatever the count
+    (with the median model taken at the count, 1.3 times at 64 bins and up to 2.6 at 128)."""
+    n, fs, spectra = 65536, 48000, 1000
+    lobe, h = M._LOBE[I.WINDOW], bins // 2
+    ks = np.arange(400, n // 2 - 400, 60)
+    for n_tests in (1, 8):
+        gate, hits = I.seen_gate(n_tests, 1, I.WINDOW, bins), 0
+        rng = np.random.default_rng(700 + n_tests)
+        for _ in range(spectra):
+            sp = M.spectrum(rng.standard_normal(n), fs, I.WINDOW)
+            k = ks - 1 + np.argmax(np.stack([sp.amp[ks - 1], sp.amp[ks], sp.amp[ks + 1]]), axis=0)
+            raw = sum(sp.pwr[k + d] for d in range(-lobe, lobe + 1))
+            idx = np.concatenate([np.stack([k - lobe - 1 - j for j in range(1, h + 1)]),
+                                  np.stack([k + lobe + 1 + j for j in range(1, h + 1)])])
+            noise = (2 * lobe + 1) * np.median(sp.pwr[idx], axis=0) / M._median_factor(1)
+            hits += int(np.sum(np.maximum(raw - noise, 0) > gate * noise))
+        lo, _ = _wilson(hits, spectra * len(ks))
+        assert lo <= I.IMD_FALSE / n_tests, (bins, n_tests, hits)
 
 
 def test_a_clean_loopback_shows_no_noise_made_imd_figure():
