@@ -4807,7 +4807,8 @@ class Controller:
                                     "summary": (label + ": " if label else "") + (results.get("summary") or ""),
                                     "verdict": verdict, "checks": results.get("checks", []), "step": i, "name": rstep["name"],
                                     "load": E.load_ohms(snap) or None, "answers": dict(job.answers) if pi == job.pass_index else {},
-                                    "graded": rstep["limit"] is not False, "pass": pi, "level": level, "referred": dict(ref)})
+                                    "graded": rstep["limit"] is not False, "pass": pi, "level": level, "referred": dict(ref),
+                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {})})
                 self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                           verdict=None if verdict is None else verdict["pass"])
                 self._log("job", f"Round {pi + 1} of {len(job.passes)}, at {level}: {where}: "
@@ -5419,6 +5420,8 @@ class Controller:
             for k in ("marginal", "runs", "checks"):
                 if out.get(k):
                     step[k] = out[k]
+            if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started
+                step["limitsOff"] = True
             if r is not None:
                 step["state"] = "cancelled" if r.get("cancelled") else "done"
                 if r.get("referred"):                  # the recording of another round, referred to this round's level
@@ -5911,6 +5914,7 @@ class Controller:
                         elif rstep is not None and rstep["limit"] is None and not job.limits_on0:
                             snap["limits"][m] = None       # the project's limits weren't shown when the run started: not graded
                             snap.pop("moreLimits", None)
+                            snap["limits"]["on"] = False   # and its run is kept as graded with them off, as it was
 
                     def progress(k, n, msg, m=m, i=i, of=of):
                         with self.lock:
@@ -6047,6 +6051,7 @@ class Controller:
                                                 **({"cancelled": True} if cut else {}),
                                                 **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
                                                     "answers": dict(job.answers), "graded": rstep["limit"] is not False,
+                                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {}),
                                                     **series} if rstep is not None else {})})
                             self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                              verdict=None if verdict is None else verdict["pass"])

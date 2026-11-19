@@ -932,8 +932,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   measurement, and turns `limits.on` true). A noise step's own limit is a level in dBV, and the step grades the level
   (`noise.grade` `Level` is set with it), unless its settings or its saved setup set `noise.grade` to the S/N, when it
   is an S/N floor in dB. Left out: the project's limit as it is, while the project's limits are shown (`limits.on` true
-  when the run started); with them off the step has no verdict (`graded` stays `true`), even after an earlier step's
-  own limit turned them on (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or saved setup, in this run or an earlier one. The project keeps what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step; a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a recipe next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
+  when the run started); with them off the step has no verdict (`graded` stays `true`, and its job row and kept step
+  carry `limitsOff: true`; its run is kept with `limits.on` false in its settings, so the runs list gives it
+  `limitsOn: false`), even after an earlier step's own limit turned them on (a noise step's only where the limit was set while the Noise & hum page graded as the step does, the S/N or the level: by hand, or by a step's own limit or saved setup, in this run or an earlier one. The project keeps what its limit was set as, across runs and whatever grade the page has been switched to since, by hand or by a step; a limit it holds no record of (a project from an earlier version) counts as set as the page grades when the settings are next changed or a recipe next runs. The project's limit is otherwise the other quantity, a level in dBV or an S/N floor in dB, and the step has no limit: no verdict, `graded` stays `true`); `false`: not graded. `marginal`: `false` grades the step pass
   or fail only, never marginal (a production test's verdict); left out (or `true`), a pass close to its limit reads
   marginal as anywhere else. Anything but `true`, `false` or nothing is refused. The step's run record and its entry in
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
@@ -1089,7 +1090,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   (the creator's and the card's "Run at all 3 levels in “<the level's name>”"; `true` isn't taken in a file); a run that leaves `every` out then goes through that level's entries,
   `every: false` runs once at the pick, and the card starts with its tick on.
   The job's `results` have one row per step run, every round's: `{step, name, measurement, runId, summary, verdict,
-  load, answers, graded, cancelled?, referred?}` (`graded`: false for a step the recipe doesn't grade, `limit: false`; `cancelled`:
+  load, answers, graded, limitsOff?, cancelled?, referred?}` (`graded`: false for a step the recipe doesn't grade, `limit: false`;
+  `limitsOff`: true for a step that left its limit to the project while `limits.on` was false as the run started, so
+  wasn't graded; `cancelled`:
   true for a sweep a cancel cut short, kept as far as it got with no verdict; `referred`: a round's run of a recording
   made in another round, above), and in a run at every
   level `pass` (the round's index, as `series.index` counts) and `level` (its entry, in words) too, so the rows of the
@@ -1237,11 +1240,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `by`, recorded as the project's operator, else this computer's user). A load the step connects is confirmed by that
   Continue, under the same name.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
-  state, note, answers, passed, failed, marginal, steps: [{name, meas, runId, summary, pass, marginal?, graded, load, state, why?, round?, after?, referred?, runs?, checks?, trashed?}]}` (and,
+  state, note, answers, passed, failed, marginal, steps: [{name, meas, runId, summary, pass, marginal?, graded, limitsOff?, load, state, why?, round?, after?, referred?, runs?, checks?, trashed?}]}` (and,
   for a recipe with levels, `levels` in words and `picks`; for a round of a run at every level, `series {level, index,
   of, skipped?}`). `job` is the id of the job that ran it: the rounds of a run at every level share it, and each round has its own
   `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the recipe said), `failed` (not one
-  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the recipe run counts those steps, which `passed` counts too); a step that ran at more than one level (its page's Also at these levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
+  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `limitsOff` true for one not graded because the project's limits were off as the run started (the card reads Limits off), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the recipe run counts those steps, which `passed` counts too); a step that ran at more than one level (its page's Also at these levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
   `load` is the load it ran into (ohms, `null` with none named), its `state` is `done`, `cancelled` (its sweep was cut
   short by a cancel: kept as far as it got, with no verdict, never counted as passed), `failed` (it couldn't run:
   `why` says why), `once` (a step that doesn't follow the level, run in the round `round` of the series) or
