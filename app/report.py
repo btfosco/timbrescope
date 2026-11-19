@@ -956,7 +956,8 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         labels = {b["group"]: _level_label(ctl, b["rounds"][0]) for b in blocks if b["kind"] == "series"}
         records = _series_records(ctl, blocks, recs)
         entry_of = {e.get("id"): e for e in rr}
-        session = dict(ctl.settings["session"])
+        session = dict(ctl.settings["session"])        # the project's name and notes: the devices are the runs' own
+        session["devices"] = _devices(recs)
         analyzer_line = _analyzer_line(recs, ctl)
         log = list(ctl.session.data.get("log", []))[-120:]
         base = ctl.session.reports_dir() / _dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
@@ -978,6 +979,24 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             ctl.reports_writing -= 1
     return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
             "pages": pages, "grades": grades, "views": run_views, "analysis": how}
+
+
+from .readings import device_words as _device_words   # noqa: E402  (a run's device under test, in words)
+
+_DEVICE_KEYS = ("dut", "device", "model", "serial", "tubes", "operator")
+
+
+def _devices(recs: List[dict]) -> List[dict]:
+    """The reported runs' own devices (each run's settings.session), in run order, each once."""
+    out, seen = [], set()
+    for rec in recs:
+        sess = (rec.get("settings") or {}).get("session") or {}
+        d = {k: sess.get(k) for k in _DEVICE_KEYS}
+        key = (_device_words(d), str(d.get("operator") or ""))
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
 
 
 def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title, session, analyzer_line,
@@ -1155,10 +1174,14 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
     recs, sec, theme, title, session = job["recs"], job["sec"], job["theme"], job["title"], job["session"]
     toc, lines = [], []
     if sec["cover"]:
+        devs = session.get("devices")
+        if devs is None:                               # no runs' own: the project's, as it stands
+            devs = [{k: session.get(k) for k in _DEVICE_KEYS}]
+        kinds = list(dict.fromkeys(_device_words(d) or "—" for d in devs))
+        ops = list(dict.fromkeys(str(d.get("operator") or "").strip() for d in devs if str(d.get("operator") or "").strip()))
         lines += [f"**Session: {session.get('name', '')}",
-                  "Device under test: " + ("none (loopback check)" if session.get("dut") == "none" else
-                                           ", ".join(x for x in (session.get("device"), session.get("model"), session.get("serial"), session.get("tubes")) if x)),
-                  f"Operator: {session.get('operator') or '—'}", f"Notes: {session.get('notes') or '—'}", None,
+                  "Device under test: " + (kinds[0] if len(kinds) == 1 else "several: " + "; ".join(kinds)),
+                  "Operator: " + ("; ".join(ops) or "—"), f"Notes: {session.get('notes') or '—'}", None,
                   job["analyzer"],
                   f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by Timbrescope {APP_VERSION}", job["analysis"], None]
     elif sec["summary"] or sec["grades"]:              # what the figures and verdicts are, with them
@@ -1565,6 +1588,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
         y = _put(fig, LEFT, y, _wrap("Typed at the step: " + answers, width, 8.5), 8.5) + _line_h(8.5) - 0.018
     if drive_line(r):
         y = _put(fig, LEFT, y, _wrap(drive_line(r), width, 8), 8) + _line_h(8) - 0.018
+    y = _put(fig, LEFT, y, _wrap("Device under test: " + (_device_words(s.get("session") or {}) or "—"), width, 8), 8) + _line_h(8) - 0.018
     if sec["notes"] and rec.get("note"):
         y = _put(fig, LEFT, y, _wrap("Note: " + str(rec["note"]), width, 8.5, style="italic"), 8.5, style="italic") + _line_h(8.5) - 0.016
     notes = rec.get("annotations") if sec["notes"] else None

@@ -2938,7 +2938,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   as is one not among those kept for any other reason, each saying which. A run's CSV starts with the recipe it was a step of:
   `recipe`, `recipe run`, `recipe step` (`1, Gain and distortion at 1 W`), `recipe round` (`2 of 3`, a round of a
   series) and `recipe levels` (its levels in words). `sections` turns parts of the PDF on or off: `cover` (the
-  session, the device, the analyzer), `summary` (the runs and their verdicts), and per run `graph`, `readings` (those
+  session, the device, the analyzer; the device under test and the operator are the reported runs' own, as each run's
+  record keeps them, not the Project page's as it stands: runs of more than one device give "several:" and each, in run
+  order; each run's page and its CSV's `device under test` row name that run's), `summary` (the runs and their verdicts), and per run `graph`, `readings` (those
   that don't fit continue on a page of their own), `checks`, `settings`, `notes` (the run's note and the notes on its
   graph), and `log` (the project's log; off by default). More sections: `grades` (on by default: every run with a limit graded
   `pass`, `marginal` or `fail`, the worst first; the same list comes back as `grades: [{runId, measurement, metric, limit,

@@ -916,6 +916,14 @@ def _fr_rows(g: dict, r: Optional[dict] = None) -> list:
     return rows + [("analyzer delay", "included in the phase and the delays" if g.get("delay") == "Included" else "removed from the phase and the delays")]
 
 
+def device_words(sess: dict) -> str:
+    """A run's device under test in words, from its own settings.session: device, model, serial and tubes, or none for
+    a loopback check."""
+    if (sess or {}).get("dut") == "none":
+        return "none (loopback check)"
+    return ", ".join(str(x) for x in ((sess or {}).get(k) for k in ("device", "model", "serial", "tubes")) if x)
+
+
 def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) -> None:
     """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step), every
     reading, then every point of its graphs at full precision."""
@@ -933,6 +941,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                                       + "; every other reading at the analyzer's inputs, in its own unit")
         for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
                            ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
+                           ("device under test", device_words((rec.get("settings") or {}).get("session") or {})),
                            ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")),

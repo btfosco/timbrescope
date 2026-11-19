@@ -1142,3 +1142,28 @@ def test_latest_is_the_newest_by_date_and_the_runs_together_list_every_run_they_
     RP._together_page(book, "thd", recs, "light")
     listed = {m for p in book.pages for t in p for m in re.findall(r"\br\d{4}\b", t)}
     assert listed == {r["id"] for r in recs} and book.pages[0][0] == "Level & distortion: 20 runs together"
+
+
+def test_the_cover_run_pages_and_csv_name_each_run_s_own_device_not_the_project_page_s_today(ctl, monkeypatch):
+    """Audit consistency2-6: a run keeps the device it was measured on; after the Project page's device is changed, a
+    report of the run names the run's device on its cover, its page and its CSV, never today's; runs of two devices
+    are both named."""
+    ctl.patch_settings({"session": {"device": "A device"}})
+    confirm(ctl)
+    rid = ctl.wait_job(ctl.run("thd")["id"], 120)["runIds"][-1]
+    ctl.patch_settings({"session": {"device": "Another amplifier", "model": "Mk II"}})
+    for how in ("now", "measured"):
+        res, got = pages(monkeypatch, ctl, "both", [rid], analysis=how)
+        words = [t[2] for texts, _ in got for t in texts]
+        lines = [ln for w in words for ln in w.splitlines()]
+        assert "Device under test: A device" in lines[:8], lines[:8]                           # the cover
+        assert not any("Another amplifier" in w for w in words)
+        assert sum(ln == "Device under test: A device" for ln in lines) == 2                    # and the run's page
+        rows = list(csv.reader(open([f for f in res["files"] if f.endswith(".csv")][0], encoding="utf-8")))
+        assert ["device under test", "A device"] in rows
+    assert ["device under test", "A device"] in list(csv.reader(ctl.run_csv(rid).splitlines()))
+    confirm(ctl)                                       # the hookup is asked again for the new device
+    other = ctl.wait_job(ctl.run("thd")["id"], 120)["runIds"][-1]
+    _, got = pages(monkeypatch, ctl, "pdf", [rid, other])
+    lines = [ln for texts, _ in got for t in texts for ln in t[2].splitlines()]
+    assert "Device under test: several: A device; Another amplifier, Mk II" in lines
