@@ -560,7 +560,7 @@ def test_the_products_gate_lets_noise_through_at_the_rate_it_is_set_for(monkeypa
     """imd2-2: the gate's model of noise alone, checked directly: a clean SMPTE pair in white noise, one block and
     channel (family 1), shows a noise-made product in IMD_FALSE of blocks. With the floor's scatter taken as lognormal it
     let 1.95 % through for 1 % with the low tone 20 bins wide (96 kHz on 32k), and 2 to 2.5 times the rate asked at
-    0.01 % to 0.004 % a product that larger counts ask for."""
+    the 0.1 % a measurement it is now set for."""
     f1n, f2n, ratio = I.STANDARDS["SMPTE"]
     f1, f2 = signals.bin_centred(f1n, fs, n), signals.bin_centred(f2n, fs, n)
     t = np.arange(n) / fs
@@ -573,6 +573,40 @@ def test_the_products_gate_lets_noise_through_at_the_rate_it_is_set_for(monkeypa
                    for w in noise)
         lo, hi = _wilson(hits, seeds)
         assert lo <= rate <= hi, (fs, n, rate, hits)
+
+
+def test_the_products_gate_holds_across_the_whole_measurement():
+    """imd2-2: the gate is set for IMD_FALSE (0.1 %) a measurement, every product, channel and step counted: it rises
+    with the tests made and with fewer clean bins beside a product, and a sweep's steps are gated harder than one run."""
+    assert I.IMD_FALSE <= 0.001
+    assert I.seen_gate(24 * 42) > I.seen_gate(24 * 2) > I.seen_gate(24)
+    assert I.seen_gate(24, noise_bins=8) > I.seen_gate(24, noise_bins=16) > I.seen_gate(24, noise_bins=32)
+    one, _ = run(qa_with(seed=3), std="SMPTE", level=-6.0, fft=32768)
+    swept, _ = run(qa_with(seed=3), std="SMPTE", mode="Sweep", step=2.0, fft=32768, **{"from": -40.0, "to": 0.0})
+    assert len(swept["steps"]) == 21
+    assert swept["channels"]["L"]["seenDb"] > one["channels"]["L"]["seenDb"] + 1.0
+    for r in (one, swept):                                     # the largest gate used, and each product's own
+        for st in r["steps"]:
+            gates = [p["seenDb"] for p in st["L"]["products"]]
+            assert all(g is not None for g in gates) and st["L"]["seenDb"] == max(gates)
+
+
+def test_a_clean_loopback_shows_no_noise_made_imd_figure():
+    """imd2-2: on the simulated analyzer's clean loopback (no distortion at all), SMPTE runs and default level sweeps
+    showed a noise-made IMD figure in 2 to 3 % of single runs and a third to a half of sweeps (-40 to 0 dBV in 2 dB)."""
+    def qa_with(seed):
+        qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed), relock_s=0, settle_s=0.0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        return qa
+    shown = 0
+    for seed in range(1, 101):
+        r, _ = run(qa_with(seed), std="SMPTE", level=-6.0, fft=32768)
+        shown += any(r["channels"][c]["imd"] is not None for c in "LR")
+    assert shown <= 1, shown                                   # 0.1 % a run: 1 of 100 at the most
+    for seed in range(1, 13):
+        r, _ = run(qa_with(seed), std="SMPTE", mode="Sweep", step=2.0, fft=32768, **{"from": -40.0, "to": 0.0})
+        assert all(r["channels"][c]["worst"] is None for c in "LR"), (seed, r["summary"])
 
 
 def test_the_imd_bound_is_the_detection_threshold_summed_as_the_reading_is():

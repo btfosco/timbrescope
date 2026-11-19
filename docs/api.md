@@ -2301,18 +2301,20 @@ read a dash or was left out is neither the first nor falling, so over the limit 
 stop, +29 dBV peak as a sine, and the load's rating or a divider's limit, held to the RMS of what plays (as measured
 from the step before; a 1:1 pair is 3.01 dB under its level), `stopped` naming which). `outV`/`outW` and their sweep
 ends are peak as a sine too: a 1:1 pair at `outW` 1 puts 0.5 W into the load. Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
-window and count only where they stand clear of their floor by the gate the result gives as `seenDb` (6 dB at the
-least; it rises with the number of products read, so that noise alone makes a product in about 1 run in 100: about
-6.5 dB for 3-4 products, 7.2 dB for four pairs, 7.9 dB for SMPTE's twelve, 8.1 dB for fifteen); the noise beside a product is the median of the clean bins either side of its
+window and count only where they stand clear of their floor by a gate (6 dB at the least) that rises with the tests the
+measurement makes, every product, channel and step of a sweep counted together, so that noise alone makes a product in
+about 1 measurement in 1000: on two channels at one level about 8.9 dB for CCIF, 9.6 dB for four pairs and 10.3 dB for
+SMPTE's twelve, about 12 dB across a 21-step SMPTE sweep, a little more where few clean bins lie beside a product
+(each product's `seenDb` is its own gate, a channel's `seenDb` the largest used); the noise beside a product is the median of the clean bins either side of its
 lobe (every tone, product and harmonic left out, the window widened until it holds enough), and a product lying on a
 harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is the tone's own harmonic (against frequency the upper
 tone is moved a few bins off such a collision, or the point left out). With `imd.lowTone` `Off the mains`, SMPTE's low tone is 50 Hz on 60 Hz mains (60 on 50), and a low tone within 2 Hz of the mains is flagged in `checks`; otherwise, read by sidebands, any order whose offset
 from the high tone ((order − 1) × f1) lies within a lobe and a bin of a multiple of the mains is named there (ripple
 or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Results: `std`, `f1`, `f2` (bin-centred; for Multitone and NPR the lowest and highest bin played), `ratio`, `mode`, `level`,
 `drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
-tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` in dB against the reference tone,
+tone2, level, volts, watts, seenDb, products: [{name, hz, order, dbc, dbv, floorDbc, seenDb}]}` in dB against the reference tone,
 `null` under the floor, with `floor` the noise in the products' lobes summed, read beside them with the signal on, and `bound` what a reading
-of nothing is under: each product's detection threshold (the net power at that gate: its lobe noise × (10^(`seenDb`/10) − 1)) summed as the reading is (the window shows `<` it); in an order with
+of nothing is under: each product's detection threshold (the net power at its own gate: its lobe noise × (10^(its `seenDb`/10) − 1)) summed as the reading is (the window shows `<` it); in an order with
 one product seen the unseen partner adds its net power to the voltage sum; and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
 range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`,

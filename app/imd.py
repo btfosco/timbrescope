@@ -18,7 +18,7 @@ default, sqrt(V1^2 + V2^2), as QuantAsylum's ITU test has it; "Both tones", V1 +
 The level is the composite's peak, given as the sine with the same peak (as the APx500 sets it): the ceiling is a
 peak, and a two-tone signal at "0 dBV" peaks where a 0 dBV sine does. Every product is read like a harmonic, its lobe's
 power less the noise beside it, and none is claimed within 6 dB of the floor (seen_gate: the gate rises with the
-number of products read, about 6.7 to 8.5 dB). IMD is the products' sum against the reference tone (each counted only
+number of products read, the channels and the steps of a sweep, about 9 to 12 dB). IMD is the products' sum against the reference tone (each counted only
 that far clear of its floor, so a clean device reads as below the noise, with a bound: the
 detection threshold summed the way the reading is); d2 and d3 are the second- and third-order products alone. Both tones are bin-centred for the block.
 A sweep steps the level (by the generator, or at the device's output from a probe of the gain) and can stop at an IMD
@@ -76,7 +76,9 @@ NPR_HUM_OVER_DB = 10.0               # ... and the notch marked humIn where thos
 WINDOW = "blackmanharris"
 SIDEBANDS = 4                  # "4 pairs" and a pair of your own read by sidebands: f2 +/- n x f1 up to n = 4 (2nd to 5th order)
 MAX_TONE_BIN_HZ = 1.5          # multitone: bins coarser than this put the lowest tones in equal steps (192 kHz on 32k: 13 tones 23.4 Hz apart)
-IMD_FALSE = 0.01               # a run of a clean device shows a noise-made product this often (C5: the gate is set from it per product count)
+IMD_FALSE = 0.001              # a measurement of a clean device shows a noise-made product this often, every product, channel and
+                               # step of a sweep counted together (the gate is set from it per test: at 1 % a block and channel
+                               # a clean default sweep showed a noise-made figure in a third to a half of runs)
 SEEN = 3.0                     # a product counts when its power, the floor taken off, is at least 3 x the floor's (6 dB above), or more
                                # with eight products to read, 3 dB lets the noise pass for one too often
 HARMONICS_AVOIDED = 10         # a product within a lobe of m x f1 or m x f2, m up to this, is a tone's own harmonic, not IMD
@@ -687,7 +689,9 @@ def _known_mask(sp: M.Spectrum, std: str, f1: float, f2: float, fs: int, kind: O
 
 def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: Optional[str] = None,
                   max_order: Optional[int] = None, ref: str = "one", peak_over_tone2_db: Optional[float] = None,
-                  summing: str = "volts") -> dict:
+                  summing: str = "volts", family: int = 1) -> dict:
+    """One block's two-tone reading. `family`: how many blocks the measurement reads in all (the channels times the
+    steps of a sweep), so that seen_gate holds IMD_FALSE across the whole measurement, not each block."""
     how = spec(std, None, kind)
     kind = how["kind"]
     sp = M.spectrum(x, fs, WINDOW)
@@ -701,7 +705,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     net, bound_amps, bound_pow = {}, {}, 0.0          # per order: each product's net power (seen or not); the detection threshold
     bound_pows: Dict[int, float] = {}                 # per order: the products' detection thresholds, as powers
     prods = products(std, f1, f2, fs, kind, max_order, n=len(x))
-    n_tests, gate_top = len(prods), 0.0
+    n_tests, gate_top = len(prods) * max(1, int(family)), 0.0
     for name, f, order in prods:
         p, noise, used = _read(sp, f, mask)
         seen_x = seen_gate(n_tests, sp.averages, sp.window, used)       # each product's own: its noise from `used` clean bins
@@ -863,7 +867,7 @@ def read_block(x, fs, std, f1, f2, pplan, played_rms, crest, how: Optional[dict]
         return analyse_periodic(x, fs, std, pplan, played_rms, crest, (how or {}).get("mains"))
     how = how or {}
     return analyse_block(x, fs, std, f1, f2, how.get("kind"), how.get("max_order"), how.get("ref", "one"), how.get("peak_db"),
-                         how.get("sum", "volts"))
+                         how.get("sum", "volts"), how.get("family", 1))
 
 
 def plan(s: dict) -> Tuple[Optional[dict], List[float], List[Optional[float]]]:
@@ -1170,7 +1174,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         blocks_r.append(rec.right.astype(np.float32))
         steps.append({"dbv": lv, "target": targets[i] if drive else None, "input_range": qa.input_range,
                       "overloaded": rec.overloaded, **({"f": across[i][0], "f1": f1, "f2": f2} if across else {})})
-        reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest, how)
+        # the points drawn as the sweep runs are gated as analyse() gates them, across the measurement's steps and channels
+        reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest,
+                            dict(how, family=len(levels) * len(chans)))
                  for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
         # and the block's RMS, which the load's rating is in: a level is the sine's with the same peak, and DIM's square
@@ -1278,6 +1284,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if meta.get("dimPeakDb") is not None:
         how["peak_db"] = float(meta["dimPeakDb"])
     played = meta.get("channels") or "LR"
+    # the products' gate holds across the whole measurement: every channel and step read (a step re-read counts the sweep)
+    how["family"] = max(1, len(meta["steps"]) * len([c for c in "LR" if c in played]))
     load = float(meta.get("load_ohms") or 0.0)
     franges = [int(r) for r in meta.get("floor_ranges") or []]
     off: Dict[tuple, float] = {}                         # the generator off, where a step's products fall: volts squared
