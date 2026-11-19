@@ -553,7 +553,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   impedance reads its first load's level, as its second load has a rating of its own, and a Frequency response
   against the right input reads IN L alone). A run kept before `meta.reach` was reads the highest level in its
   results on either input, a reading over time's highest, and for Frequency response, Square & triangle, Crosstalk
-  and IMD the highest RMS over any 0.1 s of the recordings. Level over time with a tone fails after its
+  and IMD the highest RMS of the recordings, read as `meta.reach` reads a block (below). Level over time with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
   at the output. Crosstalk by sweep at the generator's level on an Auto input range first plays a 1 kHz tone of 8192
   frames on each output alone, and a Frequency response by Chirp or Noise there a sweep (or noise) of the same band,
@@ -583,8 +583,9 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   per input: `{"L": {"rmsDbv", "peakV"}, "R": {…}}`. `rmsDbv` is the highest RMS over any 0.2 s at the device (the gain
   before the inputs taken off; each 0.2 s Hann-weighted, its weights adding up to 0.1 s, and 0.05 s from the next, the
   block's mean taken off; a block no longer than 0.2 s the whole of it, Hann-weighted; a tone reads its own RMS within
-  0.01 dB from 20 Hz up, a multitone up to 0.3 dB over its RMS over the whole block and NPR up to 0.6 dB; null for
-  silence), `peakV` the largest peak on the analyzer's input itself, volts, DC included; both to 3 decimals. Live mode
+  0.01 dB from 20 Hz up, a multitone up to 0.3 dB over its RMS over the whole block and NPR up to 0.6 dB, a burst
+  shorter than 0.2 s its power spread over the window: Maximum output's burst of 20 cycles at 1 kHz about 7 dB under
+  its own level; null for silence; the stops during a run that read a recording's level read it the same way), `peakV` the largest peak on the analyzer's input itself, volts, DC included; both to 3 decimals. Live mode
   counts from its start, and afresh when it restarts (a new FFT size, a new target at the output), so its red check
   stays once the load has been past its rating, though the level is lowered meanwhile. The two checks above read it
   whenever the run is analysed again.

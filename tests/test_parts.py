@@ -332,6 +332,27 @@ def test_a_response_on_auto_finds_its_range_from_a_short_piece_and_never_climbs_
     assert "Sweep 1 of 4 clipped the input on its +0 dBV range" in j["error"] and "rather than sweep again" in j["error"], j["error"]
 
 
+def test_a_stop_during_a_run_reads_the_level_as_the_check_after_it_does():
+    """gate-b7-n5: the stops during a run read plain tenths of a second laid end to end, the check after it Hann
+    windows of a fifth of a second a quarter apart. A loud tenth of a second across two of the plain ones read 3 dB
+    under itself and played on, though the check after the run said it went past the rating; both read one figure now."""
+    from types import SimpleNamespace
+    from qa403.analyzer import top_rms
+    fs = 48000
+    t = np.arange(fs) / fs
+    x = np.where((t >= 0.05) & (t < 0.15), math.sqrt(2) * np.sin(2 * np.pi * 1000 * t), 0.0)    # 1 V RMS for 0.1 s
+    read = 20 * math.log10(top_rms(x, fs))
+    assert E.recorded_top_dbv([x], fs) == pytest.approx(read, abs=1e-9) and -1.0 < read < -0.5
+    s = settings(session={"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.08})     # 0.8 V, -1.94 dBV
+    lim = E.input_limit_dbv(s)
+    assert read > lim + 0.1
+    bad = E.parts_checks({"meas": "fr"}, s, None, {"L": {"rmsDbv": read, "peakV": 1.5}})
+    assert len(bad) == 1 and bad[0]["level"] == "bad", bad
+    rec = SimpleNamespace(left=x, right=np.zeros_like(x), overloaded=False, input_range=6)
+    with pytest.raises(E.MeasureError, match=r"The sweep put 9\d\d\.\d mV RMS \(−0\.\d dBV\) at the device's output, more than the 0\.08 W"):
+        E.stop_past_or_clipped(s, rec, fs, "The sweep", "sweep again")
+
+
 def test_a_square_that_clips_on_auto_is_read_again_on_the_top_range(tmp_path, monkeypatch):
     """gate-b6-n1: Square & triangle on Auto played the whole recording again a range at a time up after one clipped,
     each at a level not known; it is read again once on +42 dBV, then played on the range its peak needs."""

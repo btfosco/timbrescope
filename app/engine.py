@@ -1340,34 +1340,31 @@ RAW_LEVEL_KEYS = {"xtalk": ("LL", "LR", "RL", "RR")}
 # IMD's level is the level of the sine with the same peak (what an input range is rated in), not an RMS: a multitone's
 # read 9 dB over the power the load took, and DIM's square 0.5 dB under it. Its parts check reads the recordings alone.
 RAW_LEVEL_ONLY = ("imd",)
-RAW_LEVEL_WINDOW_S = 0.1
+from qa403.analyzer import top_rms as _top_rms  # noqa: E402  how a run's meta 'reach' reads a block
 
 
 def recorded_top_dbv(blocks, fs: int) -> Optional[float]:
-    """The highest RMS level in any tenth of a second of the recordings `blocks` (each one a recording, or rows of
-    them), dBV; each recording's mean taken off: the analyzer's own offset is not the device's. None for silence."""
-    win = max(1, int(RAW_LEVEL_WINDOW_S * int(fs)))
+    """The highest RMS level of the recordings `blocks` (each one a recording, or rows of them), dBV, read as a run's
+    meta 'reach' reads every block (qa403.analyzer.top_rms: any fifth of a second, Hann-weighted; a recording no longer
+    than that, the whole of it), so a stop during a run and the parts check after it read one figure; each recording's
+    mean taken off: the analyzer's own offset is not the device's. None for silence."""
     top = 0.0
     for x in blocks:
         if x is None:
             continue
         for y in np.atleast_2d(np.asarray(x, dtype=float)):
-            if y.size == 0:
-                continue
-            y = y - y.mean()
-            k = y.size // win
-            seg = y[:k * win].reshape(k, win) if k else y.reshape(1, -1)
-            top = max(top, float(np.sqrt(np.mean(seg * seg, axis=1)).max()))
+            if y.size:
+                top = max(top, _top_rms(y, int(fs)))
     return 20 * math.log10(top) if top > 0 else None
 
 
 def stop_past_or_clipped(s: dict, rec, fs: int, what: str, then: str, reread: bool = False) -> None:
     """Called before anything more plays at the level `rec` was played at (`then` says what would: "sweep the right
     output too"): raises where `rec` (`what` played it: "The sweep on the left output") put more at the device's output
-    than input_limit_dbv allows (the highest RMS over any tenth of a second, either input, as the parts check after a run
-    reads it), or clipped. A clipped recording read less than the output put out, so its level isn't known: past the
-    limit it is said as "at least" what it read; under it, whether it stayed within can't be told, and that stops the
-    run too, as the analyzer's inputs could have taken more than INPUT_PEAK_LIMIT_V. `reread`: what plays next is the
+    than input_limit_dbv allows (recorded_top_dbv: the highest RMS over any fifth of a second, Hann-weighted, either input,
+    as the parts check after a run reads it), or clipped. A clipped recording read less than the output put out, so its
+    level isn't known: past the limit it is said as "at least" what it read; under it, whether it stayed within can't
+    be told, and that stops the run too, as the analyzer's inputs could have taken more than INPUT_PEAK_LIMIT_V. `reread`: what plays next is the
     same once more on the top input range (reread_on_top), which reads its level: a clip is left to that, except where
     a part's rating (the load's, a divider's) is what holds the level, which stops at the clip as it always has."""
     top = recorded_top_dbv((rec.left, rec.right), fs)
@@ -1406,7 +1403,7 @@ def reread_on_top(ctx: "Ctx", play: Callable[[], Any], rng: int, what: str) -> i
 
 
 def raw_top_dbv(raw) -> Optional[float]:
-    """The highest RMS level at the device in any tenth of a second of a run's recordings, either input, dBV, for a
+    """The highest RMS level at the device of a run's recordings (recorded_top_dbv), either input, dBV, for a
     measurement whose results give no RMS level (RAW_LEVEL_MEAS: a frequency response's sweep, noise or steps, a
     square or triangle, crosstalk's sweeps or tones, IMD's blocks); None for the others."""
     meas = getattr(raw, "meas", None)

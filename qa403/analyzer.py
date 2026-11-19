@@ -57,9 +57,10 @@ def top_rms(x: np.ndarray, fs: int) -> float:
     """The highest RMS, volts, over any REACH_WINDOW_S of x, each window Hann-weighted (its weights add up to a tenth
     of a second) and a quarter of one from the next, its mean taken off (the analyzer's own offset is not the device's).
     A tone reads its own RMS whether or not it fits a window a whole number of times (within 0.01 dB from 20 Hz up,
-    0.05 dB from 12.5 Hz), and a multitone or NPR within about half a dB of its RMS: a plain tenth of a second reads a
-    low tone up to 0.4 dB high, and a Hann window a tenth of a second long a multitone about 1 dB high. A block no
-    longer than one window: the whole block, Hann-weighted."""
+    0.05 dB from 12.5 Hz), a multitone up to 0.3 dB over its RMS and NPR up to 0.6 dB: a plain tenth of a second reads
+    a low tone up to 0.4 dB high, and a Hann window a tenth of a second long a multitone about 1 dB high. A block no
+    longer than one window: the whole block, Hann-weighted. The stops during a run read their recordings the same way
+    (app.engine.recorded_top_dbv)."""
     x = np.asarray(x, dtype=float)
     if x.size == 0:
         return 0.0
