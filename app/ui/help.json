@@ -551,7 +551,7 @@
   "idle": {
    "title": "Generator between runs",
    "paras": [
-    "Off: the outputs are silent whenever nothing is being measured; the safe choice. Keep playing: after a run the Level & distortion page’s tone carries on, at that page’s frequency and level, for adjusting a device by ear or on a scope (QuantAsylum’s idle tone). It plays only while that page’s signal is a sine and the hookup stands, and not after a run that stopped to ask something: a change to that page’s signal, frequency or level, or to anything the hookup check covers, stops it until the next run. The output pill stays red while it plays.",
+    "Off: the outputs are silent whenever nothing is being measured; the safe choice. Keep playing: after a Level & distortion run, its tone carries on at that run’s frequency and level, for adjusting a device by ear or on a scope (QuantAsylum’s idle tone). It doesn’t follow other measurements, doesn’t play on the impedance jig, and doesn’t play when the run showed that level to be more than the load’s rating, a divider’s limit or the analyzer’s inputs take; the log says why when it doesn’t start. It plays only while that page’s signal is a sine and the hookup stands, and not after a run that stopped to ask something: a change to that page’s signal, frequency or level, or to anything the hookup check covers, stops it until the next run. The output pill stays red while it plays.",
     "To silence it: press the pill beside Run, which reads Output on · … · Stop while anything plays (Output off when nothing does), or set this back to Outputs off. Either stops the tone at once."
    ]
   },

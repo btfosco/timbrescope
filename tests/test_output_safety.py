@@ -126,6 +126,70 @@ def test_the_tone_between_runs_carries_on_through_other_changes(ctl):
     ctl.outputs_off()
 
 
+# -- the tone between runs follows only a Level & distortion run, never on the jig nor past a rating (safety2-8) ------
+
+@pytest.fixture
+def bench(tmp_path):
+    """A demo controller on a given simulated device, Keep playing set, the hookup confirmed."""
+    made = []
+
+    def make(device, patch=None):
+        c = Controller(Store(tmp_path / str(len(made)), config_dir=tmp_path / f"cfg{len(made)}"), demo=True, fake_realtime=False)
+        made.append(c)
+        c.new_project("Idle")
+        c.patch_settings({"analyzer": {"demoDevice": device, "settle": 0.1, "idle": "Keep playing"}})
+        if patch:
+            c.patch_settings(patch)
+        c.connect()
+        confirm(c)
+        return c
+    yield make
+    for c in made:
+        c.outputs_off()
+        c.shutdown()
+
+
+def silent_after(c, meas, because):
+    j = c.wait_job(c.run(meas)["id"], 180)
+    assert j["state"] == "done", j
+    assert c.idle is None and c.status()["outputOn"] is None and not c.qa.armed
+    said = [x["text"] for x in c.log() if x["kind"] == "outputs" and "tone between runs wasn't started" in x["text"]]
+    assert said and because in said[-1], said
+    return j
+
+
+def test_no_tone_between_runs_after_an_impedance_run_on_the_jig(bench):
+    c = bench("Loudspeaker driver", {"imp": {"level": -20.0, "len": 65536}})
+    assert c.settings["session"]["dut"] == "jig"
+    silent_after(c, "imp", "the impedance jig is connected")
+
+
+def test_no_tone_between_runs_after_a_run_that_played_nothing(bench):
+    c = bench("Push-pull amp", {"session": {"loadWatts": 5.0}, "noise": {"fft": 8192}})
+    silent_after(c, "noise", "the run before it was Noise & hum")
+
+
+def test_no_tone_between_runs_after_a_maximum_output_search(bench):
+    c = bench("Push-pull amp", {"maxout": {"fft": 8192}})
+    silent_after(c, "maxout", "the run before it was Maximum output")
+
+
+def test_the_tone_between_runs_follows_a_level_and_distortion_run_at_its_level(bench):
+    c = bench("Loopback", {"thd": {"fft": 8192, "level": -20.0, "range": "Auto"}})
+    j = c.wait_job(c.run("thd")["id"], 120)
+    assert j["state"] == "done"
+    assert c.idle is not None and c.idle.running and c.qa.armed
+    assert c.idle._tone[1] == pytest.approx(-20.0)
+    assert c.status()["outputOn"]
+
+
+def test_no_tone_between_runs_at_a_level_the_run_showed_too_much_for_the_load(bench):
+    c = bench("Push-pull amp", {"session": {"loadWatts": 1.0}, "thd": {"fft": 8192, "level": 0.0, "range": "Auto"}})
+    assert c.settings["session"]["load"] == 8.0
+    j = silent_after(c, "thd", "the run's level took the output past the 1 W the 8 Ω load is rated for")
+    assert any(k["level"] == "bad" and "rated for" in k["text"] for k in j["results"][-1]["checks"])
+
+
 # -- a sequence: each measurement plays only by the hookup confirmed (safety-4) -------------------------------------
 
 def test_a_sequence_plays_nothing_more_once_the_hookup_lapses(ctl, monkeypatch):
