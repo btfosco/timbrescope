@@ -1891,11 +1891,22 @@ setting `tvl.xAxis` (`As set`, `Generator level`, `Output level`, `Output volts`
 and report plots draw a level sweep against, from the same steps (`dbv`, and per channel `level`, `volts`, `watts`). A `tvl`
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
-extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
-and `worstTopThdn` over every step, short of the one that tripped a THD+N stop (no window: the verdict's metric says
-`short of the stop` after such a stop, `every step` otherwise). A `tvl` set by generator level takes `worstTopThdn` over
+extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does, and `outAtWhy`
+says why per mark: `over` where THD+N is over the mark from the sweep's first step, so it was passed below the sweep,
+`never` where it never rises through it, null where there is a figure; the summary then says `over 1 % THD+N from the
+first step` instead of the largest output), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
+and `worstTopThdn` over every step, or after a THD+N stop over the steps below the one that tripped it less the run of
+them at the top whose THD+N (or THD, where it reads higher, as the stop watches them) is over the stop limit: the
+refining steps played after the stop mostly are, and a refining step under the limit counts (null when no step is
+left, and a check says so; no window: the verdict's metric says `short of the stop` after such a stop, `every step`
+otherwise). Its steps are in level order, the refining steps among them: each played to refine a mark has
+`refine: true`, the step that stopped the sweep has `stop: true`, and `stopped` names that step by its row in the
+table. A `tvl` set by generator level takes `worstTopThdn` over
 the steps from −20 to 0 dBV (`worstTopWindow` says so, or `the whole sweep` when none fall there, and the verdict's
-metric names the same); `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). `tvf` has `level`; `tvl` has `freq`, and the run's own plan: `stepDb` (the step, dB; null for a Custom list) and `stopAt` (the THD+N stop, % or `Off`), as the run was made whatever the page's settings are now. `spread` (with settling: how far apart, in dB, the
+metric names the same); `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). Either way a step whose input
+overloaded is left out of `worstTopThdn`, `thdnAt`, `outAt`, `thdnAtOne`, `maxOut` and `gainDeparture` (what it reads is
+the analyzer's input clipping, not the device; a check says which, and the table keeps it), unless every step
+overloaded; and a sweep set at the output that stopped on an overload refines none of its marks. `tvf` has `level`; `tvl` has `freq`, and the run's own plan: `stepDb` (the step, dB; null for a Custom list) and `stopAt` (the THD+N stop, % or `Off`), as the run was made whatever the page's settings are now. `spread` (with settling: how far apart, in dB, the
 step's readings were, the largest on any input; the last try is kept, or with `settleOn` `Keep the median try` the try
 nearest the tries' median)
 
