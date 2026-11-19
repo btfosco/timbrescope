@@ -256,7 +256,13 @@ The app enforces these; a script must also respect them in what it asks for.
    hookup is confirmed afresh.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
-   which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts.
+   which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts. It starts only after a job
+   whose last run was Level & distortion with its sine, at that run's frequency and level (Level & distortion's page
+   still giving the same tone and hookup), never after other measurements, never with the impedance jig connected,
+   never where Level & distortion itself would be refused now (the hookup, the ceiling, the attenuator, 384 kHz), and
+   never when the run's parts check found the level past the load's rating, a divider's limit or the analyzer's inputs'
+   (a check of the run in red) or couldn't tell, the input having clipped; when it doesn't start the log says why
+   (kind `outputs`: "The tone between runs wasn't started: ...").
 5. **What the outputs drive.** They are 100 Ω a leg, meant for inputs of 200 Ω or more: nothing should short one, and
    a raised ceiling's hookup check asks the person to confirm it.
 6. **Unpublished registers.** The app writes only the QA403 registers QuantAsylum has published or confirmed.
