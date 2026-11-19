@@ -11,7 +11,8 @@ application instead starts and stops the tone for every acquisition.
 
 The safety rules hold as for single acquisitions: a tone needs the output armed and is checked against the ceiling
 (at the device) before it plays; every change at the outputs is a 10 ms raised-cosine ramp; stopping fades the tone
-out and ends in silence; any error disarms the output and leaves it silent. Registers are only ever written with the
+out and ends in silence; any error disarms the output and leaves it silent, and so does a block that read past
+what the analyzer's inputs take (QA403.input_over). Registers are only ever written with the
 stream stopped: a range change fades the outputs out, stops the stream, changes the range (an attenuated range to
 0 dBV still goes through +6 dBV), and starts again, the first blocks skipped while the inputs settle."""
 from __future__ import annotations
@@ -497,6 +498,10 @@ class LiveSession:
         f, dbv, chans, phase = g.state_at(start + n_blk - 1)     # what played for this block, not what plays now
         if f is None:
             dbv, chans = None, None
+        if (self._tone is not None or self._wave is not None) and qa.armed and hasattr(qa, "_inputs_read"):
+            # what plays reached the inputs past what they take: disarmed now, and _commands fades the outputs out
+            from .analyzer import input_peaks
+            qa._inputs_read(input_peaks(raw_l, raw_r, qa.input_range, (cal_l, cal_r)))
         ext = getattr(qa, "ext_db", (0.0, 0.0))            # what sits before the inputs: volts at the device
         blk = LiveBlock(self._index, P.adc_to_volts(raw_l.copy(), qa.input_range, cal_l) * 10 ** (-ext[0] / 20),
                         P.adc_to_volts(raw_r.copy(), qa.input_range, cal_r) * 10 ** (-ext[1] / 20), self.fs, seg, start, qa.input_range,
