@@ -983,6 +983,9 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
 def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title, session, analyzer_line,
                   log, run_views, how, made):
     """The report's files written into out_dir: (files, pages, grades)."""
+    for rec in list(recs) + list(records.values()):    # a verdict not in force (graded with limits off) is neither shown nor counted
+        if not LM.in_force(rec.get("verdict"), (rec.get("settings") or {}).get("limits")):
+            rec["verdict"] = None
     grades = []
     for rec in recs:
         g = grade(rec["meas"], rec.get("verdict"), margin)
