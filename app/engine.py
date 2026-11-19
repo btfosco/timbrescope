@@ -2388,6 +2388,11 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             ph = phase_against_generator(blocks[newest], meta["f"], fs, meta["block_starts"][newest], loop_delay(raw),
                                          meta.get("phase0", 0.0))
         volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
+        # the generator didn't play into this input: it holds crosstalk and noise (its own level, THD and noise stay),
+        # and has no gain, output voltage or power to give (a -150 dB 'gain' was read off its floor)
+        silent = tone and c not in (meta.get("channels") or "LR")
+        if silent:
+            volts = watts = None
         # the mains as the signal shows it (None where no multiple stands clear), the multiples named at it
         mains_seen[c] = (measured_mains(spn, float(s["noise"]["mains"]), f0), spn, rn)
         mains_c = mains_seen[c][0] or float(s["noise"]["mains"])
@@ -2415,7 +2420,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),
                     # (an outside tone's frequency too, where resampling found it to a ten-millionth of a hertz)
                     **_wideband(blocks[newest], f0 if (tone or meta.get("f") or fit.get("how") == "Resampled") else None, fs),
-                    "gain": num(fund - meta["dbv"], 4) if tone and meta.get("dbv") is not None else None,
+                    "gain": num(fund - meta["dbv"], 4) if tone and not silent and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
     xl, xr = dft_at(raw.arrays["L"][newest].astype(float), f0, fs), dft_at(raw.arrays["R"][newest].astype(float), f0, fs)
     # R against L: only where both channels carry the signal (with the generator on one channel the other input holds noise)
@@ -4525,7 +4530,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 worst = min(band, key=lambda b: b[1])
                 chans[c].update(cohMean=num(float(np.mean([b[1] for b in band])), 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
     rel = None
-    if len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
+    # the pair's match and the phase between them only where both channels played (or R is the reference): with one
+    # channel the other input holds crosstalk and noise, and a 'match' against it is no figure of the device
+    pair = rel_ref or ("L" in played and "R" in played)
+    if pair and len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
         dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
         dp = np.array(per["L"]["phase"]) - np.array(per["R"]["phase"])
         if rel_ref and riaa:                           # the L/R graph is the response: against the target, as the readings are
@@ -4533,22 +4541,33 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             dg, dp = dg - rg, dp - rp
         rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
         r1 = _interp(fL, dg, 1000.0)
-        dev = [abs(v - r1) for f, v in zip(fL, dg) if 20 <= f <= 20000] if r1 is not None else []
+        # over the band's points and its ends where they are read between two near points (_edge_values), as the marks
+        # at 20 Hz and 20 kHz are: the graph's last point inside can sit well short of 20 kHz
+        # (a point just past an end, within EDGE_NEAR, counts as at it only where the end itself isn't read between two)
+        edges = _edge_values(fL, dg)
+
+        def inside(f):
+            return 20 <= f <= 20000 or (_in_band(f) and (20.0 if f < 20 else 20000.0) not in edges)
+        dev = ([abs(v - r1) for f, v in zip(fL, dg) if inside(f)] + [abs(v - r1) for v in edges.values()]) if r1 is not None else []
         # the largest difference itself, R-L with its sign, and where: a constant imbalance has no change from 1 kHz
         # (bandDevDb 0) but differs by its whole size across the band
-        inb = [(f, -v) for f, v in zip(fL, dg) if 20 <= f <= 20000]
+        inb = [(f, -v) for f, v in zip(fL, dg) if inside(f)] + [(e, -v) for e, v in edges.items()]
         big = max(inb, key=lambda x: abs(x[1])) if inb else None
         match = {"at1kDb": num(-r1 if r1 is not None else None), "bandDevDb": num(max(dev) if dev else None),
                  "bandMaxDb": num(big[1]) if big else None, "bandMaxAt": num(big[0], 4) if big else None}
         # the phase between the two channels across the band, right against left: what a stereo spec quotes as "±2° 20 Hz -
         # 20 kHz", and what sets a stereo image; both channels have had the same delay taken out, so it is the device's
         rp = (-dp + 180.0) % 360.0 - 180.0
-        inb = [(f, v) for f, v in zip(fL, rp) if 20 <= f <= 20000]
+        # a stepped sweep's tones: read as each channel's phase is (_phase_at), the delay between the channels found
+        # from the tones and taken out first, so a device with its own delay doesn't alias between them
+        rpp = {"f": fL, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
+        inb = [(f, v) for f, v in zip(fL, rp) if inside(f)]
+        for e in edges:                 # the band's ends, read as the marks are, where the gap rule allows
+            pe = _phase_at(rpp, e)
+            if pe is not None:
+                inb.append((e, pe))
         if inb:
             fw, pw = max(inb, key=lambda x: abs(x[1]))
-            # a stepped sweep's tones: read as each channel's phase is (_phase_at), the delay between the channels found
-            # from the tones and taken out first, so a device with its own delay doesn't alias between them
-            rpp = {"f": fL, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
             match.update(phase1kDeg=num(_phase_at(rpp, 1000.0), 3), phase10kDeg=num(_phase_at(rpp, 10000.0), 3),
                          phase20kDeg=num(_phase_at(rpp, 20000.0), 3), phaseDevDeg=num(pw, 3), phaseDevAt=num(fw, 4))
     else:
@@ -5837,22 +5856,31 @@ def tvl_worst_words(results: dict) -> str:
     return W.minus("Worst THD+N, " + window)
 
 
+def graded_channels(meas: str, results: dict) -> str:
+    """The channels a run's figures are graded on: those that played (channelsPlayed, else the tone's channels, else
+    both); every channel for a measurement that plays nothing (noise, pop, wow & flutter); L alone for a response read
+    with the right input as the reference (R is then the reference itself, against the generator)."""
+    if meas in ("noise", "pop", "wf"):
+        return "LR"
+    if meas == "fr" and (results or {}).get("reference") == "Right input":
+        return "L"
+    return (results or {}).get("channelsPlayed") or ((results or {}).get("tone") or {}).get("channels") or "LR"
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
     if lim is None or results is None:
         return None
     ch = results.get("channels") or {}
-    played = results.get("channelsPlayed") or (results.get("tone") or {}).get("channels") or "LR"
     # a response read with the right input as the reference: the device is L over R, and the right channel's readings
     # are of the reference itself, against the generator; only the device is judged (as the summary is)
     rel_ref = meas == "fr" and results.get("reference") == "Right input"
-    if rel_ref:
-        played = "L"
+    played = graded_channels(meas, results)
     vals = {}
     for c in "LR":
         r = ch.get(c)
-        if r is None or (meas not in ("noise", "pop", "wf") and c not in played):
+        if r is None or c not in played:
             continue
         if meas == "thd":
             v = r.get("thdn")

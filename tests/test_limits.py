@@ -315,3 +315,18 @@ def test_limits_on_readings_and_limit_curves_move_the_stamps_of_what_they_grade(
     c.apply_setup(su)
     s4 = st()
     assert all(s4[m] > s3[m] for m in ("thd", "fr", "tvf")) and c.results("thd")["verdict"]["pass"] is True
+
+
+def test_a_rule_grades_only_the_channels_that_played(tmp_path):
+    # Channels that play = Left: the right input holds only the floor, and a rule set for both channels grades L alone
+    # (as the measurement's own verdict does) rather than failing the run on R's -150 dB 'gain'
+    c = controller(tmp_path)
+    c.patch_settings({"path": {"chan": "Left"}})
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "channel": "LR", "min": -1.0},
+                       {"meas": "fr", "reading": "Gain at 1 kHz", "channel": "LR", "min": -1.0}])
+    for m in ("thd", "fr"):
+        run(c, m)
+        v = c.results(m)["verdict"]
+        rule = v["more"][0]
+        assert list(rule["values"]) == ["L"] and rule["state"] == "pass", (m, rule)
+        assert v["pass"] is True and v["perChannel"] == {"L": True}, (m, v)

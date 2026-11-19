@@ -28,7 +28,8 @@ def test_a_difference_in_one_channels_bass_shows_as_phase_between_the_channels()
     assert 40 < mt["phaseDevDeg"] < 50 and mt["phaseDevAt"] < 25                  # 45 degrees at 20 Hz, the largest
     assert abs(mt["phase10kDeg"]) < 0.3
     rows = {row[0]: row[1:] for row in RD.readings_rows("fr", r)}
-    assert rows["Phase between the channels, R−L, largest"][0].startswith("44.") and rows["Phase between the channels, R−L, largest"][0].endswith(" at 20.1 Hz")
+    # the band's end itself, read as the marks are (channels2-23): 45° at 20 Hz, not the nearest point inside, 20.1 Hz
+    assert rows["Phase between the channels, R−L, largest"][0] == "45.0 ° at 20 Hz"
 
 
 def test_with_one_channel_playing_the_silent_input_has_no_polarity_phase_or_match():
@@ -68,3 +69,41 @@ def test_the_channel_match_across_the_band_is_labelled_as_a_change_from_1_khz():
     from pathlib import Path
     help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
     assert "largest change from its value at 1 kHz" in help_["topics"]["frmatch"]["paras"][0]
+
+
+def test_the_largest_phase_between_the_channels_reaches_the_band_s_ends():
+    """channels2-23: R 20 µs later than L reads -144.0° at 20 kHz, but the largest was taken over the graph's points
+    alone, the last at 19.4 kHz: '-140.0° at 19.4 kHz' above a row giving -144.0° at 20 kHz."""
+    for method in ("Chirp", "Noise"):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"fr": {"method": method, "level": -10.0, "len": 131072}})
+        raw = E.acquire_fr(E.Ctx(qa, s))
+        x = np.asarray(raw.arrays["R"], dtype=float)
+        f = np.fft.rfftfreq(len(x), 1 / raw.fs)
+        raw.arrays["R"] = np.fft.irfft(np.fft.rfft(x) * np.exp(-2j * np.pi * f * 20e-6), len(x))   # R 20 µs late
+        mt = E.analyse_fr(raw, s)["match"]
+        assert abs(mt["phase20kDeg"] - -144.0) < 0.1, (method, mt)
+        assert abs(mt["phaseDevDeg"] - -144.0) < 0.1 and mt["phaseDevAt"] == 20000.0, (method, mt)
+        rows = {row[0]: row[1:] for row in RD.readings_rows("fr", {"meas": "fr", "match": mt})}
+        assert rows["Phase between the channels, R−L, largest"][0] == "-144.0 ° at 20 kHz", (method, rows)
+
+
+def test_a_response_with_one_channel_playing_gives_the_silent_one_no_figures_and_the_pair_no_match():
+    """channels2-7: with Channels that play Left, the right input's floor was read as a gain of -117 dB, corners, delays
+    of 405 ms, and a channel match and phase between the channels against it, in the readings and the window."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"path": {"chan": "Left"}, "fr": {"len": 65536}})
+    r = E.analyse_fr(E.acquire_fr(E.Ctx(qa, s)), s)
+    assert r["channelsPlayed"] == "L" and r["match"] is None and "rel" not in (r.get("graph") or {})
+    rows = {row[0]: row[1:] for row in RD.readings_rows("fr", r)}
+    assert rows["Gain at 1 kHz"][0].startswith("0.0") and rows["Gain at 1 kHz"][1] == "—"
+    for k in ("−3 dB, low", "−3 dB, high", "±1 dB, low", "±1 dB, high", "Group delay at 20 Hz", "Phase at 20 kHz",
+              "  the device adds", "Delay, the analyzer's outputs to its inputs"):
+        assert rows[k][1] == "—", (k, rows[k])
+    assert not any(k.startswith("Channel match") or k.startswith("Phase between the channels") for k in rows)

@@ -382,7 +382,10 @@
       });
       // what the run read against (a reference that read no signal fell back to the generator, and says so); the setting before a run
       const rel = res ? res.reference === 'Right input' || !!res.referenceMissing : S.ref === 'Right input';
-      const mt = res && res.match;
+      // the pair's match: only where both channels played (R the reference counts as played); an older run's
+      // match made against a silent input is not shown
+      const both2 = res && (rel || (played(res).indexOf('L') >= 0 && played(res).indexOf('R') >= 0));
+      const mt = both2 && res.match ? res.match : null;
       const tiles = [];
       const LP = res && res.loop;
       if (LP && Object.keys(LP).length) {
