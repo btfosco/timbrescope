@@ -520,7 +520,8 @@
           k === 'File' ? [R.inp('gen', 'file', 'File', '', 'sig_gen', G.file ? 'Looped; at most two minutes of it. It must be at ' + (c.rate / 1000) + ' kHz.' : 'Choose a WAVE file, or type its path.', G.file ? '' : 'warn'),
             `<div class="row"><div style="display: flex; gap: 8px">${R.button('Choose a file…', 'gen-file', 'title="A WAVE file: PCM 16, 24 or 32 bits, or 32-bit float"')}</div></div>`] : [],
           [R.inp('gen', 'level', 'Level at its input, peak as a sine', 'dBV', 'sig_gen', lh[0], lh[1], G.level > 0, (v) => m(v, 1)),
-            R.inp('gen', 'duration', 'Play for', 's', 'sig_gen', QA.clock(G.duration) + ', without a break. Stop ends it early.')]);
+            R.inp('gen', 'duration', 'Play for', 's', 'sig_gen', ((P) => 'Plays about ' + QA.secs(P.s) + ', without a break: ' + P.blocks + ' whole ' + (P.blocks === 1 ? 'block' : 'blocks') + ' of ' + QA.secs(P.blockS)
+              + ' (at least ' + QA.clock(G.duration) + ' and ' + G.avg + (+G.avg === 1 ? ' average' : ' averages') + ') and the lead-in. Stop ends it early.')(QA.genPlays(G, c.rate)))]);
       return [
         panel('Signal', 'sig_gen', sig),
         panel('Outputs', 'sig_gen', (tonal ? [R.inp('gen', 'phaseR', 'Right against left', '°', 'sig_gen', G.phaseR ? 'The right channel leads by ' + G.phaseR + '°, exactly.' : 'In step.')] : [])

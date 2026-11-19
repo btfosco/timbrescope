@@ -271,3 +271,19 @@ def test_the_driver_refuses_a_long_loop_over_the_ceiling_between_its_samples():
     with qa.live(block=8192, waveform=(ok, ok)) as sess:
         assert sess.next_block() is not None
 
+
+def test_play_for_plays_whole_blocks_and_the_result_says_how_long_the_outputs_carried_it():
+    """time2-15: Play for 3 s with a 131072 block played 5.86 s (two whole blocks, the lead-in, the output queued ahead
+    of the inputs) and the result said 'for 5.46 s', the blocks alone."""
+    from qa403 import protocol as P
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=8)
+    fake.keep_stream_out = True
+    qa = QA403(fake, relock_s=0, settle_s=0.1)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = play(qa, signal="Sine", freq=1000.0, level=-10.0, duration=3.0, fft=131072, avg=1, range="6")
+    left = np.concatenate([P.deinterleave_out(ch)[0] for ch in fake.stream_out]).astype(float)
+    carried = np.count_nonzero(np.abs(left) > 1e-7) / 48000
+    assert carried == pytest.approx(5.86, abs=0.1)
+    assert r["signal"]["playedS"] == pytest.approx(carried, abs=0.1) and f"for {r['signal']['playedS']:.3g} s" in readings_rows("gen", r)[0][1]
+

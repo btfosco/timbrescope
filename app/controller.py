@@ -1275,7 +1275,7 @@ class Controller:
             out.update(serial=qa.info.serial if qa.info else "", rate=qa.sample_rate, inputRange=qa.input_range,
                        outputRange=qa.output_range, armed=qa.armed, outputWiring=qa.output_wiring if qa.armed else None,
                        firmware=qa.firmware, telemetry=qa.telemetry, clockSettling=round(qa.clock_settling(), 1),
-                       linkError=qa.link_error)
+                       linkError=qa.link_error, settleS=round(float(qa.settle_s), 3))
         out["outputOn"] = self._output_on()
         out["reconnecting"] = self.reconnecting()
         return out

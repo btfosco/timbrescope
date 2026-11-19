@@ -1724,6 +1724,20 @@ def test_the_wave_and_generator_hints_give_the_frequency_played(app):
     assert "leads by 90°, exactly" in g and "nearest sample" not in g
 
 
+def test_the_play_for_hint_says_how_long_the_generator_really_plays(app):
+    """time2-15: the hint said 'Play for 0:03, without a break' where a 131072 block plays whole blocks, the lead-in and
+    the output queued ahead of the inputs: 5.86 s (tests/test_gen.py measures it on the simulated analyzer)."""
+    import re
+    c, ctl, tmp = app
+    c.set(analyzer={"settle": 0.1}, gen={"signal": "Sine", "duration": 3.0, "fft": 131072, "avg": 1})
+    ans = run(tmp, c, ctl, "return { g: QA.panels('gen'), run: QA.pages.runLine('gen'), est: QA.estimate('gen') };")
+    said = float(re.search(r"Plays about ([0-9.]+) s, without a break: 2 whole blocks of 2\.73 s \(at least 0:03 and 1 average\)", ans["g"]).group(1))
+    assert said == pytest.approx(5.86, abs=0.1) and "0:03, without a break" not in ans["g"]
+    assert f"for about {said:.2f} s (whole blocks)" in ans["run"] and ans["est"] > said
+    c.set(gen={"avg": 4, "duration": 1.0})
+    assert "4 whole blocks of 2.73 s (at least 0:01 and 4 averages)" in run(tmp, c, ctl, "return QA.panels('gen');")
+
+
 def test_the_square_waves_period_view_scales_the_stimulus_by_the_flat_tops_gain(app):
     """The window's One period view scaled the dashed stimulus by the output's peak to peak (1.72 x for a 36 % overshoot)."""
     import numpy as np

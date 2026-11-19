@@ -30,7 +30,7 @@
     const out = (d) => (d.err ? 'a level it can’t set: ' + d.err : d.text + ' at the device’s output (quiet probes from ' + m(QA.probeLevel(d.targetDbv, 80), 1) + ' dBV measure the gain first; never above ' + QA.ceilingText() + ' at the device)');
     const atLv = (lv) => (dr ? out(dr) : at(lv));
     if (meas === 'noise') return 'nothing: the outputs stay off';
-    if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s) for ' + QA.clock(S.gen.duration) + ', without a break, ' + where;
+    if (meas === 'gen') return QA.genText(S.gen) + ' at ' + m(S.gen.level, 1) + ' dBV (a peak as a sine’s) for about ' + QA.secs(QA.genPlays(S.gen).s) + ' (whole blocks), without a break, ' + where;
     if (meas === 'pop') return 'nothing: it listens for ' + S.pop.duration + ' s while you switch the device';
     if (meas === 'wf') return S.wf.source === 'The analyzer' ? S.wf.carrier + ' Hz at ' + m(S.wf.level, 1) + ' dBV' + (+S.wf.depth > 0 ? ', its speed swinging ±' + S.wf.depth + ' % at ' + S.wf.rate + ' Hz' : '') + ' for ' + S.wf.duration + ' s, ' + where
       : 'nothing: it listens for ' + S.wf.duration + ' s to the test record or tape playing its ' + S.wf.carrier + ' Hz';
@@ -86,7 +86,7 @@
     if (meas === 'trend') return S.trend.duration + S.trend.fft / rate + 1.5;
     if (meas === 'pop') return S.pop.duration + 1;
     if (meas === 'wf') return S.wf.duration + 1;
-    if (meas === 'gen') return Math.max(S.gen.duration, S.gen.fft * S.gen.avg / rate) + 1.5;
+    if (meas === 'gen') return QA.genPlays(S.gen, rate).s + (S.gen.range === 'Auto' ? 0.6 : 0.3);
     if (meas === 'cmrr') return 2 * QA.stepTime(QA.stepPoints({ start: S.cmrr.start, stop: S.cmrr.stop, pts: S.cmrr.pts, spacing: 'Log' }, 'tvf').length, S.cmrr.fft, S.cmrr.dwell) + 3;
     if (meas === 'maxout') return (S.maxout.mode === 'Across frequency' ? Math.max(1, QA.stepPoints({ start: S.maxout.start, stop: S.maxout.stop, pts: S.maxout.pts, spacing: 'Log' }, 'tvf').length) * 9 : S.maxout.mode === 'Burst' ? 24 : 16) * (S.maxout.fft / rate + 0.15);
     if (meas === 'xtalk' && S.xtalk.method === 'Sweep') return 2 * (S.xtalk.len / rate + 0.5);
@@ -198,7 +198,7 @@
       + meas('imd', 'Intermodulation', S.imd.std + ' · ' + (S.imd.mode === 'Sweep' ? 'against level' : S.imd.mode === 'Frequency' ? 'against frequency' : (QA.drive('imd') ? 'set at the output' : m(S.imd.level, 1) + ' dBV')))
       + meas('maxout', 'Maximum output', S.maxout.target + ' % ' + S.maxout.metric + ' · ' + (S.maxout.mode === 'Across frequency' ? 'across frequency' : QA.hzShort(S.maxout.freq) + (S.maxout.mode === 'Burst' ? ' · burst' : '')))
       + meas('trend', 'Readings over time', (S.trend.signal === 'Tone' ? QA.hzShort(S.trend.freq) + ' · ' + m(S.trend.level, 1) + ' dBV' : 'Listening') + ' · ' + (S.trend.by === 'By hand' ? 'by hand' : QA.clock(S.trend.duration)))
-      + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ' + QA.clock(S.gen.duration))
+      + meas('gen', 'Signal generator', QA.genText(S.gen).replace(/^an? /, '') + ' · ≈ ' + QA.secs(QA.genPlays(S.gen).s))
       + meas('pop', 'Switching transients', 'Listens ' + S.pop.duration + ' s · input ' + (S.pop.range ? '+' + S.pop.range : '0') + ' dBV')
       + meas('wf', 'Wow & flutter', (S.wf.source === 'The analyzer' ? 'Its own ' + S.wf.carrier + ' Hz' : 'A test record’s or tape’s ' + S.wf.carrier + ' Hz') + ' · ' + S.wf.duration + ' s')
       + meas('imp', 'Impedance', S.session.dut === 'jig' ? (S.session.device || 'The part') + ' · ' + S.session.rs + ' Ω jig' : 'Through a series resistor: the jig'),

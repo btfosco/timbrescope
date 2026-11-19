@@ -300,7 +300,7 @@ The app enforces these; a script must also respect them in what it asks for.
 |---|---|
 | `rev` | A number that goes up at every change |
 | `app` | `{version, dataDir, projectsFolder}` |
-| `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError` |
+| `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, settleS` |
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
@@ -359,6 +359,8 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
     `POST /api/v1/analyzer/relock` timed it, half again over and never under 45 s, or 45 s until it is timed; 0 in demo
     mode). `analyzer.settle` likewise: `Measured` takes the unit's attenuator release as Check the analyzer timed it (half
     again over, never under 0.3 s), 1.5 s until it has;
+  - `settleS`: that wait after an input-range change as the driver now keeps it, seconds (the setting's figure, or the
+    one `Measured` comes to); the window adds it to the time the signal generator plays;
   - `linkError`: set if the link check (the scratch register written and read back four times a second, which also
     keeps the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
     within a second or two, even when nothing is measuring.
@@ -2043,14 +2045,19 @@ blockMs}`; the window draws it under the graph (Spectrum of this stretch, on the
 
 ### Signal generator (`gen`): what it plays
 
-plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
+plays one loop of `gen.signal` round and round without a break
 (`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise` (to `noiseTop`: 20 kHz, the band's top, or 0.45 × the rate);
 `Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,
 `deviation` (the loop is one `fft` block, so the modulation plays at a whole number of cycles in it: `modHz` moved to a multiple of the rate over `fft`: the nearest, or the one beside it when the nearest would repeat within 256 frames, as a tone's frequency is placed (375 Hz on 131072 at 48 kHz plays 374.634 Hz); `signal.modHz` gives the rate played); `File`: `file`, a WAVE at the analyzer's rate, looped, scaled by the true peak of the loop as it repeats (between the
 samples, the step from its end back to its start and the overshoot at the ends of flat tops included), so it plays at
 `level`'s peak and never over it). `level` is the RMS of the sine with the signal's
 peak; `phaseR` leads the right channel by that many degrees of the fundamental (exactly) and `polR`
-inverts it. The last `avg` blocks of `fft` frames that came back are kept and analysed as Level & distortion analyses a
+inverts it. It plays for at least `gen.duration` seconds: whole blocks of `gen.fft` frames are read until
+`gen.duration` has been read and at least `gen.avg` blocks, after a lead-in (the fade in, 2048 frames at 48 kHz scaled
+with the rate, and the analyzer's wait after a range change, `settleS` in the status), and the output queued ahead of
+the inputs (0.2 s) plays on after the last block before the fade out: Play for 3 s with a 131072 block at 48 kHz plays
+about 5.9 s (`signal.playedS` is what the outputs carried, all of that included). The last `avg` blocks of `fft`
+frames that came back are kept and analysed as Level & distortion analyses a
 signal it listens to, with this group's own `win`, `band`, `weight`, `fund`, `units`, `view` …: the results are that
 page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics against `fundamentalHz`), with
 `meas` `gen`, `signal {kind, text, hz, dbv, rmsDbv, modHz, channels, playedS, phaseR}` (`dbv` the level setting, the RMS of the sine with the same peak; `rmsDbv` the signal's own RMS as played; `modHz` the AM or FM rate as played, null for other signals; a check says when it is more than 1 % from `gen.modHz`) (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last

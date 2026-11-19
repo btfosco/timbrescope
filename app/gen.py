@@ -139,6 +139,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             ctx.progress(min(int(el), int(dur)), max(1, int(dur)), f"Playing {text}: {el:.0f} of {dur:.0f} s · IN L {20 * math.log10(max(rms, 1e-12)):+.1f} dBV")
             if el >= dur - 1e-9 and len(blocks) >= n_avg:
                 break
+    # what the outputs carried, from the fade in to the end of the fade out: the lead-in, any block not kept and the
+    # output queued ahead of the inputs included (whole blocks are read, so it can be well over gen.duration)
+    played = sess.stats.sounding / fs
     if not blocks:
         if cancelled:
             raise E.Cancelled("cancelled")
@@ -148,7 +151,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                                      "out_wiring": w["out"], "in_wiring": w["in"], "exact": False, "drive": None,
                                      "load_ohms": E.load_ohms(s), "input_range": qa.input_range, "output_range": blocks[-1].output_range,
                                      "overloaded": over, "block_starts": [int(b.frame_start) for b in blocks],
-                                     "signal": g["signal"], "text": text, "played_s": round(el, 2), "cancelled": cancelled,
+                                     "signal": g["signal"], "text": text, "played_s": round(played, 2), "cancelled": cancelled,
                                      # the loop's own RMS, dBV: the level setting is the RMS of the sine with the same peak
                                      "rms_dbv": _rms_dbv(left if "L" in chans else right),
                                      "mod_hz": played_mod_hz(g, fs, n) if g["signal"] in ("AM", "FM") else None})

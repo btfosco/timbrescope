@@ -202,6 +202,18 @@ window.QA = (() => {
   QA.isMeas = (p) => QA.MEAS.indexOf(p) >= 0;
   // a tone moved onto a bin of an n-frame block, and off a bin that repeats within 256 frames, as the analyzer's tones are
   // (qa403/signals.py bin_centred): 3000 Hz at 48 kHz on a 16k block plays 2997.07 Hz
+  // How long the signal generator plays (app/gen.py acquire, qa403/live.py): whole FFT blocks until Play for has been
+  // read and at least Averages of them, after the lead-in (2048 frames at 48 kHz, scaled with the rate, and the
+  // analyzer's wait after a range change), with the output queued ahead of the inputs (the driver keeps 0.2 s of it, 5
+  // chunks of 2048 frames at least) and the 10 ms fade out after the last block
+  QA.genPlays = (G, rate) => {
+    rate = rate || QA.rate();
+    const st = QA.S.server && QA.S.server.analyzer, set = QA.settings().analyzer.settle;
+    const settle = st && isFinite(st.settleS) ? +st.settleS : isFinite(+set) ? +set : 1.5;    // 'Measured', not yet measured: 1.5 s
+    const blockS = G.fft / rate, blocks = Math.max(+G.avg || 1, Math.ceil(G.duration / blockS - 1e-9), 1);
+    const lead = 2048 * Math.max(1, Math.floor(rate / 48000)), ahead = Math.max(5, Math.ceil(0.2 * rate / 2048)) * 2048;
+    return { s: (lead + ahead) / rate + settle + 0.01 + blocks * blockS, blocks, blockS };
+  };
   QA.binCentred = (f, rate, n) => {
     const step = rate / n, gcd = (a, b) => (b ? gcd(b, a % b) : a), period = (kk) => n / gcd(n, kk);
     let k = Math.max(1, Math.round(f / step));
