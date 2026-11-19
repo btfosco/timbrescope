@@ -7738,11 +7738,17 @@ class Controller:
             self._bump()
             return {"id": rid, "note": text}
 
-    def compare(self, m: str, run_ids: Optional[List[str]] = None) -> dict:
+    def compare(self, m: str, run_ids: Optional[List[str]] = None, analysis: str = "now") -> dict:
         """One measurement's runs side by side: every reading, a column for each run, and the second less the first (two
         runs) or the spread (more). run_ids: in column order, at most eight; left out: the runs laid over the graph, then
-        the run on show. Each is analysed as it was measured (its own settings)."""
+        the run on show. analysis: "now", each run analysed with the page's analysis settings and limits as they stand,
+        as its overlay and the tiles show it (a run that can't be is given as measured, and its column's note says why);
+        or "measured", each as it was made, with `differs` naming the analysis settings that differ between the runs.
+        `analysis` and `analysisWords` say which. Called without the lock held when analysis is "now"."""
         from . import compare as CP
+        from .readings import as_measured_words, as_now_words
+        if analysis not in ("now", "measured"):
+            raise ApiError(400, "bad_analysis", 'analysis is "now" (each run as the page is set now) or "measured" (as each was made).')
         with self.lock:
             if m not in ST.MEASUREMENTS:
                 raise ApiError(404, "bad_measurement", f"No measurement {m!r}.")
@@ -7757,18 +7763,58 @@ class Controller:
                 if rec["meas"] != m:
                     raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
                 recs.append(rec)
-            return CP.table(m, recs)
+            shown = self.current[m]
+        notes = {}
+        if analysis == "now":
+            made = _dt.datetime.now()
+            for rec in recs:
+                try:
+                    got = self.results(m) if rec["id"] == shown else None      # the run on show: the page's own results
+                    if not got or got.get("runId") != rec["id"] or got.get("results") is None:
+                        got = self.run_results(rec["id"])                       # any other: as its overlay is analysed
+                    rec["results"], rec["verdict"] = got["results"], got["verdict"]
+                except ApiError as e:                  # its recording unreadable, or an analysis that fails now: as made, saying why
+                    notes[rec["id"]] = as_measured_words(rec.get("created"), f"it couldn't be analysed again: {e.message}")
+            words = as_now_words(made)
+            differs: List[str] = []
+        else:
+            words = "As measured: each run with the figures it was analysed and graded with when it was made, with the analysis settings and limits then in force"
+            differs = []
 
-    def save_compare(self, m: str, run_ids: Optional[List[str]] = None) -> dict:
-        """The side-by-side table as a CSV in the project's reports folder: {path, name, rows}."""
+            def bears(f, s):                           # a setting that bears on a run made with settings s
+                try:
+                    return bool(f.relevant(s))
+                except Exception:                      # noqa: BLE001  (an older run's settings the test doesn't fit: say it may)
+                    return True
+            for k, f in ST.SCHEMA[m].items():
+                if f.kind != "analysis":
+                    continue
+                ss = [(r.get("settings") or {}).get(m) or {} for r in recs]
+                if f.relevant is not None and not any(bears(f, s) for s in ss):
+                    continue
+                if len({json.dumps(s.get(k, f.default), sort_keys=True, default=str) for s in ss}) > 1:
+                    differs.append(f.label)
+            if differs:
+                words += f"; {', '.join(differs)} differ{'s' if len(differs) == 1 else ''} between the runs: a change in a reading {'it bears' if len(differs) == 1 else 'they bear'} on is partly the setting"
+        t = CP.table(m, recs)
+        for r in t["runs"]:
+            r["note"] = notes.get(r["id"])
+        t["analysis"], t["analysisWords"], t["differs"] = analysis, words, differs
+        return t
+
+    def save_compare(self, m: str, run_ids: Optional[List[str]] = None, analysis: str = "now") -> dict:
+        """The side-by-side table as a CSV in the project's reports folder: {path, name, rows}. analysis as compare's;
+        the CSV's first line says which."""
         from . import compare as CP
+        t = self.compare(m, run_ids, analysis)        # outside the lock: it analyses the runs again
         with self.lock:
-            t = self.compare(m, run_ids)
+            sess = self._need_project("save runs side by side")
             stamp = time.strftime("%Y-%m-%d_%H%M%S")
-            where = self.session.reports_dir() / f"compare_{m}_{stamp}.csv"
+            where = sess.reports_dir() / f"compare_{m}_{stamp}.csv"
             where.write_text(CP.to_csv(t), encoding="utf-8")
             self._log("report", f"Runs side by side saved: {ST.TITLES[m]}, {', '.join(r['id'] for r in t['runs'])} · reports/{where.name}")
-            return {"path": str(where), "name": f"reports/{where.name}", "rows": len(t["rows"]), "runs": [r["id"] for r in t["runs"]]}
+            return {"path": str(where), "name": f"reports/{where.name}", "rows": len(t["rows"]), "runs": [r["id"] for r in t["runs"]],
+                    "analysis": t["analysis"]}
 
     def set_overlays(self, m: str, run_ids: List[str]) -> dict:
         with self.lock:
