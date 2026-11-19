@@ -1442,8 +1442,8 @@ def _refuse_unreadable_pair(std: str, g: dict, f1: float, f2: float, how: dict, 
         else:
             what = (f"The tones are only {bins} FFT bins apart ({W.hz(gap)}) {at}, so the products beside the pair lie {bins} "
                     f"bins from a tone and can't be read apart from its lobe ({CLEAR_BINS} bins are needed).")
-        if bigger:
-            fix = f" Choose an FFT of {bigger} points or more, or a lower rate."
+        if bigger:     # a lower rate only where there is one: 48 kHz is the analyzer's lowest
+            fix = f" Choose an FFT of {bigger} points or more" + (", or a lower rate." if fs > min(SW.P.SAMPLE_RATES) else ".")
         elif fs > min(SW.P.SAMPLE_RATES):
             fix = " Choose a lower rate, or " + ("a higher lower tone." if kind == "Sidebands" else "tones further apart.")
         else:

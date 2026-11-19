@@ -1049,6 +1049,10 @@ def test_a_pair_whose_low_tone_is_under_nine_bins_is_refused_and_one_clear_of_it
     with pytest.raises(E.MeasureError) as e:
         run(qa_at(96000), fft=32768, **pair)
     assert "7 FFT bins" in str(e.value) and "65536" in str(e.value) and "9 bins" in str(e.value), str(e.value)
+    assert str(e.value).endswith("Choose an FFT of 65536 points or more, or a lower rate."), str(e.value)
+    with pytest.raises(E.MeasureError) as e:          # at 48 kHz, the lowest rate, no lower rate is offered
+        run(qa_at(48000), fft=32768, **dict(pair, f1=10.0, f2=1000.0))
+    assert "7 FFT bins" in str(e.value) and str(e.value).endswith("Choose an FFT of 65536 points or more."), str(e.value)
     for seed in (1, 2, 3, 4):
         r, _ = run(qa_at(96000, seed=seed), fft=65536, **pair)
         assert r["channels"]["L"]["imd"] is None and r["channels"]["R"]["imd"] is None, (seed, r["summary"])
