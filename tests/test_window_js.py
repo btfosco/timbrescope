@@ -2287,3 +2287,47 @@ def test_runs_side_by_side_say_each_is_analysed_as_the_page_is_set_and_a_run_giv
     assert "then the run on show, each analysed as the page is set now" in head
     assert f"L · {t['runs'][0]['label']} (as measured)" in out and f"L · {t['runs'][1]['label']} (as measured)" not in out
     assert "the analysis settings and limits then in force" in out                 # the note, on its column's head
+
+
+def _foots(html):
+    """Each tile's label and foot, as text: {label: foot}."""
+    out = {}
+    for t in re.split(r'<div class="tile(?=[ "])', html)[1:]:
+        lab = re.search(r'<div class="tile-head"><span>(.*?)</span>', t)
+        ft = re.search(r'<div class="tfoot">(.*?)</div>', t)
+        if lab:
+            out[lab.group(1)] = ft.group(1) if ft else ""
+    return out
+
+
+def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer_s_inputs(app):
+    """Audit consistency2-5: External gain is taken off the Level (or Noise) tile and the graph only. The other level
+    tiles on the page print dBV and volts at the analyzer's inputs, beside an input-referred figure in the same unit;
+    with a gain typed, each says where it is, and with none, none does."""
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.set(analyzer={"settle": 0.1, "demoDevice": "Line stage"}, thd={"fft": 16384, "xtalk": "Off"}, noise={"fft": 16384})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("thd", wait=True)
+    c.run("noise", wait=True)
+    AT = "at the analyzer’s inputs"
+    THD = ("Residual levels", "The two peaks", "Wideband level", "Above the audio band")
+    NOISE = ("A- and C-weighted", "Hum and hiss", "Noise in three bands", "Largest hum line", "Above the audio band")
+    body = "QA.S.results.thd = %s; QA.S.results.noise = %s; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };"
+    c.set(thd={"extGain": 20.0}, noise={"extGain": 20.0})
+    ans = run(tmp, c, ctl, body % (json.dumps(c.results("thd")), json.dumps(c.results("noise"))))
+    ft, fn = _foots(ans["thd"]), _foots(ans["noise"])
+    for k in THD:
+        assert AT in ft[k], (k, ft[k])
+    for k in NOISE:
+        assert AT in fn[k], (k, fn[k])
+    assert "input-referred" in ft["Level"] and AT not in ft["Level"]
+    assert "input-referred" in next(v for k, v in fn.items() if k.startswith("Noise,") or k == "Noise") and AT not in fn.get("Noise", "")
+    assert AT not in fn["Noise density at 1 kHz"] and AT not in fn["Offset at the inputs"]
+    tables = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")
+    assert "dBV " + AT in tables
+    c.set(thd={"extGain": 0.0}, noise={"extGain": 0.0})
+    ans = run(tmp, c, ctl, body % (json.dumps(c.results("thd")), json.dumps(c.results("noise"))))
+    assert AT not in ans["thd"] and AT not in ans["noise"]
+    assert AT not in run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")
