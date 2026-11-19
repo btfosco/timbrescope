@@ -2013,7 +2013,9 @@ highest level tried, `at` (the metric there, dB) and `why`: `the generator's lim
 rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`), `over the target at every level
 tried` (the summary then gives no figure), `compression`, with `compressedDb`: the search also stops at the first
 level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
-see it), and the figures are then that level's, an upper bound; or `THD floor` (metric THD), with `floorDb` and
+see it), and the figures are then that level's, an upper bound. Each channel by its own fall: the steps carry
+`compressed` `{L?, R?}`, the fall in dB of each channel that fell 1 dB or more there (a run kept before this had one
+figure a step, the larger fall, and reads it for both); or `THD floor` (metric THD), with `floorDb` and
 `floorGenDbv`: at the highest level read under the target THD was under its floor (no harmonic clear of the noise, or
 none further over it than the floor itself) and that floor lay over the target, so where THD passed the target isn't
 known; the figures are the next level's, over the target, an upper bound, and a check says so. The metric sees only harmonics within its reach (THD+N's

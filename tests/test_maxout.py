@@ -480,3 +480,44 @@ def test_thd_whose_floor_lies_over_the_target_gives_at_most():
     assert MO._step_value({"thd": None, "thdn": -30.0, "thdFloor": -55.0}, "thd", -60.0) == (-55.0, True)
     assert MO._step_value({"thd": -57.5, "thdn": -30.0, "thdFloor": -51.3}, "thd", -60.0) == (-51.3, True)   # a noise bin, under the floor
     assert MO._step_value({"thd": -45.0, "thdn": -30.0, "thdFloor": -51.3}, "thd", -60.0) == (-45.0, False)
+
+
+class _Uneven(FakeAnalyzer):
+    """OUT R reaches the device 6 dB down (a balance control off centre): the right channel needs 6 dB more to clip."""
+    def _process(self, out, delay, started, frames_before, rng):
+        from qa403 import protocol as P
+        l, r_ = (a.copy() for a in P.deinterleave_out(out))
+        return super()._process(P.interleave_out(l, r_ * 0.5), delay, started, frames_before, rng)
+
+
+def test_the_compression_flag_is_each_channels_own():
+    """loads2-26: the gain's fall was kept per step, the larger of the two, and read for both channels: at 8 kHz (H3 out
+    of the band, so only the backstop stops the search) with R 6 dB lower in gain, R read 'at most 1.09 W' and L's
+    1.01 dB fall, its own gain having fallen 0.13 dB; its maximum is the same 3.69 W, reached 6 dB later."""
+    fake = _Uneven(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=26.0, dut_clip_v=12.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, freq=8000.0, startLevel=-40.0)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["why"] == "compression" and L["watts"] == pytest.approx(3.69, rel=0.02)
+    # R's own maximum, found by its own fall 6 dB further up, never L's figure or L's fall
+    assert R["watts"] == pytest.approx(3.69, rel=0.05) and R["watts"] > 2.0 and R["genDbv"] > L["genDbv"] + 5.0
+    assert "1.09 W" not in r["summary"]
+    for st in raw.meta["steps"]:
+        comp = st.get("compressed")
+        assert comp is None or isinstance(comp, dict)
+        if comp and st["dbv"] <= L["genDbv"] + 0.01:
+            assert set(comp) == {"L"}                                     # where L fell first, R hadn't
+    rstep = min((st for st in raw.meta["steps"] if (st.get("compressed") or {}).get("R")), key=lambda st: st["dbv"])
+    assert R["why"] == "compression" and R["compressedDb"] == pytest.approx(rstep["compressed"]["R"], abs=0.01)
+    assert R["genDbv"] == pytest.approx(rstep["dbv"], abs=0.01)
+    # a run kept before: one figure a step, the larger drop, applied to both channels as it was
+    import copy
+    old = copy.deepcopy(raw)
+    for st in old.meta["steps"]:
+        if st.get("compressed"):
+            st["compressed"] = max(st["compressed"].values())
+    r_old = MO.analyse(old, s)
+    assert r_old["channels"]["R"]["why"] == "compression" and r_old["channels"]["R"]["genDbv"] == pytest.approx(L["genDbv"], abs=0.01)
+    assert MO._compressed({"compressed": 1.2}, "R") == 1.2 and MO._compressed({"compressed": {"L": 1.2}}, "R") is None

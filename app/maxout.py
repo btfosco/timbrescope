@@ -117,6 +117,15 @@ def _under_floor(thd: Optional[float], floor: Optional[float], target_db: float)
     return floor is not None and floor > target_db and thd <= floor
 
 
+def _compressed(st, c: str) -> Optional[float]:
+    """How far channel c's gain had fallen at a step (dB) where that marked it compressed, else None. `compressed` is
+    kept per channel ({c: dB}); a run kept before that has one figure for the step, the larger drop, applied to both."""
+    v = st.get("compressed") if isinstance(st, dict) else getattr(st, "compressed", None)
+    if isinstance(v, dict):
+        return v.get(c)
+    return v or None
+
+
 def _drop(seen: list, lv: float, gain: float) -> float:
     """How far `gain` at the level `lv` lies under the largest gain read at a lower level (0 with none lower); `seen`
     holds (level, gain) as read, and this reading joins it."""
@@ -331,9 +340,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             drops = {}
             for c, r in st.readings.items():
                 drops[c] = _drop(state["gains"].setdefault(c, []), lv, r.gain_db)
-            drop = max(drops.values())
-            if drop >= COMPRESS_DB:
-                st.compressed = round(drop, 3)
+            # each channel's own: one channel's fall said nothing of the other's (R, 6 dB lower in gain, read 'at most
+            # 1.09 W' and L's 1.01 dB fall where it gives 3.69 W)
+            st.compressed = {c: round(d, 3) for c, d in drops.items() if d >= COMPRESS_DB}
             on = [judge] if judge in judged else list(judged)
             worst = max(judged[c][0] for c in on)
             if max(drops[c] for c in on) >= COMPRESS_DB:
@@ -404,7 +413,7 @@ def _others(measure, steps: List, chans: str, metric: str, target_db: float, top
         return more
 
     def crossed(c, st):
-        if getattr(st, "compressed", None) and c in st.readings:
+        if _compressed(st, c) and c in st.readings:
             return True
         r = st.readings.get(c)
         v = (getattr(st, "judged", None) or {}).get(c)            # as the search judged it (a floor taken into account)
@@ -456,12 +465,12 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
         for c, r in reads.items():
             if r["level"] is not None:
                 drops[c] = _drop(gains.setdefault(c, []), lv, r["level"] - lv)
-        drop = max(drops.values()) if drops else 0.0
         bl.append(rec.left.astype(np.float32))
         br.append(rec.right.astype(np.float32))
         meta.append({"dbv": lv, "s0": s0, "spc": spc, "input_range": qa.input_range, "overloaded": rec.overloaded,
                      "reads": {c: dict(reads[c]) for c in reads},
-                     **({"compressed": round(drop, 3)} if drop >= COMPRESS_DB else {})})
+                     **({"compressed": {c: round(d, 3) for c, d in drops.items() if d >= COMPRESS_DB}}
+                        if any(d >= COMPRESS_DB for d in drops.values()) else {})})
         if max((drops.get(c, 0.0) for c in on), default=0.0) >= COMPRESS_DB:
             worst = max(worst, target_db + 1e-6)
         return meta[-1], worst, ("overload" if rec.overloaded else None)
@@ -478,7 +487,7 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
             def over(m, c=c):
                 r = m["reads"].get(c) or {}
                 v = r.get(key)
-                return bool(m.get("compressed")) or (v is not None and v > target_db)
+                return bool(_compressed(m, c)) or (v is not None and v > target_db)
             if any(over(m) for m in got):
                 continue
             under = [m["dbv"] for m in got if not over(m)]
@@ -568,7 +577,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # THD unresolved at a step (harmonicsUnread): its THD+N judged it, as the search was (meta judged_by_thdn
             # says where); THD with no harmonic over its floor: the floor, a bound (_step_value)
             rows = [dict(zip((key, "bound"), _step_value(st[c], key, target_db)), gen=st["dbv"], out=st[c]["level"],
-                         compressed=st.get("compressed"))
+                         compressed=_compressed(st, c))
                     for st in grp if st[c] is not None and st[c]["level"] is not None]
             row[c] = _point(rows, key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why)
         points.append(row)
@@ -603,7 +612,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 r = read_burst(raw.arrays["b" + c][i], b["s0"], b["spc"], delay)
                 if r["level"] is not None:
                     rows[c].append({"gen": b["dbv"], "out": r["level"], key: r[key] if r[key] is not None else -300.0,
-                                    "compressed": b.get("compressed")})
+                                    "compressed": _compressed(b, c)})
         b0 = meta["bursts"][0]
         burst = {"hz": E.num(meta.get("burst_hz"), 3), "cyclesOn": BURST_ON, "cyclesPeriod": BURST_PERIOD, "downDb": BURST_DOWN_DB,
                  # what played: one burst an acquisition, after this many cycles 20 dB down (faded in from silence)
