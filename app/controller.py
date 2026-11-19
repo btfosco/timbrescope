@@ -3242,7 +3242,8 @@ class Controller:
         the page after a step of the round before set another: never worked out at its own level and played at that
         one). Each step as it will be set up (_recipe_step_setup): its load connected or, with no load on the Project
         page, taken off (`noLoad`) (the rating's words staying the Project page's while a level from it is a power into
-        that load, the load's power rating the parts list's for a load that changes), the app's defaults or its saved
+        that load, the load's power rating the parts list's for a load that changes, and the Project page's own for the load
+        it named with one as the run began, the smaller where both give one), the app's defaults or its saved
         setup first, its settings worked out against the project, then the checks made before anything plays that need
         no analyzer. A step recorded once and referred to each other round's level (`refer`, recorded in round
         once_in[step]) plays nothing there: only its analysis settings follow. A value the project can't give (the
@@ -3299,8 +3300,9 @@ class Controller:
                     return unfit(f"a load of {W.ohms(st['load'])} is for a device, and the Project page says none is connected.")
                 swap = abs(float(st["load"]) - float(s["session"].get("load") or 0.0)) > 1e-9
                 s = LV.with_load(s, st["load"])
-                if swap:                               # as the step sets it: the rating is the new load's own (parts list, or 0)
-                    s["session"]["loadWatts"] = self._rating_for(float(st["load"]))
+                if swap:                               # as the step sets it: the rating is the new load's own (parts list, the
+                    # Project page's for the load it named as the run began, or 0)
+                    s["session"]["loadWatts"] = self._step_load_rating(float(st["load"]), settings.get("session"))
                     conn = (r, i, st["name"])
             elif st.get("noLoad") and float(s["session"].get("load") or 0.0) > 1e-9 and s["session"].get("dut") == "device":
                 # no load on the Project page, and the round before left one on: this step measures into none
@@ -4170,13 +4172,15 @@ class Controller:
                 job.load_named = self._named_load(job, float(st["load"]), named, first)
             with self.lock:
                 try:
-                    # the rating is the load's own: the parts list's for this one, or not given (never the last load's)
+                    # the rating is the load's own: the parts list's for this one, the Project page's for the load it named
+                    # with one as the run began (the smaller where both give one), or not given (never the last load's)
                     # and the device's rating reads as the Project page states it, into the load it named (LV.with_load):
                     # a level taken from a rating in watts is that power into the load connected now; with none named,
                     # into none (-1): this load never stands in for it
                     rl = LV.with_load(self.settings, st["load"])["session"].get("ratedLoad", 0.0)
                     with self._set_by(job, i, st):
-                        self.patch_settings({"session": {"load": st["load"], "loadWatts": self._rating_for(st["load"]), "ratedLoad": rl}})
+                        start = job.checked[1]["session"] if job.checked else None     # the page as the run began
+                        self.patch_settings({"session": {"load": st["load"], "loadWatts": self._step_load_rating(st["load"], start), "ratedLoad": rl}})
                 except ApiError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
                 by = getattr(job, "continued_by", "the window")
@@ -4504,7 +4508,7 @@ class Controller:
             now = float(s["session"].get("load") or 0.0)
             if st["load"] is not None and abs(st["load"] - now) > 1e-9:
                 s = LV.with_load(s, st["load"])
-                s["session"]["loadWatts"] = self._rating_for(float(st["load"]))
+                s["session"]["loadWatts"] = self._step_load_rating(float(st["load"]), job.checked[1]["session"] if job.checked else None)
             elif st["load"] is None and st.get("noLoad") and now > 0:
                 s["session"]["load"], s["session"]["loadWatts"] = 0.0, 0.0
             try:
@@ -6825,6 +6829,18 @@ class Controller:
         """The power rating the parts list gives a load of this many ohms: the least, where several match; 0 when none does."""
         w = [float(p.get("watts") or 0) for p in self.store.parts()["loads"] if abs(float(p.get("ohms") or 0) - ohms) <= 1e-6 * max(ohms, 1) and p.get("watts")]
         return min(w) if w else 0.0
+
+    def _step_load_rating(self, ohms: float, start: Optional[dict]) -> float:
+        """The power rating of a load a recipe's step connects: a load's rating belongs to the load, so the one the Project
+        page named with its rating when the run began (`start`: the session as it stood then) keeps that rating whenever a
+        step connects that value again, besides what the parts list gives a load of this many ohms. The smaller where both
+        give one, never above either (0 when neither does)."""
+        given = [w for w in (self._rating_for(ohms),) if w > 0]
+        if start and start.get("dut") == "device":
+            was, typed = float(start.get("load") or 0.0), float(start.get("loadWatts") or 0.0)
+            if typed > 0 and was > 0 and abs(was - ohms) <= 1e-6 * max(ohms, 1):
+                given.append(typed)
+        return min(given) if given else 0.0
 
     # -- limits on any reading, and limit curves ----------------------------------------------------------------------------
     def more_limits(self) -> dict:
