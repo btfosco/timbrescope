@@ -2029,12 +2029,22 @@ read from 16 whole cycles inside the burst; the standards repeat 20 cycles in ev
 side), the generator level that gave it (the sensitivity) and the gain there; with `reached` false the same at the
 highest level tried, `at` (the metric there, dB) and `why`: `the generator's limit`, `the inputs' limit`, `the load's
 rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`), `over the target at every level
-tried` (the summary then gives no figure), or `compression`, with `compressedDb`: the search also stops at the first
+tried` (the summary then gives no figure), `compression`, with `compressedDb`: the search also stops at the first
 level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
-see it), and the figures are then that level's, an upper bound. The metric sees only harmonics within its reach (THD+N's
+see it), and the figures are then that level's, an upper bound. Each channel by its own fall: the steps carry
+`compressed` `{L?, R?}`, the fall in dB of each channel that fell 1 dB or more there (a run kept before this had one
+figure a step, the larger fall, and reads it for both); or `THD floor` (metric THD), with `floorDb` and
+`floorGenDbv`: at the highest level read under the target THD was under its floor (no harmonic clear of the noise, or
+none further over it than the floor itself) and that floor lay over the target, so where THD passed the target isn't
+known; the figures are the next level's, over the target, an upper bound, and a check says so; or `no signal`, with
+every figure null: the channel read THD+N at or over 0 dB (its fundamental under its own noise) at every level tried
+while another channel read a tone, so it is left out of the search (neither steering it nor its compression check) and
+a check asks whether it is connected and working; `noSignal` lists such channels with the frequencies (as asked for)
+where they had none, `{R: [1000]}`, and the burst's channel reads the same where the burst found no signal on it. A
+channel that had a signal at a lower level and loses it higher is not that: it reads over the target there. The metric sees only harmonics within its reach (THD+N's
 band top; 0.45 × the rate for THD): a frequency whose second harmonic lies beyond it is refused (One frequency, Burst) or
 left out (Across frequency, listed in a check, and in the results' `skipped`); one whose third harmonic does is run with a
-check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. The FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC, for THD and THD+N alike; where THD still can't be resolved the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check, and where neither reads anything the job fails, saying why, rather than search blind. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
+check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. The FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC, for THD and THD+N alike; where THD still can't be resolved (the tone too few bins up for its harmonics to be told apart: `harmonicsUnread`) the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check; a step where no harmonic stands clear of the noise is not that case: THD is under its floor there, which counts as under the target (the steps' `thd` is then null and `thdFloor` the floor); and where neither reads anything the job fails, saying why, rather than search blind. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
 beyond, over?, unknown?}}` (where maximum output is 3 dB under its value at the reference frequency `refHz`, the point nearest 1 kHz, which the list always holds; read outward from it on the frequencies played: `over` places the edge between a frequency over the target at every level and its neighbour, `unknown` ends the walk where a limit stopped the search; `{lo: null, hi: null, underAtRef, refDbv, atRefDbv}` when the output at 1 kHz is already 3 dB under the reference) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
 cyclesPeriod, downDb, cyclesBefore, steps, waveform {dt, t0, L, R}}` (`cyclesPeriod` the standards' 500; `cyclesBefore`
 the cycles 20 dB down that played before the burst in each acquisition) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,

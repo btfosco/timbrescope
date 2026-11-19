@@ -575,7 +575,7 @@
     maxout(res, S, v) {
       const C = res ? res.channels : null, pl = played(res), W = res && res.loadOhms;
       // over the target at every level tried: there is no maximum to give, so a dash, the reason beside it
-      const big = (x) => { if (!x || x.dbv === null || x.dbv === undefined || (!x.reached && /^over/.test(x.why || ''))) return [DASH, '']; const p = W ? QA.wParts(x.watts) : QA.vParts(x.volts); return [(x.reached ? '' : x.why === 'compression' ? '≤' : '>') + p[0], p[1]]; };
+      const big = (x) => { if (!x || x.dbv === null || x.dbv === undefined || (!x.reached && /^over/.test(x.why || ''))) return [DASH, '']; const p = W ? QA.wParts(x.watts) : QA.vParts(x.volts); return [(x.reached ? '' : x.why === 'compression' || x.why === 'THD floor' ? '≤' : '>') + p[0], p[1]]; };
       const lr = (pick, sub) => ['L', 'R'].map((c) => { const on = C && C[c] && pl.indexOf(c) >= 0, x = on ? pick(C[c]) : null, p = big(x); return row(c, p[0], p[1], on && x ? sub(x) : C && !on ? 'not playing' : ''); });
       const tgt = res ? res.target + ' % ' + res.metric : S.target + ' % ' + S.metric;
       const tiles = [
