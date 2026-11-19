@@ -294,6 +294,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `smooth` | Smoothing | "None", "48", "24", "12", "6", "3" | `"24"` |  | analysis | always |
 | `cal` | Calibration | "Off", "On" | `"Off"` |  | analysis | always |
 | `corr` | Correction curve | "Off", "On" | `"Off"` |  | analysis | always |
+| `corrOn` | Correction curve on | "Both inputs", "IN L", "IN R" | `"Both inputs"` |  | analysis | corr == "On" |
 | `gate` | Impulse gate | "Off", "On" | `"Off"` |  | analysis | method == "Chirp" |
 | `gateMs` | Gate length | 0.2 … 1000 | `10.0` | ms | analysis | method == "Chirp" and gate == "On" |
 | `norm` | Gain | "1 kHz", "Absolute" | `"1 kHz"` |  | analysis | view == "Gain" |
@@ -512,6 +513,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `maxOrder` | Read up to order | "Standard", "4 pairs (orders 2\u20135)", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `sum` | An order's products add as | "Voltages", "Powers", "AM only (RP120)" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `ccifRef` | Difference products against | "Both, RMS", "Both tones", "One tone" | `"Both, RMS"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
+| `mtHum` | Hum in TD+N and the noise | "Included", "Left out" | `"Included"` |  | analysis | std == "Multitone" |
 | `mtExtra` | Crosstalk and SNR | "On", "Off" | `"On"` |  | run | std == "Multitone" and mode == "Single" |
 | `mode` | Measure | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
 | `fStart` | From | 20 … 96000 | `1000.0` | Hz | run | mode == "Frequency" |
@@ -534,6 +536,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `fft` | FFT size | 32768, 65536, 131072, 262144 | `65536` |  | run | always |
 | `dist` | Distortion in | "dB", "%" | `"dB"` |  | view | mode != "Single" |
 | `view` | Graph | "Spectrum", "Distortion against frequency" | `"Spectrum"` |  | view | std == "Multitone" and mode == "Single" |
+| `mtRef` | Distortion against frequency, against | "All the tones", "Each tone" | `"All the tones"` |  | view | std == "Multitone" and mode == "Single" |
 
 ### `maxout`
 
