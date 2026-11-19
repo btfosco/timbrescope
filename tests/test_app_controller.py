@@ -77,7 +77,7 @@ def test_a_run_its_results_and_both_kinds_of_change(ctl):
     rid = j["runIds"][0]
     r = ctl.results("thd")
     assert r["runId"] == rid and r["results"]["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
-    assert r["verdict"]["metric"] == "THD+N" and r["changes"] == {"run": [], "applied": []}
+    assert r["verdict"]["metric"] == "THD+N" and r["changes"] == {"run": [], "applied": [], "limits": False}
     assert not ctl.status()["armed"]                                    # disarmed after the run
     out = ctl.patch_settings({"thd": {"win": "Flat top", "fft": 8192}})
     ch = out["changes"]["thd"]
@@ -86,11 +86,26 @@ def test_a_run_its_results_and_both_kinds_of_change(ctl):
     ctl.revert("thd", "applied")
     assert ctl.settings["thd"]["win"] == "Hann" and ctl.results("thd")["results"]["window"] == "Hann"
     ctl.revert("thd", "run")
-    assert ctl.settings["thd"]["fft"] == 16384 and ctl.all_changes()["thd"] == {"run": [], "applied": []}
+    assert ctl.settings["thd"]["fft"] == 16384 and ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False}
     with pytest.raises(ApiError) as e:
         ctl.patch_settings({"thd": {"level": 3}})
     assert e.value.code == "invalid_setting"
 
+
+def test_changes_say_when_the_limits_moved_since_the_run_on_show(ctl):
+    # the runs list's verdict was graded against the limits kept with the run: `limits` says when today's differ (C2)
+    confirm(ctl)
+    finish(ctl, ctl.run("thd"))
+    assert ctl.all_changes()["thd"]["limits"] is False
+    ctl.patch_settings({"limits": {"thd": -50.0}})
+    ch = ctl.all_changes()
+    assert ch["thd"]["limits"] is True and ch["thd"]["applied"] == [] and ch["thd"]["run"] == []
+    assert ctl.results("thd")["changes"]["limits"] is True
+    ctl.patch_settings({"limits": {"thd": -100.0}})
+    assert ctl.all_changes()["thd"]["limits"] is False
+    ctl.patch_settings({"limits": {"on": not ctl.settings["limits"]["on"]}})
+    assert ctl.all_changes()["thd"]["limits"] is True
+    assert ctl.all_changes()["noise"]["limits"] is False                # nothing on show: nothing to compare with
 
 def test_a_sequence_with_verdicts(ctl):
     confirm(ctl)
@@ -132,7 +147,7 @@ def test_live_mode(ctl):
             break
         time.sleep(0.02)
     assert got["channels"]["L"]["fundamental"] == pytest.approx(-12.0, abs=0.05)
-    assert ctl.all_changes()["thd"] == {"run": [], "applied": []}       # live applies every change at once
+    assert ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False}       # live applies every change at once
     kept = ctl.live_keep()
     assert kept["id"].startswith("r") and ctl.results("thd")["runId"] == kept["id"]
     ctl.patch_settings({"path": {"chan": "Left"}})                      # a new hookup: live stops

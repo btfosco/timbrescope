@@ -326,7 +326,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
-| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...]}`, each `{group, key, label}` |
+| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
 | `view` | `{page}`: the page the window shows |
@@ -2631,7 +2631,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   a recipe's step had connected; `recipe {id, run, step, pass?, level?, marginal?}`: the recipe, its recipe run and
   step, in a run at every level the pass and its entry in words, and `marginal: false` for a step graded pass or fail
   only; `limitsOn`: whether limits were on when the run was kept, and `verdict` is null when they were off, since a
-  verdict then is neither shown nor counted).
+  verdict then is neither shown nor counted). `summary` and `verdict` are as measured: written when the run was kept,
+  with the analysis settings and limits of that time, and not brought up to date. `GET /results/{m}` gives the run on
+  show as the page shows it now, analysed and graded with today's; the window's film strip and navigator take the run on
+  show's figure and verdict from it, and say no verdict where neither is in force (`changes[m]` has `applied` items or
+  `limits`).
 - `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
   (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
   loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is

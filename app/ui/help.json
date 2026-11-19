@@ -4,7 +4,7 @@
    "title": "The navigator",
    "paras": [
     "Down the left: the project and its recipes, the hardware (the analyzer and how it’s wired to the device), the measurements, the stepped sweeps and the other tests. Click any of them to open its page.",
-    "Each measurement shows the essentials of how it is set, and a Pass or Fail from its last run when limits are on. Under Recipes are the ones that fit what the Project page says is connected, and your own."
+    "Each measurement shows the essentials of how it is set, and, when limits are on, a Pass or Fail for the run on its page, as the page grades it. Where the page’s analysis or limits have changed since that run and the page hasn’t been opened to grade it again, it says neither. Under Recipes are the ones that fit what the Project page says is connected, and your own."
    ]
   },
   "conn": {
@@ -63,6 +63,7 @@
    "title": "The film strip",
    "paras": [
     "Every run is kept with its time, wiring and project. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one valve against another.",
+      "The card of the run on show (marked Shown) gives its figure and its Pass or Fail as the page shows them now, with today’s analysis and limits. Every other card is as measured: its figure, and its Pass or Fail when limits are on, as they were when it was made, against the limits then; point at one to see it said.",
     "✎ writes a note on a run, on its card: what you changed before it, what you heard, why it matters. Notes go into the report and the run’s CSV. ✕ moves a run to the trash, with Undo for a few seconds; Trash, above the strip, lists what you deleted, and Restore puts one back where it was, notes and all. Only Empty the trash deletes them for good, and it asks twice."
    ]
   },
@@ -2234,7 +2235,7 @@
   "nav_find": {
    "title": "The list at the left",
    "paras": [
-    "Every page of the project: the project itself, the analyzer and how it is wired, the recipes, and each measurement with the essentials of how it is set and a Pass or Fail from its last run.",
+    "Every page of the project: the project itself, the analyzer and how it is wired, the recipes, and each measurement with the essentials of how it is set and, when limits are on, a Pass or Fail for the run on its page, as the page grades it.",
     "Type in the search box above the measurements to narrow the list. It looks in the measurements’ names and in the names of their settings, so “window”, “dwell” or “weighting” finds the pages that have one, and says which setting matched. ⌘F puts the cursor there; Esc or emptying the box brings the whole list back.",
     "Under Recipes are the ones that fit what the Project page says is connected, and your own: click one to open it on the Recipes page, ready to run.",
     "Running several measurements in a row is what recipes are for: a list of steps run as one job, each with settings of its own."
