@@ -932,7 +932,8 @@ def _fr_rows(g: dict, r: Optional[dict] = None) -> list:
     curve = ("the RIAA + IEC curve" if target.startswith("RIAA + IEC") else "the RIAA curve") if target.startswith("RIAA") else None
     rel = g.get("norm") == "1 kHz"
     out = [x for x in ("the loopback calibration" if done.get("cal") else None,
-                       f"the correction curve {done['curve']}" if done.get("curve") else None,
+                       f"the correction curve {done['curve']}" + (f" (from {done['curveOn']} alone)" if done.get("curveOn") in ("IN L", "IN R") else "")
+                       if done.get("curve") else None,
                        curve + ("" if rel else " (0 dB at 1 kHz)") if curve else None) if x]
     said = ", ".join(out[:-1]) + " and " + out[-1] if len(out) > 1 else out[0] if out else ""
     rows = [("gain against", (f"the gain at {ref} (0 dB there)" + (f", after taking out {said}" if said else "")) if rel

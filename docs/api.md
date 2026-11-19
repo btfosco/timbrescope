@@ -1788,7 +1788,9 @@ leaks, every bin is exact), H1 summed over them; a new noise each time lets hum 
 the coherence. It takes about four times as long. Either way the analyzer's delay is taken out first,
 `corrected` (`{cal, curve}`: what was taken out of the response. With `fr.cal` `On`, the stored loopback calibration,
 gain and phase, `{runId, created, rate, wiring}`: store one with `POST /api/v1/fr/calibration {runId?}` from a run of the
-path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name: set it with
+path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name, and `curveOn`,
+the inputs it was taken out of (`fr.corrOn`: `Both inputs`, the default, `IN L` or `IN R`); with `fr.ref` `Right input`
+a curve on both inputs cancels in L over R, so `curve` is null, `curveCancelled` holds its name and a check says so; set it with
 `PUT /api/v1/fr/curve` `{points: [[Hz, dB] or [Hz, dB, degrees], ...]}` or `{path}`, clear it with `{points: null}`;
 a body with neither a points list nor a path, or points that aren't 2 to 5000 finite pairs (or triples), is 400 `bad_curve`
 and the curve set stays.
@@ -2899,8 +2901,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   gain columns' heading names, `L gain dB against 1 kHz`, or the generator), naming what the analysis took out of it
   first (the loopback calibration, a correction curve, the RIAA curve: read against the curve, the column is how far
   the device departs from it, and a `phase` row says the curve's phase is out of the phase too, and so its group
-  delay out of the group delay columns, which come from that phase) and whether the analyzer's delay is in its phase
-  and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
+  delay out of the group delay columns, which come from that phase; a correction curve on one input alone names it)
+  and whether the analyzer's delay is in its phase and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the

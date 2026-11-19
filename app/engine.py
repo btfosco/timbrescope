@@ -4761,6 +4761,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     fc = s.get("frCorrection") or {}
     corrected = {"cal": None, "curve": None}
     cal, curve = (fc.get("cal") if g.get("cal") == "On" else None), (fc.get("curve") if g.get("corr") == "On" else None)
+    # the inputs whose path the curve belongs to: on both, it cancels out of L over R
+    curve_on = {"IN L": "L", "IN R": "R"}.get(g.get("corrOn"), "LR")
     for c in "LR":
         p = per[c]
         if not len(p["f"]):
@@ -4771,12 +4773,13 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["cal"] = {k: cal.get(k) for k in ("runId", "created", "rate", "wiring", "inputRange")}
             corrected["calChecks"] = _cal_checks(cal, meta, fs)
-        if curve:
+        if curve and c in curve_on:
             pts = curve["points"]
             gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], [q[0] for q in pts], [q[1] for q in pts],
                                       [q[2] for q in pts] if all(len(q) > 2 for q in pts) else None)
             p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["curve"] = curve.get("name")
+            corrected["curveOn"] = g.get("corrOn") or "Both inputs"
         p["gainAbs"] = list(p["gain"])            # the gain against the generator, before a target curve is taken out
         if str(g.get("target", "")).startswith("RIAA"):
             # against the RIAA playback curve: what is left is how far the stage is from it, in gain and in phase
@@ -4822,6 +4825,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                          fitted=((per["L"]["delay"] or 0.0) + (per["L"]["fitted"] - per["R"]["fitted"])) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None)
     else:
         rel_ref = False
+    if rel_ref and corrected.get("curve") and curve_on == "LR":
+        # taken out of both inputs, the curve cancels in L over R: nothing of the device's response was corrected
+        corrected["curveCancelled"], corrected["curve"] = corrected["curve"], None
     for c in "LR":
         p = read[c]
         g1 = _interp(p["f"], p["gain"], ref_hz)
@@ -5044,6 +5050,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                                 f"{fs // 1000} kHz: the top of the band may not match."})
     if g.get("corr") == "On" and not curve:
         checks.append({"level": "warn", "text": "Correction is on but no curve is imported."})
+    elif corrected.get("curveCancelled"):
+        checks.append({"level": "warn", "text": "The correction curve, on both inputs, cancels in L over R: set it to the input whose path it belongs to."})
     if all(chans[c]["gainRef"] is None for c in played):
         checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
                                                 "nothing to read against."})

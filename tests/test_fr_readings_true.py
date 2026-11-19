@@ -468,3 +468,34 @@ def test_the_loopback_check_never_quotes_a_mean_no_channel_has():
     raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
                        {"IN L": "OUT L±", "IN R": "OUT R±"}, settings={"fr": {"level": -10.0, "range": 6}})
     assert [c["text"][:30] for c in r["checks"] if "loopback" in c["text"]] == ["Reads like a straight loopback"]
+
+
+def _mic(f):
+    """A measurement microphone's own response: +3 dB below 1 kHz rising to +9 dB at 20 kHz."""
+    f = np.maximum(np.asarray(f, dtype=float), 1.0)
+    return 10 ** ((3.0 + 6.0 * np.clip(np.log10(f / 1000.0) / np.log10(20.0), 0, 1)) / 20) + 0j
+
+
+def _curve_run(on):
+    qa = analyzer(Filter(_mic), Filter(lambda f: np.ones_like(f, dtype=complex)), noise=False)
+    s = ST.validate_patch(ST.defaults(), {"fr": {"level": -10.0, "range": 6, "ref": "Right input", "corr": "On", "corrOn": on, "norm": "Absolute"}})
+    s["frCorrection"] = {"curve": {"name": "the microphone", "points": [[float(x), float(20 * np.log10(abs(_mic([x])[0])))] for x in np.geomspace(10, 24000, 40)]}}
+    raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+    return E.ANALYSE["fr"](raw, s)
+
+
+def test_a_correction_curve_on_one_input_corrects_l_over_r_and_on_both_says_it_cancels():
+    """A flat device heard on IN L through a microphone, its file the correction curve, the right input as the
+    reference. Before, the curve came out of both inputs and cancelled in L over R: +3.012 dB at 1 kHz, flat to +5.98,
+    under 'less the curve the microphone'."""
+    r = _curve_run("IN L")
+    ch = r["channels"]["L"]
+    assert ch["readOf"] == "L over R" and r["corrected"]["curve"] == "the microphone" and r["corrected"]["curveOn"] == "IN L"
+    assert abs(ch["gain1k"]) < 0.05 and abs(ch["flatMin"]) < 0.05 and abs(ch["flatMax"]) < 0.05
+    rel = r["graph"]["rel"]
+    assert max(abs(v) for f, v in zip(rel["f"], rel["gain"]) if 20 <= f <= 20000) < 0.05
+    both = _curve_run("Both inputs")
+    assert both["corrected"]["curve"] is None and both["corrected"]["curveCancelled"] == "the microphone"
+    assert any("cancels in L over R" in c["text"] for c in both["checks"])
+    assert not any("cancels" in c["text"] for c in r["checks"])
+    assert "corrOn" in ST.defaults()["fr"] and ST.defaults()["fr"]["corrOn"] == "Both inputs"
