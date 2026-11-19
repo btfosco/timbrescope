@@ -382,7 +382,7 @@
    "title": "Method",
    "paras": [
     "Log sweep (chirp): one tone gliding from the lowest frequency to the highest, equal time per octave. Gain and phase at every frequency in 2.7 s, and robust against noise. The response is the recording’s spectrum divided by the sweep’s own, read in fractional-octave bands; the delay comes from the impulse response’s peak. Distortion lands ahead of the main response and is cut out of it (the Harmonics view reads it). A device that needs time to settle (an output transformer, a limiter, coupling capacitors after a level change) follows a sweep badly.",
-    "Stepped: a steady tone at each point, measured once it has settled. Slower, about 0.8 s a point at 32k, but each point also reads THD, THD+N and SNR, and the dwell gives slow devices time.",
+    "Stepped: a steady tone at each point, measured once it has settled. Slower, about 0.8 s a point at 32k, but each point also reads THD, THD+N and SNR, and the dwell gives slow devices time. A tone that clips the input on a pinned range is left out of the curve, and the sweep stops there: the run says it stopped early, and why.",
     "Noise: random noise (pink or white) for a few seconds, cut into blocks, and each block’s output compared with what was played; averaging the comparisons cancels noise at the output, and the coherence says how far to trust each band. It drives the device with something like music rather than a single tone, so a device that behaves differently with a full signal shows it. Its peaks are held to a sine’s at the level set, so its RMS is about 10 dB lower. The bass needs a long block: 64k at 48 kHz for 0.7 Hz steps."
    ]
   },
