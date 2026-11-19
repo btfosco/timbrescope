@@ -1787,7 +1787,7 @@ column's loudest in any one block (tenths of a dB, as `Lmx`); in live mode it ru
 `method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`, `retaken` and
 `missing` (`Stepped`: the points taken twice, and left out, as the stepped sweeps' are; empty for the other methods),
 for `Noise` `noise` (`Pink`, `White`), `nfft` (the block) and `periodic` with per channel `cohMean`, `cohMin`, `cohMinAt` (the
-coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (from repeated chirps, the repeatability R of M sweeps converted to the coherence it estimates, (M·R − 1)/(M − 1)). `fr.periodic` `Random`:
+coherence, 0 to 1, mean over the bands from 20 Hz to 20 kHz, lowest searched to the band's ends too where they are read between two near points) and `graph.{L,R}.coh` per band (from repeated chirps, the repeatability R of M sweeps converted to the coherence it estimates, (M·R − 1)/(M − 1)). `fr.periodic` `Random`:
 noise that never repeats, Hann blocks overlapping by half (Welch), H1 = Gxy / Gxx against the noise played; its peaks
 are held to a sine's at `level`, its RMS about 10 dB lower. `Periodic` (the default): periodic random noise, `navg`
 noises of `nfft` frames, each with every FFT bin from `start` to `stop` at the same level (white) or falling 3 dB an
@@ -1798,7 +1798,9 @@ leaks, every bin is exact), H1 summed over them; a new noise each time lets hum 
 the coherence. It takes about four times as long. Either way the analyzer's delay is taken out first,
 `corrected` (`{cal, curve}`: what was taken out of the response. With `fr.cal` `On`, the stored loopback calibration,
 gain and phase, `{runId, created, rate, wiring}`: store one with `POST /api/v1/fr/calibration {runId?}` from a run of the
-path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name: set it with
+path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name, and `curveOn`,
+the inputs it was taken out of (`fr.corrOn`: `Both inputs`, the default, `IN L` or `IN R`); with `fr.ref` `Right input`
+a curve on both inputs cancels in L over R, so `curve` is null, `curveCancelled` holds its name and a check says so; set it with
 `PUT /api/v1/fr/curve` `{points: [[Hz, dB] or [Hz, dB, degrees], ...]}` or `{path}`, clear it with `{points: null}`;
 a body with neither a points list nor a path, or points that aren't 2 to 5000 finite pairs (or triples), is 400 `bad_curve`
 and the curve set stays. A file written with decimal commas (`31,5;-39,4`: no decimal point in the file, the fields separated by semicolons, tabs or spaces) is read as such; a line holding more numbers than the file's columns (decimal points on some lines, decimal commas on others) is refused, naming the line, rather than read as other numbers (400 `bad_curve`).
@@ -1848,7 +1850,7 @@ hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, r
 passband's median gain over a decade centred on it (316 Hz to 3.16 kHz for 1 kHz), or the gain at the reference frequency, `refHz`, with `fr.bwRef` `1 kHz` (the value's name; the window names that entry for the reference frequency); the interpolation held to the pair; `beyond` true: not reached, `hz`
 is the sweep's end), and `gated` (true when the
 chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz, 262144 at 96 kHz, 524288 at 192 kHz, the lengths being in frames and the gate's need a time; a check says so when it was not).
-`pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels, not when the reference is missing) `graph.rel` (L over R) are `{f, gain, phase, gd, pd}` (`pd`: phase
+`pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels, not when the reference is missing) `graph.rel` (L over R, its phase wrapped to ±180° as each channel's is) are `{f, gain, phase, gd, pd}` (`pd`: phase
 delay, −phase ÷ 360f, µs, the phase unwrapped and its 2π branch anchored at `refHz` as for `pd20kUs`, so an inverting device reads half a cycle
 late and a high-pass leading by more than a quarter cycle there reads as a lead) with the display settings
 (normalisation, delay) applied. With `fr.loop` On, `loop` holds a feedback loop's stability, keyed `L` (L over R with
@@ -2946,8 +2948,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   gain columns' heading names, `L gain dB against 1 kHz`, or the generator), naming what the analysis took out of it
   first (the loopback calibration, a correction curve, the RIAA curve: read against the curve, the column is how far
   the device departs from it, and a `phase` row says the curve's phase is out of the phase too, and so its group
-  delay out of the group delay columns, which come from that phase) and whether the analyzer's delay is in its phase
-  and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
+  delay out of the group delay columns, which come from that phase; a correction curve on one input alone names it)
+  and whether the analyzer's delay is in its phase and delays (`analyzer delay`). With `fr.ref` `Right input` a
+  `reference` row says `the right input: L over R`, the device's own columns come first (`L over R gain dB`,
+  `L over R phase deg`, `L over R group delay us`: `graph.rel`) and each input's columns are headed `(against the
+  generator)`. With `GET /api/v1/runs/{id}` (the record: settings,
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the

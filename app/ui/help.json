@@ -1747,7 +1747,8 @@
    "title": "A correction curve from a file",
    "paras": [
     "The known response of something in the path, taken out of every response: a probe, an attenuator, a measurement microphone’s calibration file, an anti-RIAA network. A text file with two columns, frequency in Hz and gain in dB, or three with phase in degrees; commas, tabs or spaces between them; lines that start with #, ; or * are skipped. Microphone .frd and .cal files read as they are. A file written with decimal commas (31,5;−39,4) is read as such; one with decimal points on some lines and decimal commas on others is refused, naming the line.",
-    "With Correction on, the curve’s gain (and phase, when the file has it) is subtracted, interpolated between its points; beyond its ends the end values hold. It belongs to the project."
+    "With Correction on, the curve’s gain (and phase, when the file has it) is subtracted, interpolated between its points; beyond its ends the end values hold. It belongs to the project.",
+    "Correction curve on says which input’s path the curve belongs to: both inputs (the default), or IN L or IN R alone, for a microphone or probe on one of them. With the right input as the reference the response is L over R, and a curve taken out of both inputs cancels there: nothing of the device’s response is corrected, the run doesn’t say it was, and a check says so. Set it to the input whose path holds the probe or microphone."
    ]
   },
   "xtalk_method": {

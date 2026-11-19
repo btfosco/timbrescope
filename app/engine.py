@@ -4833,6 +4833,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     fc = s.get("frCorrection") or {}
     corrected = {"cal": None, "curve": None}
     cal, curve = (fc.get("cal") if g.get("cal") == "On" else None), (fc.get("curve") if g.get("corr") == "On" else None)
+    # the inputs whose path the curve belongs to: on both, it cancels out of L over R
+    curve_on = {"IN L": "L", "IN R": "R"}.get(g.get("corrOn"), "LR")
     for c in "LR":
         p = per[c]
         if not len(p["f"]):
@@ -4843,12 +4845,13 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["cal"] = {k: cal.get(k) for k in ("runId", "created", "rate", "wiring", "inputRange")}
             corrected["calChecks"] = _cal_checks(cal, meta, fs)
-        if curve:
+        if curve and c in curve_on:
             pts = curve["points"]
             gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], [q[0] for q in pts], [q[1] for q in pts],
                                       [q[2] for q in pts] if all(len(q) > 2 for q in pts) else None)
             p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["curve"] = curve.get("name")
+            corrected["curveOn"] = g.get("corrOn") or "Both inputs"
         p["gainAbs"] = list(p["gain"])            # the gain against the generator, before a target curve is taken out
         if str(g.get("target", "")).startswith("RIAA"):
             # against the RIAA playback curve: what is left is how far the stage is from it, in gain and in phase
@@ -4900,6 +4903,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                          fitted=((per["L"]["delay"] or 0.0) + (per["L"]["fitted"] - per["R"]["fitted"])) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None)
     else:
         rel_ref = False
+    if rel_ref and corrected.get("curve") and curve_on == "LR":
+        # taken out of both inputs, the curve cancels in L over R: nothing of the device's response was corrected
+        corrected["curveCancelled"], corrected["curve"] = corrected["curve"], None
     for c in "LR":
         p = read[c]
         g1 = _interp(p["f"], p["gain"], ref_hz)
@@ -4941,8 +4947,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         if p.get("coh") is not None:                   # noise: how much of the output the input explains, in the band
             band = [(f, v, k) for k, (f, v) in enumerate(zip(p["f"], p["coh"])) if 20 <= f <= 20000]
             if band:
-                worst = min(band, key=lambda b: b[1])
-                chans[c].update(cohMean=num(float(np.mean([b[1] for b in band])), 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
+                mean = float(np.mean([b[1] for b in band]))
+                # the lowest searched to the band's ends too, where the gap rule allows (_edge_values), as flatness is
+                worst = min(band + [(e, v, None) for e, v in _edge_values(p["f"], p["coh"]).items()], key=lambda b: b[1])
+                chans[c].update(cohMean=num(mean, 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
     # an input the generator didn't play into has no response; the right input as the reference keeps its own, where it
     # carries the signal (one that reads none is its own noise against the generator: a check says so)
     blank_unplayed(chans, played + ("R" if "R" in reads and heard.get("R") else ""), fr=True)
@@ -4952,10 +4960,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     pair = rel_ref or ("L" in played and "R" in played)
     if pair and len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
         dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
-        dp = np.array(per["L"]["phase"]) - np.array(per["R"]["phase"])
+        # wrapped to +/-180, as the readings' are: a raw difference of two wrapped phases read +359.75 degrees for -0.25
+        dp = (np.array(per["L"]["phase"]) - np.array(per["R"]["phase"]) + 180.0) % 360.0 - 180.0
         if rel_ref and riaa:                           # the L/R graph is the response: against the target, as the readings are
             rg, rp = M.riaa_response(fL, iec=riaa_iec)
-            dg, dp = dg - rg, dp - rp
+            dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
         rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
         r1 = _interp(fL, dg, 1000.0)
         # over the band's points and its ends where they are read between two near points (_edge_values), as the marks
@@ -5125,6 +5134,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                                 f"{fs // 1000} kHz: the top of the band may not match."})
     if g.get("corr") == "On" and not curve:
         checks.append({"level": "warn", "text": "Correction is on but no curve is imported."})
+    elif corrected.get("curveCancelled"):
+        checks.append({"level": "warn", "text": "The correction curve, on both inputs, cancels in L over R: set it to the input whose path it belongs to."})
     if all(chans[c]["gainRef"] is None for c in played):
         checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
                                                 "nothing to read against."})

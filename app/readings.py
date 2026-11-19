@@ -960,13 +960,16 @@ def _fr_rows(g: dict, r: Optional[dict] = None) -> list:
     curve = ("the RIAA + IEC curve" if target.startswith("RIAA + IEC") else "the RIAA curve") if target.startswith("RIAA") else None
     rel = g.get("norm") == "1 kHz"
     out = [x for x in ("the loopback calibration" if done.get("cal") else None,
-                       f"the correction curve {done['curve']}" if done.get("curve") else None,
+                       f"the correction curve {done['curve']}" + (f" (from {done['curveOn']} alone)" if done.get("curveOn") in ("IN L", "IN R") else "")
+                       if done.get("curve") else None,
                        curve + ("" if rel else " (0 dB at 1 kHz)") if curve else None) if x]
     said = ", ".join(out[:-1]) + " and " + out[-1] if len(out) > 1 else out[0] if out else ""
     rows = [("gain against", (f"the gain at {ref} (0 dB there)" + (f", after taking out {said}" if said else "")) if rel
              else "the generator (absolute)" + (f", less {said}" if said else ""))]
     if curve:
         rows.append(("phase", f"{curve}'s phase taken out, and so its group delay out of the group delay"))   # the delays come from the phase
+    if r.get("reference") == "Right input":
+        rows.insert(0, ("reference", "the right input: L over R"))
     return rows + [("analyzer delay", "included in the phase and the delays" if g.get("delay") == "Included" else "removed from the phase and the delays")]
 
 
@@ -1124,20 +1127,27 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
             # the gain's reference in its heading: against the gain at 1 kHz (the default), else the device's own
             rel = f" against {W.hz(float(g.get('normHz') or 1000.0)).replace(W.MINUS, '-')}" if g.get("norm") == "1 kHz" else ""
             g = r["graph"]
+            # with the right input as the reference the device's response is L over R: its columns first, each input's
+            # own then said to be against the generator (the readings above are of L over R)
+            lr = r.get("reference") == "Right input" and bool(g.get("rel"))
+            own = " (against the generator)" if lr else ""
             has_coh = any("coh" in (g.get(c) or {}) for c in "LR")
-            if not has_coh:
-                w.writerow(["frequency Hz", f"L gain dB{rel}", "L phase deg", "L group delay us", f"R gain dB{rel}", "R phase deg", "R group delay us"])
             keys = ("gain", "phase", "gd") + (("coh",) if has_coh else ())
-            if has_coh:
-                w.writerow(["frequency Hz", f"L gain dB{rel}", "L phase deg", "L group delay us", "L coherence", f"R gain dB{rel}", "R phase deg",
-                            "R group delay us", "R coherence"])
+            head = ["frequency Hz"] + (([f"L over R gain dB{rel}", "L over R phase deg", "L over R group delay us"]) if lr else [])
+            for c in "LR":
+                head += [f"{c} gain dB{rel}{own}", f"{c} phase deg{own}", f"{c} group delay us{own}"] + ([f"{c} coherence"] if has_coh else [])
+            w.writerow(head)
             # every frequency either channel was read at; a channel the generator didn't play into has no response, and
             # one that wasn't read has no points: their cells are left empty (the right input as the reference is read
             # whether or not it played)
             shown = (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
             at = {c: {fq: i for i, fq in enumerate((g.get(c) or {}).get("f") or [])} if c in shown else {} for c in "LR"}
+            on_l = {fq: i for i, fq in enumerate((g.get("L") or {}).get("f") or [])}
             for fq in sorted(set(at["L"]) | set(at["R"])):
                 row = [fq]
+                if lr:
+                    i = on_l.get(fq)
+                    row += [g["rel"][k][i] if i is not None and i < len(g["rel"].get(k) or []) else "" for k in ("gain", "phase", "gd")]
                 for c in "LR":
                     i = at[c].get(fq)
                     row += [g[c][k][i] if i is not None and k in g[c] and i < len(g[c][k]) else "" for k in keys]
