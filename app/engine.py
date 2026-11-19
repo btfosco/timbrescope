@@ -4821,6 +4821,12 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         target_of = {round(lv, 4): t for lv, t in zip(levels, targets)}
         targets = [target_of.get(round(st.set_value, 4), round(st.level_dbv + gain, 4)) for st in res.steps]
     refined = 0
+    # the step that stopped the sweep, and the refining steps played after it, by what they are: the table sorts them all
+    # by level, and the worst THD+N short of the stop must know which they were
+    import re
+    said = re.search(r"\bstep (\d+)\b", res.stopped or "")
+    stopper = res.steps[-1] if said and res.steps and not cancelled and int(said.group(1)) == len(res.steps) else None
+    extra = []
     # no refining after an overload stop: what clipped there is the analyzer's input, and a mark bracketed by a clipped
     # step would put the device's clipping where the analyzer's is
     if drive is not None and not cancelled and len(res.steps) > 1 and res.stop_reason != "overload":
@@ -4859,6 +4865,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
                     if st is None:
                         break
                     res.steps.append(st)
+                    extra.append(st)
                     refined += 1
                     if targets is not None:
                         targets.append(round(mid + gain, 4))
@@ -4867,6 +4874,10 @@ def acquire_tvl(ctx: Ctx) -> Raw:
             res.steps = [res.steps[i] for i in order]
             if targets is not None:
                 targets = [targets[i] for i in order]
+            if stopper is not None:
+                # "at step 9" was the order played; the table shows the steps by level, refining steps among them
+                k = next(i for i, st in enumerate(res.steps) if st is stopper) + 1
+                res.stopped = re.sub(r"\bstep \d+\b", f"step {k}", res.stopped)
     if targets is not None:
         for m in res.missing:                        # a left-out level by the output it aimed at, as the page reads levels
             m["target"] = target_of.get(round(m["dbv"], 4), round(m["dbv"] + gain, 4))
@@ -4877,6 +4888,11 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     if targets is not None:
         for st, t in zip(raw.meta["steps"], targets):
             st["target"] = t
+    for st, m in zip(res.steps, raw.meta["steps"]):
+        if any(st is x for x in extra):
+            m["refine"] = True                       # played after the sweep, between two of its steps, to place a mark
+        if st is stopper:
+            m["stop"] = True                         # the step that stopped the sweep
     return add_floor(ctx, raw, int(g["fft"])) if g.get("floor", "On") == "On" and not cancelled else raw
 
 
@@ -5279,9 +5295,37 @@ def _tvl_overload_left_out(steps: List[dict], unit: Optional[str]) -> List[dict]
                                       "clipping, not the device. The table keeps it."}]
 
 
+def _short_of_stop(rows: List[dict], c: str, stop_dbv: float, stop_at: Any) -> List[dict]:
+    """The steps a level sweep's worst THD+N short of a THD+N stop is taken over: those under the step that stopped it
+    (stop_dbv, its generator level), less the run of steps at the top whose watched figure (THD+N, or THD where that
+    reads higher, as the stop watches them) is over the stop limit: the refining steps played between the last step
+    under the stop and the one that stopped it are mostly over the limit, and the loudest of them was taken for the
+    device's worst. A refining step under the limit stays: it is short of the stop."""
+    try:
+        lim = 20 * math.log10(float(stop_at) / 100)
+    except (TypeError, ValueError):
+        lim = None
+    order = sorted((st for st in rows if st["dbv"] < stop_dbv - 1e-9), key=lambda st: st["dbv"])
+    k = len(order)
+    if lim is not None:
+        def watched(st):
+            v = [x for x in (st[c].get("thdn"), st[c].get("thd")) if x is not None]
+            return max(v) if v else None
+        while k and watched(order[k - 1]) is not None and watched(order[k - 1]) > lim:
+            k -= 1
+    return order[:k]
+
+
 def analyse_tvl(raw: Raw, s: dict) -> dict:
     g = s["tvl"]
     steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting")), "tvl")
+    for st, m in zip(steps, raw.meta["steps"]):
+        if m.get("refine"):
+            st["refine"] = True                    # played after the sweep, between two of its steps, to place a mark
+        if m.get("stop"):
+            st["stop"] = True                      # the step that stopped the sweep
+    # the step that stopped the sweep, by its generator level (runs kept before it was marked: the loudest, as it was)
+    stop_dbv = next((st["dbv"] for st in steps if st.get("stop")), max((st["dbv"] for st in steps), default=None))
     played = raw.meta.get("channels") or "LR"
     drive = raw.meta.get("drive")
     load = float(raw.meta.get("load_ohms") or 0.0)
@@ -5305,9 +5349,10 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             st[c]["linDev"] = num(st[c]["gain"] - ref, 5)
         if drive:
             # Set at the output: the readings are by output level. The step that tripped the THD+N stop is over the
-            # stop by definition, so the worst THD+N (and the limit) stops short of it.
+            # stop by definition, and so are most of the refining steps played after it below it, so the worst THD+N
+            # (and the limit) stops short of them all (_short_of_stop).
             unit = drive["unit"]
-            body = sound[:-1] if raw.meta.get("stop_reason") == "thdn" and len(sound) > 1 else sound
+            body = _short_of_stop(sound, c, stop_dbv, g.get("stopAt")) if raw.meta.get("stop_reason") == "thdn" and stop_dbv is not None else sound
             one = 0.0 if unit == "V" else 10 * math.log10(load)              # 1 V, or 1 W into the load
             marks = {}
             for pct in THDN_MARKS:
@@ -5315,7 +5360,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                 marks[str(pct)] = None if x is None else output_power(x, load)[0 if unit == "V" else 1]
             outs = [_out_of(st, c, unit) for st in sound if _out_of(st, c, unit) is not None]
             chans[c] = {"outAt": marks, "outAtRefined": bool(raw.meta.get("refined")), "thdnAtOne": _at_output(sound, c, one), "maxOut": max(outs) if outs else None,
-                        "worstTopThdn": max(st[c]["thdn"] for st in body), "gainDeparture": departure, "gainFirst": g0,
+                        "worstTopThdn": max(st[c]["thdn"] for st in body) if body else None, "gainDeparture": departure, "gainFirst": g0,
                         "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}
             continue
         def near(level):
@@ -5325,7 +5370,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                     "worstTopThdn": max(st[c]["thdn"] for st in (top or sound)), "worstTopWindow": "-20 to 0 dBV" if top else "the whole sweep",
                     "gainDeparture": departure, "gainFirst": g0,
                     "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}
-    worst = [chans[c]["worstTopThdn"] for c in played if chans.get(c)]
+    worst = [chans[c]["worstTopThdn"] for c in played if chans.get(c) and chans[c]["worstTopThdn"] is not None]
     if drive:
         unit = drive["unit"]
         at1 = [chans[c]["outAt"]["1"] for c in played if chans.get(c)]
@@ -5346,6 +5391,10 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
     checks += _stop_reach_checks(g, float(raw.meta.get("f") or g["freq"]), raw.fs)
     checks += _tvl_overload_left_out(steps, drive["unit"] if drive else None)
+    bare = [c for c in played if drive and chans.get(c) and chans[c]["worstTopThdn"] is None]
+    if bare:
+        checks.append({"level": "warn", "text": "No worst THD+N short of the stop on " + " and ".join(bare) + ": every step below "
+                       "the one that stopped the sweep was over the stop limit too."})
     nm = noise_modulation(raw, steps, g, played)
     if nm and len(nm["ranges"]) > 1:
         checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])

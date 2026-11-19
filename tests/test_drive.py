@@ -437,3 +437,36 @@ def test_a_level_sweeps_overloaded_step_is_left_out_of_its_summaries():
     assert L["worstTopThdn"] < -95.0 and "1 % THD+N at" not in r["summary"]
     assert any("overloaded step, the generator at" in ch["text"] and "the 1, 3 and 10 % marks" in ch["text"] for ch in r["checks"])
     qa.close()
+
+
+def test_the_worst_short_of_the_stop_leaves_out_the_refining_steps_over_the_stop():
+    """sweeps2-2: set at the output with a 1 % stop, an amplifier clean until it clips: the refining steps played after
+    the stop, between the last clean step and the one that stopped it, are mostly over 1 %, and the loudest of them
+    (3.15 %) was graded as the worst THD+N short of the stop; the stop words named the step by the order played (step 9)
+    where the table shows it as row 17."""
+    import re
+    qa, fake = bench_bal(20.0, dut_clip_v=8.0, dut_knee=0.95)
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"drive": "Output volts", "fromV": 1.0, "toV": 8.0, "step": 2.0, "stopAt": 1, "floor": "Off"}})
+    raw = E.acquire_tvl(E.Ctx(qa, s))
+    r = E.analyse_tvl(raw, s)
+    L = r["channels"]["L"]
+    assert r["stopReason"] == "thdn" and raw.meta["refined"] > 0
+    refining = [st for st in r["steps"] if st.get("refine")]
+    assert refining and any(st["L"]["thdn"] > -40.0 for st in refining)  # refining steps over the stop were played
+    assert L["worstTopThdn"] is not None and L["worstTopThdn"] <= -40.0    # none of them is graded
+    assert L["outAt"]["1"] is not None                                      # the marks still use them
+    stop = [i for i, st in enumerate(r["steps"]) if st.get("stop")]
+    assert len(stop) == 1 and r["steps"][stop[0]]["dbv"] == max(st["dbv"] for st in r["steps"])
+    assert re.search(r"\bstep (\d+)\b", r["stopped"]).group(1) == str(stop[0] + 1)
+    v = E.verdict("tvl", r, {"tvl": -39.0})
+    assert v["metric"] == "Worst THD+N, short of the stop" and v["pass"]
+    qa.close()
+
+
+def test_the_worst_short_of_the_stop_reads_nothing_when_every_step_is_over():
+    """Every step under the one that stopped the sweep over the stop limit: no worst figure short of it, and said."""
+    steps = [{"dbv": lv, "overloaded": False, "L": {"thdn": t, "thd": t - 1}} for lv, t in ((-10, -30.0), (-8, -29.0), (-6, -20.0))]
+    assert E._short_of_stop(steps, "L", -6, 3) == []
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10, -8]
+    steps[1]["L"]["thd"] = -10.0                                            # THD over the limit counts, as the stop watches it
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10]
