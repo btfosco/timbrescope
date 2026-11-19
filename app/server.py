@@ -347,10 +347,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_hookup(self):
         self._json(200, self.ctl.hookup_info())
 
-    @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it.")
+    @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), key: GET /hookup's key, read with those checks (409 hookup_changed if the hookup has changed since), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it.")
     def post_hookup_confirm(self):
         b = self._body()
-        self._json(200, self.ctl.confirm_hookup(b.get("checks"), b.get("by")))
+        self._json(200, self.ctl.confirm_hookup(b.get("checks"), b.get("by"), key=b.get("key")))
 
     @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped|glitch|ranged} (none: all of them).")
     def post_alerts_clear(self):
@@ -1055,7 +1055,7 @@ BODY: Dict[str, tuple] = {
     "patch_settings": Family(ST.SCHEMA, "a settings group, {group: {key: value}} (see Settings)"),
     "post_revert": ("measurement", "kind"),
     "post_settings_defaults": ("keys",),
-    "post_hookup_confirm": ("checks", "by"),
+    "post_hookup_confirm": ("checks", "key", "by"),
     "post_alerts_clear": ("kind",),
     "post_run": ("measurement", "show"),
     "post_repeat": ("measurement", "show"),

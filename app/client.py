@@ -126,11 +126,16 @@ class Client:
         """The hookup checks for the current wiring, and whether they're confirmed."""
         return self.get("/api/v1/hookup")
 
-    def confirm_hookup(self, by: str, checks: Optional[List[bool]] = None):
-        """Confirm every check of the current hookup. Only after the person at the bench has confirmed the hookup."""
-        if checks is None:
-            checks = [True] * len(self.hookup()["checks"])
-        return self.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "by": by})
+    def confirm_hookup(self, by: str, checks: Optional[List[bool]] = None, key: Optional[str] = None):
+        """Confirm the hookup's checks. Only after the person at the bench has confirmed the hookup. A script that reads
+        the checks out to a person passes the `key` it read with them (GET /hookup's), so what is recorded is what the
+        person was told: if the hookup has changed since, it is refused 409 hookup_changed. Left out, `checks` and `key`
+        are filled in from one read of GET /hookup made now (every check true, and that read's key)."""
+        if checks is None or key is None:
+            h = self.hookup()
+            checks = [True] * len(h["checks"]) if checks is None else checks
+            key = h["key"] if key is None else key
+        return self.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "key": key, "by": by})
 
     def revoke_hookup(self):
         """Withdraw the hookup confirmation (stops live and the idle tone)."""
@@ -836,6 +841,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
     p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has said it is so)")
     p.add_argument("--by", required=True, help="who confirmed it, and how: kept in the project's log")
+    p.add_argument("--key", help="the key the hookup command gave with the checks that were read out: refused if the hookup "
+                                 "has changed since (left out: the hookup as it is now)")
     sub.add_parser("revoke", help="withdraw the hookup's confirmation: nothing plays until it is confirmed again")
     sub.add_parser("outputs-off", help="silence the outputs now, whatever is playing")
     p = sub.add_parser("run", help="run a measurement once, as its page is set")
@@ -934,7 +941,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "connect":
             out = c.connect(demo=True if a.demo else None, rate=a.rate)
         elif a.cmd == "confirm":
-            out = c.confirm_hookup(a.by)
+            out = c.confirm_hookup(a.by, key=a.key)
         elif a.cmd == "run":
             out = c.run(a.measurement, wait=a.wait, show=False if a.no_show else None)
         elif a.cmd == "repeat":

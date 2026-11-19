@@ -837,10 +837,10 @@ def test_continue_sends_the_project_s_operator_or_no_one_and_the_hookup_still_na
       return sent;"""
     st["settings"]["session"]["operator"] = "  Sam, at the bench "
     assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"by": "Sam, at the bench", "answer": ""}],
-                                                     ["/api/v1/hookup/confirm", {"checks": [True], "by": "the window"}]]
+                                                     ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
     st["settings"]["session"]["operator"] = ""
     assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"answer": ""}],
-                                                     ["/api/v1/hookup/confirm", {"checks": [True], "by": "the window"}]]
+                                                     ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
 
 
 def test_the_question_before_quitting_is_put_with_quit_and_keep_running(app):
@@ -1789,3 +1789,48 @@ def test_imd_multitone_crosstalk_bound_says_where_it_is_set_and_rounds_up(app):
     assert "L→R &lt; -111.1 dB a bound set at 5.02 kHz" in one, one
     assert "R→L &lt; -107 dB" in one, one
     assert "no tone leaks more than this" in one, one
+
+
+def window_js_async(tmp_path: Path, body: str, state: dict, schema: dict, ui: dict | None = None):
+    """As window_js, for a body that awaits: it ends by calling done(answer), which prints the answer once the promise
+    jobs have run (osascript runs them after the script), and that is what comes back."""
+    src = PAGE + "\n".join((JS / f).read_text(encoding="utf-8") for f in FILES)
+    src += ("\n;(function () { QA.S.server = " + json.dumps(state) + "; QA.S.help = " + json.dumps(HELP) + "; QA.S.schema = " + json.dumps(schema)
+            + "; Object.assign(QA.S.ui, " + json.dumps(ui or {}) + "); QA.S.results = QA.S.results || {};"
+            + " var done = function (a) { console.log('ANSWER ' + JSON.stringify(a)); };"
+            + " (async function () {\n" + body + "\n})().catch(function (e) { console.log('ANSWER ' + JSON.stringify({ thrown: String(e) })); }); return ''; })()")
+    f = tmp_path / "window_async.js"
+    f.write_text(src, encoding="utf-8")
+    p = subprocess.run(["osascript", "-l", "JavaScript", str(f)], capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr
+    line = [x for x in p.stderr.splitlines() if x.startswith("ANSWER ")]
+    assert line, p.stderr[-2000:]
+    return json.loads(line[-1][7:])
+
+
+def test_the_hookup_sheet_sends_the_key_of_the_checks_it_showed_and_asks_again_when_the_hookup_changed(app):
+    """api2-2: the window's confirmation named no hookup, so checks ticked for one were recorded for whatever the hookup
+    was when they arrived. The sheet keeps the key of the checks it shows and sends it; refused 409 hookup_changed, it
+    stays open with the checks as they now are, unticked."""
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.connect(demo=True)
+    st = ctl.state()
+    assert not st["hookup"]["confirmed"]
+    before = st["hookup"]
+    after = dict(before, key=before["key"] + "|pad 20", checks=before["checks"] + ["An attenuator of 20 dB is between each output and the device."])
+    ans = window_js_async(tmp, """
+      var sent = [], reads = 0, H = [%s, %s];
+      QA.get = function (p) { reads += 1; return Promise.resolve(JSON.parse(JSON.stringify(H[reads > 1 ? 1 : 0]))); };
+      QA.post = function (p, b) { sent.push([p, b]); var e = new Error('The hookup changed since its checks were read.'); e.code = 'hookup_changed'; return Promise.reject(e); };
+      await QA.actions['single']();
+      var opened = { key: QA.S.ui.sheet.key, n: QA.S.ui.sheet.checks.length };
+      QA.S.ui.sheet.checks = QA.S.ui.sheet.checks.map(function () { return true; });
+      await QA.actions['hookup-confirm']();
+      var sh = QA.S.ui.sheet;
+      done({ opened: opened, sent: sent, open: !!sh, key: sh && sh.key, ticks: sh && sh.checks, toast: QA.S.ui.toast && QA.S.ui.toast.text });""" % (json.dumps(before), json.dumps(after)),
+        st, c.schema())
+    assert ans["opened"] == {"key": before["key"], "n": len(before["checks"])}, ans
+    assert ans["sent"] == [["/api/v1/hookup/confirm", {"checks": [True] * len(before["checks"]), "key": before["key"], "by": "the window"}]]
+    assert ans["open"] and ans["key"] == after["key"] and ans["ticks"] == [False] * len(after["checks"]), ans
+    assert ans["toast"] == "The hookup changed since these checks were shown: tick them again as they are now."

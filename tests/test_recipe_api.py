@@ -1786,7 +1786,7 @@ def test_a_confirmation_without_a_usable_by_is_refused_and_a_continue_is_recorde
         e = refused(c.request, "POST", "/api/v1/hookup/confirm", body)
         assert (e.status, e.code) == (400, "bad_request") and "who at the bench" in e.message, by
     c.revoke_hookup()
-    assert c.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "by": "  Sam  "})["confirmedBy"] == "Sam"
+    assert c.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "key": c.hookup()["key"], "by": "  Sam  "})["confirmedBy"] == "Sam"
     mine = c.save_recipe(MINE)
     # no operator on the Project page: this computer's user, at the question and at the load swap alike
     job = c.run_recipe(mine["id"], every=False)
