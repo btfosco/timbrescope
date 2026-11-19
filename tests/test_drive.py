@@ -398,3 +398,42 @@ def test_a_working_device_at_a_very_low_tone_runs_and_its_trim_counts_the_harmon
     assert d["achievedDbv"] == pytest.approx(0.0, abs=0.05) and d["shortDb"] < E.TRIM_SHORT_DB
     assert d["thdnDb"] == pytest.approx(-58.7, abs=1.0)     # 12 V soft clip at 1 V: H3 -59 dB, at 6 Hz
     assert not any(x["code"] in ("clipping", "short") for x in E.run_flags("thd", r))
+
+
+def bench_bal(gain_db, **kw):
+    """A simulated device wired balanced, both channels, with no settling wait (as the audit's probes run it)."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=gain_db, **kw)
+    qa = QA403(fake, settle_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa, fake
+
+
+def test_a_level_sweeps_overloaded_step_is_left_out_of_its_summaries():
+    """sweeps2-8: a clean device (10 dB, no distortion) on a fixed +6 dBV input range, whose last step clips the
+    analyzer's own input: that step read the worst THD+N -23.6 dB, THD+N at 0 dBV and the verdict, and set at the
+    output the sweep refined its marks with clipped steps after the overload stop and read 1 % at 2.19 V."""
+    qa, fake = bench_bal(10.0)
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"from": -20.0, "to": 0.0, "step": 2.0, "range": 6, "floor": "Off"}})
+    r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
+    over = [st for st in r["steps"] if st["overloaded"]]
+    assert over and r["stopReason"] == "overload"
+    L = r["channels"]["L"]
+    assert L["worstTopThdn"] < -95.0                                        # the device's, not the clipping's -23.6 dB
+    assert L["thdnAt"]["0"]["dbv"] not in [st["dbv"] for st in over]
+    v = E.verdict("tvl", r, {"tvl": -85.0})
+    assert v["pass"] and all(x < -95.0 for x in v["values"].values())
+    assert any("overloaded step" in ch["text"] and "left out" in ch["text"] and "−2.0 dBV" in ch["text"] for ch in r["checks"])
+    qa.close()
+
+    qa, fake = bench_bal(10.0)
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"drive": "Output volts", "fromV": 0.3, "toV": 3.0, "step": 2.0, "range": 6, "floor": "Off"}})
+    raw = E.acquire_tvl(E.Ctx(qa, s))
+    r = E.analyse_tvl(raw, s)
+    L = r["channels"]["L"]
+    assert r["stopReason"] == "overload" and raw.meta["refined"] == 0      # no refining after an overload stop
+    assert [st["overloaded"] for st in r["steps"]].index(True) == len(r["steps"]) - 1
+    assert L["outAt"]["1"] is None and L["outAt"]["3"] is None              # no clipping read from the analyzer's
+    assert L["worstTopThdn"] < -95.0 and "1 % THD+N at" not in r["summary"]
+    assert any("overloaded step, the generator at" in ch["text"] and "the 1, 3 and 10 % marks" in ch["text"] for ch in r["checks"])
+    qa.close()
