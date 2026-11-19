@@ -676,3 +676,38 @@ def test_the_top_rms_reads_a_low_tone_s_own_rms():
     burst[30000:30000 + 4800] = math.sqrt(2) * np.sin(2 * np.pi * 1000 * t[:4800])        # 0.1 s at 1 V in silence
     assert top_rms(burst, fs) > 0.7
     assert top_rms(np.zeros(100), fs) == 0.0 and top_rms(np.array([]), fs) == 0.0
+
+
+# -- a block past what the inputs take stops the outputs there and then (safety2-6) ------------------------------------
+
+def test_a_block_past_the_inputs_limit_disarms_and_nothing_plays_until_cleared():
+    # a 34 dB amplifier at 0 dBV: 50.1 V RMS, 70.9 V peak on the inputs, past the 40 V peak the app lets them take
+    qa, fake = connected(FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, dut_gain_db=34.0))
+    qa.set_input_range(42)
+    qa.arm(0.0)
+    rec = qa.record(8192, tone_hz=1000, tone_dbv=0.0, channels="L")
+    assert rec.over_input and not qa.armed and qa.ceiling_dbv is None
+    over = qa.input_over
+    assert over["channel"] == "L" and over["peakV"] == pytest.approx(70.9, abs=0.2)
+    words = "IN L read 70.9 V peak, more than the 40 V peak this app lets the analyzer's inputs take: the outputs were silenced."
+    assert over["words"] == words
+    with pytest.raises(NotArmed) as e:
+        qa.record(8192, tone_hz=1000, tone_dbv=-40.0)
+    assert str(e.value) == words
+    qa.arm(0.0)                                         # arming alone doesn't lift it: the hookup is to be confirmed again
+    assert not qa.armed
+    with pytest.raises(NotArmed):
+        qa.record(8192, tone_hz=1000, tone_dbv=-40.0)
+    assert not qa.record(8192).over_input               # listening needs no output
+    qa.input_over = None                                # what the app does once the hookup is confirmed afresh
+    qa.arm(0.0)
+    assert not qa.record(8192, tone_hz=1000, tone_dbv=-20.0).over_input and qa.armed
+
+
+def test_a_block_under_the_inputs_limit_plays_on():
+    qa, fake = connected(FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, dut_gain_db=20.0))
+    qa.set_input_range(42)
+    qa.arm(0.0)
+    for _ in range(2):                                  # +20 dBV: 10 V RMS, 14.1 V peak
+        assert not qa.record(8192, tone_hz=1000, tone_dbv=0.0, channels="LR").over_input
+    assert qa.armed and qa.input_over is None

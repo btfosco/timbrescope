@@ -293,3 +293,31 @@ def test_every_live_block_counts_in_what_the_inputs_reached():
     assert r["L"]["rmsDbv"] == pytest.approx(0.0, abs=0.05)                  # -6 dBV played, a 6 dB divider: 0 dBV at the device
     assert r["L"]["peakV"] == pytest.approx(math.sqrt(2) * 10 ** (-6 / 20), abs=0.02)
     assert r["R"]["rmsDbv"] < -80
+
+
+# -- a block past what the inputs take stops the tone, or the looped waveform, at once (safety2-6) --------------------
+
+@pytest.mark.parametrize("what", ["tone", "waveform"])
+def test_a_live_block_past_the_inputs_limit_disarms_and_fades_the_outputs_out(what):
+    qa, fake = setup(dut_gain_db=34.0)                  # 0 dBV in: 70.9 V peak on the inputs
+    qa.set_input_range(42)
+    fake.keep_stream_out = True
+    if what == "tone":
+        kw = dict(tone_hz=1000, tone_dbv=0.0)
+    else:
+        k = np.arange(4800)
+        w = np.sqrt(2) * np.sin(2 * np.pi * 10 * k / 4800)      # 100 Hz, 1 V RMS, looped
+        kw = dict(waveform=(w, np.zeros_like(w)), waveform_hz=100.0, tone_dbv=0.0)
+    with qa.live(block=N, wait_when_full=True, **kw) as live:
+        for _ in range(200):
+            live.next_block()
+            if qa.input_over is not None:
+                break
+        assert qa.input_over is not None and qa.input_over["channel"] == "L" and not qa.armed
+        quiet = take(live, 2, settled=True, where=lambda b: b.tone_hz is None)    # faded out: what follows is silence
+    assert all(np.max(np.abs(b.left)) < 0.01 for b in quiet)
+    l, r = played(fake)
+    assert np.all(l[-4 * P.CHUNK_FRAMES:] == 0) and np.all(r == 0)
+    with pytest.raises(NotArmed) as e:
+        qa.live(block=N, tone_hz=1000, tone_dbv=-40.0)
+    assert "the outputs were silenced" in str(e.value)

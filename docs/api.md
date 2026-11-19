@@ -241,6 +241,18 @@ The app enforces these; a script must also respect them in what it asks for.
 3. **High voltage.** Nothing above ±50 V is connected to the analyzer, except through a divider or an interface built
    and rated for it. The app can't see this: it is one of the hookup checks, and a script must not confirm it for a
    person. The inputs themselves take 40 V RMS, and never more than ±56 V of peak and DC together, on every range.
+   The app keeps them to 40 V peak: levels set at the output, sweeps and searches stay under it from the gain they
+   read, but a level given at the generator into a gain not yet measured can't be checked before it plays. The first
+   block that reads more than 40 V peak on an input (on the +30 dBV range and up; the lower ranges clip first, which
+   the run says) silences the outputs as soon as it is read and withdraws the hookup ("Hookup withdrawn: IN L read
+   70.9 V peak, more than the analyzer's inputs take (40 V peak). Lower the level, or put a divider before them
+   (Signal path), then confirm the hookup again." in the log, and `alerts.inputLimit`). A run of that one block is
+   kept as read; a run that would have taken another block ends `failed`, its error saying so ("IN L read 70.9 V peak,
+   more than the 40 V peak this app lets the analyzer's inputs take: the outputs were silenced."); a sequence plays
+   none of its later measurements; a Repeat keeps that pass (or, where the pass had another block to take, the pass
+   before it) and ends `cancelled`, saying why; a stepped sweep keeps the steps it read and stops there, `stopped`
+   saying why; Readings over time ends `failed`; live stops, `live.error` saying why. Nothing plays again until the
+   hookup is confirmed afresh.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts.
@@ -315,7 +327,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) and `ranged` (Noise & hum live raised its input range after a clipped block, its average started again), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40 V peak on an analyzer input: the outputs were silenced and the hookup withdrawn), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
@@ -2830,7 +2842,7 @@ Every measurement is started the same way and gives its data the same way:
 | The harmonics as bars over their table | `results.channels.{L,R}.harmonics` (`dbc`, `floorDbc`, `phase` per harmonic) |
 | Runs side by side under the graph, and as a file | `GET /api/v1/compare/{m}`, `POST /api/v1/compare/{m}/save`; in a report, `sections.combined` (the runs of one measurement on one chart, their readings side by side after it) |
 | Report… | `POST /api/v1/report` (every choice of the sheet is a field of the body) |
-| The warnings that stay up (clipped, lost data, a glitch, the input range raised) | `alerts` in the state; `POST /api/v1/alerts/clear` |
+| The warnings that stay up (clipped, lost data, a glitch, the input range raised, the inputs past their limit) | `alerts` in the state; `POST /api/v1/alerts/clear` |
 | The Guide's topics | `GET /api/v1/help` |
 
 What differs from page to page:
