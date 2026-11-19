@@ -1231,7 +1231,7 @@ def test_level_and_distortion_crosstalk_has_a_floor_and_the_verdict_names_its_ba
     s = cfg(thd={"freq": 1000.0, "level": -10.0, "fft": 32768, "xtalk": "On"})
     raw, r = run(qa, "thd", s)
     xt = r["crosstalk"]
-    assert xt is not None and set(xt) == {"LR", "RL", "floorLR", "floorRL"}
+    assert xt is not None and set(xt) == {"LR", "RL", "floorLR", "floorRL", "dpLR", "dpRL"}
     for d in ("LR", "RL"):
         assert xt[d] is None or xt[d] > xt["floor" + d] - 0.01                # a figure stands over its floor, or '<' the floor
         assert xt["floor" + d] is not None and xt["floor" + d] < -100
@@ -1410,15 +1410,35 @@ def test_level_and_distortion_crosstalk_counts_where_the_crosstalk_page_does():
     """channels-7: Level & distortion counted the listening input's tone 6 dB clear of its floor, said to be 'as the
     Crosstalk page reads it', which counts at 9 dB; on noise alone it printed a crosstalk figure about once in 250."""
     from app import xtalk as X
-    assert E.XTALK_SEEN == X.SEEN
     fs, n = 48000, 8192
     f = E.signals.bin_centred(1000.0, fs, n)
+    need = X.need(f, fs, n, 2)                                         # the Crosstalk page's gate, for its two readings
+    assert need > 5.0
     rng = np.random.default_rng(7)
     hits = 0
     for _ in range(1500):
         pv, nv = E._tone_power(rng.normal(0.0, 1e-6, n), f, fs)
-        hits += pv > E.XTALK_SEEN * nv
+        hits += pv > need * nv
     assert hits <= 1
+
+
+def test_level_and_distortion_crosstalk_on_noise_alone_counts_nothing_and_its_bound_is_whole_db():
+    """channels2-15: on a loopback with no leak, Level & distortion's crosstalk counted a noise-made figure in 1 of 60
+    seeds, and its bound (the floor x 8, sd 1.4 dB from seed to seed) was printed to 0.1 dB. Now the gate is the
+    Crosstalk page's for two readings, the bound is widened for the floor's scatter and printed in whole dB."""
+    from app import readings as RD
+    for seed in range(1, 31):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed)
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        s = cfg(thd={"fft": 32768, "level": -10.0})
+        r = E.ANALYSE["thd"](E.ACQUIRE["thd"](E.Ctx(qa, s)), s)
+        x = r["crosstalk"]
+        assert x["LR"] is None and x["RL"] is None and x["dpLR"] is None and x["dpRL"] is None, (seed, x)
+        if seed == 1:
+            row = [rw for rw in RD.readings_rows("thd", r) if rw[0] == "Crosstalk L→R / R→L"][0]
+            assert row[1] == f"< {math.ceil(x['floorLR'] - 1e-9)} dB, below the listening input's noise", row
 
 
 def test_an_input_the_generator_did_not_play_has_no_gain_volts_or_watts(qa):

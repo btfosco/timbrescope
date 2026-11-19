@@ -9,7 +9,7 @@ balanced input puts out nothing. CMRR is how much less comes out for the same vo
 
 With the outputs wired balanced, one leg carries half the differential voltage, so the common-mode pass drives 6 dB
 less than the first; that is taken into account. The second pass is read as a harmonic is (the tone's lobe less the
-noise beside it); under 6 dB clear of the floor it is reported as better than the floor allows.
+noise beside it); not clear of the floor (Crosstalk's gate, xtalk.need) it is reported as better than the floor allows.
 
 IEC 60268-3 (edition 3 on, clause 15.15 in 2018) tests with 10 ohms in series with one leg, then the other, and reports
 the lower rejection: a source that isn't perfectly balanced, as real ones aren't, which an input's common-mode
@@ -28,10 +28,10 @@ from qa403 import measure as M
 from qa403 import sweep as SW
 
 from . import engine as E
+from . import xtalk as XT
 from .settings import wiring
 
 WINDOW = "hann"
-SEEN = 7.0                     # the common-mode tone counts 9 dB clear of its floor (noise alone passes once in 10,000 steps; at 6 dB once in 150)
 MAINS = (50.0, 60.0)
 
 
@@ -168,11 +168,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if c not in played:
             chans[c], graph[c] = None, None
             continue
-        db, floor, gain_d, gain_c = [], [], [], []
+        db, floor, gain_d, gain_c, dps = [], [], [], [], []
         iec_passes = [k for k in (3, 4) if f"{c}{k}" in raw.arrays]        # the imbalance passes (IEC 60268-3), where run
         per_pass = {k: [] for k in [2] + iec_passes}                         # each common-mode pass's rejection per step
+        # the gate for every common-mode tone read (the tones x the channels played x the common-mode passes): noise
+        # alone counts one in at most xtalk.TONE_FALSE of measurements
+        tests = len(meta["steps"]) * len(played) * (1 + len(iec_passes))
+        m = raw.arrays[f"{c}2"].shape[1]
         # what each common-mode pass's input holds at each tone in every other step (a hum line's skirt): a tone that
-        # doesn't stand SEEN x over it is the device's hum as much as the rejected tone, and gives a bound (more than)
+        # doesn't stand need x over it is the device's hum as much as the rejected tone, and gives a bound (more than)
         spectra = {k: E.step_spectra(raw.arrays[f"{c}{k}"], fs, WINDOW) for k in [2] + iec_passes}
         steady = {k: E.steady_lobes(spectra[k], [st["f"] for st in meta["steps"]], fs, M._LOBE[WINDOW]) for k in spectra}
         # the input humming at the other nominal's multiples (Mains set to 60 on a 50 Hz device): the tones beside those
@@ -187,17 +191,21 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             gd = M.db_power(pd) - st["dbv"] if pd > 0 else None
             gain_d.append(E.num(gd, 3))
             reads = {}
+            need, widen = XT.need(st["f"], fs, m, tests), XT.allowance(st["f"], fs, m)
             for k in [2] + iec_passes:
                 pk, nk = _tone(raw.arrays[f"{c}{k}"][i].astype(float), st["f"], fs)
-                seen_k = pk > SEEN * nk and pd > 0
-                hum_k = seen_k and gd is not None and E.on_steady(pk, nk, steady[k][i], SEEN)
+                seen_k = pk > need * nk and pd > 0
+                hum_k = seen_k and gd is not None and E.on_steady(pk, nk, steady[k][i], need)
+                # (the rejection, the bound: the floor x (1 + need) widened for the floor's own scatter, the common
+                # mode's gain, the places the rejection is printed to)
                 reads[k] = (E.num(gd - (M.db_power(pk) - (st["dbv"] + cm_drive)), 2) if seen_k and gd is not None else None,
-                            E.num(gd - (M.db_power(nk * (1.0 + SEEN)) - (st["dbv"] + cm_drive)), 1) if gd is not None and nk > 0 else None,
-                            E.num(M.db_power(pk) - (st["dbv"] + cm_drive), 2) if seen_k else None)
+                            E.num(gd - (M.db_power(nk * (1.0 + need) * widen) - (st["dbv"] + cm_drive)), 1) if gd is not None and nk > 0 else None,
+                            E.num(M.db_power(pk) - (st["dbv"] + cm_drive), 2) if seen_k else None,
+                            XT.places(pk, nk))
                 if hum_k or (i in off and gd is not None):
                     # the hum is in the reading, so the rejection is at least it: a bound no higher than the reading
                     fl = [x for x in (reads[k][1], reads[k][0]) if x is not None]
-                    reads[k] = (None, min(fl) if fl else None, None)
+                    reads[k] = (None, min(fl) if fl else None, None, None)
                     if hum_k and st["f"] not in hummed:
                         hummed.append(st["f"])
                     if i in off and st["f"] not in off_f:
@@ -209,14 +217,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             counted = [r for r in use if r[0] is not None]
             if counted:
                 pick = min(counted, key=lambda r: r[0])
-                db.append(pick[0]); floor.append(pick[1]); gain_c.append(pick[2])
+                db.append(pick[0]); floor.append(pick[1]); gain_c.append(pick[2]); dps.append(pick[3])
             else:
                 fl = [r[1] for r in use if r[1] is not None]
-                db.append(None); floor.append(min(fl) if fl else None); gain_c.append(None)
+                db.append(None); floor.append(min(fl) if fl else None); gain_c.append(None); dps.append(None)
             # the most the floor lets this step read: a rejection better than that reads "more than". The common-mode
-            # tone counts only SEEN times its floor over it, so an uncounted one can still be floor x (1 + SEEN): the
-            # floor alone overstated the bound by 6 dB
+            # tone counts only need times its floor over it, so an uncounted one can still be floor x (1 + need), and
+            # more where the floor (a median of 32 bins of one spectrum) read low: the floor alone overstated the bound
         graph[c] = {"cmrr": db, "floor": floor, "gainDiff": gain_d, "gainCm": gain_c,
+                    "dp": dps,                         # per tone, the places the rejection is printed to (whole dB near the floor)
                     "cmrrBalanced": per_pass[2], "cmrrPlus": per_pass.get(3), "cmrrMinus": per_pass.get(4),
                     "hum": [E.num(x, 4) for x in sorted(hummed)], "mainsOther": [E.num(x, 4) for x in sorted(off_f)]}
 
@@ -241,13 +250,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 return {"hz": hz, "db": None, "floor": min(fl) if fl else None, "tones": [E.num(float(f[i]), 4) for i in pair],
                         "mixed": any(db[i] is not None for i in pair)}
             v = E._interp(f, [x if x is not None else 0.0 for x in db], hz)
-            return {"hz": hz, "db": E.num(v, 2), "floor": None, "tones": [E.num(float(f[i]), 4) for i in pair]}
-        seen = [(v, graph["f"][i]) for i, v in enumerate(db) if v is not None]
+            return {"hz": hz, "db": E.num(v, 2), "floor": None, "tones": [E.num(float(f[i]), 4) for i in pair],
+                    "dp": min(dps[i] for i in pair)}      # no finer than the coarser of its two tones
+        seen = [(v, graph["f"][i], dps[i]) for i, v in enumerate(db) if v is not None]
         unc = [(fl, graph["f"][i]) for i, (v, fl) in enumerate(zip(db, floor)) if v is None and fl is not None]   # bounds where nothing came through
         # the lowest: the lower of the lowest counted rejection and the lowest uncounted bound (more than), and which
         low_seen, low_unc = (min(seen) if seen else None), (min(unc) if unc else None)
         if low_seen is not None and (low_unc is None or low_seen[0] <= low_unc[0]):
-            worst = {"db": low_seen[0], "hz": low_seen[1], "bound": False}
+            worst = {"db": low_seen[0], "hz": low_seen[1], "bound": False, "dp": low_seen[2]}
         elif low_seen is not None:                     # something came through, but an uncounted tone's bound is lower
             worst = {"db": low_unc[0], "hz": low_unc[1], "bound": True}
         else:
@@ -281,11 +291,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     def fmt(c):
         ch = chans[c]
         if ch["worst"] is None:
-            return "more than " + (f"{ch['floorWorst']:.0f} dB" if ch["floorWorst"] is not None else "—")
+            return "more than " + (f"{_down(ch['floorWorst'])} dB" if ch["floorWorst"] is not None else "—")
         if ch["worst"]["bound"]:
             hummed = E.num(ch["worst"]["hz"], 4) in (graph[c]["hum"] + graph[c]["mainsOther"])
-            return f"more than {ch['worst']['db']:.0f} dB at {_hz(ch['worst']['hz'])} (a bound: the {'hum' if hummed else 'floor'} there)"
-        return f"{ch['worst']['db']:.1f} dB at {_hz(ch['worst']['hz'])}"
+            return f"more than {_down(ch['worst']['db'])} dB at {_hz(ch['worst']['hz'])} (a bound: the {'hum' if hummed else 'floor'} there)"
+        return f"{ch['worst']['db']:.{ch['worst'].get('dp', 1)}f} dB at {_hz(ch['worst']['hz'])}"
     if meta.get("method", "").startswith("IEC"):
         checks.append({"level": "ok", "text": f"IEC 60268-3's method: {IEC_OHMS:g} Ω in series with each leg in turn, the lower rejection of the two "
                                               "reported; the balanced-source pass is kept beside it (cmrrBalanced)."})
@@ -296,6 +306,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "summary": "CMRR, lowest: " + " / ".join(f"{c} {fmt(c)}" for c in played) + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="cmrr"),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
             "mainsOther": {c: {"hz": other[c]["other"], "lines": other[c]["lines"]} for c in other} or None}
+
+
+def _down(v: float) -> str:
+    """A 'more than' bound in whole dB, rounded down (outward): 110.6 is 'more than 110', never the tighter 111."""
+    t = f"{math.floor(v + 1e-9):.0f}"
+    return "0" if t == "-0" else t
 
 
 def _hz(f: float) -> str:

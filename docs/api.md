@@ -1678,7 +1678,7 @@ How these are worked out:
 - **Weighting** (A, C) applies to the noise only, THD+N and SNR, as on an analogue analyzer where the filter follows
   the notch. `level`, `fundamental`, `gain` and the harmonics stay unweighted.
 
-plus `match {db, deg}` (R against L at the fundamental; null when the generator plays one channel only), `crosstalk {LR, RL, floorLR, floorRL}` dB (the listening input's tone as its lobe less the noise beside it, counted only 9 dB clear of that noise, else null with `floor…` what it is under (the noise with that threshold on it), as the Crosstalk page reads it; when both channels play and
+plus `match {db, deg}` (R against L at the fundamental; null when the generator plays one channel only), `crosstalk {LR, RL, floorLR, floorRL, dpLR, dpRL}` dB (the listening input's tone as its lobe less the noise beside it, counted only where it stands the Crosstalk page's threshold clear of that noise, set for its two readings (about 8 dB with the noise), else null with `floor…` what it is under (the noise with that threshold on it, widened for the noise estimate's own scatter, as the Crosstalk page's bounds are); `dp…` the decimal places the window prints a counted reading to: 0 under 17 dB over its noise, 1 above, null where nothing counted; when both channels play and
 `thd.xtalk` is On), `graph.bands {perOctave, base, f, lo, hi, nominal, L, R, unresolved}` (the spectrum added up into bands 1 / `rta` of an octave
 wide, `rta` 1, 3, 6 or 12, on the IEC 61260-1 grid: `rtaBase` `Base 10` (centres 1000 × 10^(3k/10 rta) Hz, an even `rta` half a band off the 1 kHz line) or `Base 2`,
 from 20 Hz to 20 kHz; each FFT bin counted by how much of it lies in the band, so a band's level depends little on the FFT size; `nominal` the ISO 266
@@ -2096,8 +2096,17 @@ steps, two or more of the first 6 multiples not within 6 bins of the set mains' 
 1000 runs), a `warn` check says so and asks for the other setting, the tones within 6 bins of those lines are listed in `mainsOther` and given
 as bounds at least their own reading, and the result's `mainsOther {LR, RL}` gives `{hz, lines}` for each direction it was found in (null where none). `directions {LR, RL}`, each `{f, db, floor, bound, driven, at1k, at10k,
 at20k, worst, counted, boundMax, floorBest, unheard, lone, hum, mainsOther}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
-less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
+less the local noise), `null` where it doesn't stand clear of its floor by the detection threshold (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
 threshold on it, floor × (1 + need), never under the band's own reading (a `lone` band's): what an uncounted tone is under, and `boundMax` the highest of those).
+Tone by tone (Stepped) the threshold `need` is set so that noise alone counts a tone in at most 1 measurement in 1000 (`xtalk.TONE_FALSE`), every
+tone of both directions together, from the bins the floor is read from at that tone (the median of 16 each side of the lobe, fewer at the lowest
+bins): about 10 dB over the floor at the defaults (9.7 dB with 15 tones each way at 32 bins), up to 12 to 13 dB at the lowest few bins of a short
+FFT; a fixed 9 dB let noise through in 0.4 % of default runs and 2.4 % at FFT 8192, 6 an octave. The floor is one spectrum's median, which reads
+low as often as high, so tone by tone the bound is floor × (1 + need) × the floor's 99.9 % allowance (`exp(3.09 σ)`, σ the log-scatter of the
+median: about 4 dB at 32 bins, 5.6 dB at 16): a leak near the threshold stood over the narrower bound in up to 9 % of tones. `dp` gives, per tone,
+the decimal places a counted reading is printed to (`null` where uncounted): 0 where it stands under 17 dB over its floor (its own 95 % scatter is
+then more than ±1.2 dB, ±2 dB at 10 dB over), else 1 (always 1 by sweep); `worst`, `atLo`, `atHi` and the `at…` marks carry it too (a mark the
+coarser of its two tones'). The window, readings and report print every bound in whole dB, rounded outward; the CSV keeps every figure in full.
 The driven input must hold the tone (or the sweep's response) clear of its own floor by the same gate: a tone or band where it doesn't (a channel that
 gives nothing, a response past the sweep's gate) is listed in `unheard` and has no `db`, `floor` or `bound` (`null`), nor a mark beside it (`at…`
 `null`); nothing is said there, and a check names the input (`bad` where nothing in the direction was heard, or by sweep nothing from 100 Hz up: the
@@ -2188,11 +2197,14 @@ between them, as Output impedance has: after the first (the hookup as confirmed:
 with `prompt.text` asking for both legs of the device's input to be tied together and fed from one generator leg;
 `POST /api/v1/jobs/{id}/continue {prompt, by}` when the person at the bench has done it. Results: `level`, `cmDriveDb` (the
 common-mode pass's drive against the first's: −6.02 with balanced outputs, where one leg carries half), `graph {f, L, R:
-{cmrr, floor, gainDiff, gainCm}}` (per tone: the rejection in dB, null within 9 dB of the floor; `floor`, the most the
-noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
-and per channel `worst {db, hz, bound}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
+{cmrr, floor, gainDiff, gainCm, dp}}` (per tone: the rejection in dB, null where the common-mode tone doesn't stand clear of its floor by Crosstalk's
+tone-by-tone threshold, set for every tone, channel and common-mode pass of the run together (1 + 2 with IEC's imbalance) at 1 noise-made tone in
+1000 measurements; `floor`, the most the noise lets that step read, the detection threshold and the floor's scatter allowance included (as
+Crosstalk's bounds): the rejection is more than it; the gain across the legs and on both together; `dp` the decimal places a counted rejection is
+printed to, 0 under 17 dB clear of the floor, as Crosstalk's)
+and per channel `worst {db, hz, bound, dp}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
 which; null with no tone at all), `counted`, `floorWorst` (the lowest uncounted bound), and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
-floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading, `mixed` true where the other tone came through, so the bound may be a reading over the noise). Tones are kept 6 bins or more from every mains multiple as Crosstalk's are: moved to the nearest clear bin between their neighbours (`moved`, and a check), or left out where there is none (`dropped`, and a check; a mark between two tones with one left out between them is null). A common-mode tone whose reading doesn't stand 7 × over what the input holds in its lobe in every other step of that pass (hum beside it) is not counted: its `floor` is at most the rejection it read (more than that), the tone is listed in `graph.L.hum` / `graph.R.hum`, and a check names it. Where a common-mode pass's input hums at the other nominal's multiples (as Crosstalk tells it), a `warn` check says so, the tones beside those lines are given as such bounds (`graph.L.mainsOther`), the result's `mainsOther {L, R}` gives `{hz, lines}` (null where none), and a lowest figure that is such a bound says "(a bound: the hum there)".
+floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading, `mixed` true where the other tone came through, so the bound may be a reading over the noise). Tones are kept 6 bins or more from every mains multiple as Crosstalk's are: moved to the nearest clear bin between their neighbours (`moved`, and a check), or left out where there is none (`dropped`, and a check; a mark between two tones with one left out between them is null). A common-mode tone whose reading doesn't stand the threshold over what the input holds in its lobe in every other step of that pass (hum beside it) is not counted: its `floor` is at most the rejection it read (more than that), the tone is listed in `graph.L.hum` / `graph.R.hum`, and a check names it. Where a common-mode pass's input hums at the other nominal's multiples (as Crosstalk tells it), a `warn` check says so, the tones beside those lines are given as such bounds (`graph.L.mainsOther`), the result's `mainsOther {L, R}` gives `{hz, lines}` (null where none), and a lowest figure that is such a bound says "(a bound: the hum there)".
 The first pass's tones prove themselves as a stepped sweep's do (`retaken`, `missing`); the passes after it read what
 the input rejects, which may lie under the noise by design, so they prove nothing and play only the tones the first
 pass kept. It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
