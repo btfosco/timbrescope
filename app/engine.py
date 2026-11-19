@@ -5299,15 +5299,21 @@ def _out_of(row: dict, c: str, unit: str) -> Optional[float]:
     return row[c]["watts"] if unit == "W" else row[c]["volts"]
 
 
+COLLAPSE_DB = 3.0                  # an output that falls this far while the level rises has collapsed (muting, protection, fold-back): no crossing
+
+
 def _crossing(rows: List[dict], c: str, thr_db: float) -> Optional[float]:
     """The output level, dBV, where THD+N first rises through thr_db after a step under it (log-linear between the two
-    steps); None if it never does."""
+    steps); None if it never does, or if the output fell COLLAPSE_DB or more there (a muted output's THD+N is no
+    distortion: interpolating into it put the mark 60 dB under the last clean output)."""
     below = False
     for a, b in zip(rows, rows[1:]):
         below = below or a[c]["thdn"] <= thr_db
         ya, yb = a[c]["thdn"], b[c]["thdn"]
         if below and ya <= thr_db < yb:
             xa, xb = a[c]["level"], b[c]["level"]
+            if xb < xa - COLLAPSE_DB:
+                return None
             return xa + (thr_db - ya) * (xb - xa) / (yb - ya)
     return None
 
