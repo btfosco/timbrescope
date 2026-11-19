@@ -4060,3 +4060,25 @@ def test_a_new_project_starts_with_limits_off_their_figures_kept(tmp_path):
         assert c.settings["limits"]["on"] is True and c.settings["limits"]["thd"] == -90.0
     finally:
         c.shutdown()
+
+
+def test_weighting_and_correction_files_with_decimal_commas_are_read_as_written_or_refused_reports2_18(ctl, tmp_path):
+    # a weighting file saved with decimal commas: -39.4 dB at 31.5 Hz, not +5 dB at 31 Hz
+    (tmp_path / "w.csv").write_text("Hz;dB\n20,0;-50,5\n31,5;-39,4\n1000,0;0,0\n20000,0;-9,3\n")
+    assert ctl.set_user_weighting(path=str(tmp_path / "w.csv"))["userWeighting"]["points"] == \
+        [[20.0, -50.5], [31.5, -39.4], [1000.0, 0.0], [20000.0, -9.3]]
+    # a microphone file with tabs and decimal commas: -1.25 dB at 20 Hz, and no phase
+    (tmp_path / "mic.txt").write_text("20,00\t-1,25\n1000,00\t0,00\n20000,00\t2,50\n")
+    assert ctl.set_fr_curve(path=str(tmp_path / "mic.txt"))["curve"]["phase"] is False
+    assert ctl.settings["frCorrection"]["curve"]["points"] == [[20.0, -1.25], [1000.0, 0.0], [20000.0, 2.5]]
+    # decimal points on one line and decimal commas on another: refused, the line named, the curves set stay
+    (tmp_path / "mixed.csv").write_text("Hz;dB\n1.5;-60.0\n31,5;-39,4\n1000;0\n")
+    for put in (ctl.set_user_weighting, ctl.set_fr_curve):
+        with pytest.raises(ApiError) as e:
+            put(path=str(tmp_path / "mixed.csv"))
+        assert e.value.status == 400 and e.value.code == "bad_curve" and "Line 3 holds 4 numbers" in e.value.message
+    assert ctl.settings["userWeighting"]["points"][1] == [31.5, -39.4]
+    assert ctl.settings["frCorrection"]["curve"]["points"][0] == [20.0, -1.25]
+    # commas between whole numbers still separate, with a decimal point elsewhere in the file
+    (tmp_path / "w2.csv").write_text("20,-50\n1000 0.0\n20000,-9\n")
+    assert ctl.set_user_weighting(path=str(tmp_path / "w2.csv"))["userWeighting"]["points"] == [[20.0, -50.0], [1000.0, 0.0], [20000.0, -9.0]]

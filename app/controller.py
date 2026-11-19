@@ -7367,20 +7367,35 @@ class Controller:
                 refused.append("limits on readings: {rules: [...], curves: {fr?, tvf?}}")
         return out, refused
 
+    @staticmethod
+    def _curve_file_points(text: str, counts: tuple, what: str) -> list:
+        """The points of a curve file of `counts` columns (Hz first): lines starting #, ;, * or a quote and headings are
+        skipped; a file written with decimal commas is read as such (textnums); a line with another count of numbers is
+        400 bad_curve, never taken as other numbers."""
+        from . import textnums as TN
+        rows = [(n, ln) for n, ln in enumerate(text.splitlines(), 1)
+                if not ln.lstrip().startswith(("#", ";", "*", '"')) and TN.is_data(ln)]
+        dc = TN.decimal_comma([ln for _, ln in rows])
+        points = []
+        for n, ln in rows:
+            nums = TN.numbers(ln, dc)
+            if not nums:
+                continue
+            if len(nums) not in counts:
+                raise ApiError(400, "bad_curve", TN.too_many(n, len(nums), what))
+            points.append(nums)
+        return points
+
     def set_user_weighting(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
-        """The project's own weighting curve: [[Hz, dB], ...], or a text file of two columns (Hz, dB; anything else on
-        a line, commas, tabs and headers, is ignored). None clears it."""
+        """The project's own weighting curve: [[Hz, dB], ...], or a text file of two columns (Hz, dB; headings and
+        lines starting #, ;, * or a quote skipped; decimal commas read as such). None clears it."""
         if path:
             p = Path(str(path)).expanduser()
             try:
                 text = p.read_text(encoding="utf-8", errors="replace")
             except OSError as e:
                 raise ApiError(400, "bad_file", f"Couldn't read {p}: {e}")
-            points = []
-            for ln in text.splitlines():
-                nums = re.findall(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", ln)
-                if len(nums) >= 2 and not ln.lstrip().startswith(("#", ";", "*")):
-                    points.append([float(nums[0]), float(nums[1])])
+            points = self._curve_file_points(text, (2,), "Hz and dB")
             name = name or p.stem
         with self.lock:
             self._need_project("set a weighting curve")
@@ -7577,6 +7592,8 @@ class Controller:
                 if p.stat().st_size > 2_000_000:
                     raise ApiError(400, "bad_file", f"{p.name} is too big to be a limit curve.")
                 pts = LM.parse_curve_text(p.read_text(encoding="utf-8", errors="replace"))
+            except LM.LimitError as e:
+                raise ApiError(400, "bad_limit", str(e))
             except OSError as e:
                 raise ApiError(400, "bad_file", f"Couldn't read {p}: {e}")
             curve = {"name": (curve or {}).get("name") or p.stem, "points": pts}
@@ -7660,18 +7677,14 @@ class Controller:
 
     def set_fr_curve(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
         """The project's correction curve: [[Hz, dB] or [Hz, dB, degrees], ...], or a text file of two or three columns
-        (lines starting #, ; or * skipped). None clears it."""
+        (lines starting #, ;, * or a quote skipped; decimal commas read as such). None clears it."""
         if path:
             p = Path(str(path)).expanduser()
             try:
                 text = p.read_text(encoding="utf-8", errors="replace")
             except OSError as e:
                 raise ApiError(400, "bad_file", f"Couldn't read {p}: {e}")
-            points = []
-            for ln in text.splitlines():
-                nums = re.findall(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", ln)
-                if len(nums) >= 2 and not ln.lstrip().startswith(("#", ";", "*", '"')):
-                    points.append([float(v) for v in nums[:3]])
+            points = self._curve_file_points(text, (2, 3), "Hz and dB (and degrees)")
             name = name or p.stem
         with self.lock:
             self._need_project("set a correction curve")

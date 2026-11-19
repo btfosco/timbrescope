@@ -1791,7 +1791,7 @@ gain and phase, `{runId, created, rate, wiring}`: store one with `POST /api/v1/f
 path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name: set it with
 `PUT /api/v1/fr/curve` `{points: [[Hz, dB] or [Hz, dB, degrees], ...]}` or `{path}`, clear it with `{points: null}`;
 a body with neither a points list nor a path, or points that aren't 2 to 5000 finite pairs (or triples), is 400 `bad_curve`
-and the curve set stays.
+and the curve set stays. A file written with decimal commas (`31,5;-39,4`: no decimal point in the file, the fields separated by semicolons, tabs or spaces) is read as such; a line holding more numbers than the file's columns (decimal points on some lines, decimal commas on others) is refused, naming the line, rather than read as other numbers (400 `bad_curve`).
 `GET /api/v1/fr/correction` says what is stored. Both belong to the project, travel in its setup, and apply to any run
 analysed again),
 `sweeps` (`fr.sweeps`, 1 to 16: the log sweep played that many times and the recordings averaged in time before
@@ -2699,7 +2699,7 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   "|Z| at 1 kHz"); `channel` `LR` (default), `L` or `R`; `min` and `max` in the reading's own unit, either or both;
   `margin`: a reading that passes by less than this is marginal. 400 `bad_limit` says what is wrong.
 - `PUT /api/v1/limits/curve/{m}` (`fr` or `tvf`) `{name?, points: [[Hz, lowest, highest], ...]}` (or `{path}` to a text file of such
-  lines: Hz, lowest, highest, separated by spaces, tabs or commas, a dash for an open side) sets a curve the frequency
+  lines: Hz, lowest, highest, separated by spaces, tabs, commas or semicolons, a dash for an open side; A file written with decimal commas (`31,5;-39,4`: no decimal point in the file, the fields separated by semicolons, tabs or spaces) is read as such; a line holding more numbers than three (decimal points on some lines, decimal commas on others) is refused, naming the line, rather than read as other numbers (400 `bad_limit`)) sets a curve the frequency
   response must stay between, in dB against its gain at the reference frequency, straight lines between points on a
   log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it;
   a `PUT` with neither a points list nor a path is 400 `bad_limit`, and the curve set stays. A change to the rules or a
@@ -2828,7 +2828,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   own weighting curve, used where a weighting setting is `User` or `weightUser` is `On` (Level & distortion, Noise & hum,
   the stepped sweeps, Maximum output, Readings over time); the runs on show that use it are worked out again (their `stamps` go up);
   `{points: null}` removes it; a body with neither a points list nor a path, or points that aren't 2 to 2000 finite
-  `[Hz, dB]` pairs, is 400 `bad_curve` and the curve set stays. It is kept in `settings.userWeighting`, saved with each
+  `[Hz, dB]` pairs, is 400 `bad_curve` and the curve set stays. A file written with decimal commas (`31,5;-39,4`: no decimal point in the file, the fields separated by semicolons, tabs or spaces) is read as such; a line holding more numbers than the file's columns (decimal points on some lines, decimal commas on others) is refused, naming the line, rather than read as other numbers (400 `bad_curve`). It is kept in `settings.userWeighting`, saved with each
   run and carried by setups.
 - LTspice: `POST /api/v1/references` `{path}` (or `{text}`), `name?` imports an AC analysis exported as text (polar dB
   and degrees, or Cartesian; `.step` runs; UTF-16 or 8-bit) → `{id, name, source, made, shown, traces: [{name, step,
