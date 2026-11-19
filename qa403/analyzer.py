@@ -46,16 +46,20 @@ CEILING_TOLERANCE = 1e-6       # a peak this much over the ceiling (relative) is
 OVERLOAD_FRACTION = 0.999       # ADC counts this close to full scale mean the input clipped
 WIRINGS = ("unbalanced", "balanced")
 INPUT_PEAK_LIMIT_V = 40.0       # peak, DC included, on an analyzer input: they take 40 V RMS (56 V at the peak, DC included)
-INPUT_OVER_MARGIN = 1.02        # a block reading this much over it stops the outputs (sweeps and searches aim at it exactly)
+INPUT_OVER_DB = 0.1             # a peak more than this over it is past it (40.5 V): a level held at it (sweeps and searches
+INPUT_OVER_MARGIN = 10 ** (INPUT_OVER_DB / 20)   # aim at it exactly) is not; the stop and every check use this one figure
 RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
 _RATE_CHANGED_AT: Dict[str, float] = {}   # per analyzer serial: when this process last changed its sample rate
-REACH_WINDOW_S = 0.1            # what a run reached (QA403.reach): the highest RMS over this long
+REACH_WINDOW_S = 0.2            # what a run reached (QA403.reach): the highest RMS over a Hann window this long (top_rms)
 
 
 def top_rms(x: np.ndarray, fs: int) -> float:
-    """The highest RMS, volts, over any REACH_WINDOW_S of x, its mean taken off (the analyzer's own offset is not the
-    device's). Each window is Hann-weighted and they overlap by half, so a low tone that doesn't fit a window a whole
-    number of times reads its own RMS (within 0.01 dB from 33 Hz up) rather than what the window's ends add or leave out."""
+    """The highest RMS, volts, over any REACH_WINDOW_S of x, each window Hann-weighted (its weights add up to a tenth
+    of a second) and a quarter of one from the next, its mean taken off (the analyzer's own offset is not the device's).
+    A tone reads its own RMS whether or not it fits a window a whole number of times (within 0.01 dB from 20 Hz up,
+    0.05 dB from 12.5 Hz), and a multitone or NPR within about half a dB of its RMS: a plain tenth of a second reads a
+    low tone up to 0.4 dB high, and a Hann window a tenth of a second long a multitone about 1 dB high. A block no
+    longer than one window: the whole block, Hann-weighted."""
     x = np.asarray(x, dtype=float)
     if x.size == 0:
         return 0.0
@@ -67,7 +71,7 @@ def top_rms(x: np.ndarray, fs: int) -> float:
         return float(np.sqrt(sq @ w / w.sum()))
     w = np.hanning(win + 2)[1:-1]
     top = float(sq[-win:] @ w)                      # the block's end: a window ending there
-    for off in (0, win // 2):
+    for off in range(0, win, max(1, win // 4)):
         k = (sq.size - off) // win
         if k:
             top = max(top, float((sq[off:off + k * win].reshape(k, win) @ w).max()))
@@ -106,7 +110,7 @@ def input_peaks(raw_l: np.ndarray, raw_r: np.ndarray, input_range: int, cal: Tup
 
 
 def input_over_of(peaks: Tuple[Tuple[float, bool], ...]) -> Optional[dict]:
-    """{channel, peakV, read, words} when an input read past INPUT_PEAK_LIMIT_V (with INPUT_OVER_MARGIN), the higher
+    """{channel, peakV, read, words} when an input read past INPUT_PEAK_LIMIT_V (by more than INPUT_OVER_DB), the higher
     one named first; None otherwise. peaks: input_peaks'."""
     over = [(v, clip, c) for c, (v, clip) in zip("LR", peaks) if v > INPUT_PEAK_LIMIT_V * INPUT_OVER_MARGIN]
     if not over:

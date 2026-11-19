@@ -347,3 +347,23 @@ def test_a_verdict_says_whether_limits_were_on_and_is_in_force_only_then():
     assert LM.in_force(old, {"thd": -100.0, "on": True}) is True and LM.in_force(old) is True
     assert LM.in_force(dict(on, limitsOn=False), {"on": True}) is False                 # the verdict's own flag decides
     assert LM.in_force(None, {"on": True}) is False
+
+
+def test_rules_whose_readings_a_run_has_not_give_no_verdict_never_a_pass_api2_11(tmp_path):
+    # a measurement with no limit of its own and two rules on readings it doesn't have (typing slips): nothing was graded,
+    # so there is no verdict, in the run's results, the runs list, the log and the report alike
+    from app.report import make_report
+    c = controller(tmp_path)
+    c.patch_settings({"gen": {"signal": "Sine", "duration": 1.0, "fft": 8192, "level": -20}})
+    c.set_limit_rules([{"meas": "gen", "reading": "THD+N (typo)", "max": -200.0}, {"meas": "gen", "reading": "Levl", "min": 10.0}])
+    j = run(c, "gen")
+    rid = j["runIds"][-1]
+    assert j["results"][-1]["verdict"] is None and c.results("gen")["verdict"] is None
+    assert [r for r in c.runs() if r["id"] == rid][0]["verdict"] is None
+    assert [e for e in c.log() if e["kind"] == "run"][-1].get("verdict") is None
+    rep = make_report(c, "csv", [rid])
+    assert not [g for g in rep["grades"] if g["runId"] == rid and g["grade"] == "pass"]
+    # one rule read beside them: graded on that one, the others not read
+    c.set_limit_rules([{"meas": "gen", "reading": "Levl", "min": 10.0}, {"meas": "gen", "reading": "Level", "channel": "L", "min": -40.0}])
+    v = c.results("gen")["verdict"]
+    assert v["pass"] and [x["state"] for x in v["more"]] == ["not read", "pass"]

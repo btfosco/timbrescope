@@ -678,6 +678,23 @@ def test_the_top_rms_reads_a_low_tone_s_own_rms():
     assert top_rms(np.zeros(100), fs) == 0.0 and top_rms(np.array([]), fs) == 0.0
 
 
+def test_the_top_rms_reads_a_multitone_near_its_own_rms():
+    """A multitone or NPR held under a load's rating was called over it: Hann windows a tenth of a second long read a
+    multitone about 1 dB over its RMS (6.61 V for 5.91 V, 5.46 W for 4.37 W into 8 ohm), since their weights add up to
+    only half of that; a plain tenth of a second reads 0.37 dB over. Windows twice as long read it within 0.3 dB, NPR
+    within 0.6, and a tone as before."""
+    import math
+    from app import engine as E  # noqa: F401  (app.imd imports through the engine)
+    from app import imd as I
+    from qa403.analyzer import top_rms
+    for std, n, fs, most in (("Multitone", 32768, 48000, 0.3), ("Multitone", 65536, 48000, 0.3), ("NPR", 65536, 48000, 0.6),
+                             ("Multitone", 65536, 96000, 0.3)):
+        unit, _ = I.periodic_wave(std, I.periodic_plan(std, fs, n), n)
+        x = 6.0 * np.tile(unit, 2)
+        over = 20 * math.log10(top_rms(x, fs) / float(np.sqrt(np.mean((x - x.mean()) ** 2))))
+        assert 0.0 <= over < most, (std, n, fs, over)
+
+
 # -- a block past what the inputs take stops the outputs there and then (safety2-6) ------------------------------------
 
 def test_a_block_past_the_inputs_limit_disarms_and_nothing_plays_until_cleared():

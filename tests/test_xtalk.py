@@ -300,16 +300,26 @@ def test_the_csv_puts_each_direction_at_its_own_tones(monkeypatch, tmp_path):
 
 def test_a_sweep_that_clips_on_a_pinned_range_says_so_rather_than_failing():
     """channels-4: the left-driven sweep clipped on a pinned range, the right-driven one was never recorded, and the
-    analysis failed with the error "'RR'"; both are recorded now and the clip is a check, as tone by tone."""
-    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, crosstalk_db_1k=-80.0, dut_gain_db=12.0)
-    qa = QA403(fake, relock_s=0)
-    qa.connect()
-    qa.arm(ST.CEILING_DBV, output="balanced")
-    s = ST.validate_patch(ST.defaults(), {"xtalk": {"method": "Sweep", "len": 65536, "level": 0.0, "range": 0}})
-    raw = X.acquire(E.Ctx(qa, s))
-    assert raw.meta["overloaded"] and set(raw.arrays) == {"stim", "LL", "LR", "RL", "RR"}
-    r = X.analyse(raw, s)
-    assert {"level": "bad", "text": "The input clipped: choose a higher input range."} in r["checks"]
+    analysis failed with the error "'RR'". The left sweep's level isn't known once it clipped, so the right one isn't
+    played at it (gate-b6-n1): the run stops there saying why; a clip on the right sweep, the last, is a check."""
+    class HotterRight:
+        def apply(self, v, fs, delay, key):
+            return v * 4.0 if key == "in IN R" else v
+    for gain, hot, level in ((12.0, None, 0.0), (0.0, HotterRight(), 0.0)):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, crosstalk_db_1k=-80.0, dut_gain_db=gain, dut_in=hot)
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"xtalk": {"method": "Sweep", "len": 65536, "level": level, "range": 6}})
+        if hot is None:
+            with pytest.raises(E.MeasureError, match="The sweep on the left output clipped the input on its [+]6 dBV range"
+                                                     ".*rather than sweep the right output too"):
+                X.acquire(E.Ctx(qa, s))
+            continue
+        raw = X.acquire(E.Ctx(qa, s))
+        assert raw.meta["overloaded"] and set(raw.arrays) == {"stim", "LL", "LR", "RL", "RR"}
+        r = X.analyse(raw, s)
+        assert {"level": "bad", "text": "The input clipped: choose a higher input range."} in r["checks"]
 
 
 def test_a_worst_that_is_a_bound_keeps_its_less_than_in_the_reports_figure(monkeypatch):

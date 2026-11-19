@@ -346,8 +346,7 @@ def _grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] 
     curve = grade_curve(m, results, extra["curves"][m]) if (extra.get("curves") or {}).get(m) and m in CURVED else None
     graded = [x for x in more if x["ok"] is not None]
     if v is None and not graded and curve is None:
-        return None if not more else {"metric": "Limits on readings", "limit": None, "values": {}, "pass": True, "perChannel": {},
-                                      "own": None, "more": more, "curve": None, "marginal": False, "nothingRead": True}
+        return None                                    # nothing was graded (no own limit, no rule read, no curve): no verdict, never a pass
     out = dict(v) if v else {"metric": "Limits on readings" if graded else "Limit curve", "limit": None, "values": {}, "perChannel": {}}
     out["own"] = None if v is None else bool(v["pass"])
     ok = (v is None or v["pass"]) and all(x["ok"] for x in graded) and (curve is None or curve["pass"])

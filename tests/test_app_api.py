@@ -751,3 +751,93 @@ def test_get_runs_gives_a_verdict_only_for_a_run_kept_with_limits_on(app):
     assert runs[on]["verdict"] is True and runs[on]["limitsOn"] is True
     kept = c.run_record(off)["verdict"]
     assert kept["pass"] is True and kept["limitsOn"] is False
+
+
+def _cli_on(srv, monkeypatch, capsys):
+    """python -m app.client against this demo server (never the default api.json): (exit code, what it printed)."""
+    from app import client as C
+    real = C.Client
+    monkeypatch.setattr(C, "Client", lambda *a, **k: real(srv.url, srv.token))
+
+    def cli(*args):
+        capsys.readouterr()
+        try:
+            code = C.main([str(x) for x in args])
+        except SystemExit as e:
+            code = e.code
+        return code, capsys.readouterr().out
+    return cli
+
+
+def test_the_command_line_s_readings_say_what_passed_what_failed_and_a_marginal_pass_api2_14(app, capsys, monkeypatch):
+    c, ctl, srv, tmp = app
+    cli = _cli_on(srv, monkeypatch, capsys)
+    c.connect(demo=True)
+    c.hookup()
+    c.confirm_hookup(by="the test")
+    c.run("thd", wait=True)
+    c.set(limits={"thd": -60})
+    # the own limit passes and a limit on Gain fails: the Gain rule is named as failed, THD+N's own limit as passed
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": 3}])
+    code, out = cli("readings", "thd")
+    lines = [x.strip() for x in out.splitlines()]
+    assert code == 0 and "FAIL" in lines, out
+    assert [x for x in lines if x.startswith("THD+N, limit -60.0 dB: pass")], out
+    assert [x for x in lines if x.startswith("Gain, at least 3.00 dB: fail")], out
+    # a rule inside its margin: MARGINAL, never a plain PASS
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -1, "max": 0.02, "margin": 0.5}])
+    assert c.readings("thd")["verdict"]["marginal"]
+    code, out = cli("readings", "thd")
+    lines = [x.strip() for x in out.splitlines()]
+    assert "MARGINAL" in lines and "PASS" not in lines and [x for x in lines if x.startswith("Gain, ") and x.split(": ")[1].startswith("marginal")], out
+    # a rule on a reading the run hasn't: said not read, and why
+    c.set_limit_rules([{"meas": "thd", "reading": "Levl", "min": 3}])
+    code, out = cli("readings", "thd")
+    assert "Levl: not read: no reading of that name in this run" in out and "PASS" in out.split(), out
+
+
+def test_the_command_line_sets_a_text_setting_to_what_was_typed_api2_15(app, capsys, monkeypatch):
+    c, ctl, srv, tmp = app
+    cli = _cli_on(srv, monkeypatch, capsys)
+    code, out = cli("set", "session.model=300")
+    assert code == 0 and json.loads(out)["settings"]["session"]["model"] == "300", out
+    code, out = cli("set", "session.operator=1e3", 'session.device="Line stage"')
+    s = json.loads(out)["settings"]["session"]
+    assert code == 0 and s["operator"] == "1e3" and s["device"] == "Line stage", out
+    code, out = cli("set", "thd.freq=1000")                  # a number setting still takes a number
+    assert code == 0 and json.loads(out)["settings"]["thd"]["freq"] == 1000, out
+
+
+def test_runs_side_by_side_are_analysed_as_the_page_is_set_unless_asked_as_measured(app):
+    """consistency2-3: the table took each run as it was measured, so a second noise run made after Weighting was set to A
+    read 2.6 dB quieter than the first, and the run on show's column contradicted its own tile once the page was set back."""
+    c, ctl, srv, tmp = app
+    c.connect()
+    c.set(noise={"fft": 16384, "weight": "None"})
+    c.confirm_hookup(key=c.hookup()["key"], by="pytest")
+    first = c.run("noise", wait=True)["runIds"][-1]
+    c.set(noise={"weight": "A"})
+    second = c.run("noise", wait=True)["runIds"][-1]
+    c.set(noise={"weight": "None"})
+    c.overlays("noise", [first])
+    t = c.compare("noise")
+    assert [r["id"] for r in t["runs"]] == [first, second] and t["analysis"] == "now"
+    assert t["analysisWords"].startswith("Analysed again on ") and t["differs"] == [] and all(r["note"] is None for r in t["runs"])
+    cells = next(r for r in t["rows"] if r["reading"] == "Noise (band, weighting)")["L"]
+    a, b = (float(x.split()[0]) for x in cells)
+    assert abs(a - b) < 0.3                                              # the same noise, analysed alike
+    shown = c.results("noise")["results"]["channels"]["L"]["rms"]
+    assert b == round(shown, len(cells[1].split()[0].split(".")[1]))     # the run on show's column is its tile's figure
+    m = c.compare("noise", analysis="measured")
+    cells = next(r for r in m["rows"] if r["reading"] == "Noise (band, weighting)")["L"]
+    a2, b2 = (float(x.split()[0]) for x in cells)
+    assert b2 - a2 < -2.0 and m["analysis"] == "measured" and "Weighting" in m["differs"]
+    assert m["analysisWords"].startswith("As measured") and "Weighting differs between the runs" in m["analysisWords"]
+    text = c.compare("noise", csv=True)
+    assert text.splitlines()[0].startswith('analysis,"Analysed again on ') and text.splitlines()[1].startswith("reading,")
+    assert "Weighting differs" in c.compare("noise", csv=True, analysis="measured").splitlines()[0]
+    saved = c.save_compare("noise", analysis="measured")
+    assert saved["analysis"] == "measured" and Path(saved["path"]).read_text(encoding="utf-8").startswith('analysis,"As measured')
+    with pytest.raises(ClientError) as e:
+        c.compare("noise", analysis="later")
+    assert e.value.status == 400 and e.value.code == "bad_analysis"

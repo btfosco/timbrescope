@@ -1011,7 +1011,8 @@ def regulated_summary(meta: dict) -> Optional[dict]:
     """A regulated sweep: at how many steps the output was held within REGULATE_TOL_DB, and where it wasn't. The steps
     left out (missing) count among the steps, never as held. capped: where the generator reached the ceiling (at any
     reading, one that came back later too) or was stopped short of a limit, cappedWhy saying which ("ceiling", "limit");
-    lost: where the held input heard no tone on a reading, and the generator was held there."""
+    lost: where the held input heard no tone on a reading, and the generator was not raised on it (lostLast: that
+    reading ended the take; a run kept before lostLast was had only those, in lost)."""
     rs = [(m["f"], m.get("regulated")) for m in meta.get("steps") or [] if m.get("regulated")]
     ms = [(m["f"], m.get("regulated")) for m in meta.get("missing") or [] if m.get("regulated")]
     if not rs and not ms:
@@ -1019,8 +1020,13 @@ def regulated_summary(meta: dict) -> Optional[dict]:
     capped = [(f, r) for f, r in rs + ms if r["capped"] or r.get("ceilingTries")]
     return {"steps": len(rs) + len(ms), "held": sum(1 for _, r in rs if r["held"]), "capped": [num(f, 4) for f, _ in capped],
             "cappedWhy": [r.get("why") or "ceiling" for _, r in capped],
-            "missed": [num(f, 4) for f, r in rs if not r["held"] and not r["capped"] and not r.get("lost")],
+            "missed": [num(f, 4) for f, r in rs if not r["held"] and not r["capped"] and not _lost_last(r)],
             "lost": [num(f, 4) for f, r in rs + ms if r.get("lost")], "tolDb": REGULATE_TOL_DB}
+
+
+def _lost_last(r: dict) -> bool:
+    """A regulated step's take ended on a reading whose held input heard no tone (a run kept before lostLast was: lost)."""
+    return bool(r.get("lostLast", r.get("lost")))
 
 
 def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
@@ -1057,7 +1063,10 @@ def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
                                              f"after {REGULATE_TRIES} readings: a device whose gain changes with level there."})
     retaken = set(meta.get("retaken") or [])
     for fs, how in (([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] in retaken], "the step was taken again"),
-                    ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken], "the step was kept as read"),
+                    ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken and _lost_last(m["regulated"])],
+                     "the step was kept as read"),
+                    ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken and not _lost_last(m["regulated"])],
+                     "the step was read again, lower, and kept from a reading that held its tone"),
                     ([m["f"] for m in gone if m["regulated"].get("lost")], "the step was left out")):
         if fs:
             out.append({"level": "warn", "text": f"At {W.where(fs)} the held input (IN {meta.get('channels', 'L')[0]}) heard no tone: "
@@ -1352,6 +1361,50 @@ def recorded_top_dbv(blocks, fs: int) -> Optional[float]:
     return 20 * math.log10(top) if top > 0 else None
 
 
+def stop_past_or_clipped(s: dict, rec, fs: int, what: str, then: str, reread: bool = False) -> None:
+    """Called before anything more plays at the level `rec` was played at (`then` says what would: "sweep the right
+    output too"): raises where `rec` (`what` played it: "The sweep on the left output") put more at the device's output
+    than input_limit_dbv allows (the highest RMS over any tenth of a second, either input, as the parts check after a run
+    reads it), or clipped. A clipped recording read less than the output put out, so its level isn't known: past the
+    limit it is said as "at least" what it read; under it, whether it stayed within can't be told, and that stops the
+    run too, as the analyzer's inputs could have taken more than INPUT_PEAK_LIMIT_V. `reread`: what plays next is the
+    same once more on the top input range (reread_on_top), which reads its level: a clip is left to that, except where
+    a part's rating (the load's, a divider's) is what holds the level, which stops at the clip as it always has."""
+    top = recorded_top_dbv((rec.left, rec.right), fs)
+    lim = input_limit_dbv(s)
+    part, why = parts_limit(s)
+    held = part is not None and part <= lim + 1e-9           # a part's rating holds the level, not the analyzer's inputs
+    clipped = bool(rec.overloaded)
+    past = top is not None and top > lim + 0.1
+    if not past and not (clipped and (held or not reread)):
+        return
+    limit = why if held else f"the {lim:+.1f} dBV there that the analyzer's inputs allow"
+    if past:
+        least = "at least " if clipped else ""                # a clipped recording reads less than the output was
+        raise MeasureError(W.minus(f"{what} put {least}{W.volts(10 ** (top / 20), 4)} RMS ({top:+.1f} dBV) at the device's "
+                                   f"output, more than {limit}: the run stopped there rather than {then}. Lower the level."))
+    read = f" (at least {W.volts(10 ** (top / 20), 4)} RMS, {top:+.1f} dBV, was read)" if top is not None else ""
+    raise MeasureError(W.minus(f"{what} clipped the input on its {rec.input_range:+d} dBV range, so the level it put at the "
+                               f"device's output isn't known{read}: whether it stayed within {limit} can't be told, and "
+                               f"the run stopped there rather than {then}. Lower the level, or choose a higher input range."))
+
+
+def reread_on_top(ctx: "Ctx", play: Callable[[], Any], rng: int, what: str) -> int:
+    """Auto, after a recording on input range `rng` clipped (stop_past_or_clipped with reread=True let it by): the same
+    played once more, `play()`, on the top input range, which reads any level past what the inputs may take, rather
+    than a range at a time up, each played again at a level not known (a sweep that clipped on 0 dBV played on 0, +6
+    and +12 dBV before it was read). Stopped there where that passes input_limit_dbv (`what` names it: "The sweep on the
+    left output"); else the range its peak needs, the one above `rng` at the least."""
+    qa = ctx.qa
+    ranges = SW.P.INPUT_RANGES_DBV
+    ctx.check()
+    _set_range(ctx, ranges[-1])
+    rec = play()
+    stop_past_or_clipped(ctx.settings, rec, qa.sample_rate, f"{what}, played again on the {ranges[-1]:+d} dBV range to read its level,",
+                         "play it again")
+    return max(ranges[ranges.index(rng) + 1], auto_range(qa, _peak_as_sine_dbv(rec)))
+
+
 def raw_top_dbv(raw) -> Optional[float]:
     """The highest RMS level at the device in any tenth of a second of a run's recordings, either input, dBV, for a
     measurement whose results give no RMS level (RAW_LEVEL_MEAS: a frequency response's sweep, noise or steps, a
@@ -1366,7 +1419,9 @@ def raw_top_dbv(raw) -> Optional[float]:
 # Measurements whose inputs don't read the rated load throughout: Output impedance's second pass reads its second load
 # (held to that load's own rating as it runs), its input side the device's input. Their parts check reads the results.
 REACH_LEVEL_EXCEPT = ("zout",)
-INPUT_PEAK_TOL_DB = 0.1            # a peak this much over INPUT_PEAK_LIMIT_V is past it: a level held at the limit is not
+from qa403.analyzer import INPUT_OVER_DB as INPUT_PEAK_TOL_DB  # noqa: E402  a peak this much over INPUT_PEAK_LIMIT_V is past
+# it: a level held at the limit is not. The driver's stop (qa403.analyzer.input_over_of) uses the same figure, so a red
+# check past the limit and the outputs stopping for it agree (to the 3 decimals of a volt reach keeps).
 
 
 def _reach_of(reach) -> Dict[str, dict]:
@@ -1411,7 +1466,7 @@ def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None, reach:
     reached = [r.get("rmsDbv") for c, r in _reach_of(reach).items() if c == "L" or results.get("reference") != "Right input"]
     reached = [v for v in reached if isinstance(v, (int, float)) and math.isfinite(v)]
     if _reach_of(reach) and results.get("meas") not in REACH_LEVEL_EXCEPT:
-        return checks + _parts_words(results, s, max(reached) if reached else None, lim, why)
+        return checks + _parts_words(results, s, max(reached) if reached else None, lim, why, REACH_SPAN)
     top = raw_top if isinstance(raw_top, (int, float)) and math.isfinite(raw_top) else None
     lt = results.get("levelTop")                       # a stepped sweep's every block, kept or not (qa403.sweep's top_dbv)
     if isinstance(lt, (int, float)) and math.isfinite(lt):
@@ -1431,8 +1486,14 @@ def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None, reach:
     return checks + _parts_words(results, s, top, lim, why)
 
 
-def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: str) -> List[dict]:
-    """The parts check's words for the highest RMS level reached at the device (top, dBV) against lim (parts_limit)."""
+# What reach's RMS is over (qa403.analyzer.top_rms: Hann windows of REACH_WINDOW_S, 0.2 s): a multitone's or NPR's
+# loudest window reads up to half a dB over its RMS over the whole run, so the check says which it gives.
+REACH_SPAN = " over its loudest fifth of a second"
+
+
+def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: str, span: str = "") -> List[dict]:
+    """The parts check's words for the highest RMS level reached at the device (top, dBV) against lim (parts_limit);
+    span: what that RMS is over, said after it (REACH_SPAN), or nothing."""
     if top is None or top <= lim + 0.1:
         if results.get("overloaded") is True:          # a clipped recording reads less than the output was
             least = f" (at least {10 ** (top / 20):.4g} V RMS was read)" if top is not None else ""
@@ -1441,7 +1502,7 @@ def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: 
         return []
     volts, load = 10 ** (top / 20), load_ohms(s)
     return [{"level": "bad", "text": f"The output reached {volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
-                                     + f": more than {why}. Let the part cool, and lower the level or fit a part rated for it."}]
+                                     + f"{span}: more than {why}. Let the part cool, and lower the level or fit a part rated for it."}]
 
 
 def _range_for(qa, setting, expected_dbv: float) -> int:
@@ -3681,14 +3742,26 @@ def acquire_fr(ctx: Ctx) -> Raw:
         _emphasis_top(ctx, "fr", dbv, f2)
         full, block = signals.log_sweep(f1, f2, dbv, fs, n, fade_s=float(g["fade"]) / 1000.0,
                                         shape=(lambda f: emphasis_db(g, f)) if g.get("emph") == "RIAA inv" else None)
-    rng = _range_for(qa, g["range"], dbv + gain)
+    def play():
+        return qa.record_waveform(n, left=full if "L" in chans else None, right=full if "R" in chans else None)
+    what = "The noise" if g["method"] == "Noise" else "The sweep"
+    if g["range"] == "Auto" and drive is None:
+        # at the generator's level the device's gain isn't known: a short piece of the stimulus on the top range finds
+        # the range, rather than the whole of it played a range at a time up from the generator's level, each at a
+        # level not known while the input clipped
+        rng = _fr_probe_range(ctx, g, dbv, f1, f2, n, chans)
+    else:
+        rng = _range_for(qa, g["range"], dbv + gain)
     while True:
         ctx.progress(0, 1, "Playing noise" if g["method"] == "Noise" else "Sweeping")
         _set_range(ctx, rng)
-        rec = qa.record_waveform(n, left=full if "L" in chans else None, right=full if "R" in chans else None)
-        if not (rec.overloaded and g["range"] == "Auto" and rng < 42):
+        rec = play()
+        if not (rec.overloaded and g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]):
             break
-        rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
+        # clipped, so its level isn't known: played once more on the top range, which reads it (stopped there past the
+        # limit), then on the range it needs; stopped at the clip where a part's rating holds the level
+        stop_past_or_clipped(s, rec, fs, what, "play it again on a higher input range", reread=True)
+        rng = reread_on_top(ctx, play, rng, what)
         ctx.check()
     arrays = {"stim": (period if periodic else block).astype(np.float32), "L": rec.left.astype(np.float32), "R": rec.right.astype(np.float32)}
     stim_rms = float(np.sqrt(np.mean(np.asarray(block, dtype=float) ** 2)))        # the stimulus's own RMS: its peaks reach a sine's at the level
@@ -3701,6 +3774,8 @@ def acquire_fr(ctx: Ctx) -> Raw:
         ls, rs = [rec.left.astype(np.float32)], [rec.right.astype(np.float32)]
         for k in range(1, sweeps):
             ctx.check()
+            # not played again past the limit, nor after one that clipped, whose level isn't known
+            stop_past_or_clipped(s, rec, fs, f"Sweep {k} of {sweeps}", "sweep again")
             ctx.progress(k, sweeps, f"Sweep {k + 1} of {sweeps}")
             rec = qa.record_waveform(n, left=full if "L" in chans else None, right=full if "R" in chans else None)
             over = over or rec.overloaded
@@ -3716,6 +3791,34 @@ def acquire_fr(ctx: Ctx) -> Raw:
                      "output_range": qa.output_range, "overloaded": over, "out_wiring": w["out"],
                      "in_wiring": w["in"], "emph": g.get("emph", "None") if g["method"] == "Chirp" else "None",
                      "emph_top": g.get("emphTop", "Unlimited") if g["method"] == "Chirp" else "Unlimited"}, **extra))
+
+
+FR_PROBE_FRAMES = 32768         # the piece of a sweep or noise played on the top range to find an Auto range, at 48 kHz
+
+
+def _fr_probe_range(ctx: Ctx, g: dict, dbv: float, f1: float, f2: float, n: int, chans: str) -> int:
+    """Auto, a Chirp or Noise response at the generator's level: a short sweep over the same band at the same level and
+    shape (a short noise of the same colour and peaks, for Noise) read on the top input range, which it doesn't clip;
+    stopped there where it puts more at the device's output than input_limit_dbv, else the range its peak needs. A
+    sweep or noise whose level comes out higher after all is read again on the top range (reread_on_top). The piece's
+    RMS is not the whole's: plain noise is played even for Periodic noise (about 3 dB more RMS at the same peaks), and
+    a short shaped sweep reads under the whole's loudest tenth of a second, so the whole can pass a limit this let by."""
+    qa = ctx.qa
+    fs = qa.sample_rate
+    m = min(n, FR_PROBE_FRAMES * max(1, fs // 48000))
+    if g["method"] == "Noise":
+        x, _ = signals.noise(g["noise"], dbv, fs, m, f1, f2)
+        what = "A short piece of the noise"
+    else:
+        x, _ = signals.log_sweep(f1, f2, dbv, fs, m, fade_s=float(g["fade"]) / 1000.0,
+                                 shape=(lambda f: emphasis_db(g, f)) if g.get("emph") == "RIAA inv" else None)
+        what = "A short sweep at the run's level"
+    ctx.check()
+    ctx.progress(0, 1, f"Setting the input range: {what[0].lower() + what[1:]} on {SW.P.INPUT_RANGES_DBV[-1]:+d} dBV")
+    _set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
+    rec = qa.record_waveform(m, left=x if "L" in chans else None, right=x if "R" in chans else None)
+    stop_past_or_clipped(ctx.settings, rec, fs, what, "play the whole of it")
+    return auto_range(qa, _peak_as_sine_dbv(rec))
 
 
 def _interp_phase(f, phase_deg, at, reach: float = 1.05):
@@ -4940,11 +5043,11 @@ def sweep_floors(raw: Raw, lo: float, hi: float, win: str, wt: str) -> Dict[tupl
     return out
 
 
-def floors_of(raw: Raw, g: dict) -> Optional[List[dict]]:
+def floors_of(raw: Raw, g: dict, s: Optional[dict] = None) -> Optional[List[dict]]:
     """[{range, outputRange, L, R}]: the generator-off noise, dBV, on each (input range, output range) the sweep used;
-    None when it wasn't read."""
+    None when it wasn't read. s: the settings, for the project's weighting curve where the weighting uses it."""
     lo, hi = band_of(g, raw.fs)
-    fl = sweep_floors(raw, lo, hi, WINDOW_KEYS[g["win"]], weighting_of(g))
+    fl = sweep_floors(raw, lo, hi, WINDOW_KEYS[g["win"]], weighting_of(g, s))
     return [{"range": r, "outputRange": o, "L": num(v["L"], 2), "R": num(v["R"], 2)}
             for (r, o), v in sorted(fl.items(), key=lambda kv: (kv[0][0], -999 if kv[0][1] is None else kv[0][1]))] or None
 
@@ -5372,7 +5475,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "outside": dict(outside, ref=ref, fit=g.get("fit", "Resample")) if outside else None,
             "drive": raw.meta.get("drive"), "loadOhms": raw.meta.get("load_ohms") or None,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
-            "floors": floors_of(raw, g),
+            "floors": floors_of(raw, g, s),
             "summary": f"{len(steps)} {'tones heard' if outside else 'steps'} · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB" + proof_note(raw.meta),
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or []),
             "levelTop": num(raw.meta.get("top_dbv"), 2), "regulated": regulated_summary(raw.meta),
@@ -5747,7 +5850,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
             "stepDb": None if g.get("plan") == "Custom" else float(g["step"]), "stopAt": g["stopAt"],
             "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
-            "floors": floors_of(raw, g), "summary": summary, "checks": checks, "levelTop": num(raw.meta.get("top_dbv"), 2),
+            "floors": floors_of(raw, g, s), "summary": summary, "checks": checks, "levelTop": num(raw.meta.get("top_dbv"), 2),
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or [])}
 
 
@@ -5990,6 +6093,21 @@ def graded_channels(meas: str, results: dict) -> str:
     return (results or {}).get("channelsPlayed") or ((results or {}).get("tone") or {}).get("channels") or "LR"
 
 
+def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Optional[str]]:
+    """(the figure an IMD channel is graded by, or None; the words when it can't be graded). A reading with products
+    under the noise lies between the seen sum (imd, a sweep's worst) and the most those products can add (imdMax,
+    worstMax): graded by the top where that is under the limit, by the seen sum where that is over it, and left
+    ungraded where the limit lies between, with words saying so. A sweep read all below the noise stays ungraded."""
+    r = ((results or {}).get("channels") or {}).get(c) or {}
+    single = results.get("mode") == "Single"
+    lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
+    if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
+        return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
+    up = math.ceil(hi * 10 - 1e-9) / 10
+    return None, (f"{c}: {'IMD' if single else 'the worst IMD'} lies between {lo:.1f} and {up:.1f} dB (products under the noise "
+                  f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not graded.")
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -6001,6 +6119,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     rel_ref = meas == "fr" and results.get("reference") == "Right input"
     played = graded_channels(meas, results)
     vals = {}
+    unsure: Dict[str, str] = {}                       # IMD: channels whose range straddles the limit, with the words
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -6019,7 +6138,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         elif meas == "wave":
             v = r.get("overshootPct") if results.get("shape") == "Square" else None
         elif meas == "imd":
-            v = r.get("imd") if results.get("mode") == "Single" else r.get("worst")
+            v, why = imd_judged(results, c, float(lim))
+            if why:
+                unsure[c] = why
         elif meas == "xtalk":
             v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
         elif meas == "pop":
@@ -6046,6 +6167,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         metric = "S/N against " + snr_ref_words(float(results.get("snrRef") or 0.0), results.get("ratedDbv"), results.get("rated"))
     passes = {c: (v >= lim if floor_rule else v <= lim) for c, v in vals.items()}
     out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes, "atLeast": floor_rule}
+    if unsure:
+        out["unsure"] = unsure
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
     # averaging, and switching any of them flipped PASS/FAIL with no note
     under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}

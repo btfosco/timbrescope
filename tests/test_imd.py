@@ -120,10 +120,12 @@ def test_the_imd_stop_still_stops_a_clipping_device():
     span = dict(mode="Sweep", step=5.0, fft=32768, **{"from": -40.0, "to": 0.0})
     for std, word in (("Multitone", "TD+N reached"), ("SMPTE", "IMD reached")):
         free, _ = run(qa_with(dut_gain_db=20.0, dut_clip_v=4.0), std=std, stopAt="Off", **span)
-        over = next(i for i, st in enumerate(free["steps"]) if st["L"]["imd"] > -40.0)
+        mine = lambda res: [st for st in res["steps"] if (st["dbv"] + 40.0) % 5.0 == 0]     # the sweep's own steps, not those refining 1 %
+        over = next(i for i, st in enumerate(mine(free)) if st["L"]["imd"] > -40.0)
         r, _ = run(qa_with(dut_gain_db=20.0, dut_clip_v=4.0), std=std, stopAt=1, **span)
         assert r["stopped"] and r["stopped"].startswith(word), (std, r["stopped"])
-        assert over + 1 <= len(r["steps"]) <= over + (2 if std == "Multitone" else 1), (std, over, len(r["steps"]))
+        own = mine(r)
+        assert over + 1 <= len(own) <= over + (2 if std == "Multitone" else 1), (std, over, len(own))
 
 
 def test_a_reading_after_a_dash_is_not_the_imd_stop_s_first_step():
@@ -154,8 +156,10 @@ def test_the_imd_stop_s_step_before_is_the_step_before(monkeypatch):
         s = ST.defaults()
         s["imd"].update(std="SMPTE", mode="Sweep", step=10.0, stopAt=1, fft=32768, **{"from": -60.0, "to": 0.0})
         raw = I.acquire(E.Ctx(qa_with(), s))
-        assert len(raw.meta["steps"]) == at, (script, raw.meta["stopped"])
-        assert raw.meta["stopped"] and raw.meta["stopped"].endswith(f"above the -40.0 dB stop, at step {at}"), (script, raw.meta["stopped"])
+        # the sweep's own steps; any refining where IMD reaches 1 % lie below the stop, and the step it names is its row by level
+        assert len(raw.meta["steps"]) - raw.meta["refined"] == at, (script, raw.meta["stopped"])
+        row = [st["dbv"] for st in raw.meta["steps"]].index(-60.0 + 10.0 * (at - 1)) + 1
+        assert raw.meta["stopped"] and raw.meta["stopped"].endswith(f"above the -40.0 dB stop, at step {row}"), (script, raw.meta["stopped"])
 
 
 def test_second_order_sidebands_match_theory():
@@ -817,7 +821,8 @@ def test_a_sweep_s_worst_is_under_its_quietest_unseen_step_s_bound_not_the_last_
     r, _ = run(qa_with(distortion=(3e-5, 0.0)), **sweep)     # seen only at the loudest step
     ch = r["channels"]["L"]
     assert ch["worst"] is not None and ch["unseenBound"] > ch["worst"]
-    assert f"{W.pct_of_db(ch['worst'])} (< {W.pct_of_db(ch['unseenBound'])} where below the noise)" in r["summary"]
+    assert ch["worstMax"] >= ch["unseenBound"]
+    assert f"{W.pct_of_db(ch['worst'])} (< {W.pct_of_db(ch['worstMax'])} with what is under the noise)" in r["summary"]
 
 
 def test_sidebands_on_a_multiple_of_the_mains_are_warned_of_not_only_a_low_tone_on_the_mains():
@@ -1159,3 +1164,203 @@ def test_the_standards_and_the_recipes_pairs_are_not_refused():
                         I._refuse_unreadable_pair(g["std"], s["imd"], f1, f2, how, fs, n, mains)
                     assert I.product_clashes(g["std"], f1, f2, fs, n, how["kind"], how["max_order"]) == [] or g["std"] == "Custom", (g, fs, n)
                     assert I.products(g["std"], f1, f2, fs, how["kind"], how["max_order"], n=n), (g, fs, n)
+
+
+def _sidebands_under_the_gate(under_db=2.0):
+    """SMPTE to the standard's 13 orders on a signal whose 12 sideband pairs each stand `under_db` under the gate: the
+    device's IMD is known (each pair's voltage sum, the orders as powers)."""
+    fs, n = 48000, 65536
+    f1, f2 = signals.bin_centred(60.0, fs, n), signals.bin_centred(7000.0, fs, n)
+    t = np.arange(n) / fs
+    w1 = 2 * np.pi * f1 * t
+    a1, a2 = I.amplitudes(-6.0, 4.0)
+    sigma = 1e-6
+    mo = I.standard_max_order("SMPTE", "Sidebands", f1)
+    thr = I.seen_gate(2 * (mo - 1), 1, I.WINDOW) * 9 * 2 * sigma ** 2 / n
+    m = 2 * math.sqrt(2 * thr) * 10 ** (-under_db / 20) / a2
+    env = 1 + sum(m * np.cos(k * w1 + 0.7 * k) for k in range(1, mo))
+    clean = a1 * np.sin(w1) + a2 * env * np.sin(2 * np.pi * f2 * t)
+    return clean, sigma, (fs, f1, f2, mo), 10 * math.log10((mo - 1) * m * m)
+
+
+def test_an_imd_read_with_products_under_the_noise_is_a_range_holding_the_truth():
+    """imd2-8: with many small products the seen products' sum read 3 to 7 dB under the device's IMD, given as the IMD
+    to 0.01 dB. The reading now runs from that sum to imdMax (every unseen product at its detection threshold), and the
+    device's IMD lies between."""
+    clean, sigma, (fs, f1, f2, mo), truth = _sidebands_under_the_gate(2.0)
+    inside = 0
+    for seed in range(60):
+        x = clean + sigma * np.random.default_rng(500 + seed).standard_normal(len(clean))
+        r = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", mo, "one", None, "volts")
+        lo = r["imd"] if r["imd"] is not None else -math.inf
+        hi = r["imdMax"] if r["imdMax"] is not None else r["imd"]
+        inside += lo <= truth <= hi
+        assert r["productsRead"] == 24 and 0 <= r["productsSeen"] <= 24
+        if r["productsSeen"] < r["productsRead"]:
+            assert r["imdMax"] is not None
+            if r["imd"] is not None:
+                assert r["imdMax"] - r["imd"] >= 0.5 and I.is_range(r)
+            else:
+                assert r["imdMax"] == r["bound"]
+    assert inside >= 58
+
+
+def test_a_product_well_over_the_noise_reads_a_figure_not_a_range():
+    """imd2-8: one product far over the noise stands alone: what lies under the noise adds less than 0.5 dB."""
+    r, _ = run(qa_with(distortion=(0.02, 0.0)), std="SMPTE")
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["imd"] is not None and (ch["imdMax"] is None or ch["imdMax"] - ch["imd"] < 0.5)
+        assert not I.is_range(ch)
+    assert " to " not in r["summary"]
+    row = next(x for x in readings_rows("imd", r) if x[0] == "IMD")
+    assert re.fullmatch(r"-\d+\.\d dB", row[1]), row
+
+
+class _Crossover:
+    """A memoryless dead zone at the device's output: its products are a fixed few microvolts, so its IMD falls as the
+    level rises, and the loud steps on the higher input ranges read them under the noise."""
+    def apply(self, v, fs, delay, key):
+        return v - 0.01 * 2e-4 * np.tanh(v / 2e-4)
+
+
+def test_best_imd_of_a_sweep_with_steps_under_the_noise_is_a_bound_over_the_true_best():
+    """imd2-9: 'Best IMD' was the least figure among the steps that read one: a quiet step's partial sum, while the true
+    best (the loudest step) read below the noise. It is now a bound, under which the true best lies."""
+    kw = dict(std="SMPTE", mode="Sweep", step=5.0, maxOrder="Standard")
+    kw["from"], kw["to"] = -50.0, 0.0
+    r, _ = run(qa_with(dut_gain_db=20.0, dut_out=_Crossover()), **kw)
+    t, _ = run(qa_with(dut_gain_db=20.0, dut_out=_Crossover(), noise=False), **kw)
+    truth_best = min(st["L"]["imd"] for st in t["steps"])
+    ch = r["channels"]["L"]
+    assert ch["best"] is None and ch["bestUnder"] is not None and truth_best < ch["bestUnder"]
+    assert ch["worstMax"] >= ch["worst"]
+    assert any(I.is_range(st["L"]) or st["L"]["imd"] is None for st in r["steps"])
+    rows = {x[0]: x for x in readings_rows("imd", r)}
+    assert rows["Best IMD"][1].startswith("< ") and "some products under the noise" in rows["Best IMD"][1]
+
+
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_a_clean_loopback_sweep_never_names_a_best_imd(seed):
+    """imd2-9: a clean loopback's default SMPTE sweep named a noise-made product as 'Best IMD'. There is no IMD there:
+    the best is never a figure."""
+    s = ST.defaults()
+    s["imd"].update(std="SMPTE", mode="Sweep", fft=65536)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    for c in "LR":
+        assert r["channels"][c]["best"] is None
+
+
+def test_an_imd_range_straddling_the_limit_is_not_graded():
+    """imd2-8: a reading from -117 (the products seen) to -111 dB (with those under the noise) against a -115 dB limit
+    can't be told to pass or fail: that channel is left ungraded, with words saying so."""
+    ch = {"imd": -117.0, "imdMax": -111.0, "bound": -110.0, "floor": -125.0}
+    res = {"mode": "Single", "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch, imd=-100.0, imdMax=-99.0)}}
+    v = E.verdict("imd", res, {"imd": -115.0})
+    assert "L" not in v["values"] and "L" not in v["perChannel"] and v["pass"] is False      # R fails on its seen sum
+    assert "can't be told" in v["unsure"]["L"] and "-117.0 and -111.0 dB" in v["unsure"]["L"]
+    res["channels"]["R"] = dict(ch, imd=-125.0, imdMax=-120.0)      # under the limit even with all it can add: a pass, by the top
+    v = E.verdict("imd", res, {"imd": -115.0})
+    assert v["values"] == {"R": -120.0} and v["pass"] is True
+    res["channels"]["R"] = dict(ch)
+    assert E.verdict("imd", res, {"imd": -115.0}) is None       # nothing graded: no verdict
+    sweep = {"mode": "Sweep", "channelsPlayed": "L", "channels": {"L": {"worst": -117.0, "worstMax": -111.0}}}
+    assert E.imd_judged(sweep, "L", -115.0)[0] is None and E.imd_judged(sweep, "L", -110.0) == (-111.0, None)
+
+
+def test_best_imd_seen_at_one_step_alone_is_a_bound_not_that_step_s_figure():
+    """imd2-9: a device whose products are seen at the loudest step alone, the quieter ones read below the noise under
+    bounds far over that figure: the best is under the smallest step's top, not that one figure (it can't be told that
+    a quieter step reads less)."""
+    sweep = dict(std="SMPTE", mode="Sweep", maxOrder="4 pairs (orders 2–5)", step=10.0, fft=32768, floor="Off")
+    sweep["from"], sweep["to"] = -50.0, -10.0
+    r, _ = run(qa_with(distortion=(3e-5, 0.0)), **sweep)
+    ch = r["channels"]["L"]
+    assert ch["worst"] is not None and any(st["L"]["imd"] is None for st in r["steps"])
+    assert ch["best"] is None and ch["bestUnder"] is not None and ch["bestUnder"] >= ch["worst"]
+
+
+def test_the_imd_reading_row_gives_a_range_with_the_products_under_the_noise():
+    """imd2-8: the readings give a range as the seen sum to the most the products under the noise can add, with how many
+    were under it, to one decimal; within 0.5 dB, the figure alone."""
+    ch = {"imd": -117.06, "imdMax": -111.44, "productsRead": 24, "productsSeen": 12, "bound": -110.0, "floor": -125.0}
+    r = {"meas": "imd", "std": "SMPTE", "mode": "Single", "kind": "Sidebands", "channels": {"L": ch, "R": dict(ch, imdMax=-116.9)}}
+    row = next(x for x in readings_rows("imd", r) if x[0] == "IMD")
+    assert row[1:] == ["-117.1 to -111.4 dB (12 of 24 products under the noise)", "-117.1 dB"]
+
+
+def _swept(qa_kw=None, fake_kw=None, session=None, **g):
+    fake = FakeAnalyzer(**(fake_kw or {"wiring": {"IN L": "OUT L±", "IN R": "OUT R±"}, **(qa_kw or {})}))
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["session"].update(session or {})
+    s["imd"].update(dict(mode="Sweep", fft=32768, floor="Off"), **g)
+    raw = I.acquire(E.Ctx(qa, s))
+    return I.analyse(raw, s), raw
+
+
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_where_imd_reaches_1pct_counts_the_steps_below_the_noise(seed):
+    """A clean 20 dB amplifier that clips at 4 V reads below the noise at every step up to +8.00 dBV out, then 10 % at
+    +9.85 dBV: 'Where IMD reaches 1 %' said 'not reached in this sweep' (and where a noise-made product gave an early
+    step a figure, drew the line from it, under steps that read clean). The crossing is between those two steps."""
+    r, raw = _swept(qa_kw=dict(seed=seed, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.98), std="SMPTE",
+                    **{"from": -40.0, "to": -6.0, "step": 2.0})
+    L = r["channels"]["L"]
+    x = L["levelAt1pct"]
+    assert x is not None and L["levelAt1pctWhy"] is None
+    ends = [x["dbv"]] if x["between"] is None else [e["dbv"] for e in x["between"]]
+    assert all(7.99 <= e <= 9.86 for e in ends), x
+    quiet = [st["L"]["level"] for st in r["steps"] if st["L"]["imd"] is None]
+    assert all(min(ends) >= q - 1e-6 for q in quiet), (x, quiet)
+    assert "—" not in [row for row in readings_rows("imd", r) if row[0] == "Where IMD reaches 1 %"][0][1]
+
+
+def test_where_imd_reaches_1pct_is_refined_by_halving():
+    """CCIF on a push-pull kind of amplifier, the default 2 dB step: read on a chord across the knee it was 7.95 W
+    against 8.51 W from a 0.1 dB-step sweep (7.5 % low). Refined by halving, it agrees; every extra step plays between
+    two levels the sweep played."""
+    from qa403.dut import demo_fake_kwargs
+    kw, _ = demo_fake_kwargs("Push-pull amp")
+    planned = [-30.0 + 2.0 * k for k in range(16)]
+    r, raw = _swept(fake_kw=kw, session={"dut": "device", "device": "amp", "load": 8.0}, std="CCIF",
+                    **{"from": -30.0, "to": 0.0, "step": 2.0})
+    x = r["channels"]["L"]["levelAt1pct"]
+    assert x["refined"] > 0 and raw.meta["refined"] == x["refined"] and x["between"] is None
+    assert x["dbv"] == pytest.approx(18.33, abs=0.1) and x["watts"] == pytest.approx(8.51, rel=0.025)
+    lv = [st["dbv"] for st in r["steps"]]
+    assert lv == sorted(lv) and max(lv) <= max(planned) + 1e-9
+    assert len(lv) == 16 + x["refined"] and all(min(planned) < v < max(planned) for v in lv if v not in planned)
+
+
+def test_where_imd_reaches_1pct_says_never_and_over():
+    """A sweep that never passes 1 % says 'not reached'; one over 1 % from its first step says so, not 'not reached'."""
+    r, raw = _swept(qa_kw=dict(seed=1), std="SMPTE", **{"from": -30.0, "to": -20.0, "step": 5.0})
+    L = r["channels"]["L"]
+    assert L["levelAt1pct"] is None and L["levelAt1pctWhy"] == "never" and raw.meta["refined"] == 0
+    r, raw = _swept(qa_kw=dict(seed=1, dut_gain_db=20.0, dut_clip_v=0.3, dut_knee=0.5), std="SMPTE", **{"from": -20.0, "to": -10.0, "step": 5.0})
+    L = r["channels"]["L"]
+    assert L["levelAt1pct"] is None and L["levelAt1pctWhy"] == "over", [st["L"]["imd"] for st in r["steps"]]
+    assert "over 1 % from the first step" in [row for row in readings_rows("imd", r) if row[0] == "Where IMD reaches 1 %"][0][1]
+
+
+def test_the_1pct_crossing_is_never_drawn_from_a_step_below_the_noise():
+    """With no figure on the step under 1 %, the crossing is the two steps' levels, not a point; a noise-made figure far
+    below doesn't draw the line under steps that read clean."""
+    def st(dbv, level, imd, bound=-90.0):
+        return {"dbv": dbv, "overloaded": False, "L": {"level": level, "imd": imd, "bound": bound, "floor": -100.0}}
+    steps = [st(-30, -10.0, -85.0), st(-20, 0.0, None), st(-12, 8.0, None), st(-10, 9.85, -19.5), st(-8, 10.9, -4.6)]
+    x, why = I._crossing_1pct(steps, "L", -40.0, 8.0)
+    assert why is None and x["dbv"] is None and [e["dbv"] for e in x["between"]] == [8.0, 9.85]
+    assert x["between"][0]["watts"] == pytest.approx(10 ** 0.8 / 8, rel=1e-3)
+    steps[2]["L"]["bound"] = -30.0         # its bound over 1 %: it says nothing, and the bracket reaches back past it
+    x, _ = I._crossing_1pct(steps, "L", -40.0)
+    assert [e["dbv"] for e in x["between"]] == [0.0, 9.85]
+    x, _ = I._crossing_1pct([st(-12, 8.0, -60.0), st(-10, 10.0, -20.0)], "L", -40.0)
+    assert x["between"] is None and x["dbv"] == pytest.approx(9.0)

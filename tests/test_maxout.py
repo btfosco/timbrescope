@@ -164,7 +164,7 @@ def test_half_power_edges_are_never_invented():
     assert hp["lo"] == {"hz": 1000.0, "beyond": True, "unknown": True}
     assert MO._status({"reached": False, "why": "over the target at every level tried", "dbv": 1.0}) == "over"
     assert MO._status({"reached": False, "why": "the inputs' limit", "dbv": 1.0}) == "limit"
-    assert MO._status({"reached": False, "why": "compression", "dbv": 1.0}) == "reached"
+    assert MO._status({"reached": False, "why": "compression", "dbv": 1.0}) == "atmost"
     rows = readings_rows("maxout", {"meas": "maxout", "mode": "Across frequency", "metric": "THD+N", "target": 1, "freq": 1000.0, "summary": "x",
                                     "channelsPlayed": "LR", "loadOhms": 8.0, "steps": [], "points": [], "burst": None, "checks": [],
                                     "channels": {"L": {"reached": True, "dbv": 20.0, "volts": 10.0, "watts": 12.5, "genDbv": 0.0, "gain": 20.0, "hz": 1000.0,
@@ -328,8 +328,63 @@ def test_the_burst_says_what_played():
     b = r["burst"]
     assert b["cyclesOn"] == 20 and b["cyclesBefore"] == 212                # (2048 lead-in + 8160) / 48 frames a cycle
     rows = [row[0] for row in readings_rows("maxout", r)]
-    assert "Burst output (20 cycles after 212 at −20 dB)" in rows, rows
+    assert "Burst output (20 cycles at 1 kHz after 212 at −20 dB)" in rows, rows
     assert not any("cycles in 500" in x for x in rows)
+
+
+@pytest.mark.parametrize("extra_ms", [0.0, 1.0, 2.5, 5.0, 20.0])
+def test_the_burst_is_found_where_a_device_with_its_own_delay_puts_it(extra_ms):
+    # read from the analyzer's own delay with two cycles of margin, a device's delay of 2.5 ms or more (DSP, class D)
+    # put the read on the burst's edge or its -20 dB part: the burst search ran to the floor or the ceiling
+    qa = amp(latency=46.3036 + extra_ms * 48)
+    raw, r, s = go(qa, mode="Burst")
+    L = r["channels"]["L"]
+    assert L["reached"] and L["burst"]["reached"], L["burst"]
+    assert abs(20 * math.log10(L["burst"]["volts"] / L["volts"])) < 0.1 and abs(L["burst"]["volts"] - 2.896) < 0.03
+    assert abs(L["burst"]["headroomDb"]) <= 0.1
+    steady = max(st["dbv"] for st in raw.meta["steps"])
+    assert all(b["dbv"] >= steady - 2 * MO.COARSE_DB - 1e-6 and b["dbv"] < raw.meta["top"] - 1e-6 for b in raw.meta["bursts"])
+    assert r["burst"]["deviceDelayMs"] == pytest.approx(extra_ms, abs=0.1)
+    assert all(f["placed"] for b in raw.meta["bursts"] for f in b["found"].values())
+
+
+def test_a_recording_with_no_burst_in_it_reads_nothing():
+    fs = 48000
+    _, spc = MO.burst_frequency(1000.0, fs)
+    x, s0 = MO.burst_wave(fs, 16384, spc, -10.0)
+    lead = (len(x) - 16384) // 2
+    steady = np.sin(2 * np.pi * np.arange(16384) / spc)               # a tone with no step in it: nowhere to read a burst
+    rd = MO.burst_at(steady, s0, spc, 0.0, fs)
+    assert not rd["placed"] and rd["level"] is None and rd["thdn"] is None
+    late = np.concatenate([np.zeros(700), x[lead:lead + 16384]])[:16384]   # 700 frames late: found there
+    rd = MO.burst_at(late, s0, spc, 0.0, fs)
+    assert rd["placed"] and rd["start"] == s0 + 700 and rd["level"] == pytest.approx(-10.0, abs=0.01) and rd["stepDb"] > 19
+
+
+def test_the_burst_and_the_steady_search_play_one_frequency_and_say_which():
+    # 9 kHz at 96 kHz: the burst needs a whole number of frames a cycle (11: 8727 Hz), and the steady search played 8988 Hz,
+    # so the headroom compared two frequencies and nothing said so
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0), relock_s=0, sample_rate=96000)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["analyzer"]["rate"] = 96000
+    s = ST.validate_patch(s, {"session": {"dut": "device", "device": "Test amp", "load": 8.0},
+                              "maxout": {"fft": 8192, "mode": "Burst", "freq": 9000.0, "band": "20-80k"}})
+    r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
+    fb = 96000 / 11
+    assert r["freq"] == pytest.approx(fb, rel=1e-3) and r["points"][0]["played"] == pytest.approx(fb, rel=1e-3)
+    assert r["burst"]["hz"] == pytest.approx(fb, rel=1e-3) and r["askedHz"] == 9000.0
+    assert "at 8.73 kHz" in r["summary"], r["summary"]
+    rows = [row[0] for row in readings_rows("maxout", r)]
+    assert any(x.startswith("Maximum output") and "8.73 kHz" in x for x in rows) and any(x.startswith("Burst output (20 cycles at 8.73 kHz") for x in rows), rows
+    # 9 kHz at 48 kHz: 8 frames a cycle at least, 6 kHz the nearest: refused before anything plays
+    s48 = ST.validate_patch(ST.defaults(), {"maxout": {"mode": "Burst", "freq": 9000.0}})
+    with pytest.raises(E.MeasureError, match=r"nearest to 9 kHz is 6 kHz"):
+        MO.frequencies(s48["maxout"], 48000)
+    with pytest.raises(E.MeasureError, match=r"are 5.33 kHz and 6 kHz"):
+        MO.frequencies(dict(s48["maxout"], freq=5650.0), 48000)
+    assert MO.frequencies(dict(s48["maxout"], freq=1000.0), 48000) == [1000.0]
 
 
 def test_the_burst_at_the_ceiling_plays_and_stays_under_it():
@@ -637,8 +692,76 @@ def test_every_point_carries_its_bound():
     raw, r, s = go(amp())
     assert r["channels"]["L"]["bound"] == "eq"
     assert MO._status({"reached": False, "why": "the output collapsed", "dbv": 1.0, "bound": "ge"}) == "limit"
-    assert MO._status({"reached": False, "why": "compression", "dbv": 1.0, "bound": "le"}) == "reached"
+    assert MO._status({"reached": False, "why": "compression", "dbv": 1.0, "bound": "le"}) == "atmost"
     assert MO._status({"reached": False, "why": "over the target at every level tried", "dbv": 1.0, "bound": "none"}) == "over"
     # an interpolated crossing never lies under an output already read under the target
     x = MO._crossing([{"gen": -10.0, "out": 10.0, "thdn": -60.0}, {"gen": -9.0, "out": 9.0, "thdn": -20.0}], "thdn", -40.0)
     assert x["out"] == pytest.approx(10.0)
+
+
+def test_a_point_only_at_most_a_figure_never_puts_the_half_power_edge_beyond_the_sweep():
+    """loads2-28: a compression point ('at most') counted as a maximum reached: the walk stepped over it and said 'beyond
+    10 kHz' where the true 1 % maximum fell 3 dB at 7.6 kHz. Such a point settles the edge only when it lies 3 dB or more
+    under the reference (the edge then no further out); short of that the edge is unknown beyond the last maximum."""
+    assert MO._status({"reached": False, "why": "compression", "dbv": 1.0, "bound": "le"}) == "atmost"
+    assert MO._status({"reached": True, "dbv": 1.0, "bound": "eq"}) == "reached"
+    assert MO._status({"reached": False, "why": "THD floor", "dbv": 1.0, "bound": "le"}) == "atmost"
+    # at most 4 dB under at 10 kHz: the edge lies between 1 and 10 kHz, at most where the line crosses -3 dB
+    hp = MO._half_power([(100.0, 10.0, "reached"), (1000.0, 10.0, "reached"), (10000.0, 6.0, "atmost")], 10.0)
+    assert hp["hi"]["atMost"] and not hp["hi"]["beyond"] and hp["hi"]["hz"] == pytest.approx(10 ** 3.75, rel=0.01)
+    # at most 2.6 dB under: the true maximum may lie past -3 dB or not: unknown beyond 1 kHz
+    hp = MO._half_power([(100.0, 10.0, "reached"), (1000.0, 10.0, "reached"), (10000.0, 7.4, "atmost")], 10.0)
+    assert hp["hi"] == {"hz": 1000.0, "beyond": True, "unknown": True}
+    # an at-most point is never the reference: 100 Hz is, and the walk up ends unknown at the at-most 1 kHz
+    hp = MO._half_power([(100.0, 10.0, "reached"), (1000.0, 10.0, "atmost"), (10000.0, 10.0, "reached")], 10.0, 1000.0)
+    assert hp["lo"] == {"hz": 100.0, "beyond": True} and hp["hi"] == {"hz": 100.0, "beyond": True, "unknown": True}
+
+    class Emph:
+        """1 + j f / fc before the clipper (sign +1) or its inverse after it (-1): flat small-signal, a maximum that falls."""
+        def __init__(self, fc, sign):
+            self.fc, self.sign, self.load_ohm = fc, sign, 8.0
+
+        def h(self, f):
+            g = 1 + 1j * np.asarray(f, dtype=float) / self.fc
+            return g if self.sign > 0 else 1 / g
+
+        def apply(self, v, fs, carry=None, key=""):
+            v = np.asarray(v, dtype=float)
+            size = 1 << int(np.ceil(np.log2(2 * len(v))))
+            f = np.fft.rfftfreq(size, 1.0 / fs)
+            return np.fft.irfft(np.fft.rfft(v, size) * self.h(f), size)[:len(v)]
+
+    # 192 kHz, band 20 Hz - 20 kHz: at 10 kHz the third harmonic is out of reach, so the backstop stops the search there
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0,
+                        dut_in=Emph(4000.0, +1), dut_out=Emph(4000.0, -1))
+    qa = QA403(fake, relock_s=0, sample_rate=192000)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["analyzer"]["rate"] = 192000
+    s = ST.validate_patch(s, {"session": {"dut": "device", "device": "Test amp", "load": 8.0},
+                              "maxout": {"fft": 16384, "mode": "Across frequency", "start": 1000.0, "stop": 10000.0, "pts": "ISO"}})
+    r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
+    top = r["points"][-1]["L"]
+    assert top["bound"] == "le" and top["why"] == "compression"
+    hi = r["channels"]["L"]["bandwidth"]["hi"]
+    assert hi.get("unknown") or (hi.get("atMost") and hi["hz"] <= 10000.0), hi
+    assert not (hi.get("beyond") and not hi.get("unknown"))
+    row = [x for x in readings_rows("maxout", r) if x[0] == "Half power, high"][0]
+    assert row[1].startswith("unknown beyond") or row[1].startswith("at most"), row
+    assert "or higher" not in r["summary"].split("power bandwidth")[-1].split(" to ")[-1]
+
+
+def test_the_rated_power_bandwidth_says_where_an_edge_is_unknown_and_its_reference():
+    """loads2-28 (rows): the rated bandwidth's rows dropped `unknown` ('beyond 39.6 Hz' beside the half-power row's
+    'unknown beyond 39.6 Hz'), and 'already X dB under at 1 kHz' named 1 kHz whatever the reference was."""
+    ch = {"reached": True, "dbv": 20.0, "volts": 10.0, "watts": 12.5, "genDbv": 0.0, "gain": 20.0, "hz": 632.8, "refHz": 632.8125,
+          "bandwidth": {"lo": None, "hi": None, "underAtRef": True, "refDbv": 21.2, "atRefDbv": 20.0},
+          "ratedBandwidth": {"lo": {"hz": 39.5508, "beyond": True, "unknown": True}, "hi": {"hz": 4998.0, "beyond": False, "atMost": True}}}
+    rows = readings_rows("maxout", {"meas": "maxout", "mode": "Across frequency", "metric": "THD+N", "target": 1, "freq": 632.8, "summary": "x",
+                                    "channelsPlayed": "LR", "loadOhms": 8.0, "steps": [], "points": [], "burst": None, "checks": [],
+                                    "channels": {"L": dict(ch), "R": dict(ch)}})
+    get = lambda name: [r for r in rows if r[0] == name][0]
+    assert get("Power bandwidth (half the rated power), low")[1] == "unknown beyond 39.6 Hz"
+    assert get("Power bandwidth, high")[1] == "at most 5 kHz"
+    assert get("Half power, low")[1] == "already 1.2 dB under at 633 Hz"

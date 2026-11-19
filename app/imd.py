@@ -81,6 +81,8 @@ IMD_FALSE = 0.001              # a measurement of a clean device shows a noise-m
                                # a clean default sweep showed a noise-made figure in a third to a half of runs)
 SEEN = 3.0                     # a product counts when its power, the floor taken off, is at least 3 x the floor's (6 dB above), or more
                                # with eight products to read, 3 dB lets the noise pass for one too often
+RANGE_DB = 0.5                 # a reading with products under the noise is a range (the seen sum to imdMax) when they can add this
+                               # much or more; less, and the figure stands alone
 HARMONICS_AVOIDED = 10         # a product within a lobe of m x f1 or m x f2, m up to this, is a tone's own harmonic, not IMD
 NOISE_SPAN = 16                # the noise beside a product: the median of twice this many clean bins beside its lobe, at least
 
@@ -618,6 +620,12 @@ def mains_orders(std: str, f1: float, f2: float, fs: int, n: int, kind: Optional
     return out
 
 
+def is_range(r: dict) -> bool:
+    """Whether a reading is given as a range: a figure from the products seen, with those under the noise able to add
+    RANGE_DB or more (imdMax)."""
+    return r.get("imd") is not None and r.get("imdMax") is not None and r["imdMax"] - r["imd"] >= RANGE_DB
+
+
 def seen_gate(n_tests: int, averages: int = 1, window_name: str = WINDOW, noise_bins: int = 2 * NOISE_SPAN) -> float:
     """How many times its floor a product's net power must stand to count: SEEN at least, or the quantile that lets
     noise alone pass in IMD_FALSE of measurements across every test made (`n_tests`: the products read, times the
@@ -758,6 +766,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     rows, total, by_order, floor, amps = [], 0.0, {}, 0.0, {}
     net, bound_amps, bound_pow = {}, {}, 0.0          # per order: each product's net power (seen or not); the detection threshold
     bound_pows: Dict[int, float] = {}                 # per order: the products' detection thresholds, as powers
+    caps: Dict[int, list] = {}                        # per order: (net power, seen, detection threshold) of each product
     prods = products(std, f1, f2, fs, kind, max_order, n=len(x))
     n_tests, gate_top = len(prods) * max(1, int(family)), 0.0
     for name, f, order in prods:
@@ -767,6 +776,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         seen = p > seen_x * noise                     # clearly above the floor: only those count
         floor += noise
         net.setdefault(order, []).append((p, seen))
+        caps.setdefault(order, []).append((p, seen, seen_x * noise))
         bound_amps[order] = bound_amps.get(order, 0.0) + math.sqrt(seen_x * noise)
         bound_pows[order] = bound_pows.get(order, 0.0) + seen_x * noise
         bound_pow += seen_x * noise
@@ -829,7 +839,23 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         am_pow = {o: v for o, v in am_pow.items() if v > order_bound.get(o, 0.0)}
         total = sum(am_pow.values())
         by_order = am_pow
-    return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
+    # the most the reading can be: the products left unseen were under their gates, so each is at most its detection
+    # threshold. The seen sum alone (the "imd") is the least; with many small products under the noise it read 3 to 7
+    # dB under the device's IMD, given as the IMD. Summed as the reading sums: within an order as voltages and the
+    # orders as powers; or all as powers; AM only, an order not counted at most its own bound. None when nothing was
+    # left out; with nothing seen, the bound
+    unseen = sum(1 for lst in caps.values() for _, s_, _ in lst if not s_)
+    if summing == "am" and kind == "Sidebands":
+        left = [o for o in order_bound if o not in by_order]
+        top_pow = total + sum(order_bound[o] for o in left) if left else None
+    elif not unseen:
+        top_pow = None
+    elif volts:
+        top_pow = sum(sum(math.sqrt(max(p, 0.0)) if s_ else math.sqrt(t) for p, s_, t in lst) ** 2 for lst in caps.values())
+    else:
+        top_pow = total + sum(t for lst in caps.values() for _, s_, t in lst if not s_)
+    return {"amfm": split, "imd": db(total), "imdMax": db(top_pow) if top_pow is not None else None,
+            "productsSeen": len(prods) - unseen, "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
             "summing": summing, "seenDb": E.num(10 * math.log10(1 + gate_top), 1) if prods else None, "productsRead": len(prods),
             "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
             "orderBounds": {str(o): db(order_bound.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
@@ -1126,6 +1152,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     retaken: List[float] = []
     missing: List[dict] = []
     worst_hist: List[Tuple[float, float]] = []     # (level, worst IMD) of each step kept since the last dash or step left out: the IMD stop's trend
+    seen: List[dict] = []                          # each step kept, as read on the fly ({dbv, overloaded, L, R}): where 1 % is bracketed
 
     def take(x, pre):
         """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads."""
@@ -1232,6 +1259,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest,
                             dict(how, family=len(levels) * len(chans)))
                  for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
+        seen.append({"dbv": lv, "overloaded": rec.overloaded, **dict(zip([c for c in "LR" if c in chans], reads))})
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
         # and the block's RMS, which the load's rating is in: a level is the sine's with the same peak, and DIM's square
         # wave puts 0.5 dB more power into the load than that says
@@ -1271,6 +1299,70 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                         f"{'TD+N' if std == 'Multitone' else 'IMD'} reached {worst:.1f} dB ({pct})")
                 stopped = f"{read}, above the {stop:.1f} dB stop, at step {len(steps)}"
                 break
+    refined = 0
+    if g["mode"] == "Sweep" and len(steps) > 1 and not cancelled and not any(st["overloaded"] for st in steps):
+        # The level where IMD reaches 1 % was read on a chord across the step either side (CCIF on the default 2 dB step
+        # 7.5 % low in watts at the knee): it is refined by halving between the two steps that bracket it, to
+        # E.TVL_REFINE_DB, as the level sweep's THD+N marks are. Each extra step plays between two levels already played,
+        # so under every limit the sweep was held to, and is played and proved as a step is.
+        thr = 20 * math.log10(0.01)
+        for c in chans:
+            for _ in range(E.TVL_REFINE_MAX):
+                b = _bracket_1pct(seen, c, thr)
+                if isinstance(b, str) or seen[b[1]]["dbv"] - seen[b[0]]["dbv"] <= E.TVL_REFINE_DB + 1e-9:
+                    break
+                if ctx.should_stop():
+                    cancelled, stopped = True, stopped or "cancelled while refining where IMD reaches 1 %"     # the sweep kept as it was
+                    break
+                lo_lv, hi_lv = seen[b[0]]["dbv"], seen[b[1]]["dbv"]
+                mid = round(0.5 * (lo_lv + hi_lv), 4)
+                ctx.progress(len(steps), len(steps) + 1, f"Refining 1 % IMD: {mid:+.2f} dBV")
+                tops = [r["level"] for k, r in seen[b[1]].items() if k in ("L", "R") and r and r.get("level") is not None]
+                ahead = (max(tops) - (hi_lv - mid)) if tops else mid + gain
+                want = E.auto_range(qa, ahead) if g["range"] == "Auto" else int(g["range"])
+                if want != rng:
+                    E._set_range(ctx, want)
+                    rng = want
+                pre = 0
+                if pplan is not None or dim_db is not None:
+                    own = E.unit_settle_s(qa)
+                    pre_s = max(PERIODIC_SETTLE_S, min(PERIODIC_SETTLE_CAP_S, own)) if own is not None else PERIODIC_SETTLE_S
+                    pre = int(math.ceil(pre_s * fs / n)) * n if pplan is not None else 0
+                    x = np.resize(unit * math.sqrt(2) * 10 ** (mid / 20), len(t) + pre)
+                else:
+                    a1, a2 = amplitudes(mid, ratio)
+                    x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
+                rec = take(x, pre)
+                if rec.overloaded:
+                    break                          # not kept: the bracket stays as the sweep's own steps give it
+                if prove is not None:
+                    why, proofs = pair_proof(rec, mid, f1, f2)
+                    if why is not None:
+                        break                      # the pair didn't hold: not kept, the bracket as it was
+                if pre:
+                    pre_rolls.append(round(pre / fs, 2))
+                reads = [read_block(bl, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (mid / 20) if pplan else None, crest,
+                                    dict(how, family=len(levels) * len(chans)))
+                         for ch, bl in (("L", rec.left), ("R", rec.right)) if ch in chans]
+                blocks_l.append(rec.left.astype(np.float32))
+                blocks_r.append(rec.right.astype(np.float32))
+                steps.append({"dbv": mid, "target": round(mid + gain, 4) if drive else None, "input_range": qa.input_range, "overloaded": False})
+                seen.append({"dbv": mid, "overloaded": False, **dict(zip([ch for ch in "LR" if ch in chans], reads))})
+                ctx.point(dict({"trace": "", "x": E.num(mid, 4), "unit": "dBV"},
+                               **{ch: {"imd": E.num(r["imd"], 2), "level": E.num(r["level"], 3)} for ch, r in zip([ch for ch in "LR" if ch in chans], reads)}))
+                refined += 1
+            if cancelled:
+                break
+        if refined:
+            # the table and the graph by level, the extra steps among the sweep's own; "at step 9" renumbered to match
+            import re
+            stopper = steps[len(steps) - refined - 1] if stopped and re.search(r"\bat step \d+\b", stopped) else None
+            order = sorted(range(len(steps)), key=lambda i: steps[i]["dbv"])
+            steps = [steps[i] for i in order]
+            blocks_l = [blocks_l[i] for i in order]
+            blocks_r = [blocks_r[i] for i in order]
+            if stopper is not None:
+                stopped = re.sub(r"\bat step \d+\b", f"at step {next(i for i, st in enumerate(steps) if st is stopper) + 1}", stopped)
     if not steps and missing:
         raise E.MeasureError(f"Every step was left out: none held the pair of tones asked for, even taken again (the first: {missing[0]['why']}).")
     if not steps:
@@ -1280,7 +1372,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest, "dimPeakDb": dim_db,
                  "preRollS": max(pre_rolls) if pre_rolls else None,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
-                 "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled, "retaken": retaken, "missing": missing})
+                 "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled, "retaken": retaken, "missing": missing,
+                 "refined": refined})
     if std == "Multitone" and g["mode"] == "Single" and g.get("mtExtra", "On") == "On" and not cancelled and not stopped:
         # crosstalk at every tone, from the multitone on one output alone, each way; and the noise with nothing playing
         x = np.resize(unit * math.sqrt(2) * 10 ** (levels[-1] / 20), len(t))
@@ -1328,6 +1421,55 @@ def one_product_checks(std: str, f1: float, f2: float, fs: int, n: int, how: dic
                                                  f"{'it' if len(ons) == 1 else 'them'}."})
     return out
 
+
+
+def _bracket_1pct(steps: List[dict], c: str, thr: float = -40.0):
+    """Where IMD on channel c first rises through thr (dB) in a sweep's steps (each {dbv, overloaded, c: a block's read}):
+    (lo, hi) indices into steps, the last step under thr and the first over it that follows; or "never" (no step over
+    after one under) or "over" (no step under: over from the first step). A step read below the noise is under where
+    its bound (else its floor) is; one whose bound is over thr, or with no level, or whose input overloaded, is neither:
+    the crossing may lie anywhere across it."""
+    order = sorted(range(len(steps)), key=lambda i: steps[i]["dbv"])
+    lo, under_seen = None, False
+    for i in order:
+        st, r = steps[i], steps[i].get(c)
+        if r is None or r.get("level") is None or st.get("overloaded"):
+            continue
+        if r.get("imd") is not None:
+            if r["imd"] > thr:
+                if lo is not None:
+                    return lo, i
+                continue
+            lo, under_seen = i, True
+        else:
+            b = r.get("bound") if r.get("bound") is not None else r.get("floor")
+            if b is not None and b <= thr:
+                lo, under_seen = i, True
+    return "never" if under_seen else "over"
+
+
+def _crossing_1pct(steps: List[dict], c: str, thr: float = -40.0, load: float = 0.0) -> Tuple[Optional[dict], Optional[str]]:
+    """The output level where IMD first rises through thr: ({dbv, volts, watts, between}, None), or (None, "never" or
+    "over"). Read log-linear between the two steps either side when both have a figure and nothing lies between them;
+    else the two steps' levels, `between` ([{dbv, volts, watts}, ...], the point null): never a line drawn across a step
+    that read below the noise, nor from a noise-made figure far below."""
+    b = _bracket_1pct(steps, c, thr)
+    if isinstance(b, str):
+        return None, b
+    a, z = steps[b[0]][c], steps[b[1]][c]
+    xa, xb = a["level"], z["level"]
+    if xb < xa - E.COLLAPSE_DB:                  # the output fell away: a muted output's IMD is no distortion
+        return None, "never"
+    gap = [st for st in steps if steps[b[0]]["dbv"] < st["dbv"] < steps[b[1]]["dbv"]]
+    if a["imd"] is not None and not gap:
+        x = xa + (thr - a["imd"]) * (xb - xa) / (z["imd"] - a["imd"])
+        v, wt = E.output_power(x, load)
+        return {"dbv": E.num(x, 3), "volts": v, "watts": wt, "between": None}, None
+    ends = []
+    for x in (xa, xb):
+        v, wt = E.output_power(x, load)
+        ends.append({"dbv": E.num(x, 3), "volts": v, "watts": wt})
+    return {"dbv": None, "volts": None, "watts": None, "between": ends}, None
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -1386,6 +1528,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             row[c] = r
         steps.append(row)
     chans: Dict[str, Optional[dict]] = {}
+
+    def step_top(x):
+        """The most a step's IMD can be: imdMax where products were left under the noise, the figure where none were,
+        the bound (else the floor) where nothing was seen."""
+        if x.get("imdMax") is not None:
+            return x["imdMax"]
+        if x.get("imd") is not None:
+            return x["imd"]
+        return x.get("bound") if x.get("bound") is not None else x.get("floor")
     for c in "LR":
         every = [st for st in steps if st[c] is not None]
         if not every:
@@ -1396,6 +1547,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders", "orderBounds") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "summing": last.get("summing"), "seenDb": last.get("seenDb"), "productsRead": last.get("productsRead"),
+                    "imdMax": last.get("imdMax"), "productsSeen": last.get("productsSeen"),
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
                     "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}
@@ -1404,14 +1556,27 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # quietest step's bound was 0.05 %); null when none, or when one of them has no bound
         under = [st[c].get("bound") if st[c].get("bound") is not None else st[c].get("floor") for st in every if st[c]["imd"] is None]
         chans[c]["unseenBound"] = max(under) if under and all(b is not None for b in under) else None
+        # each step lies under its top: the most its products can add (imdMax: those under the noise at their gates), or
+        # its bound when nothing was seen. The worst is under the largest top (it generalises unseenBound); the best is a
+        # figure only where every step read one that is no range, else it is under the smallest top: taken as the least
+        # seen figure, a quiet step's partial sum or a noise-made product was named the best beside louder steps read
+        # below the noise
+        tops = [step_top(st[c]) for st in every]
+        chans[c]["worstMax"] = max(tops) if tops and all(t is not None for t in tops) else None
+        if not all(st[c]["imd"] is not None and not is_range(st[c]) for st in every):
+            chans[c]["best"] = None
+            chans[c]["bestUnder"] = min((t for t in tops if t is not None), default=None)
+        else:
+            chans[c]["bestUnder"] = None
         if meta["mode"] == "Frequency" and rows:
             wst = max(rows, key=lambda st: st[c]["imd"])
             chans[c]["worstAt"] = wst.get("f")
-        if len(rows) > 1 and meta["mode"] != "Frequency":
-            x = E._crossing([{c: {"thdn": st[c]["imd"], "level": st[c]["level"]}} for st in rows], c, 20 * math.log10(0.01))
-            if x is not None:
-                v, wt = E.output_power(x, load)
-                chans[c]["levelAt1pct"] = {"dbv": E.num(x, 3), "volts": v, "watts": wt}
+        if len(every) > 1 and meta["mode"] != "Frequency":
+            # every step, those read below the noise among them (under 1 % where their bound is): a sweep from below the
+            # noise to 10 % one step later read 'not reached', and a noise-made figure far below drew the line from it
+            x, why = _crossing_1pct(every, c, 20 * math.log10(0.01), load)
+            chans[c]["levelAt1pct"] = dict(x, refined=int(meta.get("refined") or 0)) if x else None
+            chans[c]["levelAt1pctWhy"] = why
     f1, f2 = f1_set, f2_set
     single = meta["mode"] == "Single" or len(steps) == 1
     graph = {}
@@ -1425,18 +1590,25 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             return "below the noise" + (f" (< {W.pct_of_db(bound)})" if bound is not None else "")
         return W.pct_of_db(v)
 
+    def single_of(ch):
+        """A single reading in words: a range where products under the noise can add RANGE_DB or more."""
+        if is_range(ch):
+            return W.pct_of_db(ch["imd"]).replace(" %", "") + " to " + W.pct_of_db(ch["imdMax"])
+        return pct(ch["imd"], ch["bound"] if ch.get("bound") is not None else ch["floor"])
+
     def worst_of(ch):
         """A sweep's worst, in words: under the largest bound of its steps below the noise when none was seen; with one
-        seen, that bound beside it where a step below the noise could stand higher than the worst read."""
-        v, ub = ch["worst"], ch.get("unseenBound")
+        seen, the most the steps can be beside it (worstMax: a step below the noise, or the products under the noise in
+        a step read) where that stands RANGE_DB or more over the worst read."""
+        v, ub = ch["worst"], ch.get("worstMax") if ch.get("worstMax") is not None else ch.get("unseenBound")
         if v is None:
             return pct(None, ub)
-        return pct(v) + (f" (< {W.pct_of_db(ub)} where below the noise)" if ub is not None and ub > v else "")
+        return pct(v) + (f" (< {W.pct_of_db(ub)} with what is under the noise)" if ub is not None and ub - v >= RANGE_DB else "")
     if std == "NPR" and single:
         summary = "NPR " + " / ".join(f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
     else:
         summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(
-            (pct(chans[c]["imd"], chans[c]["bound"] if chans[c].get("bound") is not None else chans[c]["floor"]) if single else worst_of(chans[c])) for c in on)
+            (single_of(chans[c]) if single else worst_of(chans[c])) for c in on)
                    + ("" if single else " at worst"))
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
     unit = "dBV" if meta["mode"] == "Sweep" else "Hz"          # a swept pair's points: by level, or by frequency
@@ -1468,6 +1640,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks += one_product_checks(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how)
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    lims = s.get("limits") or {}
+    if lims.get("on") and lims.get("imd") is not None:
+        # the limit between the seen sum and the most the products under the noise can add: the verdict leaves that
+        # channel ungraded (engine.imd_judged), and says why here
+        for c in on:
+            why = E.imd_judged({"mode": "Single" if single else meta["mode"], "channels": chans}, c, float(lims["imd"]))[1]
+            if why:
+                checks.append({"level": "warn", "text": why})
     extras = multitone_extras(raw, meta["plan"], played) if std == "Multitone" and single and meta.get("plan") else {}
     for c in on:
         if "snr" in extras:

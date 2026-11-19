@@ -12,8 +12,9 @@ Three ways to run it:
   Burst             after CEA-2006 / CEA-490-A dynamic power: the search with a steady tone, then again with a tone
                     20 dB down and one burst of 20 cycles at full level in the middle of each acquisition (about 210
                     cycles 20 dB down before it at 1 kHz, from silence; the standards repeat 20 cycles in every 500).
-                    An amplifier whose supply sags under a steady load gives more for the 20 ms of a burst; the
-                    difference is its dynamic headroom.
+                    An amplifier whose supply sags under a steady load gives more for the 20 cycles of a burst (20 ms
+                    at 1 kHz); the difference is its dynamic headroom. The burst is found where it came back (a device
+                    may delay it), and both searches play the burst's frequency (a whole number of frames a cycle).
 
 The level at the device's input never passes the ceiling: a device that hasn't reached the target by then says so.
 """
@@ -36,6 +37,8 @@ RESOLUTION_DB = 0.1            # then halving until the two sides are this close
 FLOOR_DBV = -80.0              # a search that starts above the target steps down no lower than this
 BURST_ON, BURST_PERIOD, BURST_DOWN_DB = 20, 500, 20.0      # CEA-2006: 20 cycles on in 500, 20 dB down between (the app plays one burst an acquisition)
 BURST_SKIP = 2                 # cycles left out at each end of the burst when it is read (the edges)
+BURST_SEEK_S = 0.1             # the burst is looked for this long after the analyzer's own delay: a device's own delay (DSP, class D)
+BURST_STEP_DB = 6.0            # the burst found stands at least this far over the tone before it, else it isn't read (a dash)
 # The search also stops when a channel's gain has fallen this far under its largest value at that frequency: compression,
 # which catches clipping the metric can't see (a harmonic beyond its reach) and is Audio Precision's alternative
 # criterion for maximum output.
@@ -199,7 +202,29 @@ def _read_as_words(ra: dict) -> str:
             + f", the {ra.get('window')} window")
 
 
+BURST_MOVE = 0.05              # Burst mode refuses a tone its whole frames a cycle move further than this from the one asked
+
+
+def burst_unfit(f: float, fs: int) -> Optional[str]:
+    """Why Burst mode can't play `f` at the rate fs (None when it can): a whole number of frames a cycle, 8 at least,
+    moves it more than BURST_MOVE. The words name the nearest it can play."""
+    fb, _ = burst_frequency(f, fs)
+    if abs(fb / f - 1) <= BURST_MOVE:
+        return None
+    near = sorted({fs / max(8, math.floor(fs / f)), fs / max(8, math.ceil(fs / f))})
+    names = " and ".join(W.hz(v) for v in near)
+    return (f"Burst mode plays a whole number of samples a cycle, 8 at least: at {W.hz(fs)} the nearest to {W.hz(f)} "
+            + (f"are {names}. Choose one" if len(near) > 1 else f"is {names}. Choose it")
+            + (", or a higher sample rate." if fs < 192000 else "."))
+
+
 def frequencies(g: dict, fs: int) -> List[float]:
+    if g["mode"] == "Burst":
+        # the steady search plays the burst's own frequency, so the headroom compares like with like
+        why = burst_unfit(float(g["freq"]), fs)
+        if why:
+            raise E.MeasureError(why)
+        return E.distinct_bins([burst_frequency(float(g["freq"]), fs)[0]], fs, int(g["fft"]))
     if g["mode"] != "Across frequency":
         return [float(g["freq"])]
     pts = E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf")
@@ -306,6 +331,41 @@ def burst_wave(fs: int, n: int, spc: int, dbv: float) -> Tuple[np.ndarray, int]:
     x = signals.fade_ends(x, fs)
     tp = signals.played_peak(x)
     return (x * (a / tp) if tp > a else x), s0
+
+
+def find_burst(x: np.ndarray, s0: int, spc: int, delay: float, fs: int) -> Tuple[int, Optional[float]]:
+    """(the frame where the burst starts in the recording `x`, how far it stands over the tone before it, dB; None when
+    there was nothing to compare). The burst played from frame s0 of the block comes back the analyzer's own delay
+    `delay` later, plus any delay the device has of its own (a DSP or class-D amplifier, a digital stage), which the
+    loopback figure can't know. The fundamental's amplitude over one cycle is taken from every frame; the burst starts
+    where BURST_ON cycles of it hold the most, looked for from the analyzer's delay to BURST_SEEK_S later (or as far as
+    the block allows)."""
+    x = np.asarray(x, dtype=float)
+    guess = max(0, s0 + int(round(delay)))
+    hi = min(guess + int(round(BURST_SEEK_S * fs)), len(x) - BURST_ON * spc)
+    if hi < guess:
+        return guess, None
+    z = x * np.exp(-2j * np.pi * np.arange(len(x)) / spc)
+    cs = np.concatenate([[0], np.cumsum(z)])
+    env = np.abs(cs[spc:] - cs[:-spc]) * 2 / spc
+    lags = np.arange(guess, hi + 1)
+    sums = env[lags[:, None] + (np.arange(BURST_ON) * spc)[None, :]].sum(axis=1)
+    start = int(lags[int(np.argmax(sums >= sums.max() * (1 - 1e-9)))])     # the first of a tie: the burst starts on a zero crossing
+    on = float(np.mean(env[start + BURST_SKIP * spc:start + (BURST_ON - BURST_SKIP) * spc:spc]))
+    off = env[max(0, start - 12 * spc):max(0, start - 2 * spc):spc]
+    if not len(off) or not float(np.mean(off)) > 0 or not on > 0:
+        return start, None
+    return start, 20 * math.log10(on / float(np.mean(off)))
+
+
+def burst_at(x: np.ndarray, s0: int, spc: int, delay: float, fs: int) -> dict:
+    """The burst found in the recording and read there (read_burst), with `start` (its frame in the recording) and
+    `stepDb` (how far it stood over the tone before it). With no 20 dB step to be seen (under BURST_STEP_DB), nothing is
+    read: level, THD and THD+N None, `placed` False."""
+    start, step = find_burst(x, s0, spc, delay, fs)
+    placed = step is not None and step >= BURST_STEP_DB
+    r = read_burst(x, s0, spc, start - s0) if placed else {"level": None, "thd": None, "thdn": None}
+    return dict(r, start=start, stepDb=None if step is None else round(step, 2), placed=placed)
 
 
 def read_burst(x: np.ndarray, s0: int, spc: int, delay: float) -> dict:
@@ -457,6 +517,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError("nothing measured")
     raw = E._stepped_raw("maxout", fs, SW.SweepResult("level", all_steps), {
         "mode": g["mode"], "metric": metric, "target": float(g["target"]), "freqs": freqs, "channels": chans, "top": top,
+        "asked_hz": float(g["freq"]) if g["mode"] != "Across frequency" else None,
         "limit_why": limit_why, "limit_words": limit_words, "blocks": [blocks.get(f, n) for f in freqs],
         "hold_s": float(g.get("hold", 0) or 0), "confirms": confirms,
         "out_wiring": w["out"], "in_wiring": w["in"], "load_ohms": E.load_ohms(s), "reach_hz": reach,
@@ -532,16 +593,21 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
             if not (rec.overloaded and g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]):
                 break
             rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
-        reads = {c: read_burst(rec.left if c == "L" else rec.right, s0, spc, delay) for c in chans}
+        # the burst where it came back: the analyzer's delay and the device's own (found, not assumed)
+        found = {c: burst_at(rec.left if c == "L" else rec.right, s0, spc, delay, fs) for c in chans}
+        reads = {c: {k: v for k, v in found[c].items() if k in ("level", "thd", "thdn")} for c in chans}
         key = "thdn" if metric == "THD+N" else "thd"
         mute = _silent({c: r["thdn"] for c, r in reads.items()}, heard, lv)       # no signal: left out, as in the steady search
         silent.update(mute)
         on = [judge] if judge in reads else list(reads)
         on = [c for c in on if c not in mute] or on
         # THD None in the burst: no harmonic power at all (under the floor), or nothing read (a segment too short or
-        # silent, whose THD+N reads nothing either): under the target, as the analysis reads it
-        val = lambda r: r[key] if r[key] is not None else -300.0      # noqa: E731
-        worst = max(val(reads[c]) for c in on)
+        # silent, whose THD+N reads nothing either): under the target, as the analysis reads it. A channel with no 20 dB
+        # step to be found in it (its output didn't rise with the burst: squashed far past clipping) is over the target:
+        # the search doesn't climb on a burst it couldn't read
+        val = lambda c: (target_db + 1e-6 if not found[c]["placed"] and c not in mute else       # noqa: E731
+                         reads[c][key] if reads[c][key] is not None else -300.0)
+        worst = max(val(c) for c in on)
         drops = {}                                    # the compression backstop, as in the steady search
         for c, r in reads.items():
             if r["level"] is not None and c not in mute:
@@ -550,6 +616,8 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
         br.append(rec.right.astype(np.float32))
         meta.append({"dbv": lv, "s0": s0, "spc": spc, "input_range": qa.input_range, "overloaded": rec.overloaded,
                      "reads": {c: dict(reads[c]) for c in reads},
+                     # where each channel's burst was found (frame in the recording) and how far it stood over the tone before it
+                     "found": {c: {"start": found[c]["start"], "stepDb": found[c]["stepDb"], "placed": found[c]["placed"]} for c in chans},
                      **({"compressed": {c: round(d, 3) for c, d in drops.items() if d >= COMPRESS_DB}}
                         if any(d >= COMPRESS_DB for d in drops.values()) else {})})
         if max((drops.get(c, 0.0) for c in on), default=0.0) >= COMPRESS_DB:
@@ -569,7 +637,8 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
             def over(m, c=c):
                 r = m["reads"].get(c) or {}
                 v = r.get(key)
-                return bool(_compressed(m, c)) or (v is not None and v > target_db)
+                unread = ((m.get("found") or {}).get(c) or {}).get("placed") is False      # no burst found in it: over, as the search judged it
+                return bool(_compressed(m, c)) or unread or (v is not None and v > target_db)
             if any(over(m) for m in got) or not heard.get(c):      # crossed, or no signal at any level
                 continue
             under = [m["dbv"] for m in got if not over(m)]
@@ -759,9 +828,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if "bL" in raw.arrays:
         delay = E.loop_delay(raw) or 0.0
         rows = {c: [] for c in played}
+        starts: Dict[int, List[int]] = {}            # by burst: where it was found in each channel's recording
+        delays: List[float] = []                     # the device's own delay, frames, wherever a burst was found
         for i, b in enumerate(meta["bursts"]):
             for c in played:
-                r = read_burst(raw.arrays["b" + c][i], b["s0"], b["spc"], delay)
+                r = burst_at(raw.arrays["b" + c][i], b["s0"], b["spc"], delay, fs)
+                starts.setdefault(i, []).append(r["start"])
+                if r["placed"]:
+                    delays.append(r["start"] - b["s0"] - delay)
                 if r["level"] is not None:
                     rows[c].append({"gen": b["dbv"], "out": r["level"], key: r[key] if r[key] is not None else -300.0,
                                     "compressed": _compressed(b, c), "overloaded": bool(b.get("overloaded"))})
@@ -769,13 +843,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         burst = {"hz": E.num(meta.get("burst_hz"), 3), "cyclesOn": BURST_ON, "cyclesPeriod": BURST_PERIOD, "downDb": BURST_DOWN_DB,
                  # what played: one burst an acquisition, after this many cycles 20 dB down (faded in from silence)
                  "cyclesBefore": int((signals.lead_frames(fs) + b0["s0"]) // b0["spc"]),
-                 "steps": [{"dbv": b["dbv"], "inputRange": b["input_range"], "overloaded": b["overloaded"]} for b in meta["bursts"]]}
+                 "steps": [{"dbv": b["dbv"], "inputRange": b["input_range"], "overloaded": b["overloaded"]} for b in meta["bursts"]],
+                 # how much later than the analyzer's own delay the burst came back: the device's own (DSP, class D), ms
+                 "deviceDelayMs": E.num(1000.0 * float(np.median(delays)) / fs, 3) if delays else None}
         last = len(meta["bursts"]) - 1
         s0, spc = meta["bursts"][last]["s0"], meta["bursts"][last]["spc"]
-        a, b_ = max(0, s0 - 4 * spc), s0 + (BURST_ON + 4) * spc
-        burst["waveform"] = {"dt": 1.0 / fs, "t0": (a - s0) / fs,
-                             **{c: [E.num(float(v), 5) for v in raw.arrays["b" + c][last][a + int(round(delay)):b_ + int(round(delay))]]
-                                for c in played}}
+        at = int(round(s0 + delay + float(np.median(delays)))) if delays else min(starts[last])     # where it came back
+        a, b_ = max(0, at - 4 * spc), at + (BURST_ON + 4) * spc
+        burst["waveform"] = {"dt": 1.0 / fs, "t0": (a - at) / fs,
+                             **{c: [E.num(float(v), 5) for v in raw.arrays["b" + c][last][a:b_]] for c in played}}
         for c in played:
             p = dict(NO_SIGNAL) if c in (meta.get("burst_silent") or []) else \
                 _point(rows[c], key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why,
@@ -801,7 +877,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         return {"eq": "", "le": "at most ", "ge": "more than "}[bound] + v
     across = meta["mode"] == "Across frequency"
     # across frequency the figure is the one at 1 kHz: said, so it doesn't read as the whole band's (recipes-5)
-    summary = f"Maximum output at {target:g} % {metric}{' at ' + W.hz(points[main]['f']) if across else ''}: " + " / ".join(fmt(chans[c]) for c in played)
+    # Burst mode plays the burst's own frequency, a whole number of frames a cycle: named where it isn't the one asked
+    asked = meta.get("asked_hz")
+    moved = meta["mode"] == "Burst" and asked and abs(points[main]["f"] / float(asked) - 1) > 0.005
+    summary = f"Maximum output at {target:g} % {metric}{' at ' + W.hz(points[main]['f']) if across or moved else ''}: " + " / ".join(fmt(chans[c]) for c in played)
     if all(chans[c] and chans[c]["reached"] and chans[c].get("genDbv") is not None for c in played):
         # the input that gives it: a phono stage's overload is quoted so (recipes-8)
         summary += " · input for it " + " / ".join(W.volts(10 ** (chans[c]["genDbv"] / 20)) for c in played)
@@ -815,22 +894,27 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if burst and all(chans[c]["burst"].get("headroomDb") is not None for c in played):
         summary += " · headroom " + " / ".join(W.fixed(chans[c]["burst"]["headroomDb"], 1, signed=True) for c in played) + " dB"
     if across:
-        def band(bw):
-            """A power bandwidth in words; an edge at the end of what was measured is 'or lower' / 'or higher'."""
+        def band(bw, ref_hz):
+            """A power bandwidth in words; an edge at the end of what was measured is 'or lower' / 'or higher'; one
+            where a limit or a point only at most a figure ended the walk 'or beyond (unknown)'; one read off such a
+            point lies no further out ('or higher' at the low end, 'or lower' at the high)."""
             if not bw:
                 return None
             if bw.get("underAtRef"):
-                return "under half the rated power at 1 kHz already"
+                return f"under half the rated power at {W.hz(ref_hz)} already"
             lo, hi = bw.get("lo"), bw.get("hi")
             if not lo or not hi:
                 return None
-            return (f"{W.hz(lo['hz'])}{' or lower' if lo.get('beyond') else ''} to "
-                    f"{W.hz(hi['hz'])}{' or higher' if hi.get('beyond') else ''}")
+
+            def edge(e, out, back):
+                return W.hz(e["hz"]) + (" or beyond (unknown)" if e.get("unknown") else f" or {out}" if e.get("beyond") else
+                                        f" or {back}" if e.get("atMost") else "")
+            return f"{edge(lo, 'lower', 'higher')} to {edge(hi, 'higher', 'lower')}"
         key_bw = "ratedBandwidth" if rated is not None else "bandwidth"
-        bands = [band(chans[c].get(key_bw)) for c in played]
+        bands = [band(chans[c].get(key_bw), points[main]["f"]) for c in played]
         if all(bands):
             summary += (" · power bandwidth " + (bands[0] if len(set(bands)) == 1 else " / ".join(bands))
-                        + (" (−3 dB against the rated output)" if rated is not None else " (−3 dB against its maximum at 1 kHz)"))
+                        + (" (−3 dB against the rated output)" if rated is not None else f" (−3 dB against its maximum at {W.hz(points[main]['f'])})"))
         if meta.get("skipped"):
             summary += f" · left out: {W.where(meta['skipped'], most=8)} (beyond the reach of {metric})"
     checks = []
@@ -917,24 +1001,25 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "maxout", "fs": fs, "mode": meta["mode"], "metric": metric, "target": target, "targetDb": E.num(target_db, 3),
             "holdS": hold_s, "shortTerm": hold_s <= 0, "confirms": confirms,
             "judgedByThdn": meta.get("judged_by_thdn") or [], "noSignal": no_signal,
-            "channelsPlayed": played, "loadOhms": load or None, "freq": points[main]["f"], "points": points, "steps": steps,
+            "channelsPlayed": played, "loadOhms": load or None, "freq": points[main]["f"], "askedHz": asked, "points": points, "steps": steps,
             "channels": chans, "burst": burst, "window": g["win"], "band": list(E.band_of(g, fs)), "weighting": g["weight"],
             "summary": summary, "checks": checks}
 
 
 def _status(pt: dict) -> Optional[str]:
-    """What a frequency's point says for the half-power walk: "reached" (a maximum, or at most one: compression), "over"
-    (over the target at every level: below any edge), "limit" (a limit stopped the search short: unknown beyond), None
-    (not measured)."""
+    """What a frequency's point says for the half-power walk, by its bound: "reached" (a maximum: "eq"), "atmost" (at
+    most that: the gain's fall or THD's floor stopped the search, "le"), "over" (over the target at every level: below
+    any edge, "none"), "limit" (a limit stopped the search short: more than that, unknown beyond, "ge"), None (not
+    measured, no signal)."""
     b = pt.get("bound")
     if b is not None:
         if b in ("eq", "le"):
-            return "reached" if pt.get("dbv") is not None else None
+            return ("reached" if b == "eq" else "atmost") if pt.get("dbv") is not None else None
         if b == "ge":
             return "limit"
         return "over" if str(pt.get("why") or "").startswith("over") else None
     if pt.get("reached") or pt.get("why") in AT_MOST:
-        return "reached" if pt.get("dbv") is not None else None
+        return ("reached" if pt.get("reached") else "atmost") if pt.get("dbv") is not None else None
     why = pt.get("why") or ""
     if why.startswith("over"):
         return "over"
@@ -950,7 +1035,10 @@ def _half_power(got: List[Tuple], ref_dbv: Optional[float], ref_hz: float = 1000
     20 dBV maximum against a 26 dBV rating gave lo = hi = 800 Hz before). `got` holds (f, dBV, status) per frequency
     (or (f, dBV): reached): a frequency over the target at every level lies below any edge, so the edge is placed
     between it and its neighbour (`over`); where a limit stopped the search the walk ends there, `beyond` and
-    `unknown`. The interpolation is held to the pair (a slight slope gave 1.5e21 Hz)."""
+    `unknown`. A point only known to be at most a figure ("atmost") is no reference; one 3 dB or more under the
+    reference settles the edge, which then lies at most that far out (`atMost`: the true edge is nearer the reference);
+    one less far under ends the walk unknown, as a limit does (its true maximum may lie past the 3 dB). The
+    interpolation is held to the pair (a slight slope gave 1.5e21 Hz)."""
     if ref_dbv is None or len(got) < 3:
         return None
     pts = [(p[0], p[1], p[2] if len(p) > 2 else "reached") for p in got]
@@ -969,18 +1057,23 @@ def _half_power(got: List[Tuple], ref_dbv: Optional[float], ref_hz: float = 1000
         i = i0
         while 0 <= i + step < len(f):
             j = i + step
-            if st[j] == "limit":                         # the search was stopped there: the edge may lie beyond, unknown
+            if st[j] == "limit" or (st[j] == "atmost" and not (np.isfinite(y[j]) and y[j] <= ref_dbv - 3.0)):
+                # the search was stopped there, or the point is only at most a figure not 3 dB under: the edge may lie
+                # there or beyond, unknown
                 return {"hz": E.num(float(f[i]), 4), "beyond": True, "unknown": True}
             if st[j] == "over":                          # over the target at every level: below the edge, so it lies between
                 return {"hz": E.num(float(math.sqrt(f[i] * f[j])), 4), "beyond": False, "over": True}
-            if st[j] != "reached" or not np.isfinite(y[j]):
+            if st[j] not in ("reached", "atmost") or not np.isfinite(y[j]):
                 i = j
                 continue
-            if y[j] < ref_dbv - 3.0:
+            if y[j] < ref_dbv - 3.0 or st[j] == "atmost":
                 a, b = y[i] - ref_dbv, y[j] - ref_dbv
                 t = (-3.0 - a) / (b - a) if b != a else 1.0
                 t = min(1.0, max(0.0, t))
-                return {"hz": E.num(float(np.exp(np.log(f[i]) + t * (np.log(f[j]) - np.log(f[i])))), 4), "beyond": False}
+                e = {"hz": E.num(float(np.exp(np.log(f[i]) + t * (np.log(f[j]) - np.log(f[i])))), 4), "beyond": False}
+                if st[j] == "atmost":
+                    e["atMost"] = True                   # the true maximum there is lower still: the edge lies no further out
+                return e
             i = j
         return {"hz": E.num(float(f[0] if step < 0 else f[-1]), 4), "beyond": True}
     return {"lo": walk(-1), "hi": walk(+1)}

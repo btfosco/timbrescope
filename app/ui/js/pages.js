@@ -464,6 +464,9 @@
       + `<div class="step-prev"><canvas id="prevSpec"></canvas><canvas id="prevWave"></canvas></div>`;
   }
 
+  // The dBV columns of the harmonics and other peaks tables come from the results, at the analyzer's inputs: with an External
+  // gain on the page (taken off its level reading and graph only) the table's head says so
+  QA.atInputsOf = (page) => { const g = (QA.settings() || {})[page] || {}; return isFinite(g.extGain) && g.extGain ? ' · dBV at the analyzer’s inputs' : ''; };
   function harmonics(page) {
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live || QA.S.results[page];
@@ -504,7 +507,7 @@
         + `<em>H${x.n}</em></div>`;
       bars = `<div class="harm-bars" role="img" aria-label="Harmonics as bars, dB against the tone"><div class="hb-plot">${grid2.join('')}<div class="hb-cols">${shownBars.map(col).join('')}</div></div><div class="hb-unit muted">dBc ${QA.infoBtn('harm_bars', 'About the bars')}</div></div>`;
     }
-    return `<div class="card-head"><b>Harmonics</b>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${rows[rows.length - 1].n} · ${seen} above the noise · level against the tone, and phase against it</span></div>`
+    return `<div class="card-head"><b>Harmonics</b>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${rows[rows.length - 1].n} · ${seen} above the noise · level against the tone, and phase against it${QA.atInputsOf(page)}</span></div>`
       + bars
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order'], ['', 'Frequency'], ['dbcL', 'L level', cl], ['', 'L dBV', cl], ['phL', 'L phase', cl], ['dbcR', 'R level', cr], ['', 'R dBV', cr], ['phR', 'R phase', cr]].concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)']] : []), 'n', 1)}</div>${body}</div>`;
   }
@@ -537,7 +540,8 @@
       const g = graded[k] && graded[k].reading === rule.reading ? graded[k] : null;
       const opts = (names.indexOf(rule.reading) < 0 ? [rule.reading] : []).concat(names);
       const val = g && g.state !== 'not read' ? ['L', 'R'].filter((c) => g.values[c] !== undefined).map((c) => c + ' ' + m(g.values[c], 3)).join(' · ') + (g.unit ? ' ' + g.unit : '') : '';
-      const badge = !g ? '' : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
+      // with no verdict for it (none at all when no rule's reading is in the run), a rule on a reading the run on show hasn't is not read
+      const badge = !g ? (r && r.results && names.length && names.indexOf(rule.reading) < 0 ? '<span class="muted">not read</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
       return `<div class="table-row" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.map((o) => `<option${o === rule.reading ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></span>`
         + `<span><select data-rule="channel" data-i="${i}" aria-label="Channels">${[['LR', 'Both'], ['L', 'Left'], ['R', 'Right']].map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`
@@ -583,12 +587,12 @@
     const t = c.t, n = t.runs.length, two = t.delta === 'difference';
     const grid = 'grid-template-columns: minmax(150px, 1.6fr) repeat(' + (2 * n + 2) + ', minmax(84px, 1fr))';
     const head = `<div class="table-head num" style="${grid}"><span>Reading</span>`
-      + ['L', 'R'].map((ch) => t.runs.map((r) => `<span style="color: var(--trace-${ch.toLowerCase()})" title="${esc(r.id + (r.summary ? ' · ' + r.summary : ''))}">${ch} · ${esc(r.label)}</span>`).join('')
+      + ['L', 'R'].map((ch) => t.runs.map((r) => `<span style="color: var(--trace-${ch.toLowerCase()})" title="${esc(r.id + (r.summary ? ' · ' + r.summary : '') + (r.note ? ' · ' + r.note : ''))}">${ch} · ${esc(r.label)}${r.note ? ' (as measured)' : ''}</span>`).join('')
         + `<span style="color: var(--trace-${ch.toLowerCase()})">${ch} · ${two ? 'change' : 'spread'}</span>`).join('') + '</div>';
     const cellD = (d) => `<span class="${d ? '' : 'muted'}" style="font-weight: 600">${esc(d || '—')}</span>`;
     const body = t.rows.filter((r) => r.L.concat(r.R).some((x) => x && x !== '—')).map((r) => `<div class="table-row num" style="${grid}"><span style="white-space: normal">${esc(r.reading)}</span>`
       + r.L.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaL) + r.R.map((x) => `<span>${esc(x || '—')}</span>`).join('') + cellD(r.deltaR) + '</div>').join('');
-    return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then the run on show · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
+    return `<div class="card-head"><b>Runs side by side</b>${QA.infoBtn('compare', 'About runs side by side')}<span class="muted num" style="font-size: 12px">${n} runs: the ${n > 2 ? n - 1 + ' laid over the graph' : 'one laid over the graph'}, then the run on show, each analysed as the page is set now · ${two ? 'change: the second less the first' : 'spread: the most less the least'}</span><span class="grow"></span><button type="button" class="tool" data-act="compare-save" title="Write this table as a CSV into the project’s reports folder">Save as CSV</button></div>`
       + `<div class="table-scroll compare-table">${head}${body}</div>`;
   }
 
@@ -611,7 +615,7 @@
     const cell = (p) => (p ? m(p.dbv, 1) + ' dBV' + (thd && p.dbc !== null ? ' · ' + m(p.dbc, 1) + ' dBc' : '') + ' · +' + m(p.above, 0) : '—');
     const shown = QA.sortRows(rows.slice(0, 10), 'spurs', (x, k) => (k === 'hz' ? x.hz : k === 'big' ? big(x) : x[k] ? x[k].dbv : null), 'big', -1);
     const body = shown.map((x) => `<div class="table-row num" style="${grid}"><span>${esc(QA.hz(x.hz))}</span><span style="color: var(--trace-l)">${esc(cell(x.L))}</span><span style="color: var(--trace-r-text)">${esc(cell(x.R))}</span><span class="muted">${esc(x.what)}</span></div>`).join('');
-    return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise') + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise')}</span></div>`
+    return `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${rows.length ? 'The largest peaks that aren’t ' + (thd ? 'the tone or its harmonics' : 'part of the noise') + ', well clear of the floor around them' : 'Nothing stands clear of the floor besides ' + (thd ? 'the tone and its harmonics' : 'the noise')}${rows.length ? QA.atInputsOf(page) : ''}</span></div>`
       + (rows.length ? `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('spurs', [['hz', 'Frequency'], ['L', 'L · dBV' + (thd ? ' · dBc' : '') + ' · over floor', 'color: var(--trace-l)'], ['R', 'R · dBV' + (thd ? ' · dBc' : '') + ' · over floor', 'color: var(--trace-r-text)'], ['', 'What']], 'big', -1)}</div>${body}</div>` : '');
   }
 

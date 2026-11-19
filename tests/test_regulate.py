@@ -193,6 +193,44 @@ def test_a_reading_past_the_rating_is_brought_down_though_the_held_input_heard_n
     assert len(r["steps"]) == 2 and "a reading of step 3" in r["stopped"]           # what reached the load still ends it
 
 
+@pytest.mark.parametrize("settled", [False, True])
+def test_a_reading_with_no_tone_brought_down_is_still_said_though_the_next_heard_it(settled):
+    # safety-f03-b6-1: the held L hears no tone on the 10 kHz step's first reading alone, where R's gain has risen 8 dB:
+    # that reading is brought down and the next one hears the tone and is kept, and the step was left out of `lost` and
+    # nothing said of it, though the help says a reading whose held input heard no tone is said
+    state = {"n": 0}
+
+    class Once(TwoChannels):
+        hl = staticmethod(lambda f: (1e-7 if state["n"] <= 1 else 0.25) if f > 8000 else 0.25)
+        hr = staticmethod(lambda f: 10 ** (-4 / 20) if f > 8000 else 0.25)
+
+        def _process(self, out, delay, started, frames_before, rng):
+            got = self._played(out)
+            if got is not None and (int(np.argmax(got[0][1:])) + 1) * got[1] > 8000:
+                state["n"] += 1
+            return super()._process(out, delay, started, frames_before, rng)
+
+    fake = Once(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0)
+    r, _ = held_run(fake, {"loadWatts": 5.0, "ceiling": 12.0}, path={"chan": "Both"}, points="1k, 5k, 10k, 12k",
+                    settle=ST.defaults()["tvf"]["settle"] if settled else None)
+    assert [round(f, -3) for f in r["regulated"]["lost"]] == [10000.0] and not r.get("missing")
+    assert [round(st["f"], -3) for st in r["steps"]] == [1000.0, 5000.0, 10000.0]
+    assert ("At 10 kHz the held input (IN L) heard no tone: the generator was not raised on that reading, and the step "
+            "was read again, lower, and kept from a reading that held its tone.") in [c["text"] for c in r["checks"]]
+
+
+def test_a_step_whose_take_ended_with_no_tone_is_not_said_to_be_missed():
+    # lostLast: the take ended on a reading with no tone (missed is for a device whose gain moves, not a lost block); a
+    # run kept before lostLast was says so by lost alone
+    reg = lambda lost, last: dict({"tries": 2, "held": False, "capped": False, "why": None, "lost": lost,  # noqa: E731
+                                   "ceilingTries": 0}, **({} if last is None else {"lostLast": last}))
+    meta = {"channels": "L", "steps": [{"f": 5000.0, "regulated": reg(True, False)}, {"f": 8000.0, "regulated": reg(True, True)},
+                                        {"f": 9000.0, "regulated": reg(True, None)}]}
+    assert E.regulated_summary(meta)["missed"] == [5000.0] and E.regulated_summary(meta)["lost"] == [5000.0, 8000.0, 9000.0]
+    texts = [c["text"] for c in E.regulated_checks(meta)]
+    assert any(t.startswith("At 8 kHz, 9 kHz the held input") and t.endswith("the step was kept as read.") for t in texts), texts
+
+
 @pytest.mark.parametrize("ceiling", [0.0, 12.0])
 def test_a_reading_at_the_ceiling_past_the_limit_is_brought_down(ceiling):
     # the held input 40 dB low from 2 kHz up (a relay that leaks), R flat and measured: the generator used to go to the

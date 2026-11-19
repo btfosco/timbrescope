@@ -1202,20 +1202,27 @@
       pts.forEach((p) => chans.forEach((c) => { if (p[c] && ok(p[c].dbv)) vals.push(p[c].dbv); }));
       const fs = pts.map((p) => p.f);
       const M = { kind: 'maxfreq', x: logAxis(Math.min.apply(null, fs) / 1.15, Math.max.apply(null, fs) * 1.15), y: fitAxis(vals, 6, { fmt: sgFmt }), xUnit: 'Hz', yUnit: 'dBV out', series: [], markers: [] };
+      // each point by its bound: a maximum (eq), at most a figure (le: the gain's fall or THD's floor stopped the search),
+      // more than one (ge: a limit stopped it), none (over the target at every level: no maximum, so not drawn)
+      const bnd = (x) => (x.bound || (x.reached ? 'eq' : x.why === 'compression' || x.why === 'THD floor' ? 'le' : /^over/.test(x.why || '') ? 'none' : 'ge'));
       chans.slice().reverse().forEach((c) => {
         if (!chOn(c)) return;
-        M.series.push({ type: 'line', pts: pts.filter((p) => p[c] && ok(p[c].dbv) && !p[c].reached).map((p) => [p.f, p[c].dbv]), color: chColor(c), width: 0.001, dots: true, alpha: 0.45 });
+        M.series.push({ type: 'line', pts: pts.filter((p) => p[c] && ok(p[c].dbv) && !p[c].reached && bnd(p[c]) !== 'none').map((p) => [p.f, p[c].dbv]), color: chColor(c), width: 0.001, dots: true, alpha: 0.45 });
         M.series.push({ type: 'line', pts: pts.map((p) => [p.f, p[c] && p[c].reached ? p[c].dbv : null]), color: chColor(c), width: 1.9, dots: true });
       });
       M.cursor = (t) => {
         const p = nearest(pts, 'f', M.x.inv(t), true);
         const parts = [{ t: QA.hz(p.f), head: true }];
-        chans.forEach((c) => { const x = p[c]; if (x && chOn(c)) parts.push({ t: c + ' ' + (ok(x.dbv) ? (x.reached ? '' : 'more than ') + (res.loadOhms ? QA.wParts(x.watts).join(' ') : QA.vParts(x.volts).join(' ')) + ' · ' + m(x.dbv, 2) + ' dBV · ' + m(x.genDbv, 1) + ' dBV in' : 'not measured'), color: chColor(c) }); });
+        chans.forEach((c) => { const x = p[c]; if (x && chOn(c)) parts.push({ t: c + ' ' + (ok(x.dbv) ? (bnd(x) === 'none' ? 'over the target at every level' : { eq: '', le: 'at most ', ge: 'more than ' }[bnd(x)] + (res.loadOhms ? QA.wParts(x.watts).join(' ') : QA.vParts(x.volts).join(' ')) + ' · ' + m(x.dbv, 2) + ' dBV · ' + m(x.genDbv, 1) + ' dBV in') : 'not measured'), color: chColor(c) }); });
         return { x: p.f, parts };
       };
       M.title = 'Maximum output against frequency';
       M.hint = 'dBV at the output where ' + res.metric + ' reaches ' + res.target + ' % · log frequency';
-      M.chip = pts.length + ' frequencies · faint dots: the target wasn’t reached, the output got at least that far';
+      // the chip names the kinds of unreached point drawn: at most (the gain fell first), more than (a limit stopped it)
+      const kinds = {};
+      pts.forEach((p) => chans.forEach((c) => { const x = p[c]; if (x && chOn(c) && ok(x.dbv) && !x.reached) kinds[bnd(x)] = true; }));
+      const faint = (kinds.le ? ['at most that where the gain fell, or THD’s floor rose, first'] : []).concat(kinds.ge ? ['more than that where a limit stopped the search'] : []);
+      M.chip = pts.length + ' frequencies' + (faint.length ? ' · faint dots, the target not reached: ' + faint.join('; ') : '') + (kinds.none ? ' · not drawn: over the target at every level' : '');
       return M;
     }
     const rows = res.steps || [], xs = [], vals = [res.targetDb];

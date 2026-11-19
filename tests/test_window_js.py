@@ -2,6 +2,7 @@
 stand-in for the page, fed the state a demo server gives, and asked what it would draw or send. The self-test
 (python -m app --smoke) clicks through the real window; these look at one piece of it at a time, quickly."""
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -893,11 +894,30 @@ def test_a_sweep_s_worst_imd_tile_gives_the_bound_of_its_steps_below_the_noise(a
     got = c.results("imd")
     res = got["results"]
     res["mode"] = "Sweep"
-    res["channels"]["L"].update(worst=None, best=None, unseenBound=-66.0)
-    res["channels"]["R"].update(worst=-93.4, best=-93.4, unseenBound=-66.0)
+    res["channels"]["L"].update(worst=None, best=None, unseenBound=-66.0, worstMax=-66.0)
+    res["channels"]["R"].update(worst=-93.4, best=-93.4, unseenBound=-66.0, worstMax=-66.0)
     t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
     assert "&lt; -66.0" in t                                         # nothing seen: under the largest step's bound
-    assert "below the noise: &lt; 0.05" in t                         # seen: a step below the noise could be higher
+    assert "with what is under the noise: &lt; 0.05" in t            # seen: a step below the noise could be higher
+
+
+def test_imd_tiles_give_a_range_and_a_best_under_a_bound(app):
+    """imd2-8, imd2-9: a reading with products under the noise is a range with how many were under it; a sweep's best
+    with steps under the noise is '<' the least any step can be."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    res = got["results"]
+    res["channels"]["L"].update(imd=-117.06, imdMax=-111.44, productsRead=24, productsSeen=12)
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
+    assert "-117.1 to -111.4" in t and "12 of 24 products under the noise" in t
+    res["mode"] = "Sweep"
+    res["channels"]["L"].update(worst=-80.0, worstMax=-76.04, best=None, bestUnder=-100.04, unseenBound=None)
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
+    assert "&lt; -100.0" in t and "some products under the noise" in t
+    assert "with what is under the noise: &lt; 0.0158" in t
 
 
 def test_the_standard_s_order_count_is_the_one_read(app):
@@ -1842,6 +1862,74 @@ def test_a_maximum_output_over_the_target_at_every_level_shows_a_dash_and_why(ap
     assert "over the target at every level tried" in t and "99.3" not in t and "&lt;" not in t, t
 
 
+def test_the_half_power_tile_marks_each_edge_by_its_end_and_names_its_reference(app):
+    """loads2-24: the tile chose < or > by whether the frequency was under 1 kHz ('low end >2 kHz' for a 2-9 kHz sweep,
+    '<632.8 Hz' for the top of a 100-630 Hz one), and said 'already X dB under at 1 kHz' whatever the reference was."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+
+    def tiles(lo, hi, ref, bw=None):
+        ch = {"reached": True, "dbv": 17.8, "volts": 7.78, "watts": 7.56, "genDbv": -2.0, "gain": 19.8, "hz": ref, "refHz": ref, "bound": "eq",
+              "bandwidth": bw or {"lo": {"hz": lo, "beyond": True}, "hi": {"hz": hi, "beyond": True}}}
+        res = {"target": 1, "metric": "THD+N", "freq": ref, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
+               "steps": [], "points": [], "checks": [], "mode": "Across frequency"}
+        t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)).replace("&lt;", "<").replace("&gt;", ">")
+    t = tiles(2003.9, 8988.3, 2003.9)
+    assert "low end <2 kHz" in t and ">8.99" in t and "low end >" not in t, t
+    t = tiles(99.6094, 632.8125, 632.8125)
+    assert ">632.8" in t and "low end <99.6" in t and "<632.8" not in t, t
+    t = tiles(None, None, 632.8125, {"lo": None, "hi": None, "underAtRef": True, "refDbv": 21.2, "atRefDbv": 20.0})
+    assert "already 1.2 dB under at 632.8 Hz" in t and "at 1 kHz" not in t, t
+    # an edge read off a point only at most a figure: no further out, the high one at most (≤), the key says so
+    t = tiles(None, None, 1000.0, {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 7600.0, "beyond": False, "atMost": True}})
+    assert "≤7.6" in t and "≥, ≤:" in t and "?:" not in t, t
+
+
+def test_the_maximum_against_frequency_graph_words_each_point_by_its_bound(app):
+    """loads2-11: points the compression backstop stopped (at most a figure) read 'more than' on the cursor, and the chip
+    said the output 'got at least that far'; a point over the target at every level is no maximum at all."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+
+    def pt(f, w, reached=True, why=None, bound="eq"):
+        x = {"reached": reached, "dbv": 10 * math.log10(w * 8.0), "volts": math.sqrt(w * 8.0), "watts": w, "genDbv": -9.3, "gain": 19.6, "bound": bound}
+        if why:
+            x["why"] = why
+        return {"f": f, "played": f, "L": dict(x), "R": dict(x)}
+    pts = [pt(4000.0, 1.328), pt(5000.0, 1.326), pt(6300.0, 1.265), pt(8000.0, 2.099, False, "compression", "le"),
+           pt(10000.0, 1.935, False, "compression", "le"), pt(12500.0, 0.5, False, "over the target at every level tried", "none")]
+    ch = dict(pts[0]["L"], hz=4000.0, refHz=4000.0, bandwidth={"lo": {"hz": 4000.0, "beyond": True}, "hi": {"hz": 6300.0, "beyond": True, "unknown": True}})
+    res = {"target": 1, "metric": "THD+N", "freq": 4000.0, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
+           "steps": [], "points": pts, "checks": [], "mode": "Across frequency"}
+    ans = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'maxout';"
+              " document.getElementById('plot').clientWidth = 0; QA.graph.render('maxout'); var M = QA.graph.model();"
+              " var seen = {}, out = []; for (var i = 0; i <= 400; i++) { var k = M.cursor(i / 400).parts.map(function (p) { return p.t; }).join(' || ');"
+              " if (!seen[k]) { seen[k] = 1; out.push(k); } }"
+              " return { chip: M.chip, cursor: out, faint: M.series.filter(function (s) { return s.alpha; }).map(function (s) { return s.pts.length; }) };")
+    words = " ## ".join(ans["cursor"])
+    assert "L at most 2.099 W" in words and "more than 2.099" not in words, words
+    over = [k for k in ans["cursor"] if "over the target" in k]
+    assert over and all("W" not in k and "dBV" not in k for k in over), words
+    assert "at least that far" not in ans["chip"] and "at most that" in ans["chip"] and "over the target at every level" in ans["chip"], ans["chip"]
+    assert ans["faint"] == [2, 2]                                       # the over-at-every-level point isn't drawn
+
+
+def test_the_dynamic_headroom_tile_gives_the_bursts_own_length(app):
+    """The foot said 'what the supply gives for 20 ms' at any frequency: the burst lasts 20 cycles, 200 ms at 100 Hz."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ch = {"reached": True, "dbv": 9.2, "volts": 2.9, "watts": 1.05, "genDbv": -10.5, "gain": 19.7, "hz": 100.0,
+          "burst": {"reached": True, "dbv": 9.3, "volts": 2.92, "watts": 1.07, "genDbv": -10.4, "gain": 19.7, "headroomDb": 0.1}}
+    res = {"target": 1, "metric": "THD+N", "freq": 100.0, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
+           "steps": [], "points": [], "checks": [], "mode": "Burst",
+           "burst": {"hz": 100.0, "cyclesOn": 20, "cyclesPeriod": 500, "downDb": 20.0, "cyclesBefore": 21, "steps": []}}
+    t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t))
+    assert "what the supply gives for 200 ms" in text and "for 20 ms" not in text, text
+    assert "20 cycles at 100 Hz after 21" in text, text
+
+
 def test_the_wow_and_flutter_tiles_name_the_peak_and_the_flutter_band_in_use(app):
     """The tile said "Two-sigma peak" whatever Peak read as chose, and "flutter 6–200 Hz" under the AES6 split."""
     import numpy as np
@@ -2270,3 +2358,64 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     cards, _ = _film_nav(tmp, c, ctl, {"thd": c.results("thd")})
     old = [x for x in cards if first in x[0]][0]
     assert 'title="As measured: ' in old[1] and 'title="As the page shows it now' not in old[1]
+
+
+def test_runs_side_by_side_say_each_is_analysed_as_the_page_is_set_and_a_run_given_as_measured_says_so(app):
+    """consistency2-3: the table head said nothing of how its columns were analysed while they were taken as measured."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 8192})
+    first = c.run("noise", wait=True)["runIds"][-1]
+    c.run("noise", wait=True)
+    c.overlays("noise", [first])
+    t = c.compare("noise")
+    t["runs"][0]["note"] = "As measured: analysed and graded on 19 Nov 2026 10:00, with the analysis settings and limits then in force"
+    out = run(tmp, c, ctl, "QA.S.server.view.page = 'noise'; QA.S.compare.noise = { t: " + json.dumps(t) + " }; return QA.pages.compare('noise');")
+    head = re.sub(r"<[^>]+>", " ", re.search(r'<div class="card-head">.*?</div>', out, re.S).group(0))
+    assert "then the run on show, each analysed as the page is set now" in head
+    assert f"L · {t['runs'][0]['label']} (as measured)" in out and f"L · {t['runs'][1]['label']} (as measured)" not in out
+    assert "the analysis settings and limits then in force" in out                 # the note, on its column's head
+
+
+def _foots(html):
+    """Each tile's label and foot, as text: {label: foot}."""
+    out = {}
+    for t in re.split(r'<div class="tile(?=[ "])', html)[1:]:
+        lab = re.search(r'<div class="tile-head"><span>(.*?)</span>', t)
+        ft = re.search(r'<div class="tfoot">(.*?)</div>', t)
+        if lab:
+            out[lab.group(1)] = ft.group(1) if ft else ""
+    return out
+
+
+def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer_s_inputs(app):
+    """Audit consistency2-5: External gain is taken off the Level (or Noise) tile and the graph only. The other level
+    tiles on the page print dBV and volts at the analyzer's inputs, beside an input-referred figure in the same unit;
+    with a gain typed, each says where it is, and with none, none does."""
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.set(analyzer={"settle": 0.1, "demoDevice": "Line stage"}, thd={"fft": 16384, "xtalk": "Off"}, noise={"fft": 16384})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("thd", wait=True)
+    c.run("noise", wait=True)
+    AT = "at the analyzer’s inputs"
+    THD = ("Residual levels", "The two peaks", "Wideband level", "Above the audio band")
+    NOISE = ("A- and C-weighted", "Hum and hiss", "Noise in three bands", "Largest hum line", "Above the audio band")
+    body = "QA.S.results.thd = %s; QA.S.results.noise = %s; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };"
+    c.set(thd={"extGain": 20.0}, noise={"extGain": 20.0})
+    ans = run(tmp, c, ctl, body % (json.dumps(c.results("thd")), json.dumps(c.results("noise"))))
+    ft, fn = _foots(ans["thd"]), _foots(ans["noise"])
+    for k in THD:
+        assert AT in ft[k], (k, ft[k])
+    for k in NOISE:
+        assert AT in fn[k], (k, fn[k])
+    assert "input-referred" in ft["Level"] and AT not in ft["Level"]
+    assert "input-referred" in next(v for k, v in fn.items() if k.startswith("Noise,") or k == "Noise") and AT not in fn.get("Noise", "")
+    assert AT not in fn["Noise density at 1 kHz"] and AT not in fn["Offset at the inputs"]
+    tables = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")
+    assert "dBV " + AT in tables
+    c.set(thd={"extGain": 0.0}, noise={"extGain": 0.0})
+    ans = run(tmp, c, ctl, body % (json.dumps(c.results("thd")), json.dumps(c.results("noise"))))
+    assert AT not in ans["thd"] and AT not in ans["noise"]
+    assert AT not in run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")

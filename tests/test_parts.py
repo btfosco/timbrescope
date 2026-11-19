@@ -88,7 +88,7 @@ def test_a_level_sweep_stops_short_of_the_load_s_rating(tmp_path):
     confirm(c)
     j = c.wait_job(c.run("thd")["id"], 60)
     chk = [k for k in c.results("thd")["results"]["checks"] if "rated for" in k["text"]]
-    assert j["state"] == "done" and len(chk) == 1 and chk[0]["level"] == "bad" and "W into the 8 Ω load: more than the 0.5 W" in chk[0]["text"]
+    assert j["state"] == "done" and len(chk) == 1 and chk[0]["level"] == "bad" and "W into the 8 Ω load over its loudest fifth of a second: more than the 0.5 W" in chk[0]["text"]
     # and one set at the output is refused before anything plays
     c.patch_settings({"thd": {"drive": "Output watts", "outW": 1.0}})
     confirm(c)
@@ -243,12 +243,123 @@ def test_crosstalk_and_imd_that_clipped_say_the_level_isn_t_known(tmp_path):
     assert j["state"] == "done" and r["overloaded"] is True, j
     assert any(k["level"] == "warn" and "isn't known" in k["text"] and "1 W the 8 Ω load is rated for" in k["text"]
                and "can't be told" in k["text"] for k in r["checks"]), r["checks"]
-    # crosstalk with no rating: both sweeps are read on the pinned range, and the result says the input clipped
-    c.patch_settings({"session": {"loadWatts": 0.0}, "xtalk": {"method": "Sweep", "level": -6.0, "range": 0}})
+    # crosstalk with no rating, where only the right output's sweep (the last) clips on the pinned range: both are read,
+    # and the result says the input clipped (where the left one clips the run stops there: the test below)
+    c = controller(tmp_path / "hot", dut_gain_db=20.0, dut_in=HotterRight())
+    c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.0},
+                      "xtalk": {"method": "Sweep", "level": -20.0, "range": 6}})
     confirm(c)
     j = c.wait_job(c.run("xtalk")["id"], 300)
     r = c.results("xtalk")["results"]
     assert j["state"] == "done" and r["overloaded"] is True and any("clipped" in k["text"] for k in r["checks"]), j
+
+
+class HotterRight:
+    """A device whose right channel has 12 dB more gain than its left (FakeAnalyzer's dut_in)."""
+    def apply(self, v, fs, delay, key):
+        return v * 4.0 if key == "in IN R" else v
+
+
+def recordings_played(monkeypatch):
+    """(frames, input range, clipped) of every recording a run plays through record_waveform."""
+    import qa403.analyzer as A
+    played, orig = [], A.QA403.record_waveform
+
+    def rw(self, n, *a, **k):
+        rec = orig(self, n, *a, **k)
+        played.append((int(n), rec.input_range, bool(rec.overloaded)))
+        return rec
+    monkeypatch.setattr(A.QA403, "record_waveform", rw)
+    return played
+
+
+def test_a_sweep_that_clipped_where_the_inputs_limit_holds_plays_nothing_more_at_that_level(tmp_path, monkeypatch):
+    """gate-b6-n1: Crosstalk by sweep on a pinned 0 dBV range with no rating, or one above the +29 dBV the analyzer's
+    inputs take, played both sweeps at a level not known once the left one clipped (it could pass the 40 V peak the app
+    drives the inputs to) and only warned after; it stops at the clipped sweep now, as where a rating holds the level.
+    On Auto a sweep that clips on the range the tone found climbed a range at a time, each a full sweep at a level not
+    known (0, +6 and +12 dBV): it is played once more on +42 dBV, which reads it, then both on the range it needs."""
+    played = sweeps_played(monkeypatch)
+    for watts in (0.0, 200.0):
+        c = controller(tmp_path / f"w{watts:g}", dut_gain_db=20.0)
+        c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": watts},
+                          "xtalk": {"method": "Sweep", "level": -6.0, "range": 0}})
+        confirm(c)
+        played.clear()
+        j = c.wait_job(c.run("xtalk")["id"], 300)
+        assert j["state"] == "failed" and played == [(0, True)], (watts, j, played)
+        assert "The sweep on the left output clipped the input on its +0 dBV range" in j["error"], j["error"]
+        assert ("whether it stayed within the +29.0 dBV there that the analyzer's inputs allow can't be told" in j["error"]
+                and "rather than sweep the right output too" in j["error"]), j["error"]
+    from app import xtalk as X
+    monkeypatch.setattr(X, "_probe_range", lambda ctx, lv: 0)        # a sweep hotter away from 1 kHz than the tone
+    c.patch_settings({"xtalk": {"range": "Auto"}})
+    confirm(c)
+    played.clear()
+    j = c.wait_job(c.run("xtalk")["id"], 300)
+    r = c.results("xtalk")["results"]
+    assert j["state"] == "done" and r["overloaded"] is False, j
+    assert played == [(0, True), (42, False), (18, False), (18, False)], played
+
+
+def test_a_response_on_auto_finds_its_range_from_a_short_piece_and_never_climbs_at_a_level_not_known(tmp_path, monkeypatch):
+    """gate-b6-n1: Frequency response by Chirp or Noise on Auto at the generator's level took its range from the level
+    with no gain, and played the whole sweep again a range at a time up while it clipped (0, +6, +12 dBV), each at a
+    level not known; a pinned range played every sweep to average after one that clipped. Now a short piece on +42 dBV
+    finds the range, a clip after all is read again once on +42 dBV, and a pinned clip stops before the next sweep."""
+    played = recordings_played(monkeypatch)
+    c = controller(tmp_path, dut_gain_db=20.0)
+    c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.0},
+                      "fr": {"method": "Chirp", "level": -6.0, "range": "Auto", "len": 131072}})
+    confirm(c)
+    j = c.wait_job(c.run("fr")["id"], 300)
+    assert j["state"] == "done" and c.results("fr")["results"]["overloaded"] is False, j
+    assert [p[1:] for p in played] == [(42, False), (18, False)] and played[0][0] < played[1][0] == 131072, played
+    for method in ("Chirp", "Noise"):
+        played.clear()
+        c.patch_settings({"fr": {"method": method}})
+        confirm(c)
+        with monkeypatch.context() as m:
+            m.setattr(E, "_fr_probe_range", lambda *a: 0)            # a stimulus hotter than its short piece read
+            j = c.wait_job(c.run("fr")["id"], 300)
+        assert j["state"] == "done" and c.results("fr")["results"]["overloaded"] is False, (method, j)
+        assert [p[1:] for p in played] == [(0, True), (42, False), (18, False)], (method, played)
+    played.clear()
+    c.patch_settings({"fr": {"method": "Chirp", "range": 0, "sweeps": 4}})
+    confirm(c)
+    j = c.wait_job(c.run("fr")["id"], 300)
+    assert j["state"] == "failed" and [p[1:] for p in played] == [(0, True)], (j, played)
+    assert "Sweep 1 of 4 clipped the input on its +0 dBV range" in j["error"] and "rather than sweep again" in j["error"], j["error"]
+
+
+def test_a_square_that_clips_on_auto_is_read_again_on_the_top_range(tmp_path, monkeypatch):
+    """gate-b6-n1: Square & triangle on Auto played the whole recording again a range at a time up after one clipped,
+    each at a level not known; it is read again once on +42 dBV, then played on the range its peak needs."""
+    import sys
+    played = recordings_played(monkeypatch)
+    real, first = E.auto_range, []
+
+    def auto(qa, dbv):                       # the range from the probe too low: the square's peak passed what it read
+        if sys._getframe(1).f_code.co_name == "acquire" and not first:
+            first.append(dbv)
+            return 0
+        return real(qa, dbv)
+    monkeypatch.setattr(E, "auto_range", auto)
+    c = controller(tmp_path, dut_gain_db=20.0)
+    c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.0},
+                      "wave": {"shape": "Square", "freq": 1000.0, "vpp": 0.5, "range": "Auto"}})
+    confirm(c)
+    j = c.wait_job(c.run("wave")["id"], 300)
+    assert j["state"] == "done" and c.results("wave")["results"].get("overloaded") is not True, j
+    assert first and [p[1:] for p in played][1:] == [(0, True), (42, False), (12, False)], played
+    # where the load's rating holds the level, the clip stops the run there, as it can't be told it stayed within it
+    played.clear()
+    first.clear()
+    c.patch_settings({"session": {"loadWatts": 5.0}})
+    confirm(c)
+    j = c.wait_job(c.run("wave")["id"], 300)
+    assert j["state"] == "failed" and [p[1:] for p in played][1:] == [(0, True)], (j, played)
+    assert "The square wave clipped the input on its +0 dBV range" in j["error"] and "5 W the 8 Ω load is rated for" in j["error"], j["error"]
 
 
 def test_an_imd_sweep_stopped_by_the_rating_names_the_rating_s_level(tmp_path):
@@ -361,6 +472,24 @@ def test_the_checks_read_what_every_block_of_the_run_reached():
     old = E.parts_checks({"meas": "thd", "channels": {"L": {"level": 17.0}}}, s)
     assert len(old) == 1 and "The output reached 7.079 V RMS" in old[0]["text"]
     assert E.parts_checks({"meas": "thd", "channels": {"L": {"level": 17.0}}}, s, None, {}) == old
+
+
+def test_a_multitone_held_under_the_load_s_rating_is_not_called_over_it(tmp_path):
+    """A multitone at a typed 0 dBV through 24.17 dB into 8 ohm rated 5 W: 5.91 V RMS, 4.37 W, under the rating. The
+    check read 6.61 V, 5.46 W 'more than the 5 W', from Hann windows a tenth of a second long; a multitone a little
+    over the rating is still called over it, saying the window its figure is from."""
+    for gain, over in ((24.17, False), (25.2, True)):
+        c = controller(tmp_path / f"g{gain}", dut_gain_db=gain)
+        c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 5.0},
+                          "imd": {"std": "Multitone", "level": 0.0, "fft": 32768, "mtExtra": "Off"}})
+        confirm(c)
+        j = c.wait_job(c.run("imd")["id"], 180)
+        bad = [k["text"] for k in c.results("imd")["results"]["checks"] if k["level"] == "bad"]
+        assert j["state"] == "done" and bool(bad) == over, (gain, bad)
+        if over:
+            assert re.match(r"The output reached 6\.[6-9]\d* V RMS, 5\.[5-9]\d* W into the 8 Ω load over its loudest fifth of a "
+                            r"second: more than the 5 W", bad[0]), bad
+        c.shutdown()
 
 
 def test_an_input_past_the_40_v_peak_it_may_take_says_so_in_red(tmp_path):
