@@ -1279,6 +1279,44 @@ def test_output_impedance_at_a_level_in_watts_says_and_checks_what_its_second_lo
     assert kept["results"]["channels"]["L"]["watts2"] == pytest.approx(2.0, rel=0.05)
 
 
+def test_output_impedance_into_a_larger_second_load_says_the_least_it_takes_and_stops_at_its_rating(tmp_path):
+    """loads2-4: into a larger second load the output's own impedance raises the voltage the first pass set. The demo's
+    single-ended amplifier (a 3 Ω output) at 2 W into 8 Ω, then a second load twice that: the card said "1 W into 16 Ω",
+    the check before the run passed a 16 Ω load rated 1.2 W in Your loads, and the second pass put 1.34 W into it. The
+    card now says that is the least, with the most the output's impedance can raise it to; the check still refuses
+    where the least is over the rating; and the second pass stops at the rating as it plays."""
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        ctl.new_project("Second load")
+        ctl.patch_settings({"analyzer": {"demoDevice": "Single-ended amp", "settle": 0.1}})
+        ctl.connect()
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by=BY)
+        lv = {"level": {"label": "Measurement level", "default": "w2", "choices": [
+            {"id": "w2", "label": "2 W", "short": "2 W", "watts": 2.0}, {"id": "w25", "label": "2.5 W", "short": "2.5 W", "watts": 2.5}]}}
+
+        def recipe(times):
+            return {"name": f"Output impedance, second load {times:g} times", "device": "amp", "levels": lv, "steps": [
+                {"meas": "zout", "name": "Output impedance at {level}", "settings": {"zout": {
+                    "drive": "Output watts", "outW": {"level": "W"}, "load2": {"timesLoad": times}, "fft": 8192, "pts": "1",
+                    "range": "Auto", "side": "Output", "start": 20.0, "stop": 20000.0}}}]}
+        assert ctl.check_recipe(recipe(2.0))["worked"]["level"]["w2"] == (
+            "2 W (Output impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; "
+            "the run stops if it passes the rating Your loads gives it)")
+        assert ctl.check_recipe(recipe(0.5))["worked"]["level"]["w2"] == "2 W (Output impedance’s second load: 4 W into 4 Ω)"
+        r = ctl.save_recipe(recipe(2.0))
+        ctl.set_parts({"loads": [{"name": "16 Ω, 1.2 W", "ohms": 16.0, "watts": 1.2}, {"name": "8 Ω, 50 W", "ohms": 8.0, "watts": 50.0}]})
+        with pytest.raises(ApiError) as e:                                   # the least, 1.25 W, is over: refused up front
+            ctl.run_recipe(r["id"], show=False, levels={"level": "w25"})
+        assert e.value.code == "step_unfit" and "16 Ω second load, 1.25 W, more than the 1.2 W" in e.value.message
+        j = through(ctl, ctl.run_recipe(r["id"], show=False, levels={"level": "w2"}))
+        assert j["state"] == "failed", j
+        assert ("Into the 16 Ω second load the output reached" in j["error"]
+                and "more than the 1.2 W Your loads rates it for: stopped" in j["error"]), j["error"]
+        assert ctl.recipe_runs()[-1]["steps"][0].get("runId") is None              # nothing kept of a run stopped there
+    finally:
+        ctl.shutdown()
+
+
 def test_output_impedance_with_no_first_load_checks_its_second_load_too(app):
     """The follow-up pass, N2: Output impedance with its first pass into no load ("Allow a pass with no load", a line
     stage, no load on the Project page) never had its second load checked against Your loads, though a level in volts
@@ -1443,8 +1481,8 @@ def test_the_card_s_second_load_words_come_from_each_step_s_own_second_load(app)
     rec = {"name": "Two second loads", "device": "amp", "levels": lv, "steps": [
         {"meas": "zout", "name": "Then a quarter of the load at {level}", "settings": {"zout": dict(zout, load2={"timesLoad": 0.25})}},
         {"meas": "zout", "name": "Then 16 Ω at {level}", "settings": {"zout": dict(zout, load2=16.0)}}]}
-    words = {"level": {"t": "4 W (Output impedance’s second load: 16 W into 2 Ω, 2 W into 16 Ω)",
-                       "w": "1 W (Output impedance’s second load: 4 W into 2 Ω, 500 mW into 16 Ω)"}}
+    words = {"level": {"t": "4 W (Output impedance’s second load: 16 W into 2 Ω; at least 2 W into 16 Ω, up to 8 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)",
+                       "w": "1 W (Output impedance’s second load: 4 W into 2 Ω; at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"}}
     assert c.check_recipe(rec)["worked"] == words
     r = c.save_recipe(rec)
     assert c.state()["recipeWorked"][r["id"]] == words == c.recipe_levels(r["id"])["worked"]
@@ -1494,7 +1532,8 @@ def test_the_card_s_second_load_words_use_the_second_load_the_step_will_set(app)
         {"meas": "zout", "name": "Z at {level}", "settings": {"zout": tok}}]}
     rid = c.save_recipe(left)["id"]
     c.set_recipe_levels(rid, every=False)
-    assert said(left, rid) == {"w": "1 W (Output impedance’s second load: 500 mW into 16 Ω)", "w2": "2 W (Output impedance’s second load: 1 W into 16 Ω)"}
+    assert said(left, rid) == {"w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)",
+                               "w2": "2 W (Output impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"}
     c.confirm_hookup(by=BY)
     j = through(ctl, c.run_recipe(rid, show=False))
     assert j["state"] == "done", j.get("error")

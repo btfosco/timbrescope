@@ -3572,7 +3572,9 @@ class Controller:
         with no load, or a level the generator sets (the output isn't known before the gain is). Whatever the first
         pass runs into: a first pass with no load ("Allow a pass with no load", a line stage) at a level in volts puts
         that voltage across the second load all the same (the follow-up pass, N2); a level in watts is that power into
-        the first load, refused before this with none."""
+        the first load, refused before this with none. Into a larger second load V² ÷ R2 is the least it takes: the
+        output's own impedance raises the voltage, up to R2 ÷ R1 times, which isn't known before the run, so that is
+        not refused here; the second pass stops at the load's rating as it plays (zout.acquire, `_load2Watts`)."""
         if (s.get("zout") or {}).get("side") == "Input":
             return None
         try:
@@ -5674,8 +5676,13 @@ class Controller:
                         if m == "pop" and hasattr(demo_fake, "thumps"):
                             # demo mode: nobody throws a switch, so the simulation thumps by itself a second and a half in
                             demo_fake.thumps = [(int(1.5 * qa.sample_rate), 0.35, 0.02)]
+                        acq = snap
+                        if m == "zout" and snap["zout"].get("side") != "Input" and float(snap["zout"].get("load2") or 0) > 0:
+                            # the second load's rating in Your loads, for the second pass to stop at (0: none listed);
+                            # given to the measurement alone, never kept with the run's settings
+                            acq = dict(snap, _load2Watts=self._rating_for(float(snap["zout"]["load2"])))
                         try:
-                            raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, pause=pause,
+                            raw = E.ACQUIRE[m](E.Ctx(qa, acq, should_stop=job.cancel.is_set, progress=progress, pause=pause,
                                                      point=lambda p: self._point(job, p),
                                                      ready=ready if job.note_due is not None else None))
                         finally:

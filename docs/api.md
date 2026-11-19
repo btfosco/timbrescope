@@ -1016,7 +1016,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   output impedance's loads, its second load taking more than the parts list
   rates a load of its ohms for (its second pass plays the level the first set: a level set at the output puts V² ÷ R2
   into it, twice the power into half the load; whatever the first pass runs into, a first pass with no load included,
-  where a level in volts is that voltage across the second load), the generator shaped (`fr.emph`, `tvf.emph`) on a
+  where a level in volts is that voltage across the second load; into a larger second load that is the least it takes,
+  the output's own impedance raising the voltage, up to R2 ÷ R1 times, which isn't known before the run: the second
+  pass stops at the load's rating as it plays, see Output impedance), the generator shaped (`fr.emph`, `tvf.emph`) on a
   level set at the device's output but for a phono stage, or on the recipe's level at the generator where the device
   isn't one (see `base`, above), a saved setup that isn't there, or a level token
   whose setting does nothing as the page then stands, the drive in force being another, naming the step that leaves
@@ -1093,7 +1095,10 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   power (from a rating in watts, held at the same power, or stated in watts) of a level an Output impedance step's
   output level follows says besides what its second load takes, the level the first pass set being played into it:
   "3.33 W (Output impedance’s second load: 6.67 W into 4 Ω)", "1 W (Output impedance’s second load: 2 W into 4 Ω)"
-  (a voltage is that voltage there too, as it says). The second load and the side are the ones the step will actually
+  (a voltage is that voltage there too, as it says); into a second load larger than the first that is the least it
+  takes, the output's own impedance raising the voltage up to R2 ÷ R1 times, so it says both and the stop: "2 W (Output
+  impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes
+  the rating Your loads gives it)" (several second loads are then parted by "; "). The second load and the side are the ones the step will actually
   set: its own, else its saved setup's, else the app's defaults where it starts from them (`base` `"defaults"`), else
   the page's as the steps before it leave it (an Output impedance step with no settings of its own moves it too, by its
   saved setup or its defaults), taken in the order the run takes them, as the check before a run walks
@@ -1837,8 +1842,14 @@ sweeps; where it passes what the bench's parts allow (the load's rating `session
 `path.extMaxV`) the run fails there, saying so. The pause before the second pass says what the second load takes at
 the highest level the first pass read, at any of its tones (V² ÷ R2: the recipe card has it at 1 kHz, but a response that
 rises away from 1 kHz puts more into the load there; into a smaller second load, or after no load, the level falls by the
-output impedance's share at every tone, so it says "at most"; into a larger one it rises, so it says "or more") and asks
-for one rated for twice that. It says too how far each load's error carries into the figure, each load named, in plain
+output impedance's share at every tone, so it says "at most"; into a larger one it rises, up to R2 ÷ R1 times the
+voltage where the output impedance is far above both loads, so it says "at least" and "up to" V² × R2 ÷ R1²) and asks
+for one rated for twice that. Where the parts list (Your loads) rates a load of the second one's ohms, the pause says so
+and the second pass stops at the level that puts that rating into it: after the first tone that passes it (or before
+its first, expected there from the first pass's level at 1 kHz), the run fails (the outputs off, nothing kept) with
+"Into the 16 Ω second load the output reached 4.56 V RMS (1.3 W) at 82 Hz, more than the 1.2 W Your loads rates it
+for: stopped. Into a larger load the output's own impedance raises the voltage the first pass set. Fit a load rated
+for more, or lower the level." With no rating listed nothing stops it. It says too how far each load's error carries into the figure, each load named, in plain
 figures (8 and 4 Ω: about once for the 8 Ω, 2 times for the 4 Ω; 8 and 7.99 Ω: about 800 times each; a share under a
 hundredth is "next to nothing"; more where the output impedance is a sizeable part of the loads). From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
 load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced) and, where `zout.cin` is typed (pF, 0 unless typed: the analyzer's sheet gives none and cables differ), the input's and cable's capacitance, as an admittance per frequency; a check asks for it where the output impedance reads over 5 kΩ at the top of the band (200 pF reads 38 kΩ 10 % low at 10 kHz, 28 % at 20 kHz). The impedance jig takes `imp.cin` at its node the same way. Results:
