@@ -225,3 +225,38 @@ def test_the_parts_list_is_kept_with_the_app_and_gives_a_listed_load_its_rating(
         assert e.value.code == "bad_parts"
     c2 = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
     assert c2.parts() == p                                           # with the app, not the project
+
+
+class Jump(FakeAnalyzer):
+    """A device whose gain is 10 dB higher from 3 kHz up (a steady linear device per tone, dut_gain_db=10: 0 dB below)."""
+    def _process(self, out, delay, started, frames_before, rng):
+        from qa403 import protocol as P
+        got = self._played(out)
+        if got is not None:
+            mag, bin_hz, _ = got
+            f = (int(np.argmax(mag[1:])) + 1) * bin_hz
+            l, r = P.deinterleave_out(out)
+            g = 1.0 if f > 3000 else 10 ** (-10 / 20)
+            out = P.interleave_out(l * g, r * g)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def test_every_block_a_held_sweep_plays_counts_against_the_rating():
+    # held at 1 V into 8 ohm rated 0.5 W (2 V): the step after the jump starts at the gain before it, so its first block
+    # puts 3.16 V into the load before the output is held. The kept block reads 1 V; the parts check and the sweep's stop
+    # read every block.
+    from qa403 import QA403
+    fake = Jump(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=10.0)
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 0.0},
+                                          "tvf": {"drive": "Output volts", "outV": 1.0, "regulate": "On", "pts": "Custom",
+                                                  "list": "1k, 2k, 4k, 8k", "fft": 8192, "settle": None, "floor": "Off"}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    r = E.ANALYSE["tvf"](E.acquire_tvf(E.Ctx(qa, s)), s)
+    assert [round(st["f"], -3) for st in r["steps"]] == [1000.0, 2000.0, 4000.0]          # kept as it read; 8 kHz not played
+    assert all(abs(st["L"]["fundamental"]) < 0.2 for st in r["steps"])                   # every kept block held at 1 V
+    assert r["levelTop"] == pytest.approx(20 * math.log10(10 ** 0.5), abs=0.3)          # 3.16 V, before it was held
+    assert "a reading of step 3 that wasn't kept put about" in r["stopped"]
+    bad = [c["text"] for c in r["checks"] if c["level"] == "bad"]
+    assert len(bad) == 1 and "The output reached 3.1" in bad[0] and "0.5 W" in bad[0]

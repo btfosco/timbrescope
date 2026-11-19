@@ -1240,6 +1240,9 @@ def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None) -> Lis
     if lim is None or not isinstance(results, dict):
         return []
     top = raw_top if isinstance(raw_top, (int, float)) and math.isfinite(raw_top) else None
+    lt = results.get("levelTop")                       # a stepped sweep's every block, kept or not (qa403.sweep's top_dbv)
+    if isinstance(lt, (int, float)) and math.isfinite(lt):
+        top = lt if top is None else max(top, lt)
     levels_rms = results.get("meas") not in RAW_LEVEL_ONLY      # IMD's levels are a peak's: its recordings say instead
     for ch in ((results.get("channels") or {}).values() if levels_rms else ()):
         v = (ch or {}).get("level") if isinstance(ch, dict) else None
@@ -4583,6 +4586,7 @@ def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
     if not steps:
         raise MeasureError(res.stopped or "no steps measured")
     meta = dict(meta, steps=steps, stopped=res.stopped, retaken=list(getattr(res, "retaken", None) or []),
+                top_dbv=getattr(res, "top_dbv", None),
                 missing=[dict(m, why=W.minus(m["why"])) for m in (getattr(res, "missing", None) or [])])
     if len({len(x) for x in left}) == 1:
         return Raw(meas, fs, {"L": np.stack(left), "R": np.stack(right)}, meta)
@@ -4753,6 +4757,8 @@ def acquire_tvl(ctx: Ctx) -> Raw:
                                 prove=prove_of(s, f))
             res.retaken += r1.retaken                # a refining step proves its tone as the sweep's own steps do
             res.missing += r1.missing
+            if r1.top_dbv is not None:               # and what it played reached the load
+                res.top_dbv = r1.top_dbv if res.top_dbv is None else max(res.top_dbv, r1.top_dbv)
             return r1.steps[0] if r1.steps else None
         for c in chans:
             for pct in THDN_MARKS:
@@ -4962,7 +4968,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "floors": floors_of(raw, g),
             "summary": f"{len(steps)} {'tones heard' if outside else 'steps'} · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB" + proof_note(raw.meta),
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or []),
-            "regulated": regulated_summary(raw.meta),
+            "levelTop": num(raw.meta.get("top_dbv"), 2), "regulated": regulated_summary(raw.meta),
             "checks": (_outside.outside_checks(raw.meta, steps, g["win"] if g.get("fit", "Resample") == "Window" else "Kaiser 14") if outside else [])
             + ([{"level": "warn", "text": "Resampled onto bins and read with no window (Rectangle): the inputs' slow drift and hum, which don't repeat with "
                                           "the block, spread over the band. Hann or Blackman-Harris leak nothing of a tone on a bin and still taper them."}]
@@ -5256,7 +5262,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
             "stepDb": None if g.get("plan") == "Custom" else float(g["step"]), "stopAt": g["stopAt"],
             "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
-            "floors": floors_of(raw, g), "summary": summary, "checks": checks,
+            "floors": floors_of(raw, g), "summary": summary, "checks": checks, "levelTop": num(raw.meta.get("top_dbv"), 2),
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or [])}
 
 

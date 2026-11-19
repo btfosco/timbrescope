@@ -177,3 +177,52 @@ def test_a_held_sweep_isnt_stopped_by_a_gain_that_rises_across_the_band():
     assert not r["stopped"] and r["steps"][-1]["f"] > 19000
     assert max(log) < 1.2                               # every block near the 1 V target: the 2 V limit never in sight
     assert r["regulated"]["held"] == len(r["steps"])
+
+
+LIMIT_V = 2.0 * 10 ** (0.1 / 20)                         # 0.5 W into 8 ohm, and the parts check's 0.1 dB
+
+
+def test_a_first_step_far_from_the_probe_is_approached_from_below():
+    # 15 dB of bass boost (the help's own tone-control example): the probe reads the gain at 1 kHz, and 20 Hz played at
+    # the generator level it gives put 5 V into the 0.5 W load before the output was held
+    ctx, s, log = shelf_run(Shelf(15.0, 450.0, low=True), "On", {"pts": "1"})
+    r = E.analyse_tvf(E.acquire_tvf(ctx), s)
+    assert max(log) <= LIMIT_V
+    assert r["regulated"]["held"] == len(r["steps"]) and r["steps"][0]["f"] < 25
+    assert r["levelTop"] is not None and 10 ** (r["levelTop"] / 20) <= LIMIT_V
+    assert not any(c["level"] == "bad" for c in r["checks"])
+
+
+def test_a_first_step_far_from_the_probe_that_would_pass_the_limit_isnt_played():
+    ctx, s, log = shelf_run(Shelf(15.0, 450.0, low=True), "Off", {"pts": "1"})
+    with pytest.raises(E.MeasureError, match="step 1 would put about"):
+        E.acquire_tvf(ctx)
+    assert log and max(log) <= LIMIT_V                   # the probe's blocks and one block 20 dB under the step: nothing more
+
+
+class BassGate(FakeAnalyzer):
+    """A device whose bass (under 500 Hz) is shut 40 dB down while its level is low (a gate, an expander)."""
+    def _process(self, out, delay, started, frames_before, rng):
+        got = self._played(out)
+        if got is not None:
+            mag, bin_hz, dbv = got
+            f = (int(np.argmax(mag[1:])) + 1) * bin_hz
+            if f < 500 and dbv < -26.0:                  # each leg of the balanced output: -20 dBV from the generator
+                l, r = P.deinterleave_out(out)
+                out = P.interleave_out(l * 0.01, r * 0.01)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def test_a_first_step_read_low_under_its_level_starts_no_higher_than_the_plan():
+    # the block 20 dB under the step reads the gate shut (40 dB less gain): starting from that would put the generator at
+    # the ceiling and 3.16 V into the 0.5 W load once the gate opened; the step starts at the plan's level instead
+    fake = BassGate(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=10.0)
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 0.0},
+                                          "tvf": {"drive": "Output volts", "outV": 1.0, "regulate": "On", "pts": "Custom",
+                                                  "list": "100, 1k", "fft": 8192, "settle": None, "floor": "Off"}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    r = E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s)
+    assert 10 ** (r["levelTop"] / 20) <= LIMIT_V and not r["stopped"]
+    assert r["regulated"]["held"] == len(r["steps"]) == 2
