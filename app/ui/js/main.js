@@ -337,6 +337,7 @@
     QA.setHTML($('panels'), page === 'recipes' ? QA.pages.recipes() : QA.badge(4, 'top: -9px; left: -9px') + QA.panels(page));
     QA.setHTML($('pageExtra'), QA.pages.extra(page));
     if (show('tiles', isMeas) && isMeas) QA.setHTML($('tiles'), QA.badge(5, 'top: -9px; left: -9px') + QA.tiles(page));
+    if (isMeas) QA.tilesHold($('tiles'), page);                 // live: no tile shrinks between updates, so the graph stays put
     if (page === 'fr' || page === 'thd') loadRefs();
     if (show('graph', isMeas) && isMeas) QA.graph.render(page);
     const mlHtml = isMeas ? QA.pages.moreLimits(page) : '';

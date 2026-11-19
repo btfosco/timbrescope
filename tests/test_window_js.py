@@ -531,6 +531,25 @@ def test_a_watts_rating_into_no_load_says_so_beside_a_step_s_load_and_offers_to_
     assert "Watts need the load above: name it, or give the rating in volts." in se and 'data-act="rated-into"' not in se
 
 
+def test_a_live_page_s_tiles_never_shrink_between_updates(app):
+    """Live Noise & hum with hum near what can be told: the notes of one tile ran to one line more or less at each
+    update, its row of tiles with them, and the graph under the tiles went up and down several times a second. A tile
+    keeps the tallest it has been since live began at this width with these tiles on show."""
+    c, ctl, tmp = app
+    ans = run(tmp, c, ctl, """
+      const a = QA.tilesHeld(null, 'noise|2560|8', { hum: 194, noise: 194 });
+      const b = QA.tilesHeld(a, 'noise|2560|8', { hum: 216, noise: 216 });
+      const d = QA.tilesHeld(b, 'noise|2560|8', { hum: 201, noise: 201, extra: 90 });
+      const e = QA.tilesHeld(d, 'noise|1280|8', { hum: 180 });
+      return { a: a.h, b: b.h, d: d.h, e: e.h, kept: a.h.hum };""")
+    assert ans["a"] == {"hum": 194, "noise": 194} and ans["kept"] == 194           # what was held is not written over
+    assert ans["b"] == {"hum": 216, "noise": 216}                                  # taller: it grows
+    assert ans["d"] == {"hum": 216, "noise": 216, "extra": 90}                     # shorter again: it stays
+    assert ans["e"] == {"hum": 180}                                                # another width or set of tiles: afresh
+    main = (ROOT / "app" / "ui" / "js" / "main.js").read_text()
+    assert main.index("QA.setHTML($('tiles')") < main.index("QA.tilesHold($('tiles'), page)") < main.index("QA.graph.render(page)")
+
+
 def test_tiles_are_named_for_what_they_read_and_a_share_keeps_its_percent(app):
     c, ctl, tmp = app
     bench(c, ctl)
