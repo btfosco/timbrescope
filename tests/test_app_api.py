@@ -591,6 +591,63 @@ def test_a_confirmation_names_the_hookup_it_confirms_and_one_read_for_another_is
     assert st == 200 and ok["confirmed"] and ok["key"] == now["key"]
 
 
+def test_a_change_of_the_loads_rating_after_the_checks_were_read_is_refused_not_confirmed(app):
+    """api-02-b2-1: the key left out the load's rating, which the load's check states with the volts it allows: the person
+    was read "rated for 0.05 W", the window made it 200 W, and the key read with the checks still confirmed the 200 W line;
+    a 0.1 W run then played. The rating is now part of the key: that confirmation is refused, and the run with it."""
+    c, ctl, srv, tmp = app
+    c.connect(demo=True)
+    c.set(session={"dut": "device", "device": "Power amp", "load": 8, "loadWatts": 0.05},
+          thd={"fft": 8192, "drive": "Output watts", "outW": 0.1})
+    h = c.hookup()
+    assert any("rated for 0.05 W" in t for t in h["checks"])
+    c.set(session={"loadWatts": 200})                                # meanwhile, at the window
+    now = c.hookup()
+    assert any("rated for 200 W" in t for t in now["checks"]) and now["key"] != h["key"]
+    st, e = _raw_confirm(srv, {"checks": [True] * len(h["checks"]), "key": h["key"], "by": "Sam, in chat: as you read it out"})
+    assert st == 409 and e["code"] == "hookup_changed", (st, e)
+    assert "the load's rating, from 0.05 W to 200 W" in e["message"]
+    assert c.hookup()["confirmed"] is False and ctl.hookup is None
+    with pytest.raises(ClientError) as x:
+        c.run("thd", wait=True)
+    assert x.value.code == "hookup_not_confirmed"
+    # a rating given or taken away is a change too; a confirmed hookup lapses with it, and the log says what changed
+    c.set(session={"loadWatts": 0.05})
+    ok = c.confirm_hookup(by="Sam, at the bench", key=c.hookup()["key"])
+    assert ok["confirmed"]
+    c.set(session={"loadWatts": 0})
+    assert c.hookup()["confirmed"] is False
+    assert any(x["text"].startswith("Hookup confirmation lapsed: the load's rating, from 0.05 W to not given") for x in c.log())
+
+
+def test_one_hookup_key_never_stands_for_two_sets_of_checks(app):
+    """The key is what a confirmation is checked against: two hookups whose checks (or lead) read differently must never
+    share one, whatever the settings (the load's rating was the one left out)."""
+    import random
+    c, ctl, srv, tmp = app
+    rnd = random.Random(7)
+    choices = {("session", "dut"): ["none", "device", "jig"], ("session", "device"): ["", "Amp", "x|pad 3"],
+               ("session", "load"): [0, 4, 8], ("session", "loadWatts"): [0, 0.05, 2, 200],
+               ("session", "rs"): [100, 220], ("session", "ceiling"): [0, 12],
+               ("path", "pad"): [0, 20], ("path", "extL"): [0, -20], ("path", "mode"): ["Balanced", "Unbalanced"],
+               ("path", "chan"): ["Both", "Left"]}
+    seen = {}
+    for _ in range(8):                                               # from a few hookups, each setting moved alone
+        base = {}
+        for (g, k), vals in choices.items():
+            base.setdefault(g, {})[k] = rnd.choice(vals)
+        for (g, k), vals in choices.items():
+            for v in vals:
+                try:
+                    ctl.patch_settings({**base, g: dict(base[g], **{k: v})})
+                except Exception:
+                    continue                                         # a combination the settings refuse
+                h = ctl.hookup_info()
+                said = (tuple(h["checks"]), h["lead"])
+                assert seen.setdefault(h["key"], said) == said, (h["key"], seen[h["key"]], said)
+    assert len(seen) > 30
+
+
 def test_the_command_line_confirms_with_the_key_it_was_given(app, capsys, monkeypatch):
     c, ctl, srv, tmp = app
     from app import client as C

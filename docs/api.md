@@ -558,7 +558,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   has five, whatever else is set, since its ceiling is never raised and it takes no attenuator: send one per entry
   rather than counting). `key` is the `key` `GET /hookup` gave
   with the checks that were read out to the person: if the hookup has changed since (another caller, or the window,
-  changed the wiring, channels, device, load, attenuator or ceiling), the confirmation is refused, 409
+  changed the wiring, channels, device, load, the load's rating, attenuator or ceiling), the confirmation is refused, 409
   `hookup_changed`, its message saying what differs, and nothing is recorded: read the checks out again and confirm
   those. Over HTTP `key` is required (400 `bad_request` without one). The Python client's `confirm_hookup(by, checks,
   key)` fills `checks` (every one true) and `key` in from one read of `GET /hookup` when they are left out, which
@@ -575,7 +575,9 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   its last full pass as before; a run at every level tries no further round).
 
 The confirmation belongs to a `key` made of the wiring out and in, the channels that play, what's connected, the device,
-its load, the jig's resistor, any gain before the inputs and a raised ceiling. Changing any of them makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
+its load and the load's rating (`session.loadWatts`, which the load's check states), the jig's resistor, any gain before
+the inputs, a raised ceiling, the attenuator after the outputs and demo mode: everything the checks say, so checks that
+read otherwise have another key. Changing any of them makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
 Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need no confirmation.
 
 ## Runs and jobs

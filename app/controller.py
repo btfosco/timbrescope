@@ -838,8 +838,8 @@ class LiveBench:
         if E.load_ohms(old) != E.load_ohms(new):
             return "the load changed: confirm the hookup and start again"
         if self.ctl.hookup_key_of(old) != self.ctl.hookup_key_of(new):
-            return ("the hookup changed (the attenuator after the outputs, the gain before the inputs or the ceiling): "
-                    "confirm the hookup and start again")
+            return ("the hookup changed (the load's rating, the attenuator after the outputs, the gain before the inputs or "
+                    "the ceiling): confirm the hookup and start again")
         driven = lambda st: self._tone(st) is not None and st["thd"].get("drive", "Generator") != "Generator"  # noqa: E731
         restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop") if k in g0) or old["analyzer"] != new["analyzer"]
         if self.meas == "thd" and (driven(old) or driven(new)) and E.drive_key("thd", old) != E.drive_key("thd", new):
@@ -1904,17 +1904,22 @@ class Controller:
     @staticmethod
     def _hookup_parts(settings: dict) -> Dict[str, Any]:
         """The parts of the hookup a set of settings needs confirmed, by name: the outputs' and inputs' wiring, the
-        channels, what's connected, the device's name, its load, the jig's series resistor (None but on the jig), the gain
-        before the inputs (None for none), a raised ceiling (None unless raised), the attenuator after the outputs (None
-        for none) and whether it is the simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup
+        channels, what's connected, the device's name, its load, the load's rating (None when no load is named or no rating
+        given: the check then says "rated for the power these tests reach"), the jig's series resistor (None but on the
+        jig), the gain before the inputs (None for none), a raised ceiling (None unless raised), the attenuator after the
+        outputs (None for none) and whether it is the simulated analyzer (demo mode) or the real one: everything the
+        checks of hookup_info say, so that checks reading otherwise always have another key. Never the serial: GET /hookup
         shows the key."""
         w = ST.wiring(settings["path"])
         s = settings["session"]
         ext = E.ext_db(settings)
         top = ST.ceiling(settings)
         pad = E.pad_db(settings)
+        load = E.load_ohms(settings)
+        watts = float(s.get("loadWatts") or 0.0) if load > 0 else 0.0
         return {"out": w["out"], "in": w["in"], "channels": w["channels"], "dut": s["dut"], "device": s["device"].strip(),
-                "load": E.load_ohms(settings), "rs": float(s.get("rs") or 0) if s["dut"] == "jig" else None,
+                "load": load, "watts": watts if watts > 0 else None,  # the load check states the rating and the volts it allows
+                "rs": float(s.get("rs") or 0) if s["dut"] == "jig" else None,
                 "ext": ext if any(ext) else None, "ceiling": top if top > ST.CEILING_DBV else None,
                 "pad": pad if pad else None,           # fitted or taken out, the device gets that much less or more: confirm again
                 # given to the simulation, where nothing is wired, it says nothing of the analyzer's own outputs (nor the other way)
@@ -1922,19 +1927,22 @@ class Controller:
 
     @classmethod
     def hookup_key_of(cls, settings: dict) -> str:
-        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
+        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load and the load's
+        rating, and what sits
         around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs), and whether it is the
         simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup shows the key."""
         p = cls._hookup_parts(settings)
+        rated = f"|rated {p['watts']:g}" if p["watts"] is not None else ""
         jig = f"|rs {p['rs']:g}" if p["rs"] is not None else ""
         before = f"|ext {p['ext'][0]:g} {p['ext'][1]:g}" if p["ext"] is not None else ""
         raised = f"|ceiling {p['ceiling']:g}" if p["ceiling"] is not None else ""
         padded = f"|pad {p['pad']:g}" if p["pad"] is not None else ""
         demo = "|demo" if p["demo"] else ""
-        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{jig}{before}{raised}{padded}{demo}"
+        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{rated}{jig}{before}{raised}{padded}{demo}"
 
     _HOOKUP_PART_WORDS = {"out": "the outputs' wiring", "in": "the inputs' wiring", "channels": "the channels",
                           "dut": "what's connected", "device": "the device's name", "load": "the load",
+                          "watts": "the load's rating",
                           "rs": "the jig's series resistor", "ext": "the gain before the inputs",
                           "ceiling": "the raised ceiling", "pad": "the attenuator after the outputs",
                           "demo": "demo mode"}
@@ -1958,6 +1966,8 @@ class Controller:
                 return f"“{v}”" if v else "none"
             if k in ("load", "rs"):
                 return W.ohms(v) if v else "none"
+            if k == "watts":
+                return f"{v:g} W" if v is not None else "not given"
             if v is None:
                 return "none"
             if k == "ext":
@@ -2083,19 +2093,19 @@ class Controller:
     @staticmethod
     def _hookup_key_parts(key: str) -> Optional[Dict[str, Any]]:
         """The parts a hookup key names, as text (as hookup_key_of writes them: the outputs', the inputs', the channels,
-        what's connected, the device's name, the load, then the jig's resistor, the gain before the inputs, a raised
-        ceiling, the attenuator and demo mode where there are), or None when it isn't one."""
+        what's connected, the device's name, the load, then the load's rating, the jig's resistor, the gain before the
+        inputs, a raised ceiling, the attenuator and demo mode where there are), or None when it isn't one."""
         bits = key.split("|")
         if len(bits) < 6:
             return None
         parts: Dict[str, Any] = dict(zip(("out", "in", "channels", "dut"), bits[:4]))
         rest = bits[4:]
-        tail: Dict[str, Any] = {"rs": None, "ext": None, "ceiling": None, "pad": None, "demo": rest[-1] == "demo"}
+        tail: Dict[str, Any] = {"watts": None, "rs": None, "ext": None, "ceiling": None, "pad": None, "demo": rest[-1] == "demo"}
         if tail["demo"]:
             rest = rest[:-1]
-        for tag in ("pad", "ceiling", "ext", "rs"):    # written in the other order: taken off the end
-            if len(rest) > 2 and rest[-1].startswith(tag + " "):
-                tail[tag] = rest.pop()[len(tag) + 1:]
+        for tag, part in (("pad", "pad"), ("ceiling", "ceiling"), ("ext", "ext"), ("rs", "rs"), ("rated", "watts")):
+            if len(rest) > 2 and rest[-1].startswith(tag + " "):   # written in the other order: taken off the end
+                tail[part] = rest.pop()[len(tag) + 1:]
         if len(rest) < 2:
             return None
         parts.update(device="|".join(rest[:-1]), load=rest[-1], **tail)
@@ -2130,6 +2140,8 @@ class Controller:
                 return "none"
             if k in ("load", "rs"):
                 return (W.ohms(num(v)) if num(v) else "none") if num(v) is not None else str(v)
+            if k == "watts":
+                return "not given" if v is None else f"{num(v):g} W" if num(v) is not None else str(v)
             if k == "ext":
                 g = [num(x) for x in str(v).split()]
                 if len(g) == 2 and None not in g:
@@ -5651,7 +5663,8 @@ class Controller:
                                 same = job.kind == "recipe" or self.hookup is None or self.hookup["key"] == job.hookup_key
                                 if not (self.hookup_holds(snap) and self.hookup_holds() and same):
                                     raise _HookupLost("The hookup was withdrawn or changed (the wiring, what's connected, the "
-                                                      "attenuator after the outputs, the gain before the inputs or the ceiling) "
+                                                      "load or its rating, the attenuator after the outputs, the gain before "
+                                                      "the inputs or the ceiling) "
                                                       "before this measurement started, so it didn't play. Confirm the hookup "
                                                       "and run it again.")
                         qa.input_wiring = w["in"]
