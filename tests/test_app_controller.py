@@ -4043,3 +4043,20 @@ def test_what_a_setup_carries_beside_the_settings_is_checked_and_a_damaged_proje
     finally:
         c.shutdown()
         srv.stop()
+
+
+def test_a_new_project_starts_with_limits_off_their_figures_kept(tmp_path):
+    """Limits start off in each new project (the help's word), their figures carried over; a template keeps its own."""
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("first")
+        c.patch_settings({"limits": {"on": True, "noise": -112.0}})
+        c.new_project("x")
+        assert c.settings["limits"]["on"] is False and c.settings["limits"]["noise"] == -112.0
+        c.patch_settings({"limits": {"on": True, "thd": -90.0}})
+        c.save_template("graded")
+        c.patch_settings({"limits": {"on": False}})
+        c.new_project("from the template", template="graded")
+        assert c.settings["limits"]["on"] is True and c.settings["limits"]["thd"] == -90.0
+    finally:
+        c.shutdown()

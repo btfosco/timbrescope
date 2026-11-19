@@ -928,12 +928,17 @@ def alone(step: dict, keep: Iterable[str] = ()) -> Dict[str, Any]:
 def step_patch(step: dict, settings: dict, prior: Optional[dict] = None, keep: Iterable[str] = ()) -> Dict[str, dict]:
     """The settings patch a step applies before it runs, its relative values worked out against the project (and the
     job's earlier results, `prior`). A step that sets its own level plays it alone, flat, from the analyzer (alone():
-    `keep`, the settings its saved setup sets, stay the saved setup's)."""
+    `keep`, the settings its saved setup sets, stay the saved setup's). A noise step with a limit of its own grades
+    the noise level (dBV), as limit_unit() and the creator give it, unless its settings or saved setup set the grade."""
     out = {g: {k: resolve(v, settings, prior, LV.setting_unit(g, k), setting_label(g, k)) for k, v in kv.items()}
            for g, kv in (step.get("settings") or {}).items()}
     extra = alone(step, keep)
     if extra:
         out[step["meas"]] = dict(extra, **out.get(step["meas"], {}))
+    own = (step.get("settings") or {}).get("noise")
+    if (step.get("meas") == "noise" and step.get("limit") not in (None, False)
+            and not (isinstance(own, dict) and "grade" in own) and "grade" not in set(keep)):
+        out["noise"] = dict(out.get("noise", {}), grade="Level")
     return out
 
 

@@ -146,9 +146,8 @@ def bench(c, ctl):
 def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_couldn_t_run_through(app):
     c, ctl, tmp = app
     bench(c, ctl)
-    # step 1 with a limit of its own (the analyzer-class figure): a step taking the project's limit while limits are off
-    # has no verdict in force, and would count neither way
-    rid = c.save_recipe(dict(TWO, steps=[dict(TWO["steps"][0], limit=-100.0), TWO["steps"][1]]))["id"]
+    c.set(limits={"on": True})                       # the project's limits shown: its steps are graded against them
+    rid = c.save_recipe(TWO)["id"]
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
     # step 2 is refused at the ceiling: nothing louder played. Kept "couldn't run" while the rest goes on, the run ending
     # done (16 Nov decisions, W-07); before that the run itself ended failed. The card says the step couldn't run either way.
@@ -671,8 +670,8 @@ SERIES = {"name": "Every level", "session": {"dut": "device"}, "every": "level",
 def test_a_series_shows_every_round_by_a_pulldown_under_a_heading_that_sums_it_up(app):
     c, ctl, tmp = app
     bench(c, ctl)
-    # a limit of its own (the analyzer-class figure), in force with the project's limits off
-    rid = c.save_recipe(dict(SERIES, steps=[dict(SERIES["steps"][0], limit=-100.0)]))["id"]
+    c.set(limits={"on": True})                       # the project's limits shown: its steps are graded against them
+    rid = c.save_recipe(SERIES)["id"]
     job = c.run_recipe(rid, wait=True, timeout=180, show=False)
     assert job["state"] == "done"
     rounds = [x for x in c.recipe_runs() if x.get("job") == job["id"]]
