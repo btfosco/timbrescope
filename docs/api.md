@@ -306,7 +306,12 @@ The app enforces these; a script must also respect them in what it asks for.
 - A reading that doesn't exist is `null` (THD with no harmonic in the band, phase where no delay is known, a channel
   that didn't play).
 - Channels are always both: `L` and `R`. `channelsPlayed` (or `tone.channels`) says which outputs played; the other
-  input then reads crosstalk. Nothing plays on an output `path.chan` leaves out (the hookup confirmed doesn't name it):
+  input then reads crosstalk, and its figures against the stimulus are `null` there, in the CSV (empty) and in the
+  reports (a dash, no line on a graph): gain, `fundamental`, THD, THD+N, SNR, SINAD, ENOB, the harmonics (`[]`),
+  phase, `volts` and `watts` on Level & distortion and the Signal generator (with `playing: false`), and on Frequency
+  response `gain1k`, `gainRef`, flatness, phase, delays, corners, coherence and the marks' gain and phase (`playing:
+  false`; the right input as the reference keeps its own where it carries the signal). Its plain levels (level,
+  wideband RMS, peaks, noise alone, density, DC) stand. Nothing plays on an output `path.chan` leaves out (the hookup confirmed doesn't name it):
   Crosstalk, which plays each output in turn, is refused with one channel playing (`400 drive_unmet`; a recipe's step
   `409 step_unfit`).
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
