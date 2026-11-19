@@ -521,3 +521,29 @@ def test_the_compression_flag_is_each_channels_own():
     r_old = MO.analyse(old, s)
     assert r_old["channels"]["R"]["why"] == "compression" and r_old["channels"]["R"]["genDbv"] == pytest.approx(L["genDbv"], abs=0.01)
     assert MO._compressed({"compressed": 1.2}, "R") == 1.2 and MO._compressed({"compressed": {"L": 1.2}}, "R") is None
+
+
+def test_a_channel_with_no_signal_is_left_out_and_named():
+    """loads2-1: both channels played, IN R getting nothing (a dead channel, a mono amplifier): its noise read THD+N
+    +30 dB, over the target at every level, so the search judged by the worse channel came down to -78 dBV, where the
+    noise in the gain readings tripped the compression flag for both: 'at most 0 W / at most 0 W', nothing saying IN R
+    had no signal. L's maximum at 1 % is 1.05 W."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": None}, dut_gain_db=20.0, dut_clip_v=12.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["reached"] and 10 * math.log10(L["watts"] / 1.05) == pytest.approx(0.0, abs=0.1)
+    assert R["why"] == "no signal" and R["dbv"] is None and R["watts"] is None and R["genDbv"] is None
+    assert r["noSignal"] == {"R": [1000.0]} and raw.meta["silent"] == [["R"]]
+    assert any(c["text"].startswith("IN R: no signal at any level tried") and "connected and working" in c["text"] for c in r["checks"])
+    assert not any("compressing" in c["text"] for c in r["checks"]) and "at most" not in r["summary"]
+    assert min(st["dbv"] for st in r["steps"]) >= -40.0
+    assert r["summary"].startswith("Maximum output at 1 % THD+N: 1.05 W / no signal")
+    rows = readings_rows("maxout", r)
+    assert rows[0][2] == "—"
+    # the burst likewise: the dead input doesn't steer it
+    raw, r, s = go(qa, mode="Burst")
+    assert r["channels"]["L"]["burst"]["reached"] and r["channels"]["R"]["burst"]["why"] == "no signal"
+    assert raw.meta["burst_silent"] == ["R"]

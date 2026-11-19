@@ -2018,7 +2018,12 @@ see it), and the figures are then that level's, an upper bound. Each channel by 
 figure a step, the larger fall, and reads it for both); or `THD floor` (metric THD), with `floorDb` and
 `floorGenDbv`: at the highest level read under the target THD was under its floor (no harmonic clear of the noise, or
 none further over it than the floor itself) and that floor lay over the target, so where THD passed the target isn't
-known; the figures are the next level's, over the target, an upper bound, and a check says so. The metric sees only harmonics within its reach (THD+N's
+known; the figures are the next level's, over the target, an upper bound, and a check says so; or `no signal`, with
+every figure null: the channel read THD+N at or over 0 dB (its fundamental under its own noise) at every level tried
+while another channel read a tone, so it is left out of the search (neither steering it nor its compression check) and
+a check asks whether it is connected and working; `noSignal` lists such channels with the frequencies (as asked for)
+where they had none, `{R: [1000]}`, and the burst's channel reads the same where the burst found no signal on it. A
+channel that had a signal at a lower level and loses it higher is not that: it reads over the target there. The metric sees only harmonics within its reach (THD+N's
 band top; 0.45 × the rate for THD): a frequency whose second harmonic lies beyond it is refused (One frequency, Burst) or
 left out (Across frequency, listed in a check, and in the results' `skipped`); one whose third harmonic does is run with a
 check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. The FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC, for THD and THD+N alike; where THD still can't be resolved (the tone too few bins up for its harmonics to be told apart: `harmonicsUnread`) the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check; a step where no harmonic stands clear of the noise is not that case: THD is under its floor there, which counts as under the target (the steps' `thd` is then null and `thdFloor` the floor); and where neither reads anything the job fails, saying why, rather than search blind. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
