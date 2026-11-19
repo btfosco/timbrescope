@@ -689,8 +689,9 @@ SPUR_BLOCK = 64                    # the floor: the median of each 64-bin block
 
 
 def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0) -> List[dict]:
-    """The largest peaks that are neither the tone nor its harmonics: hum (labelled with its multiple of the mains),
-    a power supply's whine, interference. Local maxima well over the floor around them (the mean noise per bin, from the
+    """The largest peaks that are neither the tone nor its harmonics: hum (labelled with its multiple of the mains as
+    the hum was read: measured where it stands clear, so both tiles name the same lines), a power supply's whine,
+    interference. Local maxima well over the floor around them (the mean noise per bin, from the
     median of their 64-bin block), from `lo` to 0.45 x the rate, largest first. "Well over": SPUR_ABOVE_DB, or more
     where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra:
     about 12.5 dB for one 64k Hann spectrum, 10 dB once a few are averaged (the floor estimate's own scatter is in
@@ -2380,11 +2381,13 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             ph = phase_against_generator(blocks[newest], meta["f"], fs, meta["block_starts"][newest], loop_delay(raw),
                                          meta.get("phase0", 0.0))
         volts, watts = output_power(r.level_dbv, float(meta.get("load_ohms") or 0.0))
-        sp_list = spurs(spn, f0, float(s["noise"]["mains"]))
+        # the mains as the signal shows it, the multiples named at it
+        mains_c = measured_mains(spn, float(s["noise"]["mains"]), f0) or float(s["noise"]["mains"])
+        sp_list = spurs(spn, f0, mains_c)
         chans[c] = {"spurs": sp_list, "made": thdn_made_of(spn, rn, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(rn.thdn_db, 3),
                     "thdFloor": num(r.thd_floor_db, 2),       # the harmonics' floors summed: THD is under this when none stands clear
                     "snr": num(rn.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
-                    "polarity": polarity_of(ph), "oob": out_of_band(spn, hi, f0, float(s["noise"]["mains"])),
+                    "polarity": polarity_of(ph), "oob": out_of_band(spn, hi, f0, mains_c),
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
                     "sinad": num(-rn.thdn_db, 3), "enob": num((-rn.thdn_db - 1.76) / 6.02, 3),
@@ -2399,7 +2402,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "thdnLevel": num(rn.residual_dbv, 3),
                     "thdLevel": num(r.distortion_dbv, 3),
                     "noiseLevel": num(rn.noise_dbv, 3),
-                    "density": noise_density(spn, float(g.get("extGain") or 0.0), float(s["noise"]["mains"]), f0),
+                    "density": noise_density(spn, float(g.get("extGain") or 0.0), mains_c, f0),
                     "thdEven": hg["even"], "thdOdd": hg["odd"], "thdGroup": hg["group"],
                     **_snr_measured(raw, c, f0, fund, lo, hi, win, wt, meta),
                     # (an outside tone's frequency too, where resampling found it to a ten-millionth of a hertz)
@@ -3335,7 +3338,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         sps[c] = sp
         rms = _band_rms(sp, lo, hi, wt)
         # the multiples sought at the mains as it is, not as the project says it (E5): measured from the spectrum where
-        # the line stands clear, else the nominal
+        # a multiple stands clear, else the nominal
         mains_here = measured_mains(sp, float(g["mains"])) or float(g["mains"])
         mains_used[c] = mains_here
         lines = hum_lines(sp, mains_here)
@@ -3353,7 +3356,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                     "c": num(_band_rms(sp, lo, hi, "C"), 3), "itu468": num(_band_rms(sp, lo, hi, "468"), 3),
                     "dc_mv": num(1000 * float(np.mean(blocks)), 3), "lines": lines,
                     # three bands, unweighted, whatever the page's own: the audio band, the same with hum left out, and wide
-                    "oob": out_of_band(sp, hi, None, float(g["mains"])),
+                    "oob": out_of_band(sp, hi, None, mains_here),
                     "bands": {"audio": num(_band_rms(sp, 20.0, min(20000.0, fs / 2), "none"), 2),
                               "noHum": num(_band_rms(sp, 400.0, min(20000.0, fs / 2), "none"), 2),
                               "wide": num(_band_rms(sp, 10.0, wide_hi, "none"), 2)},
@@ -3363,10 +3366,10 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                     # a kind only where hum is a real share of the band, or a line stands well clear: a hair of hum on hiss says nothing
                     "humKind": hum_kind(hs) if (total > 0 and hs["power"] / total >= 0.1) or any(l["above"] >= 15 for l in hs["lines"]) else None,
                     "humCoarse": bool(hs.get("coarse")),
-                    "biggestLine": big, "snr": num(float(g["snrRef"]) - read, 3), "spurs": spurs(sp, None, float(g["mains"])),
+                    "biggestLine": big, "snr": num(float(g["snrRef"]) - read, 3), "spurs": spurs(sp, None, mains_here),
                     "detected": det, "detectedMean": dets.get("Mean"), "detectedHighest": dets.get("Highest"),
                     "blocks": block_stats(blocks, fs, win, lo, hi, wt, starts, segments),
-                    "density": noise_density(sp, float(g.get("extGain") or 0.0), float(g["mains"]))}
+                    "density": noise_density(sp, float(g.get("extGain") or 0.0), mains_here)}
     floors = own = settle = outs = None
     if "F6L" in raw.arrays:
         floors, own = {}, {}

@@ -237,3 +237,20 @@ def test_noise_alone_seldom_reads_a_mains_and_ripple_reads_it_from_its_own_lines
     # a line's skirt from outside the search is a slope, not the mains: 50 Hz alone, looked for at 60
     sp = M.spectrum(1e-4 * np.sqrt(2) * np.sin(2 * np.pi * 50.0 * t) + _white(np.random.default_rng(3), n), FS, "hann")
     assert E.measured_mains(sp, 60.0) is None and E.measured_mains(sp, 50.0) == pytest.approx(50.0, abs=0.02)
+
+
+def test_other_peaks_names_the_multiples_of_the_mains_as_read():
+    """tones2-24: a buzz of multiples 1 to 20 of a mains really at 59.95 Hz: Noise & hum counted all twenty as hum while
+    Other peaks called the high ones 'spur' (named against the nominal 60)."""
+    for n in (131072, 262144):
+        t = np.arange(n) / FS
+        x = sum(1e-5 * np.sqrt(2) * np.sin(2 * np.pi * k * 59.95 * t + 0.3) for k in range(1, 21)) + _white(np.random.default_rng(2), n)
+        raw = E.Raw("noise", FS, {"L": x.reshape(1, n).astype(np.float32), "R": x.reshape(1, n).astype(np.float32)},
+                    {"input_range": 0, "fft": n, "avg": 1, "overloaded": False, "block_starts": [0], "block_segments": [0], "in_wiring": "balanced", "load_ohms": 0.0})
+        s = ST.defaults()
+        s["noise"].update(fft=n)
+        ch = E.analyse_noise(raw, s)["channels"]["L"]
+        assert len(ch["humLines"]) == 20 and len(ch["spurs"]) == 10, n
+        for sp in ch["spurs"]:
+            k = round(sp["hz"] / 59.95)
+            assert sp["what"] == f"mains × {k}", (n, sp)
