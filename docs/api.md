@@ -3339,5 +3339,7 @@ runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | rep
 projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
 ```
 
-Each prints JSON (readings prints a table; `results` leaves the graph's arrays out unless `--graph`) and exits 1 on an
+Each prints JSON (readings prints a table, then the run's grade, PASS, MARGINAL or FAIL, and what decided it: the
+measurement's own limit, each limit on another reading with its state, the limit curve held or broken, and each limit not
+read; nothing when the run has no verdict; `results` leaves the graph's arrays out unless `--graph`) and exits 1 on an
 error, with `{"error": {status, code, message}}`.

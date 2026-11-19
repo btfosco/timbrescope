@@ -751,3 +751,47 @@ def test_get_runs_gives_a_verdict_only_for_a_run_kept_with_limits_on(app):
     assert runs[on]["verdict"] is True and runs[on]["limitsOn"] is True
     kept = c.run_record(off)["verdict"]
     assert kept["pass"] is True and kept["limitsOn"] is False
+
+
+def _cli_on(srv, monkeypatch, capsys):
+    """python -m app.client against this demo server (never the default api.json): (exit code, what it printed)."""
+    from app import client as C
+    real = C.Client
+    monkeypatch.setattr(C, "Client", lambda *a, **k: real(srv.url, srv.token))
+
+    def cli(*args):
+        capsys.readouterr()
+        try:
+            code = C.main([str(x) for x in args])
+        except SystemExit as e:
+            code = e.code
+        return code, capsys.readouterr().out
+    return cli
+
+
+def test_the_command_line_s_readings_say_what_passed_what_failed_and_a_marginal_pass_api2_14(app, capsys, monkeypatch):
+    c, ctl, srv, tmp = app
+    cli = _cli_on(srv, monkeypatch, capsys)
+    c.connect(demo=True)
+    c.hookup()
+    c.confirm_hookup(by="the test")
+    c.run("thd", wait=True)
+    c.set(limits={"thd": -60})
+    # the own limit passes and a limit on Gain fails: the Gain rule is named as failed, THD+N's own limit as passed
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": 3}])
+    code, out = cli("readings", "thd")
+    lines = [x.strip() for x in out.splitlines()]
+    assert code == 0 and "FAIL" in lines, out
+    assert [x for x in lines if x.startswith("THD+N, limit -60.0 dB: pass")], out
+    assert [x for x in lines if x.startswith("Gain, at least 3.00 dB: fail")], out
+    # a rule inside its margin: MARGINAL, never a plain PASS
+    c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": -1, "max": 0.02, "margin": 0.5}])
+    assert c.readings("thd")["verdict"]["marginal"]
+    code, out = cli("readings", "thd")
+    lines = [x.strip() for x in out.splitlines()]
+    assert "MARGINAL" in lines and "PASS" not in lines and [x for x in lines if x.startswith("Gain, ") and x.split(": ")[1].startswith("marginal")], out
+    # a rule on a reading the run hasn't: said not read, and why
+    c.set_limit_rules([{"meas": "thd", "reading": "Levl", "min": 3}])
+    code, out = cli("readings", "thd")
+    assert "Levl: not read: no reading of that name in this run" in out and "PASS" in out.split(), out
+
