@@ -1842,6 +1842,31 @@ def test_a_maximum_output_over_the_target_at_every_level_shows_a_dash_and_why(ap
     assert "over the target at every level tried" in t and "99.3" not in t and "&lt;" not in t, t
 
 
+def test_the_half_power_tile_marks_each_edge_by_its_end_and_names_its_reference(app):
+    """loads2-24: the tile chose < or > by whether the frequency was under 1 kHz ('low end >2 kHz' for a 2-9 kHz sweep,
+    '<632.8 Hz' for the top of a 100-630 Hz one), and said 'already X dB under at 1 kHz' whatever the reference was."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+
+    def tiles(lo, hi, ref, bw=None):
+        ch = {"reached": True, "dbv": 17.8, "volts": 7.78, "watts": 7.56, "genDbv": -2.0, "gain": 19.8, "hz": ref, "refHz": ref, "bound": "eq",
+              "bandwidth": bw or {"lo": {"hz": lo, "beyond": True}, "hi": {"hz": hi, "beyond": True}}}
+        res = {"target": 1, "metric": "THD+N", "freq": ref, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
+               "steps": [], "points": [], "checks": [], "mode": "Across frequency"}
+        t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)).replace("&lt;", "<").replace("&gt;", ">")
+    t = tiles(2003.9, 8988.3, 2003.9)
+    assert "low end <2 kHz" in t and ">8.99" in t and "low end >" not in t, t
+    t = tiles(99.6094, 632.8125, 632.8125)
+    assert ">632.8" in t and "low end <99.6" in t and "<632.8" not in t, t
+    t = tiles(None, None, 632.8125, {"lo": None, "hi": None, "underAtRef": True, "refDbv": 21.2, "atRefDbv": 20.0})
+    assert "already 1.2 dB under at 632.8 Hz" in t and "at 1 kHz" not in t, t
+    # an edge read off a point only at most a figure: no further out, the high one at most (≤), the key says so
+    t = tiles(None, None, 1000.0, {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 7600.0, "beyond": False, "atMost": True}})
+    assert "≤7.6" in t and "≥, ≤:" in t and "?:" not in t, t
+
+
+
 def test_the_wow_and_flutter_tiles_name_the_peak_and_the_flutter_band_in_use(app):
     """The tile said "Two-sigma peak" whatever Peak read as chose, and "flutter 6–200 Hz" under the AES6 split."""
     import numpy as np
