@@ -158,7 +158,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     if tone:
         # one reading first, to choose the input range: 3 dB to spare over what the tone reads, for what may drift up
         res = SW.level_sweep(qa, [float(g["level"])], float(g["freq"]), n=n, channels=chans,
-                             input_range="auto" if g["range"] == "Auto" else int(g["range"]), stop_level_dbv=E.input_limit_dbv(s))
+                             input_range="auto" if g["range"] == "Auto" else int(g["range"]), stop_level_dbv=E.input_limit_dbv(s),
+                             stop_level_why=E.limit_words(s)[1])
         if not res.steps:
             raise E.MeasureError(res.stopped or "the level is more than the inputs may take")
         if res.stop_reason == "level":

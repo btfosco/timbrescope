@@ -464,3 +464,18 @@ def test_a_step_whose_second_try_is_refused_for_the_inputs_limit_ends_the_sweep_
     res = S.level_sweep(qa, [-20.0, -10.0, 0.0, -5.0], 1000.0, input_range=42, settle_db=1e-9, settle_tries=3)
     assert res.stop_reason == "level" and res.stopped == WORDS
     assert [round(st.level_dbv) for st in res.steps] == [-20, -10] and not qa.armed
+
+
+def test_a_level_stop_names_the_limit_that_set_it():
+    """A stop said '+9.0 dBV this sweep may reach there' and never what set it: a load's rating read as the inputs'
+    limit. Given stop_level_why, both stop messages end with it; without it, as before."""
+    qa, _ = armed(dut_gain_db=20.0)
+    why = "the 1 W the 8 Ω load is rated for (2.828 V RMS across it)"
+    res = S.frequency_sweep(qa, [1000.0, 2000.0], -6.0, n=8192, stop_level_dbv=9.0, stop_level_why=why)
+    assert res.stop_reason == "level" and res.stopped.endswith(f"above the +9.0 dBV this sweep may reach there, set by {why}"), res.stopped
+    qa2, _ = armed(dut_gain_db=20.0)
+    res2 = S.level_sweep(qa2, [-30.0, -20.0, -10.0], 1000.0, n=8192, stop_level_dbv=9.0, gain_guess_db=20.0, stop_level_why=why)
+    assert res2.stop_reason == "level" and res2.stopped.startswith("step 3 would put") and res2.stopped.endswith(f", set by {why}"), res2.stopped
+    qa3, _ = armed(dut_gain_db=20.0)
+    res3 = S.level_sweep(qa3, [-30.0, -20.0, -10.0], 1000.0, n=8192, stop_level_dbv=9.0, gain_guess_db=20.0)
+    assert res3.stopped.endswith("this sweep may reach there"), res3.stopped

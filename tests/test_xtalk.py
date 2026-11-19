@@ -844,3 +844,19 @@ def test_a_reading_near_its_floor_prints_to_whole_db(monkeypatch):
     assert by["Worst, L→R / R→L"][0] == "-120 dB"
     from app import report as RP
     assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"})[1] == "−120 dB"
+
+
+def test_a_stop_at_the_loads_rating_names_the_rating_not_the_inputs():
+    """Crosstalk at -6 dBV into a 20 dB amplifier with an 8 Ω load rated 1 W: the first step puts +14 dBV on the load,
+    past the +9.0 dBV the rating allows. The job's error blamed the inputs' limit by leaving out what set it; it names
+    the rating."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=8.0, loadWatts=1.0)
+    s["xtalk"].update(pts="1", fft=16384, level=-6.0)
+    with pytest.raises(E.MeasureError) as e:
+        X.acquire(E.Ctx(qa, s))
+    assert "+9.0 dBV this sweep may reach there, set by the 1 W the 8 Ω load is rated for" in str(e.value), str(e.value)

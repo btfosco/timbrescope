@@ -1816,7 +1816,9 @@ else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off:
 unwrapped, which the `Nyquist` and `Nichols` views draw; with `ref` `Right input`, one entry, L over R; the `Bode` view
 draws `gain` and `phase` on one graph),
 `stopped` (a stepped sweep that ended short of its last tone: why, as qa403's sweep says it, "step 2 would put about
-+12.5 dBV on the inputs, above the +9.0 dBV this sweep may reach there" or "cancelled before step 5 of 31", with a `warn`
++12.5 dBV on the inputs, above the +9.0 dBV this sweep may reach there, set by the 1 W the 8 Ω load is rated for (2.828 V
+RMS across it)" (the limit named: the load's rating, a divider's limit or the analyzer's inputs' 40 V peak; Crosstalk, CMRR,
+Trend and the level sweep's stops say the same) or "cancelled before step 5 of 31", with a `warn`
 check saying so; null otherwise and for the log sweep and noise),
 `refHz` (the reference frequency, `fr.normHz`, 1 kHz unless changed: with `fr.norm` `1 kHz`, which reads "relative", the
 graph's gain is against the gain there), `match {at1kDb, bandDevDb, bandMaxDb, bandMaxAt, phase1kDeg, phase10kDeg,

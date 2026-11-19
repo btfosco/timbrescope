@@ -436,7 +436,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 raise E.Cancelled("cancelled")
             res = SW.level_sweep(qa, [lv], f, n=nf, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
                                  gain_guess_db=state["gain"], lo=lo, hi=hi, window_name=win, weighting=wt, keep_raw=True,
-                                 stop_level_dbv=limit, dwell_s=float(g.get("hold", 0) or 0))     # the tone held before it is read (C6)
+                                 stop_level_dbv=limit, stop_level_why=E.limit_words(s)[1], dwell_s=float(g.get("hold", 0) or 0))     # the tone held before it is read (C6)
             if not res.steps:
                 return None, None, "level"         # the next step would pass what the inputs may take
             st = res.steps[0]
@@ -498,7 +498,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 g_conf = dict(g, hold=max(float(hold0 or 0), CONFIRM_HOLD_S))
                 res2 = SW.level_sweep(qa, [found.level_dbv], f, n=nf, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
                                       gain_guess_db=state["gain"], lo=lo, hi=hi, window_name=win, weighting=wt, keep_raw=False,
-                                      stop_level_dbv=limit, dwell_s=float(g_conf["hold"]))
+                                      stop_level_dbv=limit, stop_level_why=E.limit_words(s)[1], dwell_s=float(g_conf["hold"]))
                 if res2.steps:
                     st2 = res2.steps[0]
                     confirms.append({"f": f, "level": found.level_dbv, "holdS": float(g_conf["hold"]),

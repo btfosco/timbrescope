@@ -1357,6 +1357,12 @@ def _limit_words(s: dict) -> str:
     return f"the {INPUT_PEAK_LIMIT_V:g} V peak this app drives the analyzer's inputs to"
 
 
+def limit_words(s: dict) -> Tuple[float, str]:
+    """input_limit_dbv and what sets it, in words for a stop past it: the load's rating or a divider's (an RMS), or the
+    analyzer's inputs (a peak)."""
+    return input_limit_dbv(s), _limit_words(s)
+
+
 def input_limit_dbv(s: dict) -> float:
     """The most a run may reach at the device's output: the level that puts INPUT_PEAK_LIMIT_V on an analyzer input
     (higher behind a divider), or less where the load's rating or the divider's own limit comes first. Sweeps and
@@ -3786,7 +3792,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
         _emphasis_top(ctx, "fr", dbv, max(pts))
         res = SW.frequency_sweep(qa, pts, dbv, n=32768, channels=chans, input_range="auto" if rng == "Auto" else int(rng),
                                  gain_guess_db=gain, dwell_s=float(g["dwell"]), keep_raw=True, should_stop=ctx.should_stop,
-                                 stop_level_dbv=input_limit_dbv(s), on_step=step_feed(ctx, first="gain"),
+                                 stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1], on_step=step_feed(ctx, first="gain"),
                                  levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
                                  progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), prove=prove_of(s, PROBE_HZ if drive is not None else None))
         cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
@@ -5380,7 +5386,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                              levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
                              regulate={"target": drive["targetDbv"], "tol": REGULATE_TOL_DB, "tries": REGULATE_TRIES} if hold else None,
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                             settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
+                             settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1],
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx),
                              prove=prove_of(s, PROBE_HZ if drive is not None else None))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
@@ -5431,7 +5437,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     how = dict(lo=lo, hi=hi, weighting=weighting_of(g, s), window_name=WINDOW_KEYS[g["win"]])
     res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                         settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
+                         settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1], keep_raw=True,
                          should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"), prove=prove_of(s, f if drive is not None else None))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
@@ -5457,7 +5463,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         def run_one(lv):
             r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                                 input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop,
+                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1], keep_raw=True, should_stop=ctx.should_stop,
                                 prove=prove_of(s, f))
             res.retaken += r1.retaken                # a refining step proves its tone as the sweep's own steps do
             res.missing += r1.missing

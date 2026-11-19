@@ -42,6 +42,22 @@ def test_a_level_sweep_stopped_by_the_load_s_rating_names_the_rating():
     assert "5 W" in r["stopped"] and "8 Ω" in r["stopped"] and "+29.0" not in r["stopped"], r["stopped"]
 
 
+def test_a_level_sweep_holds_the_rms_to_the_rating_and_reaches_it():
+    """An SMPTE sweep into a 20 dB amplifier with an 8 Ω load rated 1 W: the stop compared the next step's peak as a sine
+    with the rating (an RMS) and stopped 1.7 dB early, saying the limit was +29.0 dBV. The last step kept puts 2.83 V RMS
+    or less on the load, and comes within one step of it; the stop names the rating and its +9.0 dBV."""
+    qa = qa_with(dut_gain_db=20.0)
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=8.0, loadWatts=1.0)
+    s["imd"].update(std="SMPTE", mode="Sweep", step=2.0, fft=32768, floor="Off", **{"from": -20.0, "to": -6.0})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert r["stopped"] and "above the +9.0 dBV" in r["stopped"] and "the 1 W the 8 Ω load is rated for" in r["stopped"], r["stopped"]
+    assert "+29.0" not in r["stopped"], r["stopped"]
+    rms = 20 * math.log10(I.rms_ratio(s["imd"], qa.sample_rate))
+    last = r["steps"][-1]["L"]["level"] + rms                  # the last step's RMS at the load, dBV
+    assert 9.03 - 2.0 - 0.1 < last <= 9.03 + 0.05, (r["steps"][-1]["L"]["level"], last)
+
+
 def test_what_an_imd_signal_plays_against_its_level_peak_as_a_sine():
     """rms_ratio: a pair's RMS over the sine's with the same peak, sqrt(a1^2 + a2^2) / (a1 + a2); a multitone, NPR and
     DIM from the signal as it is built (a multitone far under its level, DIM's square a little over it)."""

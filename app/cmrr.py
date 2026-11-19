@@ -124,7 +124,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         # tones the first pass kept, so every pass has the same ones.
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range="auto" if g["range"] == "Auto" else int(g["range"]),
                                  gain_guess_db=0.0 if k == 0 else -40.0, dwell_s=float(g["dwell"]), keep_raw=True,
-                                 should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
+                                 should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s), stop_level_why=E.limit_words(s)[1],
                                  on_step=E.step_feed(ctx, trace=PASS_NAMES[k], first="level"),
                                  progress=lambda i, m, v, k=k: ctx.progress(i + k * m, (4 if iec else 2) * m, PASS_NAMES[k] + f": {v:g} Hz"),
                                  prove=E.prove_of(s, None) if k == 0 else None)
