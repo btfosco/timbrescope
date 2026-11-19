@@ -2136,12 +2136,12 @@ class Controller:
                 return f"“{v}”" if v else "none"
             if k in ("out", "in"):
                 return str(v)
+            if k == "watts":
+                return "not given" if v is None else f"{num(v):g} W" if num(v) is not None else str(v)
             if v is None:
                 return "none"
             if k in ("load", "rs"):
                 return (W.ohms(num(v)) if num(v) else "none") if num(v) is not None else str(v)
-            if k == "watts":
-                return "not given" if v is None else f"{num(v):g} W" if num(v) is not None else str(v)
             if k == "ext":
                 g = [num(x) for x in str(v).split()]
                 if len(g) == 2 and None not in g:
