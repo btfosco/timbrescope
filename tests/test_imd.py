@@ -695,11 +695,19 @@ def test_the_npr_floor_and_notches_a93_a94():
     hum = 3e-4 * np.sin(2 * np.pi * fhum * t)                                   # 20 x 50 Hz: a hum line in the 1 kHz notch
     hummed = I.analyse_periodic(unit + white + hum, fs, "NPR", plan, rms, 0.0, 50.0)
     k1 = [r["hz"] for r in clean["notches"]].index(1000.0)
-    assert hummed["notches"][k1]["mainsBinsOut"] >= 1
     assert abs(hummed["notches"][k1]["npr"] - clean["notches"][k1]["npr"]) < 1.5                  # the hum doesn't lower NPR
+    # a line on a bin stays in its own bin: left out with the bins round the multiple, or fitted and taken out
+    assert hummed["notches"][k1]["nprAtLeast"] or hummed["notches"][k1]["humDbv"] == pytest.approx(20 * math.log10(3e-4 / math.sqrt(2)), abs=0.1)
     no_mains = I.analyse_periodic(unit + white + hum, fs, "NPR", plan, rms, 0.0, None)
     assert no_mains["notches"][k1]["npr"] < clean["notches"][k1]["npr"] - 10                        # it did, unmasked
     assert hummed["notches"][k1]["humIn"] and not clean["notches"][k1]["humIn"]
+    # with no line, the notch is read as it was: the bins within 4 of a multiple left out
+    for (fc, a, b), row in zip(plan["notches"], clean["notches"]):
+        hz = fs / n
+        p = np.abs(np.fft.rfft(unit + white - (unit + white).mean()) / (n / 2)) ** 2 / 2
+        keep = [k for k in range(a, b + 1) if not (abs(k * hz - round(k * hz / 50.0) * 50.0) <= I.NPR_MAINS_BINS * hz and round(k * hz / 50.0) >= 1)]
+        assert row["mainsBinsOut"] == b - a + 1 - len(keep) and row["bins"] == len(keep) and row["humDbv"] is None
+        assert row["npr"] == pytest.approx(10 * math.log10(row["densBeside"] / float(p[keep].mean())), abs=0.01)
     # the floor line per notch, against the density played beside it
     fl = I.npr_floor_db(white, fs, plan, clean["notches"])
     assert fl is not None and fl == pytest.approx(-min(r["npr"] for r in clean["notches"]), abs=3.0)      # the worst notch, as IMD = -NPR
@@ -1495,3 +1503,65 @@ def test_the_1pct_crossing_is_never_drawn_from_a_step_below_the_noise():
     assert [e["dbv"] for e in x["between"]] == [0.0, 9.85]
     x, _ = I._crossing_1pct([st(-12, 8.0, -60.0), st(-10, 10.0, -20.0)], "L", -40.0)
     assert x["between"] is None and x["dbv"] == pytest.approx(9.0)
+
+
+def _npr_run(rate=48000, fft=65536, mains=60.0, hum=None):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, hum=hum)
+    qa = QA403(fake, sample_rate=rate, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": {"std": "NPR", "level": 0.0, "fft": fft}, "noise": {"mains": mains}})
+    return I.analyse(I.acquire(E.Ctx(qa, s)), s)
+
+
+@pytest.mark.parametrize("mains, hum, fc", [(60.0, (240.0, -90.0), 250.0), (60.0, (240.0, -80.0), 250.0),
+                                            (50.0, (250.0, -90.0), 250.0), (50.0, (1000.0, -100.0), 1000.0),
+                                            (60.0, (300.0, -90.0), 250.0), (60.0, (900.0, -90.0), 1000.0)])    # and beside a notch
+def test_npr_a_hum_line_in_a_notch_is_taken_out_or_the_notch_is_a_bound(mains, hum, fc):
+    """imd2-5: a hum line in a notch isn't periodic in the block, and its skirt filled the notch past the bins left out
+    (a -90 dBV line at 240 Hz read the 250 Hz notch 78 dB where the device gives 114). It is fitted on the notch's bins and
+    taken out; where it can't be, the notch is a bound, shown with '>' and a check."""
+    clean = _npr_run(mains=mains)
+    r = _npr_run(mains=mains, hum=[(hum[0], 10 ** (hum[1] / 20))])
+    for c in "LR":
+        i = [nt["hz"] for nt in r["channels"][c]["notches"]].index(fc)
+        nt, cl = r["channels"][c]["notches"][i], clean["channels"][c]["notches"][i]
+        assert nt["humIn"]
+        if nt["nprAtLeast"]:
+            assert any(ch["level"] == "warn" and "at least" in ch["text"] for ch in r["checks"])
+        else:
+            assert abs(nt["npr"] - cl["npr"]) < 1.5, (nt, cl)
+            assert nt["humDbv"] == pytest.approx(hum[1], abs=1.0)
+        # the other notches as clean (the line's skirt reached them too)
+        for j, (a, b) in enumerate(zip(r["channels"][c]["notches"], clean["channels"][c]["notches"])):
+            if j != i:
+                assert abs(a["npr"] - b["npr"]) < 1.5, (a, b)
+        assert abs(r["channels"][c]["npr"] - clean["channels"][c]["npr"]) < 1.5
+
+
+def test_npr_a_hum_line_that_can_t_be_fitted_makes_the_notch_a_bound():
+    """imd2-5: at 192 kHz on 32k the 250 Hz notch is 5 bins, too few to fit a line in: a 240 Hz line on 60 Hz mains fills
+    it, and the notch says so ('>', a hum line in it, a check) rather than give the hum as the NPR."""
+    r = _npr_run(rate=192000, fft=32768, mains=60.0, hum=[(240.0, 10 ** (-90 / 20))])
+    for c in "LR":
+        nt = r["channels"][c]["notches"][0]
+        assert nt["hz"] == 250.0 and nt["humIn"] and nt["nprAtLeast"] and nt["humHz"] == 240.0
+        assert r["channels"][c]["nprAtLeast"] and r["steps"][0][c]["imdAtMost"]          # it is the worst notch
+    assert r["summary"].startswith("NPR > ") and " / > " in r["summary"]
+    for c in "LR":
+        assert any(ch["level"] == "warn" and ch["text"].startswith(c) and f"the 250 Hz notch holds a hum line near 240 Hz: its NPR is at least "
+                   f"{r['channels'][c]['notches'][0]['npr']:.1f} dB; the hum, not distortion, fills it." in ch["text"] for ch in r["checks"])
+    rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
+    assert rows["  notch at 250 Hz (a hum line in it)"][0].startswith("> ")
+    assert all(v.startswith("> ") for v in rows["NPR, worst notch"])
+
+
+def test_npr_a_notch_wholly_near_mains_multiples_says_hum_can_t_be_told():
+    """imd2-5: at 192 kHz on 32k with 50 Hz mains every bin of the 250 Hz notch lies within 4 of a multiple: all are read,
+    none counted as left out, and a check says hum there can't be told from distortion and names an FFT size that helps."""
+    r = _npr_run(rate=192000, fft=32768, mains=50.0)
+    for c in "LR":
+        nt = r["channels"][c]["notches"][0]
+        assert nt["hz"] == 250.0 and nt["humUnknown"] and nt["mainsBinsOut"] == 0 and nt["bins"] == 5
+    assert any(ch["level"] == "warn" and "the 250 Hz notch is 5 bins, every one within 4 of a 50 Hz multiple" in ch["text"]
+               and "131072 points or more" in ch["text"] for ch in r["checks"])

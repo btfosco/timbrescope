@@ -1858,7 +1858,7 @@
         const n0 = (C.L || C.R).notches[k];
         title = 'The notch at ' + QA.hzShort(n0.hz);
         sub = 'a sixth of an octave wide';
-        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + m(C[c].notches[k].npr, 1) + ' dB' }));
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + (C[c].notches[k].nprAtLeast ? '> ' : '') + m(C[c].notches[k].npr, 1) + ' dB' + (C[c].notches[k].nprAtLeast ? ', a hum line fills it' : '') }));
         note = 'The noise’s density beside the notch over what fills it. A linear device leaves it empty; distortion of every order fills it.';
       }
     } else if (page === 'fr' && mk.id.indexOf('loop:') === 0) {
