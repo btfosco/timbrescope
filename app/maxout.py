@@ -54,7 +54,7 @@ BOUNDS = ("eq", "le", "ge", "none")
 UNDER_FLOOR = -300.0
 FLOOR_GATE = 10.0               # times THD's floor's power a reading over the target must keep clear of to count where the floor hides the target (_stands_clear)
 FLOOR_HID = "THD's floor hid the target"    # a point's `why` where THD's floor lay over the target at the highest level under it
-NEAR_FLOOR = "THD near its floor"   # a point's `why` where the level read over the target stands no clear of a floor near the target
+NEAR_FLOOR = "THD near its floor"   # a point's `why` where the level read over the target doesn't stand clear of a floor near the target
 NO_SIGNAL = {"reached": False, "dbv": None, "volts": None, "watts": None, "genDbv": None, "gain": None, "why": "no signal", "bound": "none"}           # THD with no harmonic above its floor (-inf as read): under any target, a bound, not an unknown
 
 
