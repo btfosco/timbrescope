@@ -1032,6 +1032,7 @@ class Controller:
         self.frozen: Optional[dict] = None
         self.idle = None
         self.error: Optional[str] = None
+        self._connect_said: Optional[str] = None         # what the last Connect that failed said (kept across a project change)
         for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
             self.current[r["meas"]] = r["id"]
 
@@ -1158,18 +1159,22 @@ class Controller:
                 qa.connect()
             except AnalyzerNotFound as e:
                 self.error = str(e)
+                self._connect_said = self.error
                 self._bump()
                 raise ApiError(409, "analyzer_not_found", str(e), demoAvailable=True)
             except AnalyzerBusy as e:
                 self.error = str(e)
+                self._connect_said = self.error
                 self._bump()
                 raise ApiError(409, "analyzer_busy", str(e), demoAvailable=True)
             except QA403Error as e:
                 self.error = str(e)
+                self._connect_said = self.error
                 self._bump()
                 raise ApiError(502, "analyzer_error", str(e))
             except Exception as e:                    # noqa: BLE001  anything else on the way (libusb's own, a missing library): said the same way
                 self.error = f"The analyzer couldn't be opened: {type(e).__name__}: {e}"
+                self._connect_said = self.error
                 self._bump()
                 raise ApiError(502, "analyzer_error", self.error) from None
             self.qa = qa
@@ -7299,11 +7304,30 @@ class Controller:
                 out["frCorrection"] = new
         ml = src.get("moreLimits")
         if isinstance(ml, dict):
-            try:
-                out["moreLimits"] = {"rules": LM.check_rules(ml.get("rules") or []),
-                                     "curves": {k: LM.check_curve(k, v) for k, v in (ml.get("curves") or {}).items()}}
-            except LM.LimitError as e:
-                refused.append(f"limits on readings: {e}")
+            # each limit and each limit curve on its own: one that fails its check is left out and named, the others
+            # stand (dropping them all would let runs pass that they fail)
+            rules, curves = ml.get("rules") or [], ml.get("curves") or {}
+            if isinstance(rules, list) and isinstance(curves, dict):
+                kept = {"rules": [], "curves": {}}
+                for i, r in enumerate(rules):
+                    if i >= LM.MAX_RULES:
+                        refused.append(f"limits on readings: limits {LM.MAX_RULES + 1} to {len(rules)}: at most {LM.MAX_RULES} are kept")
+                        break
+                    try:
+                        kept["rules"] += LM.check_rules([r])
+                    except LM.LimitError as e:
+                        why = str(e)
+                        if why.startswith("Limit 1"):  # checked alone, it is the first: named by its place in the list
+                            why = f"Limit {i + 1}" + why[len("Limit 1"):]
+                        refused.append(f"limits on readings: {why}")
+                for k, v in curves.items():
+                    try:
+                        kept["curves"][k] = LM.check_curve(k, v)
+                    except LM.LimitError as e:
+                        refused.append(f"limits on readings: the limit curve of {ST.TITLES.get(k, k)}: {e}")
+                out["moreLimits"] = kept
+            else:
+                refused.append("limits on readings: {rules: [...], curves: {fr?, tvf?}}")
         return out, refused
 
     def set_user_weighting(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
@@ -7328,12 +7352,29 @@ class Controller:
             else:
                 pts = self._weighting_points(points)
                 self.settings["userWeighting"] = {"name": (str(name or "User").strip() or "User")[:60], "points": pts}
-            for m in ("thd", "noise"):
-                if self.current[m] and self.settings[m].get("weight") == "User":
-                    self._reanalyse(m)
+            for m in self._on_the_user_curve():
+                self._reanalyse(m)
             self._save_settings()
             self._bump()
             return {"userWeighting": self.settings.get("userWeighting")}
+
+    def _on_the_user_curve(self) -> List[str]:
+        """(the lock held) The measurements whose run on show is analysed with the project's weighting curve: Weighting
+        User, or With the user curve On over a standard one (engine.weighting_of), as the run is analysed again (its
+        own settings where the weighting is the run's, as in Readings over time)."""
+        out = []
+        for m in ST.MEASUREMENTS:
+            rid = self.current.get(m)
+            if not rid or "weight" not in ST.SCHEMA.get(m, {}) or m not in E.ANALYSE:
+                continue
+            try:
+                g = self._analysis_settings(m, rid).get(m) or {}
+            except Exception:                          # noqa: BLE001  a run that can't be read: analysed again, to say so
+                out.append(m)
+                continue
+            if g.get("weight") == "User" or g.get("weightUser") == "On":
+                out.append(m)
+        return out
 
     # -- a loudspeaker's impedance, for the response an output impedance gives into it ----------------------------------------
     def speaker(self) -> dict:
@@ -7849,6 +7890,7 @@ class Controller:
         a_old = dict(self.settings["analyzer"])
         self.session = sess
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
+        left = []
         if sess is not None:
             sess.log_later = self._save_log_soon
             self.job_count = max(self.job_count, self._jobs_used(sess))      # a job's id goes on from the highest the project has used
@@ -7856,7 +7898,8 @@ class Controller:
             demo = self.settings["analyzer"]["demo"]
             self.settings = self._no_384(self._merge_defaults(sess.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = demo
-            for why in self._checked_extras(sess.data.get("settings") or {})[1]:
+            left = self._checked_extras(sess.data.get("settings") or {})[1]
+            for why in left:
                 self._log("project", f"Left out of the project's settings, as it couldn't be used: {why}")
         self.current = {m: None for m in ST.MEASUREMENTS}
         for r in sess.runs if sess else []:
@@ -7867,10 +7910,20 @@ class Controller:
         self.recipe_set = {}
         self.hookup = None
         self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
-        if self.qa is not None and self.qa.connected:  # (while it isn't, the error says why, and is so in this project too)
+        if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
+        if left and self.error is None:                # said in the window too, not only in the log
+            self.error = (f"Left out of this project's settings, as {'it' if len(left) == 1 else 'they'} couldn't be used: "
+                          + "; ".join(left) + ".")
         self._analyzer_follows(a_old)
         self._bump()
+
+    def _error_is_analyzers(self) -> bool:
+        """(the lock held) The error on show says why the analyzer isn't connected (a Connect that failed, or one lost
+        and looked for): so in any project. Anything else it says is of the project it happened in."""
+        if not self.error or (self.qa is not None and self.qa.connected):
+            return False
+        return self.error.startswith("The QA403 stopped answering") or self.error == self._connect_said
 
     def _analyzer_follows(self, a_old: dict) -> None:
         """A project opened (the lock held): the connected analyzer follows its Analyzer page. Another sample rate (or
@@ -7965,7 +8018,7 @@ class Controller:
                 # the limit routes do), unless the settings just did so; then the project keeps it and the state moves
                 again = set()
                 if "userWeighting" in moved:
-                    again |= {m for m in ("thd", "noise") if self.settings[m].get("weight") == "User"}
+                    again |= set(self._on_the_user_curve())
                 if "frCorrection" in moved:
                     again |= {"fr", "tvf", "tvl"}
                 for m in sorted(again):

@@ -3804,6 +3804,58 @@ def test_a_new_project_starts_without_the_last_project_s_alerts_and_error(tmp_pa
         c.shutdown()
 
 
+def test_a_job_s_error_goes_with_its_project_also_when_the_analyzer_was_disconnected(ctl):
+    """api2-12-again: a run's failure stayed on show in the next project and on the welcome screen when the analyzer had
+    been disconnected by hand in between. Only what says why the analyzer isn't connected stays."""
+    with ctl.lock:
+        ctl.error = "Level & distortion failed: as a run of Test's might"
+    ctl.disconnect()
+    assert ctl.state()["error"]
+    ctl.new_project("B")
+    assert ctl.state()["error"] is None
+    with ctl.lock:
+        ctl.error = "Noise & hum failed: as a run of B's might"
+    ctl.close_project()
+    assert ctl.state()["error"] is None
+
+    def fails():
+        raise RuntimeError("no such device")
+    ctl.fake_factory = fails
+    with pytest.raises(ApiError):
+        ctl.connect()
+    said = ctl.state()["error"]
+    assert "couldn't be opened" in said
+    ctl.new_project("C")
+    assert ctl.state()["error"] == said                                   # about the analyzer: still so
+
+
+def test_a_project_s_limit_that_fails_its_check_is_left_out_alone_and_the_window_says_so(ctl):
+    """gate-b6-n2: opening a project, one limit on a reading that failed its check dropped every limit and the limit
+    curves with them, and only the log said so: runs then passed that the other limits fail."""
+    import json as _json
+    good = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -60}
+    curve = {"name": "Flat", "points": [[20, -1, 1], [20000, -1, 1]]}
+    path = ctl.session.path
+    ctl.close_project()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["moreLimits"] = {"rules": [good, {"meas": "nothing", "reading": "x", "max": 1}],
+                                      "curves": {"fr": curve, "thd": curve}}
+    f.write_text(_json.dumps(data))
+    ctl.open_project(str(path))
+    ml = ctl.settings["moreLimits"]
+    assert [r["reading"] for r in ml["rules"]] == ["THD+N"] and list(ml["curves"]) == ["fr"]
+    err = ctl.state()["error"]
+    assert "Limit 2" in err and "Level & distortion" in err and "THD+N" not in err
+    assert any("Limit 2" in e["text"] for e in ctl.log())
+    # a setup the same: the limit that fails is listed, the others are applied
+    su = ctl.setup()
+    su["moreLimits"] = {"rules": [{"meas": "nothing"}, dict(good, max=-70)], "curves": {}}
+    r = ctl.apply_setup(su)
+    assert any(x.startswith("limits on readings: Limit 1") for x in r["ignored"])
+    assert [r["max"] for r in ctl.settings["moreLimits"]["rules"]] == [-70]
+
+
 def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
     """state2-14: live ended without a word (liveStopped null): it was started again on the old connection, which
     connecting at the new rate then closed."""
@@ -3842,6 +3894,32 @@ def test_a_setup_bringing_another_weighting_curve_works_the_run_on_show_out_agai
     assert ctl.rev > rev and ctl.state()["stamps"]["noise"] > stamp
     assert _noise_l(ctl) == pytest.approx(was - 20, abs=0.2)
     assert ctl.session.data["settings"]["userWeighting"]["name"] == "Minus 20"        # the project keeps it
+
+
+def test_a_curve_taken_through_with_the_user_curve_is_worked_out_again_when_the_curve_changes(ctl):
+    """api-05-b6-1: Noise & hum with Weighting A and With the user curve On kept the figure of the old curve on show
+    (20 dB off) after a setup, or PUT /weighting, brought another; the stepped sweeps couldn't take the curve at all."""
+    flat, down = [[20, 0], [1000, 0], [20000, 0]], [[20, -20], [1000, -20], [20000, -20]]
+    ctl.patch_settings({"noise": {"weight": "A", "weightUser": "On"}, "tvl": {"weight": "User"}})
+    ctl.set_user_weighting("Flat", flat)
+    confirm(ctl)
+    finish(ctl, ctl.run("noise"))
+    finish(ctl, ctl.run("tvl"))
+
+    def tvl():
+        return ctl.results("tvl")["results"]["steps"][-1]["L"]["noise"]
+    was, was_tvl = _noise_l(ctl), tvl()
+    setup = ctl.setup()
+    setup["userWeighting"] = {"name": "Minus 20", "points": down}
+    st = ctl.state()["stamps"]
+    assert ctl.apply_setup(setup)["ignored"] == []
+    assert ctl.state()["stamps"]["noise"] > st["noise"] and ctl.state()["stamps"]["tvl"] > st["tvl"]
+    assert _noise_l(ctl) == pytest.approx(was - 20, abs=0.2)
+    assert tvl() == pytest.approx(was_tvl - 20, abs=0.2)
+    st = ctl.state()["stamps"]
+    ctl.set_user_weighting("Flat", flat)
+    assert ctl.state()["stamps"]["noise"] > st["noise"]
+    assert _noise_l(ctl) == pytest.approx(was, abs=0.2) and tvl() == pytest.approx(was_tvl, abs=0.2)
 
 
 def test_what_a_setup_carries_beside_the_settings_is_checked_and_a_damaged_project_still_opens(tmp_path):

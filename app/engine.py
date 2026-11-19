@@ -5041,11 +5041,11 @@ def sweep_floors(raw: Raw, lo: float, hi: float, win: str, wt: str) -> Dict[tupl
     return out
 
 
-def floors_of(raw: Raw, g: dict) -> Optional[List[dict]]:
+def floors_of(raw: Raw, g: dict, s: Optional[dict] = None) -> Optional[List[dict]]:
     """[{range, outputRange, L, R}]: the generator-off noise, dBV, on each (input range, output range) the sweep used;
-    None when it wasn't read."""
+    None when it wasn't read. s: the settings, for the project's weighting curve where the weighting uses it."""
     lo, hi = band_of(g, raw.fs)
-    fl = sweep_floors(raw, lo, hi, WINDOW_KEYS[g["win"]], weighting_of(g))
+    fl = sweep_floors(raw, lo, hi, WINDOW_KEYS[g["win"]], weighting_of(g, s))
     return [{"range": r, "outputRange": o, "L": num(v["L"], 2), "R": num(v["R"], 2)}
             for (r, o), v in sorted(fl.items(), key=lambda kv: (kv[0][0], -999 if kv[0][1] is None else kv[0][1]))] or None
 
@@ -5473,7 +5473,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "outside": dict(outside, ref=ref, fit=g.get("fit", "Resample")) if outside else None,
             "drive": raw.meta.get("drive"), "loadOhms": raw.meta.get("load_ohms") or None,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
-            "floors": floors_of(raw, g),
+            "floors": floors_of(raw, g, s),
             "summary": f"{len(steps)} {'tones heard' if outside else 'steps'} · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB" + proof_note(raw.meta),
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or []),
             "levelTop": num(raw.meta.get("top_dbv"), 2), "regulated": regulated_summary(raw.meta),
@@ -5848,7 +5848,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
             "stepDb": None if g.get("plan") == "Custom" else float(g["step"]), "stopAt": g["stopAt"],
             "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
-            "floors": floors_of(raw, g), "summary": summary, "checks": checks, "levelTop": num(raw.meta.get("top_dbv"), 2),
+            "floors": floors_of(raw, g, s), "summary": summary, "checks": checks, "levelTop": num(raw.meta.get("top_dbv"), 2),
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or [])}
 
 
