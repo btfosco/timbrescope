@@ -606,18 +606,25 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if any(pt(c, "burst").get("headroomRatedDb") is not None for c in "LR"):
                 rows.append(["  against the rated output"] + [_fmt(pt(c, "burst").get("headroomRatedDb"), 2, "dB") for c in "LR"])
         if r.get("mode") == "Across frequency":
-            def bw(c, k):
-                b = pt(c).get("bandwidth") or {}
+            def bw(c, k, which="bandwidth"):
+                # an edge by what is known of it: beyond the sweep; unknown beyond where a limit (or a point only at most
+                # a figure, not 3 dB under) ended the walk; at most that far out where it was read off a point only at
+                # most a figure (the low edge then at least that frequency, the high at most)
+                b = pt(c).get(which) or {}
                 if b.get("underAtRef"):
-                    return f"already {b['refDbv'] - b['atRefDbv']:.1f} dB under at 1 kHz"
+                    ref = pt(c).get("refHz") or pt(c).get("hz")
+                    return f"already {b['refDbv'] - b['atRefDbv']:.1f} dB under at " + (_hz(ref) if ref else "the reference")
                 e = b.get(k) or {}
-                return "—" if not e else ("unknown beyond " if e.get("unknown") else "beyond " if e.get("beyond") else "") + _hz(e["hz"])
+                if not e:
+                    return "—"
+                lead = ("unknown beyond " if e.get("unknown") else "beyond " if e.get("beyond") else
+                        ("at least " if k == "lo" else "at most ") if e.get("atMost") else "")
+                return lead + _hz(e["hz"])
             rows.append(["Half power, low"] + [bw(c, "lo") for c in "LR"])
             rows.append(["Half power, high"] + [bw(c, "hi") for c in "LR"])
             if any(pt(c).get("ratedBandwidth") for c in "LR"):
                 def rbw(c, k):
-                    e = ((pt(c).get("ratedBandwidth") or {}).get(k)) or {}
-                    return "—" if not e else ("beyond " if e.get("beyond") else "") + _hz(e["hz"])
+                    return bw(c, k, "ratedBandwidth")
                 rows.append(["Power bandwidth (half the rated power), low"] + [rbw(c, "lo") for c in "LR"])
                 rows.append(["Power bandwidth, high"] + [rbw(c, "hi") for c in "LR"])
             for p in r.get("points") or []:

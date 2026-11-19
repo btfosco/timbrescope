@@ -815,22 +815,27 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if burst and all(chans[c]["burst"].get("headroomDb") is not None for c in played):
         summary += " · headroom " + " / ".join(W.fixed(chans[c]["burst"]["headroomDb"], 1, signed=True) for c in played) + " dB"
     if across:
-        def band(bw):
-            """A power bandwidth in words; an edge at the end of what was measured is 'or lower' / 'or higher'."""
+        def band(bw, ref_hz):
+            """A power bandwidth in words; an edge at the end of what was measured is 'or lower' / 'or higher'; one
+            where a limit or a point only at most a figure ended the walk 'or beyond (unknown)'; one read off such a
+            point lies no further out ('or higher' at the low end, 'or lower' at the high)."""
             if not bw:
                 return None
             if bw.get("underAtRef"):
-                return "under half the rated power at 1 kHz already"
+                return f"under half the rated power at {W.hz(ref_hz)} already"
             lo, hi = bw.get("lo"), bw.get("hi")
             if not lo or not hi:
                 return None
-            return (f"{W.hz(lo['hz'])}{' or lower' if lo.get('beyond') else ''} to "
-                    f"{W.hz(hi['hz'])}{' or higher' if hi.get('beyond') else ''}")
+
+            def edge(e, out, back):
+                return W.hz(e["hz"]) + (" or beyond (unknown)" if e.get("unknown") else f" or {out}" if e.get("beyond") else
+                                        f" or {back}" if e.get("atMost") else "")
+            return f"{edge(lo, 'lower', 'higher')} to {edge(hi, 'higher', 'lower')}"
         key_bw = "ratedBandwidth" if rated is not None else "bandwidth"
-        bands = [band(chans[c].get(key_bw)) for c in played]
+        bands = [band(chans[c].get(key_bw), points[main]["f"]) for c in played]
         if all(bands):
             summary += (" · power bandwidth " + (bands[0] if len(set(bands)) == 1 else " / ".join(bands))
-                        + (" (−3 dB against the rated output)" if rated is not None else " (−3 dB against its maximum at 1 kHz)"))
+                        + (" (−3 dB against the rated output)" if rated is not None else f" (−3 dB against its maximum at {W.hz(points[main]['f'])})"))
         if meta.get("skipped"):
             summary += f" · left out: {W.where(meta['skipped'], most=8)} (beyond the reach of {metric})"
     checks = []
@@ -923,18 +928,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
 
 
 def _status(pt: dict) -> Optional[str]:
-    """What a frequency's point says for the half-power walk: "reached" (a maximum, or at most one: compression), "over"
-    (over the target at every level: below any edge), "limit" (a limit stopped the search short: unknown beyond), None
-    (not measured)."""
+    """What a frequency's point says for the half-power walk, by its bound: "reached" (a maximum: "eq"), "atmost" (at
+    most that: the gain's fall or THD's floor stopped the search, "le"), "over" (over the target at every level: below
+    any edge, "none"), "limit" (a limit stopped the search short: more than that, unknown beyond, "ge"), None (not
+    measured, no signal)."""
     b = pt.get("bound")
     if b is not None:
         if b in ("eq", "le"):
-            return "reached" if pt.get("dbv") is not None else None
+            return ("reached" if b == "eq" else "atmost") if pt.get("dbv") is not None else None
         if b == "ge":
             return "limit"
         return "over" if str(pt.get("why") or "").startswith("over") else None
     if pt.get("reached") or pt.get("why") in AT_MOST:
-        return "reached" if pt.get("dbv") is not None else None
+        return ("reached" if pt.get("reached") else "atmost") if pt.get("dbv") is not None else None
     why = pt.get("why") or ""
     if why.startswith("over"):
         return "over"
@@ -950,7 +956,10 @@ def _half_power(got: List[Tuple], ref_dbv: Optional[float], ref_hz: float = 1000
     20 dBV maximum against a 26 dBV rating gave lo = hi = 800 Hz before). `got` holds (f, dBV, status) per frequency
     (or (f, dBV): reached): a frequency over the target at every level lies below any edge, so the edge is placed
     between it and its neighbour (`over`); where a limit stopped the search the walk ends there, `beyond` and
-    `unknown`. The interpolation is held to the pair (a slight slope gave 1.5e21 Hz)."""
+    `unknown`. A point only known to be at most a figure ("atmost") is no reference; one 3 dB or more under the
+    reference settles the edge, which then lies at most that far out (`atMost`: the true edge is nearer the reference);
+    one less far under ends the walk unknown, as a limit does (its true maximum may lie past the 3 dB). The
+    interpolation is held to the pair (a slight slope gave 1.5e21 Hz)."""
     if ref_dbv is None or len(got) < 3:
         return None
     pts = [(p[0], p[1], p[2] if len(p) > 2 else "reached") for p in got]
@@ -969,18 +978,23 @@ def _half_power(got: List[Tuple], ref_dbv: Optional[float], ref_hz: float = 1000
         i = i0
         while 0 <= i + step < len(f):
             j = i + step
-            if st[j] == "limit":                         # the search was stopped there: the edge may lie beyond, unknown
+            if st[j] == "limit" or (st[j] == "atmost" and not (np.isfinite(y[j]) and y[j] <= ref_dbv - 3.0)):
+                # the search was stopped there, or the point is only at most a figure not 3 dB under: the edge may lie
+                # there or beyond, unknown
                 return {"hz": E.num(float(f[i]), 4), "beyond": True, "unknown": True}
             if st[j] == "over":                          # over the target at every level: below the edge, so it lies between
                 return {"hz": E.num(float(math.sqrt(f[i] * f[j])), 4), "beyond": False, "over": True}
-            if st[j] != "reached" or not np.isfinite(y[j]):
+            if st[j] not in ("reached", "atmost") or not np.isfinite(y[j]):
                 i = j
                 continue
-            if y[j] < ref_dbv - 3.0:
+            if y[j] < ref_dbv - 3.0 or st[j] == "atmost":
                 a, b = y[i] - ref_dbv, y[j] - ref_dbv
                 t = (-3.0 - a) / (b - a) if b != a else 1.0
                 t = min(1.0, max(0.0, t))
-                return {"hz": E.num(float(np.exp(np.log(f[i]) + t * (np.log(f[j]) - np.log(f[i])))), 4), "beyond": False}
+                e = {"hz": E.num(float(np.exp(np.log(f[i]) + t * (np.log(f[j]) - np.log(f[i])))), 4), "beyond": False}
+                if st[j] == "atmost":
+                    e["atMost"] = True                   # the true maximum there is lower still: the edge lies no further out
+                return e
             i = j
         return {"hz": E.num(float(f[0] if step < 0 else f[-1]), 4), "beyond": True}
     return {"lo": walk(-1), "hi": walk(+1)}
