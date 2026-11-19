@@ -454,6 +454,8 @@ class Handler(BaseHTTPRequestHandler):
     @route("PUT", r"/api/v1/limits/curve/" + M_RE, "Set the limit curve of the frequency response (fr) or the frequency sweep (tvf): {name?, points: [[Hz, lowest, highest]]} or {path} to a text file of such lines.")
     def put_limit_curve(self, m):
         b = self._body()
+        if not (isinstance(b.get("points"), list) or b.get("path")):        # never a removal: that is DELETE
+            raise ApiError(400, "bad_limit", "Give points [[Hz, lowest, highest], ...] or a path; DELETE removes the curve.")
         self._json(200, self.ctl.set_limit_curve(m, b if isinstance(b.get("points"), list) else ({"name": b.get("name")} if b.get("name") else None), b.get("path")))
 
     @route("DELETE", r"/api/v1/limits/curve/" + M_RE, "Remove a measurement's limit curve (fr or tvf).")
@@ -855,6 +857,8 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         if "points" in b and b["points"] is None and not b.get("path"):
             self._json(200, self.ctl.set_user_weighting(points=None))
+        elif not (isinstance(b.get("points"), list) or b.get("path")):    # cleared only when asked to, never by a slip
+            raise ApiError(400, "bad_curve", "Give points [[Hz, dB], ...], a path, or {points: null} to clear it.")
         else:
             self._json(200, self.ctl.set_user_weighting(str(b.get("name") or ""), b.get("points"), b.get("path")))
 
@@ -875,6 +879,8 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body()
         if "points" in b and b["points"] is None and not b.get("path"):
             self._json(200, self.ctl.set_fr_curve(points=None))
+        elif not (isinstance(b.get("points"), list) or b.get("path")):    # cleared only when asked to, never by a slip
+            raise ApiError(400, "bad_curve", "Give points [[Hz, dB], ...], a path, or {points: null} to clear it.")
         else:
             self._json(200, self.ctl.set_fr_curve(str(b.get("name") or ""), b.get("points"), b.get("path")))
 

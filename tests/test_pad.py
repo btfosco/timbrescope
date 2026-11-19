@@ -137,7 +137,7 @@ def test_the_maximum_output_search_stops_where_the_outputs_do(tmp_path):
     r = c.results("maxout")["results"]
     L = r["channels"]["L"]
     assert not L["reached"] and L["genDbv"] == pytest.approx(-16.5, abs=0.11) and abs(L["gain"]) < 0.02
-    assert any("the generator's limit" in ch["text"] for ch in r["checks"])
+    assert any("what the outputs can give, -16.5 dBV at the device (the attenuator after them)" in ch["text"] for ch in r["checks"]), r["checks"]
 
 
 def test_measuring_the_path_reads_the_part_itself_whatever_figure_is_set(tmp_path):

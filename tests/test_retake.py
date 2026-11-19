@@ -166,7 +166,7 @@ def test_crosstalk_proves_the_tone_on_the_driven_input_and_leaves_out_one_way_on
     qa, fake = bench(balanced=True, crosstalk_db_1k=-80.0)
     s = ST.defaults()
     s["xtalk"].update(pts="1", fft=16384, level=-6.0)
-    pts, _ = E.off_mains(E.distinct_bins(E.step_points({"start": 20.0, "stop": 20000.0, "pts": "1", "spacing": "Log"}, "tvf"), 48000, 16384), 48000, 16384, 60.0)
+    pts, _, _ = E.off_mains(E.distinct_bins(E.step_points({"start": 20.0, "stop": 20000.0, "pts": "1", "spacing": "Log"}, "tvf"), 48000, 16384), 48000, 16384, 60.0)
     f = pts[6]
     fake.spoil = [{"hz": f, "faults": ["silent", "silent"]}]          # the left output's tone, both times; the right's is fine
     r = X.analyse(X.acquire(E.Ctx(qa, s)), s)
@@ -183,7 +183,7 @@ def test_common_mode_rejection_proves_its_first_pass_and_plays_the_rest_on_the_t
     qa, fake = bench(balanced=True)
     fake.cmrr_db_1k = 80.0
     s = ST.validate_patch(ST.defaults(), {"cmrr": {"pts": "1", "fft": 16384, "level": -6.0}})
-    pts, _ = E.off_mains(CM.frequencies(s["cmrr"], 48000, 16384), 48000, 16384, 60.0)
+    pts, _, _ = E.off_mains(CM.frequencies(s["cmrr"], 48000, 16384), 48000, 16384, 60.0)
     f = pts[5]
 
     def pause(text, info):
@@ -467,7 +467,7 @@ def test_crosstalk_says_which_way_a_point_was_retaken_or_left_out():
     qa, fake = bench(balanced=True, crosstalk_db_1k=-80.0)
     s = ST.defaults()
     s["xtalk"].update(pts="1", fft=16384, level=-6.0)
-    pts, _ = E.off_mains(E.distinct_bins(E.step_points({"start": 20.0, "stop": 20000.0, "pts": "1", "spacing": "Log"}, "tvf"), 48000, 16384), 48000, 16384, 60.0)
+    pts, _, _ = E.off_mains(E.distinct_bins(E.step_points({"start": 20.0, "stop": 20000.0, "pts": "1", "spacing": "Log"}, "tvf"), 48000, 16384), 48000, 16384, 60.0)
     f = pts[6]
     # the left output's block has a gap, then is silent when taken again: left out L→R; the right output's is silent
     # once, then holds its tone: retaken R→L. One frequency, each way said.

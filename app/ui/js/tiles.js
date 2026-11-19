@@ -123,13 +123,15 @@
     const rows = ['L', 'R'].map((c) => {
       const d = C && C[c] ? C[c].made : null;
       if (!d) return row(c, DASH, '', '');
-      const names = d.humCoarse ? MADE_COARSE : MADE;
+      const names = d.humCoarse || d.humOther ? MADE_COARSE : MADE;
       const rest = Object.keys(names).filter((k) => k !== d.most).map((k) => names[k] + '\u00a0' + pct(d.share[k]) + '\u00a0%').join(' · ');     // a share never splits from its %
       return row(c, pct(d.share[d.most]), '%', names[d.most] + ' · ' + rest);
     });
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].made && C[c].made.humKind ? C[c].made.humKind.name : null)).filter(Boolean) : [];
     const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].made && C[c].made.humCoarse);
-    return tile('THD+N is made of', 'thdn_made', rows, res ? (kinds.length ? 'The hum: ' + kinds[0] : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : 'Shares of its power, in the band') : '');
+    // the mains read at the other nominal (none at the project's): hum and noise together, and why (made.humOther)
+    const other = C ? ['L', 'R'].map((c) => (C[c] && C[c].made && C[c].made.humOther ? C[c].made : null)).find(Boolean) : null;
+    return tile('THD+N is made of', 'thdn_made', rows, res ? (other ? 'The mains reads ' + Math.round(other.humOther) + ' Hz, not the project’s ' + other.mains + ': hum is given with the noise' : kinds.length ? 'The hum: ' + kinds[0] : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : 'Shares of its power, in the band') : '');
   };
   const humTile = (res, C) => {
     const rows = ['L', 'R'].map((c) => {
@@ -137,11 +139,14 @@
       if (!x || x.hiss === undefined) return row(c, DASH, 'dBV', '');
       // bins too coarse to read the multiples apart: hum isn't told from hiss, and the figure beside it is both together
       if (x.hum === null && x.humCoarse) return row(c, DASH, 'dBV', 'not told apart · hum and hiss ' + m(x.hiss, 1) + ' dBV');
+      // the mains read at the other nominal: the hum at the project's isn't the hum, so none is given
+      if (x.humOther) return row(c, DASH, 'dBV', 'mains reads ' + Math.round(x.humOther) + ' Hz: set Mains · hum and hiss ' + m(x.rms, 1) + ' dBV');
       return row(c, x.hum === null ? DASH : m(x.hum, 1), 'dBV', (x.hum === null ? 'no hum found · ' : '') + 'hiss ' + m(x.hiss, 1) + ' dBV' + (x.hum === null ? '' : ' · hum is ' + (x.humShare >= 0.995 ? '100' : x.humShare < 0.005 ? '<1' : m(100 * x.humShare, 0)) + ' % of the noise' + (x.humPp ? ' · ' + QA.vParts(x.humPp).join(' ') + ' p-p' : '')));
     });
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];
     const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].humCoarse), found = C && ['L', 'R'].some((c) => C[c] && C[c].hum !== null && C[c].hum !== undefined);
-    return tile('Hum and hiss', 'hum_hiss', rows, res ? (kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : found ? 'Too little hum to say what kind: under a tenth of the noise, no line 15 dB clear' : 'No multiple of the mains stands clear of the noise') : '');
+    const other = C ? ['L', 'R'].map((c) => (C[c] && C[c].humOther) || null).find(Boolean) : null;
+    return tile('Hum and hiss', 'hum_hiss', rows, res ? (other ? 'The mains reads ' + Math.round(other) + ' Hz, not the project’s ' + res.mains + ': set Mains under Hum' : kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : found ? 'Too little hum to say what kind: under a tenth of the noise, no line 15 dB clear' : 'No multiple of the mains stands clear of the noise') : '');
   };
   // What lies above the audio band, as far as the sample rate shows
   const oobTile = (res, C) => {
@@ -356,7 +361,7 @@
         oobTile(res, C),
         tile('Noise in three bands', 'noise_bands', lr((c) => (C[c].bands ? m(C[c].bands.audio, 1) + ' / ' + m(C[c].bands.noHum, 1) + ' / ' + m(C[c].bands.wide, 1) : DASH), 'dBV'),
           res && res.bandsWide ? '20 Hz – 20 kHz / 400 Hz – 20 kHz / 10 Hz – ' + res.bandsWide[1] / 1000 + ' kHz · unweighted' : ''),
-        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? 'at ' + QA.hzShort(C[c].biggestLine.hz) : C[c].humCoarse ? 'bins too coarse: a larger FFT' : 'no hum line found')),
+        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? 'at ' + QA.hzShort(C[c].biggestLine.hz) : C[c].humOther ? 'mains reads ' + Math.round(C[c].humOther) + ' Hz: set Mains' : C[c].humCoarse ? 'bins too coarse: a larger FFT' : 'no hum line found')),
           res ? res.mains + ' Hz family · above the noise by ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : ''),
         tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), 'Reference set under Display'),
         ...(res && res.rated ? [tile('SNR against rated output', 'rated', lr((c) => m(res.snrRated[c], 1), 'dB'), res.rated + ' (Project page)')] : []),
@@ -377,7 +382,10 @@
       });
       // what the run read against (a reference that read no signal fell back to the generator, and says so); the setting before a run
       const rel = res ? res.reference === 'Right input' || !!res.referenceMissing : S.ref === 'Right input';
-      const mt = res && res.match;
+      // the pair's match: only where both channels played (R the reference counts as played); an older run's
+      // match made against a silent input is not shown
+      const both2 = res && (rel || (played(res).indexOf('L') >= 0 && played(res).indexOf('R') >= 0));
+      const mt = both2 && res.match ? res.match : null;
       const tiles = [];
       const LP = res && res.loop;
       if (LP && Object.keys(LP).length) {
@@ -539,8 +547,10 @@
       const val = (x) => (!x ? [DASH, '', ''] : x.db === null || x.db === undefined ? (x.mixed ? ['>' + m(outward(x.floor, 1, false), 1), 'dB', MIXED] : ['>' + m(outward(x.floor, 0, false), 0), 'dB', 'the leak is ' + BELOW]) : [m(x.db, 1), 'dB', '']);
       const rowsAt = (key) => ['L', 'R'].map((c) => { const p = C && C[c] ? val(C[c][key]) : [DASH, '', C && pl.indexOf(c) < 0 ? 'not playing' : '']; return row(c, p[0], p[1], p[2]); });
       const mains = all && all.noise ? all.noise.mains : 60;
+      // a tone given as a bound because the input's hum beside it was in its reading (graph hum, mainsOther)
+      const hummed = (c, hz) => { const g = (res && res.graph && res.graph[c]) || {}; return (g.hum || []).concat(g.mainsOther || []).some((h) => Math.abs(h - hz) < 0.01); };
       return [
-        tile('Lowest', 'cmrr', ['L', 'R'].map((c) => { const x = C && C[c]; return !x ? row(c, DASH, '', C ? 'not playing' : '') : x.worst ? (x.worst.bound ? row(c, '>' + m(x.worst.db, 0), 'dB', 'at ' + QA.hzShort(x.worst.hz) + ' · a bound: nothing came through there') : row(c, m(x.worst.db, 1), 'dB', 'at ' + QA.hzShort(x.worst.hz))) : row(c, '>' + m(x.floorWorst, 0), 'dB', 'the leak is ' + BELOW); }), res ? 'The least the input rejects, anywhere in the sweep · >: a bound, the floor there with the threshold on it' : 'Run to measure'),
+        tile('Lowest', 'cmrr', ['L', 'R'].map((c) => { const x = C && C[c]; return !x ? row(c, DASH, '', C ? 'not playing' : '') : x.worst ? (x.worst.bound ? row(c, '>' + m(x.worst.db, 0), 'dB', 'at ' + QA.hzShort(x.worst.hz) + (hummed(c, x.worst.hz) ? ' · a bound: the hum there' : ' · a bound: nothing came through there')) : row(c, m(x.worst.db, 1), 'dB', 'at ' + QA.hzShort(x.worst.hz))) : row(c, '>' + m(x.floorWorst, 0), 'dB', 'the leak is ' + BELOW); }), res ? 'The least the input rejects, anywhere in the sweep · >: a bound, the floor there with the threshold on it' : 'Run to measure'),
         tile('At ' + mains + ' Hz', 'cmrr', rowsAt(mains === 50 ? 'at50' : 'at60'), 'The mains frequency: what hum on the cable meets'),
         tile('At 1 kHz', 'cmrr', rowsAt('at1k')),
         tile('At 10 kHz', 'cmrr', rowsAt('at10k'), res ? 'Electronically balanced inputs fall 6 dB an octave up here' : ''),
@@ -860,7 +870,7 @@
   // page is live a tile is never less tall than it has been since live began there, at this width and with these
   // tiles on show: a row grows to what its longest note needed and stays. QA.tilesHeld is the rule (held: what is kept,
   // or null; key: what the heights hold for; heights: each tile's now, by its name); QA.tilesHold applies it to the page.
-  // Once live stops, its view held (QA.S.live.stopped) no longer changes: the hold is let go of, once, as live ends.
+  // A view held after live stopped (QA.S.live.stopped) keeps the hold: stopping moves nothing on the page.
   let held = null;
   QA.tilesHeld = (was, key, heights) => {
     const h = was && was.key === key ? Object.assign({}, was.h) : {};
@@ -870,7 +880,7 @@
   QA.tilesHold = (el, page) => {
     if (!el) return;
     const tiles = Array.prototype.filter.call(el.querySelectorAll('.tile'), (t) => t.offsetParent !== null);
-    if (!(QA.S.live && QA.S.live.measurement === page && !QA.S.live.stopped)) {
+    if (!(QA.S.live && QA.S.live.measurement === page)) {
       if (held) tiles.forEach((t) => { t.style.minHeight = ''; t.style.boxSizing = ''; });
       held = null;
       return;
@@ -902,7 +912,9 @@
     fetching = !res && QA.fetching(page);
     unread = !res && QA.unread(page);
     notRun = !res && !fetching && !unread;
-    const list = T[page](res, settings[page], r ? r.verdict : null, settings).filter(Boolean);
+    // a verdict is shown only where it is in force: graded with limits on, and limits on now (the graph's rule)
+    const vf = r && r.verdict && r.verdict.limitsOn !== false && settings.limits && settings.limits.on ? r.verdict : null;
+    const list = T[page](res, settings[page], vf, settings).filter(Boolean);
     tileShown = list.length;
     const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good ? `<span class="hl-good">${esc(r.headline.good)}</span>` : ''}</div>` : '';
     // while this page's measurement runs, what is here is the run before: dimmed, and said so

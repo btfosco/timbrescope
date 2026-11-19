@@ -135,10 +135,10 @@ def test_the_settling_fit_runs_at_the_full_rate_and_leaves_the_sweep_alone():
 def test_stepped_tones_are_moved_off_the_mains_and_bounds_carry_the_threshold():
     """A38, A39: a tone on a mains multiple read the device's hum as leak; '<' was the best floor without the threshold."""
     fs, n = 48000, 32768
-    pts, moved = E.off_mains([49.8, 100.0, 125.0, 1000.0], fs, n, 50.0)
+    pts, moved, _ = E.off_mains([49.8, 100.0, 125.0, 1000.0], fs, n, 50.0)
     assert len(moved) == 2 and moved[0][0] == 49.8 and moved[1][0] == 100.0 and 125.0 in pts and 1000.0 in pts
     assert all(E.mains_hit(f, 50.0, 3 * fs / n) is None for f in pts)
-    assert E.off_mains([49.8, 100.0], fs, n, 0.0) == ([49.8, 100.0], [])
+    assert E.off_mains([49.8, 100.0], fs, n, 0.0) == ([49.8, 100.0], [], [])
     r = run()
     for d in ("LR", "RL"):
         D = r["directions"][d]
@@ -588,3 +588,92 @@ def test_a_driven_input_heard_at_some_tones_only_says_where():
     assert LR["at10k"] is None and r["channels"]["L"]["worst"] == -80.0
     assert any(chk["level"] == "warn" and chk["text"].startswith("IN L heard no tone when OUT L played at 10 kHz (1 of 3 bands)")
                for chk in r["checks"])
+
+
+@pytest.mark.parametrize("fs", [48000, 96000, 192000])
+def test_tones_off_the_mains_stay_rising_inside_from_to_and_clear_of_every_multiple(fs):
+    """channels2-3, channels2-13: a moved tone 3.73 bins from the 100 Hz line still read its hum, and moving left the list
+    out of order, a bin played twice and tones below From."""
+    from qa403 import signals
+    for n in (8192, 16384, 32768, 65536):
+        hz = fs / n
+        for pts in ("ISO", "ISO3", "1", "3", "6"):
+            for mains in (50.0, 60.0):
+                asked = E.distinct_bins(E.step_points({"start": 20.0, "stop": 20000.0, "pts": pts, "spacing": "Log"}, "tvf"), fs, n)
+                out, moved, dropped = E.off_mains(asked, fs, n, mains, 20.0, 20000.0)
+                ks = [int(round(signals.bin_centred(f, fs, n) / hz)) for f in out]
+                assert ks == sorted(set(ks)), (fs, n, pts, mains)
+                assert all(abs(k - h) >= E.MAINS_CLEAR_BINS for k in ks for h in E.mains_bins(mains, fs, n)), (fs, n, pts, mains)
+                assert len(out) + len(dropped) == len(asked)
+                asked_k = sorted(int(round(signals.bin_centred(f, fs, n) / hz)) for f in asked)
+                for a, b in moved:
+                    assert 20.0 <= b <= 20000.0 and signals.bin_centred(b, fs, n) == pytest.approx(b)
+                    ka, kb = int(round(signals.bin_centred(a, fs, n) / hz)), int(round(b / hz))
+                    i = asked_k.index(ka)
+                    # no moved tone passes a neighbour asked for
+                    assert (i == 0 or kb > asked_k[i - 1]) and (i + 1 == len(asked_k) or kb < asked_k[i + 1])
+    assert E.MAINS_CLEAR_BINS == 2 * 2 + 2
+    # the hum line falls between bins: 100 Hz is bin 68.27 at 48 kHz on 32768, and the tone goes 6 bins or more from it
+    out, moved, _ = E.off_mains([100.0], 48000, 32768, 50.0)
+    assert moved and abs(out[0] / (48000 / 32768) - 100.0 / (48000 / 32768)) >= 6
+
+
+def test_a_device_s_hum_beside_a_tone_isn_t_read_as_leak():
+    """channels2-3 (n01): humming 100 uV at 100 Hz with Mains 50 Hz and no leak, the tone moved off 100 Hz read
+    -104.9 dB of 'crosstalk' at 105 Hz, the hum in its lobe."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(100.0, 1e-4), (50.0, 3e-5)])
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"noise": {"mains": 50}, "xtalk": {"level": 0.0}})
+    r = X.analyse(X.acquire(E.Ctx(qa, s)), s)
+    for d in ("LR", "RL"):
+        D = r["directions"][d]
+        assert not [f for f, v in zip(D["f"], D["db"]) if v is not None and 80.0 < f < 120.0], D
+    assert any("6 bins or more from it" in c["text"] for c in r["checks"])
+    assert not any("Mains is set to" in c["text"] for c in r["checks"])     # the setting is right: nothing said of it
+
+
+def test_a_mains_setting_the_hum_contradicts_is_said_and_its_tones_are_bounds():
+    """channels2-14 (p23): a 50 Hz device (hum at 50, 100, 150 Hz, no leak) with Mains as it comes (60 Hz) read
+    -100 dB of 'crosstalk' at 99.6 Hz, and the check said the hum wasn't read as leak."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(50.0, 3e-6), (100.0, 1e-5), (150.0, 2e-6)])
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"noise": {"mains": 60}, "xtalk": {"level": 0.0}})
+    r = X.analyse(X.acquire(E.Ctx(qa, s)), s)
+    warn = [c for c in r["checks"] if c["level"] == "warn" and "multiples of 50 Hz, but Mains is set to 60 Hz" in c["text"]]
+    assert warn and "Set Mains to 50 Hz and run again." in warn[0]["text"] and "100" in warn[0]["text"]
+    for d in ("LR", "RL"):
+        D = r["directions"][d]
+        i = min(range(len(D["f"])), key=lambda j: abs(D["f"][j] - 99.6))
+        assert abs(D["f"][i] - 99.6) < 0.1 and D["db"][i] is None and D["bound"][i] is not None
+        assert D["worst"] is None or D["worst"]["bound"]
+    assert r["mainsOther"] and r["mainsOther"]["LR"]["hz"] == 50.0
+
+
+def test_the_demo_push_pull_amp_s_hum_is_no_leak(tmp_path):
+    """channels2-3 (p24): the demo Push-pull amp hums at 120 Hz and has no crosstalk; ISO 1/3 octave, FFT 32768, Mains 60
+    read -97.8 dB at 125 Hz (124.5 Hz, 3.08 bins from the hum)."""
+    from app.controller import Controller
+    from app.store import Store
+    from qa403.dut import DEMO_DEVICES
+    c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Hum")
+        c.patch_settings({"analyzer": {"settle": 0.1, "demoDevice": "Push-pull amp"}})
+        d = DEMO_DEVICES["Push-pull amp"]
+        c.patch_settings({"session": dict(d.get("session") or {}), **({"path": d["path"]} if d.get("path") else {})})
+        c.patch_settings({"noise": {"mains": 60}, "xtalk": {"pts": "ISO3", "fft": 32768, "level": -10.0}})
+        c.connect()
+        _confirm(c)
+        j = c.wait_job(c.run("xtalk")["id"], 300)
+        assert j["state"] == "done", j
+        r = c.results("xtalk")["results"]
+        for d in ("LR", "RL"):
+            D = r["directions"][d]
+            assert not [f for f, v in zip(D["f"], D["db"]) if v is not None and abs(f - 120.0) < 10.0], D
+            assert D["worst"] is None or D["worst"]["bound"]
+    finally:
+        c.shutdown()

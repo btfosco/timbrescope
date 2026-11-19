@@ -523,3 +523,11 @@ def test_a_mark_passed_below_the_first_step_is_told_from_one_never_reached():
     assert E._crossing_why(rows(-80.0, -70.0, -60.0), "L", -40.0) == "never"
     assert E._crossing_why(rows(-30.0, -50.0, -60.0), "L", -40.0) == "never"      # in the noise at first, then under
     assert E._crossing_why(rows(-50.0, -30.0), "L", -40.0) is None and E._crossing(rows(-50.0, -30.0), "L", -40.0) is not None
+
+
+def test_a_mark_is_no_crossing_where_the_output_collapsed():
+    """loads2-3: the level sweep's 'Output at 1 % THD+N' mark between the last clean step and a muted one (the output
+    100 dB down) read -39.5 dBV, 60 dB under the clean output: a dash."""
+    rows = [{"L": {"thdn": -114.822, "level": 19.906}}, {"L": {"thdn": 29.873, "level": -95.0007}}]
+    assert E._crossing(rows, "L", -40.0) is None
+    assert E._crossing([{"L": {"thdn": -60.0, "level": 10.0}}, {"L": {"thdn": -20.0, "level": 11.0}}], "L", -40.0) == pytest.approx(10.5)

@@ -70,3 +70,69 @@ def test_view_labels_keep_the_spectrums_notes():
     assert plots.default_view("imd", s) == "mtdist" and plots.view_setting("imd", s) == "Distortion against frequency"
     s["imd"]["std"] = "SMPTE"                                       # the view only applies to a multitone
     assert plots.default_view("imd", s) == "imd"
+
+
+def test_f_tail_is_the_ratio_of_bin_means_tail():
+    """imd2-3: one bin of noise over the mean of six is F(2, 12); its tail at 10 times, against a Monte Carlo of it."""
+    rng = np.random.default_rng(7)
+    ratio = rng.exponential(size=200000) / rng.exponential(size=(200000, 6)).mean(axis=1)
+    mc = float((ratio > 10.0).mean())
+    assert abs(imd.f_tail(10.0, 1, 6) - mc) < 0.1 * mc
+    assert abs(imd.f_tail(imd.f_gate(1e-5, 3, 20), 3, 20) - 1e-5) < 1e-7
+
+
+def test_clean_multitone_shows_no_noise_made_products_in_a_stretch():
+    """imd2-3: on a clean loopback a stretch read its noise as products in 47 % of runs on the 32k FFT and 19 % on the 64k
+    (one product bin passed 4 times the noise 2 to 8 % of the time, per stretch and channel). The gate is now set for
+    one noise-made product in 1000 measurements, every stretch and both channels together."""
+    shown = 0
+    for n in (32768, 65536):
+        plan = imd.periodic_plan("Multitone", FS, n)
+        x, rms = imd.periodic_wave("Multitone", plan, n)
+        for seed in range(150):
+            r = imd.analyse_periodic(0.3 * x + 3e-6 * np.random.default_rng(seed).standard_normal(n), FS, "Multitone", plan,
+                                     0.3 * rms, 12.0)
+            shown += any(s[k] is not None for s in r["segments"] for k in ("td", "even", "odd")) or \
+                any(r[k] is not None for k in ("td", "even", "odd"))
+    assert shown == 0
+
+
+def test_clean_multitone_counts_no_noise_made_crosstalk_tone():
+    """imd2-3: a tone's crosstalk counted at 8 times the noise round it, one bin against about 24: 0.1 % a tone and, over
+    62 tones, a counted tone in 6 % of clean runs. The gate is now the F quantile for 0.1 % across every tone both ways."""
+    fs, n = 48000, 32768
+    plan = imd.periodic_plan("Multitone", fs, n)
+    x, _ = imd.periodic_wave("Multitone", plan, n)
+    counted = 0
+    for seed in range(150):
+        rng = np.random.default_rng(seed)
+        quiet = [1e-6 * rng.standard_normal(n) for _ in range(2)]
+        raw = engine.Raw("imd", fs, {"L": x[None, :], "R": x[None, :], "xLL": 0.3 * x, "xLR": quiet[0], "xRR": 0.3 * x,
+                                     "xRL": quiet[1]}, {})
+        xt = imd.multitone_extras(raw, plan, "LR")["crosstalk"]
+        counted += any(v is not None for d in ("LR", "RL") for v in xt[d]["db"])
+    assert counted == 0
+
+
+def test_a_real_device_and_a_real_leak_still_read():
+    """imd2-3: the stricter gates still read a device's products in every stretch (TD as before, -75.6 dB) and a real
+    leak at every tone."""
+    from app import settings as ST
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+
+    def run(**kw):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=5, **kw)
+        qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"imd": {"fft": 65536, "std": "Multitone", "level": -10.0}})
+        return imd.analyse(imd.acquire(engine.Ctx(qa, s)), s)
+    r = run(distortion=(1e-3, 1e-3))
+    for c in "LR":
+        ch = r["channels"][c]
+        assert abs(ch["td"] - (-75.63)) < 0.5
+        assert sum(x["td"] is not None for x in ch["segments"]) >= 25
+    r = run(crosstalk_db_1k=-80.0)
+    for d in ("LR", "RL"):
+        assert sum(v is not None for v in r["crosstalk"][d]["db"]) >= 25

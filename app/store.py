@@ -132,9 +132,8 @@ class RunsSource:
                 rec = self.record(rid)
             except (ValueError, OSError, KeyError):
                 continue
-            v = rec.get("verdict")
             out.append({"id": rid, "meas": rec.get("meas"), "created": rec.get("created"), "summary": (rec.get("results") or {}).get("summary", ""),
-                        "name": rec.get("name") or "", "note": rec.get("note") or "", "verdict": None if not v else v.get("pass"),
+                        "name": rec.get("name") or "", "note": rec.get("note") or "", "verdict": _listed_verdict(rec.get("verdict"), rec.get("settings") or {}),
                         "device": (rec["settings"].get("session") or {}).get("device", "")})
         return out
 
@@ -309,7 +308,7 @@ class Session:
             record["flags"] = flags
         _dump(runs_dir / f"{rid}.json", record)
         info = {"id": rid, "meas": meas, "created": record["created"], "summary": results.get("summary", ""),
-                "verdict": None if verdict is None else verdict.get("pass"), "wiring": _wiring_text(settings),
+                "verdict": _listed_verdict(verdict, settings), "limitsOn": _limits_on(verdict, settings), "wiring": _wiring_text(settings),
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", "")}
         if extra:
             info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat")})
@@ -339,7 +338,7 @@ class Session:
         _dump(runs_dir / f"{rid}.json", rec)
         settings, results, verdict = rec.get("settings") or {}, rec.get("results") or {}, rec.get("verdict")
         info = {"id": rid, "meas": rec["meas"], "created": rec.get("created", _now()), "summary": results.get("summary", ""),
-                "verdict": None if verdict is None else verdict.get("pass"), "wiring": _wiring_text(settings),
+                "verdict": _listed_verdict(verdict, settings), "limitsOn": _limits_on(verdict, settings), "wiring": _wiring_text(settings),
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", ""),
                 "importedFrom": origin}
         info.update({k: rec[k] for k in ("live", "sequence", "nest", "load", "repeat", "name", "note", "flags") if rec.get(k)})
@@ -504,6 +503,20 @@ class Session:
         d = self.path / "reports"
         d.mkdir(exist_ok=True)
         return d
+
+
+def _listed_verdict(verdict: Optional[dict], settings: dict) -> Optional[bool]:
+    """A run's pass or fail as the runs list keeps it: only a verdict in force (graded with limits on), else None. The
+    run's record keeps its verdict as graded."""
+    from . import limits as LM
+    return verdict.get("pass") if LM.in_force(verdict, (settings or {}).get("limits")) else None
+
+
+def _limits_on(verdict: Optional[dict], settings: dict) -> bool:
+    """Whether limits were on when the run was graded: the verdict says, or the run's own settings."""
+    if isinstance(verdict, dict) and "limitsOn" in verdict:
+        return bool(verdict["limitsOn"])
+    return bool(((settings or {}).get("limits") or {}).get("on"))
 
 
 def _wiring_text(settings: dict) -> str:

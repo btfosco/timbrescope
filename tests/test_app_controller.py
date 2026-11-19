@@ -77,7 +77,7 @@ def test_a_run_its_results_and_both_kinds_of_change(ctl):
     rid = j["runIds"][0]
     r = ctl.results("thd")
     assert r["runId"] == rid and r["results"]["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
-    assert r["verdict"]["metric"] == "THD+N" and r["changes"] == {"run": [], "applied": []}
+    assert r["verdict"]["metric"] == "THD+N" and r["changes"] == {"run": [], "applied": [], "limits": False}
     assert not ctl.status()["armed"]                                    # disarmed after the run
     out = ctl.patch_settings({"thd": {"win": "Flat top", "fft": 8192}})
     ch = out["changes"]["thd"]
@@ -86,11 +86,26 @@ def test_a_run_its_results_and_both_kinds_of_change(ctl):
     ctl.revert("thd", "applied")
     assert ctl.settings["thd"]["win"] == "Hann" and ctl.results("thd")["results"]["window"] == "Hann"
     ctl.revert("thd", "run")
-    assert ctl.settings["thd"]["fft"] == 16384 and ctl.all_changes()["thd"] == {"run": [], "applied": []}
+    assert ctl.settings["thd"]["fft"] == 16384 and ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False}
     with pytest.raises(ApiError) as e:
         ctl.patch_settings({"thd": {"level": 3}})
     assert e.value.code == "invalid_setting"
 
+
+def test_changes_say_when_the_limits_moved_since_the_run_on_show(ctl):
+    # the runs list's verdict was graded against the limits kept with the run: `limits` says when today's differ (C2)
+    confirm(ctl)
+    finish(ctl, ctl.run("thd"))
+    assert ctl.all_changes()["thd"]["limits"] is False
+    ctl.patch_settings({"limits": {"thd": -50.0}})
+    ch = ctl.all_changes()
+    assert ch["thd"]["limits"] is True and ch["thd"]["applied"] == [] and ch["thd"]["run"] == []
+    assert ctl.results("thd")["changes"]["limits"] is True
+    ctl.patch_settings({"limits": {"thd": -100.0}})
+    assert ctl.all_changes()["thd"]["limits"] is False
+    ctl.patch_settings({"limits": {"on": not ctl.settings["limits"]["on"]}})
+    assert ctl.all_changes()["thd"]["limits"] is True
+    assert ctl.all_changes()["noise"]["limits"] is False                # nothing on show: nothing to compare with
 
 def test_a_sequence_with_verdicts(ctl):
     confirm(ctl)
@@ -132,7 +147,7 @@ def test_live_mode(ctl):
             break
         time.sleep(0.02)
     assert got["channels"]["L"]["fundamental"] == pytest.approx(-12.0, abs=0.05)
-    assert ctl.all_changes()["thd"] == {"run": [], "applied": []}       # live applies every change at once
+    assert ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False}       # live applies every change at once
     kept = ctl.live_keep()
     assert kept["id"].startswith("r") and ctl.results("thd")["runId"] == kept["id"]
     ctl.patch_settings({"path": {"chan": "Left"}})                      # a new hookup: live stops
@@ -2671,7 +2686,7 @@ def test_a_report_with_every_view_graded_results_contents_and_the_runs_together(
     from pathlib import Path
     from app import report as RP
     confirm(ctl)
-    ctl.patch_settings({"thd": {"fft": 8192}, "noise": {"fft": 8192}, "limits": {"thd": -100.0, "noise": -200.0}})
+    ctl.patch_settings({"thd": {"fft": 8192}, "noise": {"fft": 8192}, "limits": {"thd": -100.0, "noise": -200.0, "on": True}})
     a = finish(ctl, ctl.run("thd"))["runIds"][0]
     b = finish(ctl, ctl.run("thd"))["runIds"][0]
     c = finish(ctl, ctl.run("noise"))["runIds"][0]
@@ -3103,7 +3118,7 @@ def test_reports_grade_from_the_verdict_and_survive_rules_only_runs(ctl):
     from app import report as RP
     from pathlib import Path
     confirm(ctl)
-    ctl.patch_settings({"maxout": {"fft": 8192, "startLevel": -20.0, "top": -10.0}, "fr": {"len": 65536, "level": -6.0}, "limits": {"fr": 0.5}})
+    ctl.patch_settings({"maxout": {"fft": 8192, "startLevel": -20.0, "top": -10.0}, "fr": {"len": 65536, "level": -6.0}, "limits": {"fr": 0.5, "on": True}})
     ctl.set_limit_rules([{"meas": "maxout", "reading": "Gain there", "max": -1.0}])    # a rule the loopback (0 dB) fails
     mo = finish(ctl, ctl.run("maxout"))["runIds"][0]                                   # a run graded by that rule alone
     v = ctl.results("maxout")["verdict"]
@@ -3671,6 +3686,30 @@ def test_opening_a_project_puts_the_analyzer_on_its_rate_output_range_and_wait(t
         c.shutdown()
 
 
+def test_opening_a_project_puts_the_simulation_on_its_demo_device(tmp_path):
+    """api2-5 (e): a project whose page says Loopback, opened after one on the line stage, was still measured through
+    the simulated line stage."""
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Straight")
+        c.patch_settings(QUICK)
+        c.patch_settings({"analyzer": {"demoDevice": "Loopback"}})
+        straight = c.project_info()["path"]
+        c.connect()
+        assert c._demo_stage is None
+        c.new_project("Stage")
+        c.patch_settings({"analyzer": {"demoDevice": "Line stage"}})
+        assert c._demo_stage is not None
+        c.open_project(straight)
+        assert c.get_settings()["analyzer"]["demoDevice"] == "Loopback" and c._demo_stage is None
+        assert c.status()["connected"]
+        confirm(c)
+        finish(c, c.run("thd"))
+        assert c.results("thd")["results"]["channels"]["L"]["gain"] == pytest.approx(0.0, abs=0.05)
+    finally:
+        c.shutdown()
+
+
 def test_opening_a_project_at_a_higher_rate_plays_its_tone_not_an_alias(tmp_path):
     """state2-11, the converse: a 96 kHz project with a 30 kHz tone opened on an analyzer at 48 kHz played the 18 kHz
     alias while the pill said 30000 Hz, and its run failed."""
@@ -3781,3 +3820,74 @@ def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
         assert any(e["text"].startswith("Live stopped:") for e in c.log())
     finally:
         c.shutdown()
+
+
+def _noise_l(c):
+    return c.results("noise")["results"]["channels"]["L"]["rms"]
+
+
+def test_a_setup_bringing_another_weighting_curve_works_the_run_on_show_out_again(ctl):
+    """api2-7: a setup carrying only another weighting curve left the run on show made with the old one (20 dB off),
+    with neither the rev nor the stamp moved."""
+    ctl.patch_settings({"noise": {"weight": "User"}})
+    ctl.set_user_weighting("Flat", [[20, 0], [1000, 0], [20000, 0]])
+    confirm(ctl)
+    finish(ctl, ctl.run("noise"))
+    was = _noise_l(ctl)
+    setup = ctl.setup()
+    setup["userWeighting"] = {"name": "Minus 20", "points": [[20, -20], [1000, -20], [20000, -20]]}
+    rev, stamp = ctl.rev, ctl.state()["stamps"]["noise"]
+    r = ctl.apply_setup(setup)
+    assert r["changed"] == 0 and r["ignored"] == []
+    assert ctl.rev > rev and ctl.state()["stamps"]["noise"] > stamp
+    assert _noise_l(ctl) == pytest.approx(was - 20, abs=0.2)
+    assert ctl.session.data["settings"]["userWeighting"]["name"] == "Minus 20"        # the project keeps it
+
+
+def test_what_a_setup_carries_beside_the_settings_is_checked_and_a_damaged_project_still_opens(tmp_path):
+    """api2-8: a setup's weighting curve and response correction were taken unchecked; one NaN had GET /state answer 500
+    for good, also after the project was opened again."""
+    import json as _json
+    from app.client import Client
+    from app.server import AppServer
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Test")
+    c.patch_settings(QUICK)
+    c.patch_settings({"noise": {"weight": "User"}})
+    c.connect()
+    srv = AppServer(c, port=0, api_file=tmp_path / "api.json").start()
+    assert srv.port != 8403
+    try:
+        cl = Client(srv.url, srv.token)
+        c.set_user_weighting("Flat", [[20, 0], [20000, 0]])
+        good = copy.deepcopy(c.settings["userWeighting"])
+        bad = {"userWeighting": [{"name": "Text", "points": "20 0\n20000 0"}, {"name": "One", "points": [[1000, 0]]},
+                                 {"name": "NaN", "points": [[20, float("nan")], [20000, 0]]}],
+               "frCorrection": [{"cal": 5}, {"cal": {"f": [20, 1000], "L": {"gain": [0, 0], "phase": [0, 0]}}},
+                                {"curve": {"name": "x", "points": "nope"}}]}
+        for k, vals in bad.items():
+            for v in vals:
+                su = c.setup()
+                su[k] = v
+                r = cl.request("POST", "/api/v1/setup", {"setup": su})
+                assert any(x.startswith(k) for x in r["ignored"]), (k, v, r)
+                assert c.settings.get("userWeighting") == good
+                cl.state()
+                cl.request("GET", "/api/v1/fr/correction")
+        confirm(c)
+        finish(c, c.run("noise"))
+        # a NaN written into project.json by hand: the project opens, the curve is left out, and the state answers
+        path = c.session.path
+        c.close_project()
+        f = path / "project.json"
+        data = _json.loads(f.read_text())
+        data["settings"]["userWeighting"] = {"name": "NaN", "points": [[20, float("nan")], [20000, 0]]}
+        data["settings"]["frCorrection"] = {"cal": {"f": "x"}}
+        f.write_text(_json.dumps(data))
+        c.open_project(str(path))
+        assert "userWeighting" not in c.settings and "frCorrection" not in c.settings
+        assert cl.state()["settings"] and cl.request("GET", "/api/v1/fr/correction") == {"cal": None, "curve": None}
+        assert any("couldn't be used: userWeighting" in e["text"] for e in c.log())
+    finally:
+        c.shutdown()
+        srv.stop()
