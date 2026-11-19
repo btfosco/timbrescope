@@ -611,7 +611,7 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   (`session.operator`, the Project page's Operator) when one is typed, else as the name this computer's user signs in
   under, and the log line says which, and why ("Continued by Sam (the project's operator: the Continue named no one):
   …"; "the name the Continue sent (“x”) is too short to say who" for one under 3 characters). The window's
-  Continue sends the `prompt.n` of the banner on show, and the project's operator as `by` when one is typed, else no
+  Continue sends the `prompt.n` of the banner on show, once (a second click on that banner sends nothing; one the app refused can be sent again), and the project's operator as `by` when one is typed, else no
   `by`, so the app records this computer's user. The hookup's confirmation, above, still needs its `by`. The outputs are silent and disarmed while a job waits. `wait`
   returns when the job starts waiting: call it again after `continue`. Afterwards (done, failed or cancelled) the hookup
   confirmation is withdrawn, because the bench no longer matches it.

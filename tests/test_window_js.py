@@ -852,6 +852,30 @@ def test_continue_sends_the_project_s_operator_or_no_one_and_the_hookup_still_na
                                                      ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
 
 
+def test_a_double_click_on_continue_sends_one_continue_and_a_refused_one_can_be_sent_again(app):
+    """A second click on Done: continue (a double click: the window's copy of the job still shows the stop the first click
+    answered) sent a second Continue: answered prompt_changed or not_waiting, an error for a stop that had carried on. One
+    Continue goes per prompt; the next stop's banner answers once again, and one the app refused can be sent again."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["job"] = {"id": "j0007", "state": "waiting", "prompt": {"text": "Swap the load, then Continue.", "n": 3}}
+    ans = window_js_async(tmp, """var sent = [], hold = true;
+      QA.post = function (p, b) {
+        sent.push(b.prompt);
+        if (hold) return new Promise(function () {});
+        var e = new Error('Job j0007 is running, not waiting.'); e.code = 'not_waiting'; return Promise.reject(e);
+      };
+      QA.actions['job-continue'](); QA.actions['job-continue']();
+      QA.S.server.job = Object.assign({}, QA.S.server.job, { prompt: { text: 'Turn the volume fully down.', n: 4 } });
+      QA.actions['job-continue'](); QA.actions['job-continue']();
+      hold = false;
+      QA.S.server.job = Object.assign({}, QA.S.server.job, { prompt: { text: 'Again.', n: 5 } });
+      await QA.actions['job-continue']();
+      await QA.actions['job-continue']();
+      done(sent);""", st, c.schema())
+    assert ans == [3, 4, 5, 5]
+
 def test_the_question_before_quitting_is_put_with_quit_and_keep_running(app):
     c, ctl, tmp = app
     bench(c, ctl)
