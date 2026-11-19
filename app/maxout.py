@@ -513,7 +513,7 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
         return meta[-1], worst, ("overload" if rec.overloaded else None)
 
     def progress(lv, worst):
-        ctx.progress(1, 2, f"Burst at {lv:+.1f} dBV: {metric} {100 * 10 ** (worst / 20):.3g} %")
+        ctx.progress(1, 2, f"Burst at {lv:+.1f} dBV: {metric} " + (f"{100 * 10 ** (worst / 20):.3g} %" if worst > UNDER_FLOOR else "under its floor"))
     # the steady search ended near the target: the burst starts a little under it
     steady = [st["dbv"] for st in raw.meta["steps"]]
     got, why = _search(measure, max(FLOOR_DBV, max(steady) - 2 * COARSE_DB), top, target_db, progress)
