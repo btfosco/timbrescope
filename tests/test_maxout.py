@@ -888,3 +888,56 @@ def test_a_rating_into_another_load_is_compared_by_its_voltage_and_named(connect
             assert "  against the rated output" in names and "20 V" not in r["summary"]
             if mode == "Across frequency":
                 assert "Power bandwidth (half the rated power), low" in names, names
+
+
+def test_a_compressed_top_under_a_floor_over_the_target_still_gives_at_most():
+    """loads-f03-b9-1: a clipping device at 8 kHz (its third harmonic beyond THD's reach) under 100 mV of noise, its THD
+    floor over the 0.1 % target at every level: the gain's fall bounds it ('at most 248 mW'), but the floor's case came
+    first and gave a dash, naming a compressed level as 'read under' the target. Compression is over the target as the
+    search judged it, and its bound stands whatever THD did under its floor; the words don't say THD was seen under it."""
+    rows = _floor_rows((-21.0, -1.3, None, -46.4), (-18.0, 1.3, None, -50.4), (-16.032, 2.91, None, -53.9),
+                       (-15.938, 2.97, None, -54.0), (-15.0, 3.66, None, -54.4))
+    rows[3]["compressed"], rows[4]["compressed"] = 1.01, 1.25
+    p = MO._point(rows, "thd", -60.0, 8.0, 0.0, "the inputs' limit", stop=None, recorded=True)
+    assert p["why"] == "compression" and p["bound"] == "le" and p["dbv"] == 2.97 and p["compressedDb"] == 1.01, p
+    assert p["floorGenDbv"] == -16.032 and p["floorDb"] == pytest.approx(-53.9)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=3.0, dut_noise=0.1, seed=1)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, metric="THD", target=0.1, freq=8000)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["why"] == "compression" and ch["bound"] == "le" and ch["watts"] >= 0.2, (c, ch)
+    assert r["summary"].startswith("Maximum output at 0.1 % THD: at most ") and "before 0.1 %" not in r["summary"]
+    assert any(c["text"].startswith("IN L: at 8000 Hz the gain had fallen") and "isn't known" in c["text"]
+               and "before THD reached" not in c["text"] for c in r["checks"])
+    assert not any("maximum output isn't known" in c["text"] for c in r["checks"])
+
+
+def test_thd_over_the_target_by_no_more_than_noise_near_its_floor_is_no_crossing():
+    """loads-f03-b9-2: 10 mV of noise, a 32k FFT, 0.1 % THD: THD's floor 1 to 4 dB under the target, noise in the
+    harmonics' bins read THD 1.5 dB over it where the truth was 4 dB under, and 'reached 90 mW' was given for a device
+    that reaches 0.1 % at 250 mW. A level over the target near its floor is no crossing: more than the last level under."""
+    truth = (2.0 / math.sqrt(2)) ** 2 / 8.0                      # THD 0.1 % at 2 V peak out (-17 dBV in): 250 mW
+    for seed in (3, 4):
+        raw, r, s = go(amp(dut_noise=0.01, seed=seed, distortion=(0.001, 0.0)), metric="THD", target=0.1, fft=32768)
+        for c in "LR":
+            ch = r["channels"][c]
+            if ch["bound"] == "eq":
+                assert 10 * math.log10(ch["watts"] / truth) == pytest.approx(0.0, abs=1.0), (seed, c, ch)
+            else:
+                assert ch["bound"] == "ge" and ch["watts"] <= truth, (seed, c, ch)
+            if ch["why"] == MO.NEAR_FLOOR:
+                assert any(k["text"].startswith(f"IN {c}: at 1000 Hz THD read ") and "more than the figure given" in k["text"]
+                           for k in r["checks"])
+    # a floor 20 dB under the target: the level read just over it counts as read
+    rows = [{"thd": -61.0, "bound": False, "gen": -21.0, "out": -1.0, "compressed": None, "overloaded": False, "floor": -80.0},
+            {"thd": -59.8, "bound": False, "gen": -20.9, "out": -0.9, "compressed": None, "overloaded": False, "floor": -80.0}]
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0)["bound"] == "eq"
+    rows[1]["floor"] = -63.0                                     # 3 dB under: noise can put it there
+    p = MO._point(rows, "thd", -60.0, 8.0, 0.0)
+    assert p["why"] == MO.NEAR_FLOOR and p["bound"] == "ge" and p["dbv"] == -1.0 and p["nearGenDbv"] == -20.9, p
+    rows[1]["thd"] = -50.0                                       # standing clear of it: a crossing
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0)["bound"] == "eq"
+
