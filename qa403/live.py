@@ -67,6 +67,7 @@ class LiveStats:
     underruns: int = 0             # times the output queue had run dry (the output may have gapped)
     segments: int = 0
     sounding: int = 0              # output frames played with the generator not silent: what the outputs carried, fades included
+    stop_late: bool = False        # stop() waited out its timeout and disarmed the output to end the session
 
 
 class _Generator:
@@ -306,11 +307,20 @@ class LiveSession:
         return item
 
     def stop(self, timeout: float = 5.0) -> None:
-        """Fade out, play a little silence, stop streaming. Safe to call twice."""
+        """Fade out, play a little silence, stop streaming. Safe to call twice. A session that hasn't ended within
+        `timeout` s is made to: the output is disarmed (the session fades out at once on that) and stats.stop_late says so."""
         with self._lock:
             self._stopping = True
-        if self._thread is not None and self._thread is not threading.current_thread():
-            self._thread.join(timeout)
+        th = self._thread
+        if th is not None and th is not threading.current_thread():
+            th.join(timeout)
+            if th.is_alive():
+                self.stats.stop_late = True
+                try:
+                    self.qa.disarm()
+                except Exception:
+                    pass
+                th.join(1.0)
         if self.qa._live is self:
             self.qa._live = None
 

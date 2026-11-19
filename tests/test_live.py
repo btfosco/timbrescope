@@ -361,3 +361,13 @@ def test_two_quick_level_changes_the_first_needing_another_output_range_end_on_t
         check_level_and_phase(b, -5.0, fake.latency_frames(b.fs))
     assert not live._registers
 
+
+def test_a_stop_that_runs_out_of_time_disarms_and_says_so():
+    qa, fake = setup()
+    fake.keep_stream_out = True
+    live = qa.live(block=N, tone_hz=1000, tone_dbv=-20.0, channels="L", wait_when_full=True)
+    take(live, 2, settled=True)
+    live.stop(timeout=0.0)                                              # no time at all: the fallback ends it
+    assert live.stats.stop_late and not qa.armed and not live.running
+    l, _ = played(fake)
+    assert np.all(l[-L.TAIL_CHUNKS * P.CHUNK_FRAMES:] == 0)
