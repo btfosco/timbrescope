@@ -66,3 +66,23 @@ def test_the_page_is_told_again_whenever_it_loads_anew_while_the_bar_is_merged(m
     TB.install(w, report=lambda text: None)
     loads(w, 3)
     assert w.said == []                                              # a standard bar: the page is never told
+
+
+def test_an_observer_s_block_returns_nothing_whatever_its_calls_return_or_raise():
+    """Entering full screen ended the app: the observer was a lambda returning a tuple, which PyObjC refuses from a
+    block AppKit declares void, and the exception was raised inside the notification. Posted for real here."""
+    import Foundation
+    centre, said = Foundation.NSNotificationCenter.defaultCenter(), []
+
+    def boom():
+        raise RuntimeError("a call that fails")
+    block = TB._block(lambda: said.append("page") or "told", boom, lambda: said.append("buttons") or 7)
+    assert block(None) is None and said == ["page", "buttons"]
+    seen = centre.addObserverForName_object_queue_usingBlock_("TimbrescopeTestEnteredFullScreen", None, None, block)
+    try:
+        centre.postNotificationName_object_("TimbrescopeTestEnteredFullScreen", None)
+    finally:
+        centre.removeObserver_(seen)
+    assert said == ["page", "buttons"] * 2
+    src = (ROOT / "app" / "titlebar.py").read_text()
+    assert src.count("usingBlock_(name, win, None, _block(") == src.count("usingBlock_(") == 2   # every observer goes through it

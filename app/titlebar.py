@@ -41,6 +41,20 @@ _keep: list = []                 # the notification observers, kept alive
 PAGE_JS = f"document.documentElement.style.setProperty('--tb-room', '{BAR_ROOM_PX}px'); document.documentElement.classList.add('tb')"
 
 
+def _block(*calls):
+    """A block for a notification's observer that makes these calls and returns nothing. It has to: AppKit declares the
+    block void, PyObjC raises on anything but None coming back from it, and an exception raised inside a notification's
+    observer ends the app (a lambda returning the tuple of two calls did, on entering full screen). A call that raises
+    is passed over for the same reason: the window stays."""
+    def block(note):
+        for call in calls:
+            try:
+                call()
+            except Exception:
+                pass
+    return block
+
+
 def _window():
     from webview.platforms.cocoa import BrowserView
     views = list(BrowserView.instances.values())
@@ -200,10 +214,10 @@ def install(window, report=print) -> None:
         centre = AppKit.NSNotificationCenter.defaultCenter()
         for name, js in ((AppKit.NSWindowDidEnterFullScreenNotification, "document.documentElement.classList.add('tb-full')"),
                          (AppKit.NSWindowDidExitFullScreenNotification, "document.documentElement.classList.remove('tb-full')")):
-            _keep.append(centre.addObserverForName_object_queue_usingBlock_(name, win, None, lambda note, js=js: (say(js), place_buttons())))
+            _keep.append(centre.addObserverForName_object_queue_usingBlock_(name, win, None, _block(lambda js=js: say(js), place_buttons)))
         for name in (AppKit.NSWindowDidResizeNotification, AppKit.NSWindowDidBecomeKeyNotification, AppKit.NSWindowDidResignKeyNotification,
                      AppKit.NSWindowDidDeminiaturizeNotification, AppKit.NSWindowDidChangeScreenNotification):
-            _keep.append(centre.addObserverForName_object_queue_usingBlock_(name, win, None, lambda note: place_buttons()))
+            _keep.append(centre.addObserverForName_object_queue_usingBlock_(name, win, None, _block(place_buttons)))
 
     def loaded():
         if not done["once"]:
