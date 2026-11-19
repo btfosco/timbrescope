@@ -333,6 +333,106 @@ def test_a_response_on_auto_finds_its_range_from_a_short_piece_and_never_climbs_
     assert "Sweep 1 of 4 clipped the input on its +0 dBV range" in j["error"] and "rather than sweep again" in j["error"], j["error"]
 
 
+class _Shaped:
+    """A device on OUT L with a response of its own (FakeAnalyzer's jig: IN L and IN R both read its output)."""
+
+    def __init__(self, response):
+        self.response = response
+
+    def apply_l(self, v, fs):
+        n = len(v)
+        size = 1 << int(np.ceil(np.log2(2 * n)))
+        f = np.fft.rfftfreq(size, 1 / fs)
+        return np.fft.irfft(np.fft.rfft(v, size) * self.response(f), size)[:n]
+
+    apply = apply_l
+
+
+def _peaked(f, f0=60.0, q=8.0, db=12.0):
+    s = 1j * np.asarray(f) / f0
+    return (s * s + s * 10 ** (db / 20) / q + 1) / (s * s + s / q + 1)
+
+
+def shaped_run(tmp_path, monkeypatch, response, fr, watts):
+    """A Frequency response on Auto at the generator's level, left channel, through a 20 dB device shaped by
+    `response` (None: flat) into 8 ohm rated `watts`; Periodic noise drawn the same each time. (job, [(frames, range,
+    top dBV at IN L)] of every recording, the parts checks)."""
+    import functools
+    import qa403.analyzer as A
+    from qa403 import signals
+    monkeypatch.setattr(signals, "periodic_noise", functools.partial(signals.periodic_noise, seed=0))
+    played, orig = [], A.QA403.record_waveform
+
+    def rw(self, n, *a, **k):
+        rec = orig(self, n, *a, **k)
+        played.append((int(n), rec.input_range, round(E.recorded_top_dbv([rec.left], self.sample_rate), 2)))
+        return rec
+    monkeypatch.setattr(A.QA403, "record_waveform", rw)
+    c = controller(tmp_path, dut_gain_db=20.0, **({"jig": _Shaped(response)} if response else {}))
+    try:
+        c.patch_settings({"path": {"chan": "Left"}, "session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": watts},
+                          "fr": dict({"range": "Auto"}, **fr)})
+        confirm(c)
+        j = c.wait_job(c.run("fr")["id"], 300)
+        checks = c.results("fr")["results"]["checks"] if j["state"] == "done" else []
+        return j, played, [k for k in checks if "rated for" in k["text"]]
+    finally:
+        c.shutdown()
+
+
+def test_a_noise_response_on_auto_stops_before_the_whole_where_the_whole_would_pass_the_rating(tmp_path, monkeypatch):
+    """gate-b7-block: the short piece played to find the range was plain noise even for Periodic noise, which reads
+    about 3 dB more RMS at the same peaks: +10.3 dBV passed a +11.3 dBV limit (1.7 W into 8 ohm) and the whole then
+    played 11 s at +13.4 dBV, 2.7 W, said only in red after. The piece is a stretch of the very noise now, and stops it.
+    Through a device with a sharp peak in its response (12 dB at 60 Hz) the piece reads 0.8 dB under the whole: what
+    the whole puts out is worked out from it, and stops it there too."""
+    j, played, _ = shaped_run(tmp_path / "flat", monkeypatch, None, {"method": "Noise", "periodic": "Periodic", "level": 0.0}, 1.7)
+    assert j["state"] == "failed" and [p[:2] for p in played] == [(32768, 42)], (j, played)
+    assert j["error"].startswith("A short piece of the noise put 4.") and "more than the 1.7 W" in j["error"], j["error"]
+    j, played, red = shaped_run(tmp_path / "flat3", monkeypatch, None, {"method": "Noise", "periodic": "Periodic", "level": 0.0}, 3.0)
+    assert j["state"] == "done" and len(played) == 2 and red == [] and played[0][2] >= played[1][2] - 0.1, (played, red)
+    j, played, _ = shaped_run(tmp_path / "plain", monkeypatch, None, {"method": "Noise", "periodic": "Random", "level": 0.0}, 1.0)
+    assert j["state"] == "failed" and len(played) == 1 and "A short piece of the noise" in j["error"], (j, played)
+    # the device's peak: the piece reads under the limit, the whole over it
+    j, played, red = shaped_run(tmp_path / "peak", monkeypatch, _peaked, {"method": "Noise", "periodic": "Periodic", "level": 0.0}, 100.0)
+    (_, _, piece), (_, _, whole) = played
+    assert j["state"] == "done" and whole - piece > 0.5, played
+    lim = 10 * math.log10(0.9 * 8.0)                     # 0.9 W: +8.57 dBV, between the two
+    assert piece < lim + 0.1 < whole
+    j, played, _ = shaped_run(tmp_path / "peak09", monkeypatch, _peaked, {"method": "Noise", "periodic": "Periodic", "level": 0.0}, 0.9)
+    assert j["state"] == "failed" and len(played) == 1, (j, played)
+    assert re.search(r"the whole noise, worked out from what the device made of it, would put 2\.8\d* V RMS \(\+9\.0 dBV\) there, more "
+                     r"than the 0\.9 W the 8 Ω load is rated for", j["error"]), j["error"]
+
+
+def test_a_chirp_on_auto_stops_before_the_whole_where_the_whole_would_pass_the_rating(tmp_path, monkeypatch):
+    """gate-b7-block: a Chirp shaped as the inverse of RIAA, its short sweep read +13.9 dBV, under a 5.6 W rating
+    (+16.5 dBV into 8 ohm), and the whole then played 11 s at about +19 dBV: the short sweep crosses each frequency too
+    quickly to read what the whole will. What the whole puts out is worked out from it now. A phono stage undoes the
+    shape: its flat output is worked out as flat, and a rating it stays inside lets it play. A sharp peak in the
+    device's response rings up less in the short sweep (3 dB less, Q 8 at 60 Hz); it is worked out too."""
+    from qa403 import measure as Mq
+    chirp = {"method": "Chirp", "level": -21.0, "emph": "RIAA inv", "len": 524288}
+    j, played, _ = shaped_run(tmp_path / "flat", monkeypatch, None, chirp, 5.6)
+    assert j["state"] == "failed" and len(played) == 1 and played[0][2] < 16.5, (j, played)
+    assert re.search(r"A short sweep at the run's level put \d\.\d+ V RMS at the device's output; the whole sweep, worked out from what "
+                     r"the device made of it, would put 9\.\d+ V RMS \(\+19\.\d dBV\) there, more than the 5\.6 W", j["error"]), j["error"]
+    j, played, red = shaped_run(tmp_path / "flat11", monkeypatch, None, chirp, 11.0)          # +19.4 dBV: it plays, and stays inside
+    assert j["state"] == "done" and len(played) == 2 and red == [] and 19.0 < played[1][2] < 19.5, (j, played, red)
+    # a phono stage: RIAA playback after 20 dB, its output flat at about -7 dBV (the jig takes one leg of OUT L)
+    riaa = lambda f: Mq.riaa_complex(f)                                                    # noqa: E731
+    j, played, red = shaped_run(tmp_path / "phono", monkeypatch, riaa, chirp, 0.028)        # -6.5 dBV
+    assert j["state"] == "done" and len(played) == 2 and red == [] and played[1][2] < -6.5 + 0.1, (j, played, red)
+    j, played, _ = shaped_run(tmp_path / "phono2", monkeypatch, riaa, chirp, 0.0222)        # -7.5 dBV: the whole is past it
+    assert j["state"] == "failed" and len(played) == 1, (j, played)
+    # a sharp peak in the response, a flat sweep: the piece reads 3 dB under the whole's +5.3 dBV
+    flat = {"method": "Chirp", "level": -20.0, "emph": "None", "len": 524288}
+    j, played, red = shaped_run(tmp_path / "peak", monkeypatch, _peaked, flat, 100.0)
+    assert j["state"] == "done" and played[1][2] - played[0][2] > 2.5, played
+    j, played, _ = shaped_run(tmp_path / "peak2", monkeypatch, _peaked, flat, 0.35)         # +4.5 dBV
+    assert j["state"] == "failed" and len(played) == 1 and "the whole sweep, worked out" in j["error"], (j, played)
+
+
 def test_a_stop_during_a_run_reads_the_level_as_the_check_after_it_does():
     """gate-b7-n5: the stops during a run read plain tenths of a second laid end to end, the check after it Hann
     windows of a fifth of a second a quarter apart. A loud tenth of a second across two of the plain ones read 3 dB

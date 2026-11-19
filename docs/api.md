@@ -556,13 +556,22 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   and IMD the highest RMS of the recordings, read as `meta.reach` reads a block (below). Level over time with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
   at the output. Crosstalk by sweep at the generator's level on an Auto input range first plays a 1 kHz tone of 8192
-  frames on each output alone, and a Frequency response by Chirp or Noise there a sweep (or noise) of the same band,
-  level and shape, 32768 frames at 48 kHz (in proportion at higher rates; the whole where that is shorter), each read
-  on the +42 dBV range, which it doesn't clip: the run fails there where that short piece itself reads past the limit,
-  and the range the run starts on is the one its peak needs. The piece is not a promise about the whole: the Noise
-  piece is plain noise even where the run plays Periodic noise, which reads about 3 dB more RMS at the same peaks, and a
-  short sweep with the inverse-RIAA shape reads up to about 4 dB under the whole sweep's loudest 0.1 s, so the whole
-  can pass a limit its piece stayed under; it then plays through, and the parts check after the run says so. A recording that clipped reads less than the output put
+  frames on each output alone, and a Frequency response by Chirp or Noise there a short piece of its own, 32768 frames
+  at 48 kHz (in proportion at higher rates; the whole where that is shorter; a period of Periodic noise at least), each read
+  on the +42 dBV range, which it doesn't clip, read as `meta.reach` reads a block: the run fails there, before the
+  whole plays, where it passes the limit, and the range the run starts on is the one its peak needs. A Chirp's piece is
+  a short sweep of the same band, level and shape, a Noise piece a stretch of the very noise the run plays
+  (`fr.periodic`) holding its loudest 0.2 s, for Periodic noise starting where one of its noises plays the second time.
+  A short sweep crosses each frequency too quickly to read what the whole will (an inverse-RIAA one about 4 dB under,
+  and less of a sharp peak in the device's response), so for a Chirp and for Periodic noise the device's response is
+  read from the piece (the recording over the stimulus at every frequency it holds, taken as at the band's edges
+  outside it; a sweep's response kept to its first three quarters, which leaves out its harmonics) and the whole
+  worked out from it, read as `meta.reach` reads a block: the run fails there where that passes the limit ("A short
+  sweep at the run's level put 4.956 V RMS at the device's output; the whole sweep, worked out from what the device
+  made of it, would put 9.179 V RMS (+19.3 dBV) there, more than …"). A device driven into clipping is worked out
+  less exactly (up to about 2 dB high where it clips an inverse-RIAA sweep hard). Random noise is not worked out:
+  through a device with a sharp peak in its response it can read a dB or two higher in the whole than in its piece;
+  such a run plays through, and the parts check after the run says so. A recording that clipped reads less than the output put
   out, so its level isn't known: past the limit it is said as "at least" what it read, and nothing more is played at
   that level on a range that can't read it: the run fails rather than play the other output's Crosstalk sweep, or a
   Chirp's next sweep to average (`sweeps`, which also stop after one past the limit). On an Auto input range
