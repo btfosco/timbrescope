@@ -2648,7 +2648,13 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - Setups: `GET /api/v1/setup` is the open project's setup, `{format: "qa403-setup", version, app, made, from,
   settings}`: every setting but the unit's identity (`session.name`, `serial`, `operator`, `notes`; `analyzer.demo`).
   `POST /api/v1/setup` applies one, `{setup}`, `{path}` (a `.qa403setup.json` file) or `{template}`, each setting
-  checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. While a recipe runs, a setup that would
+  checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. What it carries beside the settings
+  (`userWeighting`, `frCorrection` with its `cal` and `curve`, `moreLimits`) passes the same checks as `PUT /weighting`,
+  `PUT /fr/curve` and the limit routes: one refused is listed in `ignored` (`"userWeighting: why"`,
+  `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays. One that changes what is in
+  force works the runs on show it touches out again (their `stamps` go up) and moves `rev`, even when no setting
+  changed. A project file whose curves fail those checks opens without them, and the log says so.
+  While a recipe runs, a setup that would
   change what its run was checked against (as `PATCH /settings` holds it: the rating, its unit and load, the load,
   `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,
   response correction and limits on readings neither); one that leaves them as they stand is applied as ever.
