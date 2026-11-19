@@ -609,7 +609,7 @@
       : S.view === 'Phase delay' ? 'microseconds, −phase over frequency: how late each frequency’s own cycle arrives' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
       : S.view === 'Group delay' ? 'microseconds, from the phase slope' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
         : (rel ? 'dB, left over right' : S.norm === '1 kHz' ? 'dB relative to ' + QA.hzShort(res.refHz || 1000) : 'dB against the generator') + ' · log frequency';
-    M.chip = (stepped ? 'Stepped: ' + (g.L ? g.L.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
+    M.chip = (stepped ? 'Stepped: ' + Math.max(g.L ? g.L.f.length : 0, g.R ? g.R.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
       + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '')
       + (res.corrected && res.corrected.cal ? ' · less the calibration from ' + res.corrected.cal.runId : '') + (res.corrected && res.corrected.curve ? ' · less the curve ' + res.corrected.curve : '')
       + (res.gate ? ' · gated: the first ' + m(res.gate.ms, res.gate.ms < 10 ? 1 : 0) + ' ms of the impulse response, nothing below ' + QA.hzShort(res.gate.lowHz) : '');
@@ -1664,7 +1664,7 @@
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr' && S.view === 'Burst decay') return res.graph.burst ? csdModel(res, true) : null;
     if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
-    if (page === 'fr' && S.view === 'Coherence' && !(res.graph.L && res.graph.L.coh)) return null;
+    if (page === 'fr' && S.view === 'Coherence' && !['L', 'R'].some((c) => res.graph[c] && res.graph[c].coh)) return null;
     if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return (S.loop === 'On' ? res.graph.loop : res.graph.plane) ? loopPlaneModel(res, S) : null;
     if (page === 'fr' && S.view === 'Bode') return own(bodeModel(res, S, ovs, page));
     if (page === 'fr' && S.loop === 'On' && res.graph.loop && (S.view === 'Gain' || S.view === 'Phase')) return loopBodeModel(res, S);

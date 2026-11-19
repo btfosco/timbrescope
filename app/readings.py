@@ -1124,17 +1124,24 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
             # the gain's reference in its heading: against the gain at 1 kHz (the default), else the device's own
             rel = f" against {W.hz(float(g.get('normHz') or 1000.0)).replace(W.MINUS, '-')}" if g.get("norm") == "1 kHz" else ""
             g = r["graph"]
-            if "coh" not in g["L"]:
+            has_coh = any("coh" in (g.get(c) or {}) for c in "LR")
+            if not has_coh:
                 w.writerow(["frequency Hz", f"L gain dB{rel}", "L phase deg", "L group delay us", f"R gain dB{rel}", "R phase deg", "R group delay us"])
-            keys = ("gain", "phase", "gd") + (("coh",) if "coh" in g["L"] else ())
-            if "coh" in g["L"]:
+            keys = ("gain", "phase", "gd") + (("coh",) if has_coh else ())
+            if has_coh:
                 w.writerow(["frequency Hz", f"L gain dB{rel}", "L phase deg", "L group delay us", "L coherence", f"R gain dB{rel}", "R phase deg",
                             "R group delay us", "R coherence"])
-            # a channel the generator didn't play into has no response: its columns are left empty (the right input as
-            # the reference is read whether or not it played)
+            # every frequency either channel was read at; a channel the generator didn't play into has no response, and
+            # one that wasn't read has no points: their cells are left empty (the right input as the reference is read
+            # whether or not it played)
             shown = (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
-            for i, fq in enumerate(g["L"]["f"]):
-                w.writerow([fq] + [g[c][k][i] if i < len(g[c][k]) and c in shown else "" for c in "LR" for k in keys])
+            at = {c: {fq: i for i, fq in enumerate((g.get(c) or {}).get("f") or [])} if c in shown else {} for c in "LR"}
+            for fq in sorted(set(at["L"]) | set(at["R"])):
+                row = [fq]
+                for c in "LR":
+                    i = at[c].get(fq)
+                    row += [g[c][k][i] if i is not None and k in g[c] and i < len(g[c][k]) else "" for k in keys]
+                w.writerow(row)
             for c, d in (g.get("loop") or {}).items():
                 label = (r.get("loop") or {}).get(c, {}).get("label", c)
                 w.writerow([])

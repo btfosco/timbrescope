@@ -2685,3 +2685,20 @@ def test_impedance_tiles_print_a_negative_r_in_ohms_and_l_or_c_without_exponents
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
     assert t.count("1 kHz not in the sweep") == 3 and "—°" not in t, t
     assert run(tmp, c, ctl, "return [QA.si(9.998e-07, 'F'), QA.si(0.9996, 'H'), QA.si(-4.7e-11, 'F'), QA.si(0, 'J')];") == ["1 µF", "1 H", "−47 pF", "0 J"]
+
+
+def test_a_stepped_response_on_the_right_channel_alone_counts_its_tones_in_the_chip(app):
+    """response2-10: the chip counted the left channel's points, and a stepped run keeps points only for the channel
+    that played: 'Stepped: 0 tones' over twelve dots."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(path={"chan": "Right"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set(fr={"method": "Stepped", "ppo": "1", "level": -10.0, "range": 6})
+    c.run("fr", wait=True)
+    got = c.results("fr")
+    assert len(got["results"]["graph"]["R"]["f"]) == 12
+    body = """QA.S.results.fr = %s; QA.S.server.view.page = 'fr'; QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); return QA.graph.model().chip;"""
+    chip = run(tmp, c, ctl, body % json.dumps(got), ui={"view": "Gain"})
+    assert chip.startswith("Stepped: 12 tones"), chip

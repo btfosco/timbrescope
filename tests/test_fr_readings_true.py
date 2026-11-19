@@ -483,3 +483,39 @@ def test_a_run_with_one_channel_played_prints_no_match_between_the_channels_even
     assert any(x.startswith("Channel match, R−L") for x in (row[0] for row in readings_rows("fr", both)))
     thd = {"meas": "thd", "channelsPlayed": "R", "channels": {"L": {}, "R": {}}, "match": {"db": -0.2, "deg": 1.0}}
     assert not any("R−L" in row[0] for row in readings_rows("thd", thd))
+
+
+def _one_channel(chan, **fr):
+    s = ST.validate_patch(ST.defaults(), {"fr": dict({"level": -10.0, "range": 6}, **fr), "path": {"chan": chan}})
+    raw = E.ACQUIRE["fr"](E.Ctx(analyzer(), s))
+    return s, E.ANALYSE["fr"](raw, s)
+
+
+@pytest.mark.parametrize("method", ["Chirp", "Noise"])
+def test_an_input_whose_channel_did_not_play_has_no_readings_and_no_match(method):
+    """response2-9: 'Channels that play: Left' on a loopback. The right input holds only noise: no gain, flatness or
+    coherence of it, no graph, and no channel match or phase between the channels made against it."""
+    s, r = _one_channel("Left", method=method)
+    assert r["channelsPlayed"] == "L" and r["match"] is None and "rel" not in r["graph"]
+    R = r["channels"]["R"]
+    assert R["gain1k"] is None and R["flatMin"] is None and R["flatMax"] is None and R.get("cohMean") is None, R
+    assert r["graph"]["R"]["f"] == [] and "coh" not in r["graph"]["R"]
+    assert r["channels"]["L"]["gain1k"] == pytest.approx(0.0, abs=0.05)
+    rows = {row[0]: row[1:] for row in readings_rows("fr", r)}
+    assert not any(k.startswith(("Channel match", "Phase between the channels")) for k in rows), list(rows)
+    assert rows["Gain at 1 kHz"][1] == "—" and rows["Flatness against 1 kHz, low"][1] == "—"
+
+
+def test_a_stepped_run_on_the_right_channel_alone_exports_its_tones(tmp_path):
+    """response2-10: stepped, one tone an octave, the right channel alone: the CSV wrote its header and no rows, as it
+    walked the left channel's points. Each tone is a row, R's cells filled and L's blank."""
+    import csv
+    from app.readings import write_csv
+    s, r = _one_channel("Right", method="Stepped", ppo="1")
+    p = tmp_path / "fr.csv"
+    write_csv(p, "fr", {"id": "r0001", "created": "2026-11-18T10:00:00", "results": r, "settings": s})
+    rows = list(csv.reader(p.open()))
+    i = next(k for k, row in enumerate(rows) if row and row[0] == "frequency Hz")
+    data = [row for row in rows[i + 1:] if row and row[0]]
+    assert len(data) == 12 == len(r["graph"]["R"]["f"]), data
+    assert all(row[1:4] == ["", "", ""] and row[4] != "" for row in data), data
