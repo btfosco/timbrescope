@@ -696,7 +696,15 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
 - `meas`: the measurement (any but `imp`); the same one may appear as often as wanted.
 - `settings`: `{group: {key: value}}` for the measurement's own group (and `path`, the wiring it needs; any other group
   is refused, naming the step and the group), applied to the project before the step runs, as if set on its page, so
-  the page shows what was measured. A value may be given relative to the
+  the page shows what was measured. Where the step's `path` needs another hookup than the one in force (the outputs'
+  or inputs' wiring, the channels, the attenuator after the outputs, the gain before the inputs), the run stops before
+  the step, the outputs off (`prompt.step` `wiring`): the text says what changes and each check of the new hookup the
+  old one didn't have ("Change the wiring for this step: the channels, from both to left. OUT L+ and OUT L- go to the
+  device's balanced input (…). Then Continue."), with the step's own `ask` in the same stop. The Continue is the
+  person's word that it is wired so, as for a load: the Signal path is set and the confirmed hookup carried over to it
+  (logged as such), and the hookup is withdrawn when the job ends, as after any stop. In a run at every level a step
+  on other wiring than the first step's changes the bench, and every step names the wiring it runs on (see `every`,
+  below). A value may be given relative to the
   project: `{"timesLoad": 2}` (twice the load named on the Project page), `{"ceiling": true}` (the project's ceiling),
   `{"rated": -3, "unit": "V", "else": 1}` (the rated output on the Project page, 3 dB down, or 1 V when it gives none,
   as it gives none for a rating in watts with no load named there, whatever load a step connects:
@@ -895,8 +903,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     a Maximum output search starts, its `startLevel`, doesn't count: it finds the same maximum from any start): in the
     first round, in the recipe's order; or once after the last round, as part of the last round's run, where it
     changes the bench (it measures into another load than the one the recipe's first step runs into, its own or else
-    the Project page's, or it stops to swap a load or rewire: Output impedance, Common-mode rejection), so each swap is
-    made once, or where it drives the device to its limits, so no clean round follows a clipping run: a Maximum output
+    the Project page's, or on wiring whose hookup is another than that step's, or it stops to swap a load or rewire:
+    Output impedance, Common-mode rejection), so each swap or rewiring is made once, or where it drives the device to its limits, so no clean round follows a clipping run: a Maximum output
     search, and a level sweep (`tvl`, or `imd` with `mode` `Sweep`) that runs to a distortion stop (`stopAt`), or to the
     inputs' limit or the ceiling (its top an `inputMax` or a `ceiling` value, or a level at the generator at the
     project's ceiling), each step's settings taken as it will find the page. After the last round those run on the load
@@ -933,7 +941,10 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     step before any step of the recipe connects one measures into none: a round that finds the load a later step
     connected still on asks for it to be taken off first (`prompt.step` `restore`, `prompt.load` 0: "Take the 8 Ω load
     off each measured output, as the hookup has it, then Continue."), the project's `session.load` goes back to none
-    and the hookup's confirmation moves with it. A step that follows the level and
+    and the hookup's confirmation moves with it. Where a step sets the wiring it needs (`path`), each step names the
+    wiring it runs on too (the settings of `path` any step sets: its own, else as the steps before it in the recipe
+    leave them, else the Project page's), so a round that finds other wiring stops for it to be changed first
+    (`prompt.step` `wiring`). A step that follows the level and
     changes the bench (an Output impedance step that follows it) runs in every round, and the step after it, in its
     round or the next (the first that can run), asks first for the bench back as the hookup has it (its `prompt.step` is
     `restore`), naming the loads: "Put the 8 Ω load back on each measured output in place of the 4 Ω load, as the hookup
@@ -2034,7 +2045,8 @@ itself always takes and returns levels in dBV.
 ### Several loads, and asking first
 
 a [recipe](#recipes)'s steps do both. A step with `load` stops for that load
-to be connected (`prompt {step: "load", load}`), and one with `ask` or `note` puts a question (`step: "prompt"`), each
+to be connected (`prompt {step: "load", load}`), one whose `path` needs another hookup stops for the wiring to be
+changed (`step: "wiring"`), and one with `ask` or `note` puts a question (`step: "prompt"`), each
 until `POST /api/v1/jobs/{id}/continue`; every run is saved with the load it was made into. A job that waited
 withdraws the hookup when it ends.
 
