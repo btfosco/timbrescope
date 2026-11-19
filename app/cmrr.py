@@ -101,8 +101,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pts = frequencies(g, fs, n)
     if not pts:
         raise E.MeasureError("no frequencies between From and To")
-    # a tone on a mains multiple would read the device's own hum as the common-mode tone: moved a few bins off it
-    pts, moved = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
+    # a tone whose lobe meets a mains multiple's would read the device's own hum as the common-mode tone: moved to the
+    # nearest bin clear of every multiple (MAINS_CLEAR_BINS), or left out where no bin between its neighbours is
+    pts, moved, dropped = E.off_mains(pts, fs, n, float(s["noise"]["mains"]), float(g["start"]), float(g["stop"]))
+    if not pts:
+        raise E.MeasureError(f"Every tone between From and To lies within {E.MAINS_CLEAR_BINS} bins of a multiple of the mains at this "
+                             "FFT size, where the device's own hum would read as the common-mode tone: choose a larger FFT.")
     iec = g.get("method", "Balanced source").startswith("IEC")
     passes = []
     retaken, missing = [], []
@@ -142,7 +146,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         steps.append({"f": a.freq_hz, "dbv": a.level_dbv, "range1": a.input_range, "range2": b.input_range,
                       "overloaded": bool(any(st.overloaded for st in row))})
     return E.Raw("cmrr", fs, arrays, {"channels": chans, "dbv": gen, "steps": steps, "out_wiring": w["out"], "in_wiring": w["in"],
-                                      "cm_drive_db": -6.0206 if w["out"] == "balanced" else 0.0, "load_ohms": E.load_ohms(s), "moved": moved,
+                                      "cm_drive_db": -6.0206 if w["out"] == "balanced" else 0.0, "load_ohms": E.load_ohms(s), "moved": moved, "dropped": dropped,
+                                      "mains": float(s["noise"]["mains"]),
                                       "method": "IEC 60268-3, 10 Ω imbalance" if iec else "Balanced source", "passes": len(passes),
                                       "retaken": retaken, "missing": missing})
 
@@ -157,6 +162,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     chans: Dict[str, Optional[dict]] = {}
     graph = {"f": [E.num(st["f"], 4) for st in meta["steps"]]}
     f = np.array(graph["f"], dtype=float)
+    mains = float(meta.get("mains") or s["noise"]["mains"])
+    other: Dict[str, dict] = {}                        # where a common-mode pass's input hums at the other nominal's multiples
     for c in "LR":
         if c not in played:
             chans[c], graph[c] = None, None
@@ -164,6 +171,17 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         db, floor, gain_d, gain_c = [], [], [], []
         iec_passes = [k for k in (3, 4) if f"{c}{k}" in raw.arrays]        # the imbalance passes (IEC 60268-3), where run
         per_pass = {k: [] for k in [2] + iec_passes}                         # each common-mode pass's rejection per step
+        # what each common-mode pass's input holds at each tone in every other step (a hum line's skirt): a tone that
+        # doesn't stand SEEN x over it is the device's hum as much as the rejected tone, and gives a bound (more than)
+        spectra = {k: E.step_spectra(raw.arrays[f"{c}{k}"], fs, WINDOW) for k in [2] + iec_passes}
+        steady = {k: E.steady_lobes(spectra[k], [st["f"] for st in meta["steps"]], fs, M._LOBE[WINDOW]) for k in spectra}
+        # the input humming at the other nominal's multiples (Mains set to 60 on a 50 Hz device): the tones beside those
+        # lines read that hum, and give a bound (more than, at most their reading) whatever they read
+        found = E.other_mains(np.concatenate([spectra[k] for k in spectra]), fs, mains, WINDOW)
+        if found:
+            other[c] = found
+        off = set(E.other_mains_hits(found, [st["f"] for st in meta["steps"]], fs))
+        hummed, off_f = [], []
         for i, st in enumerate(meta["steps"]):
             pd, _ = _tone(raw.arrays[c + "1"][i].astype(float), st["f"], fs)
             gd = M.db_power(pd) - st["dbv"] if pd > 0 else None
@@ -172,9 +190,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             for k in [2] + iec_passes:
                 pk, nk = _tone(raw.arrays[f"{c}{k}"][i].astype(float), st["f"], fs)
                 seen_k = pk > SEEN * nk and pd > 0
+                hum_k = seen_k and gd is not None and E.on_steady(pk, nk, steady[k][i], SEEN)
                 reads[k] = (E.num(gd - (M.db_power(pk) - (st["dbv"] + cm_drive)), 2) if seen_k and gd is not None else None,
                             E.num(gd - (M.db_power(nk * (1.0 + SEEN)) - (st["dbv"] + cm_drive)), 1) if gd is not None and nk > 0 else None,
                             E.num(M.db_power(pk) - (st["dbv"] + cm_drive), 2) if seen_k else None)
+                if hum_k or (i in off and gd is not None):
+                    # the hum is in the reading, so the rejection is at least it: a bound no higher than the reading
+                    fl = [x for x in (reads[k][1], reads[k][0]) if x is not None]
+                    reads[k] = (None, min(fl) if fl else None, None)
+                    if hum_k and st["f"] not in hummed:
+                        hummed.append(st["f"])
+                    if i in off and st["f"] not in off_f:
+                        off_f.append(st["f"])
                 per_pass[k].append(reads[k][0])
             # the figure: the balanced source's pass, or with IEC's imbalance passes the lower of the two (a bound only
             # where both are bounds; a counted reading beats a bound)
@@ -190,7 +217,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # tone counts only SEEN times its floor over it, so an uncounted one can still be floor x (1 + SEEN): the
             # floor alone overstated the bound by 6 dB
         graph[c] = {"cmrr": db, "floor": floor, "gainDiff": gain_d, "gainCm": gain_c,
-                    "cmrrBalanced": per_pass[2], "cmrrPlus": per_pass.get(3), "cmrrMinus": per_pass.get(4)}
+                    "cmrrBalanced": per_pass[2], "cmrrPlus": per_pass.get(3), "cmrrMinus": per_pass.get(4),
+                    "hum": [E.num(x, 4) for x in sorted(hummed)], "mainsOther": [E.num(x, 4) for x in sorted(off_f)]}
 
         def at(hz, db=db, floor=floor):
             """The rejection at hz, read between the tones either side (log frequency), as the Crosstalk page reads its
@@ -202,6 +230,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             pair = [i for i in (j - 1, j) if 0 <= i < len(f)]
             if not pair:
                 return None
+            if len(pair) == 2 and any(f[pair[0]] < x < f[pair[1]] for x in meta.get("dropped") or []):
+                return None                            # a tone asked for between them was left out (off the mains): not read
             if any(db[i] is None for i in pair):
                 # the uncounted tone's bound, and the counted one's reading (not its bound, which sits far over it): the
                 # rejection between them is more than the smaller
@@ -228,13 +258,21 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     checks = []
     if any(st["overloaded"] for st in meta["steps"]):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
-    if all(chans[c] is None or chans[c]["counted"] == 0 for c in "LR"):
+    if all(chans[c] is None or chans[c]["counted"] == 0 for c in "LR") and not any(graph[c] and (graph[c]["hum"] or graph[c]["mainsOther"]) for c in "LR"):
         checks.append({"level": "ok", "text": "Nothing came through in the common-mode pass clear of the floor: the rejection is "
                                               "better than this level and FFT size can read."})
-    if meta.get("moved"):
-        mv = meta["moved"]
-        checks.append({"level": "ok", "text": (f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, so the device's own hum "
-                                               "isn't read as the common-mode tone: " + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
+    checks += E.mains_move_checks(meta, "the common-mode tone")
+    found = other.get("L") or other.get("R")
+    if found:
+        lines = sorted({ln for c in other for ln, h in zip(other[c]["lines"], other[c]["bins"])
+                        if any(abs(x / (fs / other[c]["n"]) - h) < E.MAINS_CLEAR_BINS for x in graph[c]["mainsOther"])})
+        checks.append({"level": "warn", "text": E.other_mains_text(found, mains, lines, "the common-mode tone")})
+    hum = sorted({x for c in played if graph.get(c) for x in graph[c]["hum"]})
+    if hum:
+        checks.append({"level": "warn", "text": (
+            f"{len(hum)} tone{'s' if len(hum) > 1 else ''} of the common-mode pass read no more than the input holds there in every step "
+            f"(hum beside {'them' if len(hum) > 1 else 'it'}): given as 'more than' {'their' if len(hum) > 1 else 'its'} own reading, "
+            "not as the rejection: " + ", ".join(E.W.hz(x) for x in hum[:6]) + (", …" if len(hum) > 6 else "") + ".")})
     low = [c for c in played if chans[c] and chans[c]["worst"] and not chans[c]["worst"]["bound"] and chans[c]["worst"]["db"] < 10]
     if low:
         checks.append({"level": "warn", "text": "The second pass reads about what the first did: was the input rewired for common "
@@ -245,7 +283,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if ch["worst"] is None:
             return "more than " + (f"{ch['floorWorst']:.0f} dB" if ch["floorWorst"] is not None else "—")
         if ch["worst"]["bound"]:
-            return f"more than {ch['worst']['db']:.0f} dB at {_hz(ch['worst']['hz'])} (a bound: the floor there)"
+            hummed = E.num(ch["worst"]["hz"], 4) in (graph[c]["hum"] + graph[c]["mainsOther"])
+            return f"more than {ch['worst']['db']:.0f} dB at {_hz(ch['worst']['hz'])} (a bound: the {'hum' if hummed else 'floor'} there)"
         return f"{ch['worst']['db']:.1f} dB at {_hz(ch['worst']['hz'])}"
     if meta.get("method", "").startswith("IEC"):
         checks.append({"level": "ok", "text": f"IEC 60268-3's method: {IEC_OHMS:g} Ω in series with each leg in turn, the lower rejection of the two "
@@ -255,7 +294,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "loadOhms": meta.get("load_ohms") or None, "channels": chans, "graph": graph,
             # each figure named for its input, as the readings put them under L and R
             "summary": "CMRR, lowest: " + " / ".join(f"{c} {fmt(c)}" for c in played) + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="cmrr"),
-            "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or [])}
+            "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
+            "mainsOther": {c: {"hz": other[c]["other"], "lines": other[c]["lines"]} for c in other} or None}
 
 
 def _hz(f: float) -> str:

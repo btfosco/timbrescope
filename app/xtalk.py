@@ -322,8 +322,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pts = E.distinct_bins(E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf"), fs, n)
     if not pts:
         raise E.MeasureError("no frequencies between From and To")
-    # a tone on a mains multiple would read the device's own hum as leak: moved a few bins off it
-    pts, moved = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
+    # a tone whose lobe meets a mains multiple's would read the device's own hum as leak: moved to the nearest bin clear
+    # of every multiple (MAINS_CLEAR_BINS), or left out where no bin between its neighbours is
+    pts, moved, dropped = E.off_mains(pts, fs, n, float(s["noise"]["mains"]), float(g["start"]), float(g["stop"]))
+    if not pts:
+        raise E.MeasureError(f"Every tone between From and To lies within {E.MAINS_CLEAR_BINS} bins of a multiple of the mains at this "
+                             "FFT size, where the device's own hum would read as leak: choose a larger FFT.")
     lv = _levels(ctx)
     drive = lv["L"][0]
     rng = "auto" if g["range"] == "Auto" else int(g["range"])
@@ -357,7 +361,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         arrays[drv + "R"] = np.stack([st.raw[1].astype(np.float32) for st in res.steps])
         meta_steps[drv] = [{"f": st.freq_hz, "input_range": st.input_range, "overloaded": st.overloaded} for st in res.steps]
     return E.Raw("xtalk", fs, arrays, {**_drive_meta(lv), "steps": meta_steps, "load_ohms": E.load_ohms(s),
-                                       "out_wiring": w["out"], "in_wiring": w["in"], "channels": "LR", "moved": moved,
+                                       "out_wiring": w["out"], "in_wiring": w["in"], "channels": "LR", "moved": moved, "dropped": dropped,
+                                       "mains": float(s["noise"]["mains"]),
                                        "retaken": retaken, "retakenDriven": retaken_by, "missing": missing})
 
 
@@ -368,6 +373,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     # the stimulus kept's power (L→R's sweep): the bands are against it, and R→L's, played at its own level (dbvs), carry
     # the difference in their recording, so both read against what their output played
     played = 10 ** (meta["dbv"] / 10) if swept else 1.0
+    mains = float(meta.get("mains") or s["noise"]["mains"])
+    other: Dict[str, dict] = {}                        # stepped: where the listening input hums at the other nominal's multiples
     for drv, vic in (("L", "R"), ("R", "L")):
         f, db, floor, levels = [], [], [], []
         if swept:
@@ -379,6 +386,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 pd, nd = _tone(raw.arrays[drv + drv][i].astype(float), st["f"], fs)
                 pv, nv = _tone(raw.arrays[drv + vic][i].astype(float), st["f"], fs)
                 readings.append((st["f"], pd, pv, nv, SEEN, nd, SEEN))
+            # what the listening input holds at each tone in every other step (a hum line's skirt): a reading that
+            # doesn't stand SEEN x over it is the device's own hum as much as leak, and is given as a bound
+            spectra = E.step_spectra(raw.arrays[drv + vic], fs, WINDOW)
+            steady = E.steady_lobes(spectra, [st["f"] for st in meta["steps"][drv]], fs, M._LOBE[WINDOW])
+            # the input humming at the other nominal's multiples (Mains set to 60 on a 50 Hz device): the tones beside
+            # those lines read that hum, and are given as bounds whatever they read
+            found = E.other_mains(spectra, fs, mains, WINDOW)
+            if found:
+                other[drv + vic] = found
         # the driven input must hold the tone (or the sweep's response) clear of its own floor by the same gate: where it
         # doesn't (a channel that gives nothing, or a response that arrived after the sweep's gate) the other input's
         # reading against it is noise over noise, and nothing is said there, neither a figure nor a bound
@@ -395,13 +411,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # one band alone (a span under about a third of an octave) has no neighbour: it meets alone the rate the
             # rule gives two bands together
             clear = [h and pv > lone * nv for h, (fc, pd, pv, nv, need, nd, lone) in zip(heard, readings)]
+        # stepped: a tone whose reading the input's steady hum beside it accounts for counts no more (a bound, at least
+        # its reading: the hum is in it, so the leak is no more than it)
+        hummed = set() if swept else {i for i, (fc, pd, pv, nv, need, nd, _) in enumerate(readings)
+                                      if clear[i] and E.on_steady(pv, nv, steady[i], need)}
+        off = set() if swept else {i for i in E.other_mains_hits(other.get(drv + vic), [r[0] for r in readings], fs) if heard[i]}
+        clear = [ok and i not in hummed and i not in off for i, ok in enumerate(clear)]
         bound = []                                     # what an uncounted reading is under: the floor with the threshold on it
         unheard, lone_f = [], []
-        for (fc, pd, pv, nv, need, nd, _), hd, mine, seen in zip(readings, heard, own, clear):
+        for i, ((fc, pd, pv, nv, need, nd, _), hd, mine, seen) in enumerate(zip(readings, heard, own, clear)):
             f.append(E.num(fc, 4))
             if not hd:
                 unheard.append(E.num(fc, 4))
-            if mine and not seen:
+            if mine and not seen and i not in hummed and i not in off:
                 lone_f.append(E.num(fc, 4))            # clear of its floor, but no neighbour was
             db.append(E.num(M.db_power(pv / pd), 2) if seen else None)
             floor.append(E.num(M.db_power(nv / pd), 1) if hd and nv > 0 else None)
@@ -413,6 +435,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             top = nv * (1.0 + need)
             if mine and not seen:
                 top = max(top, (math.sqrt(pv) + math.sqrt(need * nv)) ** 2)
+            if i in hummed or i in off:
+                top = max(top, pv)
             bound.append(E.num(M.db_power(top / pd), 1) if hd and nv > 0 else None)
             levels.append(E.num(M.db_power(pd), 3) if pd > 0 else None)
         vals = [v for v in db if v is not None]
@@ -424,6 +448,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 return None
             j = int(np.searchsorted(f, hz))
             pair = [i for i in (j - 1, j) if 0 <= i < len(f)]
+            if len(pair) == 2 and any(f[pair[0]] < x < f[pair[1]] for x in meta.get("dropped") or []):
+                return None                            # a tone asked for between them was left out (off the mains): not read
             if any(f[i] in unheard for i in pair):
                 return None                            # a tone beside the mark whose driven input held nothing: not read
             if any(db[i] is None for i in pair):
@@ -440,9 +466,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         bi = int(np.argmax([b if (v is None and b is not None) else -999 for v, b in zip(db, bound)])) if unc else None
         if wi is not None and (bi is None or db[wi] >= bound[bi]):
             worst = {"hz": f[wi], "db": db[wi], "bound": False}
-        elif wi is not None or (lone_f and bi is not None):
+        elif wi is not None or ((lone_f or hummed or off) and bi is not None):
             # something counted, but an uncounted tone's bound stands higher; or nothing counted, but a band stood over
-            # its floor alone, so the direction isn't "below the noise": its bound (at least its reading) is the worst
+            # its floor alone, or read the hum beside it, so the direction isn't "below the noise": its bound (at least its
+            # reading) is the worst
             worst = {"hz": f[bi], "db": bound[bi], "bound": True}
         else:
             worst = None                               # nothing counted anywhere: below the noise, under boundMax
@@ -462,7 +489,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                           "floorBest": min((x for x in floor if x is not None), default=None),
                           # where the driven input held no tone (nothing is said there), and the sweep's bands that
                           # stood clear of their floor with no neighbour that did (given as bounds, at their own reading)
-                          "unheard": unheard, "lone": lone_f}
+                          "unheard": unheard, "lone": lone_f,
+                          # stepped: tones whose reading the input's steady hum beside them accounts for (given as bounds)
+                          "hum": [f[i] for i in sorted(hummed)],
+                          # stepped: tones beside a line of the other nominal's hum (mainsOther), given as bounds
+                          "mainsOther": [f[i] for i in sorted(off)]}
     checks = []
     clipped = bool(meta.get("overloaded")) if swept else any(st["overloaded"] for drv in "LR" for st in meta["steps"][drv])
     if clipped:
@@ -508,13 +539,21 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"{lone} band{'s' if lone > 1 else ''} stood over the floor with no neighbour that did: given "
                                                 "as bounds at their own reading, not figures (a narrow span or a sharp resonance: the "
                                                 "Stepped method reads them tone by tone)."})
-    if all(out[d]["counted"] == 0 and not out[d]["unheard"] for d in ("LR", "RL")) and not lone:
+    if all(out[d]["counted"] == 0 and not out[d]["unheard"] and not out[d]["hum"] and not out[d]["mainsOther"] for d in ("LR", "RL")) and not lone:
         checks.append({"level": "ok", "text": "No crosstalk clear of the floor either way: the channels are separated better "
                                               "than the analyzer can read at this level."})
-    if meta.get("moved"):
-        mv = meta["moved"]
-        checks.append({"level": "ok", "text": (f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, so the device's own hum "
-                                               "isn't read as leak: " + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
+    checks += E.mains_move_checks(meta, "leak")
+    found = other.get("LR") or other.get("RL")
+    if found:
+        lines = sorted({ln for d in ("LR", "RL") if d in other for ln, h in zip(other[d]["lines"], other[d]["bins"])
+                        if any(abs(x / (fs / other[d]["n"]) - h) < E.MAINS_CLEAR_BINS for x in out[d]["mainsOther"])})
+        checks.append({"level": "warn", "text": E.other_mains_text(found, mains, lines, "leak")})
+    hum = sorted({x for d in ("LR", "RL") for x in out[d]["hum"]})
+    if hum:
+        checks.append({"level": "warn", "text": (
+            f"{len(hum)} tone{'s' if len(hum) > 1 else ''} read no more than the listening input holds there in every step (hum beside "
+            f"{'them' if len(hum) > 1 else 'it'}): given as bounds at {'their' if len(hum) > 1 else 'its'} own reading, not as leak: "
+            + ", ".join(E.W.hz(x) for x in hum[:6]) + (", …" if len(hum) > 6 else "") + ".")})
 
     def fmt(d):
         w = out[d]["worst"]
@@ -545,7 +584,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # each direction's generator level and, set at the output, its drive record (runs kept before: none)
             "levels": {"LR": (meta.get("dbvs") or {}).get("L", meta["dbv"]), "RL": (meta.get("dbvs") or {}).get("R", meta["dbv"])},
             "drives": {"LR": drives["L"], "RL": drives["R"]} if drives else None,
-            "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [],
+            "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [], "dropped": meta.get("dropped") or [],
+            "mainsOther": {d: {"hz": other[d]["other"], "lines": other[d]["lines"]} for d in other} or None,
             "overloaded": clipped,                     # an input clipped: what it read of the level is less than the output was
             "retaken": list(meta.get("retaken") or []), "retakenDriven": list(meta.get("retakenDriven") or []),
             "missing": list(meta.get("missing") or []),
