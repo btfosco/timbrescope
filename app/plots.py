@@ -828,33 +828,81 @@ OVERLAY_COLOURS = {"light": ("#7A4FD6", "#128C80", "#B8326F", "#4E8A1A"), "dark"
                    "bw": ("#000000", "#333333", "#555555", "#777777")}
 
 
-def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str], theme: str) -> None:
+# an axis label's unit (the text before its first comma) as (dimension, factor to that dimension's base): an overlay
+# drawn in another of these is converted into the main run's; one in a unit not listed must match the main's exactly
+_UNIT_SCALE = {"V": ("V", 1.0), "mV": ("V", 1e-3), "µV": ("V", 1e-6), "s": ("s", 1.0), "seconds": ("s", 1.0), "ms": ("s", 1e-3),
+               "µs": ("s", 1e-6), "minutes": ("s", 60.0), "% of the peak": ("pk", 1e-2), "ppm of the peak": ("pk", 1e-6)}
+_TVL_AXIS_LABEL = {"gen": "Generator level", "dbv": "Output level", "V": "Output volts", "W": "Output watts"}
+
+
+def _unit_key(label: str) -> str:
+    """An axis label's head: 'ms, two cycles of the mains, found at 60.000 Hz' -> 'ms'."""
+    return str(label or "").split(",")[0].strip()
+
+
+def _scale(from_label: str, to_label: str) -> Optional[float]:
+    """The factor taking a value on an axis labelled from_label onto one labelled to_label: 1 for the same unit, the
+    ratio for two of one dimension (mV onto µV: 1000), None when they can't be compared."""
+    a, b = _unit_key(from_label), _unit_key(to_label)
+    if a == b:
+        return 1.0
+    if a in _UNIT_SCALE and b in _UNIT_SCALE and _UNIT_SCALE[a][0] == _UNIT_SCALE[b][0]:
+        return _UNIT_SCALE[a][1] / _UNIT_SCALE[b][1]
+    return None
+
+
+def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str], theme: str,
+                  main: Optional[dict] = None) -> list:
     """Earlier runs laid on the graph just drawn: [(label, results)], at most four. Each is drawn off-screen as the
-    run itself would be, and its channels' lines copied over in the overlay's own colour and dashes (the left channel
-    the stronger line), so every view that draws lines takes overlays. The axes stay the main run's."""
+    run itself would be (a level sweep against the main run's x quantity: main, the main run's results), converted
+    into the main graph's units (mV onto µV, minutes onto seconds, % onto ppm) and its lines copied over in the
+    overlay's own colour and dashes (the left channel the stronger line). A run whose axes can't be put in the main's
+    (another kind of run, another x quantity, a view with no lines) is left out. The axes stay the main run's.
+    Returns [(label, drawn, why)]: why says what kept a run off (empty when it was drawn)."""
     cols = OVERLAY_COLOURS.get(theme, OVERLAY_COLOURS["light"])
     xl, yl = ax.get_xlim(), ax.get_ylim()
+    s2 = settings
+    if m == "tvl" and main is not None:
+        xm = "gen" if view == "output" else tvl_axis(main, (settings.get("tvl") or {}).get("xAxis"))
+        s2 = dict(settings, tvl=dict(settings.get("tvl") or {}, xAxis=_TVL_AXIS_LABEL[xm]))
+    out = []
     for k, (label, res) in enumerate(overlays[:4]):
         fig2 = plt.figure(figsize=(4, 3))
         try:
             ax2 = fig2.add_subplot(111)
             try:
-                draw(ax2, m, res, settings, view, theme)
-            except Exception:
+                draw(ax2, m, res, s2, view, theme)
+            except Exception as e:                     # noqa: BLE001
+                out.append((label, False, f"it can't be drawn in this view ({type(e).__name__})"))
+                continue
+            kx, ky = _scale(ax2.get_xlabel(), ax.get_xlabel()), _scale(ax2.get_ylabel(), ax.get_ylabel())
+            if kx is None or ax2.get_xscale() != ax.get_xscale():
+                out.append((label, False, f"drawn against {ax2.get_xlabel() or 'nothing'} where this graph is against {ax.get_xlabel() or 'nothing'}"))
+                continue
+            if ky is None or ax2.get_yscale() != ax.get_yscale():
+                out.append((label, False, f"in {ax2.get_ylabel() or 'no unit'} where this graph is in {ax.get_ylabel() or 'no unit'}"))
                 continue
             first = True
             for ln in ax2.lines:
                 lab = str(ln.get_label() or "")
-                if not lab.startswith("IN ") and not lab.startswith("L→") and not lab.startswith("R→"):
+                if lab.startswith("_") or lab == "stimulus, scaled":
                     continue
-                right = lab.startswith("IN R") or lab.startswith("R→")
-                ax.plot(ln.get_xdata(), ln.get_ydata(), color=cols[k % 4], linestyle=OVERLAY_DASHES[k % 4], linewidth=0.8 if right else 1.1,
+                try:
+                    x, y = np.asarray(ln.get_xdata(), dtype=float), np.asarray(ln.get_ydata(), dtype=float)
+                except (TypeError, ValueError):
+                    continue
+                if not len(x) or not len(y):          # (a legend's key drawn with no data: the multitone view's)
+                    continue
+                right = lab.startswith("IN R") or lab.startswith("R→") or lab.endswith("OUT R")
+                ax.plot(x * kx, y * ky, color=cols[k % 4], linestyle=OVERLAY_DASHES[k % 4], linewidth=0.8 if right else 1.1,
                         alpha=0.55 if right else 1.0, label=(f"{label}" if first else None), zorder=1.5)
                 first = False
+            out.append((label, not first, "" if not first else "this view has no lines to lay on"))
         finally:
             plt.close(fig2)
     ax.set_xlim(xl)
     ax.set_ylim(yl)
+    return out
 
 
 def _draw_recovery(ax, t, results: dict) -> str:
@@ -925,7 +973,7 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
         ax = fig.add_subplot(111)
         draw(ax, m, results, settings, view, theme, annotations)
         if overlays:
-            draw_overlays(ax, m, overlays, settings, view, theme)
+            draw_overlays(ax, m, overlays, settings, view, theme, main=results)
             if ax.get_legend() is not None or ax.get_legend_handles_labels()[1]:
                 leg = ax.legend(loc="best", fontsize=7, frameon=False)
                 for txt in leg.get_texts():

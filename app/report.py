@@ -1787,7 +1787,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
         try:
             view = plots.default_view(m, main["settings"])
             plots.draw(ax, m, main["results"], main["settings"], view, theme)
-            plots.draw_overlays(ax, m, [(_run_name(r), r["results"]) for r in earlier], main["settings"], view, theme)
+            plots.draw_overlays(ax, m, [(_run_name(r), r["results"]) for r in earlier], main["settings"], view, theme, main=main["results"])
             if ax.get_legend_handles_labels()[1]:
                 ax.legend(loc="best", fontsize=7, frameon=False)
             title = ax.get_title(loc="left")
