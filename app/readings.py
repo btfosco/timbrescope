@@ -348,6 +348,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         for rng, v in (r.get("floors") or {}).items():
             rows.append([f"Floor on +{rng} dBV", _fmt(v["L"], 1, "dBV"), _fmt(v["R"], 1, "dBV")])
     elif m == "fr":
+        # a channel the generator didn't play into has no gain, bandwidth, delay or phase: a dash under it in every row
+        # (the right input as the reference is read, against the generator, whether or not R played)
+        played = (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
+        ch = {c: ch.get(c) if c in played else None for c in "LR"}
         ref = _hz(r.get("refHz") or 1000.0)
         both("Gain at 1 kHz", "gain1k", 3, "dB")
         mt = r.get("match") or {}
@@ -399,7 +403,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             rows.append([label] + [corner(c, key, label) for c in "LR"])
         if any((ch.get(c) or {}).get("cohMean") is not None for c in "LR"):
             both("Coherence, mean " + W.hz_span(r.get("flatSpan")), "cohMean", 3, ""); both("  lowest", "cohMin", 3, ""); both("  at", "cohMinAt", 1, "Hz")
-        lp = r.get("loop") or {}
+        lp = {c: v for c, v in (r.get("loop") or {}).items() if c in played}
         if lp:
             rel = any(v.get("label") != c for c, v in lp.items())
 

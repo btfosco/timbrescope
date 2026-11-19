@@ -4439,7 +4439,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 worst = min(band, key=lambda b: b[1])
                 chans[c].update(cohMean=num(float(np.mean([b[1] for b in band])), 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
     rel = None
-    if len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
+    # the pair's match and the phase between them only where both channels played (or R is the reference): with one
+    # channel the other input holds crosstalk and noise, and a 'match' against it is no figure of the device
+    pair = rel_ref or ("L" in played and "R" in played)
+    if pair and len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
         dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
         dp = np.array(per["L"]["phase"]) - np.array(per["R"]["phase"])
         if rel_ref and riaa:                           # the L/R graph is the response: against the target, as the readings are
