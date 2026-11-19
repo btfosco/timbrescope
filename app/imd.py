@@ -56,7 +56,7 @@ from qa403 import sweep as SW
 
 from . import engine as E
 from . import words as W
-from .settings import wiring
+from .settings import SCHEMA, wiring
 
 STANDARDS = {"SMPTE": (60.0, 7000.0, 4.0), "DIN": (250.0, 8000.0, 4.0), "CCIF": (19000.0, 20000.0, 1.0),
              "DIM30": (3150.0, 15000.0, 4.0), "DIM100": (3150.0, 15000.0, 4.0)}     # a square and a sine, 4:1 peak to peak
@@ -415,10 +415,29 @@ def amplitudes(level_dbv: float, ratio: float) -> Tuple[float, float]:
     return peak * ratio / (ratio + 1), peak / (ratio + 1)
 
 
-def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None, max_order: Optional[int] = None,
-             avoid_harmonics: bool = True) -> List[Tuple[str, float, int]]:
-    """(name, Hz, order) of the products read, up to max_order: within the band, clear of DC and of the two tones, and
-    (avoid_harmonics) clear of the tones' own harmonics, which are not intermodulation."""
+CLEAR_BINS = 2 * M._LOBE[WINDOW] + 1   # how far (bins of the FFT used) a product must lie from a tone, a harmonic or another
+                                       # product to be read apart: _read sums +/-4 bins round the largest of three, and a
+                                       # bin-centred tone's Blackman-Harris lobe reaches 4 bins. A clean pair read by
+                                       # sidebands (the low tone n bins) read -17 dB at 7 bins, -39 dB at 8, nothing at 9.
+                                       # 12 x fs / 65536 Hz before: 6 bins on a 32k FFT, and a clean loopback read 1 to 28 %
+OLD_N = 65536                          # products() without n: bins of this size (old callers and tests only)
+
+
+def _coeff_words(a: int, b: int) -> str:
+    """a f1 + b f2 as written: "2 f1 − f2", "f2 − f1", "f2 + 3 f1" (the positive term first)."""
+    terms = [(c, nm) for c, nm in ((a, "f1"), (b, "f2")) if c]
+    terms.sort(key=lambda t: t[0] < 0)
+    out = []
+    for i, (c, nm) in enumerate(terms):
+        t = nm if abs(c) == 1 else f"{abs(c)} {nm}"
+        out.append((t if c > 0 else "−" + t) if i == 0 else (" + " if c > 0 else " − ") + t)
+    return "".join(out)
+
+
+def _all_products(std: str, f1: float, f2: float, kind: Optional[str] = None, max_order: Optional[int] = None) -> List[tuple]:
+    """(name, Hz, order, (a, b)) of every product up to max_order, Hz = a f1 + b f2. A difference that comes out below
+    zero is the line at its positive frequency, so it is folded there ((k + 1) f1 - k f2 below zero is the line at
+    k f2 - (k + 1) f1: 600 Hz + 1.7 kHz's 2 f1 - f2 is a line at 500 Hz, which was left out and d3 read 6 dB low)."""
     sp = spec(std, None, kind)
     kind, top = sp["kind"], int(max_order or sp["max_order"])
     out = []
@@ -427,33 +446,83 @@ def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None
         # with k even it needs two of them (k = a + b), third order. Keyed k + 1 before, a pure square law read as
         # 'd2, d4, d6, d8, d10' and the readings' d2 and d3 were one product each
         for k in range(1, DIM_PRODUCTS + 1):
-            out.append((f"sine − {k}× square" if k * f1 < f2 else f"{k}× square − sine", abs(f2 - k * f1), 2 if k % 2 else 3))
+            out.append((f"sine − {k}× square" if k * f1 < f2 else f"{k}× square − sine", f2 - k * f1, 2 if k % 2 else 3, (-k, 1)))
     elif kind == "Difference":
         for m in range(2, top + 1):
             k = m // 2
             if m % 2 == 0:                        # even: k (f2 - f1)
-                out.append((f"d{m}", k * (f2 - f1), m))
+                out.append((f"d{m}", k * (f2 - f1), m, (-k, k)))
             else:                                 # odd: (k + 1) of one tone less k of the other, either side of the pair
-                out += [(f"d{m} low", (k + 1) * f1 - k * f2, m), (f"d{m} high", (k + 1) * f2 - k * f1, m)]
+                out += [(f"d{m} low", (k + 1) * f1 - k * f2, m, (k + 1, -k)), (f"d{m} high", (k + 1) * f2 - k * f1, m, (-k, k + 1))]
     else:
         for n in range(1, top):
-            out += [(f"{n + 1}, −{n}×", f2 - n * f1, n + 1), (f"{n + 1}, +{n}×", f2 + n * f1, n + 1)]
-    lobe = 12.0 * fs / 65536                      # a product within a lobe or so of a tone can't be told from it
-    out = [p for p in out if 2 * lobe < p[1] < 0.45 * fs and abs(p[1] - f1) > lobe and abs(p[1] - f2) > lobe]
-    if avoid_harmonics:
-        # ... nor from a tone's own harmonic: DIN's 249.76 Hz x 4 sits on the 1 kHz point's products, and a device with
-        # 0.05 % H2 read 0.45 % IMD there
-        out = [p for p in out if not _on_harmonic(p[1], f1, f2, lobe)]
+            out += [(f"{n + 1}, −{n}×", f2 - n * f1, n + 1, (-n, 1)), (f"{n + 1}, +{n}×", f2 + n * f1, n + 1, (n, 1))]
+    return [(nm, -f, o, (-a, -b)) if f < 0 else (nm, f, o, (a, b)) for nm, f, o, (a, b) in out]
+
+
+def _screened(std: str, f1: float, f2: float, fs: int, kind: Optional[str], max_order: Optional[int],
+              avoid_harmonics: bool, n: Optional[int]) -> List[tuple]:
+    """(name, Hz, order, (a, b), why) of every product up to max_order: why None for one that can be read; "band" for
+    one too near DC or above 0.45 fs; else what it lies on: "the lower tone", another product's name, or "the upper
+    tone's 3rd harmonic". Near is under CLEAR_BINS bins of the FFT used (half a bin allowed for the bin-centring)."""
+    hz = fs / (n or OLD_N)
+    clear = (CLEAR_BINS - 0.5) * hz
+    allp = _all_products(std, f1, f2, kind, max_order)
+    inband = [p for p in allp if (2 * CLEAR_BINS - 0.5) * hz <= p[1] < 0.45 * fs]
+    out = []
+    for p in allp:
+        name, f = p[0], p[1]
+        why = None
+        if p not in inband:
+            why = "band"
+        elif abs(f - f1) < clear:
+            why = "the lower tone"
+        elif abs(f - f2) < clear:
+            why = "the upper tone"
+        else:
+            near = [q for q in inband if q[0] != name and abs(q[1] - f) < clear]
+            if near:
+                why = min(near, key=lambda q: abs(q[1] - f))[0]
+            elif avoid_harmonics:
+                hit = _harmonic_hit(f, f1, f2, clear)
+                if hit:
+                    why = f"the {'lower' if hit[0] == 0 else 'upper'} tone's {E._ordinal(hit[1])} harmonic"
+        out.append(p + (why,))
     return out
 
 
-def _on_harmonic(f: float, f1: float, f2: float, lobe: float) -> bool:
-    """Whether f lies within a lobe of m x f1 or m x f2, m from 2 to HARMONICS_AVOIDED."""
-    for base in (f1, f2):
+def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None, max_order: Optional[int] = None,
+             avoid_harmonics: bool = True, n: Optional[int] = None) -> List[Tuple[str, float, int]]:
+    """(name, Hz, order) of the products read, up to max_order: within the band (2 x CLEAR_BINS bins clear of DC, under
+    0.45 fs), CLEAR_BINS bins of the n-point FFT used clear of both tones and of every other product, and
+    (avoid_harmonics) of the tones' own harmonics, which are not intermodulation. A difference below zero is read at
+    its positive frequency. n: the FFT the block is read with (65536 when not given: old callers and tests only)."""
+    return [(nm, f, o) for nm, f, o, _c, why in _screened(std, f1, f2, fs, kind, max_order, avoid_harmonics, n) if why is None]
+
+
+def product_clashes(std: str, f1: float, f2: float, fs: int, n: int, kind: Optional[str] = None,
+                    max_order: Optional[int] = None) -> List[dict]:
+    """[{name, hz, order, on, formula}] of the products of the orders read that products() leaves out for lying on a
+    tone ("the lower tone"), on another product (its name) or on a tone's harmonic ("the lower tone's 4th harmonic");
+    not those left out for leaving the band."""
+    return [{"name": nm, "hz": f, "order": o, "on": why, "formula": _coeff_words(*c)}
+            for nm, f, o, c, why in _screened(std, f1, f2, fs, kind, max_order, True, n) if why not in (None, "band")]
+
+
+def _harmonic_hit(f: float, f1: float, f2: float, clear: float) -> Optional[Tuple[int, int]]:
+    """(0 for the lower tone or 1 for the upper, m) where f lies within `clear` Hz of m x that tone, m from 2 to
+    HARMONICS_AVOIDED; None when it lies on neither."""
+    for i, base in enumerate((f1, f2)):
         m = round(f / base)
-        if 2 <= m <= HARMONICS_AVOIDED and abs(f - m * base) <= lobe:
-            return True
-    return False
+        if 2 <= m <= HARMONICS_AVOIDED and abs(f - m * base) < clear:
+            return i, m
+    return None
+
+
+def _on_harmonic(f: float, f1: float, f2: float, lobe: float) -> bool:
+    """Whether f lies within `lobe` Hz (the clearance: CLEAR_BINS bins of the FFT used) of m x f1 or m x f2, m from 2
+    to HARMONICS_AVOIDED."""
+    return _harmonic_hit(f, f1, f2, lobe) is not None
 
 
 def mains_orders(std: str, f1: float, f2: float, fs: int, n: int, kind: Optional[str], max_order: Optional[int],
@@ -466,7 +535,7 @@ def mains_orders(std: str, f1: float, f2: float, fs: int, n: int, kind: Optional
         return []
     tol = (M._LOBE[WINDOW] + 1) * fs / n
     out = []
-    for order in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)}):
+    for order in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order, n=n)}):
         off = (order - 1) * f1
         m = round(off / mains)
         if m >= 1 and abs(off - m * mains) <= tol:
@@ -540,7 +609,9 @@ def _known_mask(sp: M.Spectrum, std: str, f1: float, f2: float, fs: int, kind: O
         reach = int(math.ceil(max(f2, sp.f[-1] - f2) / f1))
         fr = [f1, f2] + [f2 + j * f1 for j in range(-reach, reach + 1) if j]
     else:
-        fr = [f1, f2] + [f for _, f, _ in products(std, f1, f2, fs, kind, max(9, top + MASK_ORDERS_OVER), avoid_harmonics=False)]
+        # every product's line, folded below zero, those too near a tone or one another among them (each is a line
+        # the noise beside a product must not take in)
+        fr = [f1, f2] + [p[1] for p in _all_products(std, f1, f2, kind, max(9, top + MASK_ORDERS_OVER))]
     fr += [m * f1 for m in range(2, HARMONICS_AVOIDED + 1)] + [m * f2 for m in range(2, HARMONICS_AVOIDED + 1)]
     fr = np.asarray(fr, dtype=float)
     ks = np.rint(fr[(fr > 0) & (fr < sp.f[-1])] / sp.bin_hz).astype(int)
@@ -565,7 +636,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     rows, total, by_order, floor, amps = [], 0.0, {}, 0.0, {}
     net, bound_amps, bound_pow = {}, {}, 0.0          # per order: each product's net power (seen or not); the detection threshold
     bound_pows: Dict[int, float] = {}                 # per order: the products' detection thresholds, as powers
-    prods = products(std, f1, f2, fs, kind, max_order)
+    prods = products(std, f1, f2, fs, kind, max_order, n=len(x))
     seen_x = seen_gate(len(prods), sp.averages, sp.window)
     for name, f, order in prods:
         p, noise = _read(sp, f, mask)
@@ -635,8 +706,8 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         by_order = am_pow
     return {"amfm": split, "imd": db(total), "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
             "summing": summing, "seenDb": E.num(10 * math.log10(1 + seen_x), 1), "productsRead": len(prods),
-            "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
-            "orderBounds": {str(o): db(order_bound.get(o, 0.0)) for o in sorted({o for _, _, o in products(std, f1, f2, fs, kind, max_order)})},
+            "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
+            "orderBounds": {str(o): db(order_bound.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
             "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
             "level": E.num(level, 3), "products": rows}
 
@@ -685,7 +756,7 @@ def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: O
         sp = M.spectrum(x - x.mean(), fs, WINDOW)
         lobe = M._LOBE[WINDOW]
         tot = 0.0
-        for _, f, _o in products(std, f1, f2, fs, kind, max_order):
+        for _, f, _o in products(std, f1, f2, fs, kind, max_order, n=len(x)):
             k = int(round(f / sp.bin_hz))
             tot += float(sp.pwr[max(k - lobe, 1):k + lobe + 1].sum())
         return tot
@@ -755,13 +826,16 @@ def pairs_across(g: dict, std: str, f1: float, f2: float, how: dict, fs: int, n:
             continue
         if how["kind"] == "Sidebands" and b < 4 * a:      # the sidebands must stand clear of the low tone's own harmonics
             continue
-        # a product on a tone's own harmonic (DIN's 249.76 Hz x 4 at the 1 kHz point) reads the harmonic as IMD: the
+        # a product on a tone's own harmonic (DIN's 249.76 Hz x 4 at the 1 kHz point) reads the harmonic as IMD, and one
+        # on a tone or on another product can't be read apart from it (CCIF's 1 kHz point: d3's lower product, folded
+        # to 499 Hz, on the 500 Hz tone; 2.5 kHz: d2 and d3's lower product 8 bins apart at 48 kHz on 32k): the
         # upper tone is nudged a few bins off the collision, or the point left out
         nudged = _clear_of_harmonics(std, a, b, fs, n, how)
         if nudged is None:
             continue
         a, b = nudged
-        if (a, b) in seen or not products(std, a, b, fs, how["kind"], min(how["max_order"], 3)):
+        if (a, b) in seen or not products(std, a, b, fs, how["kind"], min(how["max_order"], 3), n=n) \
+                or product_clashes(std, a, b, fs, n, how["kind"], min(how["max_order"], 3)):
             continue
         seen.add((a, b))
         out.append((float(fc), a, b))
@@ -770,18 +844,88 @@ def pairs_across(g: dict, std: str, f1: float, f2: float, how: dict, fs: int, n:
 
 def _clear_of_harmonics(std: str, a: float, b: float, fs: int, n: int, how: dict, tries: Optional[int] = None) -> Optional[Tuple[float, float]]:
     """(f1, f2) with the upper tone moved by whole bins, the nearest first, until no product up to the standard's order
-    lies on a harmonic of either tone; None when none within `tries` bins (two lobes' worth unless given) is clear."""
+    lies on a harmonic of either tone, on a tone or on another product (product_clashes); None when none within `tries`
+    bins (2 x CLEAR_BINS + 2 unless given) is clear."""
     hz = fs / n
     if tries is None:
-        tries = int(math.ceil(2 * 12.0 * fs / 65536 / hz)) + 2
+        tries = 2 * CLEAR_BINS + 2
     for k in [0] + [s * i for i in range(1, tries + 1) for s in (1, -1)]:
         bb = b + k * hz
         if bb <= a or bb >= 0.45 * fs:
             continue
-        # clear when leaving the harmonics out drops nothing at this upper tone
-        if len(products(std, a, bb, fs, how["kind"], how["max_order"])) == len(products(std, a, bb, fs, how["kind"], how["max_order"], avoid_harmonics=False)):
+        # clear when nothing of the orders read lies on a harmonic, a tone or another product at this upper tone
+        if not product_clashes(std, a, bb, fs, n, how["kind"], how["max_order"]):
             return a, bb
     return None
+
+
+def _product_words(name: str, formula: str = "") -> str:
+    """A product as the refusals and checks name it: "d2 (f2 − f1)", "d3's lower product (2 f1 − f2)", "the third-order
+    upper sideband (f2 + 2 f1)"; without the formula when none is given."""
+    tail = f" ({formula})" if formula else ""
+    if name.startswith("d"):
+        o, _, side = name.partition(" ")
+        return f"{o}'s {'lower' if side == 'low' else 'upper'} product{tail}" if side else f"{o}{tail}"
+    if "," in name:
+        o = int(name.split(",")[0])
+        return f"the {E._ordinal(o)}-order {'lower' if '−' in name else 'upper'} sideband{tail}"
+    return f"the product {name}"
+
+
+def _and(items: List[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _spacing_bins(std: str, g: dict, kind: str, fs: int, n: int, mains: float) -> Tuple[int, float]:
+    """(bins, Hz) of what separates a pair's first products from its tones at an n-point FFT: the lower tone for
+    sidebands, the tones' spacing for difference tones (each tone bin-centred for that FFT, as it plays)."""
+    a, b, _ = tones(std, fs, n, dict(g, _mains=mains))
+    gap = a if kind == "Sidebands" else b - a
+    return int(round(gap / (fs / n))), gap
+
+
+def _refuse_unreadable_pair(std: str, g: dict, f1: float, f2: float, how: dict, fs: int, n: int, mains: float) -> None:
+    """MeasureError for a pair whose products can't be read apart: (a) the lower tone (sidebands) or the tones' spacing
+    (difference tones) under CLEAR_BINS bins of the FFT, so the first products sit inside a tone's own lobe (a clean
+    loopback read 1 to 28 % IMD); (b) at one level or against level, two products of different orders on one line (10
+    + 15 kHz: f2 - f1 and 2 f1 - f2 are both 5 kHz, read as d2 and again as d3). Against frequency each point is moved
+    or left out instead (pairs_across)."""
+    kind = how["kind"]
+    bins, gap = _spacing_bins(std, g, kind, fs, n, mains)
+    if bins < CLEAR_BINS:
+        sizes = [int(v) for v in SCHEMA["imd"]["fft"].choices]
+        bigger = next((m for m in sorted(sizes) if m > n and _spacing_bins(std, g, kind, fs, m, mains)[0] >= CLEAR_BINS), None)
+        at = f"at {fs / 1000:g} kHz on {n} points"
+        if kind == "Sidebands":
+            what = (f"The lower tone ({W.hz(gap)}) spans only {bins} FFT bins {at}, so its first sidebands lie {bins} bins from "
+                    f"the upper tone and can't be read apart from its lobe ({CLEAR_BINS} bins are needed).")
+        else:
+            what = (f"The tones are only {bins} FFT bins apart ({W.hz(gap)}) {at}, so the products beside the pair lie {bins} "
+                    f"bins from a tone and can't be read apart from its lobe ({CLEAR_BINS} bins are needed).")
+        if bigger:
+            fix = f" Choose an FFT of {bigger} points or more, or a lower rate."
+        elif fs > min(SW.P.SAMPLE_RATES):
+            fix = " Choose a lower rate, or " + ("a higher lower tone." if kind == "Sidebands" else "tones further apart.")
+        else:
+            fix = " Choose " + ("a higher lower tone." if kind == "Sidebands" else "tones further apart.")
+        raise E.MeasureError(what + fix)
+    if g.get("mode") == "Frequency":
+        return
+    def on_products(cs):
+        return [c for c in cs if not c["on"].startswith("the ")]      # on another product, not on a tone or a harmonic
+    every = product_clashes(std, f1, f2, fs, n, kind, how["max_order"])
+    clash = on_products(every)
+    if not clash:
+        return
+    a = clash[0]
+    b = next(c for c in every if c["name"] == a["on"])                # within CLEAR_BINS of a: left out too, for some cause
+    lo, hi = sorted((a, b), key=lambda c: c["order"])
+    ok = next((m for m in (9, 7, 5, 3, 2) if m < how["max_order"] and not on_products(product_clashes(std, f1, f2, fs, n, kind, m))), 2)
+    raise E.MeasureError(f"For {W.hz(f1)} + {W.hz(f2)}, {_product_words(lo['name'], lo['formula'])} and "
+                         f"{_product_words(hi['name'], hi['formula'])} both fall at {W.hz(lo['hz'])}: one line can't be read as "
+                         f"two orders. Move a tone (pairs in a ratio of small whole numbers, such as 2:3, do this), or read up "
+                         f"to the {E._ordinal(ok)} order only (Read up to order).")
+
 
 
 def acquire(ctx: E.Ctx) -> E.Raw:
@@ -798,7 +942,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         pplan = periodic_plan(std, fs, n)
         unit, unit_rms = periodic_wave(std, pplan, n)
         crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
-    if std == "CCIF" and len(products(std, f1, f2, fs)) < 3:
+    if std not in PERIODIC and std not in DIM:
+        _refuse_unreadable_pair(std, g, f1, f2, how, fs, n, float(s["noise"]["mains"]))
+    if std == "CCIF" and len(products(std, f1, f2, fs, n=n)) < 3:
         raise E.MeasureError(f"CCIF's 21 kHz product needs a higher sample rate than {fs // 1000} kHz.")
     dim_db = None
     if std in DIM:
@@ -807,7 +953,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                                  f"more, not {fs // 1000} kHz. Change it on the Analyzer page.")
         unit, dim_db = dim_unit(fs, n, f1, f2, DIM[std])
         how = dict(how, peak_db=dim_db)
-    if std == "Custom" and not products(std, f1, f2, fs, how["kind"], how["max_order"]):
+    if std == "Custom" and not products(std, f1, f2, fs, how["kind"], how["max_order"], n=n):
         raise E.MeasureError("None of this pair's products can be read: they fall on the tones themselves or above the band. "
                              "Move the tones apart, or choose the other kind of product.")
     drive, levels, targets = plan(s)
@@ -1009,6 +1155,37 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     return E.add_floor(ctx, raw, n) if g["mode"] != "Single" and g.get("floor", "On") == "On" and not cancelled else raw
 
 
+def one_product_checks(std: str, f1: float, f2: float, fs: int, n: int, how: dict) -> List[dict]:
+    """Warnings for the orders read from fewer products than they have: a product on a tone, on a tone's harmonic or
+    on another product is left out (product_clashes), and its order is the sum of the rest (one of an equal pair
+    gone: 6.02 dB low added as voltages, 3.01 as powers), or not read at all."""
+    lost = product_clashes(std, f1, f2, fs, n, how["kind"], how["max_order"])
+    if not lost:
+        return []
+    read = products(std, f1, f2, fs, how["kind"], how["max_order"], n=n)
+    volts = how.get("sum", "volts") != "power" and how["kind"] != "DIM"
+    out = []
+    for o in sorted({c["order"] for c in lost}):
+        mine = [c for c in lost if c["order"] == o]
+        kept = [p for p in read if p[2] == o]
+        one = len(mine) == 1
+        ons = list(dict.fromkeys(c["on"] if c["on"].startswith("the ") else _product_words(c["on"]) for c in mine))
+        gone = (f"its product{'' if one else 's'} at " + _and([f"{W.hz(c['hz'])} ({c['formula']})" for c in mine])
+                + f" {'lies' if one else 'lie'} on " + _and(ons))
+        if kept:
+            whole = len(kept) + len(mine)
+            low = (20 if volts else 10) * math.log10(whole / len(kept))
+            fr = (f"one product alone ({W.hz(kept[0][1])})" if len(kept) == 1 else
+                  f"{len(kept)} of its {whole} products")
+            out.append({"level": "warn", "text": f"d{o} is read from {fr}: {gone}, so d{o} leaves {'it' if one else 'them'} out and "
+                                                 f"reads low ({low:.1f} dB low where the products are equal)."})
+        else:
+            out.append({"level": "warn", "text": f"d{o} isn't read for this pair: {gone}, and can't be read apart from "
+                                                 f"{'it' if len(ons) == 1 else 'them'}."})
+    return out
+
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta, fs = raw.meta, raw.fs
     std, f1, f2 = meta["std"], meta["f1"], meta["f2"]
@@ -1140,6 +1317,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     f"{'lie' if len(hit) > 1 else 'lies'} on a multiple of the {mains:g} Hz mains: the device's own supply "
                                                     "ripple or hum on the high tone lands there and reads as IMD. A pass with the high tone alone shows "
                                                     "the ripple sidebands by themselves."})
+    if std not in PERIODIC and meta["mode"] != "Frequency" and raw.arrays["L"].shape[-1] > 0:
+        checks += one_product_checks(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how)
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     extras = multitone_extras(raw, meta["plan"], played) if std == "Multitone" and single and meta.get("plan") else {}

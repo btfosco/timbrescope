@@ -2321,6 +2321,17 @@ carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`, and `orderBounds 
 when nothing of it is seen (its products' detection thresholds, summed as the reading is; together they make `bound`),
 so an order below the noise reads `<` its own bound (the window's tiles and the readings: one `<` an order).
 
+A product is read only where it lies 9 bins of the FFT used (twice the window's lobe, and one) clear of both tones, of
+every other product of the orders read, and of the tones' own harmonics (2nd to 10th), 18 bins clear of 0 Hz and under
+0.45 × the rate. A difference that comes out below zero is the line at its positive frequency and is read there (600 Hz
++ 1.7 kHz: 2f1 − f2 is the line at 500 Hz); `products[].hz` is never negative. A pair is refused (an error naming the
+FFT size that would separate it) when the lower tone (`Sidebands`) or the tones' spacing (`Difference`) is under 9 bins,
+since the first products then sit inside a tone's own lobe; and, at one level or against level, when products of two
+orders read fall on one line (10 + 15 kHz: f2 − f1 and 2f1 − f2 both at 5 kHz), the error naming the line and the order to
+read up to instead. Only a pair of your own can trip either at the FFT sizes offered. Where an order's product lies on a
+tone or a tone's harmonic and is left out (or, read again with more orders, on another product), `checks` warns that
+the order is read from the rest (6.02 dB low added as voltages, 3.01 as powers, where the two are equal) or not read.
+
 Read by sidebands (SMPTE, DIN, or `Custom` with `Sidebands`), each channel also carries `amfm {am, fm, orders}`: the
 products split by their phases into an AM part (the high tone's level moving with the low tone) and an FM part (its
 phase moving), after Cabot. Each order's pair f2 ± n·f1 is read without a window (the tones sit on bins), turned to the
@@ -2375,7 +2386,9 @@ second order), `"3"` the four with k even (the sine against two of them, third o
 
 `imd.mode` `Frequency` holds the level (`level`, or `outV`/`outW`) and moves the
 tones through `imd.fStart`..`imd.fStop` (`imd.fPts`): a difference pair keeps its spacing and steps its centre, a
-sideband pair keeps its low tone and steps the upper one; points whose tones or products leave the band are left out.
+sideband pair keeps its low tone and steps the upper one; points whose tones or products leave the band are left out,
+and where a product of the orders read would lie on a tone, a tone's harmonic or another product (within 9 bins), the
+upper tone is moved by whole bins (20 at most) until none does, or the point is left out.
 Each step then carries `f` (where it is drawn), `f1`, `f2`; the results' `mode` is `Frequency`, the channels add
 `worstAt`, and the noise-floor trace (`floorOff`) is read where each step's own products fall. Two tones only.
 
