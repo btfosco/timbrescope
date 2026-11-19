@@ -1925,3 +1925,122 @@ def test_the_hookup_sheet_sends_the_key_of_the_checks_it_showed_and_asks_again_w
     assert ans["sent"] == [["/api/v1/hookup/confirm", {"checks": [True] * len(before["checks"]), "key": before["key"], "by": "the window"}]]
     assert ans["open"] and ans["key"] == after["key"] and ans["ticks"] == [False] * len(after["checks"]), ans
     assert ans["toast"] == "The hookup changed since these checks were shown: tick them again as they are now."
+
+
+# -- runs laid on the graph: in the run on show's units, every data line, or said why not ---------------------------------
+def _laid(tmp, c, ctl, page, main, ovs, extra=""):
+    """The window's graph for `page` showing `main` ({runId, results, ...}) with the runs in `ovs` ({id: results}) laid
+    on it: each series' colour, width, size and reach, what the model left off, and the graph's head."""
+    body = ("QA.S.results[" + json.dumps(page) + "] = " + json.dumps(main) + "; QA.S.server.view.page = " + json.dumps(page) + ";"
+            + " QA.S.server.current = QA.S.server.current || {}; QA.S.server.current[" + json.dumps(page) + "] = " + json.dumps(main.get("runId")) + ";"
+            + " QA.S.overlayData = {}; QA.S.server.overlays[" + json.dumps(page) + "] = " + json.dumps(list(ovs)) + ";")
+    for oid, res in ovs.items():
+        body += ("QA.S.overlayData[" + json.dumps(oid) + "] = { key: 'k', page: " + json.dumps(page) + ", id: " + json.dumps(oid)
+                 + ", created: '2026-11-18T10:00:00', res: " + json.dumps(res) + " };")
+    body += extra + """
+      QA.report = function (where, e) { throw e; };                     // a graph that fails says why here
+      document.getElementById('plot').clientWidth = 0; QA.graph.render(""" + json.dumps(page) + """); var M = QA.graph.model();
+      return { xUnit: M.xUnit, yUnit: M.yUnit, left: M.ovLeftOut || [], head: document.getElementById('graphHead').innerHTML,
+        series: M.series.map(function (s) {
+          var p = (s.pts || []).filter(function (q) { return q[1] !== null && isFinite(q[1]); });
+          var ys = p.map(function (q) { return q[1]; }), xs = p.map(function (q) { return q[0]; });
+          return { color: s.color, type: s.type, n: p.length, ymax: ys.length ? Math.max.apply(null, ys) : null, xmax: xs.length ? Math.max.apply(null, xs) : null };
+        }) };"""
+    return run(tmp, c, ctl, body)
+
+
+def _ov(ans):
+    return [s for s in ans["series"] if s["color"].startswith("--ov")]
+
+
+def test_a_run_laid_on_the_waveform_or_hum_is_drawn_in_the_unit_of_the_run_on_show(app):
+    """reports2-1 (the window): a 1.42 V tone laid on a 141 mV one was drawn as ±1.42 on the mV axis, and 3 mV of hum
+    on a 0.3 mV run as ±4.26 on the µV axis: each run's own unit, unconverted."""
+    import copy
+    import math
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(thd={"fft": 8192, "view": "Waveform", "level": 0.0})
+    c.run("thd", wait=True)
+    loud = c.results("thd")
+    c.set(thd={"level": -20.0})
+    c.run("thd", wait=True)
+    quiet = c.results("thd")
+    peak = max(abs(v) for v in loud["results"]["graph"]["waveform"]["L"])
+    assert 1.3 < peak < 1.5
+    ans = _laid(tmp, c, ctl, "thd", quiet, {loud["runId"]: loud["results"]})
+    assert ans["yUnit"] == "mV" and len(_ov(ans)) == 2
+    assert all(s["ymax"] == pytest.approx(1000 * max(loud["results"]["graph"]["waveform"][ch]), rel=1e-6) for s, ch in zip(_ov(ans), ("R", "L")))
+    # the other way round: the quiet run on the volts axis, at about 0.14
+    ans = _laid(tmp, c, ctl, "thd", loud, {quiet["runId"]: quiet["results"]})
+    assert ans["yUnit"] == "V" and all(0.12 < s["ymax"] < 0.16 for s in _ov(ans))
+    # Hum: 3 mV RMS laid on 0.3 mV RMS, on the µV axis at about 4243 (each run its own unit before: 4.24)
+    c.set(noise={"fft": 8192, "view": "Hum"})
+    c.run("noise", wait=True)
+    base = c.results("noise")
+    w = base["results"]["graph"]["mains"]
+    n, dt = len(w["L"]), w["dt"]
+
+    def hum(rms, rid):
+        r = copy.deepcopy(base)
+        for ch in ("L", "R"):
+            r["results"]["graph"]["mains"][ch] = [rms * math.sqrt(2) * math.sin(2 * math.pi * 60 * i * dt) for i in range(n)]
+        r["runId"] = rid
+        return r
+    small, big = hum(0.3e-3, "r0090"), hum(3e-3, "r0091")
+    ans = _laid(tmp, c, ctl, "noise", small, {"r0091": big["results"]})
+    assert ans["yUnit"] == "µV" and len(_ov(ans)) == 2 and all(4100 < s["ymax"] < 4250 for s in _ov(ans))
+    ans = _laid(tmp, c, ctl, "noise", big, {"r0090": small["results"]})
+    assert ans["yUnit"] == "mV" and all(0.41 < s["ymax"] < 0.425 for s in _ov(ans))
+    assert ans["left"] == [] and "not drawn here" not in ans["head"]
+
+
+def test_readings_over_time_laid_on_another_keep_their_time_and_the_balance_is_laid_on_too(app):
+    """reports2-1 (the window): a 320 s run (drawn in minutes) laid on a 120 s one ended at x = 5.33 on the seconds axis;
+    the Balance view's line (the accent's colour) was never laid on at all; a run that can't be put on the same axis
+    is named in the legend with why it isn't drawn, not drawn wrongly or silently left off."""
+    import copy
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(trend={"duration": 40.0, "every": 10, "fft": 8192})
+    c.run("trend", wait=True)
+    base = c.results("trend")
+    t = base["results"]["graph"]["t"]
+
+    def lasting(sec, rid):
+        r = copy.deepcopy(base)
+        r["results"]["graph"]["t"] = [v * sec / t[-1] for v in t]
+        r["runId"] = rid
+        return r
+    short, long_ = lasting(120.0, "r0090"), lasting(320.0, "r0091")
+    ans = _laid(tmp, c, ctl, "trend", short, {"r0091": long_["results"]})
+    assert ans["xUnit"] == "seconds" and _ov(ans) and all(s["xmax"] == pytest.approx(320.0) for s in _ov(ans))
+    ans = _laid(tmp, c, ctl, "trend", long_, {"r0090": short["results"]})
+    assert ans["xUnit"] == "minutes" and _ov(ans) and all(s["xmax"] == pytest.approx(2.0) for s in _ov(ans))
+    # Balance: one line, right less left, laid on as one more series
+    c.set(trend={"show": "Balance"})
+    alone = _laid(tmp, c, ctl, "trend", short, {})
+    ans = _laid(tmp, c, ctl, "trend", short, {"r0091": long_["results"]})
+    assert len(ans["series"]) == len(alone["series"]) + 1 and len(_ov(ans)) == 1 and _ov(ans)[0]["xmax"] == pytest.approx(320.0)
+    # a run by hand, against what was stepped: not on a time axis; its legend entry says why it isn't drawn
+    c.set(trend={"show": "Level"})
+    hand = copy.deepcopy(long_["results"])
+    hand["hand"] = {"what": "Volume", "numeric": True, "labels": [str(i) for i in range(len(t))]}
+    ans = _laid(tmp, c, ctl, "trend", short, {"r0092": hand})
+    assert _ov(ans) == [] and ans["left"] == [{"id": "r0092", "why": "against Volume, not seconds"}]
+    assert "r0092" in ans["head"] and "(not drawn here: against Volume, not seconds)" in ans["head"]
+
+
+def test_the_whole_recording_of_a_pop_run_is_laid_on_as_its_outline(app):
+    """reports2-1 (the window): the Whole recording view draws each channel as an outline of thinner lines, which the
+    overlay never took (only lines as wide as a channel's usual one were): the legend named a run the graph didn't show."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(pop={"duration": 2.0, "view": "Whole recording"})
+    c.run("pop", wait=True)
+    main = c.results("pop")
+    alone = _laid(tmp, c, ctl, "pop", main, {})
+    ans = _laid(tmp, c, ctl, "pop", main, {"r0090": main["results"]})
+    mine = [s for s in alone["series"] if s["color"] in ("--trace-l", "--trace-r")]
+    assert len(mine) == 4 and len(_ov(ans)) == 4 and ans["left"] == []
+    assert sorted(s["ymax"] for s in _ov(ans)) == pytest.approx(sorted(s["ymax"] for s in mine))

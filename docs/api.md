@@ -2118,7 +2118,9 @@ withdraws the hookup when it ends.
 
 `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
 window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
-channel the fainter line. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
+channel the fainter line. The window draws each in the units of the run on show, converting where a view picks its
+unit run by run (V, mV or µV; seconds or minutes; % or ppm); one it can't draw there (another quantity across or up, or
+no lines in that view) keeps its legend entry, which says it is not drawn here and why. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
 graph), `zoom {x0, x1, y0, y1}` in the axes' own units, `title` and `stamp` (`true`: the date, the run ids and the
 project along the bottom; or your own text), besides `width` and `height` in pixels; the window's PNG button sends its
 overlays, its zoom and a stamp.
