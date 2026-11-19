@@ -217,6 +217,52 @@ def _white(rng, n, floor_dbv=-116.7):
     return rng.normal(0.0, 10 ** (floor_dbv / 20) * np.sqrt((FS / 2) / 19980.0), n)
 
 
+def test_a_hum_family_at_the_other_nominal_is_said_and_never_read_as_hiss():
+    """tones2-1: 50, 100 and 150 Hz pickup (-78.7 dBV of hum over -116.7 dBV of hiss) on a project left at Mains 60
+    read 'hiss, with no hum to speak of', the lines listed as spurs, and no check, at most FFT sizes; the reverse never
+    had one. The mains as read is said, the hum at the project's withheld, and the lines named as the other's mains."""
+    from app.headline import headline
+    for project, fam, sizes in ((60, 50.0, ((32768, 1), (32768, 4), (65536, 1), (131072, 1))), (50, 60.0, ((32768, 1), (65536, 1)))):
+        hum = [(fam, 1e-4), (2 * fam, 3e-5), (3 * fam, 5e-5)]
+        for fft, avg in sizes:
+            r = measured(hum, "noise", fft=fft, avg=avg, range=0, mains=project)
+            why = (project, fft, avg)
+            assert any(f"Set Mains to {fam:g} Hz" in k["text"] for k in r["checks"]), why
+            assert r["mainsFound"] == {"L": None, "R": None}, why
+            text = headline("noise", r)["text"]
+            assert "no hum to speak of" not in text and f"stand at {fam:g} Hz, not the project’s {project}" in text, (why, text)
+            for c in "LR":
+                ch = r["channels"][c]
+                assert ch["hum"] is None and ch["hiss"] is None and ch["humShare"] is None and ch["humOther"] == pytest.approx(fam, abs=0.05), why
+                for sp in ch["spurs"]:
+                    if min(abs(sp["hz"] - k * fam) for k in (1, 2, 3)) < 1.0:
+                        assert sp["what"].startswith("mains × ") and sp["what"].endswith(f"({fam:g} Hz)"), (why, sp)
+            rows = {row[0]: row[1:] for row in readings_rows("noise", r)}
+            assert rows["Hum is mostly"][0].startswith(f"not read: the mains reads {fam:g} Hz") and rows["Hiss (the rest)"][0] == "—", why
+    # the project's own mains: no check, the hum read
+    r = measured([(60.0, 1e-4), (120.0, 3e-5), (180.0, 5e-5)], "noise", fft=32768, avg=1, range=0)
+    assert not any("Set Mains" in k["text"] for k in r["checks"]) and r["channels"]["L"]["hum"] == pytest.approx(-78.7, abs=0.3)
+    assert r["mainsFound"]["L"] == pytest.approx(60.0, abs=0.05) and "humOther" not in r["channels"]["L"]
+
+
+def test_level_and_distortion_says_the_mains_reads_at_the_other_nominal():
+    """tones2-1: the same 50 Hz hum on a 1 kHz tone, project at 60: 'THD+N is made of' read noise 100 %, no check."""
+    from app.headline import headline
+    hum = [(50.0, 1e-4), (100.0, 3e-5), (150.0, 5e-5)]
+    r = measured(hum, "thd", fft=32768, range=0, level=-6.0, xtalk="Off")
+    assert any("Set Mains to 50 Hz" in k["text"] for k in r["checks"])
+    m = r["channels"]["L"]["made"]
+    assert m["humOther"] == pytest.approx(50.0, abs=0.05) and m["most"] == "humNoise" and m["share"]["noise"] is None and m["share"]["humNoise"] > 0.99
+    assert all(sp["what"] != "spur" for sp in r["channels"]["L"]["spurs"] if min(abs(sp["hz"] - k * 50.0) for k in (1, 2, 3)) < 1.0)
+    assert "hum and noise (the mains reads 50 Hz, not the project’s 60)" in headline("thd", r)["text"]
+    rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
+    assert rows["THD+N is made of: noise"][0] == "—" and rows["THD+N is made of: hum and noise, not told apart"][0].startswith("100 %")
+    # a tone of its own at 50 Hz (or 100) is the tone, not a mains: no check
+    for f in (50.0, 100.0):
+        r = measured(None, "thd", fft=32768, range=0, level=-6.0, xtalk="Off", freq=f)
+        assert not any("Set Mains" in k["text"] for k in r["checks"]) and not r["channels"]["L"]["made"].get("humOther"), f
+
+
 def test_noise_alone_seldom_reads_a_mains_and_ripple_reads_it_from_its_own_lines():
     """tones2-18: a single bin 10 dB over the median within 1.5 Hz 'found' a mains in 1 to 2.7 % of noise-only spectra
     (the skirt of a line outside the search too); with ripple only (120 and 240 Hz) the multiples were then sought off

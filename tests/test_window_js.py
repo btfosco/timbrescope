@@ -2098,3 +2098,27 @@ def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatev
     ans = _laid(tmp, c, ctl, "noise", main, {b["runId"]: old})
     assert _ov(ans) == [] and ans["left"] == [{"id": b["runId"], "why": "no density in this run"}]
     assert "(not drawn here: no density in this run)" in ans["head"]
+
+
+def test_the_hum_tiles_say_the_mains_reads_at_the_other_nominal_not_no_hum(app):
+    """tones2-1: with 50 Hz hum on a project at 60 the Hum and hiss tile said 'no hum found' and the Largest hum line
+    'at 60 Hz'; and THD+N's make-up was all noise. Where the result says the mains reads at the other nominal, the
+    tiles say that, and a dash."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 32768}, thd={"fft": 32768, "xtalk": "Off"})
+    c.run("noise", wait=True)
+    c.run("thd", wait=True)
+    noise, thd = c.results("noise"), c.results("thd")
+    for ch in noise["results"]["channels"].values():
+        ch.update(hum=None, hiss=None, humShare=None, humKind=None, humLines=[], lines=[], biggestLine=None, humOther=50.012)
+    for ch in thd["results"]["channels"].values():
+        ch["made"] = {"thd": None, "humNoise": -80.0, "hum": None, "noise": None, "share": {"thd": 0.0, "humNoise": 1.0, "hum": None, "noise": None},
+                      "most": "humNoise", "humLines": [], "humKind": None, "humCoarse": False, "humOther": 50.012, "mains": 60.0}
+    ans = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; QA.S.results.thd = " + json.dumps(thd)
+              + "; return { noise: QA.tiles('noise'), thd: QA.tiles('thd') };")
+    t = ans["noise"].replace("−", "-")
+    assert "mains reads 50 Hz: set Mains · hum and hiss -" in t and "The mains reads 50 Hz, not the project’s 60: set Mains under Hum" in t
+    assert "no hum found" not in t and "no hum line found" not in t
+    assert "hum and noise " not in ans["thd"] and "The mains reads 50 Hz, not the project’s 60: hum is given with the noise" in ans["thd"]
+    assert "100" in ans["thd"] and "noise 100" not in ans["thd"]
