@@ -3856,6 +3856,29 @@ def test_a_project_s_limit_that_fails_its_check_is_left_out_alone_and_the_window
     assert [r["max"] for r in ctl.settings["moreLimits"]["rules"]] == [-60]
 
 
+def test_a_project_at_another_rate_still_says_in_the_window_what_was_left_out(ctl):
+    """api-f02-b7-2, api-f02-b7-3: a project opened at another sample rate connected the analyzer again, and that cleared
+    the error saying which limits were left out (only the log said it); the line also ended '..' and joined '.;'."""
+    import json as _json
+    good = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -60}
+    bad = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": 5, "max": 1}
+    path = ctl.session.path
+    ctl.close_project()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["moreLimits"] = {"rules": [good, bad], "curves": {"fr": {"points": [[20, 1, -1], [30, 0, 0]]}}}
+    data["settings"]["analyzer"]["rate"] = 96000
+    f.write_text(_json.dumps(data))
+    ctl.new_project("Other")
+    assert ctl.qa.connected and ctl.qa.sample_rate == 48000
+    ctl.open_project(str(path))
+    assert ctl.qa.connected and ctl.qa.sample_rate == 96000
+    err = ctl.state()["error"]
+    assert err and err.startswith("Left out of this project's settings, as they couldn't be used: ")
+    assert "Limit 2" in err and "limit curve of Frequency response" in err
+    assert ".." not in err and ".;" not in err and err.endswith(".")
+
+
 def test_a_setup_s_refused_limit_or_limit_curve_leaves_the_one_in_force(ctl):
     """api-f02-b7-1: a setup whose limit curve, or one of its limits on readings, failed its check took the one in force
     with it: frequency response runs were then graded against no curve, and a setup whose only limit was refused left

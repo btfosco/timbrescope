@@ -7967,10 +7967,10 @@ class Controller:
         self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
         if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
+        self._analyzer_follows(a_old)                  # first: connecting again at the project's rate clears the error
         if left and self.error is None:                # said in the window too, not only in the log
             self.error = (f"Left out of this project's settings, as {'it' if len(left) == 1 else 'they'} couldn't be used: "
-                          + "; ".join(left) + ".")
-        self._analyzer_follows(a_old)
+                          + "; ".join(x.rstrip(".") for x in left) + ".")
         self._bump()
 
     def _error_is_analyzers(self) -> bool:
