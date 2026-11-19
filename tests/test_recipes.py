@@ -1297,3 +1297,53 @@ def test_a_step_graded_pass_or_fail_only_stays_so_in_the_rounds_its_recording_is
         assert [m["state"] for m in v["more"]] == ["pass"]
         assert rec["recipe"]["marginal"] is False
     c.shutdown()
+
+
+def _phono_gain_then_noise():
+    """The first two steps of the solid-state phono recipe, as a recipe of one's own: gain at 5 mV, then the noise with
+    the inputs shorted as S/N against the output for 5 mV (snrRef fromGain)."""
+    import json
+    from pathlib import Path
+    phono = json.loads((Path(RC.__file__).parent / "recipes" / "phono-solid.json").read_text())
+    steps = phono["steps"][:2]
+    for st in steps:
+        for m in ("thd", "noise"):
+            if m in st["settings"]:
+                st["settings"][m].update(fft=8192, avg=2)
+    return {"name": "Phono gain then noise", "device": "phono", "session": {"dut": "device"},
+            "levels": phono["levels"], "steps": steps}
+
+
+@pytest.mark.parametrize("chan", ["Both", "Left"])
+def test_a_noise_step_s_reference_from_the_gain_counts_only_the_channels_played(tmp_path, chan):
+    """A flat 40 dB stage, 5 mV in (-46.02 dBV): the output for it is -6.02 dBV, and the S/N about 90 dB, whether both
+    channels are wired or only the left (Signal path: Left). The right input, carrying no tone, reads a 'gain' of about
+    -83 dB: counted in, the reference was -67.6 dBV and the S/N 28.5 dB, a false Fail against 70 dB."""
+    c = controller(tmp_path, dut_gain_db=40.0, dut_noise=20e-6)
+    c.patch_settings({"session": {"dut": "device", "device": "Flat 40 dB stage"}, "path": {"chan": chan}})
+    confirm(c)
+    rid = c.save_recipe(_phono_gain_then_noise())["id"]
+    j, _ = through(c, c.run_recipe(rid, show=False))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    thd = c.run_record(j["results"][0]["runId"])["results"]
+    assert abs(thd["channels"]["L"]["gain"] - 40.0) < 0.05
+    rec = c.run_record(j["results"][1]["runId"])
+    assert abs(rec["results"]["snrRef"] - (-6.02)) < 0.05, rec["results"]["snrRef"]
+    assert abs(rec["results"]["channels"]["L"]["snr"] - 90.0) < 1.0
+    assert rec["verdict"]["pass"] is True
+    c.shutdown()
+
+
+def test_the_gain_a_later_step_takes_is_of_the_channels_the_level_and_distortion_step_played(tmp_path):
+    """_recipe_prior on a Level & distortion record whose tone played the left channel alone: the right input's reading
+    (-83 dB, no tone in it) is not a gain of the device."""
+    from types import SimpleNamespace
+    c = controller(tmp_path)
+    recs = {"r1": {"results": {"tone": {"channels": "L"}, "channels": {"L": {"gain": 40.0}, "R": {"gain": -83.07}}}},
+            "r2": {"results": {"channelsPlayed": "LR", "channels": {"L": {"gain": 40.0}, "R": {"gain": 38.0}}}}}
+    c.run_record = lambda rid: recs[rid]
+    prior = c._recipe_prior(SimpleNamespace(results=[{"measurement": "thd", "runId": "r1", "pass": 0}]))
+    assert prior == {"gainDb": 40.0, "gainTopDb": 40.0}
+    prior = c._recipe_prior(SimpleNamespace(results=[{"measurement": "thd", "runId": "r2", "pass": 0}]))
+    assert prior == {"gainDb": 39.0, "gainTopDb": 40.0}
+    c.shutdown()

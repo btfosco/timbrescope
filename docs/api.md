@@ -1416,8 +1416,8 @@ own level plays beside it in place of the page's (`{"tvf": {"nest": "", "emph": 
 ...}`: see `base`).
 
 A token inside `fromGain` is the input's, in its `else` as in its `mv`, where a token as the `else` of `rated` or
-`ratedDbv` takes its setting's side. `fromGain` is the output that the gain a Level & distortion step measured makes of
-an input level (`mv`), and its `else` stands in for that output when no gain was measured: the same input level with a
+`ratedDbv` takes its setting's side. `fromGain` is the output that the gain a Level & distortion step measured (the mean
+of the channels it played: an input it played nothing into reads no gain) makes of an input level (`mv`), and its `else` stands in for that output when no gain was measured: the same input level with a
 gain assumed, in the token's `dB`. The phono recipes put it so: `{"fromGain": {"mv": {"level": "mV"}, "else": {"level":
 "dBV", "dB": 40}}}` on `noise.snrRef` is the output for the cartridge level, or that level and 40 dB of gain, so the one
 level, the cartridge's, drives both. A level bound there and to an output setting as well is refused, as any level

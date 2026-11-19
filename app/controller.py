@@ -4733,7 +4733,8 @@ class Controller:
             if r.get("measurement") == "thd" and r.get("runId"):
                 try:
                     res = self.run_record(r["runId"])["results"]
-                    gains = [ch["gain"] for ch in (res.get("channels") or {}).values() if ch and ch.get("gain") is not None]
+                    played = E.graded_channels("thd", res)     # an input the generator didn't play into reads no gain
+                    gains = [ch["gain"] for c, ch in (res.get("channels") or {}).items() if c in played and ch and ch.get("gain") is not None]
                     if gains:
                         out["gainDb"] = sum(gains) / len(gains)
                         out["gainTopDb"] = max(gains)
@@ -4882,7 +4883,8 @@ class Controller:
             if gains:
                 return {"hz": float(d["probeHz"]), "gain": max(gains)}
         if m == "thd" and raw.meta.get("tone") and raw.meta.get("f"):
-            gains = [float(ch["gain"]) for ch in (results.get("channels") or {}).values() if ch and ch.get("gain") is not None]
+            played = E.graded_channels("thd", results)
+            gains = [float(ch["gain"]) for c, ch in (results.get("channels") or {}).items() if c in played and ch and ch.get("gain") is not None]
             if gains:
                 return {"hz": float(raw.meta["f"]), "gain": max(gains)}
         return None
