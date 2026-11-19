@@ -321,3 +321,68 @@ def test_a_live_block_past_the_inputs_limit_disarms_and_fades_the_outputs_out(wh
     with pytest.raises(NotArmed) as e:
         qa.live(block=N, tone_hz=1000, tone_dbv=-40.0)
     assert "the outputs were silenced" in str(e.value)
+
+
+# -- a tone change while the segment ends for a register change waits for the next segment (safety2-9) ----------------
+
+def _at_once(live, *cmds):
+    """Commands landing in one batch, as a level change does when it follows a range change within a chunk."""
+    with live._lock:
+        live._cmds.extend(cmds)
+
+
+def test_a_level_change_while_an_input_range_change_waits_doesnt_hold_the_range_change_off():
+    qa, fake = setup()
+    qa.set_input_range(0)
+    with qa.live(block=N, tone_hz=1000, tone_dbv=-20.0, channels="L", wait_when_full=True) as live:
+        take(live, 2, settled=True)
+        _at_once(live, ("range", 6), ("tone", live._checked(1000, -18.0, "L"), qa.output_range))
+        new = take(live, 2, settled=True, where=lambda b: b.input_range == 6)
+    assert all(b.segment >= 2 and b.tone_dbv == -18.0 for b in new)      # the range changed, and the new level plays
+    for b in new:
+        check_level_and_phase(b, -18.0, fake.latency_frames(b.fs))
+    assert fake.stream_writes == []                                     # registers only with the stream stopped
+
+
+def test_two_quick_level_changes_the_first_needing_another_output_range_end_on_the_second():
+    qa, fake = setup()
+    qa.set_input_range(6)
+    with qa.live(block=N, tone_hz=1000, tone_dbv=-30.0, channels="L", wait_when_full=True) as live:
+        take(live, 2, settled=True)
+        assert qa.output_range == -12
+        _at_once(live, ("tone", live._checked(1000, -5.0, "L"), -2), ("tone", live._checked(1000, -20.0, "L"), -12))
+        new = take(live, 2, settled=True, where=lambda b: b.segment >= 2)
+        assert all(b.tone_dbv == -20.0 and b.output_range == -12 for b in new)      # the latest level, on its own range
+        for b in new:
+            check_level_and_phase(b, -20.0, fake.latency_frames(b.fs))
+        live.set_tone(1000, -5.0)                                       # and later changes still take effect
+        b = take(live, 1, settled=True, where=lambda b: b.tone_dbv == -5.0)[0]
+        assert b.output_range == -2
+        check_level_and_phase(b, -5.0, fake.latency_frames(b.fs))
+    assert not live._registers
+
+
+def test_stop_fades_out_at_once_even_while_a_register_change_waits():
+    qa, fake = setup()
+    qa.set_input_range(0)
+    fake.keep_stream_out = True
+    live = qa.live(block=N, tone_hz=1000, tone_dbv=-20.0, channels="L", wait_when_full=True)
+    take(live, 2, settled=True)
+    _at_once(live, ("range", 6), ("tone", live._checked(1000, -18.0, "L"), qa.output_range))
+    t0 = time.monotonic()
+    live.stop()
+    assert time.monotonic() - t0 < 1.0 and not live.running and not live.stats.stop_late
+    l, r = played(fake)
+    assert np.all(l[-L.TAIL_CHUNKS * P.CHUNK_FRAMES:] == 0) and np.all(r == 0)
+    assert not fake.streaming and qa._live is None and qa.armed
+
+
+def test_a_stop_that_runs_out_of_time_disarms_and_says_so():
+    qa, fake = setup()
+    fake.keep_stream_out = True
+    live = qa.live(block=N, tone_hz=1000, tone_dbv=-20.0, channels="L", wait_when_full=True)
+    take(live, 2, settled=True)
+    live.stop(timeout=0.0)                                              # no time at all: the fallback ends it
+    assert live.stats.stop_late and not qa.armed and not live.running
+    l, _ = played(fake)
+    assert np.all(l[-L.TAIL_CHUNKS * P.CHUNK_FRAMES:] == 0)

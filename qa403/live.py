@@ -67,6 +67,7 @@ class LiveStats:
     underruns: int = 0             # times the output queue had run dry (the output may have gapped)
     segments: int = 0
     sounding: int = 0              # output frames played with the generator not silent: what the outputs carried, fades included
+    stop_late: bool = False        # stop() waited out its timeout and disarmed the output to end the session
 
 
 class _Generator:
@@ -306,11 +307,20 @@ class LiveSession:
         return item
 
     def stop(self, timeout: float = 5.0) -> None:
-        """Fade out, play a little silence, stop streaming. Safe to call twice."""
+        """Fade out, play a little silence, stop streaming. Safe to call twice. A session that hasn't ended within
+        `timeout` s is made to: the output is disarmed (the session fades out at once on that) and stats.stop_late says so."""
         with self._lock:
             self._stopping = True
-        if self._thread is not None and self._thread is not threading.current_thread():
-            self._thread.join(timeout)
+        th = self._thread
+        if th is not None and th is not threading.current_thread():
+            th.join(timeout)
+            if th.is_alive():
+                self.stats.stop_late = True
+                try:
+                    self.qa.disarm()
+                except Exception:
+                    pass
+                th.join(1.0)
         if self.qa._live is self:
             self.qa._live = None
 
@@ -388,7 +398,13 @@ class LiveSession:
             if c[0] == "tone":
                 _, t, rng = c
                 self._tone = t
-                if rng != self.qa.output_range:
+                if self._ending:
+                    # the segment is ending for a register change: the next one fades this tone in. Played now, it kept
+                    # the generator from going silent, so the segment never ended and the change never came. Its output
+                    # range goes with it, written even when it is the one in use, so the stream starts again.
+                    with self._lock:
+                        self._registers = [r for r in self._registers if r[0] != "out"] + [("out", rng)]
+                elif rng != self.qa.output_range:
                     self._end_for(("out", rng))
                 else:
                     g.tone(*t)
@@ -401,9 +417,10 @@ class LiveSession:
         if self._tone is not None and not self.qa.armed and not g.silent:
             self._tone = None                            # disarmed from outside: fade out at once
             g.quiet()
-        if stopping and not self._ending:
+        if stopping:                                     # whatever was ending already: stopping always fades out
             self._ending = True
-            g.quiet()
+            if not g.silent:
+                g.quiet()
 
     def _end_for(self, what) -> None:
         with self._lock:
