@@ -128,6 +128,38 @@ def test_the_creator_shows_what_a_step_that_sets_its_own_level_plays_beside_it(a
     assert c.schema()["alone"] == {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
 
 
+def test_the_creator_gives_a_noise_step_s_own_limit_the_unit_the_run_grades_it_in(app):
+    """A noise step's own limit is a level in dBV unless the step or its saved setup sets The limit grades to the S/N.
+    On a page left grading the S/N, the creator showed such a limit in dB (the page's grade) while the run graded it as a
+    level, so an S/N floor of 60 passed every device as noise at most +60 dBV. The creator now gives each step's limit the
+    unit the run grades it in (as the app's own limit_unit and step_patch work it out), its grade tagged With its limit."""
+    from app import recipes as RC
+    c, ctl, tmp = app
+    c.new_project("Creator", dut="none")
+    ctl.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": -46.0}})
+    ctl.save_preset("noise", "SNR", {"grade": "S/N against the reference"})
+    steps = [{"name": "Own limit", "meas": "noise", "limit": 60},
+             {"name": "Saved setup's S/N", "meas": "noise", "limit": 60, "preset": "SNR"},
+             {"name": "Its own S/N", "meas": "noise", "limit": 60, "settings": {"noise": {"grade": "S/N against the reference"}}},
+             {"name": "The project's", "meas": "noise"}]
+    raw = {"name": "Noise limits", "session": {"dut": "none"}, "steps": steps}
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'a.json'); QA.S.ui.creator = cr;"
+              " return [0, 1, 2, 3].map(function (i) { cr.open = i; var v = QA.creator.view(), u = /aria-label=\"The step’s limit, ([^\"]*)\"/.exec(v);"
+              " var x = QA.creator.ctx(cr, i), t = x.tag('noise', 'grade'); return [u && u[1], x.S.noise.grade, t && t.text]; });")
+    assert ans == [["dBV", "Level", "With its limit"], ["dB", "S/N against the reference", "The page’s"],
+                   ["dB", "S/N against the reference", "Set here"], ["dB", "S/N against the reference", "The page’s"]]
+    presets = ctl.store.presets()
+    assert [RC.limit_unit("noise", s.get("settings") or {}, RC.kept_settings(s, presets)) for s in steps[:3]] == ["dBV", "dB", "dB"]
+    # and the run grades each as the creator says
+    rid = c.save_recipe(dict(raw, steps=steps[:3]))["id"]
+    ctl.connect()
+    info = ctl.hookup_info()
+    ctl.confirm_hookup([True] * len(info["checks"]), by="the creator test")
+    job = c.run_recipe(rid, wait=True, timeout=120, show=False)
+    assert job["state"] == "done"
+    assert [r["verdict"]["atLeast"] for r in job["results"]] == [False, True, True]
+
+
 # -- the Recipes page: the run on show, one way of drawing it ---------------------------------------------------------------
 TWO = {"name": "Two steps", "session": {"dut": "device"},
        "steps": [{"name": "A quick reading", "meas": "thd", "base": "defaults", "settings": {"thd": {"fft": 8192}}},
