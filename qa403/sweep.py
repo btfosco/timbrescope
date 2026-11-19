@@ -109,7 +109,7 @@ class Step:
     raw: Optional[Tuple[np.ndarray, np.ndarray, int]] = None   # keep_raw: (IN L, IN R, block_start), for re-analysis
     n: int = 0                       # the step's FFT size; the recording holds `averages` blocks of it, end to end
     averages: int = 1
-    regulated: Optional[dict] = None  # a regulated sweep: {"tries", "held", "capped", "why", "lost", "ceilingTries"}: how the output was held at the target
+    regulated: Optional[dict] = None  # a regulated sweep: {"tries", "held", "capped", "why", "lost", "lostLast", "ceilingTries"}: how the output was held at the target
     spread_db: Optional[float] = None  # settling: how far apart the tries' fundamentals were, the largest on any input
 
 
@@ -402,7 +402,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     one channel": Metzler, AMH p.139); the held input's gain at the last step that heard its tone starts the next. Only
     a reading whose held input holds its tone (prove_tone) moves the generator up: one that doesn't (a dropped block, a
     muting relay, a sense lead off) leaves it where it is, or brings it down where another input heard its tone past
-    stop_level_dbv (the step's `regulated` says `lost`, and its proof takes it again or leaves it out). No move takes
+    stop_level_dbv; the step's `regulated` says `lost` either way, and `lostLast` where it was the reading that ended
+    the take (its proof then takes it again or leaves it out; one brought down is read again). No move takes
     any input whose tone stands clear past stop_level_dbv at the gain it just read, no step starts past it at the gains
     last heard on each input, and a reading past it at the gains it read (one whose gain rose since the step before,
     its held input's tone heard or not) is brought down to it before anything else (`why` "limit"); `ceilingTries`
@@ -513,8 +514,9 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if regulate is not None and not rec.overloaded:
                 # why: what capped it ("ceiling", "limit": stop_level_dbv at another input's gain); ceilingTries: the
                 # readings taken with the generator at the ceiling, whether or not a later one came back; lost: the held
-                # input heard no tone (a block dropped, a relay muted, a sense lead off): the generator was not raised
-                reg = {"tries": 1, "held": False, "capped": False, "why": None, "lost": False,
+                # input heard no tone on a reading (a block dropped, a relay muted, a sense lead off): the generator was
+                # not raised on it, and lostLast: that reading ended the take (one brought down was read again)
+                reg = {"tries": 1, "held": False, "capped": False, "why": None, "lost": False, "lostLast": False,
                        "ceilingTries": int(lvl >= qa.ceiling_dbv - 1e-9)}
                 limited = False
                 while True:
@@ -534,9 +536,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     over = top is not None and lvl > top + 1e-6 and (
                         reg["tries"] < regulate["tries"]
                         or (lvl > top + REGULATE_LIMIT_MARGIN_DB and reg["tries"] < 2 * regulate["tries"]))
-                    if not heard[channels[0]] and not over:
-                        reg["lost"] = True
-                        break
+                    if not heard[channels[0]]:
+                        reg["lost"] = True             # said, whether the take ends here or brings it down first
+                        if not over:
+                            reg["lostLast"] = True
+                            break
                     if over:
                         # a reading already past that (the step's first, where a gain rose since the step before; one at
                         # the ceiling; one within the tolerance; one whose held input heard no tone, from the inputs
@@ -695,7 +699,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         lvl0 = lvl
         try:
             rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s)
-            heard_now = reg is not None and not reg["lost"]
+            heard_now = reg is not None and not reg["lostLast"]
         except (_StopNow, NotArmed):
             # Stop during the step (the outputs disarmed: a further recording of it is refused): the step is dropped,
             # the steps before it kept, as a Stop between steps keeps them; so too when a block of it read past what the
@@ -727,7 +731,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     raise
                 stopped, reason = f"cancelled during step {k + 1} of {len(plan)}", "cancelled"
                 break
-            heard_now = reg is not None and not reg["lost"]
+            heard_now = reg is not None and not reg["lostLast"]
             if reg is not None and first_reg is not None:
                 # the step's account covers both takes: a first take that heard no tone, or played at the ceiling, is said
                 reg["lost"] = reg["lost"] or first_reg["lost"]

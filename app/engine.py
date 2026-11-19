@@ -1011,7 +1011,8 @@ def regulated_summary(meta: dict) -> Optional[dict]:
     """A regulated sweep: at how many steps the output was held within REGULATE_TOL_DB, and where it wasn't. The steps
     left out (missing) count among the steps, never as held. capped: where the generator reached the ceiling (at any
     reading, one that came back later too) or was stopped short of a limit, cappedWhy saying which ("ceiling", "limit");
-    lost: where the held input heard no tone on a reading, and the generator was held there."""
+    lost: where the held input heard no tone on a reading, and the generator was not raised on it (lostLast: that
+    reading ended the take; a run kept before lostLast was had only those, in lost)."""
     rs = [(m["f"], m.get("regulated")) for m in meta.get("steps") or [] if m.get("regulated")]
     ms = [(m["f"], m.get("regulated")) for m in meta.get("missing") or [] if m.get("regulated")]
     if not rs and not ms:
@@ -1019,8 +1020,13 @@ def regulated_summary(meta: dict) -> Optional[dict]:
     capped = [(f, r) for f, r in rs + ms if r["capped"] or r.get("ceilingTries")]
     return {"steps": len(rs) + len(ms), "held": sum(1 for _, r in rs if r["held"]), "capped": [num(f, 4) for f, _ in capped],
             "cappedWhy": [r.get("why") or "ceiling" for _, r in capped],
-            "missed": [num(f, 4) for f, r in rs if not r["held"] and not r["capped"] and not r.get("lost")],
+            "missed": [num(f, 4) for f, r in rs if not r["held"] and not r["capped"] and not _lost_last(r)],
             "lost": [num(f, 4) for f, r in rs + ms if r.get("lost")], "tolDb": REGULATE_TOL_DB}
+
+
+def _lost_last(r: dict) -> bool:
+    """A regulated step's take ended on a reading whose held input heard no tone (a run kept before lostLast was: lost)."""
+    return bool(r.get("lostLast", r.get("lost")))
 
 
 def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
@@ -1057,7 +1063,10 @@ def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
                                              f"after {REGULATE_TRIES} readings: a device whose gain changes with level there."})
     retaken = set(meta.get("retaken") or [])
     for fs, how in (([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] in retaken], "the step was taken again"),
-                    ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken], "the step was kept as read"),
+                    ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken and _lost_last(m["regulated"])],
+                     "the step was kept as read"),
+                    ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken and not _lost_last(m["regulated"])],
+                     "the step was read again, lower, and kept from a reading that held its tone"),
                     ([m["f"] for m in gone if m["regulated"].get("lost")], "the step was left out")):
         if fs:
             out.append({"level": "warn", "text": f"At {W.where(fs)} the held input (IN {meta.get('channels', 'L')[0]}) heard no tone: "

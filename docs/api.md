@@ -1847,11 +1847,13 @@ later one that came back down too) or was held short of the sweep's limit, `capp
 read; a step starts no higher than the gains heard on every input at the step before allow, and a reading found past
 that, a gain risen since, is brought down as soon as it is read, before anything else, whether or not the held input
 heard its tone (one that overloaded the input is
-first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on the reading that ended a take
+first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
 (a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator up, so it was
-left where it was (brought down only where another input heard its tone past the limit) and the step taken again, or
-left out; each step's meta, and each `missing` entry that was
-regulated, carries its own `regulated {tries, held, capped, why, lost, ceilingTries}`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
+left where it was, and the step taken again, or left out, or else brought down, where another input heard its tone past
+the limit, and read again, and kept from a later reading that held its tone (a step's `lostLast`: the reading with no
+tone ended the take; a run kept before `lostLast` was lists only those); each says so in a `warn` check; each step's
+meta, and each `missing` entry that was regulated, carries its own `regulated {tries, held, capped, why, lost, lostLast,
+ceilingTries}`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
 within 3 dB of its lowest, overloaded steps left out; with fewer than three such, over the stretch from 3 dB under the
 loudest step down 20 dB; with fewer again, the middle half of the sweep), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
 where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`
