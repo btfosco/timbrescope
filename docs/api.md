@@ -546,23 +546,32 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   analyzer's inputs' 40 V peak is held to the level itself), a sweep or a search
   stops before a step it expects to pass it, or after the first step that does (`stopped` says so; the first step can,
   where the level is set at the generator and the device's gain isn't known yet), and a run whose readings went past
-  it carries a `bad` check saying by how much ("The output reached 8.241 V RMS, 8.49 W into the 8 Ω load over its
-  loudest fifth of a second: more than the 5 W …"), in every measurement and in live mode (`/live/latest`, and the run `live/keep` saves): from the run's
+  it carries a `bad` check saying by how much ("The output reached 8.241 V RMS, 8.49 W into the 8 Ω load at its
+  loudest: more than the 5 W …"), in every measurement and in live mode (`/live/latest`, and the run `live/keep` saves): from the run's
   `meta.reach` (below), the highest RMS over any 0.2 s that either input read in any block of the run, gain probes,
   retakes and settling tries included (IMD's `level` is the level of the sine with the same peak, not an RMS; Output
   impedance reads its first load's level, as its second load has a rating of its own, and a Frequency response
   against the right input reads IN L alone). A run kept before `meta.reach` was reads the highest level in its
   results on either input, a reading over time's highest, and for Frequency response, Square & triangle, Crosstalk
-  and IMD the highest RMS over any 0.1 s of the recordings. Level over time with a tone fails after its
+  and IMD the highest RMS of the recordings, read as `meta.reach` reads a block (below). Level over time with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
   at the output. Crosstalk by sweep at the generator's level on an Auto input range first plays a 1 kHz tone of 8192
-  frames on each output alone, and a Frequency response by Chirp or Noise there a sweep (or noise) of the same band,
-  level and shape, 32768 frames at 48 kHz (in proportion at higher rates; the whole where that is shorter), each read
-  on the +42 dBV range, which it doesn't clip: the run fails there where that short piece itself reads past the limit,
-  and the range the run starts on is the one its peak needs. The piece is not a promise about the whole: the Noise
-  piece is plain noise even where the run plays Periodic noise, which reads about 3 dB more RMS at the same peaks, and a
-  short sweep with the inverse-RIAA shape reads up to about 4 dB under the whole sweep's loudest 0.1 s, so the whole
-  can pass a limit its piece stayed under; it then plays through, and the parts check after the run says so. A recording that clipped reads less than the output put
+  frames on each output alone, and a Frequency response by Chirp or Noise there a short piece of its own, 32768 frames
+  at 48 kHz (in proportion at higher rates; the whole where that is shorter; a period of Periodic noise at least), each read
+  on the +42 dBV range, which it doesn't clip, read as `meta.reach` reads a block: the run fails there, before the
+  whole plays, where it passes the limit, and the range the run starts on is the one its peak needs. A Chirp's piece is
+  a short sweep of the same band, level and shape, a Noise piece a stretch of the very noise the run plays
+  (`fr.periodic`) holding its loudest 0.2 s, for Periodic noise starting where one of its noises plays the second time.
+  A short sweep crosses each frequency too quickly to read what the whole will (an inverse-RIAA one about 4 dB under,
+  and less of a sharp peak in the device's response), so for a Chirp and for Periodic noise the device's response is
+  read from the piece (the recording over the stimulus at every frequency it holds, taken as at the band's edges
+  outside it; a sweep's response kept to its first three quarters, which leaves out its harmonics) and the whole
+  worked out from it, read as `meta.reach` reads a block: the run fails there where that passes the limit ("A short
+  sweep at the run's level put 4.956 V RMS at the device's output; the whole sweep, worked out from what the device
+  made of it, would put 9.179 V RMS (+19.3 dBV) there, more than …"). A device driven into clipping is worked out
+  less exactly (up to about 2 dB high where it clips an inverse-RIAA sweep hard). Random noise is not worked out:
+  through a device with a sharp peak in its response it can read a dB or two higher in the whole than in its piece;
+  such a run plays through, and the parts check after the run says so. A recording that clipped reads less than the output put
   out, so its level isn't known: past the limit it is said as "at least" what it read, and nothing more is played at
   that level on a range that can't read it: the run fails rather than play the other output's Crosstalk sweep, or a
   Chirp's next sweep to average (`sweeps`, which also stop after one past the limit). On an Auto input range
@@ -583,8 +592,9 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   per input: `{"L": {"rmsDbv", "peakV"}, "R": {…}}`. `rmsDbv` is the highest RMS over any 0.2 s at the device (the gain
   before the inputs taken off; each 0.2 s Hann-weighted, its weights adding up to 0.1 s, and 0.05 s from the next, the
   block's mean taken off; a block no longer than 0.2 s the whole of it, Hann-weighted; a tone reads its own RMS within
-  0.01 dB from 20 Hz up, a multitone up to 0.3 dB over its RMS over the whole block and NPR up to 0.6 dB; null for
-  silence), `peakV` the largest peak on the analyzer's input itself, volts, DC included; both to 3 decimals. Live mode
+  0.01 dB from 20 Hz up, a multitone up to 0.3 dB over its RMS over the whole block and NPR up to 0.6 dB, a burst
+  shorter than 0.2 s its power spread over the window: Maximum output's burst of 20 cycles at 1 kHz about 7 dB under
+  its own level; null for silence; the stops during a run that read a recording's level read it the same way), `peakV` the largest peak on the analyzer's input itself, volts, DC included; both to 3 decimals. Live mode
   counts from its start, and afresh when it restarts (a new FFT size, a new target at the output), so its red check
   stays once the load has been past its rating, though the level is lowered meanwhile. The two checks above read it
   whenever the run is analysed again.
