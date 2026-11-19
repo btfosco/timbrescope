@@ -122,6 +122,15 @@ def seconds(t: Optional[float], n: int = 3) -> str:
     return _prefixed(float(t), "s", ((1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n")), n)
 
 
+def si(v: Optional[float], unit: str, n: int = 3) -> str:
+    """Any unit with the prefixes from 1 down to pico: 20 H, 482 µH, 1 µF (0.9998 µF), 47 pF; "—" for none."""
+    if v is None or not math.isfinite(float(v)):
+        return "—"
+    if v == 0:
+        return f"0 {unit}"
+    return _prefixed(float(v), unit, ((1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")), n)
+
+
 def pct(p: Optional[float], n: int = 3) -> str:
     """A percentage, the figure only: 1.23, 0.0123, 0.000193; "—" for none."""
     if p is None or not math.isfinite(float(p)):

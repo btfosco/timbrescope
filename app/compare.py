@@ -50,8 +50,9 @@ def _circular_spread(vals: List[float]) -> float:
 
 
 # SI prefixes the readings print and the base units that take them: 880 Hz and 1.02 kHz are one quantity
-_PREFIX = {"k": 1e3, "M": 1e6, "m": 1e-3, "µ": 1e-6, "u": 1e-6, "n": 1e-9}
-_BASE = {"Hz": W.hz, "Ω": W.ohms, "V": W.volts, "W": W.power, "s": W.seconds}
+_PREFIX = {"k": 1e3, "M": 1e6, "m": 1e-3, "µ": 1e-6, "u": 1e-6, "n": 1e-9, "p": 1e-12}
+_BASE = {"Hz": W.hz, "Ω": W.ohms, "V": W.volts, "W": W.power, "s": W.seconds,
+         "H": lambda v: W.si(v, "H"), "F": lambda v: W.si(v, "F")}       # Impedance's series L or C
 
 
 def _scale(unit: str):

@@ -34,11 +34,8 @@ X_FIT_OCT = 1 / 3              # the reactance at 1 kHz is fitted over the fines
 
 
 def si(v: float, unit: str) -> str:
-    """3 significant figures with an SI prefix: 20 H, 0.5 mH, 1 µF, 470 pF."""
-    for k, p in ((1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")):
-        if abs(v) >= k:
-            return f"{v / k:.3g} {p}{unit}"
-    return f"{v:.3g} {unit}"
+    """3 significant figures with an SI prefix, chosen after rounding: 20 H, 500 µH, 1 µF (not 1e+03 nF), 470 pF."""
+    return W.si(v, unit)
 
 
 def problem(s: dict) -> Optional[str]:
@@ -187,14 +184,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     far = [x for x in (mag[imin], mag[imax]) if abs(math.log10(max(x, 1e-9) / rs)) > PRECISE_DECADES]
     if far:
-        checks.append({"level": "warn", "text": f"The part reads {mag[imin]:.3g} to {mag[imax]:.3g} Ω, far from the {rs:g} Ω "
+        checks.append({"level": "warn", "text": f"The part reads {W.ohms(mag[imin])} to {W.ohms(mag[imax])}, far from the {W.ohms(rs, 4)} "
                                                 "resistor in places: there the reading is less precise. A resistor nearer "
                                                 "the impedances of interest reads them better."})
     part = meta.get("part") or "the part"
     a1 = chans["Z"]["at1k"]
     ts = driver(raw, s, ff, zf)
     if a1 is None:
-        head = f"{part}: swept {W.hz(f[0])}–{W.hz(f[-1])}, 1 kHz not in it"
+        head = f"{part}: swept {W.hz_span([f[0], f[-1]])}, 1 kHz not in it"
     else:
         what = (", " + si(a1["lH"], "H") if a1["lH"] else ", " + si(a1["cF"], "F") if a1["cF"] else
                 f", no reactance measurable (|X| < {W.ohms(a1['xBoundOhm'])})" if a1["xBoundOhm"] else "")

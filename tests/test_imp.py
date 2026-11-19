@@ -126,3 +126,22 @@ def test_l_or_c_keeps_only_the_figures_the_reading_holds():
     assert a["lH"] == 1e-6 and a["cF"] is None
     a = Z.equivalent(complex(8, 0.0063), 1000.0, (0.0063, 0.002))   # within 4 sigma: none
     assert a["lH"] is None and a["xBoundOhm"] == 0.008
+
+
+def test_l_and_c_print_with_the_prefix_settled_after_rounding():
+    # imp.si rounded 0.9998 µF to "1e+03 nF"; the rows printed "2e+04 mH" for a 20 H choke and "4.7e-05 µF" for 47 pF
+    from app import words as W
+    assert W.si(9.998e-07, "F") == "1 µF" and W.si(0.9996, "H") == "1 H" and W.si(9.996e-10, "F") == "1 nF"
+    assert Z.si(0.00099951, "H") == "1 mH" and W.si(47e-12, "F") == "47 pF" and W.si(20.0, "H") == "20 H"
+
+
+@pytest.mark.parametrize("jig, row, want", [(Jig(10000.0, r=200.0, l_h=20.0), "  and L", "20 H"), (Jig(10000.0, c_f=47e-12), "  and C", "47 pF")])
+def test_impedance_rows_and_checks_hold_no_exponent(jig, row, want):
+    import re
+    from app.readings import readings_rows
+    r = sweep(jig)
+    rows = readings_rows("imp", r)
+    assert [row, want, ""] in rows
+    text = " ".join(" ".join(map(str, x)) for x in rows) + " " + " ".join(c["text"] for c in r["checks"]) + " " + r["summary"]
+    assert not re.search(r"\de[+-]\d", text), text
+    assert any("far from the 10 kΩ resistor" in c["text"] for c in r["checks"])

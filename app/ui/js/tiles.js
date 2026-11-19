@@ -507,7 +507,15 @@
     },
     imp(res) {
       const Z = res ? res.channels.Z : null;
-      const ohm = (z) => (z === null || z === undefined ? [DASH, ''] : z >= 1e6 ? [(z / 1e6).toPrecision(4), 'MΩ'] : z >= 1000 ? [(z / 1000).toPrecision(4), 'kΩ'] : z >= 1 ? [z.toPrecision(4), 'Ω'] : [(z * 1000).toPrecision(4), 'mΩ']);
+      // 4 figures, the prefix by the size (a negative R by its magnitude, the sign kept) and settled after rounding
+      const ohm = (z) => {
+        if (z === null || z === undefined || !isFinite(z)) return [DASH, ''];
+        const st = [[1e6, 'MΩ'], [1e3, 'kΩ'], [1, 'Ω'], [1e-3, 'mΩ']];
+        let i = st.findIndex(([k]) => Math.abs(z) >= k);
+        if (i < 0) i = st.length - 1;
+        if (i > 0 && Math.abs(+(z / st[i][0]).toPrecision(4)) >= 1000) i -= 1;
+        return [(z / st[i][0]).toPrecision(4).replace('-', '−'), st[i][1]];
+      };
       const one = (label, p, sub) => row(label, p[0], p[1], sub || '');
       const a = Z ? Z.at1k : null;
       // a reactance within its own noise is named neither L nor C: "<" and the bound it lies below
