@@ -417,16 +417,6 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         if should_stop is not None and should_stop():
             stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
             break
-        if stop_level_dbv is not None:
-            # The level at the inputs this step should reach, from the step before (the first: the gain guess).
-            ahead = lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
-            if ahead > stop_level_dbv + 1e-9:
-                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, expected_ch)}, above the "
-                                   f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
-                break
-        if progress is not None:
-            progress(k, len(plan), set_value)
-        nk = int(ns[k]) if ns is not None else n
         g_ref = None
         if regulate is not None:
             # the held input's gain as last heard: the last step whose held input heard its tone (the proof's reference
@@ -435,6 +425,17 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if k > 0:
                 # start where that step needed: the same output, so the generator less its gain
                 lvl = min(regulate["target"] - g_ref, qa.ceiling_dbv)
+        if stop_level_dbv is not None:
+            # The level at the inputs this step should reach, from the step before (the first: the gain guess), at the
+            # level it will start at (a regulated step's: where the step before was held, not the plan's)
+            ahead = lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
+            if ahead > stop_level_dbv + 1e-9:
+                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, expected_ch)}, above the "
+                                   f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
+                break
+        if progress is not None:
+            progress(k, len(plan), set_value)
+        nk = int(ns[k]) if ns is not None else n
 
         def take(lvl, dwell):
             """One acquisition of the step, the tone dwelling `dwell` first: (recording, level played, retried, regulated,
