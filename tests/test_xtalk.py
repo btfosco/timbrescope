@@ -105,7 +105,8 @@ def test_a_lone_band_of_the_sweep_is_not_crosstalk(monkeypatch):
     f = [50.0, 56.0, 63.0, 71.0, 8000.0, 10000.0, 12500.0, 16000.0]
     floor = 1e-12
     victim = [floor, 14 * floor, floor, floor, 2 * floor, 40 * floor, 60 * floor, 90 * floor]      # powers, the floor already off
-    bands = (f, [1.0] * len(f), victim, [floor] * len(f), [11.0, 11.0, 11.0, 11.0, 3.0, 3.0, 3.0, 3.0])
+    need = [11.0, 11.0, 11.0, 11.0, 3.0, 3.0, 3.0, 3.0]
+    bands = (f, [1.0] * len(f), victim, [floor] * len(f), need, [1e-12] * len(f), need)     # (the driven input's floor, need alone)
     monkeypatch.setattr(X, "_sweep_directions", lambda raw: {"LR": bands, "RL": bands})
     raw = E.Raw("xtalk", 48000, {"stim": np.zeros(8, dtype=np.float32)},
                 {"method": "Sweep", "dbv": 0.0, "drive": None, "f1": 20.0, "f2": 20000.0, "input_range": 6, "overloaded": False,
@@ -151,13 +152,13 @@ def test_stepped_tones_are_moved_off_the_mains_and_bounds_carry_the_threshold():
     pd = [1.0] * 4
     floor = [1e-7, 1e-7, 1e-13, 1e-13]
     victim = [0.0, 0.0, 1e-8, 1e-8]                                      # -80 dB at 1 and 10 kHz counted; the low tones' bounds -61 dB
-    bands = (f, pd, victim, floor, [X.SEEN] * 4)
+    bands = (f, pd, victim, floor, [X.SEEN] * 4, [1e-12] * 4, [X.SEEN] * 4)
     import types
     raw = E.Raw("xtalk", fs, {"stim": np.zeros(8, dtype=np.float32)},
                 {"method": "Sweep", "dbv": 0.0, "drive": None, "f1": 20.0, "f2": 20000.0, "input_range": 6, "overloaded": False,
                  "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR"})
     saved = X._sweep_directions
-    X._sweep_directions = lambda raw: {"LR": bands, "RL": (f, pd, [0.0] * 4, floor, [X.SEEN] * 4)}
+    X._sweep_directions = lambda raw: {"LR": bands, "RL": (f, pd, [0.0] * 4, floor, [X.SEEN] * 4, [1e-12] * 4, [X.SEEN] * 4)}
     try:
         r2 = X.analyse(raw, ST.defaults())
     finally:
@@ -443,3 +444,147 @@ def test_a_run_kept_before_each_direction_had_its_own_level_reads_as_it_did():
     d = {"text": "1 V RMS", "gainDb": {"L": 10.0, "R": 4.0}, "probeDbv": -40.0, "probeHz": 1000.0, "generatorDbv": -10.0, "achievedDbv": 0.0}
     assert drive_line({"meas": "xtalk", "drive": d}) == ("Set at the device's output: 1 V RMS; gain L +10.00 dB / R +4.00 dB at the "
                                                         "-40.0 dBV probe, 1000 Hz; generator -10.00 dBV; reached +0.00 dBV")
+
+
+# -- No figure or bound without a measured basis (channels2-1, 2-5, 2-12) ----------------------------------------------------
+def test_a_sweep_of_one_band_counts_its_leak_rather_than_calling_it_below_the_noise(tmp_path):
+    """channels2-1: From 9 kHz To 11 kHz makes one band, which the neighbour rule could never count: the stock leak of
+    about -62 dB there read 'below the noise (< -132 dB)', 'separated better than the analyzer can read' and a PASS."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, crosstalk_db_1k=-80.0)
+    c = _controller(tmp_path, fake, session={"dut": "device", "device": "A device"},
+                    xtalk={"method": "Sweep", "len": 131072, "level": 0.0, "start": 9000.0, "stop": 11000.0})
+    try:
+        _confirm(c)
+        j = c.wait_job(c.run("xtalk")["id"], 300)
+        assert j["state"] == "done", j
+        r = c.results("xtalk")["results"]
+    finally:
+        c.shutdown()
+    for d in ("LR", "RL"):
+        D = r["directions"][d]
+        assert len(D["f"]) == 1
+        own = D["db"][0]
+        if own is not None:
+            assert own == pytest.approx(-62.6, abs=1.5)                    # the same device over 20 Hz - 20 kHz: -62.6 dB at 10 kHz
+        else:
+            assert D["bound"][0] >= -62.6 - 1.5                           # a bound, never under the band's own reading
+    assert not any("separated better" in chk["text"] for chk in r["checks"])
+    assert "below the noise" not in r["summary"]
+    v = E.verdict("xtalk", r, {"xtalk": -70.0})
+    assert v is not None and not v["pass"]
+
+
+def _resonant_raw(noise_v=3e-6, peak=-110.0, f0=5000.0, q=30.0, seed=1, fs=48000, n=131072):
+    """A log sweep's recordings, built: the driven inputs hold the sweep, IN R the sweep through a resonant leak (peak dB
+    at f0, Q), IN L nothing, each with white noise of noise_v RMS."""
+    from qa403 import signals
+    _, stim = signals.log_sweep(20.0, 20000.0, 0.0, fs, n)
+    f = np.fft.rfftfreq(n, 1 / fs)
+    x = np.where(f > 0, f / f0 - f0 / np.maximum(f, 1e-9), 0.0)
+    h = np.where(f > 0, 10 ** (peak / 20) / (1 + 1j * q * x), 0.0)
+    leak = np.fft.irfft(np.fft.rfft(stim) * h, n)
+    rng = np.random.default_rng(seed)
+    noise = lambda: rng.normal(0.0, noise_v, n)
+    arrays = {"stim": stim, "LL": stim + noise(), "LR": leak + noise(), "RR": stim + noise(), "RL": noise()}
+    return E.Raw("xtalk", fs, {k: v.astype(np.float32) for k, v in arrays.items()},
+                 {"method": "Sweep", "dbv": 0.0, "drive": None, "f1": 20.0, "f2": 20000.0, "input_range": 6, "overloaded": False,
+                  "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR"})
+
+
+def test_a_band_that_stands_clear_alone_is_bounded_at_its_own_reading_and_said():
+    """channels2-1: a resonant leak, -110 dB at 5 kHz (Q 30), stood 14 dB over its floor in the 5.07 kHz band alone; the
+    neighbour rule dropped it and its bound was the floor's, -119 dB, under its own reading, and the summary said
+    'below the noise (< -114 dB)'. The truth at the band's centre is -112.5 dB."""
+    r = X.analyse(_resonant_raw(), ST.defaults())
+    D = r["directions"]["LR"]
+    i = min(range(len(D["f"])), key=lambda k: abs(D["f"][k] - 5074.0))
+    truth = -110.0 - 10 * math.log10(1 + (30 * (D["f"][i] / 5000.0 - 5000.0 / D["f"][i])) ** 2)
+    assert truth == pytest.approx(-112.5, abs=0.1)
+    assert D["db"][i] is None and D["f"][i] in D["lone"]
+    assert D["bound"][i] >= truth
+    assert "< -114" not in r["summary"] and "L→R below the noise" not in r["summary"]
+    assert D["worst"]["bound"] and D["worst"]["db"] >= truth and r["channels"]["L"]["worstIsBound"]
+    assert any(chk["level"] == "warn" and "no neighbour that did" in chk["text"] and "Stepped method" in chk["text"] for chk in r["checks"])
+    assert not any("separated better" in chk["text"] for chk in r["checks"])
+
+
+@pytest.mark.parametrize("method", ["Stepped", "Sweep"])
+def test_a_channel_that_gives_nothing_is_not_read_and_says_so(tmp_path, method):
+    """channels2-5: with nothing reaching IN R, R→L read 'below the noise (< 20 dB)', noise over noise, and 'the channels
+    are separated better than the analyzer can read', with no word that the right channel's tone never arrived."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": None})
+    c = _controller(tmp_path, fake, session={"dut": "device", "device": "A device"},
+                    xtalk={"method": method, "fft": 8192, "pts": "1", "len": 131072, "level": 0.0})
+    try:
+        _confirm(c)
+        j = c.wait_job(c.run("xtalk")["id"], 300)
+        assert j["state"] == "done", j
+        r = c.results("xtalk")["results"]
+    finally:
+        c.shutdown()
+    RL = r["directions"]["RL"]
+    assert RL["worst"] is None and RL["boundMax"] is None and RL["floorBest"] is None
+    assert all(b is None for b in RL["bound"]) and all(x is None for x in RL["floor"]) and RL["unheard"] == RL["f"]
+    assert RL["at1k"] is None and RL["at10k"] is None
+    assert r["channels"]["R"] == {"worst": None, "worstIsBound": False, "under": None}
+    assert r["directions"]["LR"]["unheard"] == [] and r["channels"]["L"]["under"] is not None
+    assert any(chk["level"] == "bad" and "IN R heard no tone" in chk["text"] and "R→L" in chk["text"] for chk in r["checks"])
+    assert not any("separated better" in chk["text"] for chk in r["checks"])
+    assert "R→L not read (IN R heard no tone)" in r["summary"] and "< 2" not in r["summary"] and "< 1" not in r["summary"]
+    v = E.verdict("xtalk", r, {"xtalk": -60.0})
+    assert set(v["values"]) == {"L"}
+    assert "no-signal" in [fl["code"] for fl in E.run_flags("xtalk", r)]
+    from app.readings import readings_rows
+    rows = readings_rows("xtalk", r)
+    assert all(row[2] == "—" for row in rows), rows
+
+
+def test_a_sweep_whose_response_comes_past_the_gate_is_not_read_and_the_stepped_method_reads_it():
+    """channels2-12: a device 45 ms slow put its whole response past the sweep's gate (10 ms before to 40 ms after): the
+    driven input read -88 dBV, the worst '< +10.6 dB (a bound)', and the verdict failed, with nothing said."""
+    def run_on(method):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, crosstalk_db_1k=-70.0, latency=46.3036 + 0.045 * 48000)
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"xtalk": {"method": method, "len": 131072, "fft": 16384, "pts": "1", "level": 0.0}})
+        return X.analyse(X.acquire(E.Ctx(qa, s)), s)
+    r = run_on("Sweep")
+    for d, c in (("LR", "L"), ("RL", "R")):
+        D = r["directions"][d]
+        assert all(fq in D["unheard"] for fq in D["f"] if fq >= X.SWEEP_LOW_HZ)
+        assert all(b is None for fq, b in zip(D["f"], D["bound"]) if fq >= X.SWEEP_LOW_HZ)
+        assert r["channels"][c]["worst"] is None and r["channels"][c]["under"] is None
+        assert D["worst"] is None and D["boundMax"] is None                 # not a worst over the bottom octave alone
+        assert any(chk["level"] == "bad" and f"OUT {c} reached IN {c} 46" in chk["text"] and "40 ms" in chk["text"]
+                   and "Stepped method" in chk["text"] for chk in r["checks"])
+    assert not any(b is not None and b > -40 for d in ("LR", "RL") for b in r["directions"][d]["bound"])
+    assert "not read above 100 Hz" in r["summary"] and "< 1" not in r["summary"]
+    assert E.verdict("xtalk", r, {"xtalk": -60.0}) is None
+    from app.readings import readings_rows
+    assert all(row[1] == row[2] == "—" for row in readings_rows("xtalk", r))
+    st = run_on("Stepped")                                              # tone by tone, the same device reads its leak
+    assert st["directions"]["LR"]["at1k"]["db"] == pytest.approx(-70.0, abs=0.5)
+    assert not st["directions"]["LR"]["unheard"] and st["channels"]["L"]["worst"] is not None
+
+
+def test_a_driven_input_heard_at_some_tones_only_says_where():
+    """A direction whose driven input held the tone at some tones and not others: the others get no figure and no bound,
+    a warning names them, and the rest is read as before."""
+    f = [100.0, 1000.0, 10000.0]
+    pd, nd = [1.0, 1.0, 1e-12], [1e-12] * 3                        # 10 kHz: the driven input holds only its own floor
+    bands = (f, pd, [1e-8] * 3, [1e-14] * 3, [X.SEEN] * 3, nd, [X.SEEN] * 3)
+    raw = E.Raw("xtalk", 48000, {"stim": np.zeros(8, dtype=np.float32)},
+                {"method": "Sweep", "dbv": 0.0, "drive": None, "f1": 20.0, "f2": 20000.0, "input_range": 6, "overloaded": False,
+                 "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR"})
+    saved = X._sweep_directions
+    X._sweep_directions = lambda raw: {"LR": bands, "RL": (f, [1.0] * 3, [1e-8] * 3, [1e-14] * 3, [X.SEEN] * 3, nd, [X.SEEN] * 3)}
+    try:
+        r = X.analyse(raw, ST.defaults())
+    finally:
+        X._sweep_directions = saved
+    LR = r["directions"]["LR"]
+    assert LR["db"][:2] == [-80.0, -80.0] and LR["db"][2] is None and LR["bound"][2] is None and LR["unheard"] == [10000.0]
+    assert LR["at10k"] is None and r["channels"]["L"]["worst"] == -80.0
+    assert any(chk["level"] == "warn" and chk["text"].startswith("IN L heard no tone when OUT L played at 10 kHz (1 of 3 bands)")
+               for chk in r["checks"])
