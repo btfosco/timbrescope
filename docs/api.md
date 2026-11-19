@@ -977,7 +977,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     step's `snrRef` against the round's level, or against the output the round's gain gives for it: a reference
     applied to the same recording) is **recorded once**, where a step that runs once runs (below), and every other
     round keeps a run of that same recording analysed with its own round's settings, worked out as its own setup
-    would work them out: nothing is asked and nothing plays for it, so the inputs are shorted once a series and
+    would work them out (a level in watts into the step's own load, the one it names, else the one it was recorded
+    into, never the one the round connected last), and graded as the step is (one marked `marginal: false` pass or
+    fail only, its record's `recipe.marginal` false): nothing is asked and nothing plays for it, so the inputs are shorted once a series and
     connected again once (the built-in line, headphone and phono recipes' noise steps). Such a run is in its round's
     place, or, where the recording is made after the last round, right after it, and is that round's: its row in the
     job's `results` and its recipe run step carry `referred {round, run}` (the round that recorded it, from 0, and the

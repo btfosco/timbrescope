@@ -3526,6 +3526,7 @@ class Controller:
         # the settings a step set from the recipe's level (a level token), as long as no step has set them otherwise since:
         # (group, key) -> (round, step, its name)
         tok: Dict[Tuple[str, str], Tuple[int, int, str]] = {}
+        rec_load: Dict[int, float] = {}                # a step recorded once: the load it is recorded into
         for r, i in plan:
             steps = bound.get(r)
             if steps is None:
@@ -3547,11 +3548,18 @@ class Controller:
                      for g, kv in (st.get("settings") or {}).items()}
             if i in refer and r != once_in.get(i):
                 # recorded in another round and referred to this one's level: nothing plays, its analysis settings follow
+                # worked out into the step's own load (the one it names, else the one it was recorded into), as the
+                # run works it out (_refer_step), not the one the round connected last
+                at = s
+                if st.get("load") is not None:
+                    at = LV.with_load(s, float(st["load"]))
+                elif i in rec_load and abs(rec_load[i] - float(s["session"].get("load") or 0.0)) > 1e-9:
+                    at = LV.with_load(s, rec_load[i])
                 try:
                     if st.get("preset") and presets is None:
                         presets = self.store.presets()
                     kept = ((presets or {}).get(m) or {}).get(st["preset"]) if st.get("preset") else None
-                    own = (RC.step_patch(dict(st, settings=given), s, None, set((kept or {}).get("settings") or {})).get(m) or {})
+                    own = (RC.step_patch(dict(st, settings=given), at, None, set((kept or {}).get("settings") or {})).get(m) or {})
                     own = {k: v for k, v in own.items() if k in ST.SCHEMA[m] and ST.SCHEMA[m][k].kind == "analysis"}
                     s = ST.validate_patch(s, {m: own}) if own else s
                 except (RC.RecipeError, ST.SettingsError):
@@ -3571,6 +3579,8 @@ class Controller:
                 # no load on the Project page, and the round before left one on: this step measures into none
                 s = dict(s, session=dict(s["session"], load=0.0, loadWatts=0.0))
                 conn = (r, i, st["name"])
+            if i in refer:                             # the round that records it: the load its recording is made into
+                rec_load[i] = float(s["session"].get("load") or 0.0)
             preset_keys: Any = ()                      # what its saved setup sets
             try:
                 if st.get("base") == "defaults":
@@ -4752,11 +4762,24 @@ class Controller:
         level = (job.passes[pi].get("levelText") or {}).get(job.every, "")
         where = f"Step {i + 1}, {rstep['name']}"
         with self.lock:
+            # worked out into the step's own load, as its setup works it out (_recipe_step_setup): the load it names, else
+            # the one its recording was made into, not the one the round connected last (a level in watts is a voltage
+            # only into a load)
+            base = self.settings
+            if rstep.get("load") is not None:
+                base = LV.with_load(self.settings, float(rstep["load"]))
+            else:
+                try:
+                    rload = float(((self.session.run_record(recs[0]["run"]).get("settings") or {}).get("session") or {}).get("load") or 0.0)
+                except KeyError:
+                    rload = None                       # taken out of the project: said below
+                if rload is not None and abs(rload - float(self.settings["session"].get("load") or 0.0)) > 1e-9:
+                    base = LV.with_load(self.settings, rload)
             try:
                 # as the step's own setup works it out: what its saved setup sets stays the saved setup's (the grade a
                 # noise step's own limit grades by among them, as in the round that recorded it)
                 keep = ((self.store.presets().get(m) or {}).get(rstep["preset"]) or {}).get("settings") or {} if rstep.get("preset") else {}
-                patch = RC.step_patch(rstep, self.settings, self._recipe_prior(job, upto), set(keep))
+                patch = RC.step_patch(rstep, base, self._recipe_prior(job, upto), set(keep))
             except RC.RecipeError as e:
                 raise E.MeasureError(f"{where}: {e}") from None
         own = {k: v for k, v in (patch.get(m) or {}).items() if k in ST.SCHEMA[m] and ST.SCHEMA[m][k].kind in ("analysis", "view")}
@@ -4781,7 +4804,8 @@ class Controller:
             ref = {"round": r0, "run": rec["run"]}
             twin = E.Raw(raw.meas, raw.fs, raw.arrays, dict(raw.meta, referred=dict(ref, meas=m)))
             results = E.ANALYSE[m](twin, self._paired(m, snap))
-            verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
+            # a step marked marginal false is graded pass or fail only, in the rounds it is referred to too
+            verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"), marginal=rstep.get("marginal") is not False)
             if verdict is not None and (worst is None or worst["pass"] or not verdict["pass"]):
                 worst = verdict                        # the last, unless an earlier level failed
             with self.lock:
@@ -4790,6 +4814,8 @@ class Controller:
                     extra["nest"] = dict(rec["nest"])
                 extra["recipe"] = {"id": job.recipe["id"], "name": job.recipe["name"], "run": job.recipe_run, "step": i,
                                    "stepName": rstep["name"], "pass": pi, "level": level, "referred": dict(ref)}
+                if rstep.get("marginal") is False:     # its grade is pass or fail only, wherever it is regraded
+                    extra["recipe"]["marginal"] = False
                 if pi != job.pass_index:              # referred to an earlier round after the rounds: that round's run
                     extra["recipe"]["run"] = next((e["id"] for e in job.entries if (e.get("series") or {}).get("index") == pi), job.recipe_run)
                 if job.passes[pi].get("levels"):
