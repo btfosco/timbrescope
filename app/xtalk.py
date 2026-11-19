@@ -52,6 +52,31 @@ def _both_play(s: dict) -> None:
         raise E.MeasureError(E.XTALK_ONE_CHANNEL)
 
 
+def _levels(ctx: E.Ctx):
+    """Each direction's level, {L, R}: (drive record, generator level, gain guess). Set at the device's output, each
+    output is probed and trimmed alone, as it then plays, so each driven output gets the level set (one generator level
+    for both drove a right channel with 6 dB less gain 6 dB under it); both are found before anything is recorded,
+    so a level one output can't reach is refused before the other's sweep. Else the generator's level, the same both
+    ways."""
+    if E.drive_of("xtalk", ctx.settings) is None:
+        one = E._drive_and_level(ctx, "xtalk", E.PROBE_HZ, "LR")
+        return {"L": one, "R": one}
+    out = {c: E._drive_and_level(ctx, "xtalk", E.PROBE_HZ, c, found=False) for c in "LR"}
+    E.level_found(ctx)
+    return out
+
+
+def _drive_meta(lv: dict) -> dict:
+    """The meta's levels: dbv and drive as L→R's (as runs before each direction had its own read them; drive's gainDb
+    and probeOutDbv hold both channels, each read with its own output alone), dbvs and drives per direction."""
+    drive = lv["L"][0]
+    if drive is not None and lv["R"][0] is not drive:
+        drive = dict(drive, gainDb={**lv["L"][0]["gainDb"], **lv["R"][0]["gainDb"]},
+                     probeOutDbv={**lv["L"][0].get("probeOutDbv", {}), **lv["R"][0].get("probeOutDbv", {})})
+    return {"dbv": lv["L"][1], "drive": drive, "dbvs": {c: lv[c][1] for c in "LR"},
+            "drives": {c: lv[c][0] for c in "LR"} if lv["L"][0] is not None else None}
+
+
 def acquire_sweep(ctx: E.Ctx) -> E.Raw:
     """One log sweep on each output alone, both inputs recorded."""
     s, qa = ctx.settings, ctx.qa
@@ -61,10 +86,12 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
     if not f1 < f2:
         raise E.MeasureError("From must be below To")
-    drive, gen, gain = E._drive_and_level(ctx, "xtalk", E.PROBE_HZ, "LR")
-    full, block = E.signals.log_sweep(f1, f2, gen, fs, n)
-    rng = E._range_for(qa, g["range"], gen + gain)
-    arrays, over = {"stim": block.astype(np.float32)}, False
+    lv = _levels(ctx)
+    # each output's sweep at its own level; the bands are read against L→R's (stim), and R→L's recording, played at its
+    # own level, carries the difference itself, so the readings stay against what each output played
+    sweeps = {c: E.signals.log_sweep(f1, f2, lv[c][1], fs, n) for c in "LR"}
+    rng = E._range_for(qa, g["range"], max(lv[c][1] + lv[c][2] for c in "LR"))
+    arrays, over = {"stim": sweeps["L"][1].astype(np.float32)}, False
     while True:
         E._set_range(ctx, rng)
         # where Auto can go a range up, a clip stops this range at once; otherwise (a pinned range, or Auto at the top)
@@ -83,6 +110,7 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
             own = E.unit_settle_s(qa)                    # this unit's own settling on the range, where known (E2)
             rest_s = max(SWEEP_REST_S, min(SWEEP_REST_CAP_S, own)) if own is not None else SWEEP_REST_S
             pre = int(math.ceil(rest_s * fs / 2048)) * 2048
+            full = sweeps[drv][0]
             x = np.concatenate([np.zeros(pre), full]) if pre else full
             rec = qa.record_waveform(n + pre, left=x if drv == "L" else None, right=x if drv == "R" else None)
             if pre:
@@ -99,7 +127,7 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
         if not (over and up):
             break
         rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
-    return E.Raw("xtalk", fs, arrays, {"method": "Sweep", "restS": round(pre / fs, 2), "dbv": gen, "drive": drive, "f1": f1, "f2": f2, "input_range": qa.input_range,
+    return E.Raw("xtalk", fs, arrays, {"method": "Sweep", "restS": round(pre / fs, 2), **_drive_meta(lv), "f1": f1, "f2": f2, "input_range": qa.input_range,
                                        "overloaded": over, "load_ohms": E.load_ohms(s), "out_wiring": w["out"],
                                        "in_wiring": w["in"], "channels": "LR"})
 
@@ -218,7 +246,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError("no frequencies between From and To")
     # a tone on a mains multiple would read the device's own hum as leak: moved a few bins off it
     pts, moved = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
-    drive, gen, gain = E._drive_and_level(ctx, "xtalk", E.PROBE_HZ, "LR")
+    lv = _levels(ctx)
+    drive = lv["L"][0]
     rng = "auto" if g["range"] == "Auto" else int(g["range"])
     arrays, meta_steps = {}, {}
     retaken, retaken_by, missing = [], [], []
@@ -233,7 +262,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             ctx.point({"trace": f"{drv}→{other}", "x": E.num(st.freq_hz, 4), "unit": "Hz",
                        drv: {"xtalk": E.num(M.db_power(max(pv, nv) / pd), 2), "level": E.num(M.db_power(pd), 3)}})
     for k, drv in enumerate("LR"):
-        res = SW.frequency_sweep(qa, pts, gen, n=n, channels=drv, input_range=rng, gain_guess_db=gain, dwell_s=float(g["dwell"]),
+        res = SW.frequency_sweep(qa, pts, lv[drv][1], n=n, channels=drv, input_range=rng, gain_guess_db=lv[drv][2], dwell_s=float(g["dwell"]),
                                  keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
                                  on_step=lambda st, drv=drv: feed(st, drv),
                                  progress=lambda i, m, v, k=k, drv=drv: ctx.progress(i + k * m, 2 * m, f"{drv} driven: {v:g} Hz"),
@@ -249,7 +278,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         arrays[drv + "L"] = np.stack([st.raw[0].astype(np.float32) for st in res.steps])
         arrays[drv + "R"] = np.stack([st.raw[1].astype(np.float32) for st in res.steps])
         meta_steps[drv] = [{"f": st.freq_hz, "input_range": st.input_range, "overloaded": st.overloaded} for st in res.steps]
-    return E.Raw("xtalk", fs, arrays, {"dbv": gen, "drive": drive, "steps": meta_steps, "load_ohms": E.load_ohms(s),
+    return E.Raw("xtalk", fs, arrays, {**_drive_meta(lv), "steps": meta_steps, "load_ohms": E.load_ohms(s),
                                        "out_wiring": w["out"], "in_wiring": w["in"], "channels": "LR", "moved": moved,
                                        "retaken": retaken, "retakenDriven": retaken_by, "missing": missing})
 
@@ -258,7 +287,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     out: Dict[str, dict] = {}
     swept = _sweep_directions(raw) if meta.get("method") == "Sweep" else None
-    played = 10 ** (meta["dbv"] / 10) if swept else 1.0          # the sweep's own power: the bands are against it
+    # the stimulus kept's power (L→R's sweep): the bands are against it, and R→L's, played at its own level (dbvs), carry
+    # the difference in their recording, so both read against what their output played
+    played = 10 ** (meta["dbv"] / 10) if swept else 1.0
     for drv, vic in (("L", "R"), ("R", "L")):
         f, db, floor, levels = [], [], [], []
         if swept:
@@ -345,9 +376,20 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     def under(d):
         return out[d]["boundMax"] if out[d]["counted"] == 0 else None
     summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL") + E.proof_note(meta)
+    drives = meta.get("drives") or None
+    dr = (drives or {}).get("R") or {}
+    # each direction's level set at the output: L→R's is the run's drive, which the checks after the run read; R→L's
+    # falling short is said here
+    if dr.get("shortDb") is not None and abs(dr["shortDb"]) > E.TRIM_SHORT_DB:
+        checks.append({"level": "warn", "text": E.W.minus(
+            f"R→L: the level set at the device's output, {dr.get('text', '')}, was not reached on the right output: it read "
+            f"{dr.get('achievedDbv'):+.2f} dBV, {abs(dr['shortDb']):.2f} dB {'short' if dr['shortDb'] > 0 else 'over'}.")})
     checks += E.proof_checks(meta, meas="xtalk")
     return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped", "restS": meta.get("restS"),
             "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
+            # each direction's generator level and, set at the output, its drive record (runs kept before: none)
+            "levels": {"LR": (meta.get("dbvs") or {}).get("L", meta["dbv"]), "RL": (meta.get("dbvs") or {}).get("R", meta["dbv"])},
+            "drives": {"LR": drives["L"], "RL": drives["R"]} if drives else None,
             "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [],
             "retaken": list(meta.get("retaken") or []), "retakenDriven": list(meta.get("retakenDriven") or []),
             "missing": list(meta.get("missing") or []),

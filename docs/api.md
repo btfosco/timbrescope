@@ -1892,7 +1892,12 @@ them; `imp.mass` (g) is a run setting.
 
 stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at the output),
 first on the left output alone, then on the right. Both outputs play in turn, so `path.chan` must be `Both`: with one
-channel playing it is refused before anything plays (`400 drive_unmet`, a recipe's step `409 step_unfit`). `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
+channel playing it is refused before anything plays (`400 drive_unmet`, a recipe's step `409 step_unfit`). Set at the
+output, each output is probed and its level set alone, as it then plays, both before anything is recorded, so each
+driven output gets the level set whatever the two channels' gains: `levels {LR, RL}` gives each direction's generator
+level in dBV and `drives {LR, RL}` each one's drive record (null at the generator's level); `level` and `drive` are
+L→R's as before (`drive.gainDb` and `probeOutDbv` carry both channels, each read with its own output alone), and a
+right output short of the level set is said in a check. Runs kept before this have neither. `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
 way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
 bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
 reads the floor, which rises 3 dB an octave. A band counts when it stands clear of the floor by the tail of its power over the floor's (two degrees of freedom per independent reading, the floor mean's scatter in) at one noise-made band in 10,000 (9 dB at least); the bands under 100 Hz are read through a gate four times as long; `method` in the results says which was used; the sweep's settling fit (an input's slow

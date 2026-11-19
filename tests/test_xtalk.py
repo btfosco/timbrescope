@@ -409,3 +409,37 @@ def test_crosstalk_reached_another_way_with_one_channel_raises_before_playing(me
     assert fake.peaks == {"L": 0.0, "R": 0.0}
     assert E.drive_problem("xtalk", s) == E.XTALK_ONE_CHANNEL
     assert E.drive_problem("xtalk", ST.defaults()) is None
+
+
+@pytest.mark.parametrize("method", ["Stepped", "Sweep"])
+def test_set_at_the_output_each_direction_is_driven_to_the_level_set(tmp_path, method):
+    # gain L +10 dB, R +4 dB, 1 V set at the device's output: one generator level for both directions drove the right
+    # output to 0.5 V while the words said 1 V reached
+    from app.readings import drive_line
+    fake = _Outputs(right_db=-6.0, wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=10.0, crosstalk_db_1k=-70.0)
+    c = _controller(tmp_path, fake, session={"dut": "device", "device": "A device"},
+                    xtalk={"method": method, "pts": "1", "fft": 8192, "len": 65536, "drive": "Output volts", "outV": 1.0})
+    try:
+        _confirm(c)
+        j = c.wait_job(c.run("xtalk")["id"], 300)
+        assert j["state"] == "done", j
+        r = c.results("xtalk")["results"]
+        for d in ("LR", "RL"):
+            D = r["directions"][d]
+            i = int(np.argmin([abs(f - 633.0) for f in D["f"]]))
+            assert D["driven"][i] == pytest.approx(0.0, abs=0.1), (d, D["f"][i], D["driven"][i])
+        assert r["levels"]["LR"] == pytest.approx(-10.0, abs=0.05) and r["levels"]["RL"] == pytest.approx(-4.0, abs=0.05)
+        assert r["drives"]["RL"]["gainDb"] == {"R": pytest.approx(4.0, abs=0.05)}
+        assert r["drive"]["gainDb"] == {"L": pytest.approx(10.0, abs=0.05), "R": pytest.approx(4.0, abs=0.05)}
+        line = drive_line(r)
+        assert "L→R: gain +10.00 dB" in line and "generator -10.00 dBV" in line, line
+        assert "R→L: gain +4.00 dB" in line and "generator -4.00 dBV" in line, line
+    finally:
+        c.shutdown()
+
+
+def test_a_run_kept_before_each_direction_had_its_own_level_reads_as_it_did():
+    from app.readings import drive_line
+    d = {"text": "1 V RMS", "gainDb": {"L": 10.0, "R": 4.0}, "probeDbv": -40.0, "probeHz": 1000.0, "generatorDbv": -10.0, "achievedDbv": 0.0}
+    assert drive_line({"meas": "xtalk", "drive": d}) == ("Set at the device's output: 1 V RMS; gain L +10.00 dB / R +4.00 dB at the "
+                                                        "-40.0 dBV probe, 1000 Hz; generator -10.00 dBV; reached +0.00 dBV")
