@@ -65,7 +65,7 @@ def device_of(kind) -> Optional[str]:
     return next((r.get("device") for r in canned.load() if r["id"] == kind), None)
 
 
-def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[str] = None) -> str:
+def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[str] = None, rated_w: float = 0.0) -> str:
     """The pause between the passes, worded for the kind of device: a power amplifier into a loudspeaker's load (its
     output terminals, the speaker cable), or a line or headphone stage into a load resistor (its output connector, the
     lead to the resistor). device: the project's kind (device_of); none known, the first load says it (16 Ω or less
@@ -73,13 +73,17 @@ def swap_text(r1: float, r2: float, power_w: Optional[float], device: Optional[s
     into the second load (V² ÷ R2: the recipe card and the check of Your loads have it at 1 kHz, but a response that rises
     away from 1 kHz puts more into the load there); the load asked for is rated for twice that, the common derating of a
     resistor without a heatsink. Into a smaller second load (or after no load) the output falls by the output
-    impedance's share at every tone, so that is the most it takes; into a larger one it rises, so that is the least."""
+    impedance's share at every tone, so that is the most it takes; into a larger one it rises, so that is the least, and
+    the most is R2 ÷ R1 times the voltage (an output impedance far above both loads: V² × R2 ÷ R1²). rated_w: the second
+    load's rating in Your loads (0 for none listed), at which the second pass stops (acquire)."""
     def name(r):
         return "no load (the analyzer's inputs only)" if r <= 0 else f"the {W.ohms(r)} load"
     takes = (f"it takes at most {W.power(power_w)} at this level" if r1 <= 0 or r2 < r1 else
-             f"it takes {W.power(power_w)} at this level, or more where the output impedance is a sizeable part of the loads")
+             f"it takes at least {W.power(power_w)} at this level, more with the output’s own impedance, up to "
+             f"{W.power(power_w * (r2 / r1) ** 2)}") if power_w else ""
+    stops = f"; the run stops if it passes the {W.power(rated_w)} Your loads rates it for" if power_w and rated_w > 0 else ""
     p = (f" (rated for at least {W.power(2 * power_w)}: {takes}, and a load is best run at "
-         "half its rating)") if power_w else ""
+         f"half its rating{stops})") if power_w else ""
     if r2 <= 0:
         return f"Take {name(r1)} off each measured output, leaving the analyzer's inputs across it, then Continue."
     if r1 <= 0:
@@ -286,6 +290,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     up = min(MAX_ROOM_DB, max(0.0, 20 * math.log10(_par(r2, rin) / _par(r1, rin))))
     rng = E.auto_range(qa, gen + gain + up) if g["range"] == "Auto" else int(g["range"])
     E._set_range(ctx, rng)
+    # the second load's rating in Your loads (the controller's `_load2Watts`, 0 for none listed): the second pass stops at
+    # the level that puts it into the load, since into a larger load the output's own impedance raises the voltage the
+    # first pass set, up to R2 ÷ R1 times (a current source), past what the first pass's level would put into it
+    w2 = float(s.get("_load2Watts") or 0.0)
+    stop2 = 10 * math.log10(w2 * r2) if w2 > 0 and r2 > 0 else None
     passes, retaken, missing = [], [], []
     for k, load in enumerate((r1, r2)):
         if k == 1:
@@ -295,16 +304,21 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             v1 = max([10 ** (rd.fundamental_dbv / 20) for st in passes[0].steps for rd in st.readings.values()
                       if rd is not None and rd.fundamental_dbv is not None and math.isfinite(rd.fundamental_dbv)]
                      + [10 ** ((gen + gain) / 20)])
-            ctx.pause(swap_text(r1, r2, v1 * v1 / r2 if r2 > 0 else None, device_of((s.get("session") or {}).get("kind"))),
+            ctx.pause(swap_text(r1, r2, v1 * v1 / r2 if r2 > 0 else None, device_of((s.get("session") or {}).get("kind")), w2),
                       {"from": r1, "to": r2, "measurement": "zout"})
             E._set_range(ctx, rng)
         # each pass proves its tones (the first against the gain read at 1 kHz, the second, whose level the load swap
         # moves, against its own steps) and plays only those the pass before kept
+        # (the second pass's gain guess is the first's: nothing proves against it there, its gainHz being None, but the
+        # stop at the second load's rating expects its first tone at the level the first pass set)
         res = SW.frequency_sweep(qa, pts, gen, n=n, channels=chans, input_range=rng, dwell_s=float(g["dwell"]),
-                                 keep_raw=True, should_stop=ctx.should_stop, gain_guess_db=gain if k == 0 else 0.0,
+                                 keep_raw=True, should_stop=ctx.should_stop, gain_guess_db=gain,
+                                 stop_level_dbv=stop2 if k == 1 else None,
                                  on_step=E.step_feed(ctx, trace=f"Load {k + 1}", first="level"),
                                  progress=lambda i, m, v, k=k: ctx.progress(i + k * m, 2 * m, f"Load {k + 1}: {v:g} Hz"),
                                  prove=E.prove_of(s, E.PROBE_HZ if k == 0 else None))
+        if k == 1 and res.stop_reason == "level":
+            raise E.MeasureError(_over_rating_words(res, r1, r2, w2, gen + gain))
         if res.stopped:
             raise E.Cancelled(res.stopped) if res.stopped.startswith("cancelled") else E.MeasureError(res.stopped)
         pts = _proved(res, retaken, missing)
@@ -320,6 +334,20 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     return E.Raw("zout", fs, arrays, {"channels": chans, "dbv": gen, "load1": r1, "load2": r2, "drive": drive,
                                       "load_ohms": r1, "input_range": rng, "steps": steps, "out_wiring": w["out"],
                                       "in_wiring": w["in"], "retaken": retaken, "missing": missing})
+
+
+def _over_rating_words(res, r1: float, r2: float, w2: float, first_dbv: float) -> str:
+    """Why the second pass stopped at the second load's rating: the highest level its last step read, at that tone (or,
+    stopped before its first tone, the level the first pass set at 1 kHz, which it expected there), and the power that
+    puts into the load."""
+    reads = [(rd.level_dbv, st.freq_hz) for st in res.steps[-1:] for rd in st.readings.values()
+             if rd is not None and rd.level_dbv is not None and math.isfinite(rd.level_dbv)]
+    dbv, f = max(reads) if reads else (first_dbv, E.PROBE_HZ)
+    v = 10 ** (dbv / 20)
+    why = "Into a larger load the output's own impedance raises the voltage the first pass set. " if 0 < r1 < r2 else ""
+    return (f"Into the {W.ohms(r2)} second load the output {'reached' if reads else 'was to reach'} {W.sig(v)} V RMS "
+            f"({W.power(v * v / r2)}) at {W.hz(f)}, more than the {W.power(w2)} Your loads rates it for: stopped. {why}"
+            "Fit a load rated for more, or lower the level.")
 
 
 def _phasor(x: np.ndarray, f: float, fs: int, start: int) -> complex:
