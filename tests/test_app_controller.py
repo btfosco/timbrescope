@@ -3671,6 +3671,30 @@ def test_opening_a_project_puts_the_analyzer_on_its_rate_output_range_and_wait(t
         c.shutdown()
 
 
+def test_opening_a_project_puts_the_simulation_on_its_demo_device(tmp_path):
+    """api2-5 (e): a project whose page says Loopback, opened after one on the line stage, was still measured through
+    the simulated line stage."""
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("Straight")
+        c.patch_settings(QUICK)
+        c.patch_settings({"analyzer": {"demoDevice": "Loopback"}})
+        straight = c.project_info()["path"]
+        c.connect()
+        assert c._demo_stage is None
+        c.new_project("Stage")
+        c.patch_settings({"analyzer": {"demoDevice": "Line stage"}})
+        assert c._demo_stage is not None
+        c.open_project(straight)
+        assert c.get_settings()["analyzer"]["demoDevice"] == "Loopback" and c._demo_stage is None
+        assert c.status()["connected"]
+        confirm(c)
+        finish(c, c.run("thd"))
+        assert c.results("thd")["results"]["channels"]["L"]["gain"] == pytest.approx(0.0, abs=0.05)
+    finally:
+        c.shutdown()
+
+
 def test_opening_a_project_at_a_higher_rate_plays_its_tone_not_an_alias(tmp_path):
     """state2-11, the converse: a 96 kHz project with a 30 kHz tone opened on an analyzer at 48 kHz played the 18 kHz
     alias while the pill said 30000 Hz, and its run failed."""
