@@ -1510,7 +1510,9 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   lie within 10 dB of it), `above` how many dB the
   reading stands over it, `alone` (noise, 1 to 10 dB above) the reading with the analyzer's own taken off as powers.
   `close` is under 6 dB above, `same` under 1 dB. Null when nothing is kept for the run's analyzer, rate and wiring,
-  for other bands than 20 Hz to 20 kHz, and for a weighted THD+N.
+  for other bands than 20 Hz to 20 kHz, for a weighted THD+N, and for the baseline's own runs (in the project where
+  Check the analyzer kept it: run numbers start again in each project, and a run is set against the analyzer, rate,
+  wiring and gain before the inputs it was measured with in its own project).
 
 ## Results
 

@@ -222,3 +222,43 @@ def test_the_stored_loopback_calibration_comes_out_of_stepped_sweeps_and_the_rel
     with pytest.raises(ApiError) as e:
         c.measure_relock(by=BY)
     assert e.value.code == "demo"
+
+
+def test_above_the_analyzers_own_follows_the_project_a_run_number_belongs_to(tmp_path):
+    # run numbers start again at r0001 in each project: who measured a run (its gain before the inputs among it) is kept
+    # by project and run, and the baseline's own runs are left out only in the project where Check the analyzer ran
+    check = controller(tmp_path, name="Check")
+    try:
+        run(check, "analyzer", recipe=True)
+        base = check.baseline()["baseline"]
+        assert "r0001" in base["runs"].values()
+        with check.lock:
+            assert check._own("noise", base["runs"]["noise"], check.run_results(base["runs"]["noise"])["results"]) is None
+    finally:
+        check.shutdown()
+    c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_noise=1e-5))
+    try:
+        def noise_runs(n):
+            out = []
+            for _ in range(n):
+                j = run(c, "noise")
+                out.append((j["runIds"][-1], c.results("noise").get("own")))
+            return out
+        c.new_project("A")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "device", "device": "A device"},
+                          "path": {"extL": -20.0, "extR": -20.0}, "noise": {"fft": 32768}})
+        c.connect()
+        a = noise_runs(6)
+        assert a[-1][0] == "r0006" and a[-1][1] is not None
+        c.new_project("B")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "device", "device": "A device"},
+                          "path": {"extL": 0.0, "extR": 0.0}, "noise": {"fft": 32768}})
+        b = noise_runs(6)
+        assert [r for r, _ in b] == [f"r{i:04d}" for i in range(1, 7)]
+        assert all(o is not None for _, o in b), b                 # r0001..r0005 are not the baseline's runs here
+        o = b[-1][1]["channels"]["L"]
+        assert o["above"] > 10 and "can't be told" not in b[-1][1]["text"], b[-1][1]
+    finally:
+        c.shutdown()
+
