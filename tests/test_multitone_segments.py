@@ -97,6 +97,23 @@ def test_clean_multitone_shows_no_noise_made_products_in_a_stretch():
     assert shown == 0
 
 
+def test_clean_multitone_counts_no_noise_made_crosstalk_tone():
+    """imd2-3: a tone's crosstalk counted at 8 times the noise round it, one bin against about 24: 0.1 % a tone and, over
+    62 tones, a counted tone in 6 % of clean runs. The gate is now the F quantile for 0.1 % across every tone both ways."""
+    fs, n = 48000, 32768
+    plan = imd.periodic_plan("Multitone", fs, n)
+    x, _ = imd.periodic_wave("Multitone", plan, n)
+    counted = 0
+    for seed in range(150):
+        rng = np.random.default_rng(seed)
+        quiet = [1e-6 * rng.standard_normal(n) for _ in range(2)]
+        raw = engine.Raw("imd", fs, {"L": x[None, :], "R": x[None, :], "xLL": 0.3 * x, "xLR": quiet[0], "xRR": 0.3 * x,
+                                     "xRL": quiet[1]}, {})
+        xt = imd.multitone_extras(raw, plan, "LR")["crosstalk"]
+        counted += any(v is not None for d in ("LR", "RL") for v in xt[d]["db"])
+    assert counted == 0
+
+
 def test_a_real_device_and_a_real_leak_still_read():
     """imd2-3: the stricter gates still read a device's products in every stretch (TD as before, -75.6 dB) and a real
     leak at every tone."""

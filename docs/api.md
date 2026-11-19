@@ -2430,7 +2430,7 @@ The results also say `kind` and `maxOrder`.
 with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
 multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
 The results add `crosstalk {LR, RL: {f, db, floor, bound, worst {db, hz, bound}, floorWorst}}` (the listening input at each tone
-against the driven one, its bin's power less the noise round it, null within 9 dB of that noise; `bound` per tone, counted or
+against the driven one, its bin's power less the noise round it, null unless its bin stands about 11.5 dB clear of that noise (the gate for noise alone to count a tone less than once in 1000 measurements, every tone both ways, from the bins round it); `bound` per tone, counted or
 not, the most its leak can be: its bin's amplitude with one bin's noise (ten times the expected power) added in phase, rounded
 up, since the noise can stand against a leak as well as with it; `worst` the largest of the readings 30 dB or more clear of the
 noise (figures) and the other tones' bounds; `bound` true where that largest is a bound, which the leak at every tone is then

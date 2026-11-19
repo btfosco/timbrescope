@@ -302,7 +302,9 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
     return out
 
 
-XTALK_SEEN = 8.0                # a tone in the listening channel counts 9 dB clear of the noise round it (one bin each)
+XTALK_SEEN = 8.0                # a tone in the listening channel counts 9 dB clear of the noise round it at the least; the gate
+                                # is the F quantile of one bin over the bins round it for XTALK_FALSE across every tone both ways
+XTALK_FALSE = 0.001             # (about 14 times, 11.5 dB, over 24 bins: at 8 times one clean run in 16 showed a counted tone)
 XTALK_CLEAR = 1000.0            # and the worst is a figure only 30 dB clear of it, where one bin's noise moves it under half a
                                 # decibel: nearer, the noise added to the leak and the largest of 31 such readings stood 1 to 8 dB
                                 # over the leak (8 dB at 2 dB clear, 3 at 10, 1 at 20), so it is said as a bound, no more than that
@@ -318,8 +320,8 @@ def _bins(x: np.ndarray) -> np.ndarray:
 
 def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
     """From the blocks after a multitone at one level: {"crosstalk": {LR, RL: {f, db, floor, worst}}, "snr": {L, R},
-    "noiseOff": {L, R}}. Crosstalk: the listening input's level at each tone against the driven one's, null within 9 dB
-    of the noise round it. SNR: the tones' total over the noise in the band with nothing playing."""
+    "noiseOff": {L, R}}. Crosstalk: the listening input's level at each tone against the driven one's, null unless its bin
+    stands clear of the noise round it by the gate for XTALK_FALSE (about 11.5 dB). SNR: the tones' total over the noise in the band with nothing playing."""
     fs, out = raw.fs, {}
     ks = np.asarray(plan["bins"])
     n = raw.arrays["L"].shape[-1]
@@ -350,7 +352,8 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
                 near = [j for j in range(k - 12, k + 13) if j != k and j > 0 and j not in set(ks.tolist())]
                 nz = float(pv[near].mean()) if near else 0.0
                 f.append(E.num(k * hz, 4))
-                seen = pd[k] > 0 and pv[k] > XTALK_SEEN * nz
+                need = max(XTALK_SEEN, f_gate(round(XTALK_FALSE / (2 * len(ks)), 15), 1, len(near))) if near else XTALK_SEEN
+                seen = pd[k] > 0 and pv[k] > need * nz
                 # the tone's power less the noise expected in its bin, as the Crosstalk page reads it
                 db.append(E.num(M.db_power((pv[k] - nz) / pd[k]), 2) if seen else None)
                 floor.append(E.num(M.db_power(nz / pd[k]), 1) if pd[k] > 0 and nz > 0 else None)
