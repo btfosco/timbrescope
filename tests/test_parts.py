@@ -296,10 +296,11 @@ def test_the_checks_read_what_every_block_of_the_run_reached():
 
 def test_an_input_past_the_40_v_peak_it_may_take_says_so_in_red(tmp_path):
     """A 34 dB amplifier at a typed 0 dBV puts 50 V RMS, 70.9 V peak on the inputs: Level & distortion and Frequency
-    response read it as an ordinary result with nothing said, and no load rating given."""
+    response read it as an ordinary result with nothing said, and no load rating given. On a fixed range the run is one
+    block, kept as read though the outputs stop after it (on Auto the first look stops the run)."""
     c = controller(tmp_path, dut_gain_db=34.0)
     c.patch_settings({"session": {"dut": "device", "device": "Power amp"},
-                      "thd": {"level": 0.0, "fft": 8192, "range": "Auto", "xtalk": "Off"}, "fr": {"level": 0.0, "len": 65536, "range": "Auto"}})
+                      "thd": {"level": 0.0, "fft": 8192, "range": 42, "xtalk": "Off"}, "fr": {"level": 0.0, "len": 65536, "range": 42}})
     for m in ("thd", "fr"):
         confirm(c)
         j = c.wait_job(c.run(m)["id"], 120)
