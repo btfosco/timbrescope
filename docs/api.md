@@ -2070,8 +2070,9 @@ given as an inductance `lH` (henries) or a capacitance `cF` (farads) by its sign
 noise: `x` is a quadratic in log frequency fitted to the finest curve's points within a twelfth of an octave either
 side (a local curve, not a model of the part, so a resonance near 1 kHz reads true), and must be more than 4 standard
 errors of that fit from zero (a resistor names neither in under 0.1 % of runs). Otherwise `lH` and
-`cF` are `null` and `xBoundOhm` is the reactance's bound, those 4 standard errors (the summary: "no reactance
-measurable (|X| < …)"); it is `null` where an L or a C is named. `lH` and `cF` carry three significant figures at most,
+`cF` are `null` and `xBoundOhm` is a bound on the reactance, `|x|` plus those 4 standard errors (the gate alone is
+no bound: a reactance a few standard errors out falls under it in some runs; the summary: "no reactance measurable
+(|X| < …)"); it is `null` where an L or a C is named. `lH` and `cF` carry three significant figures at most,
 fewer where the fit's 95 % half-width is wider than ten times the last one's step.
 
 `ts` is a loudspeaker driver's Thiele–Small parameters (`app/ts.py`), read on the curve at its finest (1/96-octave bands,

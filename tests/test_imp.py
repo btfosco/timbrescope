@@ -153,8 +153,23 @@ def test_l_or_c_keeps_only_the_figures_the_reading_holds():
     assert Z._figures(1.234e-3, 0.9) == 1
     a = Z.equivalent(complex(8, 0.0063), 1000.0, (0.0063, 0.0005))  # 1.0 µH within 16 %: two figures
     assert a["lH"] == 1e-6 and a["cF"] is None
-    a = Z.equivalent(complex(8, 0.0063), 1000.0, (0.0063, 0.002))   # within 4 sigma: none
-    assert a["lH"] is None and a["xBoundOhm"] == 0.008
+    a = Z.equivalent(complex(8, 0.0063), 1000.0, (0.0063, 0.002))   # within 4 sigma: none, and the bound is |x| + 4 sigma
+    assert a["lH"] is None and a["xBoundOhm"] == 0.0143
+
+
+def test_the_bound_on_an_unnamed_reactance_holds_the_true_one():
+    # the bound was the gate, 4 sigma, which a reactance a few sigma out lies above whenever its run falls under the gate:
+    # 8 ohm with 3.2 nH (0.0201 mohm at 1 kHz) read "no reactance measurable (|X| < 0.0156 mohm)", and with 9 nH (0.0565
+    # mohm) 4 runs in 24 gave a bound below it; |x| + 4 sigma holds it
+    jig = Jig(100.0, r=8.0, l_h=9e-9)
+    x = float(jig.z(np.array([1000.0]))[0].imag)
+    gated = 0
+    for seed in range(1, 25):
+        a = sweep(jig, "resistor", seed=seed)["channels"]["Z"]["at1k"]
+        if a["lH"] is None:
+            gated += 1
+            assert a["xBoundOhm"] >= x, (seed, a)
+    assert gated
 
 
 def test_l_and_c_print_with_the_prefix_settled_after_rounding():

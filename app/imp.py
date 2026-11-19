@@ -114,15 +114,16 @@ def _round_sig(v: float, n: int) -> float:
 def equivalent(z: complex, f: float, fit=None) -> dict:
     """The part at one frequency as a resistance in series with a reactance, the reactance named an inductance or a
     capacitance only where it stands clear of its own noise: fit is (x, sigma) from reactance_fit, and |x| must pass
-    X_GATE sigma. Otherwise lH and cF are None and xBoundOhm says how small it is; with no fit, nothing is named. L or
+    X_GATE sigma. Otherwise lH and cF are None and xBoundOhm says how small it is, |x| + X_GATE sigma (the gate alone
+    is no bound: a reactance a few sigma out falls under it in some runs); with no fit, nothing is named. L or
     C to the figures the reading holds (three at most)."""
     w = 2 * math.pi * f
     x, sigma = fit if fit else (z.imag, None)
     out = {"r": E.num(z.real, 5), "x": E.num(x, 5), "lH": None, "cF": None, "xBoundOhm": None}
     if sigma is None:
         return out
-    if not abs(x) > X_GATE * sigma:
-        out["xBoundOhm"] = _round_sig(X_GATE * sigma, 3) if sigma > 0 else None
+    if not abs(x) > X_GATE * sigma:       # the gate is no bound on |X|: one a few sigma out falls under it often enough
+        out["xBoundOhm"] = _round_sig(abs(x) + X_GATE * sigma, 3) if sigma > 0 else None
         return out
     n = _figures(x, 1.96 * sigma / abs(x))
     if x > 0:
