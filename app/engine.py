@@ -1483,9 +1483,11 @@ def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None, reach:
     return checks + _parts_words(results, s, top, lim, why)
 
 
-# What reach's RMS is over (qa403.analyzer.top_rms: Hann windows of REACH_WINDOW_S, 0.2 s): a multitone's or NPR's
-# loudest window reads up to half a dB over its RMS over the whole run, so the check says which it gives.
-REACH_SPAN = " over its loudest fifth of a second"
+# What reach's RMS is (qa403.analyzer.top_rms): the loudest of Hann windows of REACH_WINDOW_S, 0.2 s, or the whole of a
+# block no longer than one (a Level & distortion block of 4096 or 8192 frames at 48 kHz). A multitone's loudest window
+# reads up to 0.3 dB over its RMS over the whole run, NPR's 0.6 dB, so the check says it is the loudest, and no span: a
+# run of short blocks never read a fifth of a second.
+REACH_SPAN = " at its loudest"
 
 
 def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: str, span: str = "") -> List[dict]:

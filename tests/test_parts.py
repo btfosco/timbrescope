@@ -88,7 +88,8 @@ def test_a_level_sweep_stops_short_of_the_load_s_rating(tmp_path):
     confirm(c)
     j = c.wait_job(c.run("thd")["id"], 60)
     chk = [k for k in c.results("thd")["results"]["checks"] if "rated for" in k["text"]]
-    assert j["state"] == "done" and len(chk) == 1 and chk[0]["level"] == "bad" and "W into the 8 Ω load over its loudest fifth of a second: more than the 0.5 W" in chk[0]["text"]
+    assert j["state"] == "done" and len(chk) == 1 and chk[0]["level"] == "bad" and "W into the 8 Ω load at its loudest: more than the 0.5 W" in chk[0]["text"]
+    assert "fifth of a second" not in chk[0]["text"]      # safety-f04-b7-1: an 8192 block is 0.17 s, read whole
     # and one set at the output is refused before anything plays
     c.patch_settings({"thd": {"drive": "Output watts", "outW": 1.0}})
     confirm(c)
@@ -508,8 +509,8 @@ def test_a_multitone_held_under_the_load_s_rating_is_not_called_over_it(tmp_path
         bad = [k["text"] for k in c.results("imd")["results"]["checks"] if k["level"] == "bad"]
         assert j["state"] == "done" and bool(bad) == over, (gain, bad)
         if over:
-            assert re.match(r"The output reached 6\.[6-9]\d* V RMS, 5\.[5-9]\d* W into the 8 Ω load over its loudest fifth of a "
-                            r"second: more than the 5 W", bad[0]), bad
+            assert re.match(r"The output reached 6\.[6-9]\d* V RMS, 5\.[5-9]\d* W into the 8 Ω load at its loudest: more than "
+                            r"the 5 W", bad[0]), bad
         c.shutdown()
 
 
