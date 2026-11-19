@@ -807,6 +807,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         else min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / 1000.0)))
     chans: Dict[str, Optional[dict]] = {}
     rated = E.rated_dbv(s)
+    # a rating in watts into another load than the one connected: every comparison with it is of the rating's voltage
+    # (50 W into 8 Ω is 20 V), so the words name that voltage and the rating (81 W into 4 Ω is −0.9 dB on the rated 20 V)
+    rated_load = E.rated_load(s) if rated is not None and (s.get("session") or {}).get("ratedUnit", "W") in ("W", "mW") else None
+    rated_by_volts = bool(rated_load) and abs(rated_load - load) > 1e-6
+    rated_v = 10 ** (rated / 20) if rated is not None else None
+    rated_ref = f"the rated {W.volts(rated_v)}" if rated_by_volts else None
     for c in "LR":
         if c not in played:
             chans[c] = None
@@ -891,7 +897,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         summary += f" (the gain fell {' / '.join(drops)} dB before {target:g} %)"
     if rated is not None and all(chans[c].get("againstRatedDb") is not None and chans[c]["reached"] for c in played):
         margins = " / ".join(W.fixed(chans[c]["againstRatedDb"], 1, signed=True) for c in played)
-        summary += f" · {margins} dB against rated"
+        summary += f" · {margins} dB against " + (f"{rated_ref} ({E.rated_text(s)})" if rated_by_volts else "rated")
     if burst and all(chans[c]["burst"].get("headroomDb") is not None for c in played):
         summary += " · headroom " + " / ".join(W.fixed(chans[c]["burst"]["headroomDb"], 1, signed=True) for c in played) + " dB"
     if across:
@@ -902,7 +908,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             if not bw:
                 return None
             if bw.get("underAtRef"):
-                return f"under half the rated power at {W.hz(ref_hz)} already"
+                return (f"more than 3 dB under {rated_ref} at {W.hz(ref_hz)} already" if rated_by_volts else
+                        f"under half the rated power at {W.hz(ref_hz)} already")
             lo, hi = bw.get("lo"), bw.get("hi")
             if not lo or not hi:
                 return None
@@ -915,7 +922,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         bands = [band(chans[c].get(key_bw), points[main]["f"]) for c in played]
         if all(bands):
             summary += (" · power bandwidth " + (bands[0] if len(set(bands)) == 1 else " / ".join(bands))
-                        + (" (−3 dB against the rated output)" if rated is not None else f" (−3 dB against its maximum at {W.hz(points[main]['f'])})"))
+                        + ((f" (−3 dB against {rated_ref})" if rated_by_volts else " (−3 dB against the rated output)") if rated is not None else f" (−3 dB against its maximum at {W.hz(points[main]['f'])})"))
         if meta.get("skipped"):
             summary += f" · left out: {W.where(meta['skipped'], most=8)} (beyond the reach of {metric})"
     checks = []
@@ -1012,7 +1019,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "maxout", "fs": fs, "mode": meta["mode"], "metric": metric, "target": target, "targetDb": E.num(target_db, 3),
             "holdS": hold_s, "shortTerm": hold_s <= 0, "confirms": confirms,
             "judgedByThdn": meta.get("judged_by_thdn") or [], "noSignal": no_signal,
-            "channelsPlayed": played, "loadOhms": load or None, "freq": points[main]["f"], "askedHz": asked, "points": points, "steps": steps,
+            "channelsPlayed": played, "loadOhms": load or None,
+            # the rating's voltage and the load it is into; ratedByVolts where that load isn't the one connected, so the
+            # comparisons with it are of voltage and name it
+            "ratedVolts": E.num(rated_v, 4) if rated_v is not None else None, "ratedVoltsText": W.volts(rated_v) if rated_v is not None else None,
+            "ratedLoad": rated_load or None, "ratedByVolts": rated_by_volts, "freq": points[main]["f"], "askedHz": asked, "points": points, "steps": steps,
             "channels": chans, "burst": burst, "window": g["win"], "band": list(E.band_of(g, fs)), "weighting": g["weight"],
             "summary": summary, "checks": checks}
 

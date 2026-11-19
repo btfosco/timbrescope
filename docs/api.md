@@ -2169,10 +2169,15 @@ sagging 1 dB moves it about 0.2 dB); a fall of 0.5 dB or more warns too.
 With a rated output given (`session.rated`, `session.ratedUnit`: watts or milliwatts into the load the Project page
 names, never one a recipe's step connected with none named, or volts), each channel also has
 `againstRatedDb` (how far the maximum output is over it; only where the maximum was reached, `reached` true), across frequency `ratedBandwidth {lo, hi}` (the power
-bandwidth: where the maximum output falls to half the rated power; its edges as `bandwidth`'s), and the burst `headroomRatedDb` (dynamic headroom
+bandwidth: where the maximum output falls to half the rated power, 3 dB under the rated output's voltage; its edges as `bandwidth`'s), and the burst `headroomRatedDb` (dynamic headroom
 against rated, as the standards set it). All three are against the rating's own voltage, into the load the Project page
 named with it (`session.ratedLoad`), whatever load a recipe's step has connected: with a rating of 50 W into 8 Ω, a
-maximum of 60 W into a 4 Ω step (15.5 V) reads −2.2 dB against the rating's 20 V.
+maximum of 60 W into a 4 Ω step (15.5 V) reads −2.2 dB against the rating's 20 V. The result carries `ratedVolts`
+(the rating's voltage), `ratedVoltsText` ("20 V"), `ratedLoad` (the load a rating in watts or milliwatts is into; null
+for one in volts) and `ratedByVolts` (true where that load isn't the one connected, `loadOhms`): then the summary, the
+readings and the tiles name the voltage ("−2.2 dB against the rated 20 V (50 W into 8 Ω)", "against the rated output's
+voltage (20 V)", "Power bandwidth (3 dB under the rated output's voltage, 20 V)"), since by power the comparison would
+differ (60 W is +0.8 dB on 50 W) and the power bandwidth's edge is not half the rated power there.
 
 ### Common-mode rejection (`cmrr`)
 

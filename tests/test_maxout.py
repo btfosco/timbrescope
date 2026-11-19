@@ -801,3 +801,29 @@ def test_the_confirmation_is_judged_by_the_distortion_held(sag):
         warn = [t for lv, t in texts if lv == "warn" and "THD+N read" in t]
         assert warn and "against the 1 % found" in warn[0] and "held maximum is lower" in warn[0], texts
         assert re.search(r"THD\+N read (2\.[5-9]|3\.[0-6])\d* %", warn[0]), warn[0]
+
+
+@pytest.mark.parametrize("connected", [4.0, 8.0])
+def test_a_rating_into_another_load_is_compared_by_its_voltage_and_named(connected):
+    """loads2-12: rated 50 W into 8 Ω, 4 Ω connected: '81 W ... −0.9 dB against rated' (by power it is +2.1 dB) and
+    'half the rated power' for a bandwidth read against the rating's 20 V; nothing named the 20 V or the 8 Ω."""
+    sess = {"load": connected, "rated": 50.0, "ratedUnit": "W", "ratedLoad": 8.0}
+    for mode in ("One frequency", "Across frequency"):
+        extra = {} if mode == "One frequency" else {"start": 200.0, "stop": 5000.0, "pts": "1"}
+        raw, r, s = go_session(amp(dut_gain_db=30.0, dut_clip_v=74.6), sess, mode=mode, **extra)
+        rows = readings_rows("maxout", r)
+        names = [row[0] for row in rows]
+        assert r["channels"]["L"]["reached"] and r["channels"]["L"]["againstRatedDb"] is not None
+        assert r["ratedVolts"] == pytest.approx(20.0) and r["ratedLoad"] == 8.0
+        if connected == 4.0:
+            assert r["ratedByVolts"] and "dB against the rated 20 V (50 W into 8 Ω)" in r["summary"], r["summary"]
+            assert "  against the rated output's voltage (20 V)" in names, names
+            assert not any("half the rated power" in n for n in names) and "half the rated power" not in r["summary"]
+            if mode == "Across frequency":
+                assert "Power bandwidth (3 dB under the rated output's voltage, 20 V), low" in names, names
+                assert "power bandwidth" not in r["summary"] or "(−3 dB against the rated 20 V)" in r["summary"], r["summary"]
+        else:
+            assert not r["ratedByVolts"] and re.search(r"dB against rated( ·|$)", r["summary"]), r["summary"]
+            assert "  against the rated output" in names and "20 V" not in r["summary"]
+            if mode == "Across frequency":
+                assert "Power bandwidth (half the rated power), low" in names, names
