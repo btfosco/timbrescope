@@ -2334,7 +2334,7 @@ class Controller:
             if pad and meas == "zout" and self.settings["zout"].get("side") == "Input":
                 raise ApiError(400, "pad_in_the_way", "The input's impedance is read through the series resistor from the analyzer's own outputs: "
                                                       "take the attenuator out and set Attenuator after the outputs to 0 for this measurement.")
-            # (the Maximum output search stops there by itself and says so: "the generator's limit")
+            # (the Maximum output search stops there by itself and says so: "what the outputs can give")
             if pad and meas != "maxout" and E.peak_level(meas, self.settings) > E.output_limit_dbv(self.settings) + 1e-9:
                 raise ApiError(400, "above_output", f"Through the {pad:g} dB attenuator after the outputs the analyzer can give the device "
                                                     f"{E.output_limit_dbv(self.settings):+.1f} dBV at most; this asks {E.peak_level(meas, self.settings):+.1f} dBV. "
