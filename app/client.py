@@ -598,19 +598,19 @@ class Client:
             q["run"] = run
         return self.request("GET", f"/api/v1/results/{measurement}/spectrum", query=q)
 
-    def compare(self, measurement: str, runs=None, csv: bool = False, analysis: str = None):
-        """Runs of one measurement side by side: {runs, rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta, analysis}.
-        runs: ids in column order (left out: the runs laid over the graph, then the run on show). csv: the table as CSV text.
-        analysis: "now" (as the window shows them, the default) or "measured" (each as it was made)."""
+    def compare(self, measurement: str, runs=None, csv: bool = False, analysis=None):
+        """Runs of one measurement side by side: {runs, rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta,
+        analysis, analysisWords, differs}. runs: ids in column order (left out: the runs laid over the graph, then the run
+        on show). analysis: "now" (the default: each run analysed as the page is set now) or "measured" (as each was made).
+        csv: the table as CSV text."""
         q = {k: v for k, v in {"runs": ",".join(runs) if runs else None, "format": "csv" if csv else None, "analysis": analysis}.items() if v}
         if csv:
             return self.request("GET", f"/api/v1/compare/{measurement}", query=q, raw=True).decode("utf-8")
         return self.get(f"/api/v1/compare/{measurement}", **q)
 
-    def save_compare(self, measurement: str, runs=None, analysis: str = None):
-        """That table written as a CSV into the project's reports folder: {path, name, rows, runs}. analysis: as compare."""
-        body = {k: v for k, v in {"runs": list(runs) if runs else None, "analysis": analysis}.items() if v}
-        return self.request("POST", f"/api/v1/compare/{measurement}/save", body)
+    def save_compare(self, measurement: str, runs=None, analysis=None):
+        """That table written as a CSV into the project's reports folder: {path, name, rows, runs, analysis}."""
+        return self.request("POST", f"/api/v1/compare/{measurement}/save", {k: v for k, v in (("runs", list(runs) if runs else None), ("analysis", analysis)) if v})
 
     def readings(self, measurement: str):
         """The run on show's readings as rows of [reading, L, R], with its summary, verdict and checks."""

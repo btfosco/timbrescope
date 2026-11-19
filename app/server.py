@@ -581,7 +581,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"measurement": m, "runId": res["runId"], "summary": (res["results"] or {}).get("summary"),
                          "verdict": res["verdict"], "checks": (res["results"] or {}).get("checks", []), "rows": rows})
 
-    @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now (as the window shows them, the default) or measured; ?format=csv).")
+    @route("GET", r"/api/v1/compare/" + M_RE, "Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now|measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv).")
     def get_compare(self, m):
         from . import compare as CP
         ids = [x for x in (self.query.get("runs") or "").split(",") if x]
@@ -595,7 +595,7 @@ class Handler(BaseHTTPRequestHandler):
     def post_compare_save(self, m):
         b = self._body()
         self._json(200, self.ctl.save_compare(m, [str(x) for x in b["runs"]] if isinstance(b.get("runs"), list) and b["runs"] else None,
-                                              str(b.get("analysis") or "now")))
+                                              str(b["analysis"]) if b.get("analysis") is not None else "now"))
 
     @route("GET", r"/api/v1/results/" + M_RE + r"/plot\.png", "A PNG of the run on show: ?view=&width=&height=&theme=.")
     def get_results_plot(self, m):

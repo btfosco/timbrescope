@@ -1541,9 +1541,15 @@ below say, measurement by measurement, what is in it and which settings shape it
   the reading is, what it is mostly made of, whether it is the analyzer's own) and the figures usual for that kind of
   reading: a yardstick, not a verdict. `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
 - `GET /api/v1/compare/{m}`: runs of one measurement side by side. `?runs=r0003,r0007` names them in column order (at
-  most eight); left out, they are the runs laid over the graph, then the run on show. `{measurement, runs: [{id, label,
-  created, name, load, summary, analysis?}], rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta, analysis}`:
-  every reading the report prints, one text per run, and `deltaL`/`deltaR` the second less the first (`delta`
+  most eight); left out, they are the runs laid over the graph, then the run on show. `?analysis=now` (the default)
+  analyses every run again with the page's analysis settings and limits as they stand, as its overlay and the page's
+  tiles show it, so a change a setting made between the runs (Weighting None, then A) is not read as a change in the
+  device; a run that can't be analysed again is given as measured and its `note` says why (null otherwise).
+  `?analysis=measured` gives each run as it was made, and `differs` names the analysis settings (by their labels) that
+  differ between the runs: a change in a reading they bear on is partly the setting. Anything else is 400
+  `bad_analysis`. `analysis` says which, `analysisWords` says it in words. `{measurement, runs: [{id, label, created,
+  name, load, summary, note}], rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta, analysis, analysisWords,
+  differs}`: every reading the report prints, one text per run, and `deltaL`/`deltaR` the second less the first (`delta`
   `difference`: two runs; a percentage follows for a single figure in a unit such as volts, watts, ohms or hertz) or the
   spread between least and most (`spread`: more; angles on the circle, never negative), null where the runs have no
   number in the same unit there, with the same words after it. A cell of several figures ("-7.2 ° / -72.0 ° / -144.0 °")
@@ -1551,12 +1557,10 @@ below say, measurement by measurement, what is in it and which settings shape it
   change of figures printed with a prefix is worked out from the values themselves and printed to 3 significant figures
   in the prefix its size takes (1.2 kHz and 1.26 kHz: "+60.2 Hz"). Of the words after a figure only the place it is read
   at ("62.3 dB at 1 kHz": the change is "+1.0 dB at 1 kHz") is kept on the change; any others (an explanation of the
-  reading) are not. `?analysis=now` (the default) analyses each run again with the page's analysis settings, as its tile
-  and its overlay show it; `?analysis=measured` gives each as it was made, with its own settings. The table's `analysis`
-  says which in words; a run that couldn't be analysed again is given as made, its `analysis` saying why. A run's
-  `label` is its name, else its load where the loads differ, else its id and time. `?format=csv` gives the table as CSV,
-  its first row `analysis`; `POST /api/v1/compare/{m}/save` `{runs?, analysis?}` writes that CSV into the project's
-  reports folder and returns `{path, name, rows, runs}`.
+  reading) are not. A run's `label` is its name, else its load where the loads differ, else its id and time.
+  `?format=csv` gives the table as CSV, its first line `analysis,<analysisWords>` (then each run given as measured, with
+  its note); `POST /api/v1/compare/{m}/save` `{runs?, analysis?}` writes that CSV into the project's reports folder and
+  returns `{path, name, rows, runs, analysis}`.
 - `GET /api/v1/results/{m}/readings`: the readings as a table, as the report prints them:
   `{measurement, runId, summary, verdict, checks, rows: [[reading, L, R], ...]}`. The quickest way to read a run. A row
   with nothing under R (`""`) holds one figure for the pair of channels or the run, which the report prints across both

@@ -2270,3 +2270,20 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     cards, _ = _film_nav(tmp, c, ctl, {"thd": c.results("thd")})
     old = [x for x in cards if first in x[0]][0]
     assert 'title="As measured: ' in old[1] and 'title="As the page shows it now' not in old[1]
+
+
+def test_runs_side_by_side_say_each_is_analysed_as_the_page_is_set_and_a_run_given_as_measured_says_so(app):
+    """consistency2-3: the table head said nothing of how its columns were analysed while they were taken as measured."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 8192})
+    first = c.run("noise", wait=True)["runIds"][-1]
+    c.run("noise", wait=True)
+    c.overlays("noise", [first])
+    t = c.compare("noise")
+    t["runs"][0]["note"] = "As measured: analysed and graded on 19 Nov 2026 10:00, with the analysis settings and limits then in force"
+    out = run(tmp, c, ctl, "QA.S.server.view.page = 'noise'; QA.S.compare.noise = { t: " + json.dumps(t) + " }; return QA.pages.compare('noise');")
+    head = re.sub(r"<[^>]+>", " ", re.search(r'<div class="card-head">.*?</div>', out, re.S).group(0))
+    assert "then the run on show, each analysed as the page is set now" in head
+    assert f"L · {t['runs'][0]['label']} (as measured)" in out and f"L · {t['runs'][1]['label']} (as measured)" not in out
+    assert "the analysis settings and limits then in force" in out                 # the note, on its column's head

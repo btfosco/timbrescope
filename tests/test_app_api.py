@@ -806,3 +806,38 @@ def test_the_command_line_sets_a_text_setting_to_what_was_typed_api2_15(app, cap
     assert code == 0 and s["operator"] == "1e3" and s["device"] == "Line stage", out
     code, out = cli("set", "thd.freq=1000")                  # a number setting still takes a number
     assert code == 0 and json.loads(out)["settings"]["thd"]["freq"] == 1000, out
+
+
+def test_runs_side_by_side_are_analysed_as_the_page_is_set_unless_asked_as_measured(app):
+    """consistency2-3: the table took each run as it was measured, so a second noise run made after Weighting was set to A
+    read 2.6 dB quieter than the first, and the run on show's column contradicted its own tile once the page was set back."""
+    c, ctl, srv, tmp = app
+    c.connect()
+    c.set(noise={"fft": 16384, "weight": "None"})
+    c.confirm_hookup(key=c.hookup()["key"], by="pytest")
+    first = c.run("noise", wait=True)["runIds"][-1]
+    c.set(noise={"weight": "A"})
+    second = c.run("noise", wait=True)["runIds"][-1]
+    c.set(noise={"weight": "None"})
+    c.overlays("noise", [first])
+    t = c.compare("noise")
+    assert [r["id"] for r in t["runs"]] == [first, second] and t["analysis"] == "now"
+    assert t["analysisWords"].startswith("Analysed again on ") and t["differs"] == [] and all(r["note"] is None for r in t["runs"])
+    cells = next(r for r in t["rows"] if r["reading"] == "Noise (band, weighting)")["L"]
+    a, b = (float(x.split()[0]) for x in cells)
+    assert abs(a - b) < 0.3                                              # the same noise, analysed alike
+    shown = c.results("noise")["results"]["channels"]["L"]["rms"]
+    assert b == round(shown, len(cells[1].split()[0].split(".")[1]))     # the run on show's column is its tile's figure
+    m = c.compare("noise", analysis="measured")
+    cells = next(r for r in m["rows"] if r["reading"] == "Noise (band, weighting)")["L"]
+    a2, b2 = (float(x.split()[0]) for x in cells)
+    assert b2 - a2 < -2.0 and m["analysis"] == "measured" and "Weighting" in m["differs"]
+    assert m["analysisWords"].startswith("As measured") and "Weighting differs between the runs" in m["analysisWords"]
+    text = c.compare("noise", csv=True)
+    assert text.splitlines()[0].startswith('analysis,"Analysed again on ') and text.splitlines()[1].startswith("reading,")
+    assert "Weighting differs" in c.compare("noise", csv=True, analysis="measured").splitlines()[0]
+    saved = c.save_compare("noise", analysis="measured")
+    assert saved["analysis"] == "measured" and Path(saved["path"]).read_text(encoding="utf-8").startswith('analysis,"As measured')
+    with pytest.raises(ClientError) as e:
+        c.compare("noise", analysis="later")
+    assert e.value.status == 400 and e.value.code == "bad_analysis"

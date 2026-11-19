@@ -208,11 +208,8 @@ def to_csv(t: dict) -> str:
     f = io.StringIO()
     w = csv.writer(f)
     d = {"difference": "second less first", "spread": "spread"}.get(t["delta"])
-    if t.get("analysis"):
-        w.writerow(["analysis", t["analysis"]])                   # as the window shows the runs, or as each was made
-    for r in t["runs"]:
-        if r.get("analysis"):
-            w.writerow([f"analysis of {r['label']} ({r['id']})", r["analysis"]])     # a run given as made, and why
+    if t.get("analysisWords"):                     # first: how the runs were analysed, and any run given otherwise
+        w.writerow(["analysis", t["analysisWords"]] + [f"{r['id']}: {r['note']}" for r in t["runs"] if r.get("note")])
     w.writerow(["reading"] + [f"{r['label']} ({r['id']}) {c}" for c in "LR" for r in t["runs"]] + ([f"{d} L", f"{d} R"] if d else []))
     for row in t["rows"]:
         w.writerow([row["reading"]] + row["L"] + row["R"] + ([row["deltaL"] or "", row["deltaR"] or ""] if d else []))
