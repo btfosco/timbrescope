@@ -220,6 +220,7 @@ def test_an_imd_step_s_power_is_what_its_pair_plays_into_the_load(tmp_path):
         job = c.run_recipe("headphone-sbaf", show=False, levels={"level": 500.0})
         c.cancel_job(job["id"])
         c.wait_job(job["id"], 60)
+        confirm(c)      # a run cancelled once it waits at its first bench stop withdraws the hookup; one cancelled sooner doesn't
         # at 1 W its 1 kHz step is refused first: the pair alone, at 1 W in all, is refused in its own figures
         pair = c.recipe(c.copy_recipe("headphone-sbaf", "The pair alone")["id"], raw=True)
         pair["steps"] = [st for st in pair["steps"] if st["name"] == "600 Hz + 1.7 kHz 1:1 into 330 Ω at {level} in all"]
