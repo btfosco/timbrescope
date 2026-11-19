@@ -166,7 +166,7 @@ def main() -> int:
             c.undo()
             follows("an undo over the API shows", "/1\\.000 kHz at .7\\.5 dBV|1\\.000 kHz/.test(document.getElementById('titlebar').textContent) && QA.S.server.settings.thd.freq === 1000")
             c.set(thd={"level": -6.0})
-            c.confirm_hookup(by=by)
+            c.confirm_hookup(key=c.hookup()["key"], by=by)
             follows("a hookup confirmed over the API shows as confirmed", "/Hookup confirmed/.test(document.getElementById('titlebar').textContent)")
             if section("run"):
                 # -- one run, started while the window shows another page --------------------------------------------------
@@ -256,7 +256,7 @@ def main() -> int:
                 follows("a recipe over the API: the window went to each step's page (" + ", ".join(sorted(seen)) + ")", "true" if seen == {"noise", "fr", "thd"} else "false", 1)
                 c.view(page="recipes")
                 follows("and the Recipes page shows how it ended", "/Quick check/.test(document.getElementById('main').textContent) && QA.S.server.recipeRuns.length === 1", 10, "recipe_done")
-                c.confirm_hookup(by=by)
+                c.confirm_hookup(key=c.hookup()["key"], by=by)
             if section("live"):
                 # -- live mode from outside --------------------------------------------------------------------------------
                 c.view(page="fr")

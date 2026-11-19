@@ -35,7 +35,7 @@ def main() -> int:
     proj = c.new_project("IMD check " + time.strftime("%d %b %H.%M"), location=a.location, dut="none")
     say(f"Project {proj['path']}")
     c.set(analyzer={"rate": 48000}, path={"mode": "Balanced", "chan": "Both"})
-    c.confirm_hookup(by=a.by)
+    c.confirm_hookup(key=c.hookup()["key"], by=a.by)
     for std in ("SMPTE", "DIN", "CCIF"):
         for level in (-12.0, -1.0):
             c.set(imd={"std": std, "mode": "Single", "drive": "Generator", "level": level, "fft": 65536, "range": "Auto"})

@@ -58,8 +58,8 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         with pytest.raises(ClientError) as e:
             c.run("thd")
         assert e.value.code == "hookup_not_confirmed"
-        assert c.confirm_hookup(by=BY)["confirmed"] and c.revoke_hookup()["confirmed"] is False
-        c.confirm_hookup(by=BY)
+        assert c.confirm_hookup(key=c.hookup()["key"], by=BY)["confirmed"] and c.revoke_hookup()["confirmed"] is False
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
         job = c.run("thd")
         assert c.job(job["id"])["kind"] == "run" and c.wait(job["id"], 60)["state"] == "done"
         r1 = c.job(job["id"])["runIds"][0]
@@ -178,11 +178,11 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         kept = c.set_recipe_levels("line-solid", {"level": "0.5v"})                # the level its card keeps in the project
         assert kept["levels"] == {"level": "0.5v"} and c.recipe_levels("line-solid")["levelText"] == {"level": "0.5 V"}
         assert c.state()["recipeLevels"] == {"line-solid": {"level": "0.5v"}} and c.set_recipe_levels("line-solid", {})["levels"] == {}
-        c.confirm_hookup(by=BY)
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
         done = c.run_recipe(own["id"], wait=True)
         assert done["state"] == "done" and c.recipe_runs()
         c.delete_recipe(own["id"])
-        c.confirm_hookup(by=BY)
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
         check = c.run_recipe("analyzer", wait=True, timeout=300)                    # Check the analyzer: passing it keeps the baseline
         assert check["state"] == "done", check.get("error")
         assert c.baseline()["baseline"] and c.state()["baseline"]
@@ -194,7 +194,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         pm = c.measure_path("pad", by="the test")                                    # the path measured: a bare loopback is a 0 dB pad
         assert pm["what"] == "pad" and abs(pm["applied"]["pad"]) < 0.1 and c.settings()["path"]["pad"] == pm["applied"]["pad"]
         # -- live mode ------------------------------------------------------------------------------------------------------------
-        c.confirm_hookup(by=BY)
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
         c.live_start("thd")
         seen = None
         for _ in range(200):
@@ -212,7 +212,7 @@ def test_every_route_answers_over_http(tmp_path, monkeypatch):
         assert c.outputs_off() is not None and c.state()["live"] is None            # the one stop for everything
         # -- a job that waits for the bench (the load swap of an output impedance) ------------------------------------------------
         c.edit_project(dut="device", device="an amplifier", load=8)
-        c.confirm_hookup(by=BY)
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
         job = c.run("zout")
         waiting = c.wait(job["id"], 60)
         assert waiting["state"] == "waiting" and waiting["prompt"]["text"]

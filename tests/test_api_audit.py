@@ -105,7 +105,7 @@ def test_a_measurement_runs_and_gives_all_its_data_over_http(app, m):
         c.set(session={"dut": "jig", "device": "a part", "rs": 1000}, path={"mode": "Unbalanced"})
     elif m in ("zout", "maxout"):
         c.set(session={"dut": "device", "device": "an amplifier", "load": 8})
-    c.confirm_hookup(by="the audit")
+    c.confirm_hookup(key=c.hookup()["key"], by="the audit")
     job = run_through(c, m)
     rid = job["runIds"][-1]
     # what the page shows: the results (with the graph's arrays), the readings table, every view of the graph
@@ -144,7 +144,7 @@ def test_live_listening_repeating_and_several_measurements_as_one_job_over_http(
     c, ctl, tmp = app
     c.connect()
     c.set(**{g: QUICK[g] for g in ("analyzer", "thd", "noise")})
-    c.confirm_hookup(by="the audit")
+    c.confirm_hookup(key=c.hookup()["key"], by="the audit")
     c.live_start("thd")                                      # live: readings as they come, one kept as a run
     seen = None
     for _ in range(100):
@@ -274,7 +274,7 @@ def test_the_window_goes_to_what_a_script_runs(app):
     c, ctl, tmp = app
     c.connect()
     c.set(**{g: QUICK[g] for g in ("analyzer", "thd", "noise", "fr")})
-    c.confirm_hookup(by="the audit")
+    c.confirm_hookup(key=c.hookup()["key"], by="the audit")
     assert c.state()["prefs"] == {"openLastAtStart": False, "followRuns": True}
     c.view(page="analyzer")
     c.run("thd", wait=True)
@@ -299,7 +299,7 @@ def test_the_window_goes_to_what_a_script_runs(app):
     c.view(page="session")
     c.run_recipe("quick", wait=True, show=False)
     assert c.view()["page"] == "session"
-    c.confirm_hookup(by="the audit")
+    c.confirm_hookup(key=c.hookup()["key"], by="the audit")
     c.live_start("thd")
     assert c.view()["page"] == "thd"                          # and live mode
     c.live_stop()
@@ -318,7 +318,7 @@ def test_whatever_changes_the_results_on_show_changes_their_stamp(app):
     c, ctl, tmp = app
     c.connect()
     c.set(**{g: QUICK[g] for g in ("analyzer", "thd", "noise", "fr")})
-    c.confirm_hookup(by="the audit")
+    c.confirm_hookup(key=c.hookup()["key"], by="the audit")
     for m in ("fr", "noise", "thd"):
         c.run(m, wait=True)
     stamp = lambda m: c.state()["stamps"][m]                  # noqa: E731

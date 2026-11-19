@@ -75,7 +75,7 @@ def device_project(c, ctl, name="Levels", **session):
     c.edit_project(**dict({"dut": "device", "device": "An amplifier", "load": 8.0}, **session))
     ctl.patch_settings({"analyzer": {"settle": 0.1}})
     c.connect(demo=True)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
 
 
 # -- when a name is taken ---------------------------------------------------------------------------------------------------
@@ -330,11 +330,11 @@ def test_a_recipe_runs_at_the_level_chosen_and_says_so(app):
     assert kept["levels"] == {"level": "2.83 V", "level4": "1 W (same power as 8 Ω)"} and kept["picks"] == {"level": "2.83v", "level4": "same-power"}
     assert c.state()["recipeRuns"][-1]["picks"]["level"] == "2.83v"
     c.edit_project(load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, ctl.run_recipe(cp["id"], levels={"level": "2.83v", "level4": "same-voltage"}), {"Mains volts": "230 V"})
     assert j["state"] == "done" and [ctl.run_record(x)["settings"]["thd"]["outW"] for x in j["runIds"]] == [1.001, 2.002]     # 2.83 V into 4 Ω
     c.edit_project(load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, cp["id"], levels={"level": "third"})                      # needs the rated output: refused before anything plays
     assert (e.status, e.code) == (409, "level_unmet") and "rated output" in e.message and c.state()["job"]["id"] == j["id"]
     assert c.status()["armed"] is False
@@ -352,7 +352,7 @@ def test_a_recipe_without_levels_runs_and_is_kept_as_before(app):
     c.new_project("Plain", dut="none")
     ctl.patch_settings({"analyzer": {"settle": 0.1}})
     c.connect(demo=True)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     plain = c.save_recipe({"name": "Plain", "session": {"dut": "none"}, "steps": [{"meas": "thd", "name": "One", "settings": {"thd": {"fft": 8192}}}]})
     assert "levels" not in plain and "picks" not in plain and "levelText" not in plain
     j = c.run_recipe(plain["id"], wait=True, timeout=300)
@@ -473,12 +473,12 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app,
     assert "2 of 2 rounds kept" in end["text"] and "4 steps passed, 0 failed" in end["text"]
     # an entry the project can't give is refused before anything plays, naming it
     c.edit_project(rated=0.0, load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, mine["id"], every="level")
     assert (e.status, e.code) == (409, "level_unmet") and "a third of rated power" in e.message and c.status()["armed"] is False
     # a pass that stops at a failed step is kept as stopped, and the next pass still runs
     c.edit_project(rated=6.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     strict = copy.deepcopy(MINE)
     strict["name"] = "Strict"
     strict["steps"][0]["limit"] = -200
@@ -491,7 +491,7 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app,
     assert all("failed its limit" in (r["note"] or "") for r in runs)
     # a single run that stops at a failed step is kept stopped too, and the log's closing line says so
     c.edit_project(load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(sid, every=False), {"Mains volts": "230 V"})
     one = c.recipe_runs()[-1]
     assert j["state"] == "done" and one["state"] == "stopped" and [s["state"] for s in one["steps"]] == ["done", "not run"]
@@ -522,7 +522,7 @@ def test_a_recipe_can_ask_to_run_at_every_level_itself(app):
     j = through(ctl, job, {"Mains volts": "230 V"})
     assert j["state"] == "done" and len(j["runIds"]) == 4
     c.edit_project(load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     job = c.run_recipe(mine["id"], every=False)                                           # said otherwise: once, at the pick
     assert "series" not in job
     ctl.cancel_job(job["id"])
@@ -570,7 +570,7 @@ def test_a_step_that_can_t_run_is_kept_as_such_and_the_rest_of_the_run_goes_on(a
         hot["name"] = name
         hid = c.save_recipe(hot)["id"]
         c.edit_project(load=8.0)
-        c.confirm_hookup(by=BY)
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
         j = through(ctl, c.run_recipe(hid, every="level"), {"Mains volts": "230 V"})
         runs = c.recipe_runs()[-len(picks):]
         assert j["state"] == "done" and [r["state"] for r in runs] == states, name
@@ -589,7 +589,7 @@ def test_a_step_that_can_t_run_is_kept_as_such_and_the_rest_of_the_run_goes_on(a
     hot["name"] = "Hot all"
     hid = c.save_recipe(hot)["id"]
     c.edit_project(load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(hid, every="level"), {"Mains volts": "230 V"})
     runs = c.recipe_runs()[-2:]
     assert j["state"] == "failed" and [r["state"] for r in runs] == ["failed", "failed"] and j["runIds"] == []
@@ -597,14 +597,14 @@ def test_a_step_that_can_t_run_is_kept_as_such_and_the_rest_of_the_run_goes_on(a
     assert any(e["text"].startswith("Recipe failed: Hot all at every level in turn, 2 of 2 rounds kept") for e in c.log()[-4:])
     # a single run: none of its steps could run, so it failed, naming each step once
     c.edit_project(load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(hid, every=False), {"Mains volts": "230 V"})
     assert j["state"] == "failed" and j["error"].startswith("2 of 2 steps couldn't run: Step 1, Gain and distortion at 30 W: ")
     assert j["error"].lower().count("step 1,") == 1 and "; Step 2, Into 4 Ω at 30 W (same power as 8 Ω): " in j["error"]
     assert c.recipe_runs()[-1]["note"] == j["error"] and [s["state"] for s in c.recipe_runs()[-1]["steps"]] == ["failed", "failed"]
     # a single run with one step that can't run (20 W, a value of one's own): kept as such, and the next step still ran
     c.edit_project(load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(hid, levels={"level": 20.0}, every=False), {"Mains volts": "230 V"})
     one = c.recipe_runs()[-1]
     assert j["state"] == "done" and j["error"] is None and [s["state"] for s in one["steps"]] == ["failed", "done"]
@@ -632,7 +632,7 @@ def test_a_step_that_can_t_run_is_named_once_and_a_withdrawn_hookup_is_said_in_w
     c.new_project("Loud", dut="none")
     ctl.patch_settings({"analyzer": {"settle": 0.1}})
     c.connect(demo=True)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     # an output level the generator can reach only above the ceiling: found when the step runs, after its probe (an
     # input level above it is refused before anything plays: test_a_run_that_can_t_finish_is_refused_before_anything_is_asked)
     loud = c.save_recipe({"name": "Loud output", "session": {"dut": "none"},
@@ -650,7 +650,7 @@ def test_a_step_that_can_t_run_is_named_once_and_a_withdrawn_hookup_is_said_in_w
     assert j["state"] == "done" and kept["state"] == "failed" and note.startswith("1 of 1 step couldn't run: Step 1, Distortion at 20 V: ") and "ceiling" in note
     assert note.lower().count("step 1,") == 1 and note.count("Distortion at 20 V") == 1
     assert j["recipe"]["note"].startswith("1 of 2 rounds couldn't run through: Round 2 of 2, at 20 V: 1 of 1 step couldn't run: ")
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(loud["id"], levels={"level": "high"}))
     assert j["state"] == "failed" and j["error"].startswith("1 of 1 step couldn't run: Step 1, Distortion at 20 V: ") and j["error"].lower().count("step 1,") == 1
     # a hookup withdrawn before a step that plays: said for the person at the bench, no routes in it
@@ -771,7 +771,7 @@ def test_with_nothing_connected_a_level_that_needs_the_load_is_refused_before_an
     device_project(c, ctl)                                                             # a load of 8 Ω named for a device
     c.edit_project(dut="none")
     assert ctl.settings["session"]["load"] == 8.0                                     # left over in the project
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     mine = c.save_recipe({"name": "A watt in volts", "levels": ONE_WATT,
                           "steps": [{"meas": "thd", "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V"})}}]})
     e = refused(c.run_recipe, mine["id"])
@@ -797,7 +797,7 @@ def test_every_on_the_run_call_is_as_strict_as_the_file_and_a_pick_sent_for_it_i
         job = ctl.run_recipe(mine["id"], show=False, every="level", levels=levels)
         ctl.cancel_job(job["id"])
         ctl.wait_job(job["id"], 60)
-        c.confirm_hookup(by=BY)                    # a run cancelled after its first step asked withdraws the hookup, rightly
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)                    # a run cancelled after its first step asked withdraws the hookup, rightly
         return job, next(x["text"] for x in c.log() if x.get("job") == job["id"] and x["text"].startswith("Recipe started"))
     job, line = started({"level": "2.83v"})
     assert job["series"]["entries"] == ["1 W", "a third of rated power"]                    # 2.83 V is 1 W into 8 Ω (W-14)
@@ -896,7 +896,7 @@ def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
     naming the step (and carrying it, from 0); nothing plays and nothing is asked."""
     c, ctl, tmp = app
     device_project(c, ctl, load=0.0, rated=0.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
 
     def unfit(recipe, **kw):
         r = c.save_recipe(dict(recipe, name=recipe.get("name") or "Unfit"), if_exists="replace")
@@ -918,7 +918,7 @@ def test_a_run_that_can_t_finish_is_refused_before_anything_is_asked(app):
     e = unfit({"steps": [first, {"meas": "noise", "name": "SNR", "settings": {"noise": {"snrRef": {"fromGain": {"mv": 5}}}}}]})
     assert e.code == "level_unmet" and "needs the device's gain from a Level & distortion step before it" in e.message
     c.edit_project(load=8.0)
-    c.confirm_hookup(by=BY)                                                                # the load is part of the hookup
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)                                                                # the load is part of the hookup
     loud = {"name": "Loud input", "levels": {"level": {"label": "Input level", "side": "input", "default": "low", "choices": [
                 {"id": "low", "label": "-10 dBV", "short": "-10 dBV", "dbv": -10.0}, {"id": "high", "label": "+10 dBV", "short": "+10 dBV", "dbv": 10.0}]}},
             "steps": [first, {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": dict(THD, drive="Generator", level={"level": "dBV"})}}]}
@@ -950,7 +950,7 @@ def test_a_power_entry_keeps_its_power_into_another_load_and_the_rating_its_word
     while the Project page shows the 4 Ω load. The person stating the load again puts the rating into it."""
     c, ctl, tmp = app
     device_project(c, ctl, rated=6.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     third = {"level": {"label": "Measurement level", "default": "third", "choices": [{"id": "third", "label": "A third of the rated power", "short": "a third", "rated": -4.7712}]}}
     two = {"name": "Two loads", "levels": third, "steps": [
         {"meas": "thd", "name": "Into 8 Ω", "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V"})}},
@@ -1027,7 +1027,7 @@ def test_a_watts_rating_with_no_load_named_is_put_into_no_load_a_step_connects(a
     assert (sess["load"], sess["ratedLoad"]) == (4.0, -1.0) and E.rated_text(ctl.settings) is None
     assert c.state()["recipeWorked"][r["id"]] == words                                     # the same words after the run
     assert c.state()["recipeWorked"]["amp-solid"] == {"level": {"third": "needs the load", "rated": "needs the load"}}
-    c.confirm_hookup(by=BY)                                                                 # withdrawn by the load swaps
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)                                                                 # withdrawn by the load swaps
     e = refused(c.run_recipe, r["id"], levels={"level": "t"})                               # the 4 Ω left on doesn't stand in either
     assert (e.status, e.code) == (409, "level_unmet")
     c.edit_project(load=4.0)                                                                # the person names the load left on
@@ -1089,7 +1089,7 @@ def test_editing_the_rating_its_unit_or_what_is_connected_leaves_a_rating_into_n
     assert ctl.settings["session"]["ratedLoad"] == -1.0 and E.rated_text(ctl.settings) == "60 V"
     c.edit_project(ratedUnit="W")
     assert rating() == (4.0, -1.0, None, "1 V (250 mW into 4 Ω)")
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(r["id"], show=False, levels={"level": "r"}))               # still the else, never 30 W into 4 Ω
     assert j["state"] == "done", j.get("error")
     assert ctl.run_record(c.recipe_runs()[-1]["steps"][0]["runId"])["settings"]["thd"]["outV"] == 1.0
@@ -1189,7 +1189,7 @@ def test_while_a_recipe_runs_the_rating_its_unit_the_load_and_what_is_connected_
     assert (s["load"], s["ratedLoad"], s["rated"]) == (4.0, 8.0, 6.0)                       # the step's load, the run's own change
     # the unit following the kind, while no rating is given, is held too
     c.edit_project(rated=0.0, kind="")
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     job = c.run_recipe(r["id"], wait=True, timeout=120, show=False)
     assert job["state"] == "waiting"
     e = refused(c.edit_project, kind="line-valve")
@@ -1226,7 +1226,7 @@ def test_a_sweep_top_capped_at_a_watts_rating_with_no_load_named_is_refused_neve
         {"meas": "thd", "name": "1 V into 4 Ω", "load": 4.0, "settings": {"thd": dict(THD, drive="Output volts", outV=1.0)}}]})
     assert through(ctl, c.run_recipe(leaves["id"], show=False))["state"] == "done"
     assert (ctl.settings["session"]["load"], ctl.settings["session"]["ratedLoad"]) == (4.0, -1.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     for rid in ("amp-solid", "amp-valve"):
         raw = c.recipe(rid, raw=True)
         top = next(i for i, st in enumerate(raw["steps"]) if st["meas"] == "tvl")
@@ -1388,13 +1388,13 @@ def test_a_phono_stage_of_one_s_own_named_on_the_project_page_takes_shaping_on_a
     line = c.save_recipe({"name": "My line stage", "device": "line", "session": {"dut": "device"}, "steps": [
         {"meas": "fr", "name": "Response at 30 mV out", "settings": {"fr": fr}}]})
     c.edit_project(kind=line["id"])
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, mine["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
     assert e.message.endswith("Set Generator shaped by to None in the step; for a phono stage, say so on the Project page "
                               "(What are you testing?).")
     c.edit_project(kind=mine["id"])
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(mine["id"], show=False))
     assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
 
@@ -1418,7 +1418,7 @@ def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phon
             {"meas": "fr", "name": "Response at {level}", "settings": {"fr": fr}}]}
     amp, phono = c.save_recipe(rec("Shaped amplifier", "amp")), c.save_recipe(rec("Shaped phono stage", "phono"))
     c.edit_project(kind="amp-solid")
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     for rid in (amp["id"], phono["id"]):                               # the Project page says an amplifier: both refused
         e = refused(c.run_recipe, rid, show=False)
         assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0)
@@ -1429,14 +1429,14 @@ def test_generator_shaping_on_the_recipe_s_input_level_is_refused_but_for_a_phon
             f"“{next(r for r in canned.load() if r['id'] == 'amp-solid')['name']}”). Set Generator shaped by to None in the step; for a phono stage, say so on "
             "the Project page (What are you testing?).")
     c.edit_project(kind="")
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, amp["id"], show=False)                   # nothing says it is a phono stage
     assert (e.status, e.code) == (409, "step_unfit") and ("and nothing says the device is one (the Project page's What are "
                                                           "you testing? names no kind of device, and the recipe isn't for a "
                                                           "phono stage)") in e.message
     assert through(ctl, c.run_recipe(phono["id"], show=False))["state"] == "done"     # a phono recipe, nothing said otherwise
     c.edit_project(kind="phono-solid")
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     assert through(ctl, c.run_recipe(amp["id"], show=False))["state"] == "done"       # the Project page says a phono stage
 
 
@@ -1449,7 +1449,7 @@ def test_a_saved_setup_s_extra_levels_are_checked_against_the_load_before_anythi
     device_project(c, ctl, load=8.0, rated=12.0, ratedUnit="W")
     c.set_parts(loads=[{"name": "8 Ω, 5 W", "ohms": 8.0, "watts": 5.0}])
     c.edit_project(loadWatts=5.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     levels = {"level": {"label": "Measurement level", "default": "one", "choices": [{"id": "one", "label": "1 W", "short": "1 W", "watts": 1.0}]}}
     rid = c.save_recipe({"name": "Extra levels from a saved setup", "device": "amp", "session": {"dut": "device"}, "levels": levels, "steps": [
         {"meas": "thd", "name": "Distortion at {level}", "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192, "range": "Auto"}}},
@@ -1534,14 +1534,14 @@ def test_the_card_s_second_load_words_use_the_second_load_the_step_will_set(app)
     c.set_recipe_levels(rid, every=False)
     assert said(left, rid) == {"w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)",
                                "w2": "2 W (Output impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"}
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(rid, show=False))
     assert j["state"] == "done", j.get("error")
     assert loads(j, "Z at") == [[8.0, 16.0]] and ctl.settings["zout"]["load2"] == 16.0          # the run leaves the page so
     c.set(zout={"load2": 4.0})
     c.set_recipe_levels(rid, every="level")
     assert said(left, rid) == {"w": "1 W (Output impedance’s second load: 2 W into 4 Ω)", "w2": "2 W (Output impedance’s second load: 4 W into 4 Ω)"}
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(rid, show=False))
     assert j["state"] == "done", j.get("error")
     assert loads(j, "Z at") == [[8.0, 4.0], [8.0, 4.0]] and loads(j, "Plain") == [[8.0, 16.0]]
@@ -1572,7 +1572,7 @@ def test_an_output_impedance_step_with_no_settings_of_its_own_moves_the_second_l
         rid = c.save_recipe(rec)["id"]
         c.set_recipe_levels(rid, every=False)
         words = said(rec, rid)["w"]
-        c.confirm_hookup(by=BY)
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
         j = through(ctl, c.run_recipe(rid, show=False))
         assert j["state"] == "done", j.get("error")
         played = [ctl.run_record(x)["results"]["loads"] for x in j["runIds"] if ctl.run_record(x)["recipe"]["stepName"].startswith(name)]
@@ -1643,7 +1643,7 @@ def test_every_naming_a_level_with_one_entry_is_refused_on_the_run_call(app):
     """Decision 25 (F14): as the file check does."""
     c, ctl, tmp = app
     device_project(c, ctl)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     two = {"level": {"label": "Only one", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1.0}]},
            "level2": {"label": "Two", "default": "a", "choices": [{"id": "a", "label": "1 V", "volts": 1.0}, {"id": "b", "label": "2 V", "volts": 2.0}]}}
     r = c.save_recipe({"name": "One entry", "levels": two, "steps": [{"meas": "thd", "settings": {"thd": dict(THD, drive="Output volts", outV={"level": "V", "param": "level2"})}},
@@ -1721,7 +1721,7 @@ def test_the_up_front_check_takes_a_load_a_step_connects_with_its_own_rating(app
     it neither refuses what the run plays nor lets through what the run refuses."""
     c, ctl, tmp = app
     device_project(c, ctl, loadWatts=1.0)                                                    # 8 Ω rated 1 W: 2.83 V at most
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     four = {"name": "Into four", "session": {"dut": "device"},
             "steps": [{"name": "Three volts into 4 Ω", "meas": "thd", "load": 4, "base": "defaults",
                        "settings": {"thd": dict(THD, drive="Output volts", outV=3.0)}}]}
@@ -1731,7 +1731,7 @@ def test_the_up_front_check_takes_a_load_a_step_connects_with_its_own_rating(app
     assert (ctl.settings["session"]["load"], ctl.settings["session"]["loadWatts"]) == (4.0, 0.0)
     c.edit_project(load=8.0, loadWatts=1.0)
     c.set_parts(loads=[{"name": "Small 4R", "ohms": 4, "watts": 0.5}])                       # 4 Ω rated 0.5 W: 1.41 V at most
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     e = refused(c.run_recipe, r["id"], show=False)
     assert (e.status, e.code, e.body["step"]) == (409, "step_unfit", 0) and "the 0.5 W the 4 Ω load is rated for" in e.message
     assert c.state()["job"]["id"] == j["id"] and ctl.settings["session"]["load"] == 8.0            # nothing started, nothing asked
@@ -1803,7 +1803,7 @@ def test_withdrawing_the_hookup_stops_a_recipe_at_once_and_tries_no_further_roun
         plays.append(ctx.qa.armed)
         return orig(ctx)
     monkeypatch.setitem(E.ACQUIRE, "thd", withdrawn_mid_step)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     j = through(ctl, c.run_recipe(mine["id"], every="level"), {"Mains volts": "230 V"})
     assert plays == [True, False]                                                    # armed until the withdrawal, silent from it
     assert j["state"] == "cancelled" and j["cancelReason"] == "the hookup was withdrawn" and j["error"] is None
@@ -1847,7 +1847,7 @@ def test_a_confirmation_without_a_usable_by_is_refused_and_a_continue_is_recorde
     assert any(e["text"].startswith("Load changed to 4 Ω during My valve amplifier: confirmed by Continue (bench-login)") for e in c.log())
     # an operator typed on the Project page is who a Continue that names no one is recorded as; one that names someone, them
     c.edit_project(operator="  A. Tester  ", load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     job = c.run_recipe(mine["id"], every=False)
     assert ctl.wait_job(job["id"], 60)["state"] == "waiting"
     for body in ({"by": None, "answer": "230 V"}, {"by": 12}):
@@ -1857,7 +1857,7 @@ def test_a_confirmation_without_a_usable_by_is_refused_and_a_continue_is_recorde
     assert [e["by"] for e in said] == ["A. Tester"] * 2 and "(the project's operator: the Continue named no one)" in said[0]["text"]
     assert "(the project's operator: the name the Continue sent isn't text)" in said[1]["text"]
     c.edit_project(load=8.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     job = c.run_recipe(mine["id"], every=False)
     assert ctl.wait_job(job["id"], 60)["state"] == "waiting"
     c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"by": "Sam, at the bench", "answer": "230 V", "prompt": n()})
@@ -1897,13 +1897,13 @@ def test_run_at_every_level_is_kept_per_recipe_in_the_project_until_changed(app)
     assert job["series"]["level"] == "level"
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 60)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     assert c.set_recipe_levels(rid, every=False)["every"] is None and c.state()["recipeEvery"] == {}    # as the recipe asks: nothing kept
     job = c.run_recipe(rid)
     assert "series" not in job
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 60)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     # a recipe that asks for it itself: unticking is kept (false) until it is ticked again, in this project
     own = c.save_recipe(dict(copy.deepcopy(MINE), name="Asks every", every="level"))
     assert c.recipe_levels(own["id"])["every"] == "level"
@@ -1912,7 +1912,7 @@ def test_run_at_every_level_is_kept_per_recipe_in_the_project_until_changed(app)
     assert "series" not in job
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 60)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     assert json.loads((Path(ctl.session.path) / "project.json").read_text()).get("recipeEvery") == {own["id"]: False}
     assert c.set_recipe_levels(own["id"], every=True)["every"] == "level" and c.state()["recipeEvery"] == {}
     # refused: a level the recipe doesn't offer, one with a single entry, every on a recipe without levels
@@ -2064,7 +2064,7 @@ def test_the_state_and_the_level_answers_say_which_entries_a_run_at_every_level_
     assert c.state()["recipeSeries"][mine["id"]]["level"] == "level4"
     # and it is what the run then does
     c.edit_project(load=16.0)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     pre = c.recipe_levels(mine["id"])["series"]
     job = c.run_recipe(mine["id"])
     assert job["series"]["of"] == pre["rounds"] and job["series"]["skipped"] == [{"entry": x["entry"], "same": x["same"]} for x in pre["skipped"]]
@@ -2075,6 +2075,41 @@ def test_the_state_and_the_level_answers_say_which_entries_a_run_at_every_level_
 
 
 # -- a Continue names the prompt it answers ---------------------------------------------------------------------------------
+def test_a_client_continue_answers_the_prompt_it_read_never_the_one_up_when_it_sends(app):
+    """api2-4 (again): the client filled the prompt in from a read made as it sent, so a script's late Continue for the
+    load swap answered the next instruction unread, and the log said so. It now sends the number of the last prompt it
+    read of the job, and with none read it sends nothing."""
+    c, ctl, tmp = app
+    device_project(c, ctl, device="Power amplifier", load=4.0)
+    rec = c.save_recipe({"name": "Two stops", "session": {"dut": "device"},
+                         "steps": [{"meas": "thd", "name": "Gain into 8 ohms", "load": 8, "base": "defaults",
+                                    "ask": "Turn the amplifier's volume control to its lowest setting.",
+                                    "settings": {"thd": {"level": -20, "fft": 8192}}}]})
+    job = c.run_recipe(rec["id"], every=False)
+    assert c.wait(job["id"], 60)["prompt"]["n"] == 1
+    url = c.url + "/api/v1/jobs/" + job["id"]
+    # two callers that read nothing (the finding's own repro): neither is sent
+    for who in ("the window", "the script"):
+        e = refused(Client(c.url, c.token).continue_job, job["id"], by=f"{who}: the 8 ohm load is on")
+        assert (e.status, e.code) == (400, "bad_request") and "hasn't read a prompt of job" in e.message, who
+    assert c.job(job["id"])["state"] == "waiting" and c.job(job["id"])["prompt"]["n"] == 1
+    # the script reads the load swap; the window answers it first; the script's Continue, sent late, is refused
+    script = Client(c.url, c.token)
+    assert script.job(job["id"])["prompt"]["step"] == "load"
+    assert c.request("POST", url[len(c.url):] + "/continue", {"by": "the window: the 8 ohm load is on", "prompt": 1})["state"] == "running"
+    j = c.wait(job["id"], 60)
+    ask = "Turn the amplifier's volume control to its lowest setting."
+    assert j["state"] == "waiting" and j["prompt"]["n"] == 2 and j["prompt"]["text"] == ask
+    e = refused(script.continue_job, job["id"], by="the script (Sam said so in chat): the 8 ohm load is on", answer="x")
+    assert (e.status, e.code) == (409, "prompt_changed") and ask in e.message
+    assert c.job(job["id"])["state"] == "waiting" and ctl.jobs[job["id"]].answer is None
+    assert not any(x["text"].startswith("Continued") and "volume control" in x["text"] for x in c.log())
+    # once it has read the new prompt, its Continue answers that one
+    assert script.wait(job["id"], 5)["prompt"]["n"] == 2
+    assert script.continue_job(job["id"], by="the script, having read it out: volume at its lowest")["state"] == "running"
+    assert c.wait(job["id"], 120)["state"] == "done"
+
+
 def test_a_continue_naming_a_prompt_the_job_never_showed_is_not_told_the_prompt_changed(app):
     """api-03-b2-1: a Continue naming prompt 7 while the job waited at its first was told the prompt "changed since it was
     read": no prompt 7 was ever shown. A number the job never showed says so; one already answered says the prompt changed."""
@@ -2136,7 +2171,7 @@ def test_a_second_continue_for_a_stop_already_answered_never_answers_the_next_pr
         e = refused(c.request, "POST", url, body)
         assert (e.status, e.code) == (400, "bad_request") and "prompt" in e.message, body
     assert c.job(job["id"])["state"] == "waiting"
-    # the client without a prompt answers the one up now; with the new number, it carries on
+    # the client without a prompt answers the one it last read (the wait above read prompt 2): it carries on
     assert c.continue_job(job["id"], by="the script, having read it: volume at its lowest")["state"] == "running"
     j = c.wait(job["id"], 120)
     assert j["state"] == "done", j.get("error")

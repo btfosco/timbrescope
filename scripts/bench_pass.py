@@ -102,7 +102,7 @@ def main() -> int:
     say(f"Timbrescope bench pass · {time.strftime('%Y-%m-%d %H:%M')} · {'demo' if st['demo'] else 'QA403'} · sections: {', '.join(sorted(want))}")
     proj = c.new_project(f"Bench pass {time.strftime('%d %b %H.%M')}", dut="none", notes="scripts/bench_pass.py: " + a.by)
     c.set(path={"mode": a.wiring, "chan": "Both"}, analyzer={"rate": 48000, "idle": "Off"}, session={"ceiling": 0.0})
-    h = c.confirm_hookup(by=a.by)
+    h = c.confirm_hookup(key=c.hookup()["key"], by=a.by)
     say(f"Hookup confirmed by: {h['confirmedBy']}")
     for chk in h["checks"]:
         say("  - " + chk)
@@ -224,7 +224,7 @@ def main() -> int:
         for rate in (96000, 192000):
             say(f"\n== {rate // 1000} kHz ==")
             c.set(analyzer={"rate": rate})
-            c.confirm_hookup(by=a.by)
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by)
             c.set(imd={"std": "DIM30", "mode": "Single", "level": -6.0})
             r = run("imd", f"DIM 30 at {rate // 1000} kHz")
             if rate == 192000:
@@ -243,7 +243,7 @@ def main() -> int:
             c.set(maxout={"mode": "One frequency", "startLevel": -12.0, "top": 0.0})
             run("maxout", f"Maximum output at {rate // 1000} kHz", quiet=True)
         c.set(analyzer={"rate": 48000}, imd={"std": "SMPTE"}, xtalk={"stop": 20000.0})
-        c.confirm_hookup(by=a.by)
+        c.confirm_hookup(key=c.hookup()["key"], by=a.by)
 
     # ------------------------------------------------------------------------------------------------ what a run gives back
     if "data" in want:
@@ -312,7 +312,7 @@ def main() -> int:
     if "hum" in want:
         say("\n== Hum and hiss; what THD+N is made of ==")
         if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
-            c.confirm_hookup(by=a.by)
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         c.set(analyzer={"rate": 48000})
         c.set(noise={"range": 0, "fft": 65536, "avg": 8, "band": "20-20k", "weight": "None", "floors": "Off", "mains": 60})
         r = run("noise", "Noise on the loopback, split into hum and hiss", quiet=True)
@@ -344,7 +344,7 @@ def main() -> int:
     if "compare" in want:
         say("\n== Runs side by side; noise in three bands ==")
         if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
-            c.confirm_hookup(by=a.by)
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         c.set(analyzer={"rate": 48000})
         ids = []
         for lvl in (-20.0, -10.0):
@@ -374,7 +374,7 @@ def main() -> int:
     if "limits" in want:
         say("\n== Limits on other readings; a limit curve ==")
         if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
-            c.confirm_hookup(by=a.by)
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         c.set(analyzer={"rate": 48000})
         c.set(thd={"drive": "Generator", "level": -10.0, "freq": 1000.0, "range": "Auto", "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"},
               limits={"thd": -90.0, "fr": 0.1, "on": True})
@@ -409,7 +409,7 @@ def main() -> int:
         c.set(analyzer={"rate": 48000})
         c.set(trend={"by": "By hand", "what": "Position", "signal": "Tone", "freq": 1000.0, "level": -10.0, "range": "Auto", "fft": 32768,
                      "band": "20-20k", "weight": "None"})
-        c.confirm_hookup(by=a.by)
+        c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         t0 = time.monotonic()
         job, typed, asked = c.run("trend"), iter(["1", "2", "3", "4", ""]), []
         for _ in range(8):
@@ -435,7 +435,7 @@ def main() -> int:
     if "shape" in want:
         say("\n== Polarity, the two peaks, the transfer curve; overload recovery ==")
         if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
-            c.confirm_hookup(by=a.by)
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         c.set(analyzer={"rate": 48000})
         c.set(thd={"drive": "Generator", "level": 0.0, "freq": 1000.0, "range": "Auto", "fft": 65536, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off"})
         r = run("thd", "Level & distortion at 0 dBV: polarity, peaks, transfer", quiet=True)
@@ -465,7 +465,7 @@ def main() -> int:
     if "oob" in want:
         say("\n== Above the audio band ==")
         if not c.hookup()["confirmed"]:            # a section before this one may have ended with it withdrawn (readings by hand do)
-            c.confirm_hookup(by=a.by)
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         for rate in (192000, 96000, 48000):
             c.set(analyzer={"rate": rate})
             c.set(noise={"range": 0, "fft": 65536, "avg": 4, "band": "20-20k", "weight": "None", "floors": "Off"},
@@ -486,7 +486,7 @@ def main() -> int:
     if "grown" in want:
         say("\n== Added on 12 November, evening: a sweep's points while it runs; nothing ticked; a wrong rate refused ==")
         if not c.hookup()["confirmed"]:
-            c.confirm_hookup(by=a.by)
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         c.set(analyzer={"rate": 48000},
               tvf={"drive": "Generator", "level": -10.0, "start": 20.0, "stop": 20000.0, "pts": "3", "fft": 16384, "settle": 0.05, "range": "Auto", "nest": ""},
               tvl={"drive": "Generator", "freq": 1000.0, "from": -40.0, "to": 0.0, "step": 4.0, "plan": "Steps", "fft": 16384, "range": "Auto", "stopAt": "Off", "nest": ""},
@@ -570,7 +570,7 @@ def main() -> int:
     if "added" in want:
         say("\n== Added on 12 November: the linear axis, undo and defaults, the mark on pictures, runs side by side, input impedance's refusal ==")
         if not c.hookup()["confirmed"]:
-            c.confirm_hookup(by=a.by)
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         c.set(analyzer={"rate": 48000})
         c.set(thd={"drive": "Generator", "level": -10.0, "freq": 1000.0, "range": "Auto", "fft": 32768, "avg": 1, "band": "20-20k", "weight": "None", "xtalk": "Off",
                    "fscale": "Log"})
@@ -643,7 +643,7 @@ def main() -> int:
     if "recipes" in want:
         say("\n== Recipes ==")
         c.set(analyzer={"rate": 48000})
-        c.confirm_hookup(by=a.by)
+        c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         t0 = time.monotonic()
         j = finish(c.run_recipe("analyzer"), "Check the analyzer")
         if j:
@@ -703,13 +703,13 @@ def main() -> int:
                 expect(f1 != f2 and f2 == 100.0, f"the two Level & distortion steps ran at {f1:g} and {f2:g} Hz")
         c.delete_recipe(mine["id"])
         c.set(thd={"freq": 1000.0, "level": -6.0, "range": 6}, limits={"thd": -100.0, "noise": -110.0})
-        c.confirm_hookup(by=a.by)
+        c.confirm_hookup(key=c.hookup()["key"], by=a.by)
 
     # ------------------------------------------------------------------------------------------------ what the bench found
     if "found" in want:
         say("\n== What bench passes found and what was fixed, checked again ==")
         c.set(analyzer={"rate": 48000}, imd={"std": "Multitone", "mode": "Single", "level": -6.0, "fft": 65536})
-        c.confirm_hookup(by=a.by)
+        c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         r = run("imd", "Multitone (read -72 dB on 11 Nov 2026: the inputs' coupling still settling)", quiet=True)
         if r:
             expect(all(v is not None and v < -88 for v in ch(r, "imd")), f"multitone TD+N under -88 dB through cables: {ch(r, 'imd')}")
@@ -739,7 +739,7 @@ def main() -> int:
         c.set(tvl={"from": -40.0, "to": 0.0, "step": 2.0, "stopAt": "Off"})
         for rate, freq in ((96000, 10000.0), (192000, 10000.0)):
             c.set(analyzer={"rate": rate})
-            c.confirm_hookup(by=a.by)
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by)
             c.set(thd={"wave": "Sine", "freq": freq, "level": -6.0, "drive": "Generator", "range": 6, "fft": 32768, "avg": 1, "xtalk": "Off", "harm": "H10", "band": "20-20k"})
             r = run("thd", f"Level & distortion, 10 kHz at {rate // 1000} kHz, harmonics to H10 (the SNR read 300 dB with a harmonic above the band)", quiet=True)
             if r:
@@ -751,7 +751,7 @@ def main() -> int:
                 worst = [(r["channels"][k].get("sweepThdMax") or {}) for k in "LR"]
                 expect(all(not w or w["db"] < -95 for w in worst), f"the sweep's worst THD is the analyzer's: {worst}")
         c.set(analyzer={"rate": 48000}, thd={"freq": 1000.0}, fr={"len": 131072})
-        c.confirm_hookup(by=a.by)
+        c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         # live with the range on Auto (it used to sit on 0 dBV whatever came in)
         c.set(thd={"wave": "Sine", "freq": 1000.0, "level": -6.0, "drive": "Generator", "range": "Auto", "fft": 16384, "avg": 1, "xtalk": "Off"})
 
@@ -798,7 +798,7 @@ def main() -> int:
             c.set(session={"ceiling": ceiling}, thd={"outV": volts})
             h = c.hookup()
             say(f"\n  ceiling +{ceiling:g} dBV: {h['checks'][-1]}")
-            c.confirm_hookup(by=a.by + " (the outputs drive only the analyzer's own inputs, 200 kΩ, which take 40 V RMS)")
+            c.confirm_hookup(key=c.hookup()["key"], by=a.by + " (the outputs drive only the analyzer's own inputs, 200 kΩ, which take 40 V RMS)")
             r = run("thd", f"Level & distortion, {volts:g} V out (the generator at about {20 * __import__('math').log10(volts):+.1f} dBV)")
             if not r:
                 ok = False

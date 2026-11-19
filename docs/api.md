@@ -109,7 +109,7 @@ c = Client()                                   # finds the running app through ~
 c.new_project("First script")                  # a run needs a project to be kept in
 c.set(thd={"freq": 1000, "level": -6})         # 1 kHz at -6 dBV, on Level & distortion
 print(c.hookup()["checks"])                    # what has to be true of the bench before a tone plays
-c.confirm_hookup(by="the simulated analyzer: no bench to ask")     # on a real analyzer: only once the person has said so
+c.confirm_hookup(by="the simulated analyzer: no bench to ask")     # those checks; on a real analyzer: once the person has said so
 job = c.run("thd", wait=True)                  # a job; wait=True returns when it ends (or stops to ask something)
 assert job["state"] == "done", job
 print(c.readings("thd")["rows"])               # every reading as [name, left, right], as the window prints them
@@ -561,9 +561,10 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   changed the wiring, channels, device, load, the load's rating, attenuator or ceiling), the confirmation is refused, 409
   `hookup_changed`, its message saying what differs, and nothing is recorded: read the checks out again and confirm
   those. Over HTTP `key` is required (400 `bad_request` without one). The Python client's `confirm_hookup(by, checks,
-  key)` fills `checks` (every one true) and `key` in from one read of `GET /hookup` when they are left out, which
-  confirms the hookup as it is at that moment: a script that reads the checks out passes the `key` it read with them
-  (on the command line, `confirm --key`). Only after the
+  key)` sends, when `key` is left out, the key of that client's own last `hookup()` read (the checks it was given to
+  read out), never the hookup as it is when it sends: a client that has read no checks is refused before anything is
+  sent (`ClientError` 400 `bad_request`); `checks` left out is every one of them true. On the command line `confirm`
+  needs `--key`, the `key` the `hookup` command printed with the checks. Only after the
   person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)). `by` is required: a
   text of at least 3 characters saying who at the bench said the hookup is as described, and how (kept, at most 200
   characters, as `confirmedBy` and in the log); without one the confirmation is refused, 400 `bad_request`: it is the
@@ -600,8 +601,11 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   number, from 1): a Continue for a prompt no longer up (a second Continue for a stop already answered, from the window
   and a script both) is `409 prompt_changed`, its message quoting the prompt now up, and nothing is carried on, logged or
   kept from its `answer`; a number the job never showed (above the one up, or below 1) is refused the same way, its
-  message saying the job showed no such prompt; without `prompt` it is `400 bad_request`. The Python client's `continue_job` reads the prompt
-  up now when it is given none: a script that showed a prompt to a person passes the `n` it showed. `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
+  message saying the job showed no such prompt; without `prompt` it is `400 bad_request`. The Python client's `continue_job` sends, when it is given no
+  `prompt`, the `n` of the last prompt that client read of the job (`job()`, `wait()`, a run's `wait=True`), never the
+  prompt up when it sends: a client that has read no prompt of the job is refused before anything is sent
+  (`ClientError` 400 `bad_request`). On the command line `continue` needs `--prompt`, the `prompt.n` the `job` or `wait`
+  command showed. `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
   kept, at most 200 characters, in the log line "Continued by …" and its `by`). A Continue without a usable one is never
   refused: it is recorded as the project's operator
   (`session.operator`, the Project page's Operator) when one is typed, else as the name this computer's user signs in
@@ -3016,9 +3020,9 @@ The app starts with no project open. Open the one the person is working on, or m
 
 ```sh
 .venv/bin/python -m app.client set thd.freq=1000 thd.level=-6 thd.fft=131072 path.mode=Balanced path.chan=Both
-.venv/bin/python -m app.client hookup                    # read the checks; ask the person at the bench
-# only after they have confirmed the wiring, in their own words:
-.venv/bin/python -m app.client confirm --by "Sam, in chat: balanced stereo loopback"
+.venv/bin/python -m app.client hookup                    # read the checks and their key; ask the person at the bench
+# only after they have confirmed the wiring, in their own words, with the key printed with the checks they were read:
+.venv/bin/python -m app.client confirm --by "Sam, in chat: balanced stereo loopback" --key "balanced|balanced|LR|none||0"
 .venv/bin/python -m app.client run thd --wait
 .venv/bin/python -m app.client readings thd
 .venv/bin/python -m app.client plot thd --view spectrum --out /tmp/thd.png    # then look at the PNG
@@ -3063,7 +3067,8 @@ for w in ("Hann", "Blackman-Harris", "Flat top"):
 
 ```python
 c.set(session={"dut": "device", "device": "Power amplifier", "load": 8}, zout={"load2": 4, "pts": "ISO"})
-c.confirm_hookup(by="Sam, in chat: amp on the 8 ohm load, outputs to IN L and IN R")
+print(c.hookup()["checks"])                      # read out to the person
+c.confirm_hookup(by="Sam, in chat: amp on the 8 ohm load, outputs to IN L and IN R")   # those checks, as read
 job = c.run("zout")
 while c.job(job["id"])["state"] == "running":
     time.sleep(0.5)
@@ -3107,10 +3112,10 @@ COMMAND --help` its arguments. In short:
 state | status | connect [--demo] [--rate R] | disconnect | schema | settings
 set group.key=value ...          values are JSON where they parse (numbers, null, true) or text
 undo | redo | revert M run|applied
-hookup | confirm --by "who, how" | revoke | outputs-off
+hookup | confirm --by "who, how" --key KEY | revoke | outputs-off
 run M [--wait] [--no-show] | repeat M | sequence M [M ...] [--wait] [--no-show]
 recipes | recipe ID [--level NAME=CHOICE ...] [--wait] [--no-show] | recipe-import PATH [--replace] | recipe-export ID PATH
-job ID | points ID [--after N] | wait ID | cancel ID | continue ID [--by "who, how"] [--answer TEXT]
+job ID | points ID [--after N] | wait ID | cancel ID | continue ID --prompt N [--by "who, how"] [--answer TEXT]
 live start thd|noise | live latest | live keep | live stop
 results M [--graph] | readings M | run-results RUN | plot [M] [--run RUN] [--view V] --out FILE [--theme T]
 runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | report [pdf|csv|both] | log [--after N]

@@ -77,7 +77,7 @@ def main() -> int:
           fr={"method": "Chirp", "start": 10, "stop": 23000, "level": 0, "range": 6, "len": 131072, "smooth": "24", "ref": "Generator", "norm": "1 kHz"},
           tvf={"start": 20, "stop": 20000, "pts": "3" if a.quick else "ISO3", "level": 0, "range": "Auto", "settle": 0.05, "fft": 32768},
           tvl={"freq": 1000, "from": -40, "to": 0, "step": 5 if a.quick else 2, "range": "Auto", "settle": None, "fft": 32768, "stopAt": "Off"})
-    h = c.confirm_hookup(by=a.by)
+    h = c.confirm_hookup(key=c.hookup()["key"], by=a.by)
     say(f"Hookup confirmed by: {h['confirmedBy']}")
     for chk in h["checks"]:
         say("  - " + chk)
