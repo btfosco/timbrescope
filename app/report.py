@@ -224,7 +224,7 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
         near = _close(used, tight, by, curve_used, margin_db) or bool(verdict.get("marginal"))
         grade_ = "marginal" if near and not off else "pass"
     return {"grade": grade_, "byDb": None if by is None else round(by, 2), "metric": verdict.get("metric"),
-            "limit": lim, "unit": unit, "values": dict(verdict.get("values") or {}), "failed": failed,
+            "limit": lim, "unit": unit, "values": dict(verdict.get("values") or {}), "shown": dict(verdict.get("shown") or {}), "failed": failed,
             "atLeast": bool(verdict.get("atLeast")), "used": None if used is None else round(used, 3),
             "curveUsed": None if curve_used is None else round(curve_used, 3), "tight": tight, "marginalOff": off,
             "inMargin": [] if off or not passed else inside,
@@ -578,7 +578,7 @@ def _figure(rec: dict) -> tuple:
                                    or ((r.get("channels") or {}).get(c) or {}).get("worstIsBound")):
                 text = "< " + _num(x, unit)                # under the noise there, or an uncounted tone's bound: a bound
             else:
-                text = _num(x, unit)
+                text = _shown_num(x, unit, False, (v.get("shown") or {}).get(c))
             what = str(v.get("metric") or "") + (f", {v['qualifier']}" if v.get("qualifier") else "")     # its band, weighting, detector
             return what, W.minus(text)
     lead = W.minus(str(r.get("summary") or "").split(" · ")[0].strip())
@@ -1073,6 +1073,17 @@ def _num(v: float, unit: str, tolerance: bool = False) -> str:
     return f"{W.sig(v)} {unit}".rstrip()
 
 
+def _shown_num(v: float, unit: str, tolerance: bool = False, shown: Optional[list] = None) -> str:
+    """A verdict's value as _num says it, or, where the verdict gives the reading as shown (an IMD with products under
+    the noise: engine.imd_shown), that: one figure, or the seen sum to the top, the top rounded up as the readings
+    round it ("−113.9 to −110.5 dB"), never the top alone as a bare figure."""
+    if not shown or shown[0] is None:
+        return _num(v, unit, tolerance)
+    if len(shown) == 1:
+        return _num(shown[0], unit, tolerance)
+    return f"{W.fixed(shown[0], 1)} to {_num(math.ceil(float(shown[1]) * 10 - 1e-9) / 10, unit)}"
+
+
 def _limit_num(lim: float, unit: str) -> str:
     """A limit as typed, with its unit: −40 dB, 0.5 dB, 95 dB, 10 %, 0.1 V."""
     return f"{W.sig(float(lim), 4)} {unit}".rstrip()
@@ -1102,7 +1113,7 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     else:
         tol = g["measurement"] in TOLERANCE
         unit = g["unit"]
-        vals = " / ".join(f"{c} {_num(v, unit, tol).rsplit(' ', 1)[0]}" for c, v in sorted(g["values"].items()))
+        vals = " / ".join(f"{c} {_shown_num(v, unit, tol, (g.get('shown') or {}).get(c)).rsplit(' ', 1)[0]}" for c, v in sorted(g["values"].items()))
         lim = _limit_num(g["limit"], unit)
         own = f"{g['metric']} {vals} {unit}, limit " + ("±" if tol else "") + lim + (", at least" if g.get("atLeast") else "")
         if g.get("used") is not None and g["grade"] != "fail":

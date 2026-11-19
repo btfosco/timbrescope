@@ -2451,7 +2451,9 @@ one product seen the unseen partner adds its net power to the voltage sum. `imd`
 can be; `imdMax` the most: every product under the noise at its detection threshold, summed as the reading is (AM only:
 an order not counted at its own bound), `null` when every product was seen, the `bound` when none was; `productsSeen` of
 `productsRead` counted. Where `imdMax` stands 0.5 dB or more over `imd`, the reading is a range: the window, the readings
-and the summary give both ends (`-117.1 to -111.5 dB`, `0.0014 to 0.0027 %`) with how many products were under the noise;
+and the summary give both ends (`-117.1 to -111.5 dB`, `0.0014 to 0.0027 %`) with how many products were under the noise,
+a swept run's graph (in the window and a report) a faint line through each step's top beside the products seen, and the CSV's
+step table `IMD at most dB` beside `IMD dB` (`imdMax`, else `imd`);
 and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
 range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst` (the largest `imd` read),
@@ -2460,10 +2462,14 @@ was; null where a step has none of them; the summary gives it beside the worst w
 `best` (the smallest `imd`, only where every step read one that is no range; else null), `bestUnder` (then the
 smallest of the steps' tops as in `worstMax`: the best lies under it; null when `best` is a figure),
 `unseenBound` (the largest `bound` among the steps read below the noise, null when none: every such step is under
-it; kept beside `worstMax`, which takes it in) and, swept, `levelAt1pct {dbv, volts, watts, between, refined}` (the output where IMD first rises through 1 %, refined by halving between the two steps either side to 0.1 dB, as the level sweep's marks are, in `refined` extra steps played between two levels already played and kept in `steps` in level order; a step read below the noise counts as under 1 % where its `bound` is, and no line is drawn from it: there `dbv`, `volts` and `watts` are null and `between` gives the two steps' `[{dbv, volts, watts}, {dbv, volts, watts}]`, else `between` is null) or null, with `levelAt1pctWhy` `"over"` (no step under 1 %) or `"never"` (none rose through it); the raw meta carries `refined`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
+it; kept beside `worstMax`, which takes it in) and, swept, `levelAt1pct {dbv, volts, watts, between, refined}` (the output where IMD first rises through 1 %, refined by halving between the two steps either side to 0.1 dB, as the level sweep's marks are, in `refined` extra steps played between two levels already played and kept in `steps` in level order, each held to the sweep's own stops (none plays where the step above it put more than the load's rating or the inputs' limit allow, or where the steps either side lead to expect it would: the crossing is then the sweep's two steps); a step read below the noise counts as under 1 % where its `bound` is, and no line is drawn from it: there `dbv`, `volts` and `watts` are null and `between` gives the two steps' `[{dbv, volts, watts}, {dbv, volts, watts}]`, else `between` is null) or null, with `levelAt1pctWhy` `"over"` (no step under 1 %) or `"never"` (none rose through it); the raw meta carries `refined`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
 (swept) against `limits.imd`: graded by `imdMax` (`worstMax`) where that is under the limit, by `imd` (`worst`) where
 that is over it; where the limit lies between the two, that channel is not graded, the verdict's `unsure {L, R}` gives
-the words, and with limits on a check says so. A sweep read all below the noise is not graded.
+the words, and with limits on a check says so. A sweep read all below the noise is not graded. A graded channel's
+`values` entry is the figure it is graded by, which for a reading with products under the noise is no reading to print
+alone: the verdict's `shown {L, R}` (where a channel's reading isn't its value) gives each graded channel's reading as the
+readings show it, `[imd, imdMax]` (`[worst, worstMax]`) where those under the noise can add 0.5 dB or more, else `[imd]`;
+the report's grade line and series table and the readings command say that, a range with its top rounded up.
 `Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on a bin twice an odd number, Newman phases, crest factor
 10 to 14 dB with the FFT size and rate) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
 block and are read with a rectangular window; results add `preRollS` (how long the signal played before the block read: 2.5 s, or the unit's own settling up to 8 s), `crestDb` (the crest factor as played) and, for Multitone, `tonesN`. Per channel, `level` is the sine with the

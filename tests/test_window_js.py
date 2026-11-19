@@ -920,6 +920,33 @@ def test_imd_tiles_give_a_range_and_a_best_under_a_bound(app):
     assert "with what is under the noise: &lt; 0.0158" in t
 
 
+def test_the_imd_sweep_graph_says_a_step_read_as_a_range_as_that_range(app):
+    """imd2-8 (the graph): the sweep's points and its cursor gave the seen sum alone ('L IMD -117.1') where the products
+    under the noise put the step's IMD up to -106.5 dB. The cursor says the range, the top rounded up; a faint line
+    draws the most each step can be; a sweep with no range draws as it did."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"fft": 32768, "mode": "Sweep", "from": -30.0, "to": -20.0, "step": 10.0, "floor": "Off"})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    res = got["results"]
+    assert res["mode"] == "Sweep" and len(res["steps"]) == 2
+    body = """QA.S.results.imd = %s; QA.S.server.view.page = 'imd'; QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('imd'); var M = QA.graph.model();
+      return { kind: M.kind, n: M.series.length, chip: M.chip, ylo: M.y.lo, yhi: M.y.hi,
+               cur: M.cursor(0).parts.map(function (p) { return p.t; }) };"""
+    plain = run(tmp, c, ctl, body % json.dumps(got))
+    for st in res["steps"]:
+        for ch in "LR":
+            st[ch].update(imd=-117.058, imdMax=-106.53, d2=-120.0, d3=-125.0)
+    ans = run(tmp, c, ctl, body % json.dumps(got))
+    assert ans["kind"] == "imdsweep" and ans["n"] == plain["n"] + 2, (ans, plain)      # a faint top for each channel
+    cur = [t.replace("−", "-") for t in ans["cur"]]
+    assert any(t.startswith("L IMD -117.1 to -106.5 · d2") for t in cur), cur
+    assert "the most it can be with those under the noise" in ans["chip"] and "under the noise" not in plain["chip"]
+    assert ans["yhi"] >= -106.53
+
+
 def test_the_standard_s_order_count_is_the_one_read(app):
     c, ctl, tmp = app
     got = {}
