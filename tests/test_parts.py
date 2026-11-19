@@ -88,7 +88,7 @@ def test_a_level_sweep_stops_short_of_the_load_s_rating(tmp_path):
     confirm(c)
     j = c.wait_job(c.run("thd")["id"], 60)
     chk = [k for k in c.results("thd")["results"]["checks"] if "rated for" in k["text"]]
-    assert j["state"] == "done" and len(chk) == 1 and chk[0]["level"] == "bad" and "W into the 8 Ω load: more than the 0.5 W" in chk[0]["text"]
+    assert j["state"] == "done" and len(chk) == 1 and chk[0]["level"] == "bad" and "W into the 8 Ω load over its loudest fifth of a second: more than the 0.5 W" in chk[0]["text"]
     # and one set at the output is refused before anything plays
     c.patch_settings({"thd": {"drive": "Output watts", "outW": 1.0}})
     confirm(c)
@@ -472,6 +472,24 @@ def test_the_checks_read_what_every_block_of_the_run_reached():
     old = E.parts_checks({"meas": "thd", "channels": {"L": {"level": 17.0}}}, s)
     assert len(old) == 1 and "The output reached 7.079 V RMS" in old[0]["text"]
     assert E.parts_checks({"meas": "thd", "channels": {"L": {"level": 17.0}}}, s, None, {}) == old
+
+
+def test_a_multitone_held_under_the_load_s_rating_is_not_called_over_it(tmp_path):
+    """A multitone at a typed 0 dBV through 24.17 dB into 8 ohm rated 5 W: 5.91 V RMS, 4.37 W, under the rating. The
+    check read 6.61 V, 5.46 W 'more than the 5 W', from Hann windows a tenth of a second long; a multitone a little
+    over the rating is still called over it, saying the window its figure is from."""
+    for gain, over in ((24.17, False), (25.2, True)):
+        c = controller(tmp_path / f"g{gain}", dut_gain_db=gain)
+        c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 5.0},
+                          "imd": {"std": "Multitone", "level": 0.0, "fft": 32768, "mtExtra": "Off"}})
+        confirm(c)
+        j = c.wait_job(c.run("imd")["id"], 180)
+        bad = [k["text"] for k in c.results("imd")["results"]["checks"] if k["level"] == "bad"]
+        assert j["state"] == "done" and bool(bad) == over, (gain, bad)
+        if over:
+            assert re.match(r"The output reached 6\.[6-9]\d* V RMS, 5\.[5-9]\d* W into the 8 Ω load over its loudest fifth of a "
+                            r"second: more than the 5 W", bad[0]), bad
+        c.shutdown()
 
 
 def test_an_input_past_the_40_v_peak_it_may_take_says_so_in_red(tmp_path):

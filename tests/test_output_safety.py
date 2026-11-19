@@ -606,6 +606,46 @@ def test_a_level_sweep_that_climbs_to_the_inputs_limit_isnt_stopped_by_it(amp34)
     assert c.qa.input_over is None and c.hookup_info()["confirmed"] and "inputLimit" not in c.alerts
 
 
+def test_the_stop_and_the_red_check_past_the_inputs_limit_share_one_figure():
+    """The red check said 'more than the 40 V peak' from 40.46 V (0.1 dB over), the stop came only past 40.8 V: a block
+    of 40.5 V peak was called past the limit in red while live played on and the hookup held."""
+    from qa403.analyzer import INPUT_OVER_MARGIN, INPUT_PEAK_LIMIT_V, input_over_of
+    for v in (40.0, 40.4, 40.47, 40.5, 40.6, 40.79, 41.0, 70.9):
+        stops = input_over_of(((v, False), (1.0, False))) is not None
+        red = bool(E.input_peak_checks({"L": {"rmsDbv": 29.0, "peakV": v}}))
+        assert stops == red == (v > INPUT_PEAK_LIMIT_V * INPUT_OVER_MARGIN), v
+    assert 40.4 < INPUT_PEAK_LIMIT_V * INPUT_OVER_MARGIN < 40.5
+
+
+def test_a_live_block_of_40_5_v_peak_stops_live_and_asks_the_hookup_again(tmp_path):
+    """Live Level & distortion on +42 dBV with 40.6 V peak on the inputs: the red check said it was past the 40 V peak,
+    and live played on with the hookup confirmed."""
+    import math
+    gain = 20 * math.log10(40.6 / math.sqrt(2))
+
+    def factory():
+        return FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=gain, realtime=False)
+    c = Controller(Store(tmp_path, config_dir=tmp_path), demo=True, fake_realtime=False, fake_factory=factory)
+    try:
+        c.new_project("Safety")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "device", "device": "Power amp"},
+                          "thd": {"fft": 8192, "level": 0.0, "range": 42, "xtalk": "Off"}})
+        c.connect()
+        confirm(c)
+        c.live_start("thd")
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 20 and c.hookup_info()["confirmed"]:
+            time.sleep(0.05)
+        assert not c.hookup_info()["confirmed"] and "inputLimit" in c.alerts and c.status()["outputOn"] is None
+        assert c.qa.input_over is not None and 40.4 < c.qa.input_over["peakV"] < 40.8
+    finally:
+        try:
+            c.live_stop()
+        except Exception:
+            pass
+        c.shutdown()
+
+
 def test_the_words_say_what_the_inputs_limit_keeps_to():
     """The help promised 'never' more than 40 V peak on an input; what is kept is the stop after the first block past it."""
     import json
@@ -613,13 +653,19 @@ def test_the_words_say_what_the_inputs_limit_keeps_to():
     root = Path(__file__).resolve().parent.parent
     topics = json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
     rng, ceiling = " ".join(topics["range"]["paras"]), " ".join(topics["ceiling"]["paras"])
-    assert "never sets a level" not in rng and "the first block that reads more than 40 V peak" in rng and "withdraws the hookup" in rng
+    assert "never sets a level" not in rng and "the first block that reads more than 40.5 V peak" in rng and "withdraws the hookup" in rng
     assert "always knows" not in ceiling and "the hookup is asked again" in ceiling
     assert "asks for the hookup again" in " ".join(topics["hb_safety"]["paras"])
     assert "The analyzer’s inputs read more than they take" in " ".join(topics["alerts"]["paras"])
+    # the stop is past 40.5 V, and only on +30 dBV and up: the lower ranges clip first (safety-04-b3-1, safety-04-b3-3)
+    for name in ("range", "ceiling", "hb_safety", "alerts"):
+        words = " ".join(topics[name]["paras"])
+        assert "more than 40.5 V peak" in words and "+30 dBV and up" in words and "more than 40 V peak" not in words, name
     doc = (root / "docs" / "api.md").read_text(encoding="utf-8")
     assert "`inputLimit`" in next(x for x in doc.splitlines() if x.startswith("| `alerts` |"))
     assert "Hookup withdrawn: IN L read" in doc
+    safety = doc[doc.index("3. **High voltage.**"):doc.index("4. **The outputs are silent")]
+    assert "more than 40.5 V peak" in safety and "on +24 dBV and lower the input clips" in safety
     pages = (root / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
     assert 'data-kind="inputLimit"' in pages and "al.inputLimit.where" in pages
     assert Controller.ALERT_TEXT["inputLimit"].startswith("The analyzer's inputs read more than they take")
