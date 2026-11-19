@@ -160,3 +160,66 @@ def test_a_level_sweep_set_in_volts_laid_on_one_set_in_watts(tmp, monkeypatch):
         assert 0.011 <= np.nanmin(xs) and np.nanmax(xs) <= 4.5 * 1.02          # watts, not 0.3 to 6
     finally:
         c.shutdown()
+
+
+def test_views_labelled_by_output_balance_or_part_take_overlays_and_those_without_lines_say_so(tmp, monkeypatch):
+    c = make(tmp, None, {"dut": "device", "device": "An amplifier", "load": 8.0, "rated": 6.0, "loadWatts": 50.0},
+             {"zout": {"pts": "1", "fft": 8192}, "wave": {"fft": 16384}, "trend": {"fft": 8192, "duration": 4.0, "show": "Balance"},
+              "pop": {"duration": 2.0, "view": "Whole recording"}}, demo_device="Push-pull amp")
+    try:
+        for m, n in (("zout", 2), ("wave", 2), ("trend", 1)):
+            a, b = run(c, m), run(c, m)
+            pg = together(monkeypatch, c, [a, b])
+            assert len(overlay_lines(pg, a)) == n, m
+            assert pg["says"].startswith(f"Drawn as itself: {b}. Laid on it: {a}."), m
+        a, b = run(c, "pop"), run(c, "pop")            # the whole recording: filled areas, no lines
+        pg = together(monkeypatch, c, [a, b])
+        assert pg["says"].startswith(f"Drawn as itself: {b}. Not laid on it: {a} (this view has no lines to lay on).")
+        assert "Laid on it" not in pg["says"] and a not in pg["legend"]
+    finally:
+        c.shutdown()
+
+
+def test_an_impedance_run_laid_on_another(tmp, monkeypatch):
+    c = make(tmp, None, {"dut": "jig", "device": "A woofer", "rs": 100.0}, {"imp": {"len": 65536}}, demo_device="Loudspeaker driver")
+    try:
+        a = run(c, "imp")
+        c.patch_settings({"imp": {"mass": 10.0}})
+        b = run(c, "imp")
+        pg = together(monkeypatch, c, [a, b])
+        assert len(overlay_lines(pg, a)) == 1 and a in pg["legend"]
+    finally:
+        c.shutdown()
+
+
+def test_a_run_of_another_kind_is_left_out_and_named_and_the_png_says_so(tmp, monkeypatch):
+    c = make(tmp, amp(), {"dut": "device", "device": "An amplifier", "load": 8.0, "rated": 6.0, "loadWatts": 50.0},
+             {"imd": {"fft": 32768, "level": -20.0}})
+    try:
+        r1 = run(c, "imd")                             # one level: a spectrum
+        c.patch_settings({"imd": {"mode": "Sweep", "from": -30.0, "to": -10.0, "step": 5.0}})
+        r2 = run(c, "imd")                             # against level
+        pg = together(monkeypatch, c, [r1, r2])
+        assert pg["says"].startswith(f"Drawn as itself: {r2}. Not laid on it: {r1} (drawn against Hz where this graph is against dBV at the device).")
+        assert r1 not in pg["legend"] and not overlay_lines(pg, r1)
+        texts = {}
+        save = matplotlib.figure.Figure.savefig
+
+        def spy(fig, *a, **kw):
+            texts["all"] = [t.get_text() for t in fig.texts]
+            texts["legend"] = [t.get_text() for t in fig.axes[0].get_legend().get_texts()] if fig.axes[0].get_legend() else []
+            return save(fig, *a, **kw)
+        monkeypatch.setattr(matplotlib.figure.Figure, "savefig", spy)
+        out = c.export_png(r2, None, None, overlays=[r1], stamp=True)
+        assert out["overlays"] == {"drawn": [], "leftOut": [{"id": r1, "why": "drawn against Hz where this graph is against dBV at the device"}]}
+        stamp = next(t for t in texts["all"] if r2 in t)
+        assert f"+ {r1}" not in stamp and f"not laid on: {r1}, drawn against Hz" in stamp and r1 not in texts["legend"]
+        c.patch_settings({"imd": {"mode": "Single"}})
+        r3 = run(c, "imd")                             # another spectrum: r1 is drawn on it and named, the sweep left out
+        out = c.export_png(r3, None, None, overlays=[r1, r2], stamp=True)
+        assert out["overlays"] == {"drawn": [r1], "leftOut": [{"id": r2, "why": "drawn against dBV at the device where this graph is against Hz"}]}
+        stamp = next(t for t in texts["all"] if r3 in t)
+        assert f"{r3} + {r1} · Overlay tests" in stamp and f"+ {r2}" not in stamp and f"not laid on: {r2}," in stamp
+        assert r1 in texts["legend"] and r2 not in texts["legend"]
+    finally:
+        c.shutdown()

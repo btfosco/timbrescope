@@ -1892,7 +1892,7 @@
    "paras": [
     "Any run in the film strip can be drawn on the graph of the run on show (its Overlay button), up to four at once: before and after a change, one valve against another, this unit against the last. Every graph takes them, in every view that draws lines.",
     "Each overlay has its own colour and its own dash pattern, so they can be told apart in a black-and-white print too; its left channel is the stronger line and its right the fainter. The graph’s scales are the run on show’s: an overlay that runs off them is cut at the edge.",
-    "A saved picture (PNG) includes the overlays on show, the zoom, and a line of date and run numbers along the bottom."
+    "A saved picture (PNG) includes the overlays on show, the zoom, and a line of date and run numbers along the bottom. In the picture and in a report each overlay is drawn in the units and against the scale of the run on show (an earlier run in mV on a µV graph is converted to µV, minutes to seconds); one that can’t be, a run of another kind or a view with no lines, is left out and named along the bottom as not laid on, with the reason."
    ]
   },
   "cursor_pins": {

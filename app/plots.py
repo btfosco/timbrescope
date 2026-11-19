@@ -963,17 +963,27 @@ def brand(fig, theme: str = "light", x: float = 0.0, y: float = 0.0, anchor: str
 
 def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
                theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
-               zoom: Optional[dict] = None, title: Optional[str] = None, stamp: Optional[str] = None) -> bytes:
+               zoom: Optional[dict] = None, title: Optional[str] = None, stamp=None,
+               overlays_out: Optional[list] = None) -> bytes:
     """overlays: [(label, results)] of earlier runs to lay on it; zoom: {x0, x1, y0, y1} in the axes' own units (any
-    missing: as drawn); title: instead of the graph's own; stamp: a line along the bottom (date, run, project)."""
+    missing: as drawn); title: instead of the graph's own; stamp: a line along the bottom (date, run, project), or a
+    function of the overlays' labels that were drawn giving that line. An overlay that can't be drawn in this graph's
+    units and x quantity is left out of the legend and named along the bottom; overlays_out, a list, is given
+    draw_overlays' [(label, drawn, why)]."""
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
     t = THEMES.get(theme, THEMES["light"])
     fig = plt.figure(figsize=(width / 150, height / 150), dpi=150, facecolor=t["bg"])
     try:
         ax = fig.add_subplot(111)
         draw(ax, m, results, settings, view, theme, annotations)
+        done = draw_overlays(ax, m, overlays, settings, view, theme, main=results) if overlays else []
+        if overlays_out is not None:
+            overlays_out.extend(done)
+        if callable(stamp):
+            stamp = stamp([lab for lab, ok, _ in done if ok])
+        left = [f"{lab}, {why}" for lab, ok, why in done if not ok]
+        stamp = " · ".join(([str(stamp)[:300]] if stamp else []) + (["not laid on: " + "; ".join(left)] if left else []))
         if overlays:
-            draw_overlays(ax, m, overlays, settings, view, theme, main=results)
             if ax.get_legend() is not None or ax.get_legend_handles_labels()[1]:
                 leg = ax.legend(loc="best", fontsize=7, frameon=False)
                 for txt in leg.get_texts():
@@ -987,7 +997,7 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
         if title:
             ax.set_title(str(title)[:200], color=t["text"], fontsize=10, loc="left")
         if stamp:
-            fig.text(0.995, 0.012, str(stamp)[:300], ha="right", va="bottom", fontsize=6.5, color=t["muted"])
+            fig.text(0.995, 0.012, stamp[:900], ha="right", va="bottom", fontsize=6.5, color=t["muted"])
         # the bottom margin is the mark's and the stamp's: the logo and name at the left, the date and run at the right
         strip = 24.0 / height
         fig.tight_layout(rect=(0, strip, 1, 1))

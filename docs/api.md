@@ -2117,11 +2117,19 @@ withdraws the hookup when it ends.
 ### Overlays and exported pictures
 
 `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
-window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
-channel the fainter line. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
-graph), `zoom {x0, x1, y0, y1}` in the axes' own units, `title` and `stamp` (`true`: the date, the run ids and the
-project along the bottom; or your own text), besides `width` and `height` in pixels; the window's PNG button sends its
-overlays, its zoom and a stamp.
+window's graph; each has its own colour and dash pattern, its right channel the fainter line. `POST /api/v1/export/png`
+takes `overlays` (run ids, or `true` for the ones on the window's graph), `zoom {x0, x1, y0, y1}` in the axes' own
+units, `title` and `stamp` (`true`: the date, the run ids drawn and the project along the bottom; or your own text),
+besides `width` and `height` in pixels; the window's PNG button sends its overlays, its zoom and a stamp.
+
+In a PNG and in a report's runs-together page, each overlay is drawn in the main run's units and against its x
+quantity: a run whose hum was drawn in mV laid on one drawn in µV is converted to µV, minutes to seconds, % of the peak
+to ppm, and a level sweep is drawn against what the main one is drawn against (its watts or volts at the output, or
+dBV). A run that can't be drawn that way (a run of another kind: one IMD level under a sweep, Maximum output's search
+under its sweep across frequency; a level sweep with no load on a watts axis; a view with no lines, such as the pop's
+whole recording, the bands or the spectrogram) is left out: the PNG's legend and stamp don't name it, a line along its
+bottom says `not laid on: <run>, <why>`, and the answer carries `overlays {drawn: [runId], leftOut: [{id, why}]}`. The
+report says `Laid on it:` only of the runs drawn, and `Not laid on it: <run> (<why>)` of the others.
 
 ### The scope, X–Y and a second pane
 
@@ -2684,7 +2692,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   most 40; `view` is the label its page's view setting holds, such as `Gain` or `Spectrum`, `""` on pages with one
   view and on Intermodulation's spectrum (`Distortion against frequency` for a multitone's second view); `x`, `y` in that view's own units). They come back in `GET /results/{m}` as `annotations`, in the run's
   record, on its PNGs and in the report.
-- `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?}` → `{path, bytes}`:
+- `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?, zoom?, title?, stamp?}`
+  → `{path, bytes, overlays?: {drawn, leftOut: [{id, why}]}}` (see [Overlays and exported pictures](#overlays-and-exported-pictures)):
   the graph saved in the project's `reports/graphs/` folder, with its notes; `bw` is black and white with the right
   channel dashed. `view` is a PNG view name or the setting's label.
 - `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,

@@ -1779,15 +1779,25 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
     main, earlier = shown[-1], shown[:-1][::-1]
     fig = plt.figure(figsize=(PAGE_W, PAGE_H))
     fig.text(0.08, 0.95, f"{ST.TITLES[m]}: {len(recs)} runs together", fontsize=14, weight="bold")
-    _put(fig, 0.08, 0.925, _wrap(f"Drawn as itself: {_run_label(main)}. Laid on it: " + ", ".join(_run_label(r) for r in earlier)
-                                 + (f". The newest five of {len(recs)}." if len(recs) > 5 else "."), RIGHT - LEFT, 8.5), 8.5)
-    if not book.dry:
+
+    def say(drawn, left):
+        """The sentence over the graph: only the runs drawn are said to be laid on it (the dry pass draws nothing, and
+        names them all, the room the sentence takes)."""
+        line = f"Drawn as itself: {_run_label(main)}." + (" Laid on it: " + ", ".join(drawn) + "." if drawn else "")
+        line += (" Not laid on it: " + "; ".join(f"{lab} ({why})" for lab, why in left) + "." if left else "")
+        return _wrap(line + (f" The newest five of {len(recs)}." if len(recs) > 5 else ""), RIGHT - LEFT, 8.5)
+    if book.dry:
+        _put(fig, 0.08, 0.925, say([_run_label(r) for r in earlier], []), 8.5)
+    else:
         ax = fig.add_axes([0.1, 0.47, 0.85, 0.40])
-        plots.brand(fig, theme, x=0.95, y=0.874, anchor="right", size=7.0)
+        drawn, left = [], []
         try:
             view = plots.default_view(m, main["settings"])
             plots.draw(ax, m, main["results"], main["settings"], view, theme)
-            plots.draw_overlays(ax, m, [(_run_name(r), r["results"]) for r in earlier], main["settings"], view, theme, main=main["results"])
+            done = plots.draw_overlays(ax, m, [(_run_name(r), r["results"]) for r in earlier], main["settings"], view, theme,
+                                       main=main["results"])
+            for r, (_, ok, why) in zip(earlier, done):
+                (drawn.append(_run_label(r)) if ok else left.append((_run_label(r), why)))
             if ax.get_legend_handles_labels()[1]:
                 ax.legend(loc="best", fontsize=7, frameon=False)
             title = ax.get_title(loc="left")
@@ -1797,6 +1807,12 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
             ax.clear()
             ax.set_axis_off()
             ax.text(0.5, 0.5, f"These runs can't be drawn together ({type(e).__name__})", ha="center", va="center", fontsize=9, transform=ax.transAxes)
+            drawn, left = [], []
+        lines = say(drawn, left)
+        _put(fig, 0.08, 0.925, lines, 8.5)
+        drop = max(0, len(lines) - 2) * _line_h(8.5)    # a longer sentence (runs left out, and why) takes the graph's top
+        ax.set_position([0.1, 0.47, 0.85, 0.40 - drop])
+        plots.brand(fig, theme, x=0.95, y=0.874 - drop, anchor="right", size=7.0)
     y = 0.42
     cols = (0.08, 0.34, 0.52)
 

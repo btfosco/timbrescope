@@ -6551,17 +6551,24 @@ class Controller:
                 ovs.append((oid + (" · " + orec["name"] if orec.get("name") else "") + (" · " + orec["nest"]["label"] if orec.get("nest") else ""),
                             self.run_results(oid)["results"]))
             if stamp is True:
-                stamp = (f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}" + ("".join(" + " + o[0] for o in ovs))
-                         + f" · {self.session.name}")
+                # the overlays named are the ones drawn: render_png hands the stamp their labels
+                head, name = f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}", self.session.name
+                stamp = ((lambda drawn: head + "".join(" + " + d for d in drawn) + f" · {name}") if ovs else f"{head} · {name}")
             elif stamp is False:
                 stamp = None
         out.mkdir(parents=True, exist_ok=True)
+        done = []
         png = render_png(meas, res, settings, view=key, width=width, height=height, theme=theme,
                          annotations=rec.get("annotations"), overlays=ovs, zoom=zoom if isinstance(zoom, dict) else None,
-                         title=title, stamp=stamp)
+                         title=title, stamp=stamp, overlays_out=done)
         p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(i for i in ov_ids if i != rid) if ovs else ''}.png"
         p.write_bytes(png)
-        return {"path": str(p), "bytes": len(png)}
+        ids = [i for i in ov_ids if i != rid]
+        answer = {"path": str(p), "bytes": len(png)}
+        if ovs:
+            answer["overlays"] = {"drawn": [i for i, (_, ok, _w) in zip(ids, done) if ok],
+                                  "leftOut": [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if not ok]}
+        return answer
 
     # -- a run's recording as a WAV file -------------------------------------------------------------------------------
     @staticmethod
