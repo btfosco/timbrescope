@@ -82,6 +82,22 @@ ALLOWED[("analyzer", "steps[0].name")] = "named in 80 characters: the check cut 
 for _rid, _i in (("amp-solid", 6), ("amp-valve", 8)):
     ALLOWED[(_rid, f"steps[{_i}].ask")] = ("the power bandwidth's instruction says that at 48 kHz the top two octaves are left out "
                                            "(audit of 18 Nov 2026, recipes-5)")
+# the audit of 18 Nov 2026 (recipes2-1, 2, 17): a built-in recipe reads and grades the same whichever built-in ran before
+# it, so each step pins, at the app's default, every setting another built-in leaves on the page: Check the analyzer's
+# noise grade and its response's target; the device recipes' range floors, outputs' noise, settling and release; the
+# response's target and sweeps everywhere but the phono recipes, which set their own
+PINNED = "pinned at the default, so a step reads the same whichever built-in recipe ran before (audit of 18 Nov 2026, recipes2-1, 2, 17)"
+_NOISE = ("floors", "outputs", "settleTime")
+for _path in ("steps[0].settings.noise.grade", "steps[0].settings.noise.input", "steps[0].settings.noise.snrRef",
+              "steps[2].settings.fr.sweeps", "steps[2].settings.fr.target"):
+    ALLOWED[("analyzer", _path)] = PINNED
+for _rid in ("line-valve", "line-solid", "amp-valve", "amp-solid", "headphone-valve", "headphone-solid"):
+    for _path in [f"steps[0].settings.noise.{k}" for k in _NOISE] + ["steps[1].settings.thd.release", "steps[2].settings.fr.sweeps",
+                                                                     "steps[2].settings.fr.target"]:
+        ALLOWED[(_rid, _path)] = PINNED
+for _rid in ("phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc"):
+    for _path in [f"steps[1].settings.noise.{k}" for k in _NOISE] + ["steps[0].settings.thd.release"]:
+        ALLOWED[(_rid, _path)] = PINNED
 
 
 def same(old, new, path=""):
@@ -169,7 +185,10 @@ def test_a_headphone_recipe_at_1_v_is_today_s_recipe_exactly():
         diffs = same({k: v for k, v in old.items() if k != "kind"}, new)
         # only the about's limits sentence reads differently (and the valve one's Needs, which now says twice what, the
         # noise step's name, which says SNR as the tile does, and the reconnect ask marked as undoing the step before) ...
-        assert [d[0] for d in diffs] == (["about", "needs", "steps[0].name"] if rid == "headphone-valve" else ["about", "steps[0].name"]) + ["steps[1].askAfterPrevious"]
+        # ... and the settings pinned at their defaults, so the step reads the same whichever built-in recipe ran before
+        pinned = ["steps[0].settings.noise.floors", "steps[0].settings.noise.outputs", "steps[0].settings.noise.settleTime",
+                  "steps[1].askAfterPrevious", "steps[1].settings.thd.release", "steps[2].settings.fr.sweeps", "steps[2].settings.fr.target"]
+        assert [d[0] for d in diffs] == (["about", "needs", "steps[0].name"] if rid == "headphone-valve" else ["about", "steps[0].name"]) + pinned
         assert new["steps"][0]["name"] == "Noise and hum, as SNR against 1 V"
         assert "were set at 1 V and apply at the level chosen" in new["about"]      # ... saying where the limits came from
 

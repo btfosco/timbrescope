@@ -20,9 +20,12 @@
      "band": "20-20k",
      "fft": 32768,
      "floors": "Every range",
+     "grade": "Level",
+     "input": "Not stated",
      "outputs": "Every range",
      "range": 0,
      "settleTime": "Measure",
+     "snrRef": 0.0,
      "weight": "None"
     }
    },
@@ -70,7 +73,9 @@
      "range": 6,
      "smooth": "24",
      "start": 10.0,
-     "stop": 23000.0
+     "stop": 23000.0,
+     "sweeps": 1,
+     "target": "Flat"
     }
    },
    "preset": "",

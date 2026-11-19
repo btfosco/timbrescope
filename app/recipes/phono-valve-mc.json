@@ -41,6 +41,7 @@
       "level": "dBV"
      },
      "range": "Auto",
+     "release": "Off",
      "wave": "Sine",
      "weight": "None",
      "xtalk": "Off"
@@ -61,9 +62,12 @@
      "avg": 8,
      "band": "20-20k",
      "fft": 65536,
+     "floors": "Off",
      "grade": "S/N against the reference",
      "input": "Shorted",
+     "outputs": "Off",
      "range": "Auto",
+     "settleTime": "Off",
      "snrRef": {
       "fromGain": {
        "else": {

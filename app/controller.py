@@ -5451,12 +5451,15 @@ class Controller:
         if base is None:
             return
         # a failed mark no longer loses the baseline (everything that compares with the analyzer's own needs one): it
-        # is kept, flagged with what failed, and the readings against the published figures go with it
-        failed = [m for m in ("noise", "thd") if not (rows[m].get("verdict") or {}).get("pass")]
-        base["flags"] = failed
+        # is kept, flagged with what failed (its step's limit, or a mark against the published figures: a step whose
+        # limit was read otherwise, or loosened, mustn't keep a noisy loopback unflagged), and the marks go with it
         base["marks"] = BL.marks(steps)
+        marked = {"noise": ("noise ",), "thd": ("THD ", "THD+N ")}
+        failed = [m for m in ("noise", "thd") if not (rows[m].get("verdict") or {}).get("pass")
+                  or any(not mk["pass"] for mk in base["marks"] if mk["what"].startswith(marked[m]))]
+        base["flags"] = failed
         if failed:
-            self._log("job", "Baseline kept, flagged: the analyzer's {} failed its limit, so this may not be what a healthy analyzer on "
+            self._log("job", "Baseline kept, flagged: the analyzer's {} failed its limit or its mark, so this may not be what a healthy analyzer on "
                              "good cables reads. Readings set against it will say so.".format(" and ".join({"noise": "noise", "thd": "distortion"}[m] for m in failed)),
                       job=job.id)
         rec = self.analyzer_record(qa)

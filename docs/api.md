@@ -1463,8 +1463,8 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   noise per output range), settle {range: s} (the inputs' settling after a change to that range), release (s, the
   attenuator's release after the +42 dBV range; null: not within 2.5 s), relock (s, from `POST /api/v1/analyzer/relock`),
   loopbackDelayFrames (the unit's own, fitted from the response's chirp), inputCornerHz, tiltPct, tiltHz (the inputs'
-  low corner from the 50 Hz square), crosstalkCurve {LR|RL: {f, db, bound}}, flags (["noise", "thd"]: the marks that
-  failed; the baseline is kept all the same), marks ([{what, read, spec, unit, pass}] against the QA403 product sheet's
+  low corner from the 50 Hz square), crosstalkCurve {LR|RL: {f, db, bound}}, flags (["noise", "thd"]: what failed,
+  its step's limit or its mark; the baseline is kept all the same), marks ([{what, read, spec, unit, pass}] against the QA403 product sheet's
   figures with 3 dB to spare: noise −115 dBV, THD −115 dB, THD+N −105 dB)}`. `kept` summarises every one kept for this
   analyzer. The state carries the summary as `baseline`. The unit's figures reach the driver and the measurements: the
   waits after a range or rate change (`analyzer.settle`, `analyzer.relock` on `Measured`), the pop listener's wait per
