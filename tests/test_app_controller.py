@@ -3804,6 +3804,31 @@ def test_a_new_project_starts_without_the_last_project_s_alerts_and_error(tmp_pa
         c.shutdown()
 
 
+def test_a_job_s_error_goes_with_its_project_also_when_the_analyzer_was_disconnected(ctl):
+    """api2-12-again: a run's failure stayed on show in the next project and on the welcome screen when the analyzer had
+    been disconnected by hand in between. Only what says why the analyzer isn't connected stays."""
+    with ctl.lock:
+        ctl.error = "Level & distortion failed: as a run of Test's might"
+    ctl.disconnect()
+    assert ctl.state()["error"]
+    ctl.new_project("B")
+    assert ctl.state()["error"] is None
+    with ctl.lock:
+        ctl.error = "Noise & hum failed: as a run of B's might"
+    ctl.close_project()
+    assert ctl.state()["error"] is None
+
+    def fails():
+        raise RuntimeError("no such device")
+    ctl.fake_factory = fails
+    with pytest.raises(ApiError):
+        ctl.connect()
+    said = ctl.state()["error"]
+    assert "couldn't be opened" in said
+    ctl.new_project("C")
+    assert ctl.state()["error"] == said                                   # about the analyzer: still so
+
+
 def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
     """state2-14: live ended without a word (liveStopped null): it was started again on the old connection, which
     connecting at the new rate then closed."""
@@ -3842,6 +3867,7 @@ def test_a_setup_bringing_another_weighting_curve_works_the_run_on_show_out_agai
     assert ctl.rev > rev and ctl.state()["stamps"]["noise"] > stamp
     assert _noise_l(ctl) == pytest.approx(was - 20, abs=0.2)
     assert ctl.session.data["settings"]["userWeighting"]["name"] == "Minus 20"        # the project keeps it
+
 
 
 def test_what_a_setup_carries_beside_the_settings_is_checked_and_a_damaged_project_still_opens(tmp_path):

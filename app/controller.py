@@ -1032,6 +1032,7 @@ class Controller:
         self.frozen: Optional[dict] = None
         self.idle = None
         self.error: Optional[str] = None
+        self._connect_said: Optional[str] = None         # what the last Connect that failed said (kept across a project change)
         for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
             self.current[r["meas"]] = r["id"]
 
@@ -1158,18 +1159,22 @@ class Controller:
                 qa.connect()
             except AnalyzerNotFound as e:
                 self.error = str(e)
+                self._connect_said = self.error
                 self._bump()
                 raise ApiError(409, "analyzer_not_found", str(e), demoAvailable=True)
             except AnalyzerBusy as e:
                 self.error = str(e)
+                self._connect_said = self.error
                 self._bump()
                 raise ApiError(409, "analyzer_busy", str(e), demoAvailable=True)
             except QA403Error as e:
                 self.error = str(e)
+                self._connect_said = self.error
                 self._bump()
                 raise ApiError(502, "analyzer_error", str(e))
             except Exception as e:                    # noqa: BLE001  anything else on the way (libusb's own, a missing library): said the same way
                 self.error = f"The analyzer couldn't be opened: {type(e).__name__}: {e}"
+                self._connect_said = self.error
                 self._bump()
                 raise ApiError(502, "analyzer_error", self.error) from None
             self.qa = qa
@@ -7867,10 +7872,17 @@ class Controller:
         self.recipe_set = {}
         self.hookup = None
         self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
-        if self.qa is not None and self.qa.connected:  # (while it isn't, the error says why, and is so in this project too)
+        if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
         self._analyzer_follows(a_old)
         self._bump()
+
+    def _error_is_analyzers(self) -> bool:
+        """(the lock held) The error on show says why the analyzer isn't connected (a Connect that failed, or one lost
+        and looked for): so in any project. Anything else it says is of the project it happened in."""
+        if not self.error or (self.qa is not None and self.qa.connected):
+            return False
+        return self.error.startswith("The QA403 stopped answering") or self.error == self._connect_said
 
     def _analyzer_follows(self, a_old: dict) -> None:
         """A project opened (the lock held): the connected analyzer follows its Analyzer page. Another sample rate (or
