@@ -653,13 +653,19 @@ def test_the_words_say_what_the_inputs_limit_keeps_to():
     root = Path(__file__).resolve().parent.parent
     topics = json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
     rng, ceiling = " ".join(topics["range"]["paras"]), " ".join(topics["ceiling"]["paras"])
-    assert "never sets a level" not in rng and "the first block that reads more than 40 V peak" in rng and "withdraws the hookup" in rng
+    assert "never sets a level" not in rng and "the first block that reads more than 40.5 V peak" in rng and "withdraws the hookup" in rng
     assert "always knows" not in ceiling and "the hookup is asked again" in ceiling
     assert "asks for the hookup again" in " ".join(topics["hb_safety"]["paras"])
     assert "The analyzer’s inputs read more than they take" in " ".join(topics["alerts"]["paras"])
+    # the stop is past 40.5 V, and only on +30 dBV and up: the lower ranges clip first (safety-04-b3-1, safety-04-b3-3)
+    for name in ("range", "ceiling", "hb_safety", "alerts"):
+        words = " ".join(topics[name]["paras"])
+        assert "more than 40.5 V peak" in words and "+30 dBV and up" in words and "more than 40 V peak" not in words, name
     doc = (root / "docs" / "api.md").read_text(encoding="utf-8")
     assert "`inputLimit`" in next(x for x in doc.splitlines() if x.startswith("| `alerts` |"))
     assert "Hookup withdrawn: IN L read" in doc
+    safety = doc[doc.index("3. **High voltage.**"):doc.index("4. **The outputs are silent")]
+    assert "more than 40.5 V peak" in safety and "on +24 dBV and lower the input clips" in safety
     pages = (root / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
     assert 'data-kind="inputLimit"' in pages and "al.inputLimit.where" in pages
     assert Controller.ALERT_TEXT["inputLimit"].startswith("The analyzer's inputs read more than they take")

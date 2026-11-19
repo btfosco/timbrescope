@@ -243,8 +243,8 @@ The app enforces these; a script must also respect them in what it asks for.
    person. The inputs themselves take 40 V RMS, and never more than ±56 V of peak and DC together, on every range.
    The app keeps them to 40 V peak: levels set at the output, sweeps and searches stay under it from the gain they
    read, but a level given at the generator into a gain not yet measured can't be checked before it plays. The first
-   block that reads more than 40 V peak on an input (on the +30 dBV range and up; the lower ranges clip first, which
-   the run says) silences the outputs as soon as it is read and withdraws the hookup ("Hookup withdrawn: IN L read
+   block that reads more than 40.5 V peak on an input (40 V and 0.1 dB for the reading, so a level
+   held at 40 V isn't stopped; the run's red check below uses the same figure) silences the outputs as soon as it is read and withdraws the hookup ("Hookup withdrawn: IN L read
    70.9 V peak, more than the analyzer's inputs take (40 V peak). Lower the level, or put a divider before them
    (Signal path), then confirm the hookup again." in the log, and `alerts.inputLimit`). A run of that one block is
    kept as read; a run that would have taken another block ends `failed`, its error saying so ("IN L read 70.9 V peak,
@@ -253,7 +253,9 @@ The app enforces these; a script must also respect them in what it asks for.
    before it) and ends `cancelled`, saying why; a stepped sweep keeps the steps it read and stops there, `stopped`
    saying why; Readings over time, the Signal generator and Wow & flutter playing the analyzer's own tone end `failed`,
    keeping nothing read after the outputs fell silent; live stops, `live.error` saying why. Nothing plays again until the
-   hookup is confirmed afresh.
+   hookup is confirmed afresh. Only the +30 dBV input range and up read that far: on +24 dBV and lower the input clips
+   first (at about 22 V peak on +24 dBV), and then nothing is stopped for it: the run's `overloaded` and its check say
+   only that the input clipped, `alerts.clipped` is set, and live mode on a fixed range plays on.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts. It starts only after a job
@@ -335,7 +337,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40 V peak on an analyzer input: the outputs were silenced and the hookup withdrawn), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40.5 V peak on an analyzer input, on an input range of +30 dBV and up: the outputs were silenced and the hookup withdrawn), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a limit on a reading or a limit curve that grades it, a setup that brings any of those, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
@@ -561,7 +563,8 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   be told), rather than sweep again or sweep the other output. A run that ends with an input clipped carries
   `overloaded` (Crosstalk and IMD too) and, under the limit, a `warn` check that whether it stayed inside can't be told. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
-- The analyzer's inputs: a run (or live) whose inputs read more than 40 V peak, DC included, carries a `bad` check
+- The analyzer's inputs: a run (or live) whose inputs read more than 40.5 V peak (40 V and 0.1 dB, the figure the
+  outputs stop at), DC included, carries a `bad` check
   whether or not a rating is given: "IN L read 70.9 V peak, more than the 40 V peak this app lets the analyzer's inputs
   take (they are rated 40 V RMS and 56 V of peak and DC together): lower the level, or put a divider before them
   (Signal path)." ("IN L and IN R read up to …" for both; "at least" where the input clipped). A level set at the
