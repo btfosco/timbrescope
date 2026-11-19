@@ -711,3 +711,66 @@ def test_a_block_under_the_inputs_limit_plays_on():
     for _ in range(2):                                  # +20 dBV: 10 V RMS, 14.1 V peak
         assert not qa.record(8192, tone_hz=1000, tone_dbv=0.0, channels="LR").over_input
     assert qa.armed and qa.input_over is None
+
+
+def _streams_logged(fake):
+    """Each stream handed to the simulated analyzer: (any output sample not zero, frames)."""
+    from qa403 import protocol as P
+    log, inner = [], fake._stream
+
+    def _stream(out):
+        fl, fr = P.deinterleave_out(out)
+        log.append((bool(np.any(fl) or np.any(fr)), len(fl)))
+        return inner(out)
+    fake._stream = _stream
+    return log
+
+
+@pytest.mark.parametrize("meanwhile", ["disarmed", "input over", "ceiling lowered", "pad added"])
+def test_a_tone_is_checked_again_right_before_it_plays(meanwhile):
+    """The settle and clock waits come between the first check and the stream: whatever changed meanwhile is caught
+    there, and nothing plays."""
+    qa, fake = connected(settle_s=0.05)
+    qa.set_input_range(6)
+    qa.arm(0.0)
+    log = _streams_logged(fake)
+    real_sleep = qa._sleep
+
+    def sleep(s):                                               # what happens during the wait after the range change
+        if meanwhile == "disarmed":
+            qa.disarm()
+        elif meanwhile == "input over":
+            qa.input_over = {"channel": "L", "peakV": 41.0, "words": "IN L read 41 V peak."}
+        elif meanwhile == "ceiling lowered":
+            qa.arm(-20.0)
+        else:
+            qa.pad_db = 20.0
+        real_sleep(s)
+    qa._sleep = sleep
+    with pytest.raises((NotArmed, AboveCeiling)) as e:
+        qa.record(8192, tone_hz=1000, tone_dbv=-10.0)
+    assert not any(tone for tone, _ in log) and not qa.playing
+    if meanwhile == "disarmed":
+        assert "nothing played" in str(e.value)
+    qa.close()
+
+
+def test_playing_is_said_while_a_block_with_a_signal_is_in_flight():
+    qa, fake = connected()
+    qa.set_input_range(6)
+    qa.arm(0.0)
+    seen, inner = [], fake._stream
+
+    def _stream(out):
+        seen.append(qa.playing)
+        return inner(out)
+    fake._stream = _stream
+    assert not qa.playing
+    qa.record(8192, tone_hz=1000, tone_dbv=-10.0)
+    qa.record(8192)                                             # silent: nothing plays
+    assert seen == [True, False] and not qa.playing
+    fake.unplug_during_next_stream()
+    with pytest.raises(Unplugged):
+        qa.record(8192, tone_hz=1000, tone_dbv=-10.0)
+    assert not qa.playing
+    qa.close()
