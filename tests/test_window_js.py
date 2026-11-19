@@ -2609,3 +2609,21 @@ def test_a_stepped_run_laid_on_the_graph_with_l_hidden_draws_only_its_r(app):
     assert hid == [[-80.0, -80.0, -80.0]], hid
     both = run(tmp, c, ctl, body, ui={"showL": True, "showR": True})
     assert sorted(both) == [[-90.0, -90.0, -90.0], [-80.0, -80.0, -80.0]], both
+
+
+def test_impedance_tiles_print_a_negative_r_in_ohms_and_l_or_c_without_exponents(app):
+    # a negative R went to the milliohm branch ("-1.894e+4 mΩ"); QA.si rounded 0.9998 µF to "1e+03 nF"
+    c, ctl, tmp = app
+    Zc = {"z20": 30.0, "z1k": 18.95, "phase1k": -90.0, "z20k": 2.0, "min": {"hz": 20000.0, "ohm": 2.0}, "max": {"hz": 20.0, "ohm": 30.0},
+          "at1k": {"r": -18.94, "x": -159.2, "lH": None, "cF": 9.998e-07, "xBoundOhm": None}}
+    res = {"meas": "imp", "rs": 1000.0, "part": "cap", "channels": {"Z": Zc}, "ts": None}
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
+    assert "−18.94 Ω" in t and "1 µF" in t and "mΩ" not in t and not re.search(r"\de[+-]?\d", t), t
+    # a reactance within its noise: "<" and its bound, named neither L nor C; a sweep that missed 1 kHz: dashes, and why
+    Zc["at1k"] = {"r": 8.0, "x": 0.0, "lH": None, "cF": None, "xBoundOhm": 1.6e-05}
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
+    assert "&lt;0.01600 mΩ no reactance measurable" in t or "<0.01600 mΩ no reactance measurable" in t, t
+    Zc.update(z1k=None, phase1k=None, at1k=None)
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
+    assert t.count("1 kHz not in the sweep") == 3 and "—°" not in t, t
+    assert run(tmp, c, ctl, "return [QA.si(9.998e-07, 'F'), QA.si(0.9996, 'H'), QA.si(-4.7e-11, 'F'), QA.si(0, 'J')];") == ["1 µF", "1 H", "−47 pF", "0 J"]

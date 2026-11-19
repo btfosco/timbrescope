@@ -128,7 +128,17 @@ window.QA = (() => {
     session: 'Project', analyzer: 'Analyzer', signal: 'Signal path' };
   QA.MEAS = ['thd', 'fr', 'noise', 'tvf', 'tvl', 'xtalk', 'zout', 'cmrr', 'wave', 'imd', 'maxout', 'trend', 'pop', 'gen', 'imp', 'wf'];
   QA.isThd = (p) => p === 'thd' || p === 'gen';     // the generator's page shows what came back as Level & distortion does
-  QA.si = (v, unit) => { if (v === null || v === undefined || !isFinite(v)) return '—'; for (const [k, p] of [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']]) if (Math.abs(v) >= k) return +(v / k).toPrecision(3) + ' ' + p + unit; return +v.toPrecision(3) + ' ' + unit; };
+  // 3 significant figures with the prefix chosen after rounding (0.9998 µF reads 1 µF, not 1000 nF), the sign kept as a minus
+  QA.si = (v, unit) => {
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    if (v === 0) return '0 ' + unit;
+    const st = [[1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']];
+    let i = st.findIndex(([k]) => Math.abs(v) >= k);
+    if (i < 0) i = st.length - 1;
+    let t = +(v / st[i][0]).toPrecision(3);
+    if (i > 0 && Math.abs(t) >= 1000) { i -= 1; t = +(v / st[i][0]).toPrecision(3); }
+    return String(t).replace('-', '−') + ' ' + st[i][1] + unit;
+  };
   QA.REPEAT = (p) => QA.MEAS.indexOf(p) >= 0 && ['thd', 'noise', 'zout', 'cmrr', 'trend', 'pop', 'wf'].indexOf(p) < 0;
   QA.timeOfDay = (iso) => (iso ? String(iso).slice(11, 19) : '');       // an ISO time as the clock read it: 14:02:11
   QA.clock = (s) => { s = Math.round(s); const mm = String(Math.floor(s % 3600 / 60)).padStart(s >= 3600 ? 2 : 1, '0'), ss = String(s % 60).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + mm + ':' + ss; };

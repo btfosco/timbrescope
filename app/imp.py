@@ -28,14 +28,14 @@ from . import words as W
 from .settings import wiring
 
 PRECISE_DECADES = 2.0          # |Z| within this many decades of rs reads precisely
+X_GATE = 4.0                   # a reactance is named an L or a C only beyond this many standard errors of its own noise:
+                               # 3.3 is two-sided 0.1 %, the rest for an error estimated from some 60 points
+X_FIT_OCT = 1 / 3              # the reactance at 1 kHz is fitted over the finest curve's points this far either side
 
 
 def si(v: float, unit: str) -> str:
-    """3 significant figures with an SI prefix: 20 H, 0.5 mH, 1 µF, 470 pF."""
-    for k, p in ((1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")):
-        if abs(v) >= k:
-            return f"{v / k:.3g} {p}{unit}"
-    return f"{v:.3g} {unit}"
+    """3 significant figures with an SI prefix, chosen after rounding: 20 H, 500 µH, 1 µF (not 1e+03 nF), 470 pF."""
+    return W.si(v, unit)
 
 
 def problem(s: dict) -> Optional[str]:
@@ -74,14 +74,54 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                   "input_range": qa.input_range, "overloaded": rec.overloaded, "channels": "L"})
 
 
-def equivalent(z: complex, f: float) -> dict:
-    """The part at one frequency as a resistance in series with an inductance or a capacitance."""
+def reactance_fit(f, z, at: float):
+    """The reactance at `at` and its standard error, (x, sigma) in ohms: X(w) = a w + b / w fitted by least squares to
+    the points within X_FIT_OCT octave of it (an inductance and a capacitance in series, which a part is that close to
+    over two thirds of an octave), the error from the fit's residuals. None where too few points lie there."""
+    f, xs = np.asarray(f, dtype=float), np.imag(np.asarray(z))
+    sel = np.abs(np.log2(f / at)) <= X_FIT_OCT
+    n = int(sel.sum())
+    if n < 8:
+        return None
+    u = f[sel] / at
+    A = np.column_stack([u, 1 / u])
+    coef, *_ = np.linalg.lstsq(A, xs[sel], rcond=None)
+    res = xs[sel] - A @ coef
+    cov = float(res @ res) / (n - 2) * np.linalg.inv(A.T @ A)
+    return float(coef.sum()), math.sqrt(max(float(cov.sum()), 0.0))       # at u = 1: a + b, variance 1'C1
+
+
+def _figures(v: float, rel: float, most: int = 3) -> int:
+    """How many significant figures v holds, its 95 % half-width `rel` of itself: no more than `most`, and none whose
+    step is finer than a tenth of the half-width."""
+    if not rel > 0:
+        return most
+    e = math.floor(math.log10(abs(v)))
+    return int(max(1, min(most, math.floor(e + 1 - math.log10(0.1 * rel * abs(v))))))
+
+
+def _round_sig(v: float, n: int) -> float:
+    return float(f"{v:.{n}g}")
+
+
+def equivalent(z: complex, f: float, fit=None) -> dict:
+    """The part at one frequency as a resistance in series with a reactance, the reactance named an inductance or a
+    capacitance only where it stands clear of its own noise: fit is (x, sigma) from reactance_fit, and |x| must pass
+    X_GATE sigma. Otherwise lH and cF are None and xBoundOhm says how small it is; with no fit, nothing is named. L or
+    C to the figures the reading holds (three at most)."""
     w = 2 * math.pi * f
-    out = {"r": E.num(z.real, 5), "x": E.num(z.imag, 5), "lH": None, "cF": None}
-    if z.imag > 0:
-        out["lH"] = E.num(z.imag / w, 9)
-    elif z.imag < 0:
-        out["cF"] = E.num(-1 / (w * z.imag), 12)
+    x, sigma = fit if fit else (z.imag, None)
+    out = {"r": E.num(z.real, 5), "x": E.num(x, 5), "lH": None, "cF": None, "xBoundOhm": None}
+    if sigma is None:
+        return out
+    if not abs(x) > X_GATE * sigma:
+        out["xBoundOhm"] = _round_sig(X_GATE * sigma, 3) if sigma > 0 else None
+        return out
+    n = _figures(x, 1.96 * sigma / abs(x))
+    if x > 0:
+        out["lH"] = _round_sig(x / w, n)
+    else:
+        out["cF"] = _round_sig(-1 / (w * x), n)
     return out
 
 
@@ -124,12 +164,17 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     cap_note = (cin <= 0 and bool(high.any()))             # the node's capacitance matters here and isn't typed (a check below)
     mag = np.abs(z)
     imin, imax = int(np.argmin(mag)), int(np.argmax(mag))
-    z1k = complex(np.interp(math.log(1000), np.log(f), z.real) + 1j * np.interp(math.log(1000), np.log(f), z.imag))
+    # read at 1 kHz, or at the curve's end where 1 kHz lies up to 5 % beyond it (E._interp's rule); further out there is
+    # no reading at 1 kHz, and the end's value is not one (a sweep to 482 Hz read a 1 mH coil as 482 µH "at 1 kHz")
+    f1k = E._read_hz(f, 1000.0)
+    z1k = None if f1k is None else complex(E._interp(f, z.real, f1k), E._interp(f, z.imag, f1k))
+    ff, zf = (f, z) if g["smooth"] == "None" else _curve(raw, g, E.SMOOTH_PER_OCTAVE["None"])     # the finest curve
     graph = {"f": [E.num(x, 4) for x in f], "mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in np.degrees(np.angle(z))],
              "r": [E.num(x, 6) for x in z.real], "x": [E.num(x, 6) for x in z.imag]}
-    chans = {"Z": {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": E.num(abs(z1k), 5), "phase1k": E.num(math.degrees(math.atan2(z1k.imag, z1k.real)), 3),
+    chans = {"Z": {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": None if z1k is None else E.num(abs(z1k), 5),
+                   "phase1k": None if z1k is None else E.num(math.degrees(math.atan2(z1k.imag, z1k.real)), 3),
                    "z20k": E.num(E._interp(f, mag, 20000.0), 5), "min": {"hz": E.num(f[imin], 4), "ohm": E.num(mag[imin], 5)},
-                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": equivalent(z1k, 1000.0)}}
+                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": None if z1k is None else equivalent(z1k, f1k, reactance_fit(ff, zf, f1k))}}
     checks = []
     if cap_note:
         checks.append({"level": "warn", "text": "The part reads over 5 kΩ at the top of the band and no capacitance is typed for the node (the analyzer's "
@@ -139,14 +184,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     far = [x for x in (mag[imin], mag[imax]) if abs(math.log10(max(x, 1e-9) / rs)) > PRECISE_DECADES]
     if far:
-        checks.append({"level": "warn", "text": f"The part reads {mag[imin]:.3g} to {mag[imax]:.3g} Ω, far from the {rs:g} Ω "
+        checks.append({"level": "warn", "text": f"The part reads {W.ohms(mag[imin])} to {W.ohms(mag[imax])}, far from the {W.ohms(rs, 4)} "
                                                 "resistor in places: there the reading is less precise. A resistor nearer "
                                                 "the impedances of interest reads them better."})
     part = meta.get("part") or "the part"
     a1 = chans["Z"]["at1k"]
-    what = (", " + si(a1["lH"], "H") if a1["lH"] else ", " + si(a1["cF"], "F") if a1["cF"] else "")
-    ts = driver(raw, s, *((f, z) if g["smooth"] == "None" else (None, None)))
-    summary = f"{part}: {W.ohms(abs(z1k), 4)} at 1 kHz{what} · min {W.ohms(mag[imin])} at {W.hz(f[imin])} · max {W.ohms(mag[imax])} at {W.hz(f[imax])}"
+    ts = driver(raw, s, ff, zf)
+    if a1 is None:
+        head = f"{part}: swept {W.hz_span([f[0], f[-1]])}, 1 kHz not in it"
+    else:
+        what = (", " + si(a1["lH"], "H") if a1["lH"] else ", " + si(a1["cF"], "F") if a1["cF"] else
+                f", no reactance measurable (|X| < {W.ohms(a1['xBoundOhm'])})" if a1["xBoundOhm"] else "")
+        head = f"{part}: {W.ohms(abs(z1k), 4)} at 1 kHz{what}"
+    summary = f"{head} · min {W.ohms(mag[imin])} at {W.hz(f[imin])} · max {W.ohms(mag[imax])} at {W.hz(f[imax])}"
     if TS.summary(ts):
         summary += " · " + TS.summary(ts)
     return {"meas": "imp", "fs": fs, "level": meta["dbv"], "rs": rs, "inputOhms": rin, "part": meta.get("part"),
