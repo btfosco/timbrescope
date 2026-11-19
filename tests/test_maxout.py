@@ -332,6 +332,35 @@ def test_the_burst_says_what_played():
     assert not any("cycles in 500" in x for x in rows)
 
 
+@pytest.mark.parametrize("extra_ms", [0.0, 1.0, 2.5, 5.0, 20.0])
+def test_the_burst_is_found_where_a_device_with_its_own_delay_puts_it(extra_ms):
+    # read from the analyzer's own delay with two cycles of margin, a device's delay of 2.5 ms or more (DSP, class D)
+    # put the read on the burst's edge or its -20 dB part: the burst search ran to the floor or the ceiling
+    qa = amp(latency=46.3036 + extra_ms * 48)
+    raw, r, s = go(qa, mode="Burst")
+    L = r["channels"]["L"]
+    assert L["reached"] and L["burst"]["reached"], L["burst"]
+    assert abs(20 * math.log10(L["burst"]["volts"] / L["volts"])) < 0.1 and abs(L["burst"]["volts"] - 2.896) < 0.03
+    assert abs(L["burst"]["headroomDb"]) <= 0.1
+    steady = max(st["dbv"] for st in raw.meta["steps"])
+    assert all(b["dbv"] >= steady - 2 * MO.COARSE_DB - 1e-6 and b["dbv"] < raw.meta["top"] - 1e-6 for b in raw.meta["bursts"])
+    assert r["burst"]["deviceDelayMs"] == pytest.approx(extra_ms, abs=0.1)
+    assert all(f["placed"] for b in raw.meta["bursts"] for f in b["found"].values())
+
+
+def test_a_recording_with_no_burst_in_it_reads_nothing():
+    fs = 48000
+    _, spc = MO.burst_frequency(1000.0, fs)
+    x, s0 = MO.burst_wave(fs, 16384, spc, -10.0)
+    lead = (len(x) - 16384) // 2
+    steady = np.sin(2 * np.pi * np.arange(16384) / spc)               # a tone with no step in it: nowhere to read a burst
+    rd = MO.burst_at(steady, s0, spc, 0.0, fs)
+    assert not rd["placed"] and rd["level"] is None and rd["thdn"] is None
+    late = np.concatenate([np.zeros(700), x[lead:lead + 16384]])[:16384]   # 700 frames late: found there
+    rd = MO.burst_at(late, s0, spc, 0.0, fs)
+    assert rd["placed"] and rd["start"] == s0 + 700 and rd["level"] == pytest.approx(-10.0, abs=0.01) and rd["stepDb"] > 19
+
+
 def test_the_burst_at_the_ceiling_plays_and_stays_under_it():
     # the burst's edges ring past the sine's peak (0.017 % at 1 kHz, 0.6 % at 10 kHz, 8 frames a cycle): scaled on its
     # samples, the burst at 0 dBV was refused by the ceiling check, and the search, which climbs to 0 dBV, stopped there
