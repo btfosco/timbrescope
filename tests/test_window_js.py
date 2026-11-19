@@ -2702,3 +2702,94 @@ def test_a_stepped_response_on_the_right_channel_alone_counts_its_tones_in_the_c
       document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); return QA.graph.model().chip;"""
     chip = run(tmp, c, ctl, body % json.dumps(got), ui={"view": "Gain"})
     assert chip.startswith("Stepped: 12 tones"), chip
+
+
+def test_each_adaptive_view_has_the_same_units_in_the_window_and_in_the_png_and_a_zoom_from_the_window_holds_its_trace(app):
+    """reports2-12: the window picks a waveform's, residual's, hum's and square wave's units by the signal's size (mV for
+    a -20 dBV tone, ms for a 100 Hz period) and sends its zoom box and keeps its notes in them; the PNG drew the
+    waveform always in V, the noise always in µV and the square wave always in µs, so a ±100 mV zoom left a flat line on
+    a V axis, a ±0.5 mV zoom of the noise held none of its trace, and a 2.5 to 7.5 ms zoom of a period held 2 points."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.figure
+    import numpy as np
+    from app import plots as P
+    c, ctl, tmp = app
+    bench(c, ctl)
+
+    def both(page, view):
+        got = c.results(page)
+        ans = _laid(tmp, c, ctl, page, got, {})
+        fig = matplotlib.figure.Figure()
+        ax = fig.add_subplot(111)
+        P.draw(ax, page, got["results"], ctl.settings)
+        return got, ans, P._unit_key(ax.get_xlabel()), P._unit_key(ax.get_ylabel())
+
+    seen = {}
+    for level, unit in ((-20.0, "mV"), (0.0, "V")):
+        c.set(thd={"fft": 8192, "view": "Waveform", "level": level})
+        c.run("thd", wait=True)
+        for view in ("Waveform", "Residual"):
+            c.set(thd={"view": view})
+            got, ans, xu, yu = both("thd", view)
+            assert (ans["xUnit"], ans["yUnit"]) == (xu, yu), (level, view, ans["yUnit"], yu)
+            seen[(level, view)] = yu
+    assert seen[(-20.0, "Waveform")] == "mV" and seen[(0.0, "Waveform")] == "V"
+    c.set(noise={"fft": 8192, "view": "Waveform"})
+    c.run("noise", wait=True)
+    for view in ("Waveform", "Hum"):
+        c.set(noise={"view": view})
+        got, ans, xu, yu = both("noise", view)
+        assert (ans["xUnit"], ans["yUnit"]) == (xu, yu), (view, ans["yUnit"], yu)
+    for freq, unit in ((100.0, "ms"), (1000.0, "µs")):
+        c.set(wave={"fft": 16384, "freq": freq, "vpp": 1.0, "view": "One period"})
+        c.run("wave", wait=True)
+        for view in ("One period", "Rising edge"):
+            c.set(wave={"view": view})
+            got, ans, xu, yu = both("wave", view)
+            assert (ans["xUnit"], ans["yUnit"]) == (xu, yu), (freq, view, ans["xUnit"], xu)
+            if view == "One period":
+                assert xu == unit
+
+    def zoomed(page, view, frac=0.25):
+        """The window's graph zoomed onto its middle half, saved as a PNG: the picture's axes and its traces."""
+        got = c.results(page)
+        ans = run(tmp, c, ctl, "QA.S.results[" + json.dumps(page) + "] = " + json.dumps(got) + "; QA.S.server.view.page = " + json.dumps(page)
+                  + "; QA.S.server.current = QA.S.server.current || {}; QA.S.server.current[" + json.dumps(page) + "] = " + json.dumps(got["runId"])
+                  + "; document.getElementById('plot').clientWidth = 0; QA.graph.render(" + json.dumps(page) + "); var M = QA.graph.model();"
+                  + " return { x: [M.x.lo, M.x.hi], y: [M.y.lo, M.y.hi] };")
+        (xa, xb), (ya, yb) = ans["x"], ans["y"]
+        zoom = {"x0": xa + frac * (xb - xa), "x1": xb - frac * (xb - xa), "y0": ya + frac * (yb - ya), "y1": yb - frac * (yb - ya)}
+        held = {}
+        save = matplotlib.figure.Figure.savefig
+
+        def spy(fig, *a, **kw):
+            ax = fig.axes[0]
+            (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+            held["lines"] = []
+            for ln in ax.get_lines():
+                x, y = np.asarray(ln.get_xdata(), dtype=float), np.asarray(ln.get_ydata(), dtype=float)
+                if len(y) >= 8 and str(ln.get_label()).startswith(("IN", "OUT")):
+                    inx = (x >= x0) & (x <= x1)
+                    held["lines"].append((int(inx.sum()), int((inx & (y >= y0) & (y <= y1)).sum())))
+            return save(fig, *a, **kw)
+        matplotlib.figure.Figure.savefig = spy
+        try:
+            c.export_png(got["runId"], None, view, zoom=zoom)
+        finally:
+            matplotlib.figure.Figure.savefig = save
+        return held["lines"]
+
+    c.set(thd={"view": "Waveform", "level": -20.0})
+    c.run("thd", wait=True)
+    lines = zoomed("thd", "Waveform")
+    n = len(c.results("thd")["results"]["graph"]["waveform"]["L"])
+    assert lines and all(n // 3 < nx < n and nin > nx // 3 for nx, nin in lines), lines       # the middle half, its trace crossing the box
+    c.set(noise={"view": "Waveform"})
+    lines = zoomed("noise", "Waveform")
+    assert lines and all(nin > nx // 2 for nx, nin in lines), lines
+    c.set(wave={"freq": 100.0, "view": "One period"})
+    c.run("wave", wait=True)
+    lines = zoomed("wave", "One period")
+    pts = len(c.results("wave")["results"]["graph"]["stim"])
+    assert lines and all(abs(nx - pts / 2) <= 2 for nx, _ in lines), (lines, pts)    # half a period, not 2 points
