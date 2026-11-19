@@ -940,6 +940,8 @@ def _fr_rows(g: dict, r: Optional[dict] = None) -> list:
              else "the generator (absolute)" + (f", less {said}" if said else ""))]
     if curve:
         rows.append(("phase", f"{curve}'s phase taken out, and so its group delay out of the group delay"))   # the delays come from the phase
+    if r.get("reference") == "Right input":
+        rows.insert(0, ("reference", "the right input: L over R"))
     return rows + [("analyzer delay", "included in the phase and the delays" if g.get("delay") == "Included" else "removed from the phase and the delays")]
 
 
@@ -1087,14 +1089,18 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
             # the gain's reference in its heading: against the gain at 1 kHz (the default), else the device's own
             rel = f" against {W.hz(float(g.get('normHz') or 1000.0)).replace(W.MINUS, '-')}" if g.get("norm") == "1 kHz" else ""
             g = r["graph"]
-            if "coh" not in g["L"]:
-                w.writerow(["frequency Hz", f"L gain dB{rel}", "L phase deg", "L group delay us", f"R gain dB{rel}", "R phase deg", "R group delay us"])
+            # with the right input as the reference the device's response is L over R: its columns first, each input's
+            # own then said to be against the generator (the readings above are of L over R)
+            lr = r.get("reference") == "Right input" and bool(g.get("rel"))
+            own = " (against the generator)" if lr else ""
             keys = ("gain", "phase", "gd") + (("coh",) if "coh" in g["L"] else ())
-            if "coh" in g["L"]:
-                w.writerow(["frequency Hz", f"L gain dB{rel}", "L phase deg", "L group delay us", "L coherence", f"R gain dB{rel}", "R phase deg",
-                            "R group delay us", "R coherence"])
+            head = ["frequency Hz"] + (([f"L over R gain dB{rel}", "L over R phase deg", "L over R group delay us"]) if lr else [])
+            for c in "LR":
+                head += [f"{c} gain dB{rel}{own}", f"{c} phase deg{own}", f"{c} group delay us{own}"] + ([f"{c} coherence"] if "coh" in g["L"] else [])
+            w.writerow(head)
             for i, fq in enumerate(g["L"]["f"]):
-                w.writerow([fq] + [g[c][k][i] if i < len(g[c][k]) else "" for c in "LR" for k in keys])
+                w.writerow([fq] + ([g["rel"][k][i] if i < len(g["rel"][k]) else "" for k in ("gain", "phase", "gd")] if lr else [])
+                           + [g[c][k][i] if i < len(g[c][k]) else "" for c in "LR" for k in keys])
             for c, d in (g.get("loop") or {}).items():
                 label = (r.get("loop") or {}).get(c, {}).get("label", c)
                 w.writerow([])

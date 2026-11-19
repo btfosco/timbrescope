@@ -2902,7 +2902,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   first (the loopback calibration, a correction curve, the RIAA curve: read against the curve, the column is how far
   the device departs from it, and a `phase` row says the curve's phase is out of the phase too, and so its group
   delay out of the group delay columns, which come from that phase; a correction curve on one input alone names it)
-  and whether the analyzer's delay is in its phase and delays (`analyzer delay`). With `GET /api/v1/runs/{id}` (the record: settings,
+  and whether the analyzer's delay is in its phase and delays (`analyzer delay`). With `fr.ref` `Right input` a
+  `reference` row says `the right input: L over R`, the device's own columns come first (`L over R gain dB`,
+  `L over R phase deg`, `L over R group delay us`: `graph.rel`) and each input's columns are headed `(against the
+  generator)`. With `GET /api/v1/runs/{id}` (the record: settings,
   results with their graph arrays, verdict, flags), `/plot.png` and `/audio.wav`, everything the window shows of a run
   can be fetched by a script.
 - A run's recording: `GET /api/v1/runs/{id}/audio.wav` downloads it as a WAV file: IN L and IN R, 32-bit float at the

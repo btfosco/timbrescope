@@ -545,3 +545,28 @@ def test_the_lowest_coherence_is_searched_to_the_bands_end():
     assert edge < inside - 0.01
     assert ch["cohMinAt"] == pytest.approx(20000.0) and ch["cohMin"] == pytest.approx(edge, abs=1e-4)
     assert ch["cohMean"] == pytest.approx(float(np.mean([v for f, v in zip(cf, coh) if 20 <= f <= 20000])), abs=1e-4)
+
+
+def test_the_csv_with_the_right_input_as_reference_holds_l_over_r(tmp_path):
+    """A 5 kHz device behind a 2 kHz source, the right input as the reference: the file's first columns are L over R
+    (-2.84 dB at 5 kHz), each input's own headed as against the generator, and a details row names the reference.
+    Before, the file held L and R against the generator alone (-10.48 dB) under readings of L over R."""
+    import csv as _csv
+    from app.readings import write_csv
+    src = lambda f: 1 / (1 + 1j * np.asarray(f, float) / 2000.0)
+    dev = lambda f: 1 / (1 + 1j * np.asarray(f, float) / 5000.0)
+    qa = analyzer(Filter(lambda f: src(f) * dev(f)), Filter(src), noise=False)
+    raw, s, r = measure(qa, ref="Right input", range=6)
+    p = tmp_path / "fr.csv"
+    write_csv(p, "fr", {"id": "r0001", "created": "2026-11-18T10:00:00", "results": r, "settings": s})
+    rows = list(_csv.reader(p.open(encoding="utf-8")))
+    assert ["reference", "the right input: L over R"] in rows
+    i = next(k for k, row in enumerate(rows) if row and row[0] == "frequency Hz")
+    head = rows[i]
+    assert head[1].startswith("L over R gain dB") and head[2] == "L over R phase deg" and head[3] == "L over R group delay us"
+    assert head[4].startswith("L gain dB") and head[4].endswith("(against the generator)")
+    body = [row for row in rows[i + 1:] if row and row[0]]
+    f = np.array([float(row[0]) for row in body])
+    k = int(np.argmin(abs(f - 5000.0)))
+    truth = 20 * np.log10(abs(dev(np.array([f[k]]))[0])) - 20 * np.log10(abs(dev(np.array([1000.0]))[0]))
+    assert float(body[k][1]) == pytest.approx(truth, abs=0.02) and float(body[k][1]) == pytest.approx(-2.84, abs=0.05)
