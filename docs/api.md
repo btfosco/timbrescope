@@ -2076,9 +2076,10 @@ fs, zmax, r0, f1, f2, qms, qes, qts, how}`: `re` (Ω) the DC resistance, `imp.re
 |Z| on the curve; `fs` (Hz) the |Z| peak by a parabola through its three highest points, refined to where the phase
 crosses zero; `zmax` (Ω) |Z| at fs; `r0` = zmax / re; `f1`, `f2` (Hz) where |Z| = √r0 × re below and above fs;
 `qms` = fs √r0 / (f2 − f1), `qes` = qms / (r0 − 1), `qts` = qms qes / (qms + qes); `how {re, fs, zmax, r0, f1f2, qms, qes,
-qts, mms?, cms?, vas?}` says in words how each was found; `checks` [{level, text}], also among the run's `checks`, says
-where the figures depart from what they measure: a typed `imp.re` under 0.8 times the lowest |Z| makes qes and qts read
-low. A run made with `imp.mass` (grams on the cone, a run setting:
+qts, mms?, cms?, vas?}` says in words how each was found; `departure` = f1 f2 / fs², 1 for a driver with no voice-coil
+inductance. `checks` [{level, text}], also among the run's `checks`, says where the figures depart from what they
+measure: `departure` under 0.98 (a large voice-coil inductance) moves qes and qts
+up by a few %; a typed `imp.re` under 0.8 times the lowest |Z| makes them read low. A run made with `imp.mass` (grams on the cone, a run setting:
 it stays with the run) adds `massG` and `pairedWith`: the id of the free-air run it is paired with, the most recent
 Impedance run of the project before it made without a mass (worked out again whenever the run is analysed). Paired,
 `freeFs` (that run's fs, Hz), `mms` (g) = M / ((freeFs / fs)² − 1), `cms` (mm/N) = 1 / ((2π freeFs)² mms), and `vas`

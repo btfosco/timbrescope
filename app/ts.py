@@ -33,6 +33,7 @@ RE_PHASE = 30.0                    # the lowest |Z| is the coil's DC resistance 
 MIN_SHIFT = 0.02                   # (fs / fs')^2 - 1 below this: the mass moved the resonance too little to read
 RE_UNDER = 0.8                     # a typed Re under this times the lowest |Z|: a driver's lowest |Z| is seldom so far above its Re
 RE_OVER = 1.02                     # a typed Re more than this times the curve's lowest |Z| is contradicted by the curve
+MIN_DEPARTURE = 0.98               # f1 x f2 / fs^2 under this: the coil's inductance moves Qes and Qts up by more than a few %
 NO_RESONANCE = "no resonance in this range"
 
 
@@ -185,8 +186,8 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
     a driver's resonance runs off the end of the sweep (sweeping wider reads it); else the figures, each with how it was
     found in `how`. Mms (g), Cms (mm/N) and, given Sd, Vas (litres) come with a mass and a free-air run.
 
-    `checks` [{level, text}]: where the figures depart from what they measure (a typed Re far under the lowest |Z|),
-    for the run's checks."""
+    `checks` [{level, text}]: where the figures depart from what they measure (the coil's inductance: f1 x f2 / fs^2,
+    `departure`, under MIN_DEPARTURE; a typed Re far under the lowest |Z|), for the run's checks."""
     typed = bool((re or 0) > 0 or (sd_cm2 or 0) > 0 or (mass_g or 0) > 0)
     r = find(f, mag, phase_deg, re if (re or 0) > 0 else None)
     if not r["found"]:
@@ -196,6 +197,11 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
     qes = qms / (r0 - 1)
     qts = qms * qes / (qms + qes)
     checks = []
+    departure = f1 * f2 / fs ** 2
+    if departure < MIN_DEPARTURE:
+        checks.append({"level": "warn", "text": f"f1 × f2 ÷ fs² is {departure:.3f}, under the 1 an inductance-free driver "
+                                                "gives: the voice coil's inductance makes Qes and Qts read high here (by a "
+                                                "few %, more as it falls), and Qms a little."})
     if r["reTyped"] and r.get("lowest") and rdc < RE_UNDER * r["lowest"]:
         checks.append({"level": "warn", "text": f"The DC resistance typed, {W.ohms(rdc)}, is well under the curve's lowest "
                                                 f"|Z|, {W.ohms(r['lowest'])}: a driver's lowest |Z| is seldom more than "
@@ -222,7 +228,7 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
             how[k] += f",{with_mass} (the driver's own are the free-air run's)"
     out = {"found": True, "re": _r(rdc, 4), "reTyped": r["reTyped"], "fs": _r(fs, 3), "zmax": _r(r["zmax"], 4),
            "r0": _r(r0, 4), "f1": _r(f1, 3), "f2": _r(f2, 3), "qms": _r(qms, 4), "qes": _r(qes, 4), "qts": _r(qts, 4),
-           "how": how, "checks": checks}
+           "departure": _r(departure, 4), "how": how, "checks": checks}
     if mass > 0:
         out["massG"] = mass
         out["pairedWith"] = None

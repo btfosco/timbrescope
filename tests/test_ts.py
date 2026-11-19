@@ -329,3 +329,18 @@ def test_a_typed_dc_resistance_the_curve_contradicts_is_refused():
     # far under it: used, with a check that the reading looks low
     t = TS.readout(*curve(z, FA), re=4.0)
     assert t["found"] and any("well under the curve's lowest |Z|" in c["text"] for c in t["checks"])
+
+
+def test_a_large_voice_coil_inductance_is_said_to_move_the_qs_up():
+    """The √r0 method departs as Le grows (f1 x f2 / fs² falls under 1, Qes and Qts read 5 to 10 % high): a check says
+    so; with no inductance, none."""
+    def le_check(**kw):
+        t = TS.readout(*curve(driver_z(FA, **kw), FA))
+        return t, [c for c in t["checks"] if "inductance" in c["text"]]
+    for kw in (dict(re=5.6, le_h=5e-3, fs=28.0, qms=6.0, qes=0.40, mms_g=60.0),
+               dict(re=3.4, le_h=4e-3, fs=35.0, qms=8.0, qes=0.9, mms_g=45.0)):
+        t, c = le_check(**kw)
+        assert len(c) == 1 and c[0]["level"] == "warn" and t["departure"] < 0.98, kw
+        assert "Qes and Qts read high" in c[0]["text"]
+        t, c = le_check(**dict(kw, le_h=0.0))
+        assert not c and t["departure"] == pytest.approx(1.0, abs=0.002) and not t["checks"]
