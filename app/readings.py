@@ -707,18 +707,31 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         std = r.get("std")
         if std == "Multitone":
             both("TD+N" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB")
+            if r.get("humInTdn") is not None:
+                # imd.mtHum: the hum counted in TD+N, the noise and the SNR, or left out of them; both TD+N figures given
+                rows.append(["  the hum in TD+N, the noise and the SNR", "counted" if r["humInTdn"] else "left out", ""])
+                if any((ch.get(c) or {}).get("imdHum") is not None for c in "LR"):
+                    both("  TD+N with the hum", "imdHum", 2, "dB"); both("  TD+N with the hum left out", "imdNoHum", 2, "dB")
             both("  distortion alone (TD, the noise taken off)", "td", 1, "dB")
             both("  even orders (the gaps on multiples of 4)", "even", 1, "dB"); both("  odd orders (the gaps between the tones)", "odd", 1, "dB")
             if any((ch.get(c) or {}).get("noise") is not None for c in "LR"):
                 both("  noise, with the tones playing (the odd bins)", "noise", 1, "dB"); both("    as a level", "noiseDbv", 1, "dBV")
                 both("  distortion alone (TD+N less that noise)", "td", 1, "dB")
-            def worst(c):
-                s = [x for x in ((ch.get(c) or {}).get("segments") or []) if x.get("td") is not None]
+            # distortion against frequency: the stretches against the tones' total, or each tone's band against the tone
+            # (imd.mtRef "Each tone", as the graph shows it)
+            per = (g or {}).get("mtRef") == "Each tone" and any((ch.get(c) or {}).get("bands") for c in "LR")
+            key = "bands" if per else "segments"
+
+            def worst(c, k="td"):
+                s = [x for x in ((ch.get(c) or {}).get(key) or []) if x.get(k) is not None]
                 if not s:
-                    return "—" if not (ch.get(c) or {}).get("segments") else "below the noise in every stretch"
-                w = max(s, key=lambda x: x["td"])
-                return _fmt(w["td"], 1, "dB") + ", " + _hz(w["lo"]) + " to " + _hz(w["hi"])
-            if any((ch.get(c) or {}).get("segments") for c in "LR"):
+                    return "—" if not (ch.get(c) or {}).get(key) else ("below the noise in every " + ("band" if per else "stretch"))
+                w = max(s, key=lambda x: x[k])
+                return _fmt(w[k], 1, "dB") + ", " + (_hz(w["hz"]) + " (" + _hz(w["lo"]) + " to " + _hz(w["hi"]) + ")" if per else _hz(w["lo"]) + " to " + _hz(w["hi"]))
+            if per:
+                rows.append(["  products, the worst band against the tone in it", worst("L"), worst("R")])
+                rows.append(["  all but the tones, the worst band against the tone in it", worst("L", "tdn"), worst("R", "tdn")])
+            elif any((ch.get(c) or {}).get("segments") for c in "LR"):
                 rows.append(["  products, the worst stretch between two tones", worst("L"), worst("R")])
             if any((ch.get(c) or {}).get("hum") is not None for c in "LR"):
                 def hum(c):
@@ -737,7 +750,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if any((ch.get(c) or {}).get("snr") is not None for c in "LR"):
                 both("SNR, the tones over the noise with nothing playing", "snr", 1, "dB"); both("  that noise", "noiseOff", 1, "dBV")
                 if any((ch.get(c) or {}).get("humOff") is not None for c in "LR"):
-                    both("  hum with nothing playing (taken out of that noise)", "humOff", 1, "dBV")
+                    both("  hum with nothing playing (" + ("counted in" if r.get("humInTdn") else "taken out of") + " that noise)", "humOff", 1, "dBV")
             if r.get("crosstalk"):
                 def xt(d):
                     x = r["crosstalk"][d]
@@ -1063,6 +1076,16 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                 s0 = next(v for v in segs.values() if v)
                 for i, s in enumerate(s0):
                     w.writerow([s["lo"], s["hi"], s["hz"]] + [((segs[c] or [{}] * (i + 1))[i]).get(k) for c in "LR" for k in ("tdn", "td", "even", "odd", "noise")])
+            # each tone's band, from the tone before it to the tone after, against that tone (as IEC 60268-21 refers it)
+            bands = {c: ((r.get("channels") or {}).get(c) or {}).get("bands") for c in "LR"}
+            if any(bands.values()):
+                w.writerow([])
+                w.writerow(["tone Hz", "band from Hz", "to Hz"] + [f"{c} {k}" for c in "LR" for k in
+                           ("tone dBV", "all but the tones dB against the tone", "products dB against the tone", "even orders dB against the tone",
+                            "odd orders dB against the tone", "noise dB against the tone")])
+                b0 = next(v for v in bands.values() if v)
+                for i, s in enumerate(b0):
+                    w.writerow([s["hz"], s["lo"], s["hi"]] + [((bands[c] or [{}] * (i + 1))[i]).get(k) for c in "LR" for k in ("tone", "tdn", "td", "even", "odd", "noise")])
             w.writerow([])
             w.writerow(["product (last step)", "Hz", "L dBc", "R dBc"])
             for i, p in enumerate((last.get("L") or last.get("R") or {}).get("products", [])):

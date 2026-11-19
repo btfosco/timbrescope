@@ -515,6 +515,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "ccifRef": E("analysis", "Both, RMS", "Difference products against", ("Both, RMS", "Both tones", "One tone"), "imd_ref",
                      relevant=cond('std == "CCIF" or (std == "Custom" and kind == "Difference")',
                                    lambda g: g["std"] == "CCIF" or (g["std"] == "Custom" and g.get("kind") == "Difference"))),
+        "mtHum": E("analysis", "Included", "Hum in TD+N and the noise", ("Included", "Left out"), "imd_mthum",
+                   relevant=cond('std == "Multitone"', lambda g: g["std"] == "Multitone")),
         "mtExtra": E("run", "On", "Crosstalk and SNR", ("On", "Off"), "imd_multi",
                      relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
         "mode": E("run", "Single", "Measure", ("Single", "Sweep", "Frequency"), "imd_mode"),
@@ -544,6 +546,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode != "Single"', lambda g: g["mode"] != "Single")),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Distortion against frequency"), "plot_mtdist",
                   relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
+        "mtRef": E("view", "All the tones", "Distortion against frequency, against", ("All the tones", "Each tone"), "plot_mtdist",
+                   relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
     },
     "maxout": {
         "mode": E("run", "One frequency", "Measure", ("One frequency", "Across frequency", "Burst"), "maxout_mode"),

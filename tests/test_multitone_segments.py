@@ -136,3 +136,55 @@ def test_a_real_device_and_a_real_leak_still_read():
     r = run(crosstalk_db_1k=-80.0)
     for d in ("LR", "RL"):
         assert sum(v is not None for v in r["crosstalk"][d]["db"]) >= 25
+
+
+def test_each_tone_against_its_own_band_as_iec_60268_21_refers_it():
+    """owner-19nov-mt1: the stretches were given against the tones' total only, 10 log 31 = 14.9 dB under the same
+    distortion referred to the tone beside it. Each tone but the first and last now also has its band, from the tone
+    before it to the tone after, against that tone: every unexcited line in the band summed, over the tone's power."""
+    plan = imd.periodic_plan("Multitone", FS, N)
+    x, rms = imd.periodic_wave("Multitone", plan, N)
+    x = 0.5 * x
+    y = x + 0.003 * x ** 2 + 0.01 * x ** 3 + 1e-6 * np.random.default_rng(3).standard_normal(N)
+    r = imd.analyse_periodic(y, FS, "Multitone", plan, 0.5 * rms, 12.0)
+    ks, b, s = plan["bins"], r["bands"], r["segments"]
+    p = np.abs(np.fft.rfft(y - y.mean()) / (N / 2)) ** 2 / 2
+    assert len(b) == len(ks) - 2
+    for i, x_ in enumerate(b):
+        assert x_["hz"] == round(ks[i + 1] * FS / N, 4) and x_["lo"] == s[i]["lo"] and x_["hi"] == s[i + 1]["hi"]
+        lines = [k for k in range(ks[i] + 1, ks[i + 2]) if k != ks[i + 1]]
+        exact = 10 * math.log10(p[lines].sum() / p[ks[i + 1]])
+        assert abs(x_["tdn"] - exact) < 0.02, (i, x_["tdn"], exact)
+        assert abs(x_["tone"] - 10 * math.log10(p[ks[i + 1]])) < 0.01
+    # against one of 31 equal tones, about 10 log 31 higher than the two stretches against their total
+    mid = b[14]
+    both = _sum_db([s[14]["tdn"], s[15]["tdn"]])
+    assert abs((mid["tdn"] - both) - 10 * math.log10(31)) < 0.3, (mid["tdn"], both)
+    assert mid["td"] is not None and mid["even"] is not None and mid["odd"] is not None
+
+
+def test_the_readings_and_the_plot_name_the_reference():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from app import plots, settings as ST
+    from app.readings import readings_rows
+    r, _ = _run(a2=0.003, a3=0.01)
+    res = {"meas": "imd", "std": "Multitone", "mode": "Single", "humInTdn": True, "channels": {"L": r, "R": None}}
+    g = dict(ST.defaults()["imd"], std="Multitone")
+    rows = {row[0]: row for row in readings_rows("imd", res, g)}
+    assert "  products, the worst stretch between two tones" in rows
+    assert "  products, the worst band against the tone in it" not in rows
+    g["mtRef"] = "Each tone"
+    rows = {row[0]: row for row in readings_rows("imd", res, g)}
+    assert "  products, the worst stretch between two tones" not in rows
+    w = max(r["bands"], key=lambda x: x["td"])
+    assert rows["  products, the worst band against the tone in it"][1].startswith(f"{w['td']:.1f} dB, ")
+    assert "  all but the tones, the worst band against the tone in it" in rows
+    s = ST.defaults()
+    s["imd"].update(std="Multitone", view="Distortion against frequency", mtRef="Each tone")
+    fig, ax = plt.subplots()
+    plots.draw(ax, "imd", res, s, view="mtdist")
+    assert ax.get_ylabel() == "dB against the tone in each band"
+    assert any("IEC 60268-21" in t.get_text() for t in ax.get_legend().get_texts())
+    plt.close(fig)
