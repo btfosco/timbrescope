@@ -391,7 +391,7 @@ class Client:
         return self.request("POST", "/api/v1/live/start", self._shown({"measurement": measurement}, show), timeout=60)
 
     def live_stop(self):
-        """Stop live mode (the outputs go silent)."""
+        """Stop live mode (the outputs go silent); its last view is held until a run, live or Keep takes its place."""
         return self.request("POST", "/api/v1/live/stop", {}, timeout=60)
 
     def outputs_off(self):
@@ -577,11 +577,11 @@ class Client:
         return self.request("POST", "/api/v1/live/peak/reset", {})
 
     def live_latest(self, after: int = 0):
-        """The newest live result: ?after=SEQ (null when nothing newer)."""
+        """The newest live result: ?after=SEQ (null when nothing newer); after a stop, the view held from it, live.stopped true."""
         return self.get("/api/v1/live/latest", after=after)["latest"]
 
     def live_keep(self):
-        """Keep the live view (its average) as a run."""
+        """Keep the live view (its average) as a run; after a stop, the view held from it."""
         return self.request("POST", "/api/v1/live/keep", {})
 
     def results(self, measurement: str, graph: bool = True):

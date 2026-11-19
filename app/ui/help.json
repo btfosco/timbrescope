@@ -16,7 +16,7 @@
   "mode": {
    "title": "What Run runs",
    "paras": [
-    "Run runs the measurement on show, as its page is set. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a valve, a cable) shows up within seconds; Once, beside Run, takes a single run and keeps it.",
+    "Run runs the measurement on show, as its page is set. Level & distortion and Noise & hum run continuously (live), so a change you make at the bench (a trim pot, a valve, a cable) shows up within seconds; Once, beside Run, takes a single run and keeps it. Stop ends live mode but leaves its readings and graph on the page as the last update drew them, said as stopped and not kept: Keep saves them as a run, and Run, Once, a recipe or a run chosen in the film strip takes their place.",
     "Repeat, on the sweeps and the other pages that have it, runs the measurement again and again until Stop, and keeps the last pass: for watching a response or a distortion curve while you adjust something.",
     "To run several measurements in a row, use a recipe (the Recipes page): a list of steps run as one job, each step with its own settings, load, question and limit, and the whole kept under a name. The built-in recipes take the usual kinds of device through what is measured of them; one of your own takes a minute to make.",
     "Output & input impedance, Common-mode rejection and Readings over time taken by hand stop part-way for you to change something at the bench (a load or a resistor, the input wiring, whatever you are stepping) and carry on when you say."
@@ -26,7 +26,7 @@
    "title": "Run and the output light",
    "paras": [
     "Run starts the measurement on show. The first time in a project, and whenever the wiring or what’s connected changes, the hookup check comes up first.",
-    "Beside it: Check shows the hookup without running anything; Once takes a single run where Run would go live; Repeat runs a sweep again and again until Stop; Keep, while live, saves what is on show.",
+    "Beside it: Check shows the hookup without running anything; Once takes a single run where Run would go live; Repeat runs a sweep again and again until Stop; Keep, while live or after live has stopped, saves what is on show (after a stop, as it was when it stopped).",
     "The pill beside Run says whether the outputs are playing, what and how loud. It turns red while they are. Stop, closing the window or any error turns them off: a stream fades out there and then, and nothing more is played. A single recording already under way (one block of a sweep, or the one recording of a one-shot measurement) can’t be cut short and plays out to its end, the pill staying red until it has, as long as its settings make it: 65536 frames are 1.4 s at 48 kHz, but Level & distortion at FFT 1048576 with 4 averages is one recording of 87 s, and a Frequency response by noise can take about three minutes. Give a long recording a level the device can take for that long. The run then ends cancelled, and nothing of it is kept but what a sweep, or a measurement that runs for a set time (the Signal generator, Wow & flutter), had already taken.",
     "The output light is also the way to silence the analyzer at any moment: while anything plays (a run, live, the tone kept between runs) pressing it stops that and turns the outputs off."
    ]
@@ -844,7 +844,7 @@
    "title": "Live",
    "paras": [
     "Run on Level & distortion and on Noise & hum starts live mode: the analyzer streams without a break, the generator plays continuously, and every block is analysed as it arrives, several times a second. Changes act at once: a new level ramps, a new frequency fades out and back in, a range change pauses for a moment.",
-    "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is on show (its average) as a run, in the film strip and the project.",
+    "With Averages above None the readings average the last N blocks, starting again when the signal or the range changes. Keep saves what is on show (its average) as a run, in the film strip and the project. Stop, the output light, or a change that stops live (the wiring, the load, the hookup, the analyzer) leaves the last readings and graph on the page, as they were: the line under the title says when live stopped, why if the app stopped it, and that they aren’t kept. They aren’t worked out again when a setting changes. Keep still saves them, with the settings they were taken with; Run, Once, a recipe, live again, a run chosen in the film strip or another project takes their place.",
     "With Round to the FFT Off, live mode plays the exact frequency typed rather than moving it to a bin: tuning a notch wants that; the analysis reads a tone between bins. Exponential averaging in live mode holds up to four time constants of blocks within the frame cap; the result gives the time constant in seconds and how many blocks the average holds, since at the largest FFT sizes the cap holds fewer and the newest block then weighs more than one part in N."
    ]
   },

@@ -524,6 +524,58 @@ def test_a_live_page_s_tiles_never_shrink_between_updates(app):
     assert main.index("QA.setHTML($('tiles')") < main.index("QA.tilesHold($('tiles'), page)") < main.index("QA.graph.render(page)")
 
 
+def test_live_s_view_held_after_a_stop_keeps_its_tiles_and_says_it_is_stopped_and_not_kept(app):
+    """Freeze on stop: once live stops, the page keeps the tiles the last update drew (not the run kept before), the run
+    line says it is the live view as it was when stopped, at what time and why if the app stopped it, and that it is not
+    kept; Keep is offered, nothing says it plays. The window lets the view go when the state no longer holds it, and a
+    held view of another session is never taken for this one."""
+    import time as _t
+    c, ctl, tmp = app
+    c.new_project("Frozen")
+    c.connect(demo=True)
+    c.set(noise={"fft": 8192})
+    c.run("noise", wait=True)                                                    # a run kept before: not what is shown
+    ctl.live_start("noise")
+    end = _t.monotonic() + 20
+    while (ctl.live_latest(0) or {"live": {"seq": 0}})["live"]["seq"] < 2 and _t.monotonic() < end:
+        _t.sleep(0.02)
+    ctl.live_stop()
+    held = ctl.live_latest(0)
+    st = ctl.state()
+    fz = st["liveFrozen"]
+    assert st["live"] is None and fz["measurement"] == "noise"
+    body = ("var fz = QA.S.server.liveFrozen, L = " + json.dumps(held) + "; QA.S.server.view.page = 'noise';"
+            # as the window held it while live: the last update, not yet said stopped
+            " QA.S.live = { measurement: 'noise', id: fz.id, results: L, verdict: L.verdict, seq: fz.seq, live: L.live, stopped: null }; QA.S.liveSeq = fz.seq;"
+            " var fetch = QA.liveSync(QA.S.server), kept = !!QA.S.live, stopped = QA.S.live && QA.S.live.stopped;"
+            " var out = { fetch: fetch, kept: kept, stopped: stopped, tiles: QA.tiles('noise'), line: QA.pages.runLine('noise'), bar: QA.pages.bar(), nav: QA.pages.nav() };"
+            " var other = JSON.parse(JSON.stringify(QA.S.server)); other.liveFrozen.id += 1; QA.liveSync(other); out.otherDropped = !QA.S.live;"
+            " QA.S.live = { measurement: 'noise', id: fz.id, results: L, verdict: L.verdict, seq: fz.seq, live: L.live, stopped: null };"
+            " var gone = JSON.parse(JSON.stringify(QA.S.server)); gone.liveFrozen = null; QA.liveSync(gone); out.goneDropped = !QA.S.live;"
+            " return out;")
+    ans = run(tmp, c, ctl, body)
+    assert ans["fetch"] is False and ans["kept"] and ans["stopped"]["at"] == fz["at"]         # nothing newer to fetch: kept as drawn
+    assert 'class="tval' in ans["tiles"] and "Not run" not in ans["tiles"]
+    figs = re.findall(r'class="tval[^"]*"[^>]*>([^<]+)<', ans["tiles"])
+    assert figs and all(re.search(r"\d", f) or f.strip() == "—" for f in figs) and any(re.search(r"\d", f) for f in figs), figs
+    line = ans["line"]
+    assert line.startswith("Live view as it was when stopped at " + fz["at"][11:19]) and "not kept: Keep saves it as a run" in line
+    assert "averaged" in line and "Run r" not in line
+    assert 'data-act="keep"' in ans["bar"] and 'data-act="stop"' not in ans["bar"] and "Output on" not in ans["bar"] and "Output off" in ans["bar"]
+    assert 'data-act="run"' in ans["bar"]                                                    # Run replaces it
+    assert ">Stopped</span>" in ans["nav"] and ">Live</span>" not in ans["nav"]
+    assert ans["otherDropped"] and ans["goneDropped"]
+    ctl.live_start("noise")
+    while ctl.live_latest(0) is None and _t.monotonic() < end + 20:
+        _t.sleep(0.02)
+    ctl.patch_settings({"path": {"chan": "Left"}})                                           # a stop the app made: its reason on the line
+    st = ctl.state()
+    why = st["liveFrozen"]["why"]
+    assert why.startswith("the wiring, channels or device changed")
+    line = window_js(tmp, "QA.S.server.view.page = 'noise'; return QA.pages.runLine('noise');", st, c.schema())
+    assert " · " + why + " · not kept" in line
+
+
 def test_tiles_are_named_for_what_they_read_and_a_share_keeps_its_percent(app):
     c, ctl, tmp = app
     bench(c, ctl)
@@ -1531,6 +1583,7 @@ SEQUENCE = [
     "waveform view",
     "a limit on another reading: added, failed by asking for gain, marginal, removed",
     "live, Keep, Stop",
+    "Noise & hum live, then Stop: the readings and the graph stay, said stopped and not kept, and Keep keeps them",
     "a diagnostics bundle",
     "Noise & hum, once, averaged",
     "Frequency response, log sweep, all three views",
@@ -1603,6 +1656,7 @@ SEQUENCE = [
 ]
 # The steps that watch the clock: their shards run at real time
 CLOCKED = ["live, Keep, Stop",
+           "Noise & hum live, then Stop: the readings and the graph stay, said stopped and not kept, and Keep keeps them",
            "a sweep draws itself as it runs: the curve grows point by point, then the finished result takes its place",
            "a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back",
            "nothing to tick: Run runs the page; several measurements started from outside run as one job, and a report of them"]
@@ -1629,7 +1683,7 @@ def test_the_self_test_s_shards_hold_every_step_of_the_sequence_once_in_its_orde
     the first (which starts as the sequence does, on the welcome screen) says what it sets up."""
     from app.__main__ import SMOKE_SHARDS
     t = selftest_table(tmp_path)
-    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 103
+    assert t["demo"] == SEQUENCE and len(SEQUENCE) == 104
     flat = [n for s in t["shards"] for n in s["steps"]]
     assert sorted(flat) == sorted(SEQUENCE) and len(set(flat)) == len(flat)
     for s in t["shards"]:

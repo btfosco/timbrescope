@@ -506,6 +506,32 @@
       await until('live stopped', () => !QA.S.server.live && !QA.S.server.analyzer.outputOn, 10000);
       return 'kept; recorded and stopped';
     });
+    def('Noise & hum live, then Stop: the readings and the graph stay, said stopped and not kept, and Keep keeps them', async () => {
+      await nav('noise');
+      const runs0 = QA.S.server.session.runs;
+      await click('#bar [data-act="run"]');                                            // Noise & hum plays nothing: no hookup sheet
+      await until('two live updates on Noise & hum', () => QA.S.server.live && QA.S.live && QA.S.live.measurement === 'noise' && QA.S.live.seq >= 2 && $('#tiles .tval'), 20000);
+      await click('#bar [data-act="stop"]');
+      // (the last update the app analysed before the stop, which the window may not have fetched yet)
+      const fz = await until('the view held after the stop, its last update', () => (!QA.S.server.live && QA.S.server.liveFrozen && QA.S.live && QA.S.live.stopped
+        && QA.S.live.seq === QA.S.server.liveFrozen.seq ? QA.S.server.liveFrozen : null), 10000);
+      if (QA.S.server.analyzer.outputOn) throw new Error('the outputs said on after the stop: ' + QA.S.server.analyzer.outputOn);
+      // the tiles as the last update drew them: figures, not the run before nor "not run"
+      const vals = await until('the tiles still read', () => { const v = tileValues(); return v.length && v.some((x) => /\d/.test(x)) ? v : null; });
+      const line = $('#titlebar .sub').textContent;
+      if (!/^Live view as it was when stopped at \d\d:\d\d:\d\d/.test(line) || !/not kept: Keep saves it as a run/.test(line)) throw new Error('the run line: ' + line);
+      const head = $('#graphHead').textContent;
+      if (!/Stopped \d\d:\d\d:\d\d · not kept/.test(head) || /Live ·/.test(head) || !QA.graph.model()) throw new Error('the graph after the stop: ' + head);
+      if ($('#bar [data-act="stop"]') || !$('#bar [data-act="run"]') || $('#graph details.menu > summary[title^="Record"]') || $('#graph [data-act="peak-reset"]')) throw new Error('Stop, Record or Reset peaks still shown as for live, or no Run');
+      const bad = QA.unreadable();                                                     // the held view can be read as it stands
+      if (bad.length) throw new Error('held, but not readable: ' + bad.slice(0, 4).join(' · '));
+      await click('#bar [data-act="keep"]');
+      const kept = await until('kept, and the view no longer held', () => (QA.S.server.session.runs > runs0 && !QA.S.server.liveFrozen && !QA.S.live
+        && QA.S.results.noise && QA.S.results.noise.runId === QA.S.server.current.noise ? QA.S.results.noise : null), 15000);
+      const run = QA.runs().find((r) => r.id === kept.runId) || {};
+      if (!run.live) throw new Error('the run kept is not marked kept from live: ' + kept.runId);
+      return vals.length + ' tiles held after the stop at ' + fz.at.slice(11, 19) + '; kept as ' + kept.runId;
+    });
     def('a diagnostics bundle', async () => {
       await nav('analyzer');
       QA.S.ui.toast = null;
@@ -2110,6 +2136,7 @@
       live: { setup: ['a project, the demo, the hookup, a noise reading and a response on show, then Level & distortion at the sequence’s FFT size',
                       async () => { await bench(); await settings({ thd: { fft: 32768 } }); await made('noise'); await made('fr'); await nav('thd'); }], steps: [
         'live, Keep, Stop',
+        'Noise & hum live, then Stop: the readings and the graph stay, said stopped and not kept, and Keep keeps them',
         'a measurement in progress: the graph of the run before is put away, this measurement’s own progress in its place; cancelled, it is back',
       ] },
       progress: { setup: ['a project, the demo, the hookup, the stepped sweep’s quick settings',

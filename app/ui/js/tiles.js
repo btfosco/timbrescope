@@ -860,6 +860,7 @@
   // page is live a tile is never less tall than it has been since live began there, at this width and with these
   // tiles on show: a row grows to what its longest note needed and stays. QA.tilesHeld is the rule (held: what is kept,
   // or null; key: what the heights hold for; heights: each tile's now, by its name); QA.tilesHold applies it to the page.
+  // Once live stops, its view held (QA.S.live.stopped) no longer changes: the hold is let go of, once, as live ends.
   let held = null;
   QA.tilesHeld = (was, key, heights) => {
     const h = was && was.key === key ? Object.assign({}, was.h) : {};
@@ -869,7 +870,7 @@
   QA.tilesHold = (el, page) => {
     if (!el) return;
     const tiles = Array.prototype.filter.call(el.querySelectorAll('.tile'), (t) => t.offsetParent !== null);
-    if (!(QA.S.live && QA.S.live.measurement === page)) {
+    if (!(QA.S.live && QA.S.live.measurement === page && !QA.S.live.stopped)) {
       if (held) tiles.forEach((t) => { t.style.minHeight = ''; t.style.boxSizing = ''; });
       held = null;
       return;

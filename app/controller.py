@@ -462,6 +462,7 @@ class LiveBench:
 
     def __init__(self, ctl: "Controller", meas: str):
         self.ctl, self.meas = ctl, meas
+        self.id = ctl.lives                            # this session's number: the window tells one session from the next
         self.qa = ctl.qa
         self.settings = copy.deepcopy(ctl.settings)
         self.session = None
@@ -927,7 +928,7 @@ class LiveBench:
 
     def public(self) -> dict:
         st = self.session.stats if self.session is not None else None
-        return {"measurement": self.meas, "running": self.session is not None and self.session.running and self.error is None,
+        return {"measurement": self.meas, "id": self.id, "running": self.session is not None and self.session.running and self.error is None,
                 "seq": self.seq, "error": self.error, "averaged": len(self.blocks), "of": self.blocks.maxlen,
                 "blocks": st.blocks if st else 0, "dropped": st.dropped if st else 0, "underruns": st.underruns if st else 0,
                 "toneOn": bool(self._tone(self.settings)), "clockSettling": round(self.qa.clock_settling(), 1),
@@ -1024,6 +1025,11 @@ class Controller:
         if self.session is not None:                   # a project opened at launch: its jobs' ids go on from its count
             self.job_count = self._jobs_used(self.session)
         self.live: Optional[LiveBench] = None
+        self.lives = 0                                 # live sessions started: each one's number (state's live.id)
+        # live mode's last view, held after it stopped (Stop, the output light, a stop the app made): what the window
+        # drew last, and what Keep needs to keep it. None while live runs, and once a run, live, Keep or another project
+        # has taken its place (_freeze_live)
+        self.frozen: Optional[dict] = None
         self.idle = None
         self.error: Optional[str] = None
         for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
@@ -1130,7 +1136,7 @@ class Controller:
                     new = ST.validate_patch(self.settings, {"analyzer": patch})
                 except ST.SettingsError as e:              # a rate that isn't one: the caller's mistake, and nothing is let go of
                     raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key) from None
-            self._stop_live_and_idle()
+            self._stop_live_and_idle("the analyzer was connected again")
             self._close_qa()
             self._demo_withdraw(self.settings, new)
             self.settings = new
@@ -1188,7 +1194,7 @@ class Controller:
         with self.lock:
             self._need_idle_analyzer("disconnect")
             self._reconnect_stop.set()                 # and stop looking for one that was lost
-            self._stop_live_and_idle()
+            self._stop_live_and_idle("the analyzer was disconnected")
             self._close_qa()
             if self.error == self.LOOKING:
                 self.error = None
@@ -1553,14 +1559,14 @@ class Controller:
             if self.live is not None and reconnect:   # live isn't started again on the connection about to be let go of
                 stop_reason = ("the sample rate changed" if a0["rate"] != a1["rate"] else
                                "the analyzer changed" if a0["demo"] != a1["demo"] else "the demo device changed") + ": start live again"
-                self._stop_live_and_idle()
+                self._stop_live_and_idle(stop_reason)
             elif self.live is not None:
                 try:
                     stop_reason = self.live.apply(old, new)
                 except (QA403Error, ValueError) as e:
                     stop_reason = str(e)
                 if stop_reason:
-                    self._stop_live_and_idle()
+                    self._stop_live_and_idle(stop_reason)
                     self.error = "Live stopped: " + stop_reason
             by_recipe = self._setting_for is not None
             touched = self._undo_keys(old, new) if record and not by_recipe else []
@@ -1951,9 +1957,15 @@ class Controller:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
         so in `recipe` ("Set by the recipe “Line stage”, step 2"), and offers no Undo in the window."""
         out = {}
+        fz = self.frozen
         for m in ST.MEASUREMENTS:
             if self.live is not None and self.live.meas == m:
                 out[m] = {"run": [], "applied": []}     # live applies every change at once
+            elif fz is not None and fz["meas"] == m:
+                # live's view held after a stop is on show: it isn't analysed again, so every change since it stopped
+                # is for the next run (and for Keep, which keeps it with the settings it stopped with)
+                ch = ST.changes(m, self.settings, fz["settings"])
+                out[m] = {"run": ch["run"] + ch["applied"], "applied": []}
             else:
                 out[m] = ST.changes(m, self.settings, self._snapshot(m))
                 if self.recipe_set:
@@ -1968,11 +1980,13 @@ class Controller:
             self._no_undo_in_recipe("put back")
             if meas not in ST.MEASUREMENTS or kind not in ("run", "applied"):
                 raise ApiError(400, "bad_request", "measurement is one of " + ", ".join(ST.MEASUREMENTS) + "; kind is run or applied")
-            snap = self._snapshot(meas)
+            fz = self.frozen if self.frozen is not None and self.frozen["meas"] == meas else None
+            snap = fz["settings"] if fz is not None else self._snapshot(meas)     # a held live view: as it stopped
             if not snap:
                 raise ApiError(409, "nothing_on_show", f"No {ST.TITLES[meas]} run on show to go back to.")
             patch: Dict[str, dict] = {}
-            for c in ST.changes(meas, self.settings, snap)[kind]:
+            ch = ST.changes(meas, self.settings, snap)
+            for c in (ch["run"] + ch["applied"] if kind == "run" else []) if fz is not None else ch[kind]:
                 patch.setdefault(c["group"], {})[c["key"]] = snap.get(c["group"], {}).get(c["key"], ST.SCHEMA[c["group"]][c["key"]].default)
         return self.patch_settings(patch) if patch else {"settings": self.get_settings(), "changes": self.all_changes()}
 
@@ -2298,7 +2312,7 @@ class Controller:
                 relock.set()
                 if self.qa is not None:
                     self.qa.disarm()
-            self._stop_live_and_idle()
+            self._stop_live_and_idle(self.WITHDRAWN)
             self._log("hookup", "Hookup confirmation withdrawn" + (f": job {job.id} stopped" if job is not None else "")
                       + ("; the relock measurement stopped" if relock is not None else ""))
             self._bump()
@@ -2500,7 +2514,7 @@ class Controller:
                     E.nest_plan(m, self.settings)
                 except E.MeasureError as e:
                     raise ApiError(400, "bad_nest", str(e)) from None
-            self._stop_live_and_idle()
+            self._stop_live_and_idle(None)
             job = Job(self._next_job_id(), kind, ms)
             job.session = self.session
             job.show = shows
@@ -3390,7 +3404,7 @@ class Controller:
                                   + (f", round {r + 1} of {len(passes)}" if len(passes) > 1 else "") + ")")
                 raise e
             recipe = passes[0]                         # the first round's: the lowest level (R3's second pass, (d))
-            self._stop_live_and_idle()
+            self._stop_live_and_idle(None)
             job = Job(self._next_job_id(), "recipe", [passes[r]["steps"][i]["meas"] for r, i in plan])
             job.session, job.pass_started = self.session, job.created
             job.recipe = recipe
@@ -5499,6 +5513,7 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first: measuring the relock plays a tone.")
             rate0 = int(a["rate"])
             other = 96000 if rate0 != 96000 else 48000
+            self._stop_live_and_idle(None)             # a measurement: live stops and a view held from it goes, as for a run
             wiring = ST.wiring(self.settings["path"])["in"]
             chans = ST.wiring(self.settings["path"])["channels"]     # only the outputs the hookup confirmed names play
             self._log("analyzer", f"Measuring the relock at {rate0 // 1000} kHz: the rate changed to {other // 1000} kHz and back, then THD+N read until steady.")
@@ -5605,7 +5620,7 @@ class Controller:
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
             qa = self._need_qa()                       # 409 not_connected with none, as a run says
-            self._stop_live_and_idle()                 # live and the tone between runs stop first, as for a run
+            self._stop_live_and_idle(None)             # live and the tone between runs stop first, as for a run
             w = ST.wiring(self.settings["path"])
             self._bench_bare(qa)                       # the part is what is measured: the probe plays as asked, read as heard
             qa.arm(self.PATH_PROBE_DBV, output=w["out"])
@@ -6274,7 +6289,8 @@ class Controller:
             self._need_rate_in_force()
             self._need_idle_analyzer("go live")
             self._need_tone_ok(meas)
-            self._stop_live_and_idle()
+            self._stop_live_and_idle(None)             # a view held from before goes: this one takes its place
+            self.lives += 1
             try:
                 self.live = LiveBench(self, meas)
             except (QA403Error, ValueError) as e:
@@ -6304,7 +6320,7 @@ class Controller:
                 relock.set()
                 if self.qa is not None:
                     self.qa.disarm()
-            self._stop_live_and_idle()
+            self._stop_live_and_idle("the outputs were turned off")
             if was_live or was_idle or job is not None or relock is not None:
                 self._log("outputs", "Outputs off: " + ", ".join(x for x, on in (("the run cancelled", job is not None), ("live stopped", was_live),
                                                                                 ("the tone between runs stopped", was_idle),
@@ -6316,7 +6332,7 @@ class Controller:
     def live_stop(self) -> dict:
         with self.lock:
             was = self.live is not None
-            self._stop_live_and_idle()
+            self._stop_live_and_idle("Stopped")
             if was:
                 self._log("live", "Live stopped")
             self._bump()
@@ -6408,40 +6424,68 @@ class Controller:
             return {"reset": True}
 
     def live_latest(self, after: int = 0) -> Optional[dict]:
+        """The newest live result if its seq is above `after`; once live has stopped, the view held from it (marked
+        live.stopped, with when and why), as it was: neither analysed nor graded again."""
         with self.lock:
             lv = self.live
-            if lv is None or lv.latest is None or lv.seq <= after:
+            if lv is None:
+                fz = self.frozen
+                if fz is None or fz["seq"] <= after:
+                    return None
+                return dict(fz["latest"])
+            if lv.latest is None or lv.seq <= after:
                 return None
             res = dict(lv.latest)
             res["verdict"] = LM.grade(lv.meas, res, self.settings["limits"], self.settings.get("moreLimits"))
             return res
 
     def live_keep(self) -> dict:
-        """Keep the live view (its current average) as a run, in the film strip and on show."""
+        """Keep the live view (its current average) as a run, in the film strip and on show. Once live has stopped, the
+        view held from it, analysed with the settings it stopped with; it is then no longer held."""
         with self.lock:
             self._need_project("keep a run")
-            lv = self.live
-            if lv is None or not lv.blocks:
+            lv, fz = self.live, self.frozen
+            if lv is not None and lv.blocks:
+                meas, raw = lv.meas, lv.raw()
+                raw.meta["analyzer"] = self.analyzer_record()
+                snap = copy.deepcopy(self.settings)
+                results = lv.analyse(snap)
+            elif lv is None and fz is not None:
+                meas, raw = fz["meas"], self._frozen_raw(fz)
+                snap = copy.deepcopy(fz["settings"])
+                results = E.ANALYSE[meas](raw, snap)
+            else:
                 raise ApiError(409, "nothing_live", "Nothing live to keep.")
-            raw = lv.raw()
-            raw.meta["analyzer"] = self.analyzer_record()
-            snap = copy.deepcopy(self.settings)
-            results = lv.analyse(snap)
-            verdict = LM.grade(lv.meas, results, snap["limits"], snap.get("moreLimits"))
-            info = self.session.add_run(lv.meas, snap, raw, results, verdict, {"live": True, "analyzer": raw.meta["analyzer"]})
-            self.current[lv.meas] = info["id"]
-            self._results[lv.meas] = results
-            self._log("run", f"Kept from live: {ST.TITLES[lv.meas]}: {results.get('summary', '')}", run=info["id"])
+            verdict = LM.grade(meas, results, snap["limits"], snap.get("moreLimits"))
+            info = self.session.add_run(meas, snap, raw, results, verdict, {"live": True, "analyzer": raw.meta["analyzer"]})
+            self.current[meas] = info["id"]
+            if lv is None:
+                self.frozen = None                     # kept: the run is what is on show now, and the blocks are let go of
+                self._results[meas] = (E.ANALYSE[meas](raw, self._analysis_settings(meas, info["id"]))
+                                       if self._analysis_differs(meas, snap) else results)
+                self._log("run", f"Kept from live as it was when stopped at {fz['at'][11:19]}: {ST.TITLES[meas]}: "
+                                 f"{results.get('summary', '')}", run=info["id"])
+            else:
+                self._results[meas] = results
+                self._log("run", f"Kept from live: {ST.TITLES[meas]}: {results.get('summary', '')}", run=info["id"])
             self._bump()
             return info
 
-    def _stop_live_and_idle(self) -> None:
+    def _stop_live_and_idle(self, why: Optional[str] = "Stopped") -> None:
+        """Stop live mode and the tone kept between runs. Live's last view is held, frozen, saying `why` it stopped in the
+        app's words ("Stopped", or the reason a stop the app made gives; the session's own error comes first). With why
+        None something else takes over (a run, live again, another project, quitting): nothing is held, and a view
+        held from before goes too."""
+        if why is None:
+            self.frozen = None
         if self.live is not None:
             lv, self.live = self.live, None
             try:
                 lv.stop()
             except Exception:
                 pass
+            if why is not None:
+                self._freeze_live(lv, lv.error or why)
         if self.idle is not None:
             s, self.idle = self.idle, None
             try:
@@ -6450,6 +6494,45 @@ class Controller:
                 pass
             if self.qa is not None:
                 self.qa.disarm()
+
+    def _freeze_live(self, lv: LiveBench, why: str) -> None:
+        """(the lock held, the session stopped) Hold live's last view: the result and verdict as last analysed, when
+        and why it stopped, and what Keep needs (the blocks of the average, the settings as they stand, the inputs'
+        reach and the analyzer that read them). A session that never analysed a block leaves nothing held."""
+        self.frozen = None
+        if lv.latest is None or not lv.blocks or self.session is None:
+            return
+        snap = copy.deepcopy(self.settings)
+        at = _now()
+        res = dict(lv.latest)
+        res["verdict"] = LM.grade(lv.meas, res, snap["limits"], snap.get("moreLimits"))
+        res["live"] = dict(res.get("live") or {}, seq=lv.seq, stopped=True, at=at, why=why)
+        f = getattr(lv.qa, "reach_summary", None)
+        try:
+            reach = f() if f is not None else None
+        except Exception:
+            reach = None
+        self.frozen = {"meas": lv.meas, "id": lv.id, "seq": lv.seq, "at": at, "why": why, "latest": res,
+                       "blocks": list(lv.blocks), "meta": dict(lv.meta), "rate": lv.qa.sample_rate, "reach": reach,
+                       "settings": snap, "analyzer": self.analyzer_record(lv.qa)}
+
+    @staticmethod
+    def _frozen_raw(fz: dict) -> E.Raw:
+        """The held view's recording, as LiveBench.raw makes it while live."""
+        raw = E.Raw(fz["meas"], fz["rate"], {"L": np.stack([b[0] for b in fz["blocks"]]), "R": np.stack([b[1] for b in fz["blocks"]])},
+                    dict(fz["meta"]))
+        if fz["reach"]:
+            raw.meta["reach"] = fz["reach"]
+        raw.meta["analyzer"] = fz["analyzer"]
+        return raw
+
+    def frozen_info(self) -> Optional[dict]:
+        """State's liveFrozen: the live view held after a stop, {measurement, id, seq, at, why, canKeep}, or None."""
+        fz = self.frozen
+        if fz is None:
+            return None
+        return {"measurement": fz["meas"], "id": fz["id"], "seq": fz["seq"], "at": fz["at"], "why": fz["why"],
+                "canKeep": bool(fz["blocks"]) and self.session is not None}
 
     def _idle_tone(self, s: dict) -> tuple:
         """What the tone kept between runs plays by: the Level & distortion page's signal, frequency, level and how it is
@@ -6980,6 +7063,8 @@ class Controller:
         with self.lock:
             rec = self.run_record(rid)
             m = rec["meas"]
+            if self.frozen is not None and self.frozen["meas"] == m:
+                self.frozen = None                     # a run chosen in the film strip is shown in place of a held live view
             self.current[m] = rid
             self._results[m] = None
             self._reanalyse(m)
@@ -7642,7 +7727,7 @@ class Controller:
         """Make `sess` the open project (None: close it), with its settings, its runs on show and a fresh hookup check."""
         self._need_idle_analyzer("change projects")
         self._need_no_report("change projects")
-        self._stop_live_and_idle()
+        self._stop_live_and_idle(None)
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
         a_old = dict(self.settings["analyzer"])
         self.session = sess
@@ -8057,7 +8142,7 @@ class Controller:
                     "analyzer": self.status(), "project": info, "session": info, "settings": copy.deepcopy(self.settings),
                     "changes": self.all_changes(), "current": dict(self.current), "overlays": copy.deepcopy(self.overlays),
                     "view": self._view(), "job": self.job.public() if self.job else None,
-                    "live": self.live.public() if self.live else None, "hookup": self.hookup_info(),
+                    "live": self.live.public() if self.live else None, "liveFrozen": self.frozen_info(), "hookup": self.hookup_info(),
                     "runs": list(self.session.runs[-60:]) if self.session else [], "recent": self.store.recent(),
                     "templates": self.templates(), "presets": self.presets(), "capture384Available": self.capture_384,
                     "recipes": recipes, "recipeFolder": self.recipe_folder(), "recipeUnreadable": unreadable,
@@ -8086,6 +8171,6 @@ class Controller:
         if self.job is not None and self.job.thread is not None:
             self.job.thread.join(timeout=10)
         with self.lock:
-            self._stop_live_and_idle()
+            self._stop_live_and_idle(None)
             self._close_qa()
             self._save_log_now()                       # the log lines not yet in the project file
