@@ -215,12 +215,13 @@
   // state poll's next return, up to 20 s when nothing else changed.
   ['push', 'back', 'reset'].forEach((k) => { const f = QA.zoom[k]; QA.zoom[k] = (page, M, box) => { f(page, M, box); syncZoom(page); }; });
 
-  // The table of runs side by side: fetched when the run on show or the runs laid over the graph change.
+  // The table of runs side by side: fetched when the run on show, the runs laid over the graph, or a setting that changes
+  // the page's analysis or limits change (every run in it is analysed as the page is set, as the overlays are).
   async function syncCompare(page) {
     if (!QA.isMeas(page)) return;
     const st = QA.S.server, ov = (st.overlays[page] || []).filter((id) => id !== st.current[page]);
     if (!ov.length || !st.current[page]) { delete QA.S.compare[page]; return; }
-    const key = JSON.stringify([st.project ? st.project.path : '', st.current[page], ov]);
+    const key = JSON.stringify([resultsKey(st, page), ov]);
     const c = QA.S.compare[page];
     if (c && c.key === key) return;
     QA.S.compare[page] = { key, t: c ? c.t : null };
