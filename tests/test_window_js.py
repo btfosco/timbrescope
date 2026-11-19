@@ -2277,8 +2277,8 @@ def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatev
     assert len(mine) == 2 and len(laid) == 4 and all(s["type"] == "line" for s in laid)
     assert all(abs(s["med"] - mine[0]) < 0.5 for s in laid), (mine, laid)
     # the cursor reads each run laid on it the same way: within a dB or two of the run on show's mean there
-    figs = {p.split(" ")[0]: float(p.split(" ")[1].replace("−", "-")) for p in ans["cursor"][1:]}
-    assert all(abs(figs[r["runId"]] - figs["L"]) < 3 for r in (a, b)), figs
+    figs = {k: float(v.replace("−", "-")) for k, v in (re.match(r"(.*?) ([−-]?\d[\d.]*)", p).groups() for p in ans["cursor"][1:])}
+    assert all(abs(figs[r["runId"] + " " + ch] - figs[ch]) < 3 for r in (a, b) for ch in ("L", "R")), figs
     # a run kept without its bandwidth can't be put per root hertz: left off the graph and the cursor, and said so
     old = dict(b["results"])
     old.pop("densityOffsetDb")
@@ -2453,3 +2453,65 @@ def test_the_crosstalk_cursor_gives_an_uncounted_tone_s_bound_and_reads_each_dir
     # where the two directions' nearest tones differ, each part names the tone it was read at
     assert out[3] == "158.2 Hz | L→R -91.5 dB at 82.0 Hz | R→L -115.8 dB at 158.2 Hz", out
 
+
+def _fr_res(L, R):
+    f = [100.0 * 1.25 ** k for k in range(36)]
+    ch = lambda g, ph: {"f": f, "gain": [g(x) for x in f], "phase": [ph(x) for x in f], "gd": [0.0] * len(f), "pd": [0.0] * len(f), "coh": [1.0] * len(f)}
+    return {"graph": {"L": ch(*L), "R": ch(*R)}, "channelsPlayed": "LR", "method": "Log sweep", "level": -10.0, "smoothing": "None",
+            "sweeps": 1, "refHz": 1000, "channels": {}}
+
+
+def test_a_run_laid_on_the_response_with_l_hidden_draws_and_reads_only_its_r_named_by_channel(app):
+    """channels2-20: with L hidden, a frequency response's overlaid run still drew its L curve, and the cursor gave that
+    hidden L (0.000 dB) named only by the run. Now an overlay draws and reads the channels on show, each named."""
+    c, ctl, tmp = app
+    res = _fr_res((lambda x: 0.0, lambda x: 0.0), (lambda x: -6.819 if x > 5000 else 0.0, lambda x: -112.66))
+    body = ("QA.S.results.fr = { runId: 'r0002', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'fr'; QA.S.server.overlays.fr = ['r0001'];"
+            " QA.S.overlayData = { r0001: { key: 'k', page: 'fr', id: 'r0001', res: " + json.dumps(res) + " } };"
+            " QA.S.server.settings.fr.view = 'Gain'; QA.S.server.settings.fr.ref = 'Generator';"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); var M = QA.graph.model();"
+            " return { parts: M.cursor(M.x.map(10000)).parts.map(function (p) { return p.t.replace(/\u2212/g, '-'); }),"
+            " curves: M.series.filter(function (s) { return s.type === 'line' && s.pts.length > 30; }).length };")
+    hid = run(tmp, c, ctl, body, ui={"showL": False, "showR": True})
+    assert hid["curves"] == 2, hid
+    assert hid["parts"][1:] == ["R -6.819 dB", "r0001 R -6.819 dB"], hid
+    both = run(tmp, c, ctl, body, ui={"showL": True, "showR": True})
+    assert both["curves"] == 4 and "r0001 L 0.000 dB" in both["parts"] and "r0001 R -6.819 dB" in both["parts"], both
+
+
+def test_a_spectrum_laid_on_the_graph_is_read_by_channel_and_with_l_hidden_reads_its_r(app):
+    """channels2-20 (the spectrum's cursor): an overlaid run was read from its L column alone, named only by the run,
+    whichever channels were on show."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 8192, "avg": 1})
+    c.run("noise", wait=True)
+    main = c.results("noise")
+    ov = json.loads(json.dumps(main["results"]))
+    sp = ov["graph"]["spectrum"]
+    sp["Lmx"] = [v - 300 for v in sp["Lmx"]]                     # the overlay's L 30 dB under its R: told apart
+    sp["Rmx"] = [v + 0 for v in sp["Rmx"]]
+    body = ("QA.S.results.noise = " + json.dumps(main) + "; QA.S.server.view.page = 'noise'; QA.S.server.overlays.noise = ['r0099'];"
+            " QA.S.overlayData = { r0099: { key: 'k', page: 'noise', id: 'r0099', res: " + json.dumps(ov) + " } }; QA.S.ui.snap = false;"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('noise'); var M = QA.graph.model();"
+            " var cu = M.cursor(M.x.map(3000)); return cu.parts.map(function (p) { return p.t.replace(/\u2212/g, '-'); });")
+    parts = run(tmp, c, ctl, body, ui={"showL": False, "showR": True})
+    mine = [p for p in parts if p.startswith("R ")]
+    laid = [p for p in parts if p.startswith("r0099")]
+    assert len(mine) == 1 and len(laid) == 1 and laid[0].startswith("r0099 R "), parts
+    assert laid[0].split(" ")[2] == mine[0].split(" ")[1], parts         # the same run's R column: the same figure
+
+
+def test_a_stepped_run_laid_on_the_graph_with_l_hidden_draws_only_its_r(app):
+    """channels-07 (the stepped graphs): an overlaid run's L line was drawn with L hidden."""
+    c, ctl, tmp = app
+    steps = [{"f": f, "L": {"thdn": -90.0, "thd": -95.0, "level": -10.0}, "R": {"thdn": -80.0, "thd": -85.0, "level": -10.0}} for f in (100.0, 1000.0, 10000.0)]
+    res = {"steps": steps, "channelsPlayed": "LR", "level": -10.0}
+    body = ("QA.S.results.tvf = { runId: 'r0002', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'tvf'; QA.S.server.overlays.tvf = ['r0001'];"
+            " QA.S.overlayData = { r0001: { key: 'k', page: 'tvf', id: 'r0001', res: " + json.dumps(res) + " } }; QA.S.server.settings.tvf.show = 'THD+N';"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('tvf'); var M = QA.graph.model();"
+            " return M.series.filter(function (s) { return /--ov/.test(s.color); }).map(function (s) { return s.pts.map(function (p) { return p[1]; }); });")
+    hid = run(tmp, c, ctl, body, ui={"showL": False, "showR": True})
+    assert hid == [[-80.0, -80.0, -80.0]], hid
+    both = run(tmp, c, ctl, body, ui={"showL": True, "showR": True})
+    assert sorted(both) == [[-90.0, -90.0, -90.0], [-80.0, -80.0, -80.0]], both

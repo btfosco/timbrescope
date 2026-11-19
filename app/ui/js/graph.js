@@ -256,7 +256,7 @@
         const g = o.res.graph && o.res.graph.spectrum;
         if (!g || !ovDens(o, g)) return;                       // left off the graph: no figure either
         const j = colOf(g, f);
-        if (j >= 0 && j < g.cols) parts.push({ t: o.id + ' ' + m((dens ? g.Lav : g.Lmx)[j] / 10 + ovOff(o), 1), color: OVC[k % 4] });
+        if (j >= 0 && j < g.cols) ['L', 'R'].forEach((c) => { const col = dens ? g[c + 'av'] : g[c + 'mx']; if (chOn(c) && col) parts.push({ t: o.id + ' ' + c + ' ' + m(col[j] / 10 + ovOff(o), 1), color: OVC[k % 4] }); });
       });
       return { x: f, parts, vals, unit };
     };
@@ -561,7 +561,7 @@
     ovs.forEach((o, k) => {
       const og = o.res.graph;
       const d = rel ? og && og.rel : og && og.L;
-      if (d && d[key]) M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, d[key][i]]), color: OVC[k % 4], width: 1.2, dash: OVD[k % 4] });
+      if (d && d[key] && (rel || chOn('L'))) M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, d[key][i]]), color: OVC[k % 4], width: 1.2, dash: OVD[k % 4] });
       if (!rel && og && og.R && og.R[key] && chOn('R')) M.series.push({ type: 'line', pts: og.R.f.map((f, i) => [f, og.R[key][i]]), color: OVC[k % 4], width: 1, dash: OVD[k % 4], alpha: 0.5 });
     });
     lines.slice().reverse().forEach((l) => { if (chOn(l.c) || rel) M.series.push({ type: 'line', pts: l.d.f.map((f, i) => [f, l.d[key][i]]), color: chColor(l.c), width: 1.8, dots: stepped }); });
@@ -590,7 +590,15 @@
       const f = M.x.inv(t);
       const parts = [{ t: QA.hz(f), head: true }];
       lines.forEach((l) => { const v = interp(l.d.f, l.d[key], f, true); if (v !== null && (chOn(l.c) || rel)) parts.push({ t: l.label + ' ' + fmtV(v), color: chColor(l.c) }); });
-      ovs.forEach((o, k) => { const d = rel ? o.res.graph.rel : o.res.graph.L; if (d) { const v = interp(d.f, d[key], f, true); if (v !== null) parts.push({ t: o.id + ' ' + fmtV(v), color: OVC[k % 4] }); } });
+      // each overlay channel drawn, named with its channel (the right-input reference: one series, L/R)
+      ovs.forEach((o, k) => {
+        const og = o.res.graph || {};
+        (rel ? [['L/R', og.rel]] : [['L', chOn('L') && og.L], ['R', chOn('R') && og.R]]).forEach(([lbl, d]) => {
+          if (!d || !d[key]) return;
+          const v = interp(d.f, d[key], f, true);
+          if (v !== null) parts.push({ t: o.id + ' ' + lbl + ' ' + fmtV(v), color: OVC[k % 4] });
+        });
+      });
       if (key === 'gain' || key === 'phase') refs.forEach((rl) => { const v = interp(rl.t.f, key === 'gain' ? rl.t.gain : rl.t.phase, f, true); if (v !== null) parts.push({ t: rl.label + ' ' + fmtV(key === 'gain' ? v - rl.off : v), color: rl.color }); });
       return parts.length > 1 ? { x: f, parts } : null;
     };
@@ -816,7 +824,7 @@
       if (!ovOk(o)) return;
       const orows = o.res.steps || [];
       if (chOn('R')) M.series.push({ type: 'line', pts: orows.filter((r) => r.R && ok(xOf(r, 'R'))).map((r) => [xOf(r, 'R'), sh.key(r, 'R')]), color: OVC[k % 4], width: 1, dash: OVD[k % 4], alpha: 0.5 });
-      M.series.push({ type: 'line', pts: orows.filter((r) => r.L && ok(xOf(r, 'L'))).map((r) => [xOf(r, 'L'), sh.key(r, 'L')]), color: OVC[k % 4], width: 1.2, dots: true, dash: OVD[k % 4] });
+      if (chOn('L')) M.series.push({ type: 'line', pts: orows.filter((r) => r.L && ok(xOf(r, 'L'))).map((r) => [xOf(r, 'L'), sh.key(r, 'L')]), color: OVC[k % 4], width: 1.2, dots: true, dash: OVD[k % 4] });
     });
     if (S.show === 'Output level' && rows.length) {                    // the static curve's two lines, where it has a knee
       chans.forEach((c) => {
