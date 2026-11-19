@@ -537,7 +537,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         if abs(err) <= regulate["tol"]:
                             reg["held"] = True
                             break
-                        if limited:
+                        if limited and err > 0:
                             reg["capped"], reg["why"] = True, "limit"
                             break
                         if reg["tries"] >= regulate["tries"] or (err > 0 and lvl >= qa.ceiling_dbv - 1e-9):

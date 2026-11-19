@@ -141,7 +141,8 @@ def test_the_step_after_one_held_short_starts_within_the_loads_rating(chan):
 def test_a_reading_already_past_the_rating_is_brought_down():
     # R's gain rises 8 dB from 8 kHz while the held L's stays as it was: the 10 kHz step's first reading (set from the
     # gains at 5 kHz) can't know it, but it is brought down at once, though the held input is within its tolerance there,
-    # rather than kept, and settled, at 7.14 V (6.4 W into the 5 W load), and the sweep stopped after it
+    # rather than kept, and settled, at 7.14 V (6.4 W into the 5 W load); a reading past the rating, kept or not, still
+    # ends the sweep after its step
     seen = []
 
     class Logged(TwoChannels):
@@ -159,9 +160,9 @@ def test_a_reading_already_past_the_rating_is_brought_down():
     r, _ = held_run(fake, {"loadWatts": 5.0, "ceiling": 12.0}, points="1k, 5k, 10k, 12k", settle=ST.defaults()["tvf"]["settle"])
     assert len([v for v in seen if v > 6.33]) == 1                                  # the 10 kHz step's first reading alone
     g = r["regulated"]
-    assert [round(f, -3) for f in g["capped"]] == [10000.0, 12000.0] and g["cappedWhy"] == ["limit", "limit"]
+    assert [round(f, -3) for f in g["capped"]] == [10000.0] and g["cappedWhy"] == ["limit"]
     assert max(st["R"]["fundamental"] for st in r["steps"]) <= 16.0                 # every step kept within the limit
-    assert len(r["steps"]) == 4 and not r.get("stopped")
+    assert len(r["steps"]) == 3 and "a reading of step 3 that wasn't kept put about" in r["stopped"]
 
 
 @pytest.mark.parametrize("ceiling", [0.0, 12.0])
