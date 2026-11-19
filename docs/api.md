@@ -1542,6 +1542,11 @@ below say, measurement by measurement, what is in it and which settings shape it
 
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
 ok|warn|bad, text}]`, for example whether a loopback reads like one), `channels` (per channel, below) and `graph`.
+Frequency response's loopback check reads each channel that played on its own: one check where their gains at 1 kHz
+agree within 0.1 dB (and their delays within a frame), else a line for each, `IN L: ` and `IN R: ` before it, never a
+mean of two that differ; an input that reads no signal is said so (`IN R reads no signal (-110 dB against the
+generator at 1 kHz: its own noise) ...`) and left out of the gain and the delay. With the right input as the reference
+the check quotes the device's gain, L over R (`L over R at 1 kHz: +16.41 dB.`).
 
 ### Level & distortion (`thd`)
 
@@ -1735,7 +1740,7 @@ check saying so; null otherwise and for the log sweep and noise),
 graph's gain is against the gain there), `match {at1kDb, bandDevDb, bandMaxDb, bandMaxAt, phase1kDeg, phase10kDeg,
 phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz, `bandDevDb` its largest change from that
 across `flatSpan`, `bandMaxDb` the largest difference itself across `flatSpan`, signed, at `bandMaxAt` Hz; the
-phase between the channels at 1, 10 and 20 kHz (a stepped sweep's read with the delay between the channels found from its tones and taken out first, null between two tones where the phase can't be followed) and its largest across `flatSpan`, with where), `reference` (`Generator`, or `Right input`: then every reading of channel L below, the summary and the verdict are of L over R, the RIAA target when chosen taken out of that ratio, and channel R's are of the reference itself against the generator; each channel's `readOf` says which), and per channel `playing`, `gain1k` (dB against the
+phase between the channels at 1, 10 and 20 kHz (a stepped sweep's read with the delay between the channels found from its tones and taken out first, null between two tones where the phase can't be followed) and its largest across `flatSpan`, with where), `reference` (`Generator`, or `Right input`: then every reading of channel L below, the summary and the verdict are of L over R, the RIAA target when chosen taken out of that ratio, and channel R's are of the reference itself against the generator; each channel's `readOf` says which. IN R is read whichever channels play, a stepped sweep's too, and is first tested for the signal: a log sweep's impulse response must stand 20 dB over its quiet stretch, the noise method's coherence average 0.5 over 20 Hz – 20 kHz, a stepped sweep's tone stand 10 dB over its band's noise at most of the tones. Where it fails, `reference` is `Generator`, L is read against the generator, the summary has no ", L over R", `graph.rel` and `loop` are left out, and `referenceMissing` says why (`IN R reads no signal`, `IN R wasn't read`, or `the two inputs weren't read at the same frequencies`; null otherwise), with a `bad` check saying so first), and per channel `playing`, `gain1k` (dB against the
 generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz, the band's ends included where the points reach them: a point within 0.5 % of an end, or the end between two points at most a quarter octave apart, never interpolated across a wider gap such as a stepped sweep's), `flatSpan` (`[lo, hi]` Hz: the part of 20 Hz – 20 kHz the points cover, which the summary and the result's own `flatSpan`, the judged channels' narrowest, name when the sweep doesn't reach the band's ends; the channel match, the phase between the channels and the coherence are read over it too), `at`
 (`[{hz, gain, abs, phase, readHz?, between?}]`: the response at each frequency listed in `fr.marks`, text, twelve at most;
 `readHz` where no point lies at `hz` and the end point up to 5 % beyond was read instead, as a stepped sweep's first tone at 20.5 Hz is, or where `hz` falls between two points more than a quarter octave apart, one of them outside 20 Hz – 20 kHz, and the nearer, up to 5 % away, was read (a straight line across such a gap is no reading: a stepped sweep's 18.3 and 23 kHz tones would put the converters' roll-off at 23 kHz into 20 kHz); `between` (`[lo, hi]`, Hz) where neither is that near, and `gain`, `abs` and `phase` are then null; `gain` against
@@ -1763,11 +1768,11 @@ hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, r
 passband's median gain over a decade centred on it (316 Hz to 3.16 kHz for 1 kHz), or the gain at the reference frequency, `refHz`, with `fr.bwRef` `1 kHz` (the value's name; the window names that entry for the reference frequency); the interpolation held to the pair; `beyond` true: not reached, `hz`
 is the sweep's end), and `gated` (true when the
 chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz, 262144 at 96 kHz, 524288 at 192 kHz, the lengths being in frames and the gate's need a time; a check says so when it was not).
-`pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd, pd}` (`pd`: phase
+`pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels, not when the reference is missing) `graph.rel` (L over R) are `{f, gain, phase, gd, pd}` (`pd`: phase
 delay, −phase ÷ 360f, µs, the phase unwrapped and its 2π branch anchored at `refHz` as for `pd20kUs`, so an inverting device reads half a cycle
 late and a high-pass leading by more than a quarter cycle there reads as a lead) with the display settings
 (normalisation, delay) applied. With `fr.loop` On, `loop` holds a feedback loop's stability, keyed `L` (L over R with
-`fr.ref` Right input: an injection) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted
+`fr.ref` Right input: an injection; null when the reference is missing, since L against the generator is then −T/(1 + T), not the loop) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted
 (the measurement was −T, as an injection reads; taken out), peak {hz, db}, loop1k, feedback1k (dB, 20 log |1 + T|),
 above (the loop gain reaches 0 dB), hf, lf, closest {dist, hz, peakingDb}, inversionUnclear}` (`closest` read between the graph's points as well as on them; `inversionUnclear` when the band's phase sits within 20° of ±90°, so whether the inversion is in the measurement can't be told) with `hf` (above the band) and `lf` (below)
 each `{crossHz, crossPhase, pm, gmHz, gm, endHz, endDb}` (the 0 dB crossover and its phase margin in degrees, the
