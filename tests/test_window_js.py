@@ -2044,3 +2044,47 @@ def test_the_whole_recording_of_a_pop_run_is_laid_on_as_its_outline(app):
     mine = [s for s in alone["series"] if s["color"] in ("--trace-l", "--trace-r")]
     assert len(mine) == 4 and len(_ov(ans)) == 4 and ans["left"] == []
     assert sorted(s["ymax"] for s in _ov(ans)) == pytest.approx(sorted(s["ymax"] for s in mine))
+
+
+def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatever_their_fft(app):
+    """reports2-24: with Spectrum per root hertz on, the run on show is drawn from each column's power mean with its own
+    bandwidth taken off; runs laid on it were drawn from each column's loudest bin with the run on show's bandwidth, so
+    the same noise read 2.3 dB higher, or 7.4 dB at another FFT size. Now each is drawn as the run on show is, with its
+    own bandwidth, and its cursor figure is the same."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 32768, "avg": 8, "density": "On", "view": "Spectrum"})
+    c.run("noise", wait=True)
+    a = c.results("noise")
+    c.set(noise={"fft": 8192})
+    c.run("noise", wait=True)
+    b = c.results("noise")
+    c.set(noise={"fft": 32768})
+    c.run("noise", wait=True)
+    main = c.results("noise")
+    assert b["results"]["densityOffsetDb"] < a["results"]["densityOffsetDb"] - 5           # the two FFT sizes' bandwidths differ
+    ans = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(main) + "; QA.S.server.view.page = 'noise';"
+              + " QA.S.server.current = QA.S.server.current || {}; QA.S.server.current.noise = " + json.dumps(main["runId"]) + ";"
+              + " QA.S.server.overlays.noise = " + json.dumps([a["runId"], b["runId"]]) + "; QA.S.overlayData = {};"
+              + "".join("QA.S.overlayData[" + json.dumps(r["runId"]) + "] = { key: 'k', page: 'noise', id: " + json.dumps(r["runId"]) + ", res: " + json.dumps(r["results"]) + " };" for r in (a, b))
+              + """
+      QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('noise'); var M = QA.graph.model();
+      function med(v) { v = v.filter(function (x) { return isFinite(x); }).sort(function (p, q) { return p - q; }); return v[Math.floor(v.length / 2)]; }
+      var cur = M.cursor(M.x.map(3000));
+      return { unit: M.yUnit, left: M.ovLeftOut || [], cursor: cur.parts.map(function (p) { return p.t; }), series: M.series.map(function (s) {
+        return { color: s.color, type: s.type, med: s.pts ? med(s.pts.filter(function (p) { return p[0] >= 1000 && p[0] <= 10000; }).map(function (p) { return p[1]; })) : null }; }) };""")
+    assert ans["unit"] == "dBV/√Hz" and ans["left"] == []
+    mine = [s["med"] for s in ans["series"] if s["color"] in ("--trace-l", "--trace-r")]
+    laid = [s for s in ans["series"] if s["color"].startswith("--ov")]
+    assert len(mine) == 2 and len(laid) == 4 and all(s["type"] == "line" for s in laid)
+    assert all(abs(s["med"] - mine[0]) < 0.5 for s in laid), (mine, laid)
+    # the cursor reads each run laid on it the same way: within a dB or two of the run on show's mean there
+    figs = {p.split(" ")[0]: float(p.split(" ")[1].replace("−", "-")) for p in ans["cursor"][1:]}
+    assert all(abs(figs[r["runId"]] - figs["L"]) < 3 for r in (a, b)), figs
+    # a run kept without its bandwidth can't be put per root hertz: left off the graph and the cursor, and said so
+    old = dict(b["results"])
+    old.pop("densityOffsetDb")
+    ans = _laid(tmp, c, ctl, "noise", main, {b["runId"]: old})
+    assert _ov(ans) == [] and ans["left"] == [{"id": b["runId"], "why": "no density in this run"}]
+    assert "(not drawn here: no density in this run)" in ans["head"]

@@ -172,7 +172,21 @@
     if (top - bot < minSpan) bot = top - minSpan;
     if (top - bot > maxSpan) bot = top - maxSpan;
     const M = { kind: 'spectrum', x: sp.lin ? linAxis(sp.fmin, sp.fmax, niceStep(sp.fmax - sp.fmin, 10), hzFmt) : logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
-    ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g, c, maxOnly: true, color: OVC[k % 4], width: 1, off, alpha: c === 'L' ? 1 : 0.5 }); }); });
+    // Runs laid on it: each column's loudest bin; per root hertz, as the run on show is drawn (each column's power mean)
+    // with each run's own bandwidth taken off (its FFT size and window set it). A run without one is left off, said so.
+    const ovOff = (o) => (dens ? off - res.densityOffsetDb + o.res.densityOffsetDb : off), left = [];
+    const ovDens = (o, g) => !dens || (ok(o.res.densityOffsetDb) && !!g.Lav);
+    ovs.forEach((o, k) => {
+      const g = o.res.graph && o.res.graph.spectrum;
+      if (!g || !ovDens(o, g)) { left.push({ id: o.id, why: g ? 'no density in this run' : 'no spectrum in this run' }); return; }
+      const oo = ovOff(o);
+      ['R', 'L'].forEach((c) => {
+        if (!chOn(c)) return;
+        if (dens) { if (g[c + 'av']) M.series.push({ type: 'line', pts: g[c + 'av'].map((v, i) => [colF(g, i), v / 10 + oo]), color: OVC[k % 4], width: c === 'L' ? 1.2 : 1, dash: OVD[k % 4], alpha: c === 'L' ? 1 : 0.5 }); }
+        else M.series.push({ type: 'cols', g, c, maxOnly: true, color: OVC[k % 4], width: 1, off, alpha: c === 'L' ? 1 : 0.5 });
+      });
+    });
+    if (left.length) M.ovLeftOut = left;
     // density mode draws each column's power mean (a floor's density; the loudest bin rises with the bins a column holds)
     ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push(dens && sp[c + 'av'] ? { type: 'line', pts: sp[c + 'av'].map((v, i) => [fAt(i, sp), v / 10 + off]), color: chColor(c), width: 1 } : { type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
     if (S.peak === 'On' && (QA.isThd(page) || page === 'noise')) {
@@ -240,9 +254,9 @@
       ['L', 'R'].forEach((c) => { if (chOn(c)) { vals[c] = (dens && sp[c + 'av'] ? sp[c + 'av'][i] : sp[c + 'mx'][i]) / 10 + off; parts.push({ t: c + ' ' + m(vals[c], 1) + ' ' + unit + (dens ? ' (the column’s mean)' : ''), color: chColor(c) }); } });
       ovs.forEach((o, k) => {
         const g = o.res.graph && o.res.graph.spectrum;
-        if (!g) return;
+        if (!g || !ovDens(o, g)) return;                       // left off the graph: no figure either
         const j = colOf(g, f);
-        if (j >= 0 && j < g.cols) parts.push({ t: o.id + ' ' + m(g.Lmx[j] / 10 + off, 1), color: OVC[k % 4] });
+        if (j >= 0 && j < g.cols) parts.push({ t: o.id + ' ' + m((dens ? g.Lav : g.Lmx)[j] / 10 + ovOff(o), 1), color: OVC[k % 4] });
       });
       return { x: f, parts, vals, unit };
     };
