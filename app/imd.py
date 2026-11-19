@@ -851,6 +851,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     before = (E.PROBE_HZ, E.PROBE_HZ) if prove and prove["gainHz"] else (None, None)
     retaken: List[float] = []
     missing: List[dict] = []
+    worst_hist: List[Tuple[float, float]] = []     # (level, worst IMD) of each step kept: the IMD stop's trend
 
     def take(x, pre):
         """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads."""
@@ -894,8 +895,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                      + (f" ({E._out_value(targets[i], drive)} out)" if drive else ""))
         ahead = (lv + gain) if expect is None else expect + (lv - expect_lv)
         if ahead > E.input_limit_dbv(s) + 1e-9:
+            # named by what sets it: the analyzer's inputs, or the load's rating or a divider's limit where it comes first
             stopped = (f"the next step would put about {SW._where_level(qa, ahead, chans)}, above the {E.input_limit_dbv(s):+.1f} dBV "
-                       "this sweep may reach there")
+                       f"this sweep may reach there, set by {E._limit_words(s)}")
             break
         want = E.auto_range(qa, ahead) if g["range"] == "Auto" else int(g["range"])
         if want != rng:
@@ -960,9 +962,25 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             stopped = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}"
             break
         worst = max((r["imd"] for r in reads if r["imd"] is not None), default=None)
-        if stop is not None and worst is not None and worst > stop:
-            stopped = f"IMD reached {worst:.1f} dB ({100 * 10 ** (worst / 20):.2g} %), above the {stop:.1f} dB stop, at step {len(steps)}"
-            break
+        if stop is not None and worst is not None:
+            # Over the limit ends the sweep unless the reading is on its way down, as the level sweep's THD+N stop has it:
+            # a multitone or NPR sweep that starts quietly reads the analyzer's noise against a small signal (4 % at
+            # -80 dBV on a loopback) and falls a dB a dB as the level rises. The first step may be over, and so may a step
+            # reading under the one before by half the level step (SW.STOP_FALLING_DB at most, SW.STOP_FALLING_MIN_DB at
+            # least), or one where the last four steps fall more than 0.4 dB a dB; distortion level or rising stops it.
+            before_w = worst_hist[-1] if worst_hist else None
+            worst_hist.append((float(lv), float(worst)))
+            recent = worst_hist[-4:]
+            trend = (len(recent) >= 3 and recent[-1][0] - recent[0][0] > 0
+                     and np.polyfit([a for a, _ in recent], [b for _, b in recent], 1)[0] < -0.4)
+            falling = before_w is None or trend or worst < before_w[1] - min(
+                SW.STOP_FALLING_DB, max(SW.STOP_FALLING_MIN_DB, 0.5 * abs(float(lv) - before_w[0])))
+            if worst > stop and not falling:
+                pct = f"{100 * 10 ** (worst / 20):.2g} %"
+                read = (f"NPR fell to {-worst:.1f} dB (IMD {worst:.1f} dB, {pct})" if std == "NPR" else
+                        f"{'TD+N' if std == 'Multitone' else 'IMD'} reached {worst:.1f} dB ({pct})")
+                stopped = f"{read}, above the {stop:.1f} dB stop, at step {len(steps)}"
+                break
     if not steps and missing:
         raise E.MeasureError(f"Every step was left out: none held the pair of tones asked for, even taken again (the first: {missing[0]['why']}).")
     if not steps:
