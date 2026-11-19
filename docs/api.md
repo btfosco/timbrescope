@@ -214,7 +214,8 @@ The app enforces these; a script must also respect them in what it asks for.
 1. **The hookup is confirmed by the person at the bench, never by the script on its own.** Nothing plays until the
    hookup checks for the current wiring, channels and device have been confirmed (`POST /api/v1/hookup/confirm`).
    A script may send that confirmation only after the person has said, in their own words, how the analyzer is wired,
-   and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`).
+   and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`),
+   sending the `key` it read with the checks, so that a hookup changed in between is refused, not confirmed.
    If the wiring or what's connected changes (an attenuator after the outputs fitted or taken out, `path.pad`,
    among them), the confirmation lapses by itself and must be given again; the log says what changed ("Hookup
    confirmation lapsed: the attenuator after the outputs, from 40 dB to none"). Putting the setting back, by hand or by
@@ -547,9 +548,18 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
   the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
   an unplug, and turning demo mode on or off withdraw it (a rate change keeps it).
-- `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], by: "who confirmed it, and how"}`: one `true` for each
-  entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, a gain before the inputs and a
-  raised ceiling each add one; the impedance jig has four). The Python client fills `checks` in when it is left out; over HTTP it has to be sent. Only after the
+- `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], key: "…", by: "who confirmed it, and how"}`: one `true`
+  for each entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, an attenuator after the
+  outputs (`path.pad`), a gain before the inputs, unbalanced inputs and a raised ceiling each add one; the impedance jig
+  has five, whatever else is set, since its ceiling is never raised and it takes no attenuator: send one per entry
+  rather than counting). `key` is the `key` `GET /hookup` gave
+  with the checks that were read out to the person: if the hookup has changed since (another caller, or the window,
+  changed the wiring, channels, device, load, attenuator or ceiling), the confirmation is refused, 409
+  `hookup_changed`, its message saying what differs, and nothing is recorded: read the checks out again and confirm
+  those. Over HTTP `key` is required (400 `bad_request` without one). The Python client's `confirm_hookup(by, checks,
+  key)` fills `checks` (every one true) and `key` in from one read of `GET /hookup` when they are left out, which
+  confirms the hookup as it is at that moment: a script that reads the checks out passes the `key` it read with them
+  (on the command line, `confirm --key`). Only after the
   person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)). `by` is required: a
   text of at least 3 characters saying who at the bench said the hookup is as described, and how (kept, at most 200
   characters, as `confirmedBy` and in the log); without one the confirmation is refused, 400 `bad_request`: it is the
@@ -2913,7 +2923,8 @@ shown to a person.
 | 400 | `bad_command` | `POST /window` with a command the window doesn't have |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
-| 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user) |
+| 409 | `hookup_changed` | the hookup confirmation's `key` isn't the hookup's now: it changed since its checks were read (the message says what differs); nothing is recorded |
+| 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` or without its `key` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user) |
 | 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_measurement`, `wrong_measurement`, `not_live` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |
 | 403 | `bad_host`, `bad_origin` | not a local request |

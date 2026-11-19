@@ -2070,9 +2070,85 @@ class Controller:
             return user[:200], f"this computer's user: {why}, and the Project page names no operator"
         return "someone at the bench", f"{why}, and neither the Project page nor this computer gives a name"
 
-    def confirm_hookup(self, checks: List[bool], by: Any = None) -> dict:
+    @staticmethod
+    def _hookup_key_parts(key: str) -> Optional[Dict[str, Any]]:
+        """The parts a hookup key names, as text (as hookup_key_of writes them: the outputs', the inputs', the channels,
+        what's connected, the device's name, the load, then the jig's resistor, the gain before the inputs, a raised
+        ceiling, the attenuator and demo mode where there are), or None when it isn't one."""
+        bits = key.split("|")
+        if len(bits) < 6:
+            return None
+        parts: Dict[str, Any] = dict(zip(("out", "in", "channels", "dut"), bits[:4]))
+        rest = bits[4:]
+        tail: Dict[str, Any] = {"rs": None, "ext": None, "ceiling": None, "pad": None, "demo": rest[-1] == "demo"}
+        if tail["demo"]:
+            rest = rest[:-1]
+        for tag in ("pad", "ceiling", "ext", "rs"):    # written in the other order: taken off the end
+            if len(rest) > 2 and rest[-1].startswith(tag + " "):
+                tail[tag] = rest.pop()[len(tag) + 1:]
+        if len(rest) < 2:
+            return None
+        parts.update(device="|".join(rest[:-1]), load=rest[-1], **tail)
+        return parts
+
+    @classmethod
+    def _hookup_key_change_words(cls, was: str, now: str) -> str:
+        """What differs between the hookup a key was read for and the one now needed, in words ("the attenuator after the
+        outputs, from 20 dB to 40 dB"), or both keys as given when one can't be read as a key."""
+        a, b = cls._hookup_key_parts(was), cls._hookup_key_parts(now)
+        if a is None or b is None:
+            return f"it was read as “{was[:120]}”; it is now “{now}”"
+
+        def num(v: Any) -> Optional[float]:
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return None
+
+        def say(k: str, v: Any) -> str:
+            if k == "channels":
+                return {"LR": "both", "L": "left", "R": "right"}.get(v, str(v))
+            if k == "dut":
+                return {"none": "nothing (loopback)", "device": "a device", "jig": "the impedance jig"}.get(v, str(v))
+            if k == "demo":
+                return "on" if v else "off"
+            if k == "device":
+                return f"“{v}”" if v else "none"
+            if k in ("out", "in"):
+                return str(v)
+            if v is None:
+                return "none"
+            if k in ("load", "rs"):
+                return (W.ohms(num(v)) if num(v) else "none") if num(v) is not None else str(v)
+            if k == "ext":
+                g = [num(x) for x in str(v).split()]
+                if len(g) == 2 and None not in g:
+                    return " and ".join(f"{x:+g} dB before IN {c}" if x else f"none before IN {c}" for c, x in zip("LR", g))
+                return str(v)
+            if k == "ceiling":
+                return f"{num(v):+g} dBV" if num(v) is not None else str(v)
+            return f"{num(v):g} dB" if num(v) is not None else str(v)
+
+        moved = [f"{cls._HOOKUP_PART_WORDS[k]}, from {say(k, a[k])} to {say(k, b[k])}" for k in a if a[k] != b[k]]
+        return "; ".join(moved) if moved else f"it was read as “{was[:120]}”; it is now “{now}”"
+
+    _KEY_UNSENT = object()                             # an in-process caller that has just read the checks itself
+
+    def confirm_hookup(self, checks: List[bool], by: Any = None, key: Any = _KEY_UNSENT) -> dict:
+        """Record that the person at the bench confirmed the hookup's checks. `key`: the hookup's key as GET /hookup gave
+        it with the checks that were read out (required over HTTP: 400 without one); a hookup that has changed since
+        (another key) is refused 409 hookup_changed and nothing is recorded, so a confirmation is only ever of the checks
+        the person was given."""
         with self.lock:
             who = self._by(by, "confirmed that the hookup is as described")
+            if key is not self._KEY_UNSENT:
+                if not isinstance(key, str) or not key:
+                    raise ApiError(400, "bad_request", "key: the hookup's key as GET /hookup gave it with the checks read out, "
+                                                       "so the confirmation is of those checks.")
+                if key != self._hookup_key():
+                    raise ApiError(409, "hookup_changed", "The hookup changed since its checks were read ("
+                                   + self._hookup_key_change_words(key, self._hookup_key())
+                                   + "): read GET /hookup's checks out again and confirm those.")
             info = self.hookup_info()
             if not isinstance(checks, list) or len(checks) != len(info["checks"]) or not all(c is True for c in checks):
                 raise ApiError(400, "hookup_incomplete", f"Confirm all {len(info['checks'])} checks (a list of true values, in order).")
