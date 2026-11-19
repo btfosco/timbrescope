@@ -5518,7 +5518,7 @@ def run_flags(meas: str, results: dict) -> List[dict]:
         text = str(chk.get("text", ""))
         if chk.get("level") in ("bad", "warn"):
             low = text.lower()
-            code = ("missing" if "left out of the curve" in low else
+            code = ("no-signal" if "heard no tone" in low else "missing" if "left out of the curve" in low else
                     "clipped" if "clipped" in low else "stopped" if "stopped" in low else "unsettled" if "settled" in low
                     else "loopback" if "loopback" in low or "nothing is connected" in low else "check")
             add(chk["level"], code, text)

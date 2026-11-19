@@ -694,6 +694,28 @@ def test_the_end_tiles_are_named_for_the_ends_measured_never_dashes(app):
     assert "At 16 kHz" in t and "At 20 kHz" not in t and "&lt; -123" in t.replace("−", "-")
 
 
+def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app):
+    """channels2-5: with nothing reaching IN R, the Worst tile read R→L '<20 dB below the noise everywhere' (noise over
+    noise); now R→L is not read and the tile says so with a dash, as the top tone's tile does."""
+    c, ctl, tmp = app
+    c.new_project("Dead channel")
+    d = {"f": [1000, 20000], "db": [None, None], "floor": [-140, -138], "bound": [-131, -129], "driven": [0, 0],
+         "at1k": {"hz": 1000, "db": None, "floor": -131, "bound": True, "mixed": False}, "at10k": None, "at20k": None,
+         "worst": None, "counted": 0, "boundMax": -129, "floorBest": -140, "unheard": [], "lone": []}
+    q = {"f": [1000, 20000], "db": [None, None], "floor": [None, None], "bound": [None, None], "driven": [-155, -155],
+         "at1k": None, "at10k": None, "at20k": None, "worst": None, "counted": 0, "boundMax": None, "floorBest": None,
+         "unheard": [1000, 20000], "lone": []}
+    res = {"directions": {"LR": d, "RL": q}, "level": -10, "method": "Sweep",
+           "channels": {"L": {"worst": None, "worstIsBound": False, "under": -129}, "R": {"worst": None, "worstIsBound": False, "under": None}}}
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; return QA.tiles('xtalk');")
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-").replace("\u00A0", " ")))
+    worst = t[t.find("Worst"):t.find("At 1 kHz")]
+    assert "R→L — not read: no tone on the driven input" in worst, worst
+    assert "&lt; -129 dB below the noise everywhere" in worst, worst
+    top = t[t.find("At 20 kHz"):]
+    assert "R→L — " in top and "R→L &lt;" not in top, top
+
+
 def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_below_the_noise(app):
     """channels-r1-2, r1-3: a mark between a counted tone and an uncounted one carries the counted reading as its bound,
     yet the tile said '< -127 dB below the noise · too small to tell from the noise there' (crosstalk) and '>110 dB the

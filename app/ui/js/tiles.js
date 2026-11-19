@@ -606,6 +606,7 @@
         if (res.ends && X.atHi) return X.atHi;                 // the app's own reading at the series' top tone
         if (X.at20k || !n) return X.at20k;
         const i = n - 1, ok = (x) => x !== null && x !== undefined;
+        if ((X.unheard || []).indexOf(X.f[i]) >= 0) return null;   // its driven input held no tone: not read
         return ok(X.db[i]) ? { hz: X.f[i], db: X.db[i] } : { hz: X.f[i], db: null, floor: ok((X.bound || [])[i]) ? X.bound[i] : (X.floor || [])[i], bound: true };
       };
       const planTop = () => { const p = S.method === 'Sweep' ? [S.stop] : QA.stepPoints({ start: S.start, stop: S.stop, pts: S.pts, spacing: 'Log' }, 'tvf'); const t = p[p.length - 1]; return t && t < 20000 / 1.05 ? t : 20000; };
@@ -615,6 +616,9 @@
       const under = (key) => { const b = D ? ['LR', 'RL'].map((d) => D[d][key]).filter((x) => x && (x.db === null || x.db === undefined)) : []; return !b.length ? '' : b.some((x) => x.mixed) ? '<: a bound, read from the tones either side; it is no more than this' : '<: too small to tell from the noise there; it is no more than this'; };
       const worstRows = [['L→R', 'LR', 'L'], ['R→L', 'RL', 'R']].map(([lbl, d, c]) => {
         const w = D && D[d].worst;
+        // a direction not graded (its driven input held no tone, or the sweep's response came past its gate): a dash
+        const unread = D && res.channels && res.channels[c] && !ok(res.channels[c].worst) && !ok(res.channels[c].under) && (D[d].unheard || []).length;
+        if (unread) return row(lbl, DASH, '', D[d].unheard.length === (D[d].f || []).length ? 'not read: no tone on the driven input' : 'not read above 100 Hz: see the checks', failOf(v, c));
         return row(lbl, D ? (w ? (w.bound ? lt(w.db, 1) : m(w.db, 1)) : lt(ok(D[d].boundMax) ? D[d].boundMax : D[d].floorBest, 0)) : DASH, 'dB', D ? (w ? 'at ' + QA.hzShort(w.hz) + (w.bound ? ' · a bound: an uncounted tone could hold this much' : '') : BELOW + ' everywhere') : '', failOf(v, c));
       });
       return [

@@ -202,35 +202,72 @@ def _gated_bands(stim: np.ndarray, y: np.ndarray, fs: int, f1: float, f2: float,
 
 
 FLOOR_WINDOWS = 16
+ARRIVAL_CLEAR = 1e3            # the driven input's impulse response peaks this many times its median power or it has no arrival
+
+
+def _arrival(stim: np.ndarray, y: np.ndarray, fs: int) -> Optional[float]:
+    """When y's response to stim peaks, seconds after the sweep (negative: before it, or so late it wrapped round the
+    record): None where nothing in it stands clear of the rest (an input that heard no sweep)."""
+    n = len(stim)
+    X, Y = np.fft.rfft(stim), np.fft.rfft(settled(y, fs))
+    strong = np.abs(X) > np.abs(X).max() * 1e-3
+    e = np.fft.irfft(np.where(strong, Y / np.where(strong, X, 1), 0), n) ** 2
+    k = int(np.argmax(e))
+    if not e[k] > ARRIVAL_CLEAR * float(np.median(e)):
+        return None
+    return (k if k < n // 2 else k - n) / fs
+
+
+def _in_gate(t: Optional[float], gate) -> bool:
+    """Whether a response peaking at t falls where the gate reads it in full: from its start to where its closing taper
+    (half its lead, as _gated_bands shapes it) begins. True where there is no arrival to place."""
+    return t is None or -gate[0] <= t <= gate[1] - gate[0] / 2
 
 
 def _sweep_directions(raw: E.Raw) -> Dict[str, tuple]:
     """Per direction, what the stepped analysis reads tone by tone: (f, the driven input's power, the listening
-    input's less its floor, the floor, how many times the floor a reading must be to count), each per band, as powers
-    against the sweep played. A band holding few independent readings scatters widely, so it must stand further above
-    the floor to count: about 1 chance in 10,000 of noise passing, whatever the band."""
+    input's less its floor, the floor, how many times the floor a reading must be to count, the driven input's own
+    floor, how many times its floor a band with no neighbour must be to count), each per band, as powers against the
+    sweep played. A band holding few independent readings scatters widely, so it must stand further above the floor to
+    count: about 1 chance in 10,000 of noise passing, whatever the band. And "arrival": {L, R}, when each driven input's
+    response peaked (_arrival), the bands whose gate missed it not heard."""
     fs, meta = raw.fs, raw.meta
     stim = raw.arrays["stim"].astype(float)
-    out = {}
+    out, arrival = {}, {}
     for drv, vic in (("L", "R"), ("R", "L")):
-        f, pd, dof, _ = _gated_bands(stim, raw.arrays[drv + drv].astype(float), fs, meta["f1"], meta["f2"])
+        # the driven input's floor too: a band whose driven input holds nothing over it (a dead channel, or a device
+        # whose response arrives after the gate) has no tone to read the other input against
+        f, pd, dof, nd = _gated_bands(stim, raw.arrays[drv + drv].astype(float), fs, meta["f1"], meta["f2"], FLOOR_WINDOWS)
         _, pv, _, nv = _gated_bands(stim, raw.arrays[drv + vic].astype(float), fs, meta["f1"], meta["f2"], FLOOR_WINDOWS)
         # the bands under SWEEP_LOW_HZ through the longer gate: the 50 ms one resolves 20 Hz but no better, and a
         # supply-coupled leak read +2.7/-1.7 dB across 22-63 Hz through it
-        fL, pdL, dofL, _ = _gated_bands(stim, raw.arrays[drv + drv].astype(float), fs, meta["f1"], meta["f2"], gate=SWEEP_GATE_LOW)
+        fL, pdL, dofL, ndL = _gated_bands(stim, raw.arrays[drv + drv].astype(float), fs, meta["f1"], meta["f2"], FLOOR_WINDOWS, gate=SWEEP_GATE_LOW)
         _, pvL, _, nvL = _gated_bands(stim, raw.arrays[drv + vic].astype(float), fs, meta["f1"], meta["f2"], FLOOR_WINDOWS, gate=SWEEP_GATE_LOW)
         if len(fL) == len(f):
             low = [i for i in range(len(f)) if f[i] < SWEEP_LOW_HZ]
             for i in low:
-                pd[i], pv[i], nv[i], dof[i] = pdL[i], pvL[i], nvL[i], dofL[i]
+                pd[i], pv[i], nv[i], dof[i], nd[i] = pdL[i], pvL[i], nvL[i], dofL[i], ndL[i]
         nv = [float(np.mean(nv[max(0, i - 2):i + 3])) for i in range(len(nv))]       # noise is smooth across frequency
+        nd = [float(np.mean(nd[max(0, i - 2):i + 3])) for i in range(len(nd))]
+        # a device slow enough (a DSP stage, a converter loop) puts its response past the gate: the gate then holds only
+        # its edge and the noise, so a band read through a gate that missed the response has no tone in it to read
+        # against (its driven floor is taken as unbounded, so it is not heard)
+        t = arrival[drv] = _arrival(stim, raw.arrays[drv + drv].astype(float), fs)
+        for i in range(len(f)):
+            if not _in_gate(t, SWEEP_GATE_LOW if (f[i] < SWEEP_LOW_HZ and len(fL) == len(f)) else SWEEP_GATE):
+                nd[i] = math.inf
         # how far over its floor a band must stand to count: the quantile at SWEEP_FALSE of a band's power on noise
         # (chi-squared with two degrees of freedom per independent complex reading) over its floor (the mean of
         # 5 FLOOR_WINDOWS such bands, whose scatter is in), SEEN at least. The old 1 + 10 / d^0.75 was said to give
         # 1 in 10,000 whatever the band; its tail ran from 6e-6 at the bottom to 1e-14 above 3 kHz, and the
         # Wilson-Hilferty quantile at d degrees of freedom asked 12.1 dB of a one-reading band where 9.6 is the tail
-        need = [max(SEEN, M.ratio_gate(SWEEP_FALSE, 2.0 * max(1, int(round(d))), round(1.0 / math.sqrt(5.0 * FLOOR_WINDOWS * max(1, int(round(d)))), 6))) for d in dof]
-        out[drv + vic] = (f, pd, [max(p - q, 0.0) for p, q in zip(pv, nv)], nv, need)
+        gate = lambda false, d: max(SEEN, M.ratio_gate(false, 2.0 * max(1, int(round(d))), round(1.0 / math.sqrt(5.0 * FLOOR_WINDOWS * max(1, int(round(d)))), 6)))
+        need = [gate(SWEEP_FALSE, d) for d in dof]
+        # a band with no neighbour to stand clear with it (a span of one band) meets alone the rate the neighbour rule
+        # gives two together: SWEEP_FALSE squared
+        need_lone = [gate(SWEEP_FALSE ** 2, d) for d in dof]
+        out[drv + vic] = (f, pd, [max(p - q, 0.0) for p, q in zip(pv, nv)], nv, need, nd, need_lone)
+    out["arrival"] = arrival                           # {L, R}: when each driven input's response peaked, seconds (or None)
     return out
 
 
@@ -256,9 +293,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         # the point as it is measured: the other input's tone against the driven one's, or the floor it is under
         x = {"L": st.raw[0].astype(float), "R": st.raw[1].astype(float)}
         other = "R" if drv == "L" else "L"
-        pd, _ = _tone(x[drv] - x[drv].mean(), st.freq_hz, fs)
+        pd, nd = _tone(x[drv] - x[drv].mean(), st.freq_hz, fs)
         pv, nv = _tone(x[other] - x[other].mean(), st.freq_hz, fs)
-        if pd > 0:
+        if pd > SEEN * nd:                             # the driven input holds the tone (as analyse asks): else no point
             ctx.point({"trace": f"{drv}→{other}", "x": E.num(st.freq_hz, 4), "unit": "Hz",
                        drv: {"xtalk": E.num(M.db_power(max(pv, nv) / pd), 2), "level": E.num(M.db_power(pd), 3)}})
     for k, drv in enumerate("LR"):
@@ -293,28 +330,49 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     for drv, vic in (("L", "R"), ("R", "L")):
         f, db, floor, levels = [], [], [], []
         if swept:
-            readings = [(fc, pd * played, pv * played, nv * played, need) for fc, pd, pv, nv, need in zip(*swept[drv + vic])]
+            readings = [(fc, pd * played, pv * played, nv * played, need, nd * played, lone)
+                        for fc, pd, pv, nv, need, nd, lone in zip(*swept[drv + vic])]
         else:
             readings = []
             for i, st in enumerate(meta["steps"][drv]):
-                pd, _ = _tone(raw.arrays[drv + drv][i].astype(float), st["f"], fs)
+                pd, nd = _tone(raw.arrays[drv + drv][i].astype(float), st["f"], fs)
                 pv, nv = _tone(raw.arrays[drv + vic][i].astype(float), st["f"], fs)
-                readings.append((st["f"], pd, pv, nv, SEEN))
-        clear = [pv > need * nv and pd > 0 for fc, pd, pv, nv, need in readings]
-        if swept:
+                readings.append((st["f"], pd, pv, nv, SEEN, nd, SEEN))
+        # the driven input must hold the tone (or the sweep's response) clear of its own floor by the same gate: where it
+        # doesn't (a channel that gives nothing, or a response that arrived after the sweep's gate) the other input's
+        # reading against it is noise over noise, and nothing is said there, neither a figure nor a bound
+        heard = [pd > 0 and pd > need * nd for fc, pd, pv, nv, need, nd, _ in readings]
+        own = [h and pv > need * nv for h, (fc, pd, pv, nv, need, nd, _) in zip(heard, readings)]
+        clear = list(own)
+        if swept and len(readings) > 1:
             # Crosstalk is smooth from one band to the next (a stray capacitance, a shared ground), and noise isn't: a
             # band of the sweep counts only if a neighbour stands clear too. On the bench a lone band near the mains
             # frequency now and then stood 11 dB over its floor and became the "worst" figure, 26 dB over what tone by
             # tone reads there.
-            clear = [ok and ((i > 0 and clear[i - 1]) or (i + 1 < len(clear) and clear[i + 1])) for i, ok in enumerate(clear)]
+            clear = [ok and ((i > 0 and own[i - 1]) or (i + 1 < len(own) and own[i + 1])) for i, ok in enumerate(own)]
+        elif swept:
+            # one band alone (a span under about a third of an octave) has no neighbour: it meets alone the rate the
+            # rule gives two bands together
+            clear = [h and pv > lone * nv for h, (fc, pd, pv, nv, need, nd, lone) in zip(heard, readings)]
         bound = []                                     # what an uncounted reading is under: the floor with the threshold on it
-        for (fc, pd, pv, nv, need), seen in zip(readings, clear):
+        unheard, lone_f = [], []
+        for (fc, pd, pv, nv, need, nd, _), hd, mine, seen in zip(readings, heard, own, clear):
             f.append(E.num(fc, 4))
+            if not hd:
+                unheard.append(E.num(fc, 4))
+            if mine and not seen:
+                lone_f.append(E.num(fc, 4))            # clear of its floor, but no neighbour was
             db.append(E.num(M.db_power(pv / pd), 2) if seen else None)
-            floor.append(E.num(M.db_power(nv / pd), 1) if pd > 0 and nv > 0 else None)
+            floor.append(E.num(M.db_power(nv / pd), 1) if hd and nv > 0 else None)
             # a leak counts only `need` times the floor over it (its power, the floor off), so one that doesn't count can
-            # still be floor x (1 + need): the floor alone understated the bound by 5-6 dB (10.8 in the sweep's low bands)
-            bound.append(E.num(M.db_power(nv * (1.0 + need) / pd), 1) if pd > 0 and nv > 0 else None)
+            # still be floor x (1 + need): the floor alone understated the bound by 5-6 dB (10.8 in the sweep's low bands).
+            # A band that stood clear of its floor but was dropped for want of a neighbour may hold more than that: its
+            # own reading with the noise's most at that rate added in amplitude, so a bound is never under the reading
+            # it bounds
+            top = nv * (1.0 + need)
+            if mine and not seen:
+                top = max(top, (math.sqrt(pv) + math.sqrt(need * nv)) ** 2)
+            bound.append(E.num(M.db_power(top / pd), 1) if hd and nv > 0 else None)
             levels.append(E.num(M.db_power(pd), 3) if pd > 0 else None)
         vals = [v for v in db if v is not None]
         unc = [b for v, b in zip(db, bound) if v is None and b is not None]          # bounds where nothing counted
@@ -325,6 +383,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 return None
             j = int(np.searchsorted(f, hz))
             pair = [i for i in (j - 1, j) if 0 <= i < len(f)]
+            if any(f[i] in unheard for i in pair):
+                return None                            # a tone beside the mark whose driven input held nothing: not read
             if any(db[i] is None for i in pair):
                 # the uncounted tone's bound, and the counted one's reading (not its bound, which sits far under it): the
                 # crosstalk between them is no more than the larger
@@ -339,7 +399,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         bi = int(np.argmax([b if (v is None and b is not None) else -999 for v, b in zip(db, bound)])) if unc else None
         if wi is not None and (bi is None or db[wi] >= bound[bi]):
             worst = {"hz": f[wi], "db": db[wi], "bound": False}
-        elif wi is not None:                           # something counted, but an uncounted tone's bound stands higher
+        elif wi is not None or (lone_f and bi is not None):
+            # something counted, but an uncounted tone's bound stands higher; or nothing counted, but a band stood over
+            # its floor alone, so the direction isn't "below the noise": its bound (at least its reading) is the worst
             worst = {"hz": f[bi], "db": bound[bi], "bound": True}
         else:
             worst = None                               # nothing counted anywhere: below the noise, under boundMax
@@ -347,6 +409,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             """The tone at an end of the series: its reading, or the bound it is under."""
             if db[i] is not None:
                 return {"hz": f[i], "db": db[i], "floor": None}
+            if f[i] in unheard:
+                return None                            # its driven input held no tone: not read
             return {"hz": f[i], "db": None, "floor": bound[i], "bound": True}
         out[drv + vic] = {"f": f, "db": db, "floor": floor, "bound": bound, "driven": levels,
                           "at1k": at(1000.0), "at10k": at(10000.0), "at20k": at(20000.0),
@@ -354,11 +418,55 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                           "atLo": tone(0) if f and not swept else None, "atHi": tone(-1) if f and not swept else None,
                           "worst": worst, "counted": len(vals),
                           "boundMax": max(unc) if unc else None,
-                          "floorBest": min((x for x in floor if x is not None), default=None)}
+                          "floorBest": min((x for x in floor if x is not None), default=None),
+                          # where the driven input held no tone (nothing is said there), and the sweep's bands that
+                          # stood clear of their floor with no neighbour that did (given as bounds, at their own reading)
+                          "unheard": unheard, "lone": lone_f}
     checks = []
     if meta.get("overloaded") if swept else any(st["overloaded"] for drv in "LR" for st in meta["steps"][drv]):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
-    if all(out[d]["counted"] == 0 for d in ("LR", "RL")):
+    arrival = (swept or {}).get("arrival") or {}
+    unread, late = {}, {}                              # a direction with nothing said of it, or (sweep) nothing above 100 Hz
+    for d, drv, side in (("LR", "L", "left"), ("RL", "R", "right")):
+        D, way = out[d], d[0] + "→" + d[1]
+        if not D["unheard"]:
+            continue
+        hi = [x for x in D["f"] if x >= SWEEP_LOW_HZ]
+        whole = len(D["unheard"]) == len(D["f"])
+        if whole:
+            unread[d] = "all"
+        elif swept and hi and all(x in D["unheard"] for x in hi):
+            unread[d] = "high"
+        t = arrival.get(drv)
+        if swept and not _in_gate(t, SWEEP_GATE):
+            # the response came, but outside the gate: said as it is, with the time it took
+            late[d] = f"{E.W.seconds(t)} after it played, past" if t > 0 else "outside"
+            there = "" if whole else f" above {SWEEP_LOW_HZ:g} Hz" if unread.get(d) == "high" else " at " + E.W.hz(min(D["unheard"])) + " to " + E.W.hz(max(D["unheard"]))
+            checks.append({"level": "bad" if d in unread else "warn", "text":
+                           f"The sweep on OUT {drv} reached IN {drv} {late[d]} the sweep's gate (10 ms before to 40 ms after "
+                           f"the sweep): nothing is said of {way}{there}" + (", and no figure is graded" if d in unread else "")
+                           + ". A device this slow (a DSP stage, a converter loop) is read by the Stepped method."})
+        elif whole:
+            checks.append({"level": "bad", "text": f"IN {drv} heard no tone when OUT {drv} played: nothing is said of {way}. "
+                                                   f"Is the device's {side} channel connected and working?"})
+        elif d in unread:
+            checks.append({"level": "bad", "text": f"IN {drv} heard no tone above {SWEEP_LOW_HZ:g} Hz when OUT {drv} played: "
+                                                   f"nothing is said of {way} there, and no figure is graded."})
+        else:
+            lo, top = min(D["unheard"]), max(D["unheard"])
+            span = E.W.hz(lo) if lo == top else f"{E.W.hz(lo)} to {E.W.hz(top)}"
+            checks.append({"level": "warn", "text": f"IN {drv} heard no tone when OUT {drv} played at {span} "
+                                                    f"({len(D['unheard'])} of {len(D['f'])} {'bands' if swept else 'tones'}): "
+                                                    f"nothing is said of {way} there."})
+    for d in unread:
+        # the direction's worst and highest bound would be over what was read, not the band: neither is given
+        out[d]["worst"], out[d]["boundMax"] = None, None
+    lone = sum(len(out[d]["lone"]) for d in ("LR", "RL"))
+    if lone:
+        checks.append({"level": "warn", "text": f"{lone} band{'s' if lone > 1 else ''} stood over the floor with no neighbour that did: given "
+                                                "as bounds at their own reading, not figures (a narrow span or a sharp resonance: the "
+                                                "Stepped method reads them tone by tone)."})
+    if all(out[d]["counted"] == 0 and not out[d]["unheard"] for d in ("LR", "RL")) and not lone:
         checks.append({"level": "ok", "text": "No crosstalk clear of the floor either way: the channels are separated better "
                                               "than the analyzer can read at this level."})
     if meta.get("moved"):
@@ -368,13 +476,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
 
     def fmt(d):
         w = out[d]["worst"]
+        if d in unread:
+            where = "" if unread[d] == "all" else f" above {SWEEP_LOW_HZ:g} Hz"
+            why = (f"the sweep reached IN {d[0]} {late[d]} the gate" if d in late
+                   else f"IN {d[0]} heard no tone" + (" there" if where else ""))
+            return f"not read{where} ({why})"
         if w is None:
             return "below the noise" + (f" (< {out[d]['boundMax']:.0f} dB)" if out[d]["boundMax"] is not None else "")
         hz = float(f"{w['hz']:.3g}")                               # 20.5 Hz is said in hertz, 12.6 kHz in kilohertz
         where = f"{hz / 1000:g} kHz" if hz >= 1000 else f"{hz:g} Hz"
         return (f"< {w['db']:.1f} dB at {where} (a bound: nothing counted stands over it)" if w["bound"] else f"{w['db']:.1f} dB at {where}")
     def under(d):
-        return out[d]["boundMax"] if out[d]["counted"] == 0 else None
+        return out[d]["boundMax"] if out[d]["counted"] == 0 and d not in unread else None
     summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL") + E.proof_note(meta)
     drives = meta.get("drives") or None
     dr = (drives or {}).get("R") or {}
@@ -396,5 +509,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "ends": None if swept else E.series_ends(out["LR"]["f"] or out["RL"]["f"], s["xtalk"]),
             # worst: the worse of what counted and the highest uncounted bound (the verdict judges it); under: where nothing
             # counted, the crosstalk is below the highest bound
-            "channels": {"L": {"worst": (out["LR"]["worst"] or {}).get("db"), "worstIsBound": bool((out["LR"]["worst"] or {}).get("bound")), "under": under("LR")},
-                         "R": {"worst": (out["RL"]["worst"] or {}).get("db"), "worstIsBound": bool((out["RL"]["worst"] or {}).get("bound")), "under": under("RL")}}}
+            # (a direction whose driven input held no tone, or by sweep none above 100 Hz, is not graded: None both)
+            "channels": {c: {"worst": (out[d]["worst"] or {}).get("db"), "worstIsBound": bool((out[d]["worst"] or {}).get("bound")),
+                             "under": under(d)}
+                         for c, d in (("L", "LR"), ("R", "RL"))}}
