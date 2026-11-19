@@ -4450,22 +4450,33 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             dg, dp = dg - rg, dp - rp
         rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
         r1 = _interp(fL, dg, 1000.0)
-        dev = [abs(v - r1) for f, v in zip(fL, dg) if 20 <= f <= 20000] if r1 is not None else []
+        # over the band's points and its ends where they are read between two near points (_edge_values), as the marks
+        # at 20 Hz and 20 kHz are: the graph's last point inside can sit well short of 20 kHz
+        # (a point just past an end, within EDGE_NEAR, counts as at it only where the end itself isn't read between two)
+        edges = _edge_values(fL, dg)
+
+        def inside(f):
+            return 20 <= f <= 20000 or (_in_band(f) and (20.0 if f < 20 else 20000.0) not in edges)
+        dev = ([abs(v - r1) for f, v in zip(fL, dg) if inside(f)] + [abs(v - r1) for v in edges.values()]) if r1 is not None else []
         # the largest difference itself, R-L with its sign, and where: a constant imbalance has no change from 1 kHz
         # (bandDevDb 0) but differs by its whole size across the band
-        inb = [(f, -v) for f, v in zip(fL, dg) if 20 <= f <= 20000]
+        inb = [(f, -v) for f, v in zip(fL, dg) if inside(f)] + [(e, -v) for e, v in edges.items()]
         big = max(inb, key=lambda x: abs(x[1])) if inb else None
         match = {"at1kDb": num(-r1 if r1 is not None else None), "bandDevDb": num(max(dev) if dev else None),
                  "bandMaxDb": num(big[1]) if big else None, "bandMaxAt": num(big[0], 4) if big else None}
         # the phase between the two channels across the band, right against left: what a stereo spec quotes as "±2° 20 Hz -
         # 20 kHz", and what sets a stereo image; both channels have had the same delay taken out, so it is the device's
         rp = (-dp + 180.0) % 360.0 - 180.0
-        inb = [(f, v) for f, v in zip(fL, rp) if 20 <= f <= 20000]
+        # a stepped sweep's tones: read as each channel's phase is (_phase_at), the delay between the channels found
+        # from the tones and taken out first, so a device with its own delay doesn't alias between them
+        rpp = {"f": fL, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
+        inb = [(f, v) for f, v in zip(fL, rp) if inside(f)]
+        for e in edges:                 # the band's ends, read as the marks are, where the gap rule allows
+            pe = _phase_at(rpp, e)
+            if pe is not None:
+                inb.append((e, pe))
         if inb:
             fw, pw = max(inb, key=lambda x: abs(x[1]))
-            # a stepped sweep's tones: read as each channel's phase is (_phase_at), the delay between the channels found
-            # from the tones and taken out first, so a device with its own delay doesn't alias between them
-            rpp = {"f": fL, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
             match.update(phase1kDeg=num(_phase_at(rpp, 1000.0), 3), phase10kDeg=num(_phase_at(rpp, 10000.0), 3),
                          phase20kDeg=num(_phase_at(rpp, 20000.0), 3), phaseDevDeg=num(pw, 3), phaseDevAt=num(fw, 4))
     else:
