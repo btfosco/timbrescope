@@ -2419,3 +2419,37 @@ def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer
     ans = run(tmp, c, ctl, body % (json.dumps(c.results("thd")), json.dumps(c.results("noise"))))
     assert AT not in ans["thd"] and AT not in ans["noise"]
     assert AT not in run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")
+
+
+def _xtalk_dir(f, db, floor, bound):
+    return {"f": f, "db": db, "floor": floor, "bound": bound, "driven": [0] * len(f), "at1k": None, "at10k": None, "at20k": None,
+            "worst": None, "counted": sum(v is not None for v in db), "boundMax": None, "floorBest": None, "unheard": [], "lone": [], "hum": [], "mainsOther": []}
+
+
+def _xtalk_cursor(tmp, c, ctl, res, hzs):
+    return run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'xtalk';"
+               " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk');"
+               " var M = QA.graph.model(); return " + json.dumps(hzs) + ".map(function (hz) { return M.cursor(M.x.map(hz)).parts.map(function (p) { return p.t; }).join(' | ').replace(/\u2212/g, '-').replace(/\u2009/g, ' '); });")
+
+
+def test_the_crosstalk_cursor_gives_an_uncounted_tone_s_bound_and_reads_each_direction_at_its_own_tones(app):
+    """channels2-10: with nothing counted the cursor said 'below the noise, < -148 dB' (the floor) where the result's
+    bound (and the tiles) is -139 dB, under a -141 dB leak; and with a tone left out of L→R only, it read R→L at L→R's
+    index, one tone early from the gap on. Now each direction is read at its own nearest tone, and a bound is the bound,
+    rounded outward."""
+    c, ctl, tmp = app
+    f = [100.0, 1000.0, 10000.0]
+    flat = _xtalk_dir(f, [None] * 3, [-148.0, -148.0, -145.1], [-139.0, -139.0, -136.0])
+    out = _xtalk_cursor(tmp, c, ctl, {"directions": {"LR": flat, "RL": flat}, "method": "Stepped"}, [1000, 10000])
+    assert out[0] == "1.000 kHz | L→R below the noise, < -139 dB | R→L below the noise, < -139 dB", out
+    assert out[1] == "10.00 kHz | L→R below the noise, < -136 dB | R→L below the noise, < -136 dB", out
+    rl_f = [82.03, 158.2, 339.84, 1259.77, 19998.05]
+    lr = _xtalk_dir([82.03, 339.84, 1259.77, 19998.05], [-91.5, -79.4, -68.0, -58.4], [-140.0] * 4, [-131.0] * 4)
+    rl = _xtalk_dir(rl_f, [-121.54, -115.82, -109.49, -98.04, -88.34], [-140.0] * 5, [-131.0] * 5)
+    out = _xtalk_cursor(tmp, c, ctl, {"directions": {"LR": lr, "RL": rl}, "method": "Stepped"}, [339.84, 1259.77, 19998.05, 158.2])
+    assert out[0] == "339.8 Hz | L→R -79.4 dB | R→L -109.5 dB", out
+    assert out[1] == "1.260 kHz | L→R -68.0 dB | R→L -98.0 dB", out
+    assert out[2] == "20.00 kHz | L→R -58.4 dB | R→L -88.3 dB", out
+    # where the two directions' nearest tones differ, each part names the tone it was read at
+    assert out[3] == "158.2 Hz | L→R -91.5 dB at 82.0 Hz | R→L -115.8 dB at 158.2 Hz", out
+

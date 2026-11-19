@@ -1262,13 +1262,29 @@
       M.series.push({ type: 'line', pts: D[d].f.map((f, i) => [f, D[d].db[i]]), color, width: 1.9, dots: true });
     });
     M.cursor = (t) => {
-      const fx = M.x.inv(t), f = D.LR.f;
-      if (!f.length) return null;
-      let i = 0;
-      f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
-      const parts = [{ t: QA.hz(f[i]), head: true }];
-      lines.forEach(([d, color, lbl]) => parts.push({ t: lbl + ' ' + (ok(D[d].db[i]) ? m(D[d].db[i], 1) + ' dB' : ok(D[d].floor[i]) ? 'below the noise, <\u2009' + m(D[d].floor[i], 0) + ' dB' : 'not read: no tone on the driven input'), color }));
-      return { x: f[i], parts };
+      // each direction read at the nearest of its own tones (a tone left out one way is missing from that direction's
+      // f alone); an uncounted tone gives its bound (the floor with the threshold on it, as the tiles do), rounded outward
+      const fx = M.x.inv(t);
+      const near = (f) => { let i = 0; f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; }); return i; };
+      const at = lines.filter(([d]) => D[d].f.length).map(([d, color, lbl]) => ({ d, color, lbl, i: near(D[d].f) }));
+      if (!at.length) return null;
+      const hzs = at.map((a) => D[a.d].f[a.i]);
+      const one = hzs.every((h) => h === hzs[0]);
+      const head = hzs.reduce((b, h) => (Math.abs(Math.log(h / fx)) < Math.abs(Math.log(b / fx)) ? h : b), hzs[0]);
+      const parts = [{ t: QA.hz(head), head: true }];
+      at.forEach(({ d, color, lbl, i }) => {
+        const X = D[d], hz = X.f[i], b = ok((X.bound || [])[i]) ? X.bound[i] : null;
+        const has = (k) => (X[k] || []).indexOf(hz) >= 0;
+        const lt = (v) => '<\u2009' + m(Math.ceil(v - 1e-9), 0) + ' dB';
+        const v = ok(X.db[i]) ? m(X.db[i], 1) + ' dB'
+          : has('unheard') || !ok((X.floor || [])[i]) ? 'not read: no tone on the driven input'
+          : !ok(b) ? 'below the noise'                       // a result kept before bounds were given: no figure
+          : has('hum') || has('mainsOther') ? 'a bound (the hum there), ' + lt(b)
+          : has('lone') ? 'a bound (no neighbour stood clear), ' + lt(b)
+          : 'below the noise, ' + lt(b);
+        parts.push({ t: lbl + ' ' + v + (one ? '' : ' at ' + QA.hz(hz)), color });
+      });
+      return { x: head, parts };
     };
     M.title = 'Crosstalk against frequency';
     M.hint = 'dB, the listening channel against the driven one · log frequency';
