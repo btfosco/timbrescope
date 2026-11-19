@@ -320,7 +320,20 @@ def grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] =
         if v.get("more"):                              # each rule too: a pass inside its margin reads pass, on the page as in reports
             v["more"] = [dict(x, state="pass" if x.get("state") == "marginal" else x.get("state"),
                               marginal={c: False for c in (x.get("marginal") or {})}) for x in v["more"]]
+    if v is not None:                                  # graded always; shown and counted only where limits were on
+        v = dict(v, limitsOn=bool((limits or {}).get("on")))
     return v
+
+
+def in_force(v: Optional[dict], limits: Optional[dict] = None) -> bool:
+    """Whether a verdict is in force: graded against limits that were on. A verdict is always worked out, but only one in
+    force is shown, counted or kept in a list. The verdict's own `limitsOn` decides; a verdict kept before it carried
+    one is decided by the limits of its own record (`limits`, its settings' limits; on where they don't say)."""
+    if not isinstance(v, dict):
+        return False
+    if "limitsOn" in v:
+        return bool(v["limitsOn"])
+    return bool((limits or {}).get("on", True))
 
 
 def _grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] = None) -> Optional[dict]:

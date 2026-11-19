@@ -250,3 +250,20 @@ def test_a_step_that_grades_pass_or_fail_only_is_never_marginal():
     bad = LM.grade("thd", dict(res, channels={"L": {"thdn": -79.0}}), {"thd": -80.0}, marginal=False)
     assert bad["pass"] is False and bad["marginalOff"] is True
     assert LM.grade("thd", res, {"thd": None}, marginal=False) is None              # nothing to grade: no verdict
+
+
+def test_a_verdict_says_whether_limits_were_on_and_is_in_force_only_then():
+    """Audit consistency2-1: every run is graded, but a verdict is in force (shown, counted, listed) only where the limits
+    it was graded against were on. grade() says so in limitsOn; in_force() reads it, or, for a verdict kept before it
+    carried one, its record's own limits."""
+    res = {"meas": "thd", "channels": {"L": {"thdn": -70.0}}, "channelsPlayed": "L"}
+    off = LM.grade("thd", res, {"thd": -100.0, "on": False})
+    on = LM.grade("thd", res, {"thd": -100.0, "on": True})
+    assert off["pass"] is False and off["limitsOn"] is False and LM.in_force(off) is False
+    assert on["pass"] is False and on["limitsOn"] is True and LM.in_force(on) is True
+    assert LM.grade("thd", res, {"thd": -100.0})["limitsOn"] is False                   # on left out: limits start off
+    old = {"pass": False, "limit": -100.0}                                              # kept before the flag
+    assert LM.in_force(old, {"thd": -100.0, "on": False}) is False
+    assert LM.in_force(old, {"thd": -100.0, "on": True}) is True and LM.in_force(old) is True
+    assert LM.in_force(dict(on, limitsOn=False), {"on": True}) is False                 # the verdict's own flag decides
+    assert LM.in_force(None, {"on": True}) is False
