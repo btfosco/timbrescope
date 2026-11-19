@@ -7304,11 +7304,30 @@ class Controller:
                 out["frCorrection"] = new
         ml = src.get("moreLimits")
         if isinstance(ml, dict):
-            try:
-                out["moreLimits"] = {"rules": LM.check_rules(ml.get("rules") or []),
-                                     "curves": {k: LM.check_curve(k, v) for k, v in (ml.get("curves") or {}).items()}}
-            except LM.LimitError as e:
-                refused.append(f"limits on readings: {e}")
+            # each limit and each limit curve on its own: one that fails its check is left out and named, the others
+            # stand (dropping them all would let runs pass that they fail)
+            rules, curves = ml.get("rules") or [], ml.get("curves") or {}
+            if isinstance(rules, list) and isinstance(curves, dict):
+                kept = {"rules": [], "curves": {}}
+                for i, r in enumerate(rules):
+                    if i >= LM.MAX_RULES:
+                        refused.append(f"limits on readings: limits {LM.MAX_RULES + 1} to {len(rules)}: at most {LM.MAX_RULES} are kept")
+                        break
+                    try:
+                        kept["rules"] += LM.check_rules([r])
+                    except LM.LimitError as e:
+                        why = str(e)
+                        if why.startswith("Limit 1"):  # checked alone, it is the first: named by its place in the list
+                            why = f"Limit {i + 1}" + why[len("Limit 1"):]
+                        refused.append(f"limits on readings: {why}")
+                for k, v in curves.items():
+                    try:
+                        kept["curves"][k] = LM.check_curve(k, v)
+                    except LM.LimitError as e:
+                        refused.append(f"limits on readings: the limit curve of {ST.TITLES.get(k, k)}: {e}")
+                out["moreLimits"] = kept
+            else:
+                refused.append("limits on readings: {rules: [...], curves: {fr?, tvf?}}")
         return out, refused
 
     def set_user_weighting(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
@@ -7871,6 +7890,7 @@ class Controller:
         a_old = dict(self.settings["analyzer"])
         self.session = sess
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
+        left = []
         if sess is not None:
             sess.log_later = self._save_log_soon
             self.job_count = max(self.job_count, self._jobs_used(sess))      # a job's id goes on from the highest the project has used
@@ -7878,7 +7898,8 @@ class Controller:
             demo = self.settings["analyzer"]["demo"]
             self.settings = self._no_384(self._merge_defaults(sess.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = demo
-            for why in self._checked_extras(sess.data.get("settings") or {})[1]:
+            left = self._checked_extras(sess.data.get("settings") or {})[1]
+            for why in left:
                 self._log("project", f"Left out of the project's settings, as it couldn't be used: {why}")
         self.current = {m: None for m in ST.MEASUREMENTS}
         for r in sess.runs if sess else []:
@@ -7891,6 +7912,9 @@ class Controller:
         self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
         if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
+        if left and self.error is None:                # said in the window too, not only in the log
+            self.error = (f"Left out of this project's settings, as {'it' if len(left) == 1 else 'they'} couldn't be used: "
+                          + "; ".join(left) + ".")
         self._analyzer_follows(a_old)
         self._bump()
 

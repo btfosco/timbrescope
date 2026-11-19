@@ -3829,6 +3829,33 @@ def test_a_job_s_error_goes_with_its_project_also_when_the_analyzer_was_disconne
     assert ctl.state()["error"] == said                                   # about the analyzer: still so
 
 
+def test_a_project_s_limit_that_fails_its_check_is_left_out_alone_and_the_window_says_so(ctl):
+    """gate-b6-n2: opening a project, one limit on a reading that failed its check dropped every limit and the limit
+    curves with them, and only the log said so: runs then passed that the other limits fail."""
+    import json as _json
+    good = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -60}
+    curve = {"name": "Flat", "points": [[20, -1, 1], [20000, -1, 1]]}
+    path = ctl.session.path
+    ctl.close_project()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["moreLimits"] = {"rules": [good, {"meas": "nothing", "reading": "x", "max": 1}],
+                                      "curves": {"fr": curve, "thd": curve}}
+    f.write_text(_json.dumps(data))
+    ctl.open_project(str(path))
+    ml = ctl.settings["moreLimits"]
+    assert [r["reading"] for r in ml["rules"]] == ["THD+N"] and list(ml["curves"]) == ["fr"]
+    err = ctl.state()["error"]
+    assert "Limit 2" in err and "Level & distortion" in err and "THD+N" not in err
+    assert any("Limit 2" in e["text"] for e in ctl.log())
+    # a setup the same: the limit that fails is listed, the others are applied
+    su = ctl.setup()
+    su["moreLimits"] = {"rules": [{"meas": "nothing"}, dict(good, max=-70)], "curves": {}}
+    r = ctl.apply_setup(su)
+    assert any(x.startswith("limits on readings: Limit 1") for x in r["ignored"])
+    assert [r["max"] for r in ctl.settings["moreLimits"]["rules"]] == [-70]
+
+
 def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
     """state2-14: live ended without a word (liveStopped null): it was started again on the old connection, which
     connecting at the new rate then closed."""

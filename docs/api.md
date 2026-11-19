@@ -2728,10 +2728,13 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. What it carries beside the settings
   (`userWeighting`, `frCorrection` with its `cal` and `curve`, `moreLimits`) passes the same checks as `PUT /weighting`,
   `PUT /fr/curve` and the limit routes: one refused is listed in `ignored` (`"userWeighting: why"`,
-  `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays. One that changes what is in
+  `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays; the limits on readings and
+  limit curves are checked one by one, so one refused (`"limits on readings: Limit 2: why"`) is left out and the
+  others are applied. One that changes what is in
   force works the runs on show it touches out again (their `stamps` go up) and moves `rev`, even when no setting
   changed (for the weighting curve, every run on show that takes it, as its weighting `User` or through `weightUser`
-  `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them, and the log says so.
+  `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them (a limit on a reading or a limit curve
+  that fails is left out on its own, the others kept), and the log and `error` say what was left out.
   While a recipe runs, a setup that would
   change what its run was checked against (as `PATCH /settings` holds it: the rating, its unit and load, the load,
   `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,
