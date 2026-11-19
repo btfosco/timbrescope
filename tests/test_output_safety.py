@@ -381,3 +381,132 @@ def test_a_rate_change_keeps_the_hookup(ctl):
     assert ctl.hookup_info()["confirmed"]
     ctl.connect(rate=48000)
     assert ctl.hookup_info()["confirmed"]
+
+
+# -- a block past what the analyzer's inputs take stops the outputs, and the hookup is asked again (safety2-6) --------
+
+def limit_words(text):
+    """The driver's words for a block past the inputs' limit, both inputs at 70.9 V peak (whichever read higher first)."""
+    import re
+    return bool(re.fullmatch(r"IN ([LR]) read 70\.9 V peak and IN (?!\1)[LR] 70\.9 V peak, more than the 40 V peak this app "
+                             r"lets the analyzer's inputs take: the outputs were silenced\.", text or ""))
+
+
+@pytest.fixture
+def amp34(tmp_path):
+    """A power amplifier of 34 dB gain and no rating typed: 0 dBV at the generator puts 50.1 V RMS, 70.9 V peak, on the
+    analyzer's inputs. Every single acquisition is logged: whether its outputs played."""
+    def factory():
+        return FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=34.0, realtime=False)
+    c = Controller(Store(tmp_path, config_dir=tmp_path), demo=True, fake_realtime=False, fake_factory=factory)
+    c.new_project("Safety")
+    c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "device", "device": "Power amp"},
+                      "thd": {"fft": 8192, "avg": 4, "level": 0.0, "range": 42, "xtalk": "Off"},
+                      "fr": {"len": 65536, "level": 0.0, "range": 42}})
+    c.connect()
+    fake = c.qa.transport
+    c.played = []
+    inner = fake._stream
+
+    def _stream(out):
+        c.played.append(any(out))
+        return inner(out)
+    fake._stream = _stream
+    yield c
+    c.shutdown()
+
+
+def _withdrawn_for_the_limit(c):
+    lines = [e["text"] for e in c.log(0) if e["kind"] == "hookup" and e["text"].startswith("Hookup withdrawn: IN ") and "read 70.9 V peak" in e["text"]]
+    return (not c.hookup_info()["confirmed"] and not c.qa.armed and "inputLimit" in c.alerts and len(lines) == 1
+            and "confirm the hookup again" in lines[0])
+
+
+def test_a_run_past_the_inputs_limit_is_kept_plays_nothing_more_and_asks_the_hookup_again(amp34):
+    c = amp34
+    confirm(c)
+    j = c.wait_job(c.run("thd")["id"], 60)
+    assert j["state"] == "done" and len(j["runIds"]) == 1          # its one block (4 averages of 8192) is kept as read
+    assert c.played.count(True) == 1 and limit_words(c.qa.input_over["words"])
+    assert _withdrawn_for_the_limit(c)
+    with pytest.raises(Exception) as e:                            # nothing more plays until the hookup is confirmed
+        c.run("thd")
+    assert getattr(e.value, "code", None) == "hookup_not_confirmed"
+    c.patch_settings({"thd": {"level": -40.0}})                     # lowered, and confirmed again: it plays
+    confirm(c)
+    assert c.qa.input_over is None
+    j = c.wait_job(c.run("thd")["id"], 60)
+    assert j["state"] == "done" and c.played.count(True) == 2 and c.hookup_info()["confirmed"]
+
+
+def test_a_run_whose_first_block_passes_the_limit_takes_no_other(amp34):
+    c = amp34
+    c.patch_settings({"thd": {"range": "Auto"}})                   # Auto: a first look on +42 dBV, then the reading
+    confirm(c)
+    j = c.wait_job(c.run("thd")["id"], 60)
+    assert j["state"] == "failed" and limit_words(j["error"])
+    assert c.played.count(True) == 1 and _withdrawn_for_the_limit(c)
+
+
+def test_a_sequence_goes_no_further_than_the_run_past_the_inputs_limit(amp34):
+    c = amp34
+    confirm(c)
+    j = c.wait_job(c.run_sequence(["thd", "fr"])["id"], 60)
+    assert j["state"] == "failed" and "hookup" in j["error"] and len(j["runIds"]) == 1
+    assert c.played.count(True) == 1 and _withdrawn_for_the_limit(c)
+
+
+def test_a_repeat_ends_at_the_pass_past_the_inputs_limit_keeping_it(amp34):
+    c = amp34
+    confirm(c)
+    j = c.wait_job(c.repeat("fr")["id"], 60)
+    assert j["state"] == "cancelled" and len(j["runIds"]) == 1
+    assert c.played.count(True) == 1 and _withdrawn_for_the_limit(c)
+    assert any(e["text"].startswith("Cancelled: ") and limit_words(e["text"][11:]) for e in c.log(0))
+
+
+def test_live_past_the_inputs_limit_stops_and_says_why(amp34):
+    c = amp34
+    confirm(c)
+    fake = c.qa.transport
+    fake.keep_stream_out = True
+    c.live_start("thd")
+    t = time.monotonic() + 2.0
+    while time.monotonic() < t and not (c.live is not None and c.live.error):
+        time.sleep(0.02)
+    assert c.live is not None and limit_words(c.live.error)
+    assert c.status()["outputOn"] is None and _withdrawn_for_the_limit(c)
+    assert c.live.public()["running"] is False
+    from qa403 import protocol as P
+    l, r = P.deinterleave_out(b"".join(fake.stream_out))
+    assert not any(l[-2 * P.CHUNK_FRAMES:]) and not any(r[-2 * P.CHUNK_FRAMES:])     # it ended in silence
+
+
+def test_a_level_sweep_that_climbs_to_the_inputs_limit_isnt_stopped_by_it(amp34):
+    # the sweep stops itself short of the inputs' limit from what each step read: a step at it (+29.0 dBV, 39.9 V peak)
+    # is no block past it, and the hookup holds
+    c = amp34
+    c.patch_settings({"tvl": {"from": -12.0, "to": 0.0, "step": 1.0, "fft": 8192, "range": 42}})
+    confirm(c)
+    j = c.wait_job(c.run("tvl")["id"], 120)
+    assert j["state"] == "done" and len(j["runIds"]) == 1
+    assert c.qa.input_over is None and c.hookup_info()["confirmed"] and "inputLimit" not in c.alerts
+
+
+def test_the_words_say_what_the_inputs_limit_keeps_to():
+    """The help promised 'never' more than 40 V peak on an input; what is kept is the stop after the first block past it."""
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    topics = json.loads((root / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]
+    rng, ceiling = " ".join(topics["range"]["paras"]), " ".join(topics["ceiling"]["paras"])
+    assert "never sets a level" not in rng and "the first block that reads more than 40 V peak" in rng and "withdraws the hookup" in rng
+    assert "always knows" not in ceiling and "the hookup is asked again" in ceiling
+    assert "asks for the hookup again" in " ".join(topics["hb_safety"]["paras"])
+    assert "The analyzer’s inputs read more than they take" in " ".join(topics["alerts"]["paras"])
+    doc = (root / "docs" / "api.md").read_text(encoding="utf-8")
+    assert "`inputLimit`" in next(x for x in doc.splitlines() if x.startswith("| `alerts` |"))
+    assert "Hookup withdrawn: IN L read" in doc
+    pages = (root / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
+    assert 'data-kind="inputLimit"' in pages and "al.inputLimit.where" in pages
+    assert Controller.ALERT_TEXT["inputLimit"].startswith("The analyzer's inputs read more than they take")

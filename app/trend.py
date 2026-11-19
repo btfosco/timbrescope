@@ -199,6 +199,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 cancelled = True
                 break
             blk = sess.next_block()
+            past = getattr(qa, "input_over", None)
+            if past is not None and tone:
+                # a block read past what the analyzer's inputs take: the stream has silenced the outputs, and the run ends
+                # here rather than read on without its tone
+                raise E.MeasureError(past["words"])
             if blk is None:
                 break
             if not blk.settled:

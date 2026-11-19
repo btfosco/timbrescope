@@ -540,6 +540,7 @@ class LiveBench:
                 return                                 # stopped meanwhile: whoever stopped it owns the outputs now
             try:
                 self.error, self.probing = str(e), None
+                self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")    # a probe block past the inputs' limit
                 if isinstance(e, Unplugged):
                     self.ctl._lost(self.qa)
                 try:
@@ -562,6 +563,7 @@ class LiveBench:
             except Exception as e:
                 self.error, self.probing = str(e), None
                 self.qa.disarm()
+                self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
                 self.ctl._bump()
                 return
             self.drive, self.probing, self.session = drive, None, session
@@ -600,6 +602,23 @@ class LiveBench:
                     if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
                         self.ctl._lost(self.qa)
                     self.ctl._bump()
+                return
+            if getattr(self.qa, "input_over", None) is not None:
+                # a block read past what the analyzer's inputs take: the session has faded its outputs out and the driver
+                # is disarmed; live stops, saying why, and the hookup is asked again
+                if not self._lock_unless_stopped(session):
+                    return                            # stopped meanwhile: the next thing to play is refused, and says why
+                try:
+                    if self.session is session:
+                        self.session = None
+                        try:
+                            session.stop()
+                        except Exception:
+                            pass
+                        self.error = self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
+                        self.ctl._bump()
+                finally:
+                    self.ctl.lock.release()
                 return
             if blk is None:
                 return
@@ -1666,7 +1685,26 @@ class Controller:
             self.session.save()
 
     ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data", "glitch": "Live mode caught a glitch",
-                  "ranged": "A transient raised the input range"}
+                  "ranged": "A transient raised the input range",
+                  "inputLimit": "The analyzer's inputs read more than they take"}
+
+    def _input_limit_hit(self, qa, where: str, job: Optional["Job"] = None) -> Optional[str]:
+        """(The lock held.) After anything that played: when a block read past what the analyzer's inputs take, the
+        driver has stopped the outputs (qa.input_over); the first time it is seen here the hookup is withdrawn, so nothing
+        plays again until it is confirmed afresh, and the log and the alerts say why. The words, or None."""
+        over = getattr(qa, "input_over", None) if qa is not None else None
+        if not isinstance(over, dict):
+            return None
+        if not over.get("told"):
+            over["told"] = True
+            self._alert("inputLimit", f"{where}: {over['read']}")
+            self.hookup = None
+            self._log("hookup", f"Hookup withdrawn: {over['read']}, more than the analyzer's inputs take "
+                                f"({E.INPUT_PEAK_LIMIT_V:g} V peak). Lower the level, or put a divider before them "
+                                "(Signal path), then confirm the hookup again.",
+                      **({"job": job.id} if job is not None else {}))
+            self._bump()
+        return over["words"]
 
     def _alert(self, kind: str, where: str, n: int = 1) -> None:
         """Count a clip or a drop (the lock held): the first of a kind goes in the log, every one in the count."""
@@ -2163,6 +2201,8 @@ class Controller:
             if not isinstance(checks, list) or len(checks) != len(info["checks"]) or not all(c is True for c in checks):
                 raise ApiError(400, "hookup_incomplete", f"Confirm all {len(info['checks'])} checks (a list of true values, in order).")
             self.hookup = {"key": info["key"], "at": _now(), "by": who}
+            if self.qa is not None and getattr(self.qa, "input_over", None) is not None:
+                self.qa.input_over = None              # stopped for a block past the inputs' limit: the outputs may play again
             w = ST.wiring(self.settings["path"])
             sess = self.settings["session"]
             what = "nothing between (loopback)" if sess["dut"] == "none" else (sess["device"].strip() or "a device")
@@ -2301,9 +2341,15 @@ class Controller:
                 except NotArmed:
                     if job.cancel.is_set() and not job.cancel_why:
                         break                          # Stop disarmed the outputs mid-pass: the pass before is the last
+                    over = getattr(qa, "input_over", None)
+                    if over is not None:               # a block past the inputs' limit stopped them: the pass before is the last
+                        job.cancel_why = over["words"]
+                        break
                     raise
                 finally:
                     qa.disarm()
+                    with self.lock:                    # a block past the inputs' limit: the hookup is asked again
+                        self._input_limit_hit(qa, f"{ST.TITLES[m]}, Repeat", job)
                 raw.meta["analyzer"] = self.analyzer_record(qa)
                 results = E.ANALYSE[m](raw, self._paired(m, snap))
                 with self.lock:
@@ -2312,6 +2358,10 @@ class Controller:
                     self.current[m], self._results[m] = None, results       # on show, not yet a run
                     self._bump()
                 if raw.meta.get("cancelled"):
+                    break
+                over = getattr(qa, "input_over", None)
+                if over is not None:                   # this pass read past the inputs' limit: it is the last, kept
+                    job.cancel_why = over["words"]
                     break
             with self.lock:
                 if last is not None:                     # the last pass is kept
@@ -5693,6 +5743,8 @@ class Controller:
                             qa.disarm()
                             if m == "pop" and hasattr(demo_fake, "thumps"):
                                 demo_fake.thumps = []
+                            with self.lock:            # a block past the inputs' limit: the hookup is asked again
+                                self._input_limit_hit(qa, ST.TITLES[m], job)
                         if job.cancel.is_set() and not raw.meta.get("cancelled"):
                             # stopped while its one block played out (Frequency response, Square & triangle): cancelled,
                             # as every other measurement is, not kept as a whole run (a sweep cut short is kept: below)

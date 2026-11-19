@@ -142,7 +142,7 @@ class Client:
         return self.request("POST", "/api/v1/hookup/revoke", {})
 
     def clear_alerts(self, kind=None):
-        """Clear the sticky warnings: {kind?: clipped|dropped|glitch|ranged} (none: all of them)."""
+        """Clear the sticky warnings: {kind?: clipped|dropped|glitch|ranged|inputLimit} (none: all of them)."""
         return self.request("POST", "/api/v1/alerts/clear", {"kind": kind} if kind else {})
 
     @staticmethod
