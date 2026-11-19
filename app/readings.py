@@ -769,9 +769,16 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                     return "< " + _fmt(_outward(x.get("floorWorst"), 0, True), 0, "dB") + ", below the noise"
                 rows.append(["Crosstalk at the tones, worst, L→R / R→L", xt("LR"), xt("RL")])
         elif std == "NPR":
-            both("NPR, worst notch", "npr", 2, "dB")
+            # a notch a hum line fills: its NPR is at least the figure ("> "), and the row says why
+            for c in "LR":
+                _keep(rows, "NPR, worst notch", c, (ch.get(c) or {}).get("npr"))
+            rows.append(["NPR, worst notch"] + [("> " if (ch.get(c) or {}).get("nprAtLeast") and (ch.get(c) or {}).get("npr") is not None else "")
+                                                + _cell((ch.get(c) or {}).get("npr"), 2, "dB") for c in "LR"])
             for i, nt in enumerate(((ch.get("L") or ch.get("R") or {}).get("notches")) or []):
-                rows.append([f"  notch at {_hz(nt['hz'])}"] + [_fmt((((ch.get(c) or {}).get("notches") or [{}] * 3)[i] or {}).get("npr"), 1, "dB") for c in "LR"])
+                cells = [(((ch.get(c) or {}).get("notches") or [{}] * 3)[i] or {}) for c in "LR"]
+                hummed = any(x.get("nprAtLeast") for x in cells)
+                rows.append([f"  notch at {_hz(nt['hz'])}" + (" (a hum line in it)" if hummed else "")]
+                            + [("> " if x.get("nprAtLeast") and x.get("npr") is not None else "") + _fmt(x.get("npr"), 1, "dB") for x in cells])
             both("RMS level", "rms", 1, "dBV")
         else:
             # a reading below the noise is "<" the bound it is under, as the tiles show it: the IMD under its bound, and

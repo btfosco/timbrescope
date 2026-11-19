@@ -442,6 +442,71 @@ def hum_in_tdn(g: dict) -> bool:
     return (g or {}).get("mtHum", "Included") != "Left out"
 
 
+NPR_BESIDE = 4                       # NPR: mains multiples within this many notch widths beside a notch are fitted on its bins
+
+
+def _npr_hum(X: np.ndarray, n: int, fs: int, mains: float, notches: list) -> Tuple[np.ndarray, np.ndarray, List[List[dict]]]:
+    """NPR: the device's hum lines taken out of the block's transform `X`. A notch's own bins hold nothing played, only
+    the device's products and noise besides any hum, so the lines are fitted there: those inside a notch found and their
+    frequency refined by hum_out (on every notch's bins), those outside one but within NPR_BESIDE notch widths of it (their
+    own bins hold the played noise; their skirt alone falls in the notch) at the multiple itself, added one at a time, the
+    one that lowers what is left most while it stands clear of it by the F gate for MT_HUM_FALSE across the multiples
+    tried. Each notch's lines are then fitted together on its bins, and every line taken out of every bin. Returns (X
+    without them, hum_out's unsure mask, per notch [{hz, dbv, power, nu, left}]: a line hum_out left isn't taken out)."""
+    hz = fs / n
+    inn = np.zeros(len(X), dtype=bool)
+    for _fc, a, b in notches:
+        inn[a:b + 1] = True
+    top = max(b for _fc, _a, b in notches) * hz + mains
+    _R, found, unsure, _sd = hum_out(X, n, fs, mains, inn, top)
+    tried = []
+    for _fc, a, b in notches:
+        w = b - a + 1
+        tried.append([h for h in range(1, int((b + NPR_BESIDE * w) * hz / mains) + 2)
+                      if (a - NPR_BESIDE * w <= h * mains / hz < a - MT_HUM_NEAR or b + MT_HUM_NEAR < h * mains / hz <= b + NPR_BESIDE * w)
+                      and not any(abs(ln["nu"] - h * mains / hz) < MT_HUM_NEAR for ln in found)])
+    total = sum(len(t) for t in tried)
+    p_false = round(MT_HUM_FALSE / total, 15) if total else 1.0
+    kall = np.arange(len(X))
+    fits: List[List[Tuple[dict, complex]]] = [[] for _ in notches]
+    per: List[List[dict]] = [[] for _ in notches]
+    for _pass in range(2):           # a loud line beside one notch reaches the others: each is read with the others' lines out
+        for i, ((_fc, a, b), cands) in enumerate(zip(notches, tried)):
+            w = b - a + 1
+            k = np.arange(a, b + 1)
+            y = X[k] - sum((_line_at(c, ln["nu"], k, n) for j in range(len(notches)) if j != i for ln, c in fits[j]), np.zeros(len(k), dtype=complex))
+            mine = [dict(ln) for ln in found if a - NPR_BESIDE * w <= ln["nu"] <= b + NPR_BESIDE * w]
+            fit = [ln for ln in mine if not ln["left"]]
+
+            def rss(nus):
+                return float(np.sum(np.abs(_fit_lines(y, k, nus, n)[1]) ** 2)) if nus else float(np.sum(np.abs(y) ** 2))
+            cands = list(cands)
+            while cands and len(k) - len(fit) - 1 >= 4:
+                base = [ln["nu"] for ln in fit]
+                r0 = rss(base)
+                best, score = None, 0.0
+                for h in cands:
+                    r1 = rss(base + [h * mains / hz])
+                    ratio = (r0 - r1) / (r1 / (len(k) - len(fit) - 1)) if r1 > 0 else math.inf
+                    if ratio > f_gate(p_false, 1, len(k) - len(fit) - 1) and ratio > score:
+                        best, score = h, ratio
+                if best is None:
+                    break
+                cands.remove(best)
+                fit.append({"hz": E.num(best * mains, 4), "nu": best * mains / hz, "left": False})
+                mine.append(fit[-1])
+            fits[i] = []
+            if fit:
+                cs = _fit_lines(y, k, [ln["nu"] for ln in fit], n)[0]
+                for c, ln in zip(cs, fit):
+                    pw = 2 * abs(complex(c)) ** 2                    # c = A/2 for a sine A cos(...): its RMS volts squared
+                    ln.update(power=pw, dbv=E.num(M.db_power(pw), 3) if pw > 0 else None)
+                    fits[i].append((ln, complex(c)))
+            per[i] = mine
+    R = X - sum((_line_at(c, ln["nu"], kall, n) for f in fits for ln, c in f), np.zeros(len(X), dtype=complex))
+    return R, unsure, per
+
+
 def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float,
                      mains: Optional[float] = None, channels: int = 2, hum_in: bool = True) -> dict:
     """TD+N and the tones' levels (Multitone), or the NPR in each notch, from one block of a signal that repeats once
@@ -535,32 +600,73 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         rows = []
         played = np.zeros(len(p), dtype=bool)
         played[ks] = True
-        for fc, a, b in plan["notches"]:
-            # a device's hum lines inside a notch would read as distortion: bins within NPR_MAINS_BINS of a mains
-            # multiple (either side) are left out of the notch's power. Every notch holds some: on 50 Hz mains 250 Hz,
-            # 950-1050 Hz and 3800-4200 Hz; on 60 Hz, 240 Hz, 960 and 1020 Hz, and 3780-4200 Hz
-            keep = np.ones(b - a + 1, dtype=bool)
+        # a device's hum lines aren't periodic in the block: through the rectangular window a line's skirt fills a notch
+        # (and reaches the others), read as distortion (a -90 dBV line at 240 Hz read the 250 Hz notch 36 dB low). The
+        # notches' own bins hold nothing played, only the device's products and noise besides any hum: the lines in them
+        # are fitted there and taken out of every bin (hum_out), and those within a notch's width beside one at the
+        # multiple itself (their skirt alone falls in the notch)
+        pr, unsure, per = p, np.zeros(len(p), dtype=bool), [[] for _ in plan["notches"]]
+        if mains:
+            R, unsure, per = _npr_hum(X, n, fs, mains, plan["notches"])
+            pr = np.abs(R / (n / 2)) ** 2 / 2
+        for (fc, a, b), mine in zip(plan["notches"], per):
+            # bins within NPR_MAINS_BINS of a mains multiple (either side): where no line was taken out of the notch, they
+            # are left out of its power, so a line too weak to fit isn't read; on 50 Hz mains 250 Hz, 950-1050 Hz and
+            # 3800-4200 Hz, on 60 Hz 240 Hz, 960 and 1020 Hz, and 3780-4200 Hz
+            width = b - a + 1
+            keep = np.ones(width, dtype=bool)
             if mains:
                 for k in range(a, b + 1):
                     if abs(k * hz - round(k * hz / mains) * mains) <= NPR_MAINS_BINS * hz and round(k * hz / mains) >= 1:
                         keep[k - a] = False
-            inside = float(p[a:b + 1][keep].mean()) if keep.any() else float(p[a:b + 1].mean())
-            # a hum line in the notch that isn't periodic in the block leaks past the bins left out (the rectangular
-            # window's skirts): where the bins left out hold NPR_HUM_OVER_DB more than the rest, the notch is marked
-            hum_in = bool((~keep).any() and keep.any() and float(p[a:b + 1][~keep].mean()) > 10 ** (NPR_HUM_OVER_DB / 10) * inside)
+            taken = [ln for ln in mine if not ln["left"]]
+            pn = pr[a:b + 1]
+            hum_unknown = False
+            if taken:
+                # a line taken out: every bin is read but those where the fit is too unsure (beside a line's peak)
+                read = ~unsure[a:b + 1]
+                if not read.any():
+                    read = np.ones(width, dtype=bool)
+            elif keep.any():
+                read = keep
+            else:
+                # every bin lies near a multiple (a small notch on coarse bins): all are read, and hum there can't be
+                # told from distortion
+                read = np.ones(width, dtype=bool)
+                hum_unknown = bool(mains)
+            # (each line fitted on the notch's bins takes two of their degrees of freedom: what is left is scaled back up)
+            inside = float(pn[read].sum()) / max(1.0, float(read.sum()) - len(taken))
+            # a line still there (none could be fitted, or the fit left it, and its bins near a multiple stand
+            # NPR_HUM_OVER_DB over the notch's far bins): the hum fills the notch, not distortion, and the NPR is at
+            # least the figure read
+            near_hum = bool((~keep).any() and keep.any() and float(pn[~keep].mean()) > 10 ** (NPR_HUM_OVER_DB / 10) * float(pn[keep].mean()))
+            at_least = near_hum
+            hum_hz = None
+            if at_least:
+                left = [ln for ln in mine if ln["left"]]
+                if left:
+                    hum_hz = left[0]["hz"]
+                else:
+                    mults = sorted({int(round(k * hz / mains)) for k in range(a, b + 1) if not keep[k - a]})
+                    hum_hz = E.num(max(mults, key=lambda h: float(pr[[k for k in range(a, b + 1) if round(k * hz / mains) == h and not keep[k - a]]].mean())) * mains, 4)
+            hp = sum(ln["power"] for ln in taken)
             # The noise's density beside the notch: what was played within a notch's width either side of it. The noise
             # is pink, so the whole band's mean density (which this used) is 10.8 dB under what is played at 250 Hz and
             # 1.3 dB over it at 4 kHz, and the ratio was off by as much.
-            width = b - a + 1
             near = np.zeros(len(p), dtype=bool)
             near[max(a - width, 0):a] = True
             near[b + 1:b + 1 + width] = True
             near &= played
             dens = float(p[near].mean()) if near.any() else 0.0
             rows.append({"hz": E.num(fc, 4), "npr": E.num(10 * math.log10(dens / inside), 2) if inside > 0 and dens > 0 else None,
-                         "densBeside": dens, "mainsBinsOut": int((~keep).sum()), "humIn": hum_in})
+                         "densBeside": dens, "mainsBinsOut": int((~read).sum()), "bins": int(read.sum()),
+                         "humIn": bool(mine or at_least), "humDbv": E.num(M.db_power(hp), 3) if hp > 0 and not at_least else None,
+                         "humHz": hum_hz, "nprAtLeast": at_least, "humUnknown": hum_unknown})
         nprs = [r["npr"] for r in rows if r["npr"] is not None]
-        out.update(imd=E.num(-min(nprs), 3) if nprs else None, npr=E.num(min(nprs), 2) if nprs else None, notches=rows)
+        worst = min((r for r in rows if r["npr"] is not None), key=lambda r: r["npr"], default=None)
+        bound = bool(worst and worst["nprAtLeast"])
+        out.update(imd=E.num(-min(nprs), 3) if nprs else None, npr=E.num(min(nprs), 2) if nprs else None, notches=rows,
+                   nprAtLeast=bound, imdAtMost=bound)
     return out
 
 
@@ -1772,6 +1878,20 @@ def _crossing_1pct(steps: List[dict], c: str, thr: float = -40.0, load: float = 
     return {"dbv": None, "volts": None, "watts": None, "between": ends}, None
 
 
+def _npr_clear_size(fs: int, n: int, fc: float, mains: float) -> str:
+    """Words naming the smallest FFT size, from `n` up, that leaves at least half the notch at `fc` clear of the bins
+    within NPR_MAINS_BINS of a mains multiple."""
+    for size in (32768, 65536, 131072, 262144):
+        if size <= n:
+            continue
+        hz = fs / size
+        a, b = int(math.ceil(fc * 2 ** (-NPR_WIDTH / 2) / hz)), int(math.floor(fc * 2 ** (NPR_WIDTH / 2) / hz))
+        clear = sum(1 for k in range(a, b + 1) if not (abs(k * hz - round(k * hz / mains) * mains) <= NPR_MAINS_BINS * hz and round(k * hz / mains) >= 1))
+        if b >= a and clear * 2 >= b - a + 1:
+            return f"; {size} points or more leave bins clear"
+    return "; a lower rate leaves bins clear"
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta, fs = raw.meta, raw.fs
     std, f1, f2 = meta["std"], meta["f1"], meta["f2"]
@@ -1846,7 +1966,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             continue
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
-        extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders", "orderBounds", "hum", "humLeft",
+        extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "nprAtLeast", "notches", "rms", "orders", "orderBounds", "hum", "humLeft",
                                       "imdHum", "imdNoHum", "bands") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "summing": last.get("summing"), "seenDb": last.get("seenDb"), "productsRead": last.get("productsRead"),
@@ -1908,7 +2028,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             return pct(None, ub)
         return pct(v) + (f" (< {W.pct_of_db(ub)} with what is under the noise)" if ub is not None and ub - v >= RANGE_DB else "")
     if std == "NPR" and single:
-        summary = "NPR " + " / ".join(f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
+        # a hum line filling the worst notch: its NPR is at least the figure
+        summary = "NPR " + " / ".join(("> " if chans[c].get("nprAtLeast") else "") + f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
     else:
         summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(
             (single_of(chans[c]) if single else worst_of(chans[c])) for c in on)
@@ -1935,6 +2056,21 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                 f"searches): {where} left out of TD, the even and odd orders and the noise"
                                 + ("" if how["hum_in"] else ", and of TD+N, which leaves the hum out")
                                 + ", and the hum isn't given.", []).append(c)
+        checks += [{"level": "warn", "text": " and ".join(cs) + ": " + t} for t, cs in said.items()]
+    if std == "NPR" and meta.get("plan") and raw.arrays["L"].shape[-1] > 0:
+        said = {}
+        n_fft = raw.arrays["L"].shape[-1]
+        for c in on:
+            for nt in chans[c].get("notches") or []:
+                if nt.get("nprAtLeast") and nt.get("npr") is not None:
+                    t = (f"the {W.hz(nt['hz'])} notch holds a hum line" + (f" near {W.hz(nt['humHz'])}" if nt.get("humHz") is not None else "")
+                         + f": its NPR is at least {nt['npr']:.1f} dB; the hum, not distortion, fills it.")
+                elif nt.get("humUnknown"):
+                    t = (f"at {W.hz(fs)} on {n_fft} points the {W.hz(nt['hz'])} notch is {nt['bins']} bins, every one within {NPR_MAINS_BINS} of a "
+                         f"{mains:g} Hz multiple: hum there can't be told from distortion" + _npr_clear_size(fs, n_fft, float(nt["hz"]), mains) + ".")
+                else:
+                    continue
+                said.setdefault(t, []).append(c)
         checks += [{"level": "warn", "text": " and ".join(cs) + ": " + t} for t, cs in said.items()]
     if std == "SMPTE" and mains and abs(float(f1) - mains) < 2.0:
         checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "
