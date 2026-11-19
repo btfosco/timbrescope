@@ -128,6 +128,38 @@ def test_the_creator_shows_what_a_step_that_sets_its_own_level_plays_beside_it(a
     assert c.schema()["alone"] == {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
 
 
+def test_the_creator_gives_a_noise_step_s_own_limit_the_unit_the_run_grades_it_in(app):
+    """A noise step's own limit is a level in dBV unless the step or its saved setup sets The limit grades to the S/N.
+    On a page left grading the S/N, the creator showed such a limit in dB (the page's grade) while the run graded it as a
+    level, so an S/N floor of 60 passed every device as noise at most +60 dBV. The creator now gives each step's limit the
+    unit the run grades it in (as the app's own limit_unit and step_patch work it out), its grade tagged With its limit."""
+    from app import recipes as RC
+    c, ctl, tmp = app
+    c.new_project("Creator", dut="none")
+    ctl.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": -46.0}})
+    ctl.save_preset("noise", "SNR", {"grade": "S/N against the reference"})
+    steps = [{"name": "Own limit", "meas": "noise", "limit": 60},
+             {"name": "Saved setup's S/N", "meas": "noise", "limit": 60, "preset": "SNR"},
+             {"name": "Its own S/N", "meas": "noise", "limit": 60, "settings": {"noise": {"grade": "S/N against the reference"}}},
+             {"name": "The project's", "meas": "noise"}]
+    raw = {"name": "Noise limits", "session": {"dut": "none"}, "steps": steps}
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'a.json'); QA.S.ui.creator = cr;"
+              " return [0, 1, 2, 3].map(function (i) { cr.open = i; var v = QA.creator.view(), u = /aria-label=\"The step’s limit, ([^\"]*)\"/.exec(v);"
+              " var x = QA.creator.ctx(cr, i), t = x.tag('noise', 'grade'); return [u && u[1], x.S.noise.grade, t && t.text]; });")
+    assert ans == [["dBV", "Level", "With its limit"], ["dB", "S/N against the reference", "The page’s"],
+                   ["dB", "S/N against the reference", "Set here"], ["dB", "S/N against the reference", "The page’s"]]
+    presets = ctl.store.presets()
+    assert [RC.limit_unit("noise", s.get("settings") or {}, RC.kept_settings(s, presets)) for s in steps[:3]] == ["dBV", "dB", "dB"]
+    # and the run grades each as the creator says
+    rid = c.save_recipe(dict(raw, steps=steps[:3]))["id"]
+    ctl.connect()
+    info = ctl.hookup_info()
+    ctl.confirm_hookup([True] * len(info["checks"]), by="the creator test")
+    job = c.run_recipe(rid, wait=True, timeout=120, show=False)
+    assert job["state"] == "done"
+    assert [r["verdict"]["atLeast"] for r in job["results"]] == [False, True, True]
+
+
 # -- the Recipes page: the run on show, one way of drawing it ---------------------------------------------------------------
 TWO = {"name": "Two steps", "session": {"dut": "device"},
        "steps": [{"name": "A quick reading", "meas": "thd", "base": "defaults", "settings": {"thd": {"fft": 8192}}},
@@ -225,7 +257,8 @@ def test_the_recipe_card_says_a_marginal_pass_a_step_s_warnings_and_a_fail_at_an
 
 def test_with_limits_off_the_recipe_card_neither_shows_nor_counts_a_step_graded_against_the_project_s_limit(app):
     """Audit consistency-01-b6-2: limits off as the run starts, a step taking the project's limit isn't graded (recipes2-8:
-    no verdict): the card, kept or live, reads No limit for it and counts it neither way."""
+    no verdict): the card, kept or live, reads Limits off for it (not No limit: the project has one, and the step's page
+    grades its run against it once limits are on) and counts it neither way."""
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(limits={"on": False, "thd": -150.0})
@@ -235,9 +268,10 @@ def test_with_limits_off_the_recipe_card_neither_shows_nor_counts_a_step_graded_
     kept = c.recipe_runs()[-1]
     assert kept["steps"][0]["pass"] is None and (kept["passed"], kept["failed"]) == (0, 0)
     ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
-    assert "✕ Fail" not in ans["card"] and "No limit" in ans["card"] and " failed" not in ans["card"] and " failed" not in ans["line"]
+    assert "✕ Fail" not in ans["card"] and ">Limits off<" in ans["card"] and "No limit" not in ans["card"]
+    assert " failed" not in ans["card"] and " failed" not in ans["line"]
     live = run(tmp, c, ctl, "var st = QA.S.server; st.recipeRuns = []; return QA.recipeRunCard(st);")
-    assert "✕ Fail" not in live and "No limit" in live and " failed" not in live
+    assert "✕ Fail" not in live and ">Limits off<" in live and "No limit" not in live and " failed" not in live
 
 
 # a number and its unit kept together; a word that only starts like a unit, or a lone number, left as it is
@@ -865,6 +899,31 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")))
     assert "At 1 kHz L &gt;110 dB the leak at one tone beside it is below the noise" in t, t
     assert "At 10 kHz L &gt;121 dB the leak is below the noise" in t, t
+
+
+def test_a_mark_beside_a_tone_made_a_bound_by_hum_says_the_hum_not_below_the_noise(app):
+    """channels-04-b6-1: a 60 Hz device with Mains 50 Hz: the 63 Hz tone read the other family's hum and is a bound,
+    yet 'At 50 Hz' said 'the leak at one tone beside it is below the noise'. Now it names the hum, from the mark's own
+    flag or, for a run stored before it, from the graph's lists (crosstalk likewise)."""
+    c, ctl, tmp = app
+    c.new_project("Hum marks")
+    at = {"hz": 50.0, "db": None, "floor": 79.83, "tones": [41.0156, 62.9883], "mixed": True}
+    for mark, graph in ((dict(at, hum=True), {"hum": [], "mainsOther": []}), (at, {"hum": [], "mainsOther": [62.9883, 124.5117]})):
+        cm = {"channelsPlayed": "L", "graph": {"L": graph, "R": None},
+              "channels": {"L": {"worst": {"db": 62.3, "hz": 12500, "bound": False}, "floorWorst": 121.0, "counted": 2,
+                                 "at50": mark, "at60": mark, "at1k": None, "at10k": None, "at20k": None}, "R": None}}
+        c.set(noise={"mains": 50})
+        t = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');")
+        t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")))
+        assert "At 50 Hz L &gt;79 dB a bound: the hum at a tone beside it" in t, t
+        assert "below the noise" not in t[t.find("At 50 Hz"):t.find("At 1 kHz")], t
+    d = {"f": [950.0, 1000.0, 10000], "db": [-120.0, None, -110.0], "floor": [-140, -140, -140], "bound": [-131.0, -100.4, -131.0],
+         "driven": [0, 0, 0], "at10k": None, "at20k": None, "hum": [1000.0], "mainsOther": [],
+         "at1k": {"hz": 1000, "db": None, "floor": -100.4, "bound": True, "mixed": True, "hum": True},
+         "worst": {"hz": 10000, "db": -110.0, "bound": False}, "counted": 2, "boundMax": -100.4, "floorBest": -140}
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": d}, "level": -10}) + " }; return QA.tiles('xtalk');")
+    one = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")[t.find("At 1 kHz"):t.find("At 10 kHz")]))
+    assert "&lt; -100 dB a bound: the hum at a tone beside it" in one and "below the noise" not in one, one
 
 
 def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
@@ -2626,3 +2685,20 @@ def test_impedance_tiles_print_a_negative_r_in_ohms_and_l_or_c_without_exponents
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
     assert t.count("1 kHz not in the sweep") == 3 and "—°" not in t, t
     assert run(tmp, c, ctl, "return [QA.si(9.998e-07, 'F'), QA.si(0.9996, 'H'), QA.si(-4.7e-11, 'F'), QA.si(0, 'J')];") == ["1 µF", "1 H", "−47 pF", "0 J"]
+
+
+def test_a_stepped_response_on_the_right_channel_alone_counts_its_tones_in_the_chip(app):
+    """response2-10: the chip counted the left channel's points, and a stepped run keeps points only for the channel
+    that played: 'Stepped: 0 tones' over twelve dots."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(path={"chan": "Right"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set(fr={"method": "Stepped", "ppo": "1", "level": -10.0, "range": 6})
+    c.run("fr", wait=True)
+    got = c.results("fr")
+    assert len(got["results"]["graph"]["R"]["f"]) == 12
+    body = """QA.S.results.fr = %s; QA.S.server.view.page = 'fr'; QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); return QA.graph.model().chip;"""
+    chip = run(tmp, c, ctl, body % json.dumps(got), ui={"view": "Gain"})
+    assert chip.startswith("Stepped: 12 tones"), chip

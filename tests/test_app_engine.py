@@ -1442,7 +1442,7 @@ def test_level_and_distortion_crosstalk_on_noise_alone_counts_nothing_and_its_bo
 
 
 def test_an_input_the_generator_did_not_play_has_no_gain_volts_or_watts(qa):
-    # Channels that play = Left: R holds crosstalk and noise; its level and THD stay (the other input shows crosstalk),
+    # Channels that play = Left: R holds crosstalk and noise; its level and noise stay (the other input shows crosstalk),
     # but a gain read off its floor (about -150 dB), and volts and watts, are not figures of the device
     s = cfg(thd={"level": -6.0, "fft": 16384, "range": 0}, path={"chan": "Left"})
     raw, r = run(qa, "thd", s)
@@ -1450,4 +1450,41 @@ def test_an_input_the_generator_did_not_play_has_no_gain_volts_or_watts(qa):
     L, R = r["channels"]["L"], r["channels"]["R"]
     assert L["gain"] == pytest.approx(0.0, abs=0.02) and L["volts"] is not None
     assert R["gain"] is None and R["volts"] is None and R["watts"] is None
-    assert R["level"] is not None and R["thdn"] is not None
+    # nor its THD, THD+N, SNR, SINAD or harmonics: noise and crosstalk over a tone it never had (R read THD+N +35.9 dB,
+    # SNR -35.9 dB); its plain levels stand
+    for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdnLevel", "fundamental", "phase"):
+        assert R[k] is None, k
+    assert R["harmonics"] == [] and R["playing"] is False
+    assert R["level"] is not None and R["rmsWide"] is not None and R["noiseLevel"] is not None
+    assert L["thdn"] is not None and L["snr"] is not None
+    assert "/" not in r["summary"], r["summary"]                              # 'THD+N -75.0 dB', not '-75.0 / 35.9 dB'
+
+
+def test_a_response_gives_an_input_the_generator_did_not_play_no_gain_flatness_or_phase(qa):
+    """Channels that play = Left: R read 'Gain at 1 kHz' -69.8 dB and a flatness of -36 / +35 dB off its own noise.
+    With the right input as the reference R is read whatever played, and keeps its readings."""
+    s = cfg(fr={"len": 65536, "level": -10.0, "range": 6}, path={"chan": "Left"})
+    raw, r = run(qa, "fr", s)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["gain1k"] is not None and L["flatMin"] is not None and L["playing"] is True
+    for k in ("gain1k", "gainRef", "flatMin", "flatMax", "phase20", "phase20k", "gd20us", "pd20kUs", "corners"):
+        assert R[k] is None, k
+    assert R["playing"] is False and all(a["gain"] is None and a["phase"] is None for a in R["at"])
+    # IN R listening at the device's input (here the left output itself), the reference: read, and kept, everywhere
+    from app import plots
+    from app.readings import readings_rows
+    import matplotlib.pyplot as plt
+    q2 = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT L±"}), settle_s=0.0, input_wiring="balanced")
+    q2.connect()
+    q2.arm(0.0, output="balanced")
+    s2 = cfg(fr={"len": 65536, "level": -10.0, "range": 6, "ref": "Right input"}, path={"chan": "Left"})
+    raw2, r2 = run(q2, "fr", s2)
+    assert r2["reference"] == "Right input" and r2["channelsPlayed"] == "L"
+    assert r2["channels"]["R"]["gain1k"] is not None and r2["channels"]["R"]["flatMin"] is not None
+    rows = {x[0]: x for x in readings_rows("fr", r2)}
+    assert rows["Gain at 1 kHz"][2] != "—", rows["Gain at 1 kHz"]
+    fig = plt.figure()
+    ax = fig.add_axes([0.1, 0.1, 0.8, 0.8])
+    plots.draw(ax, "fr", dict(r2, graph={k: v for k, v in r2["graph"].items() if k != "rel"}), s2, "gain")
+    assert "IN R" in [ln.get_label() for ln in ax.lines]
+    plt.close(fig)

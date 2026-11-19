@@ -394,7 +394,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                        drv: {"xtalk": E.num(M.db_power(max(pv, nv) / pd), 2), "level": E.num(M.db_power(pd), 3)}})
     for k, drv in enumerate("LR"):
         res = SW.frequency_sweep(qa, pts, lv[drv][1], n=n, channels=drv, input_range=rng, gain_guess_db=lv[drv][2], dwell_s=float(g["dwell"]),
-                                 keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
+                                 keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s), stop_level_why=E.limit_words(s)[1],
                                  on_step=lambda st, drv=drv: feed(st, drv),
                                  progress=lambda i, m, v, k=k, drv=drv: ctx.progress(i + k * m, 2 * m, f"{drv} driven: {v:g} Hz"),
                                  prove=E.prove_of(s, E.PROBE_HZ if drive is not None else None))    # the driven input proves the tone
@@ -451,6 +451,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # doesn't stand need x over it is the device's own hum as much as leak, and is given as a bound
             spectra = E.step_spectra(raw.arrays[drv + vic], fs, WINDOW)
             steady = E.steady_lobes(spectra, [st["f"] for st in meta["steps"][drv]], fs, M._LOBE[WINDOW])
+            # and what the mains' own lines put in each tone's lobe through the window's skirt, read from the lines
+            # themselves: a run of fewer steps than the steady test needs still tells the hum from leak
+            skirt = E.hum_skirts(spectra, [st["f"] for st in meta["steps"][drv]], fs, mains, WINDOW)
             # the input humming at the other nominal's multiples (Mains set to 60 on a 50 Hz device): the tones beside
             # those lines read that hum, and are given as bounds whatever they read
             found = E.other_mains(spectra, fs, mains, WINDOW)
@@ -475,7 +478,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # stepped: a tone whose reading the input's steady hum beside it accounts for counts no more (a bound, at least
         # its reading: the hum is in it, so the leak is no more than it)
         hummed = set() if swept else {i for i, (fc, pd, pv, nv, need, nd, _) in enumerate(readings)
-                                      if clear[i] and E.on_steady(pv, nv, steady[i], need)}
+                                      if clear[i] and (E.on_steady(pv, nv, steady[i], need) or skirt[i] * need > pv)}
         off = set() if swept else {i for i in E.other_mains_hits(other.get(drv + vic), [r[0] for r in readings], fs) if heard[i]}
         clear = [ok and i not in hummed and i not in off for i, ok in enumerate(clear)]
         bound = []                                     # what an uncounted reading is under: the floor with the threshold on it
@@ -522,8 +525,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 fl = [bound[i] if db[i] is None else db[i] for i in pair if (bound[i] if db[i] is None else db[i]) is not None]
                 # mixed: one of the two counted, so the bound may be that tone's reading, well over the noise: the words
                 # beside it say a tone beside the mark is under the noise, not that the leak at the mark is
+                # hum: a tone beside the mark is a bound because the input's hum was in its reading, not because nothing
+                # came through there
                 return {"hz": hz, "db": None, "floor": max(fl) if fl else None, "bound": True,
-                        "mixed": any(db[i] is not None for i in pair)}
+                        "mixed": any(db[i] is not None for i in pair),
+                        "hum": any(db[i] is None and (i in hummed or i in off) for i in pair)}
             return {"hz": hz, "db": E.num(E._interp(f, [v if v is not None else -999 for v in db], hz), 2), "floor": None,
                     "dp": min(dps[i] for i in pair)}      # printed no finer than the coarser of its two tones
         # the worst: the worse of the worst counted reading and the highest uncounted bound, and which it is
@@ -617,8 +623,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     hum = sorted({x for d in ("LR", "RL") for x in out[d]["hum"]})
     if hum:
         checks.append({"level": "warn", "text": (
-            f"{len(hum)} tone{'s' if len(hum) > 1 else ''} read no more than the listening input holds there in every step (hum beside "
-            f"{'them' if len(hum) > 1 else 'it'}): given as bounds at {'their' if len(hum) > 1 else 'its'} own reading, not as leak: "
+            f"{len(hum)} tone{'s' if len(hum) > 1 else ''} read no more than the hum beside "
+            f"{'them' if len(hum) > 1 else 'it'} puts there: given as bounds at {'their' if len(hum) > 1 else 'its'} own reading, not as leak: "
             + ", ".join(E.W.hz(x) for x in hum[:6]) + (", …" if len(hum) > 6 else "") + ".")})
 
     def fmt(d):

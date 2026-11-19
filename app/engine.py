@@ -881,6 +881,40 @@ def on_steady(p: float, noise: float, steady: Optional[float], need: float) -> b
     return steady is not None and (steady - noise) * need > p
 
 
+def _hann_kernel(d: float) -> float:
+    """The power a Hann-windowed line puts in a bin d bins from it, against its power in its own centre bin (a long record)."""
+    if abs(abs(d) - 1.0) < 1e-9:
+        return 0.25
+    return float((np.sinc(d) / (1.0 - d * d)) ** 2)
+
+
+def hum_skirts(pwr: np.ndarray, tones: Sequence[float], fs: int, mains: float, window_name: str = "hann") -> List[float]:
+    """For each step's tone: the power the mains' own lines (to HUM_ORDERS) put in its lobe through the window's skirt,
+    each line read from its own lobe (less the noise beside it) in the steps' per-bin median spectrum (a step's own tone
+    stands in one step only). A tone even MAINS_CLEAR_BINS from a 1 mV line reads -50 dB of it, with any number of steps;
+    steady_lobes needs STEADY_MIN_STEPS others to see it. Nothing (0) for a window other than Hann, or no mains."""
+    m = len(tones)
+    if not mains or window_name != "hann" or not m or pwr.shape[0] == 0:
+        return [0.0] * m
+    n = 2 * (pwr.shape[1] - 1)
+    hz, lobe = fs / n, M._LOBE[window_name]
+    med = np.median(pwr, axis=0)
+    lines = []
+    for h in mains_bins(float(mains), fs, n):
+        k = int(round(h))
+        if k - lobe < 1 or k + lobe + 18 >= len(med):
+            continue
+        p = float(med[k - lobe:k + lobe + 1].sum()) - (2 * lobe + 1) * M._local_noise(med, k, lobe) / M._median_factor(1)
+        if p > 0:
+            lines.append((h, p / sum(_hann_kernel(b - h) for b in range(k - lobe, k + lobe + 1))))
+    out = []
+    for f in tones:
+        k = int(round(f / hz))
+        out.append(sum(a * sum(_hann_kernel(b - h) for b in range(max(k - lobe, 1), k + lobe + 1))
+                       for h, a in lines if abs(k - h) > lobe))
+    return out
+
+
 MAINS_OTHER = {50.0: 60.0, 60.0: 50.0}
 MAINS_OTHER_FALSE = 1e-3           # a line of the other family counts where noise alone would pass this often, its positions together
 
@@ -939,8 +973,8 @@ def mains_move_checks(meta: dict, what: str) -> List[dict]:
     mv, dr = meta.get("moved") or [], meta.get("dropped") or []
     if mv:
         out.append({"level": "ok", "text": (
-            f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, to the nearest bin its hum can't reach "
-            f"({MAINS_CLEAR_BINS} bins or more from it), so the device's own hum isn't read as {what}: "
+            f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, to the nearest bin {MAINS_CLEAR_BINS} or more "
+            f"from it, out of the hum line's own lobe (a strong line's skirt reaching further is checked tone by tone): "
             + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
     if dr:
         out.append({"level": "warn", "text": (
@@ -1321,6 +1355,12 @@ def _limit_words(s: dict) -> str:
     if part is not None and part <= INPUT_LIMIT_DBV - max(ext_db(s)):
         return why
     return f"the {INPUT_PEAK_LIMIT_V:g} V peak this app drives the analyzer's inputs to"
+
+
+def limit_words(s: dict) -> Tuple[float, str]:
+    """input_limit_dbv and what sets it, in words for a stop past it: the load's rating or a divider's (an RMS), or the
+    analyzer's inputs (a peak)."""
+    return input_limit_dbv(s), _limit_words(s)
 
 
 def input_limit_dbv(s: dict) -> float:
@@ -2451,6 +2491,40 @@ def transfer_graph(xs: Dict[str, np.ndarray], f0: float, fs: int) -> Optional[di
     return out
 
 
+# What a channel the generator didn't play into has no figure of: its gain, distortion, SNR, SINAD and the harmonics (and
+# for a response its gain, flatness, phase, delays and corners) would be noise and crosstalk over a stimulus it never
+# had. They read None (a dash, 'not playing') on every page and in every export; its plain levels (level, wideband RMS,
+# peaks, noise alone, its density, DC, spurs) stand, because they are so.
+TONE_RELATIVE = ("gain", "thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel",
+                 "phase", "polarity", "made", "fundamental", "volts", "watts", "snrMeasured", "ein", "dynamicRange", "dynamicRangeRef",
+                 "leakageDbc")
+FR_RELATIVE = ("gain1k", "gainRef", "flatMin", "flatMax", "flatSpan", "phase20", "phase20k", "gd20us", "pd20kUs", "corners",
+               "fittedDelayFrames", "extraDelayUs", "cohMean", "cohMin", "cohMinAt")
+
+
+def blank_unplayed(chans: dict, played: str, fr: bool = False) -> None:
+    """Sets the tone-relative readings of each channel not in `played` to None, in place (see TONE_RELATIVE). fr: the
+    response's readings instead (FR_RELATIVE, and the marks' gain and phase), 'playing' kept False. A caller that reads
+    the right input as the reference passes it in `played`."""
+    for c in "LR":
+        ch = chans.get(c)
+        if c in (played or "LR") or not ch:
+            continue
+        if fr:
+            for k in FR_RELATIVE:
+                if k in ch:
+                    ch[k] = None
+            ch["at"] = [dict(a, gain=None, abs=None, phase=None) for a in ch.get("at") or []]
+            ch["playing"] = False
+            continue
+        for k in TONE_RELATIVE:
+            if k in ch:
+                ch[k] = None
+        ch["harmonics"] = []
+        ch["leakageOver"] = False
+        ch["playing"] = False
+
+
 def analyse_thd(raw: Raw, s: dict) -> dict:
     g = s["thd"]
     fs, meta = raw.fs, raw.meta
@@ -2637,6 +2711,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     checks += other_mains_check(chans, mains_seen, float(s["noise"]["mains"]), f0, lo, hi, wt)
     checks += band_checks(g, fs)
     checks += out_of_band_checks(chans)
+    # the generator played into one channel: the other input holds crosstalk and noise, no gain, distortion or SNR
+    shown = (meta.get("channels") or "LR") if tone else "LR"
+    if shown != "LR":
+        blank_unplayed(chans, shown)
     over = [c for c in "LR" if c in chans and chans[c].get("thd") is not None and chans[c].get("thdn") is not None
             and chans[c]["thd"] > chans[c]["thdn"] + 0.2]
     # (said only where a harmonic counted does lie above the band: a 31 Hz tone's H10 is at 313 Hz, and the check said
@@ -2741,8 +2819,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                       "envelope": envelope_graph({c: raw.arrays[c][newest] for c in "LR"}, fs, f0),
                       # short FFTs through the first block; not in live mode, where every block would carry it
                       "spectrogram": None if meta.get("live") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
-            "summary": W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB"
-                               + (" · gain " + " / ".join(W.fixed(chans[c].get("gain"), 1, signed=True) for c in "LR") + " dB"
+            "summary": W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR" if c in shown) + " dB"
+                               + (" · gain " + " / ".join(W.fixed(chans[c].get("gain"), 1, signed=True) for c in "LR" if c in shown) + " dB"
                                   if (s.get("session") or {}).get("dut") == "device" and any(chans[c].get("gain") is not None for c in "LR") else "")),
             "checks": checks}
 
@@ -3714,7 +3792,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
         _emphasis_top(ctx, "fr", dbv, max(pts))
         res = SW.frequency_sweep(qa, pts, dbv, n=32768, channels=chans, input_range="auto" if rng == "Auto" else int(rng),
                                  gain_guess_db=gain, dwell_s=float(g["dwell"]), keep_raw=True, should_stop=ctx.should_stop,
-                                 stop_level_dbv=input_limit_dbv(s), on_step=step_feed(ctx, first="gain"),
+                                 stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1], on_step=step_feed(ctx, first="gain"),
                                  levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
                                  progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), prove=prove_of(s, PROBE_HZ if drive is not None else None))
         cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
@@ -4761,6 +4839,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     fc = s.get("frCorrection") or {}
     corrected = {"cal": None, "curve": None}
     cal, curve = (fc.get("cal") if g.get("cal") == "On" else None), (fc.get("curve") if g.get("corr") == "On" else None)
+    # the inputs whose path the curve belongs to: on both, it cancels out of L over R
+    curve_on = {"IN L": "L", "IN R": "R"}.get(g.get("corrOn"), "LR")
     for c in "LR":
         p = per[c]
         if not len(p["f"]):
@@ -4771,18 +4851,25 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["cal"] = {k: cal.get(k) for k in ("runId", "created", "rate", "wiring", "inputRange")}
             corrected["calChecks"] = _cal_checks(cal, meta, fs)
-        if curve:
+        if curve and c in curve_on:
             pts = curve["points"]
             gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], [q[0] for q in pts], [q[1] for q in pts],
                                       [q[2] for q in pts] if all(len(q) > 2 for q in pts) else None)
             p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["curve"] = curve.get("name")
+            corrected["curveOn"] = g.get("corrOn") or "Both inputs"
         p["gainAbs"] = list(p["gain"])            # the gain against the generator, before a target curve is taken out
         if str(g.get("target", "")).startswith("RIAA"):
             # against the RIAA playback curve: what is left is how far the stage is from it, in gain and in phase
             rg, rp = M.riaa_response(p["f"], iec=str(g.get("target", "")).startswith("RIAA + IEC"))
             p.update(gain=(np.asarray(p["gain"], dtype=float) - rg).tolist(),
                      phase=((np.asarray(p["phase"], dtype=float) - rp + 180.0) % 360.0 - 180.0).tolist())
+    # an input read for no reason (its channel didn't play and it isn't the reference) holds crosstalk and noise: no
+    # gain, flatness, delay, coherence or graph of it, as a stepped sweep already keeps no points for it
+    for c in "LR":
+        if c not in reads:
+            per[c] = dict(per[c], f=[], gain=[], phase=[], gainRaw=[], gainAbs=[], fitted=None)
+            per[c].pop("coh", None)
     riaa = str(g.get("target", "")).startswith("RIAA")
     riaa_iec = str(g.get("target", "")).startswith("RIAA + IEC")
     chans = {}
@@ -4822,6 +4909,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                          fitted=((per["L"]["delay"] or 0.0) + (per["L"]["fitted"] - per["R"]["fitted"])) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None)
     else:
         rel_ref = False
+    if rel_ref and corrected.get("curve") and curve_on == "LR":
+        # taken out of both inputs, the curve cancels in L over R: nothing of the device's response was corrected
+        corrected["curveCancelled"], corrected["curve"] = corrected["curve"], None
     for c in "LR":
         p = read[c]
         g1 = _interp(p["f"], p["gain"], ref_hz)
@@ -4863,18 +4953,24 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         if p.get("coh") is not None:                   # noise: how much of the output the input explains, in the band
             band = [(f, v, k) for k, (f, v) in enumerate(zip(p["f"], p["coh"])) if 20 <= f <= 20000]
             if band:
-                worst = min(band, key=lambda b: b[1])
-                chans[c].update(cohMean=num(float(np.mean([b[1] for b in band])), 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
+                mean = float(np.mean([b[1] for b in band]))
+                # the lowest searched to the band's ends too, where the gap rule allows (_edge_values), as flatness is
+                worst = min(band + [(e, v, None) for e, v in _edge_values(p["f"], p["coh"]).items()], key=lambda b: b[1])
+                chans[c].update(cohMean=num(mean, 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
+    # an input the generator didn't play into has no response; the right input as the reference keeps its own, where it
+    # carries the signal (one that reads none is its own noise against the generator: a check says so)
+    blank_unplayed(chans, played + ("R" if "R" in reads and heard.get("R") else ""), fr=True)
     rel = None
     # the pair's match and the phase between them only where both channels played (or R is the reference): with one
     # channel the other input holds crosstalk and noise, and a 'match' against it is no figure of the device
     pair = rel_ref or ("L" in played and "R" in played)
     if pair and len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
         dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
-        dp = np.array(per["L"]["phase"]) - np.array(per["R"]["phase"])
+        # wrapped to +/-180, as the readings' are: a raw difference of two wrapped phases read +359.75 degrees for -0.25
+        dp = (np.array(per["L"]["phase"]) - np.array(per["R"]["phase"]) + 180.0) % 360.0 - 180.0
         if rel_ref and riaa:                           # the L/R graph is the response: against the target, as the readings are
             rg, rp = M.riaa_response(fL, iec=riaa_iec)
-            dg, dp = dg - rg, dp - rp
+            dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
         rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
         r1 = _interp(fL, dg, 1000.0)
         # over the band's points and its ends where they are read between two near points (_edge_values), as the marks
@@ -5044,6 +5140,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                                 f"{fs // 1000} kHz: the top of the band may not match."})
     if g.get("corr") == "On" and not curve:
         checks.append({"level": "warn", "text": "Correction is on but no curve is imported."})
+    elif corrected.get("curveCancelled"):
+        checks.append({"level": "warn", "text": "The correction curve, on both inputs, cancels in L over R: set it to the input whose path it belongs to."})
     if all(chans[c]["gainRef"] is None for c in played):
         checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
                                                 "nothing to read against."})
@@ -5288,7 +5386,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                              levels=[dbv + e for e in emphasis_db(g, pts)] if g.get("emph") == "RIAA inv" else None,
                              regulate={"target": drive["targetDbv"], "tol": REGULATE_TOL_DB, "tries": REGULATE_TRIES} if hold else None,
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                             settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s),
+                             settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1],
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx),
                              prove=prove_of(s, PROBE_HZ if drive is not None else None))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
@@ -5339,7 +5437,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
     how = dict(lo=lo, hi=hi, weighting=weighting_of(g, s), window_name=WINDOW_KEYS[g["win"]])
     res = SW.level_sweep(qa, levels, f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                          input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                         settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), keep_raw=True,
+                         settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_thdn_db=stop, stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1], keep_raw=True,
                          should_stop=ctx.should_stop, progress=label, on_step=step_feed(ctx, "dBV"), prove=prove_of(s, f if drive is not None else None))
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
@@ -5365,7 +5463,7 @@ def acquire_tvl(ctx: Ctx) -> Raw:
         def run_one(lv):
             r1 = SW.level_sweep(qa, [lv], f, n=int(g["fft"]), channels=chans, averages=int(g.get("avg") or 1), **how,
                                 input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
-                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), keep_raw=True, should_stop=ctx.should_stop,
+                                settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1], keep_raw=True, should_stop=ctx.should_stop,
                                 prove=prove_of(s, f))
             res.retaken += r1.retaken                # a refining step proves its tone as the sweep's own steps do
             res.missing += r1.missing
@@ -6314,6 +6412,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             bits = [b for b in bits if b]
             if bits:
                 out["qualifier"] = ", ".join(bits)              # beside the metric, in words: the metric itself stays as it was
+    if meas == "imd" and results.get("humInTdn") is not None:
+        # a Multitone's IMD is its TD+N, with the device's hum counted or left out as imd.mtHum says: named beside it
+        out["qualifier"] = "TD+N, hum " + ("included" if results["humInTdn"] else "left out")
     if meas == "fr":                              # where each channel stays inside the limit, outward from the reference
         gr = results.get("graph") or {}
         series = {"L": gr.get("rel")} if rel_ref else {c: gr.get(c) for c in vals}       # L over R: the device's own curve

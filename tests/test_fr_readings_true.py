@@ -468,3 +468,156 @@ def test_the_loopback_check_never_quotes_a_mean_no_channel_has():
     raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
                        {"IN L": "OUT L±", "IN R": "OUT R±"}, settings={"fr": {"level": -10.0, "range": 6}})
     assert [c["text"][:30] for c in r["checks"] if "loopback" in c["text"]] == ["Reads like a straight loopback"]
+
+
+def test_a_run_with_one_channel_played_prints_no_match_between_the_channels_even_if_stored():
+    # an fr run saved before the engine stopped storing it still holds a match made against the silent input; the
+    # window hides it, and so do the report, CSV, compare and limits (and a thd run's match likewise)
+    mt = {"at1kDb": -116.911, "bandDevDb": 29.878, "bandMaxDb": 29.878, "bandMaxAt": 20.0, "phase1kDeg": -116.4,
+          "phase10kDeg": -84.7, "phase20kDeg": -53.0, "phaseDevDeg": -179.4, "phaseDevAt": 30.8}
+    fr = {"meas": "fr", "channelsPlayed": "L", "refHz": 1000.0, "flatSpan": [20.0, 20000.0],
+          "channels": {"L": {"gain1k": 0.0}, "R": {"gain1k": -116.911}}, "match": mt}
+    labels = [row[0] for row in readings_rows("fr", fr)]
+    assert not any("R−L" in x for x in labels), labels
+    both = dict(fr, channelsPlayed="LR")
+    assert any(x.startswith("Channel match, R−L") for x in (row[0] for row in readings_rows("fr", both)))
+    thd = {"meas": "thd", "channelsPlayed": "R", "channels": {"L": {}, "R": {}}, "match": {"db": -0.2, "deg": 1.0}}
+    assert not any("R−L" in row[0] for row in readings_rows("thd", thd))
+
+
+def _one_channel(chan, **fr):
+    s = ST.validate_patch(ST.defaults(), {"fr": dict({"level": -10.0, "range": 6}, **fr), "path": {"chan": chan}})
+    raw = E.ACQUIRE["fr"](E.Ctx(analyzer(), s))
+    return s, E.ANALYSE["fr"](raw, s)
+
+
+@pytest.mark.parametrize("method", ["Chirp", "Noise"])
+def test_an_input_whose_channel_did_not_play_has_no_readings_and_no_match(method):
+    """response2-9: 'Channels that play: Left' on a loopback. The right input holds only noise: no gain, flatness or
+    coherence of it, no graph, and no channel match or phase between the channels made against it."""
+    s, r = _one_channel("Left", method=method)
+    assert r["channelsPlayed"] == "L" and r["match"] is None and "rel" not in r["graph"]
+    R = r["channels"]["R"]
+    assert R["gain1k"] is None and R["flatMin"] is None and R["flatMax"] is None and R.get("cohMean") is None, R
+    assert r["graph"]["R"]["f"] == [] and "coh" not in r["graph"]["R"]
+    assert r["channels"]["L"]["gain1k"] == pytest.approx(0.0, abs=0.05)
+    rows = {row[0]: row[1:] for row in readings_rows("fr", r)}
+    assert not any(k.startswith(("Channel match", "Phase between the channels")) for k in rows), list(rows)
+    assert rows["Gain at 1 kHz"][1] == "—" and rows["Flatness against 1 kHz, low"][1] == "—"
+
+
+def test_a_stepped_run_on_the_right_channel_alone_exports_its_tones(tmp_path):
+    """response2-10: stepped, one tone an octave, the right channel alone: the CSV wrote its header and no rows, as it
+    walked the left channel's points. Each tone is a row, R's cells filled and L's blank."""
+    import csv
+    from app.readings import write_csv
+    s, r = _one_channel("Right", method="Stepped", ppo="1")
+    p = tmp_path / "fr.csv"
+    write_csv(p, "fr", {"id": "r0001", "created": "2026-11-18T10:00:00", "results": r, "settings": s})
+    rows = list(csv.reader(p.open()))
+    i = next(k for k, row in enumerate(rows) if row and row[0] == "frequency Hz")
+    data = [row for row in rows[i + 1:] if row and row[0]]
+    assert len(data) == 12 == len(r["graph"]["R"]["f"]), data
+    assert all(row[1:4] == ["", "", ""] and row[4] != "" for row in data), data
+
+
+def _mic(f):
+    """A measurement microphone's own response: +3 dB below 1 kHz rising to +9 dB at 20 kHz."""
+    f = np.maximum(np.asarray(f, dtype=float), 1.0)
+    return 10 ** ((3.0 + 6.0 * np.clip(np.log10(f / 1000.0) / np.log10(20.0), 0, 1)) / 20) + 0j
+
+
+def _curve_run(on):
+    qa = analyzer(Filter(_mic), Filter(lambda f: np.ones_like(f, dtype=complex)), noise=False)
+    s = ST.validate_patch(ST.defaults(), {"fr": {"level": -10.0, "range": 6, "ref": "Right input", "corr": "On", "corrOn": on, "norm": "Absolute"}})
+    s["frCorrection"] = {"curve": {"name": "the microphone", "points": [[float(x), float(20 * np.log10(abs(_mic([x])[0])))] for x in np.geomspace(10, 24000, 40)]}}
+    raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+    return E.ANALYSE["fr"](raw, s)
+
+
+def test_a_correction_curve_on_one_input_corrects_l_over_r_and_on_both_says_it_cancels():
+    """A flat device heard on IN L through a microphone, its file the correction curve, the right input as the
+    reference. Before, the curve came out of both inputs and cancelled in L over R: +3.012 dB at 1 kHz, flat to +5.98,
+    under 'less the curve the microphone'."""
+    r = _curve_run("IN L")
+    ch = r["channels"]["L"]
+    assert ch["readOf"] == "L over R" and r["corrected"]["curve"] == "the microphone" and r["corrected"]["curveOn"] == "IN L"
+    assert abs(ch["gain1k"]) < 0.05 and abs(ch["flatMin"]) < 0.05 and abs(ch["flatMax"]) < 0.05
+    rel = r["graph"]["rel"]
+    assert max(abs(v) for f, v in zip(rel["f"], rel["gain"]) if 20 <= f <= 20000) < 0.05
+    both = _curve_run("Both inputs")
+    assert both["corrected"]["curve"] is None and both["corrected"]["curveCancelled"] == "the microphone"
+    assert any("cancels in L over R" in c["text"] for c in both["checks"])
+    assert not any("cancels" in c["text"] for c in r["checks"])
+    assert "corrOn" in ST.defaults()["fr"] and ST.defaults()["fr"]["corrOn"] == "Both inputs"
+
+
+def test_the_l_over_r_phase_is_wrapped_to_half_a_cycle():
+    """IN R after an inverting first stage, IN L after a second that lags a little: L over R runs from +10.7 to -20
+    degrees. Before, the graph's series was the raw difference of two wrapped phases and read +359.75 for -0.25."""
+    st1 = lambda f: -(1j * np.asarray(f, float) / 5.0) / (1 + 1j * np.asarray(f, float) / 5.0) / (1 + 1j * np.asarray(f, float) / 80000.0)
+    st2 = lambda f: st1(f) / (1 + 1j * np.asarray(f, float) / 60000.0) * (1j * np.asarray(f, float) / 2.0) / (1 + 1j * np.asarray(f, float) / 2.0)
+    qa = analyzer(Filter(st2), Filter(st1))
+    raw, s, r = measure(qa, ref="Right input", range=6)
+    rel = r["graph"]["rel"]
+    f, ph = np.array(rel["f"]), np.array(rel["phase"])
+    truth = np.degrees(np.angle(st2(f) / st1(f)))
+    assert np.all(np.abs(ph) <= 180.0)
+    inb = (f >= 20) & (f <= 20000)
+    assert np.max(np.abs((ph - truth + 180) % 360 - 180)[inb]) < 1.0 and np.max(np.abs(ph - truth)[inb]) < 1.0
+    assert abs(r["match"]["phaseDevDeg"]) >= abs(r["match"]["phase20kDeg"]) - 1e-9
+
+
+@pytest.mark.parametrize("method", ["Chirp", "Noise"])
+def test_the_largest_phase_between_the_channels_reaches_the_bands_end(method):
+    """R 20 us later than L: the phase between them, R-L, is -144 degrees at 20 kHz, the largest across the band.
+    Before, the search took band centres alone and read -140 at 19.4 kHz under a 20 kHz figure of -144."""
+    one = lambda f: np.ones_like(f, dtype=complex)
+    qa = analyzer(Filter(one), Filter(one, delay_s=20e-6))
+    raw, s, r = measure(qa, method=method, range=6)
+    mt = r["match"]
+    assert mt["phaseDevAt"] == pytest.approx(20000.0) and mt["phaseDevDeg"] == pytest.approx(-144.0, abs=1.5)
+    assert abs(mt["phaseDevDeg"]) >= abs(mt["phase20kDeg"]) - 1e-9
+    assert mt["bandMaxAt"] in (20.0, 20000.0) or 20 <= mt["bandMaxAt"] <= 20000
+
+
+def test_the_lowest_coherence_is_searched_to_the_bands_end():
+    """The noise method's lowest coherence takes in 20 kHz itself where it is read between two near bands, as flatness
+    does: a notch just above the band, at 20.05 kHz, is least coherent at the band's end (about 0.956), where the last
+    centre inside, 19.4 kHz, reads 1.000. Before, the search took the centres inside alone."""
+    def notch(f):
+        x = 1j * np.asarray(f, float) / 20050.0
+        return (1 + x * x) / (1 + x / 5.0 + x * x)
+    raw, s, r = measure(analyzer(Filter(notch)), method="Noise", range=6)
+    ch = r["channels"]["L"]
+    cf, coh = r["graph"]["L"]["f"], r["graph"]["L"]["coh"]
+    inside = min(v for f, v in zip(cf, coh) if 20 <= f <= 20000)
+    edge = E._edge_values(cf, coh)[20000.0]
+    assert edge < inside - 0.01
+    assert ch["cohMinAt"] == pytest.approx(20000.0) and ch["cohMin"] == pytest.approx(edge, abs=1e-4)
+    assert ch["cohMean"] == pytest.approx(float(np.mean([v for f, v in zip(cf, coh) if 20 <= f <= 20000])), abs=1e-4)
+
+
+def test_the_csv_with_the_right_input_as_reference_holds_l_over_r(tmp_path):
+    """A 5 kHz device behind a 2 kHz source, the right input as the reference: the file's first columns are L over R
+    (-2.84 dB at 5 kHz), each input's own headed as against the generator, and a details row names the reference.
+    Before, the file held L and R against the generator alone (-10.48 dB) under readings of L over R."""
+    import csv as _csv
+    from app.readings import write_csv
+    src = lambda f: 1 / (1 + 1j * np.asarray(f, float) / 2000.0)
+    dev = lambda f: 1 / (1 + 1j * np.asarray(f, float) / 5000.0)
+    qa = analyzer(Filter(lambda f: src(f) * dev(f)), Filter(src), noise=False)
+    raw, s, r = measure(qa, ref="Right input", range=6)
+    p = tmp_path / "fr.csv"
+    write_csv(p, "fr", {"id": "r0001", "created": "2026-11-18T10:00:00", "results": r, "settings": s})
+    rows = list(_csv.reader(p.open(encoding="utf-8")))
+    assert ["reference", "the right input: L over R"] in rows
+    i = next(k for k, row in enumerate(rows) if row and row[0] == "frequency Hz")
+    head = rows[i]
+    assert head[1].startswith("L over R gain dB") and head[2] == "L over R phase deg" and head[3] == "L over R group delay us"
+    assert head[4].startswith("L gain dB") and head[4].endswith("(against the generator)")
+    body = [row for row in rows[i + 1:] if row and row[0]]
+    f = np.array([float(row[0]) for row in body])
+    k = int(np.argmin(abs(f - 5000.0)))
+    truth = 20 * np.log10(abs(dev(np.array([f[k]]))[0])) - 20 * np.log10(abs(dev(np.array([1000.0]))[0]))
+    assert float(body[k][1]) == pytest.approx(truth, abs=0.02) and float(body[k][1]) == pytest.approx(-2.84, abs=0.05)

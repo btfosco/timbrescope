@@ -1405,6 +1405,36 @@ def test_a_step_that_differs_between_rounds_only_in_how_it_is_read_is_recorded_o
         c.shutdown()
 
 
+def test_a_noise_step_whose_saved_setup_grades_the_s_n_is_graded_so_in_every_round_it_is_referred_to(tmp_path):
+    """A noise step with a limit of its own grades the level unless its settings or its saved setup set the S/N. One whose
+    saved setup sets the S/N was graded so in the round that recorded it, but as a level in dBV (noise at most +60 dBV,
+    which every device passes) in the rounds referred to it: those worked the step out without its saved setup. Every
+    round now grades it as an S/N floor in dB, as the creator and the change summary give its unit."""
+    from app import recipes as RC
+    c = _amp_series(tmp_path)
+    try:
+        c.save_preset("noise", "SNR", {"grade": "S/N against the reference"})
+        levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
+            {"id": "a", "label": "1 V", "short": "1 V", "volts": 1.0}, {"id": "b", "label": "0.5 V", "short": "0.5 V", "volts": 0.5}]}}
+        recipe = {"name": "S/N by its saved setup", "levels": levels, "session": {"dut": "device"}, "steps": [
+            {"meas": "noise", "name": "Noise against {level}", "ask": "Short the inputs.", "preset": "SNR", "limit": 60,
+             "settings": {"noise": {"fft": 8192, "snrRef": {"level": "dBV"}}}},
+            {"meas": "thd", "name": "Gain at {level}", "ask": "Connect the outputs again.", "askAfterPrevious": True,
+             "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192, "range": "Auto", "xtalk": "Off"}}}]}
+        rid = c.save_recipe(recipe, None, "replace")["id"]
+        confirm(c)
+        j, _ = _prompts(c, c.run_recipe(rid, show=False, every="level"), "the saved setup test")
+        assert j["state"] == "done", j.get("error")
+        noise = [r for r in j["results"] if r["step"] == 0]
+        assert len(noise) == 2 and "referred" in noise[1]
+        assert [(r["verdict"]["metric"].startswith("S/N"), r["verdict"]["atLeast"], r["verdict"]["limit"]) for r in noise] == [(True, True, 60.0)] * 2
+        # the change summary gives the limit the same unit
+        away = RC.changes(RC.check(recipe), None, c.store.presets())["fromDefaults"]
+        assert next(e for e in away if e["key"] == "limit" and e["step"] == 0)["unit"] == "dB"
+    finally:
+        c.shutdown()
+
+
 def test_a_step_recorded_after_the_last_round_is_referred_to_each_earlier_round_s_level_there(tmp_path):
     """Round three, R3's second pass, (a), where the step recorded once changes the bench (a load of its own: it runs once,
     after the last round, so the load is swapped once): right after it is recorded, each earlier round gets its run of
@@ -4060,3 +4090,25 @@ def test_a_new_project_starts_with_limits_off_their_figures_kept(tmp_path):
         assert c.settings["limits"]["on"] is True and c.settings["limits"]["thd"] == -90.0
     finally:
         c.shutdown()
+
+
+def test_weighting_and_correction_files_with_decimal_commas_are_read_as_written_or_refused_reports2_18(ctl, tmp_path):
+    # a weighting file saved with decimal commas: -39.4 dB at 31.5 Hz, not +5 dB at 31 Hz
+    (tmp_path / "w.csv").write_text("Hz;dB\n20,0;-50,5\n31,5;-39,4\n1000,0;0,0\n20000,0;-9,3\n")
+    assert ctl.set_user_weighting(path=str(tmp_path / "w.csv"))["userWeighting"]["points"] == \
+        [[20.0, -50.5], [31.5, -39.4], [1000.0, 0.0], [20000.0, -9.3]]
+    # a microphone file with tabs and decimal commas: -1.25 dB at 20 Hz, and no phase
+    (tmp_path / "mic.txt").write_text("20,00\t-1,25\n1000,00\t0,00\n20000,00\t2,50\n")
+    assert ctl.set_fr_curve(path=str(tmp_path / "mic.txt"))["curve"]["phase"] is False
+    assert ctl.settings["frCorrection"]["curve"]["points"] == [[20.0, -1.25], [1000.0, 0.0], [20000.0, 2.5]]
+    # decimal points on one line and decimal commas on another: refused, the line named, the curves set stay
+    (tmp_path / "mixed.csv").write_text("Hz;dB\n1.5;-60.0\n31,5;-39,4\n1000;0\n")
+    for put in (ctl.set_user_weighting, ctl.set_fr_curve):
+        with pytest.raises(ApiError) as e:
+            put(path=str(tmp_path / "mixed.csv"))
+        assert e.value.status == 400 and e.value.code == "bad_curve" and "Line 3 holds 4 numbers" in e.value.message
+    assert ctl.settings["userWeighting"]["points"][1] == [31.5, -39.4]
+    assert ctl.settings["frCorrection"]["curve"]["points"][0] == [20.0, -1.25]
+    # commas between whole numbers still separate, with a decimal point elsewhere in the file
+    (tmp_path / "w2.csv").write_text("20,-50\n1000 0.0\n20000,-9\n")
+    assert ctl.set_user_weighting(path=str(tmp_path / "w2.csv"))["userWeighting"]["points"] == [[20.0, -50.0], [1000.0, 0.0], [20000.0, -9.0]]

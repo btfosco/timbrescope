@@ -207,12 +207,14 @@
       const fund = Math.max(ok(C.L.fundamental) ? C.L.fundamental : -999, ok(C.R.fundamental) ? C.R.fundamental : -999);
       M.markers.push({ id: 'tone', x: f0, y: fund + off, name: res.tone ? 'Tone ' + QA.hzShort(f0) : 'Fundamental', prio: 2 });
       const topH = QA.harmTop(S, res);
-      (C.L.harmonics || []).forEach((h, i) => {
-        const hr = (C.R.harmonics || [])[i];
+      // the harmonics of the channels that played (one the generator didn't play into has none)
+      const hc = (C.L.harmonics || []).length ? 'L' : 'R', ho = hc === 'L' ? 'R' : 'L';
+      (C[hc].harmonics || []).forEach((h, i) => {
+        const hr = (C[ho].harmonics || [])[i];
         if (!(h.hz < sp.fmax)) return;
         let v = Math.max(ok(h.dbv) ? h.dbv : -999, hr && ok(hr.dbv) ? hr.dbv : -999);
         const under = v < -900;                     // under the noise floor on both channels: marked where the floor is
-        if (under && ok(h.floorDbc) && ok(C.L.fundamental)) v = C.L.fundamental + h.floorDbc;
+        if (under && ok(h.floorDbc) && ok(C[hc].fundamental)) v = C[hc].fundamental + h.floorDbc;
         if (v < -900) return;
         M.markers.push({ id: 'H' + h.n, x: h.hz, y: v + off, name: 'H' + h.n, dim: under || h.n > topH, prio: h.n <= 5 ? 1 : 0 });
       });
@@ -607,9 +609,9 @@
       : S.view === 'Phase delay' ? 'microseconds, −phase over frequency: how late each frequency’s own cycle arrives' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
       : S.view === 'Group delay' ? 'microseconds, from the phase slope' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
         : (rel ? 'dB, left over right' : S.norm === '1 kHz' ? 'dB relative to ' + QA.hzShort(res.refHz || 1000) : 'dB against the generator') + ' · log frequency';
-    M.chip = (stepped ? 'Stepped: ' + (g.L ? g.L.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
+    M.chip = (stepped ? 'Stepped: ' + Math.max(g.L ? g.L.f.length : 0, g.R ? g.R.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
       + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '')
-      + (res.corrected && res.corrected.cal ? ' · less the calibration from ' + res.corrected.cal.runId : '') + (res.corrected && res.corrected.curve ? ' · less the curve ' + res.corrected.curve : '')
+      + (res.corrected && res.corrected.cal ? ' · less the calibration from ' + res.corrected.cal.runId : '') + (res.corrected && res.corrected.curve ? ' · less the curve ' + res.corrected.curve + (res.corrected.curveOn === 'IN L' || res.corrected.curveOn === 'IN R' ? ' on ' + res.corrected.curveOn : '') : '')
       + (res.gate ? ' · gated: the first ' + m(res.gate.ms, res.gate.ms < 10 ? 1 : 0) + ' ms of the impulse response, nothing below ' + QA.hzShort(res.gate.lowHz) : '');
     return M;
   }
@@ -1302,34 +1304,41 @@
 
   // Multitone: the products in each stretch between neighbouring tones (solid: all, noise taken off; dashed: even orders;
   // dotted: odd), the noise in the same stretch (faint dots), against the tones' total, drawn at the stretch's centre.
-  function mtDistModel(res) {
-    const C = res.channels || {}, chans = ['L', 'R'].filter((c) => C[c] && C[c].segments && C[c].segments.length);
+  // Against each tone (imd.mtRef): each tone's band, from the tone before it to the tone after, against that tone, drawn at
+  // the tone, with everything in the band but the tones (thin solid: IEC 60268-21's relative multi-tone distortion, with
+  // the hum counted) beside the products.
+  function mtDistModel(res, S) {
+    const per = S && S.mtRef === 'Each tone', key = per ? 'bands' : 'segments';
+    const C = res.channels || {}, chans = ['L', 'R'].filter((c) => C[c] && C[c][key] && C[c][key].length);
     if (!chans.length) return null;
-    const segs = C[chans[0]].segments, vals = [];
-    chans.forEach((c) => C[c].segments.forEach((s) => ['td', 'even', 'odd', 'noise'].forEach((k) => { if (ok(s[k])) vals.push(s[k]); })));
+    const segs = C[chans[0]][key], vals = [];
+    chans.forEach((c) => C[c][key].forEach((s) => ['td', 'even', 'odd', 'noise'].concat(per ? ['tdn'] : []).forEach((k) => { if (ok(s[k])) vals.push(s[k]); })));
     const M = { kind: 'mtdist', x: logAxis(segs[0].lo / 1.1, segs[segs.length - 1].hi * 1.1), y: fitAxis(vals, 20), xUnit: 'Hz', yUnit: 'dB', series: [], markers: [] };
     chans.slice().reverse().forEach((c) => {
       if (!chOn(c)) return;
-      const pts = (k) => C[c].segments.filter((s) => ok(s[k])).map((s) => [s.hz, s[k]]);
+      const pts = (k) => C[c][key].filter((s) => ok(s[k])).map((s) => [s.hz, s[k]]);
       M.series.push({ type: 'line', pts: pts('noise'), color: chColor(c), width: 1.2, dash: [1, 3], alpha: 0.55 });
+      if (per) M.series.push({ type: 'line', pts: pts('tdn'), color: chColor(c), width: 1, alpha: 0.6 });
       M.series.push({ type: 'line', pts: pts('odd'), color: chColor(c), width: 1, dash: [2, 3] });
       M.series.push({ type: 'line', pts: pts('even'), color: chColor(c), width: 1.2, dash: [5, 4] });
       M.series.push({ type: 'line', pts: pts('td'), color: chColor(c), width: 1.9, dots: true });
     });
+    const humIn = res.humInTdn !== false;
     M.cursor = (t) => {
       const fx = M.x.inv(t);
       let i = 0;
       segs.forEach((s, k) => { if (Math.abs(Math.log(s.hz / fx)) < Math.abs(Math.log(segs[i].hz / fx))) i = k; });
-      const parts = [{ t: QA.hzShort(segs[i].lo) + ' to ' + QA.hzShort(segs[i].hi), head: true }];
+      const parts = [{ t: (per ? 'The tone at ' + QA.hzShort(segs[i].hz) + ', ' : '') + QA.hzShort(segs[i].lo) + ' to ' + QA.hzShort(segs[i].hi), head: true }];
       chans.forEach((c) => {
-        const s = C[c].segments[i];
-        if (s && chOn(c)) parts.push({ t: c + ' products ' + (ok(s.td) ? m(s.td, 1) + ' dB' : 'below the noise') + ' · even ' + (ok(s.even) ? m(s.even, 1) : '—') + ' · odd ' + (ok(s.odd) ? m(s.odd, 1) : '—') + ' · noise ' + (ok(s.noise) ? m(s.noise, 1) : '—'), color: chColor(c) });
+        const s = C[c][key][i];
+        if (s && chOn(c)) parts.push({ t: c + (per ? ' all but the tones ' + (ok(s.tdn) ? m(s.tdn, 1) + ' dB' : '—') + ' ·' : '') + ' products ' + (ok(s.td) ? m(s.td, 1) + ' dB' : 'below the noise') + ' · even ' + (ok(s.even) ? m(s.even, 1) : '—') + ' · odd ' + (ok(s.odd) ? m(s.odd, 1) : '—') + ' · noise ' + (ok(s.noise) ? m(s.noise, 1) : '—'), color: chColor(c) });
       });
       return { x: segs[i].hz, parts };
     };
     M.title = 'Multitone distortion against frequency';
-    M.hint = 'dB against the tones’ total · each stretch between two tones, at its centre · log frequency';
-    M.chip = 'Solid: the products, the noise taken off · dashed: even orders · dotted: odd orders · faint dots: the noise in the same stretch · a gap: under the noise';
+    M.hint = per ? 'dB against the tone in each band · each tone’s band, from the tone before it to the tone after, at the tone · log frequency'
+      : 'dB against the tones’ total · each stretch between two tones, at its centre · log frequency';
+    M.chip = (per ? 'Thin solid: all but the tones' + (humIn ? ', as IEC 60268-21 gives it' : ', the hum left out') + ' · ' : '') + 'Solid: the products, the noise taken off · dashed: even orders · dotted: odd orders · faint dots: the noise in the same ' + (per ? 'band' : 'stretch') + ' · a gap: under the noise';
     return M;
   }
 
@@ -1655,7 +1664,7 @@
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr' && S.view === 'Burst decay') return res.graph.burst ? csdModel(res, true) : null;
     if (page === 'fr' && S.view === 'Harmonics') return res.graph.harm ? sweepHarmModel(res) : null;
-    if (page === 'fr' && S.view === 'Coherence' && !(res.graph.L && res.graph.L.coh)) return null;
+    if (page === 'fr' && S.view === 'Coherence' && !['L', 'R'].some((c) => res.graph[c] && res.graph[c].coh)) return null;
     if (page === 'fr' && (S.view === 'Nyquist' || S.view === 'Nichols')) return (S.loop === 'On' ? res.graph.loop : res.graph.plane) ? loopPlaneModel(res, S) : null;
     if (page === 'fr' && S.view === 'Bode') return own(bodeModel(res, S, ovs, page));
     if (page === 'fr' && S.loop === 'On' && res.graph.loop && (S.view === 'Gain' || S.view === 'Phase')) return loopBodeModel(res, S);
@@ -1669,7 +1678,7 @@
     if (page === 'pop') return popModel(res, S);
     if (page === 'wf') return wfModel(res, S);
     if (page === 'imp') return impModel(res, S);
-    if (page === 'imd') return res.mode !== 'Single' ? imdSweepModel(res) : S.view === 'Distortion against frequency' && res.std === 'Multitone' ? mtDistModel(res) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
+    if (page === 'imd') return res.mode !== 'Single' ? imdSweepModel(res) : S.view === 'Distortion against frequency' && res.std === 'Multitone' ? mtDistModel(res, S) : res.graph && res.graph.spectrum ? spectrumModel('imd', res, S, []) : null;
     if (page === 'tvl' && S.show === 'Noise modulation') return res.noiseMod ? noiseModModel(res) : null;
     return own(steppedModel(page, res, S, ovs));
   }
@@ -1858,7 +1867,7 @@
         const n0 = (C.L || C.R).notches[k];
         title = 'The notch at ' + QA.hzShort(n0.hz);
         sub = 'a sixth of an octave wide';
-        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + m(C[c].notches[k].npr, 1) + ' dB' }));
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + (C[c].notches[k].nprAtLeast ? '> ' : '') + m(C[c].notches[k].npr, 1) + ' dB' + (C[c].notches[k].nprAtLeast ? ', a hum line fills it' : '') }));
         note = 'The noise’s density beside the notch over what fills it. A linear device leaves it empty; distortion of every order fills it.';
       }
     } else if (page === 'fr' && mk.id.indexOf('loop:') === 0) {
@@ -2047,7 +2056,7 @@
     else if (page === 'wf') views = seg('view', ['Deviation', 'Spectrum']);
     else if (page === 'trend') views = seg('show', (QA.settings().trend.signal === 'Tone' ? ['Level', 'Balance', 'THD+N', 'THD', 'Frequency', 'DC'] : ['Level', 'Balance', 'Frequency', 'DC']));
     else if (page === 'maxout') views = (QA.settings().maxout.mode === 'Burst' ? seg('view', ['Search', 'Burst waveform']) : '');
-    else if (page === 'imd') views = QA.settings().imd.std === 'Multitone' && QA.settings().imd.mode === 'Single' ? seg('view', ['Spectrum', 'Distortion against frequency']) : '';
+    else if (page === 'imd') views = QA.settings().imd.std === 'Multitone' && QA.settings().imd.mode === 'Single' ? seg('view', ['Spectrum', 'Distortion against frequency']) + (S.view === 'Distortion against frequency' ? ' ' + seg('mtRef', ['All the tones', 'Each tone']) : '') : '';
     else if (page === 'xtalk' || page === 'cmrr') views = '';
     else if (page === 'imp') views = seg('view', ['Impedance', 'Phase', 'R and X']);
     else {

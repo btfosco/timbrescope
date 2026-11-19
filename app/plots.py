@@ -285,7 +285,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     elif m == "fr" and view == "bode":
         # gain against the left scale, solid; phase against a second scale on the right, dashed
         lp = bool(results.get("loop") and g.get("loop"))
-        src = g["loop"] if lp else {"L": g["rel"]} if settings["fr"]["ref"] == "Right input" and "rel" in g else {c: g[c] for c in "RL" if g.get(c)}
+        # the channels that played only (as the window's graph): an input the generator didn't play into has no response
+        src = g["loop"] if lp else {"L": g["rel"]} if settings["fr"]["ref"] == "Right input" and "rel" in g else {c: g[c] for c in "RL" if g.get(c) and c in (results.get("channelsPlayed") or "LR") + ("R" if results.get("reference") == "Right input" else "")}
         ax2 = ax.twinx()
         for c, d in src.items():
             if d and d["f"]:
@@ -307,7 +308,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     elif m == "fr":
         key = {"gain": "gain", "phase": "phase", "gd": "gd", "pd": "pd"}[view]
         rel = settings["fr"]["ref"] == "Right input" and "rel" in g
-        series = [("rel", t["L"], "IN L over IN R")] if rel else [("R", t["R"], "IN R"), ("L", t["L"], "IN L")]
+        series = [("rel", t["L"], "IN L over IN R")] if rel else [(c, t[c], "IN " + c) for c in "RL" if c in (results.get("channelsPlayed") or "LR") + ("R" if results.get("reference") == "Right input" else "")]
         for k, col, lab in series:
             s = g.get(k)
             if s and s["f"]:
@@ -488,7 +489,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_ylabel("dB")
         title = "Crosstalk against frequency (dotted: the floor)"
     elif m == "imd" and view == "mtdist":
-        segs = {c: ((results.get("channels") or {}).get(c) or {}).get("segments") for c in "LR"}
+        # against the tones' total, each stretch between two tones; or (imd.mtRef "Each tone") each tone's band against it
+        per = (settings.get("imd") or {}).get("mtRef") == "Each tone"
+        segs = {c: ((results.get("channels") or {}).get(c) or {}).get("bands" if per else "segments") for c in "LR"}
         if not any(segs.values()):
             ax.text(0.5, 0.5, "Distortion against frequency is worked out from a multitone at one level: run one", transform=ax.transAxes,
                     ha="center", va="center", color=t["muted"], fontsize=9)
@@ -502,6 +505,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 def ys(k):
                     return [np.nan if x[k] is None else x[k] for x in s]
                 ax.plot(f, ys("noise"), color=t[c], linestyle="dotted", linewidth=1, alpha=0.55)
+                if per:
+                    ax.plot(f, ys("tdn"), color=t[c], linewidth=0.9, alpha=0.6)
                 ax.plot(f, ys("odd"), color=t[c], linestyle=(0, (2, 3)), linewidth=0.9)
                 ax.plot(f, ys("even"), color=t[c], linestyle=(0, (5, 4)), linewidth=1.1)
                 ax.plot(f, ys("td"), color=t[c], marker="o", markersize=3, linewidth=1.5, label="IN " + c)
@@ -511,9 +516,12 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.plot([], [], color=t["muted"], linestyle=(0, (5, 4)), linewidth=1.1, label="even orders")
             ax.plot([], [], color=t["muted"], linestyle=(0, (2, 3)), linewidth=0.9, label="odd orders")
             ax.plot([], [], color=t["muted"], linestyle="dotted", linewidth=1, alpha=0.55, label="the noise")
+            if per:
+                ax.plot([], [], color=t["muted"], linewidth=0.9, alpha=0.6,
+                        label="all but the tones" + (" (IEC 60268-21)" if results.get("humInTdn") is not False else ", hum left out"))
             lo, hi = ax.get_ylim()
             ax.set_ylim(lo - 0.3 * (hi - lo), hi)        # room for the legend in a row along the bottom
-        ax.set_ylabel("dB against the tones")
+        ax.set_ylabel("dB against the tone in each band" if per else "dB against the tones")
         title = "Multitone distortion against frequency"
     elif m == "imd" and results.get("mode") == "Single" and (results.get("graph") or {}).get("spectrum"):
         sp = results["graph"]["spectrum"]
@@ -734,7 +742,7 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         ax.set_ylabel("× settled" if view == "step" else "× peak")
         return " · step response" if view == "step" else " · impulse response"
     if view == "coherence":
-        lines = [(c, g.get(c)) for c in "RL" if (g.get(c) or {}).get("coh")]
+        lines = [(c, g.get(c)) for c in "RL" if (g.get(c) or {}).get("coh") and c in (results.get("channelsPlayed") or "LR")]   # as the window draws it
         if not lines:
             return missing("Needs the noise method")
         for c, d in lines:

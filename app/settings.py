@@ -304,6 +304,9 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "smooth": E("analysis", "24", "Smoothing", ("None", "48", "24", "12", "6", "3"), "smooth"),
         "cal": E("analysis", "Off", "Calibration", ("Off", "On"), "fr_cal"),
         "corr": E("analysis", "Off", "Correction curve", ("Off", "On"), "fr_curve"),
+        # which input's path the curve belongs to: on both it cancels in L over R (the right input as the reference)
+        "corrOn": E("analysis", "Both inputs", "Correction curve on", ("Both inputs", "IN L", "IN R"), "fr_curve",
+                    relevant=cond('corr == "On"', lambda g: g.get("corr") == "On")),
         "gate": E("analysis", "Off", "Impulse gate", ("Off", "On"), "fr_gate", relevant=cond('method == "Chirp"', lambda g: g["method"] == "Chirp")),
         "gateMs": N("analysis", 10.0, "Gate length", 0.2, 1000.0, "ms", "fr_gate",
                     relevant=cond('method == "Chirp" and gate == "On"', lambda g: g["method"] == "Chirp" and g.get("gate") == "On")),
@@ -515,6 +518,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "ccifRef": E("analysis", "Both, RMS", "Difference products against", ("Both, RMS", "Both tones", "One tone"), "imd_ref",
                      relevant=cond('std == "CCIF" or (std == "Custom" and kind == "Difference")',
                                    lambda g: g["std"] == "CCIF" or (g["std"] == "Custom" and g.get("kind") == "Difference"))),
+        "mtHum": E("analysis", "Included", "Hum in TD+N and the noise", ("Included", "Left out"), "imd_mthum",
+                   relevant=cond('std == "Multitone"', lambda g: g["std"] == "Multitone")),
         "mtExtra": E("run", "On", "Crosstalk and SNR", ("On", "Off"), "imd_multi",
                      relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
         "mode": E("run", "Single", "Measure", ("Single", "Sweep", "Frequency"), "imd_mode"),
@@ -544,6 +549,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode != "Single"', lambda g: g["mode"] != "Single")),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Distortion against frequency"), "plot_mtdist",
                   relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
+        "mtRef": E("view", "All the tones", "Distortion against frequency, against", ("All the tones", "Each tone"), "plot_mtdist",
+                   relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
     },
     "maxout": {
         "mode": E("run", "One frequency", "Measure", ("One frequency", "Across frequency", "Burst"), "maxout_mode"),

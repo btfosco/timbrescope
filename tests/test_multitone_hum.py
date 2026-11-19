@@ -40,13 +40,17 @@ def _total(hum):
                          + [(50.0, [(100.0, 1e-4), (50.0, 2e-5)], f) for f in (32768, 65536, 131072)])
 def test_hum_on_a_linear_loopback_is_not_read_as_distortion(mains, hum, fft):
     """A perfectly linear loopback with hum read TD -61.8 dB, even orders -61.9 (65536), odd orders -61.5 (32768): the
-    hum, by where the bins fell. Now no products, TD+N as without the hum, and the hum given apart."""
+    hum, by where the bins fell. Now no products, TD+N with the hum's power in it (counted, the default) and as without
+    the hum when it is left out, and the hum given apart."""
     r = _run(_loop(hum), mains=mains, level=-10.0, fft=fft, mtExtra="Off")
     clean = _run(_loop(), mains=mains, level=-10.0, fft=fft, mtExtra="Off")
     L, C = r["channels"]["L"], clean["channels"]["L"]
     assert L["td"] is None and L["even"] is None and L["odd"] is None, (L["td"], L["even"], L["odd"])
     assert not [x for x in L["segments"] if x["td"] is not None]
-    assert abs(L["imd"] - C["imd"]) < 1.0, (L["imd"], C["imd"])
+    hum_db = _total(hum) - L["rms"]
+    assert r["humInTdn"] is True
+    assert L["imd"] == L["imdHum"] and abs(L["imdHum"] - hum_db) < 1.0, (L["imdHum"], hum_db)
+    assert abs(L["imdNoHum"] - C["imd"]) < 1.0, (L["imdNoHum"], C["imd"])
     assert not L["humLeft"]
     assert L["hum"]["dbv"] == pytest.approx(_total(hum), abs=0.5)
     assert {round(x["hz"]) for x in L["hum"]["lines"]} == {round(f) for f, _ in hum}
@@ -55,7 +59,7 @@ def test_hum_on_a_linear_loopback_is_not_read_as_distortion(mains, hum, fft):
 def test_the_push_pull_demo_reads_its_hum_as_hum():
     """The demo push-pull amp, Multitone at -20 dBV: 'distortion alone -70.3 dB', 'even orders -70.7 dB' and the worst
     stretch 101 to 127 Hz were its 120 Hz ripple; the noise with the tones (hum partly in it) read -84.4 dBV beside
-    -78.9 dBV with nothing playing. Now the hum is about -80 dBV at 120 Hz, out of both noises, which read alike."""
+    -78.9 dBV with nothing playing. Now the hum is about -80 dBV at 120 Hz, counted in both noises (or left out of both), which read alike."""
     from qa403.dut import demo_fake_kwargs
     kw, _ = demo_fake_kwargs("Push-pull amp")
     r = _run(kw, session={"dut": "device", "device": "amp", "load": 8.0}, level=-20.0)
@@ -71,7 +75,7 @@ def test_the_push_pull_demo_reads_its_hum_as_hum():
         assert ch["humOff"] == pytest.approx(-79.8, abs=1.0)
     rows = {row[0]: row for row in readings_rows("imd", r)}
     assert re.fullmatch(r"-\d+\.\d dBV ± \d\.\d dB", rows["Hum, the mains' multiples (taken out of the gaps)"][1])
-    assert "  hum with nothing playing (taken out of that noise)" in rows
+    assert "  hum with nothing playing (counted in that noise)" in rows
 
 
 FS, N = 48000, 65536
@@ -121,3 +125,72 @@ def test_the_check_names_a_line_left_in():
     r = _run(_loop([(121.6, 1e-4)]), level=-10.0, mtExtra="Off")
     texts = [c["text"] for c in r["checks"]]
     assert any(t.startswith("L and R: a hum line near 120 Hz couldn't be taken out") for t in texts), texts
+
+
+HUM_71 = [(50.0, 3e-5)]             # -90.5 dBV at 50 Hz: 71.7 dB under the tones at -10 dBV
+
+
+def test_a_humming_device_reads_its_hum_in_td_n_by_default():
+    """Hum at -71.7 dB against the tones read TD+N -98.0 dB, as with no hum, and a TD+N limit passed a humming device it
+    used to fail. TD+N counts everything but the tones, as THD+N does, unless the setting leaves the hum out."""
+    r = _run(_loop(HUM_71), mains=50.0, level=-10.0, mtExtra="Off")
+    clean = _run(_loop(), mains=50.0, level=-10.0, mtExtra="Off")
+    L, C = r["channels"]["L"], clean["channels"]["L"]
+    assert abs(L["imd"] - -71.7) < 0.5, L["imd"]
+    assert abs(L["noise"] - -71.7) < 0.5, L["noise"]            # TD + noise = TD+N: the noise holds it too
+    assert L["td"] is None
+    v = E.verdict("imd", r, {"imd": -80.0})
+    assert v["pass"] is False and v["qualifier"] == "TD+N, hum included"
+    assert E.verdict("imd", clean, {"imd": -80.0})["pass"] is True
+    # left out: as with no hum, and said so
+    o = _run(_loop(HUM_71), mains=50.0, level=-10.0, mtExtra="Off", mtHum="Left out")
+    O = o["channels"]["L"]
+    assert o["humInTdn"] is False
+    assert abs(O["imd"] - C["imd"]) < 0.5 and abs(O["noise"] - C["noise"]) < 0.5, (O["imd"], C["imd"])
+    assert O["imdHum"] == pytest.approx(L["imdHum"], abs=0.01)
+    v = E.verdict("imd", o, {"imd": -80.0})
+    assert v["pass"] is True and v["qualifier"] == "TD+N, hum left out"
+    rows = {row[0]: row for row in readings_rows("imd", r)}
+    assert rows["  the hum in TD+N, the noise and the SNR"][1] == "counted"
+    assert rows["  TD+N with the hum"][1].startswith("-71.") and rows["  TD+N with the hum left out"][1].startswith("-9")
+    rows = {row[0]: row for row in readings_rows("imd", o)}
+    assert rows["  the hum in TD+N, the noise and the SNR"][1] == "left out"
+
+
+def test_the_stretch_holding_a_hum_line_counts_it_with_the_hum_counted():
+    """The stretches' TD+N and noise follow the setting: the hum line in the stretch it lies in, never in its products."""
+    r = _run(_loop(HUM_71), mains=50.0, level=-10.0, mtExtra="Off")
+    o = _run(_loop(HUM_71), mains=50.0, level=-10.0, mtExtra="Off", mtHum="Left out")
+    on = [i for i, x in enumerate(r["channels"]["L"]["segments"]) if x["lo"] < 50.0 < x["hi"]]
+    assert len(on) == 1
+    a, b = r["channels"]["L"]["segments"][on[0]], o["channels"]["L"]["segments"][on[0]]
+    assert abs(a["tdn"] - -71.7) < 0.5 and abs(a["noise"] - -71.7) < 0.5, a
+    assert b["tdn"] < -90.0 and a["td"] is None and b["td"] is None, b
+    # the others alike either way
+    for x, y in zip(r["channels"]["L"]["segments"], o["channels"]["L"]["segments"]):
+        if not (x["lo"] < 50.0 < x["hi"]):
+            assert x["tdn"] == y["tdn"] and x["noise"] == y["noise"]
+
+
+def test_the_snr_follows_the_setting():
+    """The SNR's noise, with nothing playing, holds the hum as the gaps do: counted by default, taken off when left out."""
+    r = _run(_loop(HUM_71), mains=50.0, level=-10.0)
+    o = _run(_loop(HUM_71), mains=50.0, level=-10.0, mtHum="Left out")
+    for c in "LR":
+        a, b = r["channels"][c], o["channels"][c]
+        assert a["humOff"] == pytest.approx(-90.5, abs=1.0) and b["humOff"] == a["humOff"]
+        assert abs(a["noiseOff"] - -90.5) < 1.0, a["noiseOff"]
+        assert b["noiseOff"] < a["noiseOff"] - 10.0 and b["snr"] > a["snr"] + 10.0, (a["snr"], b["snr"])
+    rows = {row[0]: row for row in readings_rows("imd", o)}
+    assert "  hum with nothing playing (taken out of that noise)" in rows
+
+
+@pytest.mark.parametrize("mt_hum", ["Included", "Left out"])
+def test_a_sweeps_floor_line_takes_the_hum_as_the_reading_does(mt_hum):
+    """Against level, a loopback with hum and no distortion reads at its floor: the generator-off line took the gaps
+    raw, and 50 Hz on a 32k block falls on a tone's bin, so the line sat 12 dB under a reading that counts the hum (and
+    over one that leaves it out). Now both fit the hum and count it, or not, alike."""
+    r = _run(_loop(HUM_71), mains=50.0, mode="Sweep", fft=32768, step=10.0, mtHum=mt_hum, **{"from": -30.0, "to": -10.0})
+    assert r["humInTdn"] is (mt_hum == "Included")
+    for st in r["steps"]:
+        assert abs(st["L"]["imd"] - st["L"]["floorOff"]) < 1.0, (st["dbv"], st["L"]["imd"], st["L"]["floorOff"])

@@ -1171,6 +1171,33 @@ def test_a_step_without_its_own_limit_is_graded_while_limits_were_on_at_the_star
     c.shutdown()
 
 
+def test_a_step_left_ungraded_with_limits_off_is_kept_as_graded_with_them_off(tmp_path):
+    """Limits off as the run starts: step 1's own limit turns them on, step 2 takes the project's limit and isn't graded.
+    Its run was kept as graded with limits on (the runs list said limitsOn true, no verdict: no limit), and its card read
+    No limit, while its page, the limits now on, graded the run against the project's. Its run is now kept as graded with
+    limits off, as a run made with them off is, and the job's row and the kept step say limitsOff (the card's Limits off)."""
+    c = _demo(tmp_path, "Line stage")
+    c.patch_settings({"session": {"load": 10000.0}})
+    confirm(c)
+    assert c.settings["limits"]["on"] is False
+    thd = {"thd": {"drive": "Generator", "level": -10.0}}
+    r = c.save_recipe({"name": "Own then project's", "session": {"dut": "device"}, "steps": [
+        {"name": "Own limit", "meas": "thd", "limit": -20, "settings": thd},
+        {"name": "Project's limit", "meas": "thd", "settings": thd}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    one, two = j["results"]
+    assert one["verdict"]["pass"] is True and "limitsOff" not in one
+    assert two["verdict"] is None and two["limitsOff"] is True and two["graded"] is True
+    steps = c.recipe_runs()[-1]["steps"]
+    assert "limitsOff" not in steps[0] and steps[1]["limitsOff"] is True and steps[1]["pass"] is None
+    listed = {x["id"]: x for x in c.runs()}
+    assert listed[one["runId"]]["limitsOn"] is True and listed[one["runId"]]["verdict"] is True
+    assert listed[two["runId"]]["limitsOn"] is False and listed[two["runId"]]["verdict"] is None
+    assert c.run_record(two["runId"])["settings"]["limits"]["on"] is False
+    assert c.settings["limits"]["on"] is True                              # the project's limits as step 1 left them
+    c.shutdown()
+
+
 def test_a_noise_step_s_own_limit_is_a_level_unless_its_settings_grade_the_s_n(tmp_path):
     """A noise step's own limit is a level in dBV (as the creator shows it), whatever grade the page was left at; with
     The limit grades set to the S/N in its settings it is an S/N floor in dB."""
@@ -1200,3 +1227,73 @@ def test_the_help_names_wow_and_flutter_among_the_graded_measurements():
     h = json.loads((Path(app.__file__).resolve().parent / "ui" / "help.json").read_text(encoding="utf-8"))
     topics = h.get("topics", h)
     assert "Wow & flutter" in " ".join(topics["recipe_step"]["paras"])
+
+
+def _hp_into_330(tmp_path):
+    """A 6 dB headphone amplifier with 2 ohm output resistance, into 330 ohms on the Project page; the demo's stage swaps its
+    load as the steps do."""
+    from qa403.dut import OutputStage
+    stage = OutputStage(r_ohm=2.0, l_h=0.0, load_ohm=330.0)
+    c = controller(tmp_path, dut_gain_db=6.0, dut_clip_v=9.0, dut_knee=0.9, distortion=(1e-3, 0.0), dut_noise=4e-6, dut_out=stage)
+    c.patch_settings({"session": {"dut": "device", "device": "Test headphone amplifier", "load": 330.0}})
+    c._demo_stage = stage
+    confirm(c)
+    return c
+
+
+def _two_loads_with_noise(limit):
+    """Noise as S/N against a level in milliwatts into its own 330 ohm load, then distortion into 330 and into 33 ohms:
+    each round ends on 33 ohms."""
+    return {"name": "Two loads with noise", "device": "headphone", "session": {"dut": "device"},
+            "levels": {"level": {"label": "Level", "default": "1mw", "choices": [{"id": "1mw", "label": "1 mW", "mw": 1.0},
+                                                                                {"id": "2mw", "label": "2 mW", "mw": 2.0}]}},
+            "steps": [{"name": "Noise as S/N against {level} into 330", "meas": "noise", "load": 330, "base": "defaults", "limit": limit,
+                       "settings": {"noise": {"grade": "S/N against the reference", "snrRef": {"level": "dBV"}, "fft": 8192, "avg": 2}}},
+                      {"name": "1 kHz into 330 at {level}", "meas": "thd", "base": "defaults", "limit": False,
+                       "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192}}},
+                      {"name": "1 kHz into 33 at {level}", "meas": "thd", "load": 33, "base": "defaults", "limit": False,
+                       "settings": {"thd": {"drive": "Output watts", "outW": {"level": "W"}, "fft": 8192}}}]}
+
+
+def test_a_noise_step_referred_to_a_level_in_watts_takes_it_into_its_own_load_not_the_one_the_round_ended_on(tmp_path):
+    """A noise step recorded once into its own 330 ohm load and referred to the next round's level, 2 mW: its S/N is
+    against 2 mW into 330 ohms (0.812 V, -1.80 dBV), 3 dB more than round 1's against 1 mW, not against 2 mW into the
+    33 ohms the round before left connected (-11.8 dBV, a false Fail under a 100 dB limit)."""
+    import math
+    c = _hp_into_330(tmp_path)
+    rid = c.save_recipe(_two_loads_with_noise(100))["id"]
+    j, _ = through(c, c.run_recipe(rid, show=False, every="level"))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    noise = [r for r in j["results"] if r["measurement"] == "noise"]
+    assert [r["pass"] for r in noise] == [0, 1] and noise[1]["referred"]["round"] == 0
+    recs = [c.run_record(r["runId"]) for r in noise]
+    refs = [x["results"]["snrRef"] for x in recs]
+    assert abs(refs[0] - 20 * math.log10(math.sqrt(1e-3 * 330.0))) < 0.01
+    assert abs(refs[1] - 20 * math.log10(math.sqrt(2e-3 * 330.0))) < 0.01          # -1.80 dBV, not -11.8
+    snr = [x["results"]["channels"]["L"]["snr"] for x in recs]
+    assert abs((snr[1] - snr[0]) - 10 * math.log10(2.0)) < 0.01
+    assert [x["verdict"]["pass"] for x in recs] == [True, True]
+    c.shutdown()
+
+
+def test_a_step_graded_pass_or_fail_only_stays_so_in_the_rounds_its_recording_is_referred_to(tmp_path):
+    """A noise step marked marginal false, recorded once and referred to the next round's level, with a rule on its Noise
+    reading passing inside its margin: the referred round's verdict is pass or fail only too (marginal false,
+    marginalOff), the rule reads pass, and its record keeps recipe.marginal false, so it is regraded so wherever."""
+    c = _hp_into_330(tmp_path)
+    r = _two_loads_with_noise(90)
+    r["name"] = "Marginal off"
+    r["steps"][0] = dict(r["steps"][0], marginal=False, load=None, name="Noise as S/N against {level}")
+    rid = c.save_recipe(r)["id"]
+    c.set_limit_rules([{"meas": "noise", "reading": "Noise (band, weighting)", "max": 0.0, "margin": 500.0}])
+    j, _ = through(c, c.run_recipe(rid, show=False, every="level"))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    noise = [x for x in j["results"] if x["step"] == 0]
+    assert [x["pass"] for x in noise] == [0, 1] and noise[1]["referred"]["round"] == 0
+    for x in noise:
+        rec = c.run_record(x["runId"])
+        v = rec["verdict"]
+        assert v["pass"] is True and v["marginal"] is False and v.get("marginalOff") is True, (x["pass"], v)
+        assert [m["state"] for m in v["more"]] == ["pass"]
+        assert rec["recipe"]["marginal"] is False
+    c.shutdown()

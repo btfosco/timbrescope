@@ -251,6 +251,10 @@
     Object.keys(A).forEach((k) => { if (!has(own, k) && !(pre && has(pre.settings || {}, k))) out[k] = A[k]; });
     return out;
   };
+  // A noise step with a limit of its own grades the noise level, in dBV, whatever grade the page has, unless the step's
+  // settings or its saved setup set The limit grades (the app's step_patch): true where the step's limit so sets it
+  const limitSetsGrade = (step) => step.meas === 'noise' && typeof step.limit === 'number' && !has((step.settings || {}).noise, 'grade')
+    && !(presetOf(step) && has(presetOf(step).settings || {}, 'grade'));
   const preview = (c, i, g, k) => { const cs = c.check && c.check.steps && c.check.steps[i]; return cs && cs.preview && cs.preview[g] ? cs.preview[g][k] : undefined; };
   // the page as it stands (the app's settings with no project open), or the defaults; its saved setup; its own values
   C.merged = (c, i) => {
@@ -261,6 +265,7 @@
     if (pre) Object.keys(pre.settings || {}).forEach((k) => { if (has(S[m], k)) S[m][k] = clone(pre.settings[k]); });
     const alone = aloneOf(step);
     Object.keys(alone).forEach((k) => { if (has(S[m], k)) S[m][k] = clone(alone[k]); });
+    if (limitSetsGrade(step) && has(S.noise, 'grade')) S.noise.grade = 'Level';
     const own = step.settings || {};
     Object.keys(own).forEach((g) => {
       if (!S[g] || !isTok(own[g])) return;
@@ -314,6 +319,7 @@
         const ws = !!orig && has((orig.settings || {})[g], k), was = ws ? orig.settings[g][k] : undefined;
         if (orig && (s || ws) && !same(v, was)) return { cls: 'run', text: 'Changed', title: 'Not as in “' + c.originalName + '”: ' + (ws ? 'there it was ' + show(was) : 'there the step didn’t set it'), unset: s ? unsetWords(base) : '' };
         if (s) return { cls: 'applied', text: 'Set here', title: base === 'defaults' ? 'The step sets it: not the app’s default' : 'The step sets it', unset: unsetWords(base) };
+        if (g === 'noise' && k === 'grade' && limitSetsGrade(step)) return { cls: 'page', text: 'With its limit', title: 'The step has a limit of its own, so it grades the noise level, in dBV: not the page’s grade, unless the step or its saved setup sets this' };
         if (g === m && has(aloneOf(step), k)) return { cls: 'page', text: 'With its level', title: 'The step sets its own level, so it plays that level alone, flat and from the analyzer: not the page’s, unless the step sets it' };
         if (g === m && base === 'page') return { cls: 'page', text: 'The page’s', title: 'Not set by the step: as the page stands when it runs (shown as it stands now)' };
         return null;
@@ -946,7 +952,7 @@
       + `</div>`
       + group('Pass or fail', lim ? 'How the step’s reading is judged.' : `${esc(title(m))} has no limit to grade against: the step is run and kept, not judged.`)
       + (lim ? `<div class="cr-grid"><label class="cr-f${s.limit === false ? ' cr-wide' : ''}"><span>Graded</span><select data-cs="graded" data-i="${i}" aria-label="Whether the step is graded">${opt('yes', 'Graded against a limit', s.limit !== false)}${opt('no', 'Not graded', s.limit === false)}</select>${hint(s.limit !== false ? 'The reading is a pass or a fail against the limit.' : 'The reading is kept as it is: for a step that isn’t a pass or a fail, such as a sweep taken up to clipping.')}</label>`
-        + (s.limit !== false ? `<label class="cr-f"><span>Limit</span><span class="field${fe('limit') ? ' bad' : ''}"><input class="num" data-cs="limit" data-i="${i}" value="${esc(fieldVal('limit', s.limit))}" placeholder="The project’s" aria-label="The step’s limit, ${esc(limitUnit)}" spellcheck="false"><span>${esc(limitUnit)}</span></span>${hint(m === 'noise' ? 'In dB for the S/N, in dBV for the level (the step grades the level unless its settings set The limit grades to the S/N). Empty: the project’s limit when Show limits is on, as set on the Noise &amp; hum page, where it was set while that page graded the same (the S/N, or the level), whatever grade the page has been switched to since; where it graded the other, its limit is the other quantity, and the step has no limit. With Show limits off the step isn’t graded.' : 'In the measurement’s own unit. Empty: the project’s limit for this measurement, as set on its page, when Show limits is on; with it off the step isn’t graded.')}</label>`
+        + (s.limit !== false ? `<label class="cr-f"><span>Limit</span><span class="field${fe('limit') ? ' bad' : ''}"><input class="num" data-cs="limit" data-i="${i}" value="${esc(fieldVal('limit', s.limit))}" placeholder="The project’s" aria-label="The step’s limit, ${esc(limitUnit)}" spellcheck="false"><span>${esc(limitUnit)}</span></span>${hint(m === 'noise' ? 'A number here is a level in dBV, and the step grades the noise level whatever grade the page has, unless the step’s settings or its saved setup set The limit grades to the S/N: then it is an S/N floor in dB. Empty: the project’s limit when Show limits is on as the run starts, as set on the Noise &amp; hum page, where it was set while that page graded the same (the S/N, or the level), whatever grade the page has been switched to since; where it graded the other, its limit is the other quantity, and the step has no limit. With Show limits off as the run starts the step isn’t graded.' : 'In the measurement’s own unit. Empty: the project’s limit for this measurement, as set on its page, when Show limits is on as the run starts; with it off the step isn’t graded.')}</label>`
           + `<label class="cr-f"><span>On a fail</span><select data-cs="onFail" data-i="${i}" aria-label="What a fail does">${opt('continue', 'Carry on', s.onFail !== 'stop')}${opt('stop', 'Stop the recipe', s.onFail === 'stop')}</select>${hint('Whether the recipe goes on to the next step or stops here when this one fails.')}</label>` : '') + `</div>` : '')
       + group('The measurement’s settings', 'Where the settings below start from when the step runs.')
       + `<div class="cr-grid">`

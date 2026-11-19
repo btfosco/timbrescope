@@ -332,6 +332,19 @@ def test_a_rule_grades_only_the_channels_that_played(tmp_path):
         assert v["pass"] is True and v["perChannel"] == {"L": True}, (m, v)
 
 
+def test_a_rule_on_a_figure_of_the_whole_run_is_graded_whichever_channel_played():
+    # Channels that play = Right: a trend's count of readings and its length are the run's, kept under L with nothing
+    # under R; a rule on them is graded (and fails a bound the run breaks), while the balance R−L, which needs L, is not
+    res = {"channelsPlayed": "R", "points": 19, "duration": 3.07, "channels": {"R": {}},
+           "balance": {"first": 0.5, "last": 0.6, "worst": 0.7, "at": 1.0}}
+    g = LM.grade_rules("trend", res, [{"meas": "trend", "reading": "Readings", "channel": "LR", "min": 1e9, "max": None, "margin": 0.0},
+                                      {"meas": "trend", "reading": "  over", "channel": "LR", "min": 1.0, "max": None, "margin": 0.0},
+                                      {"meas": "trend", "reading": "Balance, R−L, first", "channel": "LR", "min": None, "max": 0.0, "margin": 0.0}])
+    assert g[0]["values"] == {"L": 19.0} and g[0]["state"] == "fail", g[0]
+    assert g[1]["values"] == {"L": 3.07} and g[1]["state"] == "pass", g[1]
+    assert g[2]["values"] == {} and g[2]["state"] == "not read", g[2]
+
+
 def test_a_verdict_says_whether_limits_were_on_and_is_in_force_only_then():
     """Audit consistency2-1: every run is graded, but a verdict is in force (shown, counted, listed) only where the limits
     it was graded against were on. grade() says so in limitsOn; in_force() reads it, or, for a verdict kept before it
@@ -367,3 +380,33 @@ def test_rules_whose_readings_a_run_has_not_give_no_verdict_never_a_pass_api2_11
     c.set_limit_rules([{"meas": "gen", "reading": "Levl", "min": 10.0}, {"meas": "gen", "reading": "Level", "channel": "L", "min": -40.0}])
     v = c.results("gen")["verdict"]
     assert v["pass"] and [x["state"] for x in v["more"]] == ["not read", "pass"]
+
+
+def test_a_limit_curve_file_with_decimal_commas_is_read_as_written_or_refused_reports2_18(tmp_path):
+    # a spreadsheet's export where the comma is the decimal mark: ±0.5 dB, never -0 / +5 dB
+    assert LM.parse_curve_text("Hz;lowest;highest\n20;-0,5;0,5\n1000\t-0,5\t0,5\n20000;;0,5\n") == \
+        [[20.0, -0.5, 0.5], [1000.0, -0.5, 0.5], [20000.0, None, 0.5]]
+    # commas between whole numbers still separate, a decimal point elsewhere in the file
+    assert LM.parse_curve_text("20,-1,1\n1000 -0.5 0.5\n") == [[20.0, -1.0, 1.0], [1000.0, -0.5, 0.5]]
+    # decimal points on one line, decimal commas on another: refused with the line named, not guessed
+    with pytest.raises(LM.LimitError) as e:
+        LM.parse_curve_text("Hz;lowest;highest\n20;-1.5;1.5\n1000;-0,5;0,5\n")
+    assert "Line 3 holds 5 numbers" in str(e.value)
+    # the verdict: a curve the flat loopback misses (at most -0.5 dB from 10 kHz) fails from the file as typed
+    c = controller(tmp_path)
+    try:
+        run(c, "fr")
+        typed = [[20, -0.5, 0.5], [1000, -0.5, 0.5], [10000, -1.5, -0.5], [20000, -1.5, -0.5]]
+        c.set_limit_curve("fr", {"points": typed})
+        assert c.results("fr")["verdict"]["pass"] is False
+        f = tmp_path / "mask.csv"
+        f.write_text("Hz;lowest;highest\n20;-0,5;0,5\n1000;-0,5;0,5\n10000;-1,5;-0,5\n20000;-1,5;-0,5\n")
+        assert c.set_limit_curve("fr", path=str(f))["curves"]["fr"]["points"] == [[float(x) for x in p] for p in typed]
+        assert c.results("fr")["verdict"]["pass"] is False
+        f.write_text("20;-1.5;1.5\n1000;-0,5;0,5\n")
+        with pytest.raises(ApiError) as e:
+            c.set_limit_curve("fr", path=str(f))
+        assert e.value.status == 400 and e.value.code == "bad_limit" and "Line 2" in e.value.message
+        assert c.more_limits()["curves"]["fr"]["points"][2] == [10000.0, -1.5, -0.5]      # the curve set stays
+    finally:
+        c.shutdown()

@@ -128,23 +128,23 @@ def check_curve(m: str, curve) -> dict:
 
 def parse_curve_text(text: str) -> List[list]:
     """Points from a text file: a line is Hz, lowest, highest (or Hz, highest), separated by spaces, tabs, commas or
-    semicolons; a dash or nothing leaves a side open; lines starting # ; * and headings are skipped."""
+    semicolons; a dash or nothing leaves a side open; lines starting # ; * and headings are skipped. A file written with
+    decimal commas ("20;-0,5;0,5") is read as such (textnums); a line holding more than three numbers raises LimitError
+    rather than be taken as other numbers."""
+    from . import textnums as TN
+    rows = [(n, ln) for n, ln in enumerate(text.splitlines(), 1) if ln.strip() and ln.strip()[0] not in "#;*"]
+    rows = [(n, ln) for n, ln in rows if TN.as_number(TN.fields(ln, False)[0]) is not None or TN.is_data(ln)]
+    dc = TN.decimal_comma([ln for _, ln in rows])
     pts = []
-    for ln in text.splitlines():
-        s = ln.strip()
-        if not s or s[0] in "#;*":
-            continue
-        cells = [c.strip() for c in s.replace(";", ",").replace("\t", ",").split(",")] if ("," in s or ";" in s or "\t" in s) else s.split()
-        try:
-            f = float(cells[0])
-        except (ValueError, IndexError):
+    for n, ln in rows:
+        cells = TN.fields(ln, dc)
+        f = TN.as_number(cells[0]) if cells else None
+        if f is None:
             continue                                              # a heading
-        vals = []
-        for c in cells[1:3]:
-            try:
-                vals.append(float(c.replace("−", "-")))
-            except ValueError:
-                vals.append(None)
+        k = 1 + sum(TN.as_number(c) is not None for c in cells[1:])
+        if k > 3:
+            raise LimitError(TN.too_many(n, k, "Hz, lowest and highest"))
+        vals = [TN.as_number(c) for c in cells[1:3]]
         if len(vals) == 1:
             pts.append([f, vals[0]])
         elif len(vals) == 2:
@@ -281,7 +281,13 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         row = rows.get(r["reading"])
         item = dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={})
         for c, k in (("L", 1), ("R", 2)):
-            if c not in r["channel"] or c not in graded or row is None or len(row) <= k:
+            if c not in r["channel"] or row is None or len(row) <= k:
+                continue
+            # a row with nothing under R holds a figure of the run under L (how many readings, over how long): it is the
+            # run's, read whichever channel played, so it is graded though L was silent; a channel's own figure, and one
+            # of the pair (R−L, a balance) which needs L, are held back for a silent channel
+            run = c == "L" and len(row) > 2 and row[2] == "" and "R−L" not in row[0] and "balance" not in row[0].lower()
+            if c not in graded and not run:
                 continue
             v, unit, _ = _parse(row[k])
             if (r["reading"], c) in raw:
