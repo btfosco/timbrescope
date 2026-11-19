@@ -885,7 +885,13 @@ def ratio_tail(g: float, nu: float, s: float) -> float:
 def ratio_gate(false: float, nu: float, s: float) -> float:
     """How many times its estimated floor a lobe's power has to read for noise alone to pass this seldom: the quantile
     of ratio_tail, by bisection. Checked against Monte Carlo on Hann spectra (1 to 16 averages, 1 % to 0.01 %):
-    within 0.35 dB throughout, where a chi-squared quantile for the lobe alone sits 0.9 dB low on one spectrum."""
+    within 0.35 dB throughout, where a chi-squared quantile for the lobe alone sits 0.9 dB low on one spectrum. Within
+    0.35 dB is not within the rate: for a floor that is the median of 32 to 48 bins the lognormal's low tail is too
+    light, and on noise one test passed 1.1 to 1.6 times as often as asked on one spectrum at 0.1 % and below, 1.1 to
+    2.7 times on 2 to 16 averages (Hann and Blackman-Harris). Its callers' stated rates still hold end to end, where
+    the positions are counted generously: THD's noise-made harmonics 0.9 to 1.1 % for 1 %, hum lines 0.8 to 1 % of
+    spectra for 1 %. The IMD products' gate, read at rates far below these, models the median itself (median of
+    exponential bins: imd.seen_gate)."""
     false = min(max(float(false), 1e-12), 0.5)
     lo, hi = 1.0, 1e6
     for _ in range(300):
