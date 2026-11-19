@@ -174,7 +174,8 @@ def _mt_gate(n_tests: int, m: int, q: int) -> float:
 
 
 def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2, hum_bins: Optional[np.ndarray] = None,
-             skip: Optional[np.ndarray] = None, hum: Optional[List[Tuple[float, float]]] = None, hum_in: bool = True) -> List[dict]:
+             skip: Optional[np.ndarray] = None, hum: Optional[List[Tuple[float, float]]] = None, hum_in: bool = True,
+             per_tone: bool = False) -> List[dict]:
     """Multitone distortion against frequency: for each stretch between neighbouring tones, its gap bins read apart.
     Products land on the even bins (multiples of 4: even orders; twice an odd number: odd orders), the noise alone on
     the odd ones; the noise per bin is taken from the odd bins of the stretch and its two neighbours (further ones too, until
@@ -188,7 +189,13 @@ def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2, hum_bi
     taken out reaches (hum_out); a stretch holding any has td, even and odd null and "hum" true (and tdn and noise null
     too with `hum_in` false: they hold it). `skip`: a mask of bins left out of every figure (beside a hum line taken out,
     where its fit is too unsure to read products or noise). `hum`: the hum lines taken out, [(bin, volts squared)]: with
-    `hum_in` each is counted in the tdn and noise of the stretch it lies in, as TD+N counts it."""
+    `hum_in` each is counted in the tdn and noise of the stretch it lies in, as TD+N counts it.
+    `per_tone`: each tone but the first and last read over its band from the tone before it to the tone after (its two
+    stretches), against that tone's own power rather than the tones' total: the band and reference of IEC 60268-21's
+    relative multi-tone distortion as Klippel's manual of it gives them (the unexcited lines from tone i-1 to tone i+1,
+    over the fundamental at tone i; tdn is that figure, everything but the tones, the hum as `hum_in` says). Its tdn and
+    noise are then the mean per bin times the band's gap bins, as the standard sums the lines, not scaled to its width;
+    "hz" is the tone's frequency and "tone" its level (dBV). The bands overlap: they don't add up as the stretches do."""
     ks = [int(k) for k in ks]
     gaps = [np.arange(a + 1, b) for a, b in zip(ks[:-1], ks[1:])]
     if skip is not None:
@@ -196,12 +203,18 @@ def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2, hum_bi
     quiet = [g[g % 2 == 1] for g in gaps]
     out = []
 
-    def db(v):
-        return E.num(M.db_power(v / sig), 2) if v > 0 and sig > 0 else None
-    n_tests = (len(gaps) * 3 + 3) * max(1, int(channels))      # each stretch's td, even and odd, and the band's
-    for i, g in enumerate(gaps):
-        j = i + 1
-        w = ks[j] - ks[i]
+    span = 2 if per_tone else 1                                  # the stretches read together: one, or a tone's two
+    reads = [(i, i + span) for i in range(len(gaps) - span + 1)]
+    n_tests = (len(reads) * 3 + 3) * max(1, int(channels))      # each stretch's td, even and odd, and the band's
+    for i, j in reads:
+        ref = float(p[ks[i + 1]]) if per_tone else sig
+
+        def db(v):
+            return E.num(M.db_power(v / ref), 2) if v > 0 and ref > 0 else None
+        g = np.concatenate(gaps[i:j])
+        # the width the mean is scaled to: a stretch's whole width (so the stretches add to the band's TD+N); a tone's
+        # band, the gap bins between its neighbours
+        w = (ks[j] - ks[i] - 1 - (j - i - 1)) if per_tone else ks[j] - ks[i]
         a, b = max(i - 1, 0), j + 1
         while sum(len(x) for x in quiet[a:b]) < MT_NOISE_BINS and (a > 0 or b < len(quiet)):
             a, b = max(a - 1, 0), min(b + 1, len(quiet))
@@ -211,8 +224,11 @@ def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2, hum_bi
         hp = sum(pw for nu, pw in (hum or []) if ks[i] < nu < ks[j]) if hum_in else 0.0
         ev, od = g[g % 4 == 0], g[g % 4 == 2]
         prod = np.concatenate((ev, od))
-        row = {"lo": E.num(ks[i] * hz, 4), "hi": E.num(ks[j] * hz, 4), "hz": E.num(math.sqrt(ks[i] * ks[j]) * hz, 4),
+        row = {"lo": E.num(ks[i] * hz, 4), "hi": E.num(ks[j] * hz, 4),
+               "hz": E.num((ks[i + 1] if per_tone else math.sqrt(ks[i] * ks[j])) * hz, 4),
                "tdn": db(float(p[g].mean()) * w + hp) if len(g) else None, "noise": db(nq * w + hp), "td": None, "even": None, "odd": None}
+        if per_tone:
+            row["tone"] = E.num(M.db_power(ref), 3) if ref > 0 else None
         if hum_bins is not None and len(g) and bool(hum_bins[g].any()):
             row["hum"] = True                   # a hum line's skirt the fit couldn't take out: no products told from it here
             if not hum_in:
@@ -499,6 +515,9 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         lines_out = [(ln["nu"], ln["power"]) for ln in hum_lines if not ln["left"]]
         segs = segments(p, ks, sig, hz, channels, hum_bins if hum_bins.any() else None, unsure if unsure.any() else None,
                         lines_out, hum_in)
+        # and each tone's band against the tone (imd.mtRef "The tone in each band")
+        bands = segments(p, ks, sig, hz, channels, hum_bins if hum_bins.any() else None, unsure if unsure.any() else None,
+                         lines_out, hum_in, per_tone=True)
         left = [ln for ln in hum_lines if ln["left"]]
         out.update(hum={"dbv": E.num(M.db_power(hp), 3) if hp > 0 else None, "db": E.num(M.db_power(hp / sig), 3) if hp > 0 and sig > 0 else None,
                         "pm": E.num(2 * hum_sd, 2) if hp > 0 and hum_sd is not None else None,
@@ -508,7 +527,7 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         with_hum = (float(p[gap_all].mean()) * nb + hp_out) if len(gap_all) else None
         imd_hum = E.num(M.db_power(with_hum / sig), 3) if with_hum and sig > 0 else None
         imd_no = tdn(gap)
-        out.update(imd=imd_hum if hum_in else imd_no, imdHum=imd_hum, imdNoHum=imd_no, even=alone(even), odd=alone(odd), segments=segs,
+        out.update(imd=imd_hum if hum_in else imd_no, imdHum=imd_hum, imdNoHum=imd_no, even=alone(even), odd=alone(odd), segments=segs, bands=bands,
                    tones=[{"hz": E.num(k * hz, 4), "dbv": E.num(M.db_power(float(p[k])), 3) if p[k] > 0 else None,
                            "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
                    gain1k=E.num(ref, 4), flatMin=E.num(min(rel), 4) if rel else None, flatMax=E.num(max(rel), 4) if rel else None)
@@ -1828,7 +1847,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
         extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders", "orderBounds", "hum", "humLeft",
-                                      "imdHum", "imdNoHum") if k in last}
+                                      "imdHum", "imdNoHum", "bands") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "summing": last.get("summing"), "seenDb": last.get("seenDb"), "productsRead": last.get("productsRead"),
                     "imdMax": last.get("imdMax"), "productsSeen": last.get("productsSeen"),

@@ -546,6 +546,8 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "dist": E("view", "dB", "Distortion in", ("dB", "%"), "st_dist", relevant=cond('mode != "Single"', lambda g: g["mode"] != "Single")),
         "view": E("view", "Spectrum", "Graph", ("Spectrum", "Distortion against frequency"), "plot_mtdist",
                   relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
+        "mtRef": E("view", "All the tones", "Distortion against frequency, against", ("All the tones", "Each tone"), "plot_mtdist",
+                   relevant=cond('std == "Multitone" and mode == "Single"', lambda g: g["std"] == "Multitone" and g["mode"] == "Single")),
     },
     "maxout": {
         "mode": E("run", "One frequency", "Measure", ("One frequency", "Across frequency", "Burst"), "maxout_mode"),

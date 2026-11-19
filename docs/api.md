@@ -2529,7 +2529,15 @@ tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from
 the products less that noise summed over their bins, null unless their mean stands clear of the noise's where noise alone passes less than once in 1000 measurements, every stretch's td, even and odd and the band's on the channels read together (about 18 times the noise for a stretch with one product bin, never under 4 times; the noise from 16 odd bins at least, further neighbours' taken in as needed), `even` and `odd` td split by order (bins that
 are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total. `tdn` and `noise` are the mean per bin scaled
 to the stretch's width, so the stretches' `tdn` add as powers to about `imd`; `td`, `even` and `odd` are summed over
-the bins they occupy, not scaled, so the stretches' `td` add to about `td`; `hum {dbv, db, pm, lines [{hz, dbv}]}`:
+the bins they occupy, not scaled, so the stretches' `td` add to about `td`; `bands [{hz, lo, hi, tone, tdn, td, even, odd, noise, hum}]`: each tone but the first and last over its band from the
+tone before it (`lo`) to the tone after (`hi`), against that tone alone (`hz` the tone, `tone` its level in dBV): the
+band and reference of IEC 60268-21's relative multi-tone distortion as Klippel's manual of it gives them, `tdn` that
+figure (every gap bin in the band, summed as the mean per bin times the band's gap bins, with the hum as `imd.mtHum`
+says), `td`, `even`, `odd` and `noise` read as a stretch's are but over the band and against the tone, gated across the
+bands. The bands overlap and don't add up; against one of 31 equal tones a figure reads about 15 dB (10 log 31) higher
+than against their total, and a band is twice a stretch. `imd.mtRef` (a view setting, Multitone at one level): `All the
+tones` (the default) draws `segments` in the Distortion against frequency view, `Each tone` draws `bands` (with `tdn`
+as a thin line), and the readings name the worst of whichever is shown. `hum {dbv, db, pm, lines [{hz, dbv}]}`:
 the device's hum, taken out of every bin before the gaps are read (so `td`, `even` and `odd`, the band's and the
 stretches', never hold it) and, with `imd.mtHum` `Included`, counted back in `imd`, `noise` and `noiseDbv` and in the
 `tdn` and `noise` of the stretch each line lies in. Each multiple of

@@ -488,7 +488,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_ylabel("dB")
         title = "Crosstalk against frequency (dotted: the floor)"
     elif m == "imd" and view == "mtdist":
-        segs = {c: ((results.get("channels") or {}).get(c) or {}).get("segments") for c in "LR"}
+        # against the tones' total, each stretch between two tones; or (imd.mtRef "Each tone") each tone's band against it
+        per = (settings.get("imd") or {}).get("mtRef") == "Each tone"
+        segs = {c: ((results.get("channels") or {}).get(c) or {}).get("bands" if per else "segments") for c in "LR"}
         if not any(segs.values()):
             ax.text(0.5, 0.5, "Distortion against frequency is worked out from a multitone at one level: run one", transform=ax.transAxes,
                     ha="center", va="center", color=t["muted"], fontsize=9)
@@ -502,6 +504,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 def ys(k):
                     return [np.nan if x[k] is None else x[k] for x in s]
                 ax.plot(f, ys("noise"), color=t[c], linestyle="dotted", linewidth=1, alpha=0.55)
+                if per:
+                    ax.plot(f, ys("tdn"), color=t[c], linewidth=0.9, alpha=0.6)
                 ax.plot(f, ys("odd"), color=t[c], linestyle=(0, (2, 3)), linewidth=0.9)
                 ax.plot(f, ys("even"), color=t[c], linestyle=(0, (5, 4)), linewidth=1.1)
                 ax.plot(f, ys("td"), color=t[c], marker="o", markersize=3, linewidth=1.5, label="IN " + c)
@@ -511,9 +515,12 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.plot([], [], color=t["muted"], linestyle=(0, (5, 4)), linewidth=1.1, label="even orders")
             ax.plot([], [], color=t["muted"], linestyle=(0, (2, 3)), linewidth=0.9, label="odd orders")
             ax.plot([], [], color=t["muted"], linestyle="dotted", linewidth=1, alpha=0.55, label="the noise")
+            if per:
+                ax.plot([], [], color=t["muted"], linewidth=0.9, alpha=0.6,
+                        label="all but the tones" + (" (IEC 60268-21)" if results.get("humInTdn") is not False else ", hum left out"))
             lo, hi = ax.get_ylim()
             ax.set_ylim(lo - 0.3 * (hi - lo), hi)        # room for the legend in a row along the bottom
-        ax.set_ylabel("dB against the tones")
+        ax.set_ylabel("dB against the tone in each band" if per else "dB against the tones")
         title = "Multitone distortion against frequency"
     elif m == "imd" and results.get("mode") == "Single" and (results.get("graph") or {}).get("spectrum"):
         sp = results["graph"]["spectrum"]
