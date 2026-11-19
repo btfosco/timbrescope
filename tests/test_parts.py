@@ -260,3 +260,76 @@ def test_every_block_a_held_sweep_plays_counts_against_the_rating():
     assert "a reading of step 3 that wasn't kept put about" in r["stopped"]
     bad = [c["text"] for c in r["checks"] if c["level"] == "bad"]
     assert len(bad) == 1 and "The output reached 3.1" in bad[0] and "0.5 W" in bad[0]
+
+
+def test_the_checks_read_what_every_block_of_the_run_reached():
+    """A run's meta 'reach' (every block the analyzer read, probes and retakes included) is what the after-run checks
+    read: Intermodulation's 'peak as a sine' level (+20 dBV) is not taken for the RMS the load had (+11.2 dBV, 1.67 W),
+    a frequency response against the right input doesn't take IN R (the device's input) for the load, and an input
+    past the 40 V peak says so whether or not a rating is given. A run kept before reach was: the fields, as before."""
+    s = settings(session={"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 5.0})       # 6.32 V, +16.0 dBV
+    imd = {"meas": "imd", "channels": {"L": {"level": 20.0}, "R": {"level": 20.0}}}
+    reach = {"L": {"rmsDbv": 11.25, "peakV": 14.1}, "R": {"rmsDbv": 11.25, "peakV": 14.1}}
+    assert E.parts_checks(imd, s, None, reach) == []
+    reach["R"]["rmsDbv"] = 18.32                                                                   # 8.24 V, 8.49 W (SMPTE at 0 dBV)
+    chk = E.parts_checks(imd, s, None, reach)
+    assert len(chk) == 1 and chk[0]["level"] == "bad" and "The output reached 8.241 V RMS, 8.49 W" in chk[0]["text"], chk
+    # a single tone's own level field is not read either where reach is given: the run's every block is
+    assert E.parts_checks({"meas": "thd", "channels": {"L": {"level": 17.0}}}, s, None, {"L": {"rmsDbv": 15.0, "peakV": 7.9}}) == []
+    fr = {"meas": "fr", "reference": "Right input", "channels": {}}
+    assert E.parts_checks(fr, s, None, {"L": {"rmsDbv": 10.0, "peakV": 4.5}, "R": {"rmsDbv": 18.0, "peakV": 11.3}}) == []
+    # Output impedance's second load is not the rated one: its results are read, as they were
+    assert E.parts_checks({"meas": "zout", "channels": {"L": {"level": 15.0}}}, s, None, {"L": {"rmsDbv": 17.0, "peakV": 10.0}}) == []
+    # an input past 40 V peak (no rating needed); within 0.1 dB of it is at it
+    none = settings(session={"dut": "device", "device": "Amp", "load": 8.0})
+    hot = {"L": {"rmsDbv": 34.0, "peakV": 70.9}, "R": {"rmsDbv": 0.0, "peakV": 40.4}}
+    chk = E.parts_checks({"meas": "thd", "channels": {}}, none, None, hot)
+    assert len(chk) == 1 and chk[0]["level"] == "bad" and chk[0]["text"].startswith("IN L read 70.9 V peak, more than the 40 V peak"), chk
+    assert "(they are rated 40 V RMS and 56 V of peak and DC together): lower the level, or put a divider before them (Signal path)." in chk[0]["text"]
+    hot["R"]["peakV"] = 50.0
+    assert E.parts_checks({"channels": {}}, none, None, hot)[0]["text"].startswith("IN L and IN R read up to 70.9 V peak")
+    # an old run (no reach): the levels in its results, as before
+    old = E.parts_checks({"meas": "thd", "channels": {"L": {"level": 17.0}}}, s)
+    assert len(old) == 1 and "The output reached 7.079 V RMS" in old[0]["text"]
+    assert E.parts_checks({"meas": "thd", "channels": {"L": {"level": 17.0}}}, s, None, {}) == old
+
+
+def test_an_input_past_the_40_v_peak_it_may_take_says_so_in_red(tmp_path):
+    """A 34 dB amplifier at a typed 0 dBV puts 50 V RMS, 70.9 V peak on the inputs: Level & distortion and Frequency
+    response read it as an ordinary result with nothing said, and no load rating given."""
+    c = controller(tmp_path, dut_gain_db=34.0)
+    c.patch_settings({"session": {"dut": "device", "device": "Power amp"},
+                      "thd": {"level": 0.0, "fft": 8192, "range": "Auto", "xtalk": "Off"}, "fr": {"level": 0.0, "len": 65536, "range": "Auto"}})
+    for m in ("thd", "fr"):
+        confirm(c)
+        j = c.wait_job(c.run(m)["id"], 120)
+        res = c.results(m)["results"]
+        bad = [k["text"] for k in res["checks"] if k["level"] == "bad" and "V peak, more than the 40 V peak" in k["text"]]
+        assert j["state"] == "done" and len(bad) == 1, (m, res["checks"])
+        assert re.match(r"IN L and IN R read up to 7[01]\.\d V peak", bad[0]), bad
+        reach = c.session.raw(c.current[m]).meta["reach"]                    # kept with the run: re-analysis says it too
+        assert set(reach) == {"L", "R"} and reach["L"]["peakV"] == pytest.approx(70.9, abs=0.5) and reach["L"]["rmsDbv"] == pytest.approx(34.0, abs=0.1)
+    c.patch_settings({"fr": {"smooth": "6"}})                                   # the run on show, worked out again
+    assert any("V peak, more than the 40 V peak" in k["text"] for k in c.results("fr")["results"]["checks"])
+    c.shutdown()
+
+
+def test_live_mode_and_the_run_kept_from_it_say_the_load_went_past_its_rating(tmp_path):
+    """Live Level & distortion at a typed -6 dBV puts 5 V, 3.1 W into the 8 Ω load rated 1 W: live said nothing, and
+    the run Keep saved said nothing until it was analysed again."""
+    import time
+    c = rated_amp(tmp_path, thd={"level": -6.0, "fft": 8192, "range": "Auto", "xtalk": "Off"})
+    c.live_start("thd")
+    lv, t0 = None, time.monotonic()
+    while time.monotonic() - t0 < 20:
+        lv = c.live_latest(0)
+        if lv and (lv.get("channels") or {}).get("L", {}).get("level") is not None and lv.get("inputRange", 42) < 42:
+            break
+        time.sleep(0.1)
+    bad = [k["text"] for k in lv["checks"] if k["level"] == "bad" and "rated for" in k["text"]]
+    assert len(bad) == 1 and "The output reached 5.0" in bad[0] and "3.1" in bad[0] and "more than the 1 W" in bad[0], lv["checks"]
+    kept = c.live_keep()
+    c.live_stop()
+    saved = [k["text"] for k in c.run_record(kept["id"])["results"]["checks"] if k["level"] == "bad"]
+    assert any("rated for" in t for t in saved), saved
+    c.shutdown()

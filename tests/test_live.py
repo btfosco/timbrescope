@@ -277,3 +277,19 @@ def test_overlapping_blocks_come_sooner_and_stay_phase_true():
         check_level_and_phase(b, -6.0, fake.latency_frames(b.fs))                            # each still reads true
     with pytest.raises(ValueError):
         qa.live(block=N, hop=N + 1)
+
+
+def test_every_live_block_counts_in_what_the_inputs_reached():
+    """Live blocks count in qa.reach as single acquisitions do: the highest RMS at the device (the gain before the
+    inputs divided out) and the largest peak on the inputs themselves."""
+    import math
+    qa, fake = setup()
+    qa.set_input_range(6)
+    qa.ext_db = (-6.0, -6.0)
+    qa.reach_reset()
+    with qa.live(block=8192, tone_hz=1000, tone_dbv=-6.0, channels="L", wait_when_full=True) as live:
+        take(live, 4, settled=True)
+    r = qa.reach_summary()
+    assert r["L"]["rmsDbv"] == pytest.approx(0.0, abs=0.05)                  # -6 dBV played, a 6 dB divider: 0 dBV at the device
+    assert r["L"]["peakV"] == pytest.approx(math.sqrt(2) * 10 ** (-6 / 20), abs=0.02)
+    assert r["R"]["rmsDbv"] < -80
