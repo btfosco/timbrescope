@@ -2782,8 +2782,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   (`userWeighting`, `frCorrection` with its `cal` and `curve`, `moreLimits`) passes the same checks as `PUT /weighting`,
   `PUT /fr/curve` and the limit routes: one refused is listed in `ignored` (`"userWeighting: why"`,
   `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays; the limits on readings and
-  limit curves are checked one by one, so one refused (`"limits on readings: Limit 2: why"`) is left out and the
-  others are applied. One that changes what is in
+  limit curves are checked one by one: a limit curve refused (`"limits on readings: the limit curve of Frequency
+  response: why"`) leaves the one in force for that page and the setup's other curves are applied; the limits on
+  readings go as one list, so one refused (`"limits on readings: Limit 2: why"`) leaves the list in force as it is,
+  none of the setup's applied (`ignored` says so too). One that changes what is in
   force works the runs on show it touches out again (their `stamps` go up) and moves `rev`, even when no setting
   changed (for the weighting curve, every run on show that takes it, as its weighting `User` or through `weightUser`
   `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them (a limit on a reading or a limit curve

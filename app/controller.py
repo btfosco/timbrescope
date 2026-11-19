@@ -8054,6 +8054,19 @@ class Controller:
             # is listed, not applied, and what was in force stays
             checked, refused = self._checked_extras(setup)
             ignored += refused
+            ml_in, ml_new = setup.get("moreLimits"), checked.get("moreLimits")
+            if ml_new is not None:
+                # a limit curve refused leaves the one in force for that page; the limits on readings go as one list, so
+                # one of them refused leaves the list in force as it is (applying the rest would grade by a list nobody
+                # wrote, losing the one in force with the refused one)
+                was = self.settings.get("moreLimits") or {}
+                for k in (ml_in.get("curves") or {}):
+                    if k not in ml_new["curves"] and k in (was.get("curves") or {}):
+                        ml_new["curves"][k] = copy.deepcopy(was["curves"][k])
+                if len(ml_new["rules"]) != len(ml_in.get("rules") or []):
+                    ml_new["rules"] = copy.deepcopy(was.get("rules") or [])
+                    ignored.append("limits on readings: the setup's limits on readings were not applied, as one couldn't "
+                                   "be used: the ones in force stay")
             for k, v in checked.items():
                 self.settings[k] = v
             moved = {k for k in checked if checked[k] != extras.get(k)}
