@@ -1842,6 +1842,21 @@ def test_a_maximum_output_over_the_target_at_every_level_shows_a_dash_and_why(ap
     assert "over the target at every level tried" in t and "99.3" not in t and "&lt;" not in t, t
 
 
+def test_the_dynamic_headroom_tile_gives_the_bursts_own_length(app):
+    """The foot said 'what the supply gives for 20 ms' at any frequency: the burst lasts 20 cycles, 200 ms at 100 Hz."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ch = {"reached": True, "dbv": 9.2, "volts": 2.9, "watts": 1.05, "genDbv": -10.5, "gain": 19.7, "hz": 100.0,
+          "burst": {"reached": True, "dbv": 9.3, "volts": 2.92, "watts": 1.07, "genDbv": -10.4, "gain": 19.7, "headroomDb": 0.1}}
+    res = {"target": 1, "metric": "THD+N", "freq": 100.0, "loadOhms": 8.0, "channelsPlayed": "LR", "channels": {"L": dict(ch), "R": dict(ch)},
+           "steps": [], "points": [], "checks": [], "mode": "Burst",
+           "burst": {"hz": 100.0, "cyclesOn": 20, "cyclesPeriod": 500, "downDb": 20.0, "cyclesBefore": 21, "steps": []}}
+    t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t))
+    assert "what the supply gives for 200 ms" in text and "for 20 ms" not in text, text
+    assert "20 cycles at 100 Hz after 21" in text, text
+
+
 def test_the_wow_and_flutter_tiles_name_the_peak_and_the_flutter_band_in_use(app):
     """The tile said "Two-sigma peak" whatever Peak read as chose, and "flutter 6–200 Hz" under the AES6 split."""
     import numpy as np

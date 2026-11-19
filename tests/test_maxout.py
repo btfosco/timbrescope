@@ -328,7 +328,7 @@ def test_the_burst_says_what_played():
     b = r["burst"]
     assert b["cyclesOn"] == 20 and b["cyclesBefore"] == 212                # (2048 lead-in + 8160) / 48 frames a cycle
     rows = [row[0] for row in readings_rows("maxout", r)]
-    assert "Burst output (20 cycles after 212 at −20 dB)" in rows, rows
+    assert "Burst output (20 cycles at 1 kHz after 212 at −20 dB)" in rows, rows
     assert not any("cycles in 500" in x for x in rows)
 
 
@@ -359,6 +359,32 @@ def test_a_recording_with_no_burst_in_it_reads_nothing():
     late = np.concatenate([np.zeros(700), x[lead:lead + 16384]])[:16384]   # 700 frames late: found there
     rd = MO.burst_at(late, s0, spc, 0.0, fs)
     assert rd["placed"] and rd["start"] == s0 + 700 and rd["level"] == pytest.approx(-10.0, abs=0.01) and rd["stepDb"] > 19
+
+
+def test_the_burst_and_the_steady_search_play_one_frequency_and_say_which():
+    # 9 kHz at 96 kHz: the burst needs a whole number of frames a cycle (11: 8727 Hz), and the steady search played 8988 Hz,
+    # so the headroom compared two frequencies and nothing said so
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0), relock_s=0, sample_rate=96000)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["analyzer"]["rate"] = 96000
+    s = ST.validate_patch(s, {"session": {"dut": "device", "device": "Test amp", "load": 8.0},
+                              "maxout": {"fft": 8192, "mode": "Burst", "freq": 9000.0, "band": "20-80k"}})
+    r = MO.analyse(MO.acquire(E.Ctx(qa, s)), s)
+    fb = 96000 / 11
+    assert r["freq"] == pytest.approx(fb, rel=1e-3) and r["points"][0]["played"] == pytest.approx(fb, rel=1e-3)
+    assert r["burst"]["hz"] == pytest.approx(fb, rel=1e-3) and r["askedHz"] == 9000.0
+    assert "at 8.73 kHz" in r["summary"], r["summary"]
+    rows = [row[0] for row in readings_rows("maxout", r)]
+    assert any(x.startswith("Maximum output") and "8.73 kHz" in x for x in rows) and any(x.startswith("Burst output (20 cycles at 8.73 kHz") for x in rows), rows
+    # 9 kHz at 48 kHz: 8 frames a cycle at least, 6 kHz the nearest: refused before anything plays
+    s48 = ST.validate_patch(ST.defaults(), {"maxout": {"mode": "Burst", "freq": 9000.0}})
+    with pytest.raises(E.MeasureError, match=r"nearest to 9 kHz is 6 kHz"):
+        MO.frequencies(s48["maxout"], 48000)
+    with pytest.raises(E.MeasureError, match=r"are 5.33 kHz and 6 kHz"):
+        MO.frequencies(dict(s48["maxout"], freq=5650.0), 48000)
+    assert MO.frequencies(dict(s48["maxout"], freq=1000.0), 48000) == [1000.0]
 
 
 def test_the_burst_at_the_ceiling_plays_and_stays_under_it():

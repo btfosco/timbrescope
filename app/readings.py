@@ -600,7 +600,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             both("  against the rated output", "againstRatedDb", 2, "dB")
         if r.get("burst"):
             b = r["burst"]
-            rows.append([f"Burst output ({b['cyclesOn']} cycles" + (f" after {b['cyclesBefore']} at −{b['downDb']:g} dB)" if b.get("cyclesBefore") else
+            rows.append([f"Burst output ({b['cyclesOn']} cycles" + (f" at {_hz(b['hz'])}" if b.get("hz") else "") + (f" after {b['cyclesBefore']} at −{b['downDb']:g} dB)" if b.get("cyclesBefore") else
                                                                     ", one an acquisition)"), out("L", "burst"), out("R", "burst")])
             rows.append(["Dynamic headroom"] + [_fmt(pt(c, "burst").get("headroomDb"), 2, "dB") for c in "LR"])
             if any(pt(c, "burst").get("headroomRatedDb") is not None for c in "LR"):

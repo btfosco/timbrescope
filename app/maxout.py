@@ -12,8 +12,9 @@ Three ways to run it:
   Burst             after CEA-2006 / CEA-490-A dynamic power: the search with a steady tone, then again with a tone
                     20 dB down and one burst of 20 cycles at full level in the middle of each acquisition (about 210
                     cycles 20 dB down before it at 1 kHz, from silence; the standards repeat 20 cycles in every 500).
-                    An amplifier whose supply sags under a steady load gives more for the 20 ms of a burst; the
-                    difference is its dynamic headroom.
+                    An amplifier whose supply sags under a steady load gives more for the 20 cycles of a burst (20 ms
+                    at 1 kHz); the difference is its dynamic headroom. The burst is found where it came back (a device
+                    may delay it), and both searches play the burst's frequency (a whole number of frames a cycle).
 
 The level at the device's input never passes the ceiling: a device that hasn't reached the target by then says so.
 """
@@ -201,7 +202,29 @@ def _read_as_words(ra: dict) -> str:
             + f", the {ra.get('window')} window")
 
 
+BURST_MOVE = 0.05              # Burst mode refuses a tone its whole frames a cycle move further than this from the one asked
+
+
+def burst_unfit(f: float, fs: int) -> Optional[str]:
+    """Why Burst mode can't play `f` at the rate fs (None when it can): a whole number of frames a cycle, 8 at least,
+    moves it more than BURST_MOVE. The words name the nearest it can play."""
+    fb, _ = burst_frequency(f, fs)
+    if abs(fb / f - 1) <= BURST_MOVE:
+        return None
+    near = sorted({fs / max(8, math.floor(fs / f)), fs / max(8, math.ceil(fs / f))})
+    names = " and ".join(W.hz(v) for v in near)
+    return (f"Burst mode plays a whole number of samples a cycle, 8 at least: at {W.hz(fs)} the nearest to {W.hz(f)} "
+            + (f"are {names}. Choose one" if len(near) > 1 else f"is {names}. Choose it")
+            + (", or a higher sample rate." if fs < 192000 else "."))
+
+
 def frequencies(g: dict, fs: int) -> List[float]:
+    if g["mode"] == "Burst":
+        # the steady search plays the burst's own frequency, so the headroom compares like with like
+        why = burst_unfit(float(g["freq"]), fs)
+        if why:
+            raise E.MeasureError(why)
+        return E.distinct_bins([burst_frequency(float(g["freq"]), fs)[0]], fs, int(g["fft"]))
     if g["mode"] != "Across frequency":
         return [float(g["freq"])]
     pts = E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf")
@@ -494,6 +517,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         raise E.MeasureError("nothing measured")
     raw = E._stepped_raw("maxout", fs, SW.SweepResult("level", all_steps), {
         "mode": g["mode"], "metric": metric, "target": float(g["target"]), "freqs": freqs, "channels": chans, "top": top,
+        "asked_hz": float(g["freq"]) if g["mode"] != "Across frequency" else None,
         "limit_why": limit_why, "limit_words": limit_words, "blocks": [blocks.get(f, n) for f in freqs],
         "hold_s": float(g.get("hold", 0) or 0), "confirms": confirms,
         "out_wiring": w["out"], "in_wiring": w["in"], "load_ohms": E.load_ohms(s), "reach_hz": reach,
@@ -853,7 +877,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         return {"eq": "", "le": "at most ", "ge": "more than "}[bound] + v
     across = meta["mode"] == "Across frequency"
     # across frequency the figure is the one at 1 kHz: said, so it doesn't read as the whole band's (recipes-5)
-    summary = f"Maximum output at {target:g} % {metric}{' at ' + W.hz(points[main]['f']) if across else ''}: " + " / ".join(fmt(chans[c]) for c in played)
+    # Burst mode plays the burst's own frequency, a whole number of frames a cycle: named where it isn't the one asked
+    asked = meta.get("asked_hz")
+    moved = meta["mode"] == "Burst" and asked and abs(points[main]["f"] / float(asked) - 1) > 0.005
+    summary = f"Maximum output at {target:g} % {metric}{' at ' + W.hz(points[main]['f']) if across or moved else ''}: " + " / ".join(fmt(chans[c]) for c in played)
     if all(chans[c] and chans[c]["reached"] and chans[c].get("genDbv") is not None for c in played):
         # the input that gives it: a phono stage's overload is quoted so (recipes-8)
         summary += " · input for it " + " / ".join(W.volts(10 ** (chans[c]["genDbv"] / 20)) for c in played)
@@ -969,7 +996,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "maxout", "fs": fs, "mode": meta["mode"], "metric": metric, "target": target, "targetDb": E.num(target_db, 3),
             "holdS": hold_s, "shortTerm": hold_s <= 0, "confirms": confirms,
             "judgedByThdn": meta.get("judged_by_thdn") or [], "noSignal": no_signal,
-            "channelsPlayed": played, "loadOhms": load or None, "freq": points[main]["f"], "points": points, "steps": steps,
+            "channelsPlayed": played, "loadOhms": load or None, "freq": points[main]["f"], "askedHz": asked, "points": points, "steps": steps,
             "channels": chans, "burst": burst, "window": g["win"], "band": list(E.band_of(g, fs)), "weighting": g["weight"],
             "summary": summary, "checks": checks}
 
