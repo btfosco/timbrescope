@@ -1242,6 +1242,7 @@ def raw_top_dbv(raw) -> Optional[float]:
 # Measurements whose inputs don't read the rated load throughout: Output impedance's second pass reads its second load
 # (held to that load's own rating as it runs), its input side the device's input. Their parts check reads the results.
 REACH_LEVEL_EXCEPT = ("zout",)
+INPUT_PEAK_TOL_DB = 0.1            # a peak this much over INPUT_PEAK_LIMIT_V is past it: a level held at the limit is not
 
 
 def _reach_of(reach) -> Dict[str, dict]:
@@ -1251,15 +1252,34 @@ def _reach_of(reach) -> Dict[str, dict]:
     return {c: r for c, r in reach.items() if c in ("L", "R") and isinstance(r, dict)}
 
 
+def input_peak_checks(reach, overloaded: bool = False) -> List[dict]:
+    """After a run: did an analyzer input read more than the INPUT_PEAK_LIMIT_V this app lets them take? From the run's
+    meta 'reach' (every block read, probes and retakes included); none for a run made before it was kept."""
+    over = []
+    for c, r in sorted(_reach_of(reach).items()):
+        v = r.get("peakV")
+        if isinstance(v, (int, float)) and math.isfinite(v) and v > INPUT_PEAK_LIMIT_V * 10 ** (INPUT_PEAK_TOL_DB / 20):
+            over.append((c, float(v)))
+    if not over:
+        return []
+    names = " and ".join(f"IN {c}" for c, _ in over)
+    least = "at least " if overloaded else ""         # a clipped input read less than it had
+    return [{"level": "bad", "text": f"{names} read {'up to ' if len(over) > 1 else ''}{least}{W.sig(max(v for _, v in over))} V peak, more than "
+                                     f"the {INPUT_PEAK_LIMIT_V:g} V peak this app lets the analyzer's inputs take (they are rated "
+                                     "40 V RMS and 56 V of peak and DC together): lower the level, or put a divider before them "
+                                     "(Signal path)."}]
+
+
 def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None, reach: Optional[dict] = None) -> List[dict]:
-    """After a run: did the output go past what the bench's parts are rated for? reach (the run's meta 'reach': every
-    block it read, probes, retakes and regulating tries included) gives the highest RMS at the device; a run made before it was kept reads the highest level
+    """After a run: did the output go past what the bench's parts are rated for, or the analyzer's inputs past what they
+    take? reach (the run's meta 'reach': every block it read, probes, retakes and regulating tries included) gives the
+    highest RMS at the device and the largest peak on the inputs; a run made before it was kept reads the highest level
     at the device on any channel and at any step (a reading over time: its highest), or from the recordings where the
     results give none (raw_top: raw_top_dbv), against parts_limit. IMD's levels (RAW_LEVEL_ONLY) aren't RMS: its
     recordings alone. Output impedance (REACH_LEVEL_EXCEPT) reads its results whatever reach says."""
     if not isinstance(results, dict):
         return []
-    checks: List[dict] = []
+    checks = input_peak_checks(reach, results.get("overloaded") is True)
     lim, why = parts_limit(s)
     if lim is None:
         return checks

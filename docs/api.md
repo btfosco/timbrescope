@@ -528,12 +528,17 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
   at the output. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
+- The analyzer's inputs: a run (or live) whose inputs read more than 40 V peak, DC included, carries a `bad` check
+  whether or not a rating is given: "IN L read 70.9 V peak, more than the 40 V peak this app lets the analyzer's inputs
+  take (they are rated 40 V RMS and 56 V of peak and DC together): lower the level, or put a divider before them
+  (Signal path)." ("IN L and IN R read up to …" for both; "at least" where the input clipped). A level set at the
+  output, a sweep or a search stays under it; a level typed at the generator, into a gain not yet measured, can pass it.
 - `meta.reach`, kept in a run's recording (the project's `runs/rNNNN.npz`): what every block the run read reached,
   per input: `{"L": {"rmsDbv", "peakV"}, "R": {…}}`. `rmsDbv` is the highest RMS over any 0.1 s at the device (the gain
   before the inputs taken off; each 0.1 s Hann-weighted and half overlapping, the block's mean taken off; null for
   silence), `peakV` the largest peak on the analyzer's input itself, volts, DC included; both to 3 decimals. Live mode
   counts from its start, and afresh when it restarts (a new FFT size, a new target at the output), so its red check
-  stays once the load has been past its rating, though the level is lowered meanwhile. The check above reads it
+  stays once the load has been past its rating, though the level is lowered meanwhile. The two checks above read it
   whenever the run is analysed again.
 - `session.ratedLoad`: the load a rated output in watts (or milliwatts) is into (0: the load named, `session.load`;
   −1: none). The app sets it: when a recipe's step connects another load, the rating stays into the one the Project
