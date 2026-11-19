@@ -1293,6 +1293,30 @@ def test_the_imd_reading_row_gives_a_range_with_the_products_under_the_noise():
     assert row[1:] == ["-117.1 to -111.4 dB (12 of 24 products under the noise)", "-117.1 dB"]
 
 
+def _ranged(mode="Single"):
+    """An SMPTE result whose products are partly under the noise: L -113.93 to -110.585 dB, R -114.401 to -110.826."""
+    chans = {}
+    for c, lo, hi in (("L", -113.93, -110.585), ("R", -114.401, -110.826)):
+        chans[c] = {"imd": lo, "imdMax": hi, "productsRead": 24, "productsSeen": 7, "bound": -111.7, "floor": -124.5,
+                    "worst": lo, "worstMax": hi, "best": None, "bestUnder": hi}
+    return {"meas": "imd", "std": "SMPTE", "mode": mode, "kind": "Sidebands", "channels": chans,
+            "steps": [{"dbv": -15.0, "L": chans["L"], "R": chans["R"]}] * (1 if mode == "Single" else 2)}
+
+
+def test_the_cli_verdict_line_names_the_unit_of_an_imd_read_as_a_range():
+    """The readings command's verdict took the last word of the IMD row as its unit: 'IMD, limit -100 noise): pass (L
+    -111, R -111 noise))' and 'Worst IMD, limit -100 noise): fail (...)' since the rows grew a bracket."""
+    from app import client as CL
+    for mode, metric in (("Single", "IMD"), ("Sweep", "Worst IMD")):
+        r = _ranged(mode)
+        if mode == "Sweep":
+            r["channels"]["L"].update(worst=-78.5, worstMax=-76.7)
+        rows = readings_rows("imd", r)
+        assert "(" in next(x for x in rows if x[0] == metric)[1]
+        lines = CL._verdict_lines({"metric": metric, "limit": -100.0, "values": {"L": -110.0, "R": -110.0}, "pass": True}, rows)
+        assert lines[1].startswith(f"{metric}, limit -100 dB: pass (") and lines[1].endswith(" dB)"), lines
+
+
 def _swept(qa_kw=None, fake_kw=None, session=None, **g):
     fake = FakeAnalyzer(**(fake_kw or {"wiring": {"IN L": "OUT L±", "IN R": "OUT R±"}, **(qa_kw or {})}))
     qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)

@@ -852,11 +852,13 @@ def _num(x) -> str:
 
 
 def _row_unit(rows, name: str) -> str:
-    """The unit at the end of a reading's row (its left channel, else its right): 'dB' of '-103.0 dB'."""
+    """The unit at the end of a reading's figure (its left channel, else its right): 'dB' of '-103.0 dB', of
+    '-113.9 to -110.5 dB (17 of 24 products under the noise)' and of '-78.5 dB (< -76.7 dB with what is under the
+    noise)': the words after a comma or in brackets are not the figure's."""
     for row in rows or []:
         if row and row[0] == name:
             for cell in row[1:3]:
-                words = str(cell).split(",")[0].split()
+                words = str(cell).split(",")[0].split(" (")[0].split()
                 if len(words) >= 2:
                     try:
                         float(words[-1].replace("−", "-"))
