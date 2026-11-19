@@ -332,6 +332,19 @@ def test_a_rule_grades_only_the_channels_that_played(tmp_path):
         assert v["pass"] is True and v["perChannel"] == {"L": True}, (m, v)
 
 
+def test_a_rule_on_a_figure_of_the_whole_run_is_graded_whichever_channel_played():
+    # Channels that play = Right: a trend's count of readings and its length are the run's, kept under L with nothing
+    # under R; a rule on them is graded (and fails a bound the run breaks), while the balance R−L, which needs L, is not
+    res = {"channelsPlayed": "R", "points": 19, "duration": 3.07, "channels": {"R": {}},
+           "balance": {"first": 0.5, "last": 0.6, "worst": 0.7, "at": 1.0}}
+    g = LM.grade_rules("trend", res, [{"meas": "trend", "reading": "Readings", "channel": "LR", "min": 1e9, "max": None, "margin": 0.0},
+                                      {"meas": "trend", "reading": "  over", "channel": "LR", "min": 1.0, "max": None, "margin": 0.0},
+                                      {"meas": "trend", "reading": "Balance, R−L, first", "channel": "LR", "min": None, "max": 0.0, "margin": 0.0}])
+    assert g[0]["values"] == {"L": 19.0} and g[0]["state"] == "fail", g[0]
+    assert g[1]["values"] == {"L": 3.07} and g[1]["state"] == "pass", g[1]
+    assert g[2]["values"] == {} and g[2]["state"] == "not read", g[2]
+
+
 def test_a_verdict_says_whether_limits_were_on_and_is_in_force_only_then():
     """Audit consistency2-1: every run is graded, but a verdict is in force (shown, counted, listed) only where the limits
     it was graded against were on. grade() says so in limitsOn; in_force() reads it, or, for a verdict kept before it
