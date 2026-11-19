@@ -1142,12 +1142,13 @@ def _relevant(g: str, k: str, group: dict) -> bool:
 
 
 # -- the change summary ------------------------------------------------------------------------------------------------------------
-def changes(draft: dict, original: Optional[dict] = None) -> dict:
+def changes(draft: dict, original: Optional[dict] = None, presets: Optional[dict] = None) -> dict:
     """What a recipe changes, for the creator's summary: away from the app's defaults (each step's settings that differ
     from them, its limit, a step graded pass or fail only, a saved setup it takes, and a step that leaves the rest as
     the page stands) and, given the
     recipe it started from, changed from that (its name, about, needs, what it runs with and its levels; steps added,
-    removed or changed, field by field, steps paired by measurement and name)."""
+    removed or changed, field by field, steps paired by measurement and name). `presets`: the saved setups (the store's),
+    for the unit of a noise step's limit whose saved setup sets what it grades."""
     draft = draft if isinstance(draft, dict) else {}
     levels = draft.get("levels") if isinstance(draft.get("levels"), dict) else {}
     D = ST.defaults()
@@ -1183,7 +1184,7 @@ def changes(draft: dict, original: Optional[dict] = None) -> dict:
                 away.append(entry)
         limit = st.get("limit")
         if meas in ST.SCHEMA["limits"]:
-            lu = limit_unit(meas, settings)
+            lu = limit_unit(meas, settings, kept_settings(st, presets))
             entry = dict(head, group="limits", key="limit", label="Limit", unit=lu, default=D["limits"][meas], value=limit, inEffect=True)
             if limit is False:
                 away.append(dict(entry, kind="ungraded", text=f"{where}: not graded"))
@@ -1201,19 +1202,32 @@ def changes(draft: dict, original: Optional[dict] = None) -> dict:
     out = {"fromDefaults": away, "fromOriginal": None, "counts": {"fromDefaults": len(away), "fromOriginal": 0}}
     if isinstance(original, dict):
         rec = _recipe_changes(draft, original)
-        steps = _step_changes(draft.get("steps") or [], original.get("steps") or [])
+        steps = _step_changes(draft.get("steps") or [], original.get("steps") or [], presets)
         out["fromOriginal"] = {"recipe": rec, "steps": steps}
         out["counts"]["fromOriginal"] = len(rec) + sum(len(s["fields"]) if s["change"] == "changed" else 1 for s in steps)
     return out
 
 
-def limit_unit(meas: str, settings: Any) -> str:
+def limit_unit(meas: str, settings: Any, kept: Any = None) -> str:
     """A step's limit's unit: the measurement's (settings.SCHEMA limits), but dB for a noise step graded on its S/N
-    against the reference (its noise.grade), as the creator's field says."""
+    against the reference: its own settings' noise.grade, else its saved setup's (`kept`, the setup's settings), as
+    step_patch() grades it and the creator's field says."""
     noise = settings.get("noise") if isinstance(settings, dict) else None
-    if meas == "noise" and isinstance(noise, dict) and noise.get("grade") not in (None, "Level"):
+    grade = noise.get("grade") if isinstance(noise, dict) else None
+    if grade is None and isinstance(kept, dict):
+        grade = kept.get("grade")
+    if meas == "noise" and grade not in (None, "Level"):
         return "dB"
     return ST.SCHEMA["limits"][meas].unit
+
+
+def kept_settings(step: Any, presets: Any) -> Optional[dict]:
+    """The settings of the saved setup a step takes, from `presets` (the store's: {meas: {name: {settings}}}), or None."""
+    if not isinstance(step, dict) or not step.get("preset") or not isinstance(presets, dict):
+        return None
+    p = (presets.get(step.get("meas")) or {}).get(step["preset"])
+    got = p.get("settings") if isinstance(p, dict) else None
+    return got if isinstance(got, dict) else None
 
 
 def _choice_words(level: dict, cid: Any) -> str:
@@ -1285,13 +1299,13 @@ def _step_key(st: Any) -> str:
     return f"{st.get('meas')}|{st.get('name') or ''}" if isinstance(st, dict) else "?"
 
 
-def _step_changes(draft_steps: list, orig_steps: list) -> List[dict]:
+def _step_changes(draft_steps: list, orig_steps: list, presets: Optional[dict] = None) -> List[dict]:
     out: List[dict] = []
     sm = difflib.SequenceMatcher(None, [_step_key(s) for s in orig_steps], [_step_key(s) for s in draft_steps], autojunk=False)
     for tag, i1, i2, j1, j2 in sm.get_opcodes():
         if tag == "equal" or (tag == "replace" and i2 - i1 == j2 - j1):
             for a, b in zip(range(i1, i2), range(j1, j2)):
-                fields = _pair_changes(orig_steps[a], draft_steps[b])
+                fields = _pair_changes(orig_steps[a], draft_steps[b], presets)
                 if fields:
                     out.append({"change": "changed", "step": b, "was": a, "name": _name_of(draft_steps[b]), "fields": fields})
             continue
@@ -1309,7 +1323,7 @@ def _name_of(st: Any) -> str:
     return st.get("name") or ST.TITLES.get(st.get("meas"), str(st.get("meas")))
 
 
-def _pair_changes(o: Any, d: Any) -> List[dict]:
+def _pair_changes(o: Any, d: Any, presets: Optional[dict] = None) -> List[dict]:
     o = o if isinstance(o, dict) else {}
     d = d if isinstance(d, dict) else {}
     out = []
@@ -1326,7 +1340,7 @@ def _pair_changes(o: Any, d: Any) -> List[dict]:
                 if x is None:
                     return "the project’s"
                 m = st.get("meas")
-                return _fmt(x, limit_unit(m, st.get("settings") or {}) if m in ST.SCHEMA["limits"] else "")
+                return _fmt(x, limit_unit(m, st.get("settings") or {}, kept_settings(st, presets)) if m in ST.SCHEMA["limits"] else "")
             if k == "limit":
                 out.append({"field": k, "was": copy.deepcopy(was), "now": copy.deepcopy(now), "text": f"{label}: was {lim(was, o)}, now {lim(now, d)}"})
                 continue

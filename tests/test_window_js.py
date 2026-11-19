@@ -128,6 +128,38 @@ def test_the_creator_shows_what_a_step_that_sets_its_own_level_plays_beside_it(a
     assert c.schema()["alone"] == {"tvf": {"nest": "", "emph": "None", "source": "The analyzer"}, "tvl": {"nest": ""}, "fr": {"emph": "None"}}
 
 
+def test_the_creator_gives_a_noise_step_s_own_limit_the_unit_the_run_grades_it_in(app):
+    """A noise step's own limit is a level in dBV unless the step or its saved setup sets The limit grades to the S/N.
+    On a page left grading the S/N, the creator showed such a limit in dB (the page's grade) while the run graded it as a
+    level, so an S/N floor of 60 passed every device as noise at most +60 dBV. The creator now gives each step's limit the
+    unit the run grades it in (as the app's own limit_unit and step_patch work it out), its grade tagged With its limit."""
+    from app import recipes as RC
+    c, ctl, tmp = app
+    c.new_project("Creator", dut="none")
+    ctl.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": -46.0}})
+    ctl.save_preset("noise", "SNR", {"grade": "S/N against the reference"})
+    steps = [{"name": "Own limit", "meas": "noise", "limit": 60},
+             {"name": "Saved setup's S/N", "meas": "noise", "limit": 60, "preset": "SNR"},
+             {"name": "Its own S/N", "meas": "noise", "limit": 60, "settings": {"noise": {"grade": "S/N against the reference"}}},
+             {"name": "The project's", "meas": "noise"}]
+    raw = {"name": "Noise limits", "session": {"dut": "none"}, "steps": steps}
+    ans = run(tmp, c, ctl, "var cr = QA.creator.openImport(" + json.dumps(raw) + ", null, 'a.json'); QA.S.ui.creator = cr;"
+              " return [0, 1, 2, 3].map(function (i) { cr.open = i; var v = QA.creator.view(), u = /aria-label=\"The step’s limit, ([^\"]*)\"/.exec(v);"
+              " var x = QA.creator.ctx(cr, i), t = x.tag('noise', 'grade'); return [u && u[1], x.S.noise.grade, t && t.text]; });")
+    assert ans == [["dBV", "Level", "With its limit"], ["dB", "S/N against the reference", "The page’s"],
+                   ["dB", "S/N against the reference", "Set here"], ["dB", "S/N against the reference", "The page’s"]]
+    presets = ctl.store.presets()
+    assert [RC.limit_unit("noise", s.get("settings") or {}, RC.kept_settings(s, presets)) for s in steps[:3]] == ["dBV", "dB", "dB"]
+    # and the run grades each as the creator says
+    rid = c.save_recipe(dict(raw, steps=steps[:3]))["id"]
+    ctl.connect()
+    info = ctl.hookup_info()
+    ctl.confirm_hookup([True] * len(info["checks"]), by="the creator test")
+    job = c.run_recipe(rid, wait=True, timeout=120, show=False)
+    assert job["state"] == "done"
+    assert [r["verdict"]["atLeast"] for r in job["results"]] == [False, True, True]
+
+
 # -- the Recipes page: the run on show, one way of drawing it ---------------------------------------------------------------
 TWO = {"name": "Two steps", "session": {"dut": "device"},
        "steps": [{"name": "A quick reading", "meas": "thd", "base": "defaults", "settings": {"thd": {"fft": 8192}}},
@@ -225,7 +257,8 @@ def test_the_recipe_card_says_a_marginal_pass_a_step_s_warnings_and_a_fail_at_an
 
 def test_with_limits_off_the_recipe_card_neither_shows_nor_counts_a_step_graded_against_the_project_s_limit(app):
     """Audit consistency-01-b6-2: limits off as the run starts, a step taking the project's limit isn't graded (recipes2-8:
-    no verdict): the card, kept or live, reads No limit for it and counts it neither way."""
+    no verdict): the card, kept or live, reads Limits off for it (not No limit: the project has one, and the step's page
+    grades its run against it once limits are on) and counts it neither way."""
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(limits={"on": False, "thd": -150.0})
@@ -235,9 +268,10 @@ def test_with_limits_off_the_recipe_card_neither_shows_nor_counts_a_step_graded_
     kept = c.recipe_runs()[-1]
     assert kept["steps"][0]["pass"] is None and (kept["passed"], kept["failed"]) == (0, 0)
     ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
-    assert "✕ Fail" not in ans["card"] and "No limit" in ans["card"] and " failed" not in ans["card"] and " failed" not in ans["line"]
+    assert "✕ Fail" not in ans["card"] and ">Limits off<" in ans["card"] and "No limit" not in ans["card"]
+    assert " failed" not in ans["card"] and " failed" not in ans["line"]
     live = run(tmp, c, ctl, "var st = QA.S.server; st.recipeRuns = []; return QA.recipeRunCard(st);")
-    assert "✕ Fail" not in live and "No limit" in live and " failed" not in live
+    assert "✕ Fail" not in live and ">Limits off<" in live and "No limit" not in live and " failed" not in live
 
 
 # a number and its unit kept together; a word that only starts like a unit, or a lone number, left as it is

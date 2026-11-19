@@ -2885,7 +2885,7 @@ class Controller:
             except (ValueError, ArithmeticError, TypeError):   # RecipeError, or an original of any shape: compared as sent
                 pass
         try:
-            out["changes"] = RC.changes(work, orig)
+            out["changes"] = RC.changes(work, orig, self.store.presets())
         except Exception:                                # noqa: BLE001
             out["changes"] = None
         bound, unbound = None, ""
@@ -3548,7 +3548,10 @@ class Controller:
             if i in refer and r != once_in.get(i):
                 # recorded in another round and referred to this one's level: nothing plays, its analysis settings follow
                 try:
-                    own = (RC.step_patch(dict(st, settings=given), s, None).get(m) or {})
+                    if st.get("preset") and presets is None:
+                        presets = self.store.presets()
+                    kept = ((presets or {}).get(m) or {}).get(st["preset"]) if st.get("preset") else None
+                    own = (RC.step_patch(dict(st, settings=given), s, None, set((kept or {}).get("settings") or {})).get(m) or {})
                     own = {k: v for k, v in own.items() if k in ST.SCHEMA[m] and ST.SCHEMA[m][k].kind == "analysis"}
                     s = ST.validate_patch(s, {m: own}) if own else s
                 except (RC.RecipeError, ST.SettingsError):
@@ -4750,7 +4753,10 @@ class Controller:
         where = f"Step {i + 1}, {rstep['name']}"
         with self.lock:
             try:
-                patch = RC.step_patch(rstep, self.settings, self._recipe_prior(job, upto))
+                # as the step's own setup works it out: what its saved setup sets stays the saved setup's (the grade a
+                # noise step's own limit grades by among them, as in the round that recorded it)
+                keep = ((self.store.presets().get(m) or {}).get(rstep["preset"]) or {}).get("settings") or {} if rstep.get("preset") else {}
+                patch = RC.step_patch(rstep, self.settings, self._recipe_prior(job, upto), set(keep))
             except RC.RecipeError as e:
                 raise E.MeasureError(f"{where}: {e}") from None
         own = {k: v for k, v in (patch.get(m) or {}).items() if k in ST.SCHEMA[m] and ST.SCHEMA[m][k].kind in ("analysis", "view")}
@@ -4801,7 +4807,8 @@ class Controller:
                                     "summary": (label + ": " if label else "") + (results.get("summary") or ""),
                                     "verdict": verdict, "checks": results.get("checks", []), "step": i, "name": rstep["name"],
                                     "load": E.load_ohms(snap) or None, "answers": dict(job.answers) if pi == job.pass_index else {},
-                                    "graded": rstep["limit"] is not False, "pass": pi, "level": level, "referred": dict(ref)})
+                                    "graded": rstep["limit"] is not False, "pass": pi, "level": level, "referred": dict(ref),
+                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {})})
                 self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                           verdict=None if verdict is None else verdict["pass"])
                 self._log("job", f"Round {pi + 1} of {len(job.passes)}, at {level}: {where}: "
@@ -5413,6 +5420,8 @@ class Controller:
             for k in ("marginal", "runs", "checks"):
                 if out.get(k):
                     step[k] = out[k]
+            if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started
+                step["limitsOff"] = True
             if r is not None:
                 step["state"] = "cancelled" if r.get("cancelled") else "done"
                 if r.get("referred"):                  # the recording of another round, referred to this round's level
@@ -5905,6 +5914,7 @@ class Controller:
                         elif rstep is not None and rstep["limit"] is None and not job.limits_on0:
                             snap["limits"][m] = None       # the project's limits weren't shown when the run started: not graded
                             snap.pop("moreLimits", None)
+                            snap["limits"]["on"] = False   # and its run is kept as graded with them off, as it was
 
                     def progress(k, n, msg, m=m, i=i, of=of):
                         with self.lock:
@@ -6041,6 +6051,7 @@ class Controller:
                                                 **({"cancelled": True} if cut else {}),
                                                 **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
                                                     "answers": dict(job.answers), "graded": rstep["limit"] is not False,
+                                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {}),
                                                     **series} if rstep is not None else {})})
                             self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                              verdict=None if verdict is None else verdict["pass"])

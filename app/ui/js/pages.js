@@ -1253,7 +1253,7 @@
       const now = QA.jobActive(job) && job.progress.index === i;
       const failed = !r && job.state === 'failed' && job.progress.index === i;
       return { i, name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: out.summary, runId: r ? r.runId : null,
-               pass: out.pass, marginal: out.marginal, checks: out.checks, graded: r ? r.graded : undefined, state: r ? 'done' : failed ? 'failed' : 'not run', now };
+               pass: out.pass, marginal: out.marginal, checks: out.checks, graded: r ? r.graded : undefined, limitsOff: !!(r && r.limitsOff), state: r ? 'done' : failed ? 'failed' : 'not run', now };
     });
   };
   // Its level and round, in words: "round 2 of 3 · at 1 W"
@@ -1378,6 +1378,7 @@
         : x.state === 'cancelled' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Cancelled</span>'
         : x.pass === true && x.marginal ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)" title="It passed, inside its margin">Marginal</span>'
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
+          : x.limitsOff && x.graded !== false ? '<span class="muted" title="Show limits was off as the run started, so this step wasn’t graded. Its page grades its run against the limits in force while they are on, as it does any run.">Limits off</span>'
           : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".

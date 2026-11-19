@@ -1171,6 +1171,33 @@ def test_a_step_without_its_own_limit_is_graded_while_limits_were_on_at_the_star
     c.shutdown()
 
 
+def test_a_step_left_ungraded_with_limits_off_is_kept_as_graded_with_them_off(tmp_path):
+    """Limits off as the run starts: step 1's own limit turns them on, step 2 takes the project's limit and isn't graded.
+    Its run was kept as graded with limits on (the runs list said limitsOn true, no verdict: no limit), and its card read
+    No limit, while its page, the limits now on, graded the run against the project's. Its run is now kept as graded with
+    limits off, as a run made with them off is, and the job's row and the kept step say limitsOff (the card's Limits off)."""
+    c = _demo(tmp_path, "Line stage")
+    c.patch_settings({"session": {"load": 10000.0}})
+    confirm(c)
+    assert c.settings["limits"]["on"] is False
+    thd = {"thd": {"drive": "Generator", "level": -10.0}}
+    r = c.save_recipe({"name": "Own then project's", "session": {"dut": "device"}, "steps": [
+        {"name": "Own limit", "meas": "thd", "limit": -20, "settings": thd},
+        {"name": "Project's limit", "meas": "thd", "settings": thd}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    one, two = j["results"]
+    assert one["verdict"]["pass"] is True and "limitsOff" not in one
+    assert two["verdict"] is None and two["limitsOff"] is True and two["graded"] is True
+    steps = c.recipe_runs()[-1]["steps"]
+    assert "limitsOff" not in steps[0] and steps[1]["limitsOff"] is True and steps[1]["pass"] is None
+    listed = {x["id"]: x for x in c.runs()}
+    assert listed[one["runId"]]["limitsOn"] is True and listed[one["runId"]]["verdict"] is True
+    assert listed[two["runId"]]["limitsOn"] is False and listed[two["runId"]]["verdict"] is None
+    assert c.run_record(two["runId"])["settings"]["limits"]["on"] is False
+    assert c.settings["limits"]["on"] is True                              # the project's limits as step 1 left them
+    c.shutdown()
+
+
 def test_a_noise_step_s_own_limit_is_a_level_unless_its_settings_grade_the_s_n(tmp_path):
     """A noise step's own limit is a level in dBV (as the creator shows it), whatever grade the page was left at; with
     The limit grades set to the S/N in its settings it is an S/N floor in dB."""
