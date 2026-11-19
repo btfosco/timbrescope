@@ -356,6 +356,60 @@ def test_a_level_past_the_named_load_s_rating_is_refused_up_front_when_a_step_co
     c.shutdown()
 
 
+def _noise_into(load, name):
+    return {"name": name, "meas": "noise", "load": load, "base": "defaults", "limit": False, "settings": {"noise": {"fft": 8192}}}
+
+
+def _lower_at_the_33_stop(c, job, watts):
+    """See a recipe's job through, typing `watts` as the rating on the Project page at the stop that connects 33 ohm (the
+    page still naming the 330 ohm load then); returns the job."""
+    typed = False
+    for _ in range(40):
+        j = c.wait_job(job["id"], 60)
+        if j["state"] != "waiting":
+            return j
+        if j["prompt"].get("load") == 33 and not typed:
+            typed = True
+            c.patch_settings({"session": {"loadWatts": watts}})
+            assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == watts
+        c.continue_job(j["id"], by="the test")
+    raise AssertionError("the recipe never ended")
+
+
+def test_a_rating_lowered_by_hand_during_a_run_is_the_one_a_step_connecting_that_load_again_takes(tmp_path):
+    """The person's last word on a load's rating stands. Lowered from 0.02 W to 0.01 W at the stop for the 33 ohm load,
+    the 330 ohm load's rating used to come back as the 0.02 W the run began with when a step connected it again: on the
+    page, in that step's record and in the hookup Continue confirmed. Raised during the run, it is still never above the
+    rating the run began with (its plan was checked against that)."""
+    for typed, kept in ((0.01, 0.01), (0.05, 0.02)):
+        c = _amp_into_330(tmp_path / str(typed))
+        rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"},
+                             "steps": [_noise_into(330, "Noise into 330"), _noise_into(33, "Noise into 33"), _noise_into(330, "Noise into 330 again")]})["id"]
+        j = _lower_at_the_33_stop(c, c.run_recipe(rid), typed)
+        assert j["state"] == "done", j
+        recs = [c.run_record(r)["settings"]["session"] for r in j["runIds"]]
+        assert [(r["load"], r["loadWatts"]) for r in recs] == [(330.0, 0.02), (33.0, 0.0), (330.0, kept)]
+        assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == kept
+        c.shutdown()
+
+
+def test_a_rating_changed_by_hand_while_a_playing_recipe_waits_ends_it_before_anything_more_plays(tmp_path):
+    """The rating is part of the hookup: changed at a stop of a recipe that plays, the run ends there (nothing more is
+    played into the 330 ohm load at the rating it began with) and the page keeps the rating typed."""
+    c = _amp_into_330(tmp_path)
+    rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"}, "steps": [
+        _thd_into(330, 0.5), _thd_into(33, 0.2),
+        {"name": "Clipping into 330", "meas": "maxout", "load": 330, "base": "defaults", "limit": None,
+         "settings": {"maxout": {"fft": 16384, "freq": 1000.0, "metric": "THD+N", "mode": "One frequency", "range": "Auto",
+                                 "startLevel": -30.0, "target": 1, "top": {"ceiling": True}}}}]})["id"]
+    j = _lower_at_the_33_stop(c, c.run_recipe(rid), 0.01)
+    assert j["state"] == "failed" and "hookup" in j["error"], j
+    assert [r["measurement"] for r in j["results"]] == ["thd"]                   # the first step only: nothing more played
+    assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == 0.01
+    assert not c.status()["armed"]
+    c.shutdown()
+
+
 def test_a_project_s_kind_is_any_recipe_s_id(tmp_path):
     """What it is (session.kind) takes the built-in recipes' ids and the user's own, and refuses an id that is no recipe."""
     c = Controller(Store(tmp_path), demo=True, fake_realtime=False)
