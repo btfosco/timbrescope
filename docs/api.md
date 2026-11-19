@@ -328,7 +328,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
-| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's |
+| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits, extras}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's; `extras` is true when what analysis takes beside the page's settings differs from what was kept with that run (`userWeighting`, `frCorrection`, `speaker` or `noise.mains`), so neither are its `summary` and `verdict` there |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
 | `view` | `{page}`: the page the window shows |
@@ -2725,9 +2725,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   verdict then is neither shown nor counted). `summary` and `verdict` are as measured: written when the run was kept,
   with the analysis settings and limits of that time, and not brought up to date. `GET /results/{m}` gives the run on
   show as the page shows it now, analysed and graded with today's; the window's film strip and navigator take the run on
-  show's figure and verdict from it, and say no verdict where neither is in force (`changes[m]` has `applied` items or
-  `limits`; `changes[m]` doesn't list a change of `userWeighting`, `frCorrection`, `speaker` or `noise.mains`, so after
-  one of those alone the navigator can still give the kept verdict until the page is opened).
+  show's figure and verdict from it, and say no verdict where neither is in force (`changes[m]` has `applied` items,
+  `limits` or `extras`).
 - `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
   (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
   loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is

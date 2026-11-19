@@ -622,7 +622,8 @@
   // -- the film strip ----------------------------------------------------------------------------------------------------------
   // The verdict of the run on show of a measurement, as its page grades it now (true, false, or null for none to show):
   // the page's when its results are those of that run and fresh; else the runs list's verdict, graded when the run was
-  // kept, while nothing of its analysis and none of its limits has moved since; else null (C2).
+  // kept, while nothing of its analysis (its page's settings, or what analysis takes beside them: changes[m].extras) and
+  // none of its limits has moved since; else null (C2).
   QA.shownVerdict = (m) => {
     const st = QA.S.server, S = st.settings, rid = st.current[m];
     if (!rid || !S.limits.on) return null;
@@ -632,7 +633,7 @@
       return v && v.limitsOn !== false && typeof v.pass === 'boolean' ? v.pass : null;
     }
     const ch = (st.changes || {})[m];
-    if (!ch || (ch.applied || []).length || ch.limits) return null;
+    if (!ch || (ch.applied || []).length || ch.limits || ch.extras) return null;
     const r = (st.runs || []).find((x) => x.id === rid);
     return r && typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null;
   };

@@ -1971,25 +1971,37 @@ class Controller:
         curve = lambda x: (x.get("curves") or {}).get(m) if isinstance(x.get("curves"), dict) else None       # noqa: E731
         return rules(mn) != rules(mt) or curve(mn) != curve(mt)
 
+    def _extras_moved(self, snap: Optional[dict]) -> bool:
+        """Whether what analysis takes beside the page's own settings (ANALYSIS_EXTRAS: the user weighting curve, the
+        response correction, the loudspeaker; and the bench's mains frequency) differs now from what was kept with the
+        run on show (`snap`, its settings). The runs list's figure and verdict were worked out with the kept ones."""
+        if not snap:
+            return False
+        if any(self.settings.get(k) != snap.get(k) for k in ANALYSIS_EXTRAS):
+            return True
+        return (self.settings.get("noise") or {}).get("mains") != (snap.get("noise") or {}).get("mains")
+
     def all_changes(self) -> dict:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
         so in `recipe` ("Set by the recipe “Line stage”, step 2"), and offers no Undo in the window. `limits`: true when
         the limits it is graded against have moved since that run was kept (_limits_moved), so the runs list's verdict
-        for it is not the page's."""
+        for it is not the page's. `extras`: true when what analysis takes beside the page's settings has (_extras_moved),
+        so neither are its figure and verdict."""
         out = {}
         fz = self.frozen
         for m in ST.MEASUREMENTS:
             if self.live is not None and self.live.meas == m:
-                out[m] = {"run": [], "applied": [], "limits": False}     # live applies every change at once
+                out[m] = {"run": [], "applied": [], "limits": False, "extras": False}     # live applies every change at once
             elif fz is not None and fz["meas"] == m:
                 # live's view held after a stop is on show: it isn't analysed again, so every change since it stopped
                 # is for the next run (and for Keep, which keeps it with the settings it stopped with)
                 ch = ST.changes(m, self.settings, fz["settings"])
-                out[m] = {"run": ch["run"] + ch["applied"], "applied": [], "limits": False}
+                out[m] = {"run": ch["run"] + ch["applied"], "applied": [], "limits": False, "extras": False}
             else:
                 snap = self._snapshot(m)
                 out[m] = ST.changes(m, self.settings, snap)
                 out[m]["limits"] = self._limits_moved(m, snap)
+                out[m]["extras"] = self._extras_moved(snap)
                 if self.recipe_set:
                     for item in out[m]["run"] + out[m]["applied"]:
                         by = self.recipe_set.get((item["group"], item["key"]))

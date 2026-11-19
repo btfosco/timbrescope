@@ -2380,6 +2380,26 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     assert 'title="As measured: ' in old[1] and 'title="As the page shows it now' not in old[1]
 
 
+def test_the_navigator_gives_no_verdict_kept_with_a_run_after_a_change_to_what_its_page_analyses_with(app):
+    """Audit consistency-02-b6-1: Noise & hum kept passing at -40 dBV with the user weighting curve flat; the curve raised
+    80 dB fails it on its page. With another page on view the navigator gave the kept Pass; it says neither now."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(analyzer={"demoDevice": "Line stage"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set_weighting(points=[[10, 0.0], [100000, 0.0]], name="Flat")
+    c.set(noise={"weight": "User", "fft": 8192}, limits={"on": True, "noise": -40.0})
+    c.run("noise", wait=True)
+    _, nav = _film_nav(tmp, c, ctl, {})
+    assert nav["noise"].endswith("Pass"), nav["noise"]
+    c.set_weighting(points=[[10, 80.0], [100000, 80.0]], name="Flat +80")
+    assert c.results("noise")["verdict"]["pass"] is False and [r for r in c.runs() if r["meas"] == "noise"][-1]["verdict"] is True
+    _, nav = _film_nav(tmp, c, ctl, {})
+    assert not re.search(r"\b(Pass|Fail)$", nav["noise"]), nav["noise"]
+    _, nav = _film_nav(tmp, c, ctl, {"noise": c.results("noise")})     # its page graded it again: the page's own
+    assert nav["noise"].endswith("Fail"), nav["noise"]
+
+
 def test_runs_side_by_side_say_each_is_analysed_as_the_page_is_set_and_a_run_given_as_measured_says_so(app):
     """consistency2-3: the table head said nothing of how its columns were analysed while they were taken as measured."""
     c, ctl, tmp = app
