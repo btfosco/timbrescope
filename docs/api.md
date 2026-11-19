@@ -1720,7 +1720,9 @@ level set at the output: at how many steps the output was held within `tolDb` of
 among `steps` but never as held; `capped` the frequencies where the generator reached the ceiling on any reading (a
 later one that came back down too) or was held short of the sweep's limit, `cappedWhy` saying which for each
 (`ceiling`, `limit`: another input, not held, would have passed the load's rating or the inputs' limit at the gain it
-read); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
+read; a step starts no higher than the gains heard on every input at the step before allow, and a reading found past
+that, a gain risen since, is brought down as soon as it is read, before anything else (one that overloaded the input is
+first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
 (a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator, so it was
 left where it was and the step taken again, or left out; each step's meta, and each `missing` entry that was
 regulated, carries its own `regulated {tries, held, capped, why, lost, ceilingTries}`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N

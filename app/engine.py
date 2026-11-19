@@ -912,11 +912,18 @@ def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
     if top:
         out.append({"level": "warn", "text": f"At {W.where(top)} the generator reached the ceiling before the output reached its target: "
                                              "the device's gain is lowest there."})
+    # played at the ceiling, not capped by it: a step that came back down, and one that ended there all the same (held
+    # within the tolerance at the ceiling, its tries run out, its tone lost), each said as it went
+    ceiling = drive_ceiling(meta["drive"]) if meta.get("drive") else None
     back = [m for m in steps + gone if m["regulated"].get("ceilingTries") and m["f"] not in top]
-    if back:
-        n = sum(m["regulated"]["ceilingTries"] for m in back)
-        out.append({"level": "warn", "text": f"At {W.where([m['f'] for m in back])} the generator played at the ceiling for "
-                                             f"{n} reading{'' if n == 1 else 's'}, though the step did not end there."})
+    for ms, how in (([m for m in back if ceiling is None or m.get("dbv") is None or m["dbv"] < ceiling - 1e-6],
+                     "though the step did not end there"),
+                    ([m for m in back if ceiling is not None and m.get("dbv") is not None and m["dbv"] >= ceiling - 1e-6],
+                     "and the step ended there")):
+        if ms:
+            n = sum(m["regulated"]["ceilingTries"] for m in ms)
+            out.append({"level": "warn", "text": f"At {W.where([m['f'] for m in ms])} the generator played at the ceiling for "
+                                                 f"{n} reading{'' if n == 1 else 's'}, {how}."})
     lim = [m["f"] for m in steps if m["regulated"]["capped"] and m["regulated"].get("why") == "limit"]
     if lim:
         out.append({"level": "warn", "text": f"At {W.where(lim)} the output was held short of its target, so that no input "
