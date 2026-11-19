@@ -2159,6 +2159,13 @@ the cycles 20 dB down that played before the burst in each acquisition; `hz` the
 was found; a burst with no 20 dB step to be found in it is not read, and counts as over the target in the search) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
+With `maxout.confirm` "On", the level found at each frequency is played again, held (`maxout.hold`, 5 s at least),
+and read: `confirms` lists `{f, level, holdS, dropDb {L, R}, metricAgain {L, R}}` (the fall in the fundamental, dB, and
+the metric held, dB). The check says "Confirmed" only where the fundamental fell less than 0.5 dB and the metric held
+stands within 1 dB of the target; a held metric further over (3.1 % against the 1 % found) warns that the held maximum
+is lower than the short-term figure, since a clipped tone's fundamental moves far less than its clip level (a supply
+sagging 1 dB moves it about 0.2 dB); a fall of 0.5 dB or more warns too.
+
 With a rated output given (`session.rated`, `session.ratedUnit`: watts or milliwatts into the load the Project page
 names, never one a recipe's step connected with none named, or volts), each channel also has
 `againstRatedDb` (how far the maximum output is over it; only where the maximum was reached, `reached` true), across frequency `ratedBandwidth {lo, hi}` (the power

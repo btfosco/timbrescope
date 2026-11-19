@@ -44,6 +44,7 @@ BURST_STEP_DB = 6.0            # the burst found stands at least this far over t
 # criterion for maximum output.
 CONFIRM_DROP_DB = 0.5           # ... and says so when the output had fallen this much
 CONFIRM_HOLD_S = 5.0            # the confirmation pass holds the level found at least this long before reading it again (C6)
+CONFIRM_METRIC_DB = 1.0         # ... and the metric held, read again, may stand this far over the target before the level found isn't confirmed
 COMPRESS_DB = 1.0
 COLLAPSE_DB = E.COLLAPSE_DB     # an output that falls this far while the level rises has collapsed (muting, protection): no crossing
 AT_MOST = ("compression", "THD floor")    # a point's `why` that makes its figure an upper bound on the maximum
@@ -983,12 +984,22 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         confirms.append({"f": E.num(cf["f"], 4), "level": E.num(cf["level"], 2), "holdS": cf["holdS"],
                          "dropDb": drops, "metricAgain": {c: E.num(v["metric"], 2) for c, v in cf["again"].items()}})
         worst_drop = max(drops.values(), default=0.0)
+        # what the measurement is about is the distortion at the level found: a clipped tone's fundamental moves far
+        # less than its clip level (1 dB of sag moves it about 0.2 dB), so the held metric is judged too
+        held = {c: float(v["metric"]) for c, v in cf["again"].items() if v.get("metric") is not None}
+        worst_held = max(held.values()) if held else None
+        at = f"{cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz)"
         if worst_drop is not None and worst_drop >= CONFIRM_DROP_DB:
-            checks.append({"level": "warn", "text": f"Held {cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz) the output had fallen {worst_drop:.2f} dB: "
+            checks.append({"level": "warn", "text": f"Held {at} the output had fallen {worst_drop:.2f} dB: "
                                                     "a supply sagging or a stage heating. The maximum found is a short-term figure; hold longer to rate it."})
-        elif confirms:
-            checks.append({"level": "ok", "text": f"Confirmed: held {cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz) the output read within "
-                                                  f"{max(abs(v) for v in drops.values()) if drops else 0:.2f} dB of the search's reading."})
+        if worst_held is not None and worst_held > target_db + CONFIRM_METRIC_DB:
+            checks.append({"level": "warn", "text": f"Held {at} {metric} read {W.pct_of_db(worst_held)} against the {target:g} % found: the held "
+                                                    "maximum is lower than the short-term figure (a supply sagging or a stage heating). Hold each "
+                                                    "level for longer to rate it."})
+        elif worst_drop is not None and worst_drop < CONFIRM_DROP_DB:
+            checks.append({"level": "ok", "text": f"Confirmed: held {at} the output read within "
+                                                  f"{max(abs(v) for v in drops.values()) if drops else 0:.2f} dB of the search's reading"
+                                                  + (f" and {metric} {W.pct_of_db(worst_held)}." if worst_held is not None else ".")})
     if hold_s <= 0:
         lead = 2 * signals.lead_frames(fs)
         ns = sorted({int(b) for b in (meta.get("blocks") or [int(g["fft"])])})
