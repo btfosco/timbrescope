@@ -82,11 +82,11 @@ def _period(A: np.ndarray, points: int = PERIOD_POINTS) -> np.ndarray:
     return np.fft.irfft(spec, points)
 
 
-def _cross(y: np.ndarray, level: float, start: int, step: int) -> Optional[float]:
+def _cross(y: np.ndarray, level: float, start: int, step: int, limit: Optional[int] = None) -> Optional[float]:
     """Where y crosses `level`, walking from `start` by `step` (+1 or -1), as a fractional index; None if it doesn't
-    within a half period."""
+    within a half period, or within `limit` samples when that is given."""
     n = len(y)
-    i = start + step * np.arange(n // 2 + 1)
+    i = start + step * np.arange((n // 2 if limit is None else min(n // 2, max(1, int(limit)))) + 1)
     v = y[i % n] - level
     hit = np.flatnonzero(v[:-1] * v[1:] <= 0)
     for j in hit:
@@ -96,11 +96,16 @@ def _cross(y: np.ndarray, level: float, start: int, step: int) -> Optional[float
     return None
 
 
-def _edge_time(y, lo, hi, centre, rising) -> Optional[float]:
-    """10-90 % time of the edge through `centre` (an index), in samples."""
+def _edge_time(y, lo, hi, centre, rising, window: Optional[int] = None) -> Optional[float]:
+    """10-90 % time of the edge through `centre` (an index), in samples. `lo` and `hi` are the levels at the edge
+    itself (a drooping top's level where the edge leaves or meets it, not its middle: read against the middle, a top
+    that sags past the 10 % or 90 % level was read as the edge, 6.9 ms for a 47 us edge); each crossing is looked for
+    within `window` samples of the centre, and None (a dash) when it isn't there."""
     amp = hi - lo
-    a = _cross(y, lo + (0.1 if rising else 0.9) * amp, int(centre), -1)
-    b = _cross(y, lo + (0.9 if rising else 0.1) * amp, int(centre), +1)
+    if not amp > 0:
+        return None
+    a = _cross(y, lo + (0.1 if rising else 0.9) * amp, int(centre), -1, window)
+    b = _cross(y, lo + (0.9 if rising else 0.1) * amp, int(centre), +1, window)
     if a is None or b is None:
         return None
     return b - a
@@ -174,30 +179,57 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
         return out
     # the whole half period after the rising edge, short of the next edge's own run-up (an edge is band-limited, so it
     # starts about a rise time before its centre)
-    rise0 = _edge_time(y, bottom, top, e1, True) or int(0.02 * half)
+    EDGE_WINDOW = int(0.4 * half)                      # an edge's 10 and 90 % crossings are looked for this near its centre
+
+    def curves(p_hi, p_lo, amp, start):
+        """The flat tops as functions of time, (top(t), bottom(t)) with the bottom's t unwrapped as lo_t: their lines,
+        or, where the line's tilt says the tops droop, the exponentials fitted to them from `start` (a coupling
+        capacitor's sag is one: past the fitted part the line drifts off it by more than SETTLE at a large tilt, and an
+        edge's levels taken off the line came out a few % short)."""
+        line = (lambda tt: np.polyval(p_hi, tt), lambda tt: np.polyval(p_lo, tt))
+        if (p_lo[0] - p_hi[0]) * half / amp < TILT_MEANINGFUL:
+            return line
+        hs = np.arange(e1 + int(start * half), e1 + int(FIT_END * half))
+        ls = np.arange(e2 + int(start * half), e2 + int(FIT_END * half))
+        fh = exp_fit(hs, y[hs], half)
+        fl_ = exp_fit(ls, -y[ls % M], half)                     # the bottom droops upward: fitted upside down
+        if fh is None or fl_ is None:
+            return line
+        return (lambda tt: fh[1] + fh[0] * np.exp(-(np.asarray(tt, dtype=float) - hs[0]) / fh[2]),
+                lambda tt: -(fl_[1] + fl_[0] * np.exp(-(np.asarray(tt, dtype=float) - ls[0]) / fl_[2])))
+
+    def edge_levels(c, rising):
+        """The tops where an edge leaves and meets them, (lo, hi): a drooping top's level at the edge, not its middle."""
+        at = e1 if rising else e2
+        return float(c[1](at + M if rising else at)), float(c[0](at))
+
+    c = curves(p_hi, p_lo, amp, FIT_FROM)
+    rise0 = _edge_time(y, *edge_levels(c, True), e1, True, EDGE_WINDOW) or int(0.02 * half)
     margin = int(min(0.25 * half, 2 * rise0))
     whole = np.arange(e1, e1 + half - margin)
     whole_lo = np.arange(e2, e2 + half - margin) % M
     lo_x = np.where(whole_lo < e1, whole_lo + M, whole_lo)
 
-    def deviation(p_hi, p_lo, amp):
-        return y[whole] - np.polyval(p_hi, whole), np.polyval(p_lo, lo_x) - y[whole_lo]
+    def deviation(c):
+        return y[whole] - c[0](whole), c[1](lo_x) - y[whole_lo]
 
     def settled_from(dev, amp):
         """The fraction of the half period after which the deviation stays within SETTLE of the line (1 when it never does)."""
         big = np.flatnonzero(np.abs(dev) > SETTLE * amp)
         return (whole[big[-1]] + 1 - e1) / half if big.size else 0.0
 
-    dev_hi, dev_lo = deviation(p_hi, p_lo, amp)
+    dev_hi, dev_lo = deviation(c)
     at = max(settled_from(dev_hi, amp), settled_from(dev_lo, amp))
     if FIT_FROM < at <= FIT_END - FIT_LEAST:           # settled later than the fit began: fit again from there
         p_hi, p_lo = fit(at)
         top, bottom, amp = tops(p_hi, p_lo)
-        dev_hi, dev_lo = deviation(p_hi, p_lo, amp)
+        c = curves(p_hi, p_lo, amp, at)
+        dev_hi, dev_lo = deviation(c)
         at = max(settled_from(dev_hi, amp), settled_from(dev_lo, amp))
     settled = bool(at <= FIT_END - FIT_LEAST)
-    rise = _edge_time(y, bottom, top, e1, True)
-    fall = _edge_time(y, bottom, top, e2, False)
+    window = int(min(EDGE_WINDOW, max(20 * rise0, 8)))
+    rise = _edge_time(y, *edge_levels(c, True), e1, True, window)
+    fall = _edge_time(y, *edge_levels(c, False), e2, False, window)
     # Overshoot: the largest excursion past the flat top's own line (so tilt doesn't count), anywhere in the half period
     k = int(np.argmax(dev_hi))
     over = max(0.0, float(dev_hi[k]) / amp)
