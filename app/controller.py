@@ -492,6 +492,7 @@ class LiveBench:
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2], round_to_bin=g.get("round", "On") == "On")   # live honours Round Off
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
         E.set_bench(self.qa, s)
+        self._over_before = getattr(self.qa, "input_over", None)     # a stop from before (listening only): not this session's
         self.blocks = collections.deque(maxlen=self._keep(g))
         self._cancel = threading.Event()
         if drive:
@@ -603,7 +604,8 @@ class LiveBench:
                         self.ctl._lost(self.qa)
                     self.ctl._bump()
                 return
-            if getattr(self.qa, "input_over", None) is not None:
+            over = getattr(self.qa, "input_over", None)
+            if over is not None and over is not self._over_before:
                 # a block read past what the analyzer's inputs take: the session has faded its outputs out and the driver
                 # is disarmed; live stops, saying why, and the hookup is asked again
                 if not self._lock_unless_stopped(session):

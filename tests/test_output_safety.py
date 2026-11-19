@@ -481,6 +481,12 @@ def test_live_past_the_inputs_limit_stops_and_says_why(amp34):
     l, r = P.deinterleave_out(b"".join(fake.stream_out))
     assert not any(l[-2 * P.CHUNK_FRAMES:]) and not any(r[-2 * P.CHUNK_FRAMES:])     # it ended in silence
 
+    c.live_stop()                                                  # listening alone, after it: not stopped for that
+    c.patch_settings({"noise": {"fft": 8192, "range": 42}})
+    c.live_start("noise")
+    time.sleep(0.5)
+    assert c.live.error is None and c.live.latest is not None and c.live.session is not None
+
 
 def test_a_level_sweep_that_climbs_to_the_inputs_limit_isnt_stopped_by_it(amp34):
     # the sweep stops itself short of the inputs' limit from what each step read: a step at it (+29.0 dBV, 39.9 V peak)
