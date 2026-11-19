@@ -558,8 +558,11 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   at the output. Crosstalk by sweep at the generator's level on an Auto input range first plays a 1 kHz tone of 8192
   frames on each output alone, and a Frequency response by Chirp or Noise there a sweep (or noise) of the same band,
   level and shape, 32768 frames at 48 kHz (in proportion at higher rates; the whole where that is shorter), each read
-  on the +42 dBV range, which it doesn't clip: the run fails there, before the whole plays, where it passes the limit,
-  and the range the run starts on is the one its peak needs. A recording that clipped reads less than the output put
+  on the +42 dBV range, which it doesn't clip: the run fails there where that short piece itself reads past the limit,
+  and the range the run starts on is the one its peak needs. The piece is not a promise about the whole: the Noise
+  piece is plain noise even where the run plays Periodic noise, which reads about 3 dB more RMS at the same peaks, and a
+  short sweep with the inverse-RIAA shape reads up to about 4 dB under the whole sweep's loudest 0.1 s, so the whole
+  can pass a limit its piece stayed under; it then plays through, and the parts check after the run says so. A recording that clipped reads less than the output put
   out, so its level isn't known: past the limit it is said as "at least" what it read, and nothing more is played at
   that level on a range that can't read it: the run fails rather than play the other output's Crosstalk sweep, or a
   Chirp's next sweep to average (`sweeps`, which also stop after one past the limit). On an Auto input range

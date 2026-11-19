@@ -3800,7 +3800,9 @@ def _fr_probe_range(ctx: Ctx, g: dict, dbv: float, f1: float, f2: float, n: int,
     """Auto, a Chirp or Noise response at the generator's level: a short sweep over the same band at the same level and
     shape (a short noise of the same colour and peaks, for Noise) read on the top input range, which it doesn't clip;
     stopped there where it puts more at the device's output than input_limit_dbv, else the range its peak needs. A
-    sweep or noise whose level comes out higher after all is read again on the top range (reread_on_top)."""
+    sweep or noise whose level comes out higher after all is read again on the top range (reread_on_top). The piece's
+    RMS is not the whole's: plain noise is played even for Periodic noise (about 3 dB more RMS at the same peaks), and
+    a short shaped sweep reads under the whole's loudest tenth of a second, so the whole can pass a limit this let by."""
     qa = ctx.qa
     fs = qa.sample_rate
     m = min(n, FR_PROBE_FRAMES * max(1, fs // 48000))
