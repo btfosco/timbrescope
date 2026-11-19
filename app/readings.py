@@ -587,11 +587,13 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return "—"
             v = _sig3(x.get("watts"), "W") if r.get("loadOhms") else _sig3(x.get("volts"), "V")
             why = str(x.get("why", ""))
-            # a search the gain's fall stopped: the maximum is at most that; one a limit stopped: more than that; one over
-            # the target at every level found none
-            if not x.get("reached") and why.startswith("over"):
+            # its bound: a search the gain's fall stopped, the maximum is at most that ("le"); one a limit stopped, more
+            # than that ("ge"); one over the target at every level found none ("none")
+            bound = x.get("bound") or ("eq" if x.get("reached") else "le" if why in ("compression", "THD floor") else
+                                       "none" if why.startswith("over") else "ge")
+            if bound == "none":
                 return "over the target at every level"
-            return v if x.get("reached") else ("at most " if why in ("compression", "THD floor") else "more than ") + v
+            return {"eq": "", "le": "at most ", "ge": "more than "}.get(bound, "more than ") + v
         rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {W.ohms(r['loadOhms'])}" if r.get("loadOhms") else ""), out("L"), out("R")])
         both("  as a level", "dbv", 1, "dBV"); both("Input for it", "genDbv", 1, "dBV"); both("Gain there", "gain", 2, "dB")
         if any(pt(c).get("againstRatedDb") is not None for c in "LR"):
