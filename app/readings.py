@@ -169,11 +169,11 @@ def _driver_rows(rows: list, ts: dict) -> None:
     one("Driver: Re", ts["re"], W.ohms(ts["re"]), how.get("re"))
     one("Driver: fs", ts["fs"], W.hz(ts["fs"]), how.get("fs"))
     one("Driver: Zmax", ts["zmax"], W.ohms(ts["zmax"]), how.get("zmax"))
-    one("Driver: r0", ts["r0"], W.sig(ts["r0"]), how.get("r0"))
+    one("Driver: r0", ts["r0"], W.sig(ts["r0"]) if ts["r0"] is not None else "—", how.get("r0"))
     one("Driver: f1", ts["f1"], W.hz(ts["f1"]), (how.get("f1f2") or "").replace("either side of", "below"))
     one("Driver: f2", ts["f2"], W.hz(ts["f2"]), (how.get("f1f2") or "").replace("either side of", "above"))
     for k in ("qms", "qes", "qts"):
-        one("Driver: Q" + k[1:], ts[k], W.sig(ts[k]), how.get(k))
+        one("Driver: Q" + k[1:], ts[k], W.sig(ts[k]) if ts[k] is not None else "—", how.get(k))
     if ts.get("massG"):
         if not ts.get("pairedWith"):
             why = str(ts.get("unpaired") or "")

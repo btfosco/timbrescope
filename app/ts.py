@@ -31,6 +31,12 @@ NEAR = 3                           # climbing from the phase's zero crossing to 
 MIN_QES = 0.05                     # a resonance giving a Qes below this is no driver's (theirs are about 0.15 and up): a winding and its capacitance
 RE_PHASE = 30.0                    # the lowest |Z| is the coil's DC resistance only where the phase is within this many degrees of 0
 MIN_SHIFT = 0.02                   # (fs / fs')^2 - 1 below this: the mass moved the resonance too little to read
+RE_UNDER = 0.8                     # a typed Re under this times the lowest |Z|: a driver's lowest |Z| is seldom so far above its Re
+RE_OVER = 1.02                     # a typed Re more than this times the curve's lowest |Z| is contradicted by the curve
+STEPS_WARN = 3.0                   # the peak's own width, fs / Qms, in the sweep's frequency steps: under this Qms and Zmax read low
+STEPS_HOLD = 1.5                   # under this they read far too low to give (15 to 40 %): not given
+STEPS_MARGIN = 1.5                 # the width is read wide when the steps are coarse: a Length this much past the bare need
+MIN_DEPARTURE = 0.98               # f1 x f2 / fs^2 under this: the coil's inductance moves Qes and Qts up by more than a few %
 NO_RESONANCE = "no resonance in this range"
 
 
@@ -72,7 +78,9 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
     {"found": False, "why", "driver"}. A resonance is a |Z| peak (climbed to from where the phase crosses zero from
     positive to negative) at least MIN_R0 times Re, with that crossing inside its own width (between f1 and f2), whose
     sides fall to sqrt(r0) x Re inside the curve. Re: the one typed, else the lowest |Z| on the curve (|Z| is never below
-    Re: the motional part only adds a resistance). Of several, the highest.
+    Re: the motional part only adds a resistance, so a typed Re more than RE_OVER times the lowest |Z| is refused: the
+    nominal impedance typed for the measured resistance, say). More than one resonance is a loudspeaker in a box or a
+    system (a vented box's two peaks, a crossover's), not a driver in free air: refused, with the frequencies.
 
     A resonance no driver could have is refused: a Qes under MIN_QES (a transformer's or a choke's winding with its own
     capacitance, or a large inductor with the cable's), or, with Re untyped, a curve whose lowest |Z| isn't a resistance
@@ -88,6 +96,11 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
     typed = re is not None and re > 0
     imin = int(np.argmin(mag))
     rdc = float(re) if typed else float(mag[imin])
+    if typed and re > RE_OVER * mag[imin]:
+        return {"found": False, "driver": False,
+                "why": f"DC resistance typed as {W.ohms(re)} is above the curve's lowest |Z|, {W.ohms(mag[imin])} at "
+                       f"{W.hz(f[imin])}: a driver's |Z| never falls below its Re. The nominal impedance may have been "
+                       "typed: type the ohmmeter's reading, or leave it empty."}
     resistive = typed or abs(ph[imin]) <= RE_PHASE
     span = f"between {W.hz(f[0])} and {W.hz(f[-1])}"
     # each peak climbed to from a + to - crossing of the phase, with the crossing nearest it
@@ -99,6 +112,7 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
             if p not in peaks or abs(xc - x[p]) < abs(peaks[p] - x[p]):
                 peaks[p] = xc
     best, refused = None, []                          # refused: (|Z| at the peak, why, a driver's)
+    resonances = []                                    # ln f of every peak that passes as a resonance, read or not
     for p, xc in peaks.items():
         if mag[p] < MIN_R0 * rdc:
             if mag[p] > 1.05 * rdc:                    # a peak of some size that isn't a resonance: say why
@@ -137,6 +151,7 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
                                       f"driver's is under {MIN_QES:g}. A transformer's or a choke's winding with its own "
                                       "capacitance reads like this.", False))
                 continue
+        resonances.append(xf)
         if x1 is None or x2 is None:
             low = x1 is None
             refused.append((zmax, f"The resonance at {W.hz(math.exp(xf))} reaches past the {'bottom' if low else 'top'} "
@@ -145,9 +160,15 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
             continue
         cand = {"found": True, "re": rdc, "reTyped": typed, "reAt": None if typed else float(f[imin]),
                 "fs": math.exp(xf), "fsHow": "phase" if on else "peak", "vertex": math.exp(xv), "zmax": zmax, "r0": r0,
-                "f1": math.exp(x1), "f2": math.exp(x2), "level": level}
+                "f1": math.exp(x1), "f2": math.exp(x2), "level": level, "lowest": float(mag[imin])}
         if best is None or cand["zmax"] > best["zmax"]:
             best = cand
+    if len(resonances) > 1:
+        at = sorted(math.exp(v) for v in resonances)
+        return {"found": False, "driver": False,
+                "why": f"The curve has resonances at {', '.join(W.hz(v) for v in at[:-1])} and {W.hz(at[-1])}: a "
+                       "loudspeaker in a box or a system, not a driver in free air. Thiele–Small parameters are a "
+                       "driver's alone, measured out of any box."}
     if best is not None:
         return best
     if refused:
@@ -156,8 +177,35 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
     return {"found": False, "why": f"No |Z| peak with the phase crossing zero beside it {span}.", "driver": False}
 
 
+def _length_for(rate: float, width: float) -> Optional[int]:
+    """The shortest Length (settings.FR_LEN) whose frequency steps, rate / Length, fit STEPS_WARN x STEPS_MARGIN of
+    them in a peak `width` Hz wide; None when even the longest doesn't."""
+    from .settings import FR_LEN
+    need = STEPS_WARN * STEPS_MARGIN * rate / width
+    return next((n for n in FR_LEN if n >= need), None)
+
+
+def _resolution_check(width: float, step: float, rate: Optional[float], hold: bool) -> str:
+    """Words for a resonance whose peak, `width` Hz wide (fs / Qms), spans few of the sweep's `step` Hz frequency steps."""
+    k = width / step
+    head = (f"The resonance's peak (fs ÷ Qms, {W.hz(width)} wide) spans only {W.sig(k, 2)} of the sweep's "
+            f"{W.hz(step)} frequency steps: ")
+    head += ("Qms, Qes, Qts and Zmax would read well low, so they are not given." if hold else
+             "Qms and Zmax read low here, and Qes and Qts may too.")
+    if not rate:
+        return head + " A longer sweep reads it."
+    here = _length_for(rate, width)
+    low = _length_for(48000.0, width) if rate > 48000 else None
+    if here and low:
+        return head + f" A Length of {here} or more reads it, or {low} or more at 48 kHz."
+    if here or low:
+        return head + f" A Length of {here or low} or more{'' if here else ' at 48 kHz'} reads it."
+    return head + " No Length is long enough to read it."
+
+
 def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, mass_g: float = 0.0,
-            free: Optional[dict] = None) -> Optional[dict]:
+            free: Optional[dict] = None, resolution_hz: Optional[float] = None,
+            rate_hz: Optional[float] = None) -> Optional[dict]:
     """The driver's parameters from one impedance curve (frequencies, |Z| in ohms, phase in degrees), as an Impedance
     result's `ts`. re: the DC resistance as measured (ohms; None or 0: the lowest |Z| is taken). sd_cm2: the cone's
     effective area. mass_g: the mass added to the cone for this run (0: free air). free: for a run with a mass, the
@@ -166,7 +214,13 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
     None when the curve shows no driver's resonance and nothing about a driver was typed (a resistor, a capacitor, a
     transformer's winding: nothing to say); {"found": False, "why"} when something was typed and there is none, or when
     a driver's resonance runs off the end of the sweep (sweeping wider reads it); else the figures, each with how it was
-    found in `how`. Mms (g), Cms (mm/N) and, given Sd, Vas (litres) come with a mass and a free-air run."""
+    found in `how`. Mms (g), Cms (mm/N) and, given Sd, Vas (litres) come with a mass and a free-air run.
+
+    resolution_hz: the sweep's frequency step (its sample rate / its length; rate_hz that rate, to name a Length that
+    reads it). A peak, fs / Qms wide, spanning under STEPS_WARN of them reads low in Qms and Zmax (a check); under
+    STEPS_HOLD, Qms, Qes, Qts, Zmax and r0 are None, `how` saying why. `checks` [{level, text}]: where the figures
+    depart from what they measure (that, the coil's inductance: f1 x f2 / fs^2, `departure`, under MIN_DEPARTURE; a
+    typed Re far under the lowest |Z|), for the run's checks."""
     typed = bool((re or 0) > 0 or (sd_cm2 or 0) > 0 or (mass_g or 0) > 0)
     r = find(f, mag, phase_deg, re if (re or 0) > 0 else None)
     if not r["found"]:
@@ -175,6 +229,20 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
     qms = fs * math.sqrt(r0) / (f2 - f1)
     qes = qms / (r0 - 1)
     qts = qms * qes / (qms + qes)
+    checks, hold = [], False
+    if resolution_hz and resolution_hz > 0 and fs / qms < STEPS_WARN * resolution_hz:
+        hold = fs / qms < STEPS_HOLD * resolution_hz
+        checks.append({"level": "warn", "text": _resolution_check(fs / qms, resolution_hz, rate_hz, hold)})
+    departure = f1 * f2 / fs ** 2
+    if departure < MIN_DEPARTURE:
+        checks.append({"level": "warn", "text": f"f1 × f2 ÷ fs² is {departure:.3f}, under the 1 an inductance-free driver "
+                                                "gives: the voice coil's inductance makes Qes and Qts read high here (by a "
+                                                "few %, more as it falls), and Qms a little."})
+    if r["reTyped"] and r.get("lowest") and rdc < RE_UNDER * r["lowest"]:
+        checks.append({"level": "warn", "text": f"The DC resistance typed, {W.ohms(rdc)}, is well under the curve's lowest "
+                                                f"|Z|, {W.ohms(r['lowest'])}: a driver's lowest |Z| is seldom more than "
+                                                "a few % above its Re. Check the ohmmeter's reading, its leads' own "
+                                                "resistance taken off: a low Re makes Qes and Qts read low."})
     mass = float(mass_g or 0.0)
     with_mass = f" with the {W.sig(mass)} g mass on the cone" if mass > 0 else ""
     how = {
@@ -196,7 +264,11 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
             how[k] += f",{with_mass} (the driver's own are the free-air run's)"
     out = {"found": True, "re": _r(rdc, 4), "reTyped": r["reTyped"], "fs": _r(fs, 3), "zmax": _r(r["zmax"], 4),
            "r0": _r(r0, 4), "f1": _r(f1, 3), "f2": _r(f2, 3), "qms": _r(qms, 4), "qes": _r(qes, 4), "qts": _r(qts, 4),
-           "how": how}
+           "departure": _r(departure, 4), "how": how, "checks": checks}
+    if hold:
+        for k in ("zmax", "r0", "qms", "qes", "qts"):
+            out[k] = None
+            how[k] = "not given: the sweep's frequency steps are too coarse for the resonance's peak (see the checks)"
     if mass > 0:
         out["massG"] = mass
         out["pairedWith"] = None
@@ -229,14 +301,16 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
 
 
 def summary(ts: Optional[dict]) -> str:
-    """The driver's figures for a run's summary line: "fs 42 Hz, Qts 0.374, Vas 19.7 litres"; on an added-mass run both
-    with the mass on, "fs 33.7 Hz and Qts 0.479 with 10 g, Vas 19.7 litres"; '' without a resonance."""
+    """The driver's figures for a run's summary line: "fs 42 Hz, Qts 0.374 as a driver in free air"; on an added-mass run
+    both with the mass on, "fs 33.7 Hz and Qts 0.479 with 10 g, Vas 19.7 litres"; Qts left out where it isn't given;
+    '' without a resonance."""
     if not ts or not ts.get("found"):
         return ""
+    qts = "" if ts.get("qts") is None else f" and Qts {W.sig(ts['qts'])}" if ts.get("massG") else f", Qts {W.sig(ts['qts'])}"
     if ts.get("massG"):
-        parts = [f"fs {W.hz(ts['fs'])} and Qts {W.sig(ts['qts'])} with {W.sig(ts['massG'])} g"]
+        parts = [f"fs {W.hz(ts['fs'])}{qts} with {W.sig(ts['massG'])} g"]
     else:
-        parts = [f"fs {W.hz(ts['fs'])}", f"Qts {W.sig(ts['qts'])}"]
+        parts = [f"fs {W.hz(ts['fs'])}{qts} as a driver in free air"]
     if ts.get("vas") is not None:
         parts.append(f"Vas {W.sig(ts['vas'])} litres")
     return ", ".join(parts)

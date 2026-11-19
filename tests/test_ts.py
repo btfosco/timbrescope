@@ -67,7 +67,7 @@ def test_the_readout_recovers_a_driver_s_parameters_from_its_curve():
     # no Sd: Mms and Cms, but no Vas, and the reason
     m = TS.readout(*curve(driver_z(F, added_g=10.0), F), mass_g=10.0, free={"id": "r0007", "fs": t["fs"]})
     assert m["vas"] is None and m["mms"] == pytest.approx(mms_g, rel=0.05) and "Sd" in m["how"]["vas"]
-    assert TS.summary(t) == f"fs {TS.W.hz(t['fs'])}, Qts {TS.W.sig(t['qts'])}"
+    assert TS.summary(t) == f"fs {TS.W.hz(t['fs'])}, Qts {TS.W.sig(t['qts'])} as a driver in free air"
 
 
 def test_a_part_with_no_resonance_says_nothing_unless_a_driver_is_typed():
@@ -289,3 +289,94 @@ def test_an_added_mass_run_s_q_rows_say_they_are_with_the_mass():
     rows = []
     _driver_rows(rows, free)                                            # a free-air run's are the driver's own: no words added
     assert not any("mass" in r[1] for r in rows)
+
+
+FA = np.geomspace(10.0 * 1.05, 23000.0 / 1.05, int(96 * math.log2(23000 / 10)))      # the app's own: 1/96 octave, 10 Hz - 23 kHz
+
+
+def _res(f, r, f0, q):
+    return r / (1 + 1j * q * (f / f0 - f0 / f))
+
+
+def test_a_curve_with_several_resonances_is_a_system_not_a_driver():
+    """A loudspeaker in a box or a two-way shows two resonances: no Driver figures from it (the highest peak was given as
+    fs, a crossover's at 2.49 kHz among them); a driver in free air still reads."""
+    from app import speaker as SPK
+    systems = {"two-way": (SPK.simulated(FA, 8.0), "49.8 Hz", "1.78 kHz"),
+               "vented": (5.6 + 2j * np.pi * FA * 0.5e-3 + _res(FA, 30.0, 24.0, 3.0) + _res(FA, 22.0, 68.0, 2.2), "23.7 Hz", "69.4 Hz"),
+               "closed two-way": (6.0 + 2j * np.pi * FA * 0.05e-3 + _res(FA, 14.0, 70.0, 1.0) + _res(FA, 24.0, 2500.0, 1.2), "Hz", "2.49 kHz")}
+    for name, (z, lo, hi) in systems.items():
+        r = TS.find(*curve(z, FA))
+        assert not r["found"] and not r["driver"], name
+        assert lo in r["why"] and hi in r["why"] and "not a driver in free air" in r["why"], (name, r["why"])
+        assert TS.readout(*curve(z, FA)) is None, name
+        t = TS.readout(*curve(z, FA), re=5.0)
+        assert t == {"found": False, "why": r["why"]}, name
+    t = TS.readout(*curve(5.6 + 2j * np.pi * FA * 0.45e-3 + _res(FA, 56.0, 42.0, 4.2), FA))
+    assert t["found"] and t["fs"] == pytest.approx(42.0, rel=0.01)
+
+
+def test_a_typed_dc_resistance_the_curve_contradicts_is_refused():
+    """A driver's |Z| never falls below its Re: a typed Re above the curve's lowest |Z| (the nominal 8 typed for a 5.6 Ω
+    coil) is refused with the lowest |Z| named, not applied (Qts 49 % high); one at or just under it is used."""
+    z = LoudspeakerDriver().z(FA)
+    assert np.abs(z).min() == pytest.approx(5.627, abs=0.005)
+    for re in (8.0, 7.0):
+        t = TS.readout(*curve(z, FA), re=re)
+        assert not t["found"] and "5.63 Ω at 468 Hz" in t["why"] and "never falls below its Re" in t["why"], t
+    t = TS.readout(*curve(z, FA), re=5.6)
+    assert t["found"] and t["reTyped"] and t["qts"] == pytest.approx(0.382, rel=0.02) and not t["checks"]
+    # far under it: used, with a check that the reading looks low
+    t = TS.readout(*curve(z, FA), re=4.0)
+    assert t["found"] and any("well under the curve's lowest |Z|" in c["text"] for c in t["checks"])
+
+
+def test_a_large_voice_coil_inductance_is_said_to_move_the_qs_up():
+    """The √r0 method departs as Le grows (f1 x f2 / fs² falls under 1, Qes and Qts read 5 to 10 % high): a check says
+    so; with no inductance, none."""
+    def le_check(**kw):
+        t = TS.readout(*curve(driver_z(FA, **kw), FA))
+        return t, [c for c in t["checks"] if "inductance" in c["text"]]
+    for kw in (dict(re=5.6, le_h=5e-3, fs=28.0, qms=6.0, qes=0.40, mms_g=60.0),
+               dict(re=3.4, le_h=4e-3, fs=35.0, qms=8.0, qes=0.9, mms_g=45.0)):
+        t, c = le_check(**kw)
+        assert len(c) == 1 and c[0]["level"] == "warn" and t["departure"] < 0.98, kw
+        assert "Qes and Qts read high" in c[0]["text"]
+        t, c = le_check(**dict(kw, le_h=0.0))
+        assert not c and t["departure"] == pytest.approx(1.0, abs=0.002) and not t["checks"]
+
+
+def _rate_run(rate, length, drv):
+    fake = FakeAnalyzer(jig=drv, seed=1)
+    qa = QA403(fake, relock_s=0, sample_rate=rate)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="unbalanced")
+    s = ST.defaults()
+    s["analyzer"]["rate"] = rate
+    s["session"].update(dut="jig", device="part", rs=drv.rs)
+    s["path"].update(mode="Unbalanced")
+    s["imp"].update(len=length)
+    return Z.analyse(Z.acquire(E.Ctx(qa, s)), s)
+
+
+def test_a_sweep_too_coarse_for_a_narrow_resonance_says_so_or_withholds_the_qs():
+    """A subwoofer (fs 20 Hz, Qms 12) read at 192 kHz: its peak spans too few of the sweep's frequency steps, so Qms and
+    Zmax would read 15 to 25 % low. At length 131072 and 65536 they are not given and a check names a Length that reads
+    them; at 48 kHz with 65536 they read, a little low, with a check; the default (48 kHz, 131072) reads them with none."""
+    sub = lambda: LoudspeakerDriver(rs=100.0, re=3.4, le_h=1e-3, fs=20.0, qms=12.0, qes=0.5, mms_g=150.0)
+    for length in (131072, 65536):
+        r = _rate_run(192000, length, sub())
+        t = r["ts"]
+        assert t["found"] and t["fs"] == pytest.approx(20.0, rel=0.03)
+        assert t["qms"] is None and t["qts"] is None and t["zmax"] is None and "not given" in t["how"]["qms"]
+        c = [x["text"] for x in r["checks"] if "frequency steps" in x["text"]]
+        assert len(c) == 1 and "not given" in c[0] and "at 48 kHz" in c[0], c
+        assert "Qts" not in r["summary"] and "fs 19." in r["summary"]
+        rows = {row[0]: row[1] for row in readings_rows("imp", r)}
+        assert rows["Driver: Qms"].startswith("—, not given")
+    r = _rate_run(48000, 65536, sub())
+    c = [x["text"] for x in r["checks"] if "frequency steps" in x["text"]]
+    assert len(c) == 1 and "Qms and Zmax read low" in c[0] and "Length of 131072 or more" in c[0], c
+    assert r["ts"]["qms"] == pytest.approx(12.0, rel=0.05)
+    r = _rate_run(48000, 131072, sub())
+    assert not [x for x in r["checks"] if "frequency steps" in x["text"]] and r["ts"]["qms"] == pytest.approx(12.0, rel=0.01)

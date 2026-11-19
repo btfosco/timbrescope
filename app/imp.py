@@ -147,12 +147,16 @@ def _curve(raw: E.Raw, g: dict, n_oct: int):
 def driver(raw: E.Raw, s: dict, f=None, z=None) -> Optional[dict]:
     """A loudspeaker driver's parameters from the run (app/ts.py): read on the curve at its finest (the bands of
     "None"), whatever smoothing the graph is drawn with, so the peak and its sides keep their shape. f, z: that curve,
-    where the caller has it already. None for a part with no resonance, when nothing about a driver is typed."""
+    where the caller has it already. None for a part with no resonance, when nothing about a driver is typed. The
+    sweep's frequency step (its sample rate over the frames recorded) goes with it: a narrow peak spanning few of them
+    reads low in Qms and Zmax, and the readout says so."""
     g = s["imp"]
     if f is None:
         f, z = _curve(raw, g, E.SMOOTH_PER_OCTAVE["None"])
+    n = len(raw.arrays["stim"])
     return TS.readout(f, np.abs(z), np.degrees(np.angle(z)), re=float(g.get("re") or 0.0), sd_cm2=float(g.get("sd") or 0.0),
-                      mass_g=float(g.get("mass") or 0.0), free=s.get("_tsFree"))
+                      mass_g=float(g.get("mass") or 0.0), free=s.get("_tsFree"),
+                      resolution_hz=float(raw.fs) / n if n else None, rate_hz=float(raw.fs))
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -190,6 +194,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     part = meta.get("part") or "the part"
     a1 = chans["Z"]["at1k"]
     ts = driver(raw, s, ff, zf)
+    if ts and ts.get("found"):
+        checks.extend(ts.get("checks") or [])
     if a1 is None:
         head = f"{part}: swept {W.hz_span([f[0], f[-1]])}, 1 kHz not in it"
     else:
