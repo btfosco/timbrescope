@@ -537,7 +537,8 @@
       const g = graded[k] && graded[k].reading === rule.reading ? graded[k] : null;
       const opts = (names.indexOf(rule.reading) < 0 ? [rule.reading] : []).concat(names);
       const val = g && g.state !== 'not read' ? ['L', 'R'].filter((c) => g.values[c] !== undefined).map((c) => c + ' ' + m(g.values[c], 3)).join(' · ') + (g.unit ? ' ' + g.unit : '') : '';
-      const badge = !g ? '' : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
+      // with no verdict for it (none at all when no rule's reading is in the run), a rule on a reading the run on show hasn't is not read
+      const badge = !g ? (r && r.results && names.length && names.indexOf(rule.reading) < 0 ? '<span class="muted">not read</span>' : '') : g.state === 'pass' ? '<span class="verdict pass">PASS</span>' : g.state === 'marginal' ? '<span class="verdict marginal">MARGINAL</span>' : g.state === 'fail' ? '<span class="verdict fail">FAIL</span>' : '<span class="muted">not read</span>';
       const num = (f, ph) => `<input type="text" inputmode="decimal" class="num" data-rule="${f}" data-i="${i}" value="${rule[f] === null || rule[f] === undefined || (f === 'margin' && !rule[f]) ? '' : esc(String(rule[f]))}" placeholder="${ph}" aria-label="${ph}">`;
       return `<div class="table-row" style="${grid}; align-items: center"><span><select data-rule="reading" data-i="${i}" aria-label="Reading">${opts.map((o) => `<option${o === rule.reading ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></span>`
         + `<span><select data-rule="channel" data-i="${i}" aria-label="Channels">${[['LR', 'Both'], ['L', 'Left'], ['R', 'Right']].map((o) => `<option value="${o[0]}"${o[0] === rule.channel ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></span>`

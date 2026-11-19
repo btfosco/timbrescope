@@ -2606,7 +2606,10 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   when no point is). A report grades a pass with more than 0.75 used
   as marginal. `marginalOff: true` (with `marginal` false, and each rule's `state` pass where it would read marginal) on
   the verdict of a recipe step marked `marginal: false`. With no rule or curve for a measurement its verdict is as before.
-  A rule whose reading a run doesn't have fails nothing. They travel with a setup file and are kept with each run's settings.
+  A rule whose reading a run doesn't have fails nothing and passes nothing: on a measurement with no limit of its own
+  (the signal generator, output impedance, maximum output, CMRR, impedance, a trend), a run none of whose rules was read
+  and with no curve has no verdict (`null`), as with no limit at all, and is not graded in the runs list, the log or a
+  report; the window marks such a rule `not read`. They travel with a setup file and are kept with each run's settings.
 
 ## Live mode
 
