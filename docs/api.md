@@ -554,11 +554,18 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   and IMD the highest RMS over any 0.1 s of the recordings. Level over time with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
   at the output. Crosstalk by sweep at the generator's level on an Auto input range first plays a 1 kHz tone of 8192
-  frames on each output alone, read on the +42 dBV range, which it doesn't clip: it fails there, before any sweep plays,
-  where the tone passes the limit, and the range the sweeps start on is the one the tone's peak needs. A recording that
-  clipped reads less than the output put out: past the limit it is said as "at least" what it read, and where the
-  load's rating or a divider's limit is what holds the level, a Crosstalk sweep that clipped fails too (its level can't
-  be told), rather than sweep again or sweep the other output. A run that ends with an input clipped carries
+  frames on each output alone, and a Frequency response by Chirp or Noise there a sweep (or noise) of the same band,
+  level and shape, 32768 frames at 48 kHz (in proportion at higher rates; the whole where that is shorter), each read
+  on the +42 dBV range, which it doesn't clip: the run fails there, before the whole plays, where it passes the limit,
+  and the range the run starts on is the one its peak needs. A recording that clipped reads less than the output put
+  out, so its level isn't known: past the limit it is said as "at least" what it read, and nothing more is played at
+  that level on a range that can't read it: the run fails rather than play the other output's Crosstalk sweep, or a
+  Chirp's next sweep to average (`sweeps`, which also stop after one past the limit). On an Auto input range
+  (Crosstalk by sweep, Frequency response by Chirp or Noise, Square & triangle) a recording that clipped is played once
+  more on the +42 dBV range, which reads its level: the run fails there where that passes the limit, and else plays on
+  the range its peak needs (at least one above the range that clipped), rather than a range at a time up, each played
+  at a level not known; where the load's rating or a divider's limit is what holds the level, the clip fails the run
+  at once instead (whether it stayed within can't be told). A run that ends with an input clipped carries
   `overloaded` (Crosstalk and IMD too) and, under the limit, a `warn` check that whether it stayed inside can't be told. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
 - The analyzer's inputs: a run (or live) whose inputs read more than 40 V peak, DC included, carries a `bad` check
@@ -1840,11 +1847,13 @@ later one that came back down too) or was held short of the sweep's limit, `capp
 read; a step starts no higher than the gains heard on every input at the step before allow, and a reading found past
 that, a gain risen since, is brought down as soon as it is read, before anything else, whether or not the held input
 heard its tone (one that overloaded the input is
-first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on the reading that ended a take
+first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
 (a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator up, so it was
-left where it was (brought down only where another input heard its tone past the limit) and the step taken again, or
-left out; each step's meta, and each `missing` entry that was
-regulated, carries its own `regulated {tries, held, capped, why, lost, ceilingTries}`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
+left where it was, and the step taken again, or left out, or else brought down, where another input heard its tone past
+the limit, and read again, and kept from a later reading that held its tone (a step's `lostLast`: the reading with no
+tone ended the take; a run kept before `lostLast` was lists only those); each says so in a `warn` check; each step's
+meta, and each `missing` entry that was regulated, carries its own `regulated {tries, held, capped, why, lost, lostLast,
+ceilingTries}`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
 within 3 dB of its lowest, overloaded steps left out; with fewer than three such, over the stretch from 3 dB under the
 loudest step down 20 dB; with fewer again, the middle half of the sweep), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
 where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`

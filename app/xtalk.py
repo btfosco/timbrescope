@@ -97,11 +97,13 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
     arrays, over = {"stim": sweeps["L"][1].astype(np.float32)}, False
     while True:
         E._set_range(ctx, rng)
-        # where Auto can go a range up, a clip stops this range at once; otherwise (a pinned range, or Auto at the top)
-        # both directions are recorded and the clip said in a check: stopping after the first left the second unread,
-        # and the analysis failed looking for it
+        # where Auto can go a range up, a sweep that clips is played once more on the top range, which reads its level,
+        # and both are swept again on the range its level needs; elsewhere (a pinned range, or Auto at the top) a clip whose
+        # level can't be read stops the run before anything more plays at it (_stop_past_limit), and the right sweep,
+        # the last, is recorded and its clip said in a check: stopping after the first with no word left the second
+        # unread, and the analysis failed looking for it
         up = g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]
-        over = False
+        over, again = False, None
         for k, drv in enumerate("LR"):
             ctx.check()
             ctx.progress(k, 2, f"{drv} driven: sweeping")
@@ -121,16 +123,21 @@ def acquire_sweep(ctx: E.Ctx) -> E.Raw:
             arrays[drv + "L"], arrays[drv + "R"] = rec.left.astype(np.float32), rec.right.astype(np.float32)
             over = over or bool(rec.overloaded)
             # the level set at the generator, through a gain not known beforehand, may pass what the load's rating, a
-            # divider or the inputs allow: a sweep that did is the last one played, and so is one that clipped where a
-            # part's rating is what holds the level, since what a clipped recording reads is less than the output was
-            # (the parts check after the run says so where it was the last one anyway)
-            if not (drv == "R" and not (over and up)):
+            # divider or the inputs allow, and a clipped recording reads less than the output was: before anything more
+            # plays (the right sweep, or this one again on the top range) a sweep past the limit, or one that clipped
+            # where it can't be read again, stops the run (the parts check after the run says so where it was the last)
+            if drv == "L" or (rec.overloaded and up):
                 _stop_past_limit(s, rec, fs, drv, climb=up)
-            if over and up:
+            if rec.overloaded and up:
+                again = drv
                 break
-        if not (over and up):
+        if again is None:
             break
-        rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
+        drv = again
+        ctx.progress(0, 2, f"{drv} driven: clipped, read again on the {SW.P.INPUT_RANGES_DBV[-1]:+d} dBV range")
+        rng = E.reread_on_top(ctx, lambda: qa.record_waveform(n, left=sweeps[drv][0] if drv == "L" else None,
+                                                               right=sweeps[drv][0] if drv == "R" else None),
+                              rng, f"The sweep on the {'left' if drv == 'L' else 'right'} output")
     return E.Raw("xtalk", fs, arrays, {"method": "Sweep", "restS": round(pre / fs, 2), **_drive_meta(lv), "f1": f1, "f2": f2, "input_range": qa.input_range,
                                        "overloaded": over, "load_ohms": E.load_ohms(s), "out_wiring": w["out"],
                                        "in_wiring": w["in"], "channels": "LR"})
@@ -145,7 +152,8 @@ def _probe_range(ctx: E.Ctx, lv: dict) -> int:
     where the tone put more at the device's output than E.input_limit_dbv; else the range the larger peak needs. The
     range was found by sweeping before, a range at a time up from the generator's level, each full sweep played at a
     level not known while the input clipped (three sweeps at 2.5 W into a load rated for 1 W). A sweep's level away from the tone may be higher:
-    one that clips after all is taken a range up, or stopped where a part's rating holds the level (_stop_past_limit)."""
+    one that clips after all is played once more on the top range to read its level (E.reread_on_top), or stopped where
+    a part's rating holds the level (_stop_past_limit)."""
     s, qa = ctx.settings, ctx.qa
     E._set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
     peak = None
@@ -160,32 +168,15 @@ def _probe_range(ctx: E.Ctx, lv: dict) -> int:
 
 def _stop_past_limit(s: dict, rec, fs: int, drv: str, climb: bool = False, probe: bool = False) -> None:
     """Raises where the sweep on output `drv` put more at the device's output than the bench's parts or the analyzer's
-    inputs allow (E.input_limit_dbv; the highest RMS over any tenth of a second of the recording, either input, as the
-    parts check after a run reads it), rather than play another sweep at that level. A recording that clipped read less
-    than the output put out: past the limit it is said as "at least" what it read; under it, where a part's rating (the
-    load's, a divider's) is what holds the level, whether it stayed within it can't be told, and that stops the run too.
-    `climb`: Auto would take the sweep again a range up; `probe`: the recording is _probe_range's tone, before any sweep."""
-    top = E.recorded_top_dbv((rec.left, rec.right), fs)
-    lim = E.input_limit_dbv(s)
-    part, why = E.parts_limit(s)
-    held = part is not None and part <= lim + 1e-9           # a part's rating holds the level, not the analyzer's inputs
-    clipped = bool(rec.overloaded)
-    past = top is not None and top > lim + 0.1
-    if not past and not (clipped and held):
-        return
-    limit = why if held else f"the {lim:+.1f} dBV there that the analyzer's inputs allow"
+    inputs allow (E.input_limit_dbv), or clipped, so that its level isn't known, rather than play another sweep at that
+    level (E.stop_past_or_clipped). `climb`: Auto takes a sweep that clipped again on the top range, which reads it
+    (E.reread_on_top), except where a part's rating holds the level; `probe`: the recording is _probe_range's tone,
+    before any sweep."""
     side = "left" if drv == "L" else "right"
     what = f"The tone at {E.W.hz(E.PROBE_HZ)} on the {side} output" if probe else f"The sweep on the {side} output"
-    then = ("sweep either output" if probe else "sweep it again on a higher input range" if drv == "L" and clipped and climb
+    then = ("sweep either output" if probe else "sweep it again on a higher input range" if rec.overloaded and climb
             else "sweep the right output too" if drv == "L" else "sweep both again on a higher input range")
-    if past:
-        least = "at least " if clipped else ""                # a clipped recording reads less than the output was
-        raise E.MeasureError(E.W.minus(f"{what} put {least}{E.W.volts(10 ** (top / 20), 4)} RMS ({top:+.1f} dBV) at the device's "
-                                       f"output, more than {limit}: the run stopped there rather than {then}. Lower the level."))
-    read = f" (at least {E.W.volts(10 ** (top / 20), 4)} RMS, {top:+.1f} dBV, was read)" if top is not None else ""
-    raise E.MeasureError(E.W.minus(f"{what} clipped the input on its {rec.input_range:+d} dBV range, so the level it put at the "
-                                   f"device's output isn't known{read}: whether it stayed within {limit} can't be told, and "
-                                   f"the run stopped there rather than {then}. Lower the level, or choose a higher input range."))
+    E.stop_past_or_clipped(s, rec, fs, what, then, reread=climb)
 
 
 SETTLING_TAUS = (0.2, 0.35, 0.5, 0.7, 1.0, 1.5, 3.0)          # seconds: the slow decays taken out of a recording by settled()
