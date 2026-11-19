@@ -63,6 +63,38 @@ def test_the_imd_stop_still_stops_a_clipping_device():
         assert over + 1 <= len(r["steps"]) <= over + (2 if std == "Multitone" else 1), (std, over, len(r["steps"]))
 
 
+def test_a_reading_after_a_dash_is_not_the_imd_stop_s_first_step():
+    """A sweep whose first step read a dash (CCIF from -60 dBV into a device with 20 dB of gain, a 0.3 V soft clip and
+    10 mV of noise) passed the stop at step 2, over it at 2.3 %, as if it were the first step, and played step 3, 20 dB
+    louder, into clipping (37 %). Only the sweep's own first step may be over the limit."""
+    kw = dict(dut_gain_db=20.0, dut_clip_v=0.3, dut_noise=0.01)
+    for std, step, at in (("CCIF", 20.0, 2), ("SMPTE", 20.0, 2), ("CCIF", 10.0, 3)):
+        r, _ = run(qa_with(**kw), std=std, mode="Sweep", stopAt=1, step=step, fft=32768, **{"from": -60.0, "to": 0.0})
+        assert r["steps"][0]["L"]["imd"] is None and r["steps"][0]["R"]["imd"] is None, (std, step)
+        assert len(r["steps"]) == at and r["stopped"] and f"above the -40.0 dB stop, at step {at}" in r["stopped"], (std, step, r["stopped"])
+
+
+def test_the_imd_stop_s_step_before_is_the_step_before(monkeypatch):
+    """The stop compares a reading with the step right before it: after a step that read a dash, the next reading over
+    the limit isn't falling (unknown against a dash), nor is it the first step, wherever the dash falls."""
+    real = I.read_block
+    for script, at in (([None, -30.0, -20.0], 2),               # a dash, then a first reading over the limit
+                       ([-30.0, None, -31.0, -20.0], 3)):       # over at the first step, a dash, then a reading a dB under the first
+        seen = []
+
+        def scripted(*a, **k):
+            r = dict(real(*a, **k))
+            r["imd"] = script[len(seen) // 2] if len(seen) // 2 < len(script) else -60.0
+            seen.append(1)
+            return r
+        monkeypatch.setattr(I, "read_block", scripted)
+        s = ST.defaults()
+        s["imd"].update(std="SMPTE", mode="Sweep", step=10.0, stopAt=1, fft=32768, **{"from": -60.0, "to": 0.0})
+        raw = I.acquire(E.Ctx(qa_with(), s))
+        assert len(raw.meta["steps"]) == at, (script, raw.meta["stopped"])
+        assert raw.meta["stopped"] and raw.meta["stopped"].endswith(f"above the -40.0 dB stop, at step {at}"), (script, raw.meta["stopped"])
+
+
 def test_second_order_sidebands_match_theory():
     a2, level = 0.02, -6.0
     qa = qa_with(distortion=(a2, 0.0))
