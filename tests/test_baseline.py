@@ -262,3 +262,19 @@ def test_above_the_analyzers_own_follows_the_project_a_run_number_belongs_to(tmp
     finally:
         c.shutdown()
 
+
+def test_crosstalk_against_an_own_loopback_of_bounds_says_could_be_not_is():
+    # the analyzer's own loopback read nothing over its noise: its curve is bounds only. A device with a flat -130 dB leak
+    # stands within 10 dB of those bounds, and that can't say the points are partly the analyzer's, only that they could be
+    f = [100.0 * 2 ** i for i in range(8)]
+    base = {"at": "2026-11-19T10:00:00", "crosstalkCurve": {d: {"f": f, "db": [None] * 8, "bound": [-138.0] * 8} for d in ("LR", "RL")}}
+    res = {"directions": {d: {"f": f, "db": [-130.0] * 8, "bound": [-129.0] * 8, "worst": {"hz": 1600.0, "db": -130.0}} for d in ("LR", "RL")}}
+    o = BL.against("xtalk", res, base)
+    assert o and not o["close"] and not o["same"] and o["couldBe"]
+    assert "are partly the analyzer's" not in o["text"] and "could be" in o["text"]
+    assert o["channels"]["LR"]["ownIsBound"] and o["directions"]["LR"]["analyzers"] == 0 and o["directions"]["LR"]["couldBe"] == 8
+    # against counted readings the same device is partly the analyzer's
+    base["crosstalkCurve"] = {d: {"f": f, "db": [-138.0] * 8, "bound": [-137.0] * 8} for d in ("LR", "RL")}
+    o = BL.against("xtalk", res, base)
+    assert o["close"] and not o["couldBe"] and "are partly the analyzer's" in o["text"] and o["directions"]["LR"]["analyzers"] == 8
+    assert not o["channels"]["LR"]["ownIsBound"]
