@@ -210,3 +210,30 @@ def test_the_hum_fold_withholds_a_peak_to_peak_the_noise_would_set():
     assert cs["pp"]["L"] == pytest.approx(40e-6, rel=0.1) and cs["residual"]["L"] < 1e-6
     cw = E.mains_cycle({"L": weak, "R": weak}, fs, 60.0, lines)
     assert cw["pp"]["L"] is None                                                # 0.2 uV of hum in 2.5 uV of hiss: no peak to peak claimed
+
+
+def _white(rng, n, floor_dbv=-116.7):
+    """White noise whose 20 Hz - 20 kHz power is floor_dbv."""
+    return rng.normal(0.0, 10 ** (floor_dbv / 20) * np.sqrt((FS / 2) / 19980.0), n)
+
+
+def test_noise_alone_seldom_reads_a_mains_and_ripple_reads_it_from_its_own_lines():
+    """tones2-18: a single bin 10 dB over the median within 1.5 Hz 'found' a mains in 1 to 2.7 % of noise-only spectra
+    (the skirt of a line outside the search too); with ripple only (120 and 240 Hz) the multiples were then sought off
+    their lines and one was lost. The clearest multiple, a peak, through a gate set at 1 in 1000."""
+    n = 32768
+    found = 0
+    for seed in range(400):
+        x = _white(np.random.default_rng(7000 + seed), n).astype(np.float32).astype(float)
+        found += E.measured_mains(M.spectrum(x, FS, "hann"), 60.0) is not None
+    assert found <= 2, found
+    t = np.arange(n) / FS
+    hum = sum(v * np.sqrt(2) * np.sin(2 * np.pi * f * t + 0.3) for f, v in ((120.0, 10e-6), (240.0, 5e-6)))
+    for seed in (921, 932):                                   # 'mains' at 57.86 and 62.26 Hz; the 240 Hz line lost
+        sp = M.spectrum((hum + _white(np.random.default_rng(5000 + seed), n)).astype(np.float32).astype(float), FS, "hann")
+        mm = E.measured_mains(sp, 60.0)
+        assert mm is None or abs(mm - 60.0) < 0.05, (seed, mm)
+        assert sorted(l["n"] for l in E.hum_split(sp, mm or 60.0, 20.0, 20000.0, "none")["lines"]) == [2, 4], seed
+    # a line's skirt from outside the search is a slope, not the mains: 50 Hz alone, looked for at 60
+    sp = M.spectrum(1e-4 * np.sqrt(2) * np.sin(2 * np.pi * 50.0 * t) + _white(np.random.default_rng(3), n), FS, "hann")
+    assert E.measured_mains(sp, 60.0) is None and E.measured_mains(sp, 50.0) == pytest.approx(50.0, abs=0.02)

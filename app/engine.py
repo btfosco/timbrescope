@@ -2813,25 +2813,55 @@ def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float)
             "k": k, "lobe": (a, b), "ring": int(ring.sum())}
 
 
-MAINS_SEARCH_HZ = 1.5              # the mains line is looked for this far either side of the project's nominal
-MAINS_CLEAR_DB = 10.0              # ... and taken as found where it stands this far over the median round it
+MAINS_SEARCH_HZ = 1.5              # the mains line is looked for this far either side of the project's nominal (n times as far at the n-th multiple)
+MAINS_FALSE = 0.001                # ... and taken as found where noise alone would make a line that clear this seldom, over every place searched
+OTHER_NOMINAL = {50.0: 60.0, 60.0: 50.0}     # the other mains nominal: a project left on one where the bench is on the other is said
 
 
-def measured_mains(sp: M.Spectrum, nominal: float) -> Optional[float]:
-    """The mains frequency as the spectrum shows it (E5): the strongest bin within MAINS_SEARCH_HZ of the nominal, read
-    between the bins, where it stands MAINS_CLEAR_DB over the median of the bins within 30 Hz; else None (no line to
-    read). A mains 0.1 Hz off moves its n-th multiple by n x 0.1 Hz, past the search half-width from the 26th on at
-    262144 points, so hum there was counted as hiss when the multiples were sought at the nominal."""
+def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None) -> Optional[float]:
+    """The mains frequency as the spectrum shows it (E5), from its clearest multiple: each of the first HUM_ORDERS is
+    looked for within n x MAINS_SEARCH_HZ (at least 1.5 bins) of n x the nominal, the strongest bin there taken where it
+    is a peak (not at either end of the search: the skirt of a 50 Hz line read as a 58.6 Hz mains) and its lobe stands
+    clear of the noise in the ring beside it by the quantile that lets noise alone through MAINS_FALSE of the time over
+    every place searched (a fixed 10 dB over a median let noise "find" a mains in 1 to 2.7 % of spectra); the clearest
+    multiple counted, read between the bins (by the window's own lobe shape: the log-parabola put a 60 Hz line at
+    60.09 Hz on 5.9 Hz bins) and divided by its order. None where no multiple stands clear. A multiple
+    shared with the other nominal (300 Hz) is not looked at, nor one on the tone f0 or its harmonics. A mains 0.1 Hz
+    off moves its n-th multiple by n x 0.1 Hz, past the search half-width from the 26th on at 262144 points, so hum
+    there was counted as hiss when the multiples were sought at the nominal."""
     if not nominal or sp.bin_hz <= 0:
         return None
-    near = np.flatnonzero(np.abs(sp.f - nominal) <= max(MAINS_SEARCH_HZ, 1.5 * sp.bin_hz))
-    around = np.flatnonzero((np.abs(sp.f - nominal) <= 30.0) & (np.abs(sp.f - nominal) > max(MAINS_SEARCH_HZ, 1.5 * sp.bin_hz) + 2 * sp.bin_hz))
-    if len(near) < 3 or len(around) < 8:
-        return None
-    k = int(near[np.argmax(sp.amp[near])])
-    if 20 * math.log10(max(float(sp.amp[k]), 1e-30) / max(float(np.median(sp.amp[around])), 1e-30)) < MAINS_CLEAR_DB:
-        return None
-    return float((k + M._peak_offset(sp.amp, k)) * sp.bin_hz)
+    lobe = M._LOBE.get(sp.window, 2)
+    other = OTHER_NOMINAL.get(float(nominal))
+    top = 0.45 * sp.fs
+    # every multiple's possible span (and its lobe) is a line, not the noise beside another
+    kk = np.round(sp.f / nominal)
+    mask = (kk >= 1) & (np.abs(sp.f - kk * nominal) <= np.minimum(kk, HUM_ORDERS) * MAINS_SEARCH_HZ + (lobe + 1.5) * sp.bin_hz)
+    found, places = [], 0.0
+    for n in range(1, HUM_ORDERS + 1):
+        fn = n * nominal
+        half = max(n * MAINS_SEARCH_HZ, 1.5 * sp.bin_hz)
+        if fn + half + (lobe + 2) * sp.bin_hz > top:
+            break
+        if other and abs(fn - round(fn / other) * other) <= half:
+            continue                                   # the other nominal's line would read as this one (300 Hz)
+        if f0 and round(fn / f0) >= 1 and abs(fn - round(fn / f0) * f0) <= half + (lobe + 2) * sp.bin_hz:
+            continue                                   # the tone being measured, or a harmonic of it
+        near = np.flatnonzero(np.abs(sp.f - fn) <= half)
+        if len(near) < 3:
+            continue
+        places += _searched(sp, half)
+        k = int(near[np.argmax(sp.amp[near])])
+        if k == near[0] or k == near[-1]:
+            continue                                   # a slope (a line's skirt from outside the search), not a peak
+        ln = _line_at(sp, float(sp.f[k]), lobe, mask, 0.5 * sp.bin_hz)
+        if ln is None or ln["p"] <= 0:
+            continue
+        found.append((ln["ratio"], ln["ring"], n, k))
+    for ratio, ring, n, k in sorted(found, reverse=True):
+        if ratio >= M.harmonic_gate(sp.averages, lobe, max(1, int(round(places))), MAINS_FALSE, sp.window, ring):
+            return float((k + M.tone_offset(sp.amp, k, sp.window)) * sp.bin_hz / n)     # the window's own lobe shape
+    return None
 
 
 def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
