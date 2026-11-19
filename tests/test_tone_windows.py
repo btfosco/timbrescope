@@ -210,7 +210,8 @@ def test_hum_too_coarse_to_read_the_multiples_apart_says_so(mains):
     assert L["humCoarse"] and L["hum"] is None and L["humLines"] == [] and L["biggestLine"] is None and L["humKind"] is None
     s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 8192, "avg": 16, "mains": int(mains)}})
     L = E.analyse_noise(_hum_raw(8192, mains), s)["channels"]["L"]
-    assert not L["humCoarse"] and L["biggestLine"]["hz"] == pytest.approx(mains) and L["biggestLine"]["dbv"] == pytest.approx(-100.0, abs=0.1)
+    # (the mains is read from the line now, between the bins: within a thousandth of a 5.9 Hz bin)
+    assert not L["humCoarse"] and L["biggestLine"]["hz"] == pytest.approx(mains, abs=0.005) and L["biggestLine"]["dbv"] == pytest.approx(-100.0, abs=0.1)
     assert L["hum"] == pytest.approx(-98.73, abs=0.1) and L["hiss"] == pytest.approx(-110.97, abs=0.1)
     assert [l["n"] for l in L["humLines"]] == [1, 2, 3] and L["humKind"]["name"] == "the mains frequency itself"
 

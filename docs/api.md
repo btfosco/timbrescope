@@ -326,7 +326,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
-| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...]}`, each `{group, key, label}` |
+| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
 | `view` | `{page}`: the page the window shows |
@@ -337,7 +337,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40 V peak on an analyzer input: the outputs were silenced and the hookup withdrawn), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
-| `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
+| `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a limit on a reading or a limit curve that grades it, a setup that brings any of those, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
 | `windowAsk` | The last thing asked of the window itself (`POST /api/v1/window`): `{n, command, args}`, or `null` |
 | `quitAsk` | The question the window puts before quitting while something plays, `{n, question}`, or `null` (see [quitting](#the-window-pages-self-test-quitting)) |
 | `recipes`, `recipeRuns` | Every recipe, and the open project's runs of recipes (see [Recipes](#recipes)) |
@@ -552,7 +552,13 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   results on either input, a reading over time's highest, and for Frequency response, Square & triangle, Crosstalk
   and IMD the highest RMS over any 0.1 s of the recordings. Level over time with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
-  at the output. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
+  at the output. Crosstalk by sweep at the generator's level on an Auto input range first plays a 1 kHz tone of 8192
+  frames on each output alone, read on the +42 dBV range, which it doesn't clip: it fails there, before any sweep plays,
+  where the tone passes the limit, and the range the sweeps start on is the one the tone's peak needs. A recording that
+  clipped reads less than the output put out: past the limit it is said as "at least" what it read, and where the
+  load's rating or a divider's limit is what holds the level, a Crosstalk sweep that clipped fails too (its level can't
+  be told), rather than sweep again or sweep the other output. A run that ends with an input clipped carries
+  `overloaded` (Crosstalk and IMD too) and, under the limit, a `warn` check that whether it stayed inside can't be told. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
 - The analyzer's inputs: a run (or live) whose inputs read more than 40 V peak, DC included, carries a `bad` check
   whether or not a rating is given: "IN L read 70.9 V peak, more than the 40 V peak this app lets the analyzer's inputs
@@ -1575,7 +1581,7 @@ that isn't one steady tone.
 |---|---|
 | `level` | RMS in the band, dBV |
 | `fundamental` | the fundamental alone, dBV |
-| `gain` | fundamental against the generator, dB |
+| `gain` | fundamental against the generator, dB (null on an input the generator didn't play into, as `volts` and `watts` are then: it holds crosstalk and noise, whose `level`, `thd` and `thdn` stay) |
 | `phase` | against the generator, the analyzer's own delay removed, degrees (null on an input the generator didn't play into, and at a rate without a known delay) |
 | `thd`, `thdn`, `snr` | dB (THD and THD+N against the fundamental, or against the whole signal with `thd.thdRef` `Whole signal (IEC, AP)`; the top-level `thdRef`, `notch` (`±10 Hz (QA40x)` or `One octave (AES17-2015)`: how much round the fundamental is taken as the signal) and `thdCount` (`Clear harmonics`, or `Every harmonic bin`: each harmonic's bins as they are, noise and all, never `<`) say how they were read) |
 | `peakHz` | the strongest bin's frequency |
@@ -1584,7 +1590,7 @@ that isn't one steady tone.
 | `thdnLevel`, `thdLevel`, `noiseLevel` | THD+N's residual, the harmonics THD counts and the noise alone as levels, dBV: their own powers, so they don't move with `thd.thdRef` (null where the ratio reads nothing) |
 | `density` | `{at, input}`: the noise's density in nV/√Hz at "100", "1000", "10000" Hz with the tone on (medians: the tone, its harmonics and the mains lines' skirts don't count; `input` at 1 kHz only) |
 | `rmsWide`, `peakV`, `samplePeakV`, `crest` | the whole first block, DC removed (the DC fitted with the fundamental where its frequency is known: the analyzer's own tone, or an outside one found by resampling; else the block's mean), no band or weighting: RMS (dBV; over whole cycles of the fundamental where it is known), the true peak between the samples (volts: the largest samples looked between to a sixteenth of a sample with a band-limited interpolation; a tone at a quarter of the rate can read 3 dB higher than its largest sample), the largest sample, crest factor from the true peak (dB; 3.01 for a sine) |
-| `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it, `humCoarse` true when the bins are too coarse to read the mains' multiples apart (as Noise & hum's `humCoarse`): hum can't be told from noise there, so `hum`, `noise` and their shares are null and `humNoise` (dB) with `share.humNoise` gives the two together (`most` is `thd` or `humNoise`); a larger FFT splits them. Hum is every multiple of the mains up to 3 kHz whose line (its lobe's power less the noise expected there, from the ring of bins beside it with every other multiple's lobe left out) stands clear of that noise by a chi-squared quantile spread over the multiples tested (about 1 false line in 100 spectra), other than where one falls on the tone or a harmonic; `above` is the lobe's power over the noise's, dB |
+| `made` | what the THD+N is made of: `{thd, hum, noise}` each in dB against the fundamental (null: none), `share {thd, hum, noise}` of its power (they add to 1), `most` (the largest), `humLines [{n, hz, dbv, above}]`, `humKind {name, text}` when hum is over a quarter of it, `humCoarse` true when the bins are too coarse to read the mains' multiples apart (as Noise & hum's `humCoarse`): hum can't be told from noise there, so `hum`, `noise` and their shares are null and `humNoise` (dB) with `share.humNoise` gives the two together (`most` is `thd` or `humNoise`); a larger FFT splits them; `humOther` (Hz) where no multiple of the project's mains stands clear in either input and the other nominal's do (50 Hz hum on a project at 60, or the reverse: the check says so): `hum` and `noise` are null and `humNoise` gives the two together as under `humCoarse` (`humCoarse` false), with `mains` the project's nominal. Hum is every multiple of the mains (as the signal shows it, `mainsFound` below) up to 3 kHz whose line (its lobe's power less the noise expected there, from the ring of bins beside it with every other multiple's lobe left out) stands clear of that noise by a chi-squared quantile spread over the multiples tested (about 1 false line in 100 spectra), other than where one falls on the tone or a harmonic; `above` is the lobe's power over the noise's, dB |
 | `polarity` | from `phase`: `same` (within 45° of 0°: the tile's Normal), `inverted` (within 45° of 180°: Inverted), `unclear` (neither: one tone can't say), or null without a phase |
 | `peakPos`, `peakNeg`, `asym` | the highest and lowest points of the first block, DC removed as above (volts; between the samples: each cycle's parabola top, the median over the cycles, or with under 16 samples a cycle the band-limited interpolation the true peak uses), and the positive over the negative in dB: 0 for a wave treated alike both ways |
 | `sinad`, `enob` | SINAD in dB (−`thdn`) and the effective number of bits, (SINAD − 1.76) / 6.02 |
@@ -1593,7 +1599,7 @@ that isn't one steady tone.
 | `thdFloor` | the harmonics' floors summed, dB against the fundamental: THD is under this when no harmonic stands clear (`thd` null), and the window shows it as `<` |
 | `harmonicsUnread` | true when the tone is so few FFT bins up that H2's lobe overlaps its own: `thd`, `thdn`, `snr` and `made` are null (a larger FFT reads them); also on each step of a frequency sweep |
 | `leakageOver` | true when, for a tone between bins, the leakage taken off stood too far over what it left for the window's model of it to be trusted (more than 10 times through Hann, 0.5 through Blackman-Harris, 0.3 through the flat top, 0.2 through Kaiser 14, 1 through the others; and where the model missed the bins it was fitted to by a share e of more than 0.2, or too few of them stood 100 times over the noise to tell (e taken as 1), more than 0.1 / e times): `thdn` and/or `snr` are null rather than the model's error. A harmonic then has to stand clear of that share of the leakage in its lobe to count in `thd` |
-| `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 12.5 dB in a single spectrum so that noise alone shows one in about 20 spectra (the floor estimate's scatter counted in), neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins of a multiple of `noise.mains` up to the 50th, else `spur` (Noise & hum has them too, without `dbc`) |
+| `spurs` | the largest other peaks, at most 10: `[{hz, dbv, dbc, above, what}]`, local maxima clear of the floor (the mean noise per bin, from the median of their 64-bin block) by 10 dB, or by about 12.5 dB in a single spectrum so that noise alone shows one in about 20 spectra (the floor estimate's scatter counted in), neither the tone nor its harmonics; `dbv` from the power across the peak's lobe less the noise in it; `above` in dB over the floor; `what` is `mains × n` within two bins (or 0.5 Hz) of a multiple of the mains as the signal shows it (`noise.mains` where no multiple stands clear) up to the 50th, `mains × n (50 Hz)` for a multiple of the other nominal where the check says the mains reads there, else `spur` (Noise & hum has them too, without `dbc`) |
 | `oob` | what lies above the audio band (from 20 kHz, or the band's top, to 0.45 × the rate; null at 48 kHz): `{from, to, rms, peak {hz, dbv, above, aboveRef}, suspect, wideDb, wide}`: `rms` the power up there, `peak` its largest line that isn't a harmonic of the tone (`above` over a bin's noise, `aboveRef` over the noise in a kilohertz around it), `suspect` when that stands 10 dB over the kilohertz's noise (the same tone then clears the same margin whatever the FFT size), `wide` when the band's power stands 10 dB over what its own floor accounts for with the peak left out (broad energy: a wideband or bursting oscillation) |
 
 How these are worked out:
@@ -1688,7 +1694,17 @@ together), `lines` (the first three multiples: `{hz, dbv, above, clear}`, `dbv` 
 doesn't stand clear), `humKind {name, text}` (what its make-up usually points to, judged from the lines' unweighted
 powers so the weighting doesn't change it, and named only where hum is a tenth of the noise's power or a line stands
 15 dB clear: the mains frequency itself, twice the mains:
-ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak, unweighted, 10 Hz to 3 kHz; null where the hum doesn't stand 3 × over the noise left in the fold, whose RMS is `graph.mains.residual`). Top level `mainsUsed` `{L, R}` (the frequency the multiples were sought at: the mains as the spectrum shows it within 1.5 Hz of the project's, else the nominal) and `mainsHz` is the mains
+ripple, a buzz, odd multiples, a mix) and `humPp` (the hum alone, volts peak to peak, unweighted, 10 Hz to 3 kHz; null where the hum doesn't stand 3 × over the noise left in the fold, whose RMS is `graph.mains.residual`). Top level `mainsFound` `{L, R}` (the mains as
+the signal shows it, null where none stands clear: read from its clearest multiple of the first six, each looked for within
+n × 1.5 Hz of n × the project's nominal, the strongest bin there taken where it is a peak, not at either end of the search
+(a slope: another line's skirt), and its lobe stands clear of the noise beside it by the quantile noise alone passes once
+in 1000 spectra over every place searched; a multiple shared with the other nominal, 300 Hz, is not used), `mainsUsed`
+`{L, R}` (the frequency the multiples were sought at: `mainsFound`, else the nominal). Where neither input shows the
+project's mains and one shows the other nominal's (50 Hz with the project on 60, or the reverse), a check says so and
+names the setting, and in each input that shows it `humOther` is the mains read there (Hz) and `hum`, `hiss`,
+`humShare`, `humKind` and `biggestLine` are null and `lines` and `humLines` empty: the hum at the project's mains
+isn't the hum, and is not given; `spurs` names the other family's lines `mains × n (50 Hz)` and the density leaves
+them out. Level & distortion makes the same check (its `made` then has `humOther`). `mainsHz` is the mains
 as found (null: no hum to find it by) and `floorsOwn` the floors again at 20 Hz to 20 kHz, unweighted and A-weighted
 (what a baseline keeps); with `noise.settleTime` `Measure` (and `floors` `Every range`) `settleS {range: {L, R}}`, how long
 after the change to that range the inputs took to settle (DC within 50 µV, level within 1 dB of their final values;
@@ -1721,7 +1737,9 @@ the coherence. It takes about four times as long. Either way the analyzer's dela
 `corrected` (`{cal, curve}`: what was taken out of the response. With `fr.cal` `On`, the stored loopback calibration,
 gain and phase, `{runId, created, rate, wiring}`: store one with `POST /api/v1/fr/calibration {runId?}` from a run of the
 path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name: set it with
-`PUT /api/v1/fr/curve` `{points: [[Hz, dB] or [Hz, dB, degrees], ...]}` or `{path}`, clear it with `{points: null}`.
+`PUT /api/v1/fr/curve` `{points: [[Hz, dB] or [Hz, dB, degrees], ...]}` or `{path}`, clear it with `{points: null}`;
+a body with neither a points list nor a path, or points that aren't 2 to 5000 finite pairs (or triples), is 400 `bad_curve`
+and the curve set stays.
 `GET /api/v1/fr/correction` says what is stored. Both belong to the project, travel in its setup, and apply to any run
 analysed again),
 `sweeps` (`fr.sweeps`, 1 to 16: the log sweep played that many times and the recordings averaged in time before
@@ -1740,8 +1758,8 @@ check saying so; null otherwise and for the log sweep and noise),
 graph's gain is against the gain there), `match {at1kDb, bandDevDb, bandMaxDb, bandMaxAt, phase1kDeg, phase10kDeg,
 phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz, `bandDevDb` its largest change from that
 across `flatSpan`, `bandMaxDb` the largest difference itself across `flatSpan`, signed, at `bandMaxAt` Hz; the
-phase between the channels at 1, 10 and 20 kHz (a stepped sweep's read with the delay between the channels found from its tones and taken out first, null between two tones where the phase can't be followed) and its largest across `flatSpan`, with where), `reference` (`Generator`, or `Right input`: then every reading of channel L below, the summary and the verdict are of L over R, the RIAA target when chosen taken out of that ratio, and channel R's are of the reference itself against the generator; each channel's `readOf` says which. IN R is read whichever channels play, a stepped sweep's too, and is first tested for the signal: a log sweep's impulse response must stand 20 dB over its quiet stretch, the noise method's coherence average 0.5 over 20 Hz – 20 kHz, a stepped sweep's tone stand 10 dB over its band's noise at most of the tones. Where it fails, `reference` is `Generator`, L is read against the generator, the summary has no ", L over R", `graph.rel` and `loop` are left out, and `referenceMissing` says why (`IN R reads no signal`, `IN R wasn't read`, or `the two inputs weren't read at the same frequencies`; null otherwise), with a `bad` check saying so first), and per channel `playing`, `gain1k` (dB against the
-generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz, the band's ends included where the points reach them: a point within 0.5 % of an end, or the end between two points at most a quarter octave apart, never interpolated across a wider gap such as a stepped sweep's), `flatSpan` (`[lo, hi]` Hz: the part of 20 Hz – 20 kHz the points cover, which the summary and the result's own `flatSpan`, the judged channels' narrowest, name when the sweep doesn't reach the band's ends; the channel match, the phase between the channels and the coherence are read over it too), `at`
+phase between the channels at 1, 10 and 20 kHz (a stepped sweep's read with the delay between the channels found from its tones and taken out first, null between two tones where the phase can't be followed) and its largest across `flatSpan`, with where; the largest differences and phase take in the band's ends where they are read between two near points, as `flatMin` / `flatMax` do, so `phaseDevAt` can be 20 or 20000; `match` and `graph.rel` are null with one channel playing, unless the right input is the reference: the other input holds only crosstalk and noise), `reference` (`Generator`, or `Right input`: then every reading of channel L below, the summary and the verdict are of L over R, the RIAA target when chosen taken out of that ratio, and channel R's are of the reference itself against the generator; each channel's `readOf` says which. IN R is read whichever channels play, a stepped sweep's too, and is first tested for the signal: a log sweep's impulse response must stand 20 dB over its quiet stretch, the noise method's coherence average 0.5 over 20 Hz – 20 kHz, a stepped sweep's tone stand 10 dB over its band's noise at most of the tones. Where it fails, `reference` is `Generator`, L is read against the generator, the summary has no ", L over R", `graph.rel` and `loop` are left out, and `referenceMissing` says why (`IN R reads no signal`, `IN R wasn't read`, or `the two inputs weren't read at the same frequencies`; null otherwise), with a `bad` check saying so first), and per channel `playing`, `gain1k` (dB against the
+generator; the readings rows, and so the report, CSV and limits on readings, put a dash under every figure of a channel that didn't play, other than the right input as the reference), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz, the band's ends included where the points reach them: a point within 0.5 % of an end, or the end between two points at most a quarter octave apart, never interpolated across a wider gap such as a stepped sweep's), `flatSpan` (`[lo, hi]` Hz: the part of 20 Hz – 20 kHz the points cover, which the summary and the result's own `flatSpan`, the judged channels' narrowest, name when the sweep doesn't reach the band's ends; the channel match, the phase between the channels and the coherence are read over it too), `at`
 (`[{hz, gain, abs, phase, readHz?, between?}]`: the response at each frequency listed in `fr.marks`, text, twelve at most;
 `readHz` where no point lies at `hz` and the end point up to 5 % beyond was read instead, as a stepped sweep's first tone at 20.5 Hz is, or where `hz` falls between two points more than a quarter octave apart, one of them outside 20 Hz – 20 kHz, and the nearer, up to 5 % away, was read (a straight line across such a gap is no reading: a stepped sweep's 18.3 and 23 kHz tones would put the converters' roll-off at 23 kHz into 20 kHz); `between` (`[lo, hi]`, Hz) where neither is that near, and `gain`, `abs` and `phase` are then null; `gain` against
 `gainRef`, `abs` against the generator, null outside the sweep; with `fr.target` RIAA `gain`, `phase`, `flatMin` / `flatMax`,
@@ -1819,10 +1837,12 @@ among `steps` but never as held; `capped` the frequencies where the generator re
 later one that came back down too) or was held short of the sweep's limit, `cappedWhy` saying which for each
 (`ceiling`, `limit`: another input, not held, would have passed the load's rating or the inputs' limit at the gain it
 read; a step starts no higher than the gains heard on every input at the step before allow, and a reading found past
-that, a gain risen since, is brought down as soon as it is read, before anything else (one that overloaded the input is
-first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
-(a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator, so it was
-left where it was and the step taken again, or left out; each step's meta, and each `missing` entry that was
+that, a gain risen since, is brought down as soon as it is read, before anything else, whether or not the held input
+heard its tone (one that overloaded the input is
+first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on the reading that ended a take
+(a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator up, so it was
+left where it was (brought down only where another input heard its tone past the limit) and the step taken again, or
+left out; each step's meta, and each `missing` entry that was
 regulated, carries its own `regulated {tries, held, capped, why, lost, ceilingTries}`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
 within 3 dB of its lowest, overloaded steps left out; with fewer than three such, over the stretch from 3 dB under the
 loudest step down 20 dB; with fewer again, the middle half of the sweep), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
@@ -1891,7 +1911,9 @@ setting `tvl.xAxis` (`As set`, `Generator level`, `Output level`, `Output volts`
 and report plots draw a level sweep against, from the same steps (`dbv`, and per channel `level`, `volts`, `watts`). A `tvl`
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
-extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does, and `outAtWhy`
+extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does, or if the output
+fell 3 dB or more between the two steps either side (muting, protection, fold-back: a collapsed output's THD+N is no
+distortion), and `outAtWhy`
 says why per mark: `over` where THD+N is over the mark from the sweep's first step,
 `never` where it never rises through it, null where there is a figure; the summary then says `over 1 % THD+N from the
 first step` instead of the largest output), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
@@ -2013,9 +2035,18 @@ right output short of the level set is said in a check. Runs kept before this ha
 way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
 bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
 reads the floor, which rises 3 dB an octave. A band counts when it stands clear of the floor by the tail of its power over the floor's (two degrees of freedom per independent reading, the floor mean's scatter in) at one noise-made band in 10,000 (9 dB at least) and a neighbouring band stands clear too (crosstalk is smooth across frequency, and noise isn't); a sweep of one band (a span under about a third of an octave) has no neighbour, and its band counts alone at the rate the rule gives two bands together (one in a hundred million). A band that stands clear with no neighbour that does is not counted: it is listed in `lone`, its bound is at least its own reading with the noise's most at that rate added in amplitude ((√reading + √(need × floor))²), and a check says so (the Stepped method reads such a narrow leak tone by tone). The sweep reads only what arrives from 10 ms before the sweep to 40 ms after it (160 ms under 100 Hz): where the driven input's own response peaks outside that gate (a device that delays its output by more than about 40 ms: a DSP stage, a converter loop) the bands it misses are not read, and a check gives the delay and points to the Stepped method; the bands under 100 Hz are read through a gate four times as long; `method` in the results says which was used; the sweep's settling fit (an input's slow
-recovery taken out before the bands are read) runs at the full rate. Stepped tones within three bins of a mains multiple are moved a few
-bins off it (`moved [[from, to]]`, and a check), so the device's own hum isn't read as leak. `directions {LR, RL}`, each `{f, db, floor, bound, driven, at1k, at10k,
-at20k, worst, counted, boundMax, floorBest, unheard, lone}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
+recovery taken out before the bands are read) runs at the full rate. A stepped tone is played only on a bin 6 or more from
+every mains multiple's own (fractional) bin, up to the 6th multiple of `noise.mains` (a tone's Hann lobe and the hum's, 2 bins each side of
+a line that falls between bins, then don't meet): one nearer is moved to the nearest such bin of a long period that lies between its neighbours and
+inside From..To (`moved [[from, to]]`, and a check), and left out where there is none (`dropped [from]`, and a check: a larger FFT reads it; an `at…` mark between two tones with one left out between them is null), so
+the device's own hum isn't read as leak; the tones stay rising, each on its own bin. A stepped tone whose reading doesn't stand 7 × over
+what the listening input holds in that tone's lobe in every other step (the median over them: a hum line's skirt, which can reach past 6 bins) is
+not counted: it is listed in `hum`, its bound is at least its own reading (the leak is no more than it), and a check names it. Where the
+listening input hums at the other nominal's multiples (50 Hz with `noise.mains` 60, 60 with 50: the per-bin median of its spectra across the
+steps, two or more of the first 6 multiples not within 6 bins of the set mains' standing over the noise beside them at about 1 false line in
+1000 runs), a `warn` check says so and asks for the other setting, the tones within 6 bins of those lines are listed in `mainsOther` and given
+as bounds at least their own reading, and the result's `mainsOther {LR, RL}` gives `{hz, lines}` for each direction it was found in (null where none). `directions {LR, RL}`, each `{f, db, floor, bound, driven, at1k, at10k,
+at20k, worst, counted, boundMax, floorBest, unheard, lone, hum, mainsOther}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
 less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
 threshold on it, floor × (1 + need), never under the band's own reading (a `lone` band's): what an uncounted tone is under, and `boundMax` the highest of those).
 The driven input must hold the tone (or the sweep's response) clear of its own floor by the same gate: a tone or band where it doesn't (a channel that
@@ -2034,7 +2065,8 @@ both directions was heard and nothing counted or stood clear alone. Tone by tone
 the input that is driven (see the stepped sweeps); at the generator's level nothing is expected of a tone's level until one is heard, and the driven input's test
 above is what keeps noise from reading as a figure. The live points as the run goes are drawn only where the driven input holds the tone. `retaken` and `missing`
 are the two directions' together (`retakenDriven`, and each missing entry's `driven`, say which output played), and a
-tone left out one way is missing from that direction's `f` alone.
+tone left out one way is missing from that direction's `f` alone. `overloaded`: an input clipped, in either direction's
+sweep or any tone (a `bad` check says so).
 
 ### Maximum output (`maxout`)
 
@@ -2047,10 +2079,25 @@ the tone 20 dB down with one burst of 20 cycles at full level in the middle of e
 read from 16 whole cycles inside the burst; the standards repeat 20 cycles in every 500). Results:
 `mode`, `metric`, `target`, `targetDb`, `holdS` (`maxout.hold`: how long each level played before it was read; `shortTerm` true at 0, about a block), `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
 `grp`, its frequency's index), `points` (`[{f, played, L, R}]`, one per frequency: as asked for, and as played, bin-centred) and `channels`, each point and channel
-`{reached, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
-side), the generator level that gave it (the sensitivity) and the gain there; with `reached` false the same at the
-highest level tried, `at` (the metric there, dB) and `why`: `the generator's limit`, `the inputs' limit`, `the load's
-rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`), `over the target at every level
+`{reached, bound, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
+side, never under an output already read under the target), the generator level that gave it (the sensitivity) and the
+gain there. `bound` says what the figure is: `eq` the maximum (`reached` true), `le` at most it (compression, THD
+floor), `ge` more than it (a limit, the input range or a collapsing output stopped the search), `none` no figure (over
+the target at every level tried, no signal). A level whose input overloaded is the analyzer's clipping, not the
+device's, and never a side of the crossing; a level whose output fell 3 dB or more under the highest read under the
+target at a lower level (muting, protection, fold-back) is no crossing either, nor are the levels above it. With
+`reached` false the same at the highest level tried (the last clean one), `at` (the metric there, dB) and `why`, as the
+search recorded it when it stopped (the run's `stops`, by frequency, per channel; a run kept before that has it guessed
+from the levels, `the generator's limit` at the top): what set the top, `the At most you set`, `the project's
+ceiling` or `what the outputs can give`, with `whyMore` giving it in full for the check (`the At most you set, -20.0
+dBV`; `what the outputs can give, -16.5 dBV at the device (the attenuator after them)`, naming a pinned output range or
+the attenuator that set it); `the inputs' limit`, `the load's
+rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`); `the input range` (the analyzer's
+input overloaded at the next level: a check gives the last clean output and asks for a higher range); `the output
+collapsed`, with `collapse {genDbv, fromDbv, toDbv}` (the level it fell at, from and to what output) and a check; `not
+reached as read now`, with `whyMore` `not at the levels tried, read with the band, weighting and window set now; the
+search ran with …` (the search crossed the target as it read the levels, the run's `read_as` naming its band, weighting
+and window, and the run read again with others doesn't); `over the target at every level
 tried` (the summary then gives no figure), `compression`, with `compressedDb`: the search also stops at the first
 level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
 see it), and the figures are then that level's, an upper bound. Each channel by its own fall: the steps carry
@@ -2091,7 +2138,7 @@ common-mode pass's drive against the first's: −6.02 with balanced outputs, whe
 noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
 and per channel `worst {db, hz, bound}` (the lowest rejection: the lower of the lowest counted and the lowest uncounted bound, `bound` saying
 which; null with no tone at all), `counted`, `floorWorst` (the lowest uncounted bound), and `at50`, `at60`, `at1k`, `at10k`, `at20k` (`{hz, db,
-floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading, `mixed` true where the other tone came through, so the bound may be a reading over the noise). Tones within three bins of a mains multiple are moved a few bins off it (`moved`, and a check).
+floor, tones}`: read between the two tones either side in log frequency, `tones` naming them, or a bound where either is under the floor: the smaller of the uncounted tone's bound and the other tone's reading, `mixed` true where the other tone came through, so the bound may be a reading over the noise). Tones are kept 6 bins or more from every mains multiple as Crosstalk's are: moved to the nearest clear bin between their neighbours (`moved`, and a check), or left out where there is none (`dropped`, and a check; a mark between two tones with one left out between them is null). A common-mode tone whose reading doesn't stand 7 × over what the input holds in its lobe in every other step of that pass (hum beside it) is not counted: its `floor` is at most the rejection it read (more than that), the tone is listed in `graph.L.hum` / `graph.R.hum`, and a check names it. Where a common-mode pass's input hums at the other nominal's multiples (as Crosstalk tells it), a `warn` check says so, the tones beside those lines are given as such bounds (`graph.L.mainsOther`), the result's `mainsOther {L, R}` gives `{hz, lines}` (null where none), and a lowest figure that is such a bound says "(a bound: the hum there)".
 The first pass's tones prove themselves as a stepped sweep's do (`retaken`, `missing`); the passes after it read what
 the input rejects, which may lie under the noise by design, so they prove nothing and play only the tones the first
 pass kept. It runs on its own, not in a sequence, and the hookup is withdrawn afterwards. No verdict.
@@ -2336,16 +2383,17 @@ from the step before; a 1:1 pair is 3.01 dB under its level), `stopped` naming w
 ends are peak as a sine too: a 1:1 pair at `outW` 1 puts 0.5 W into the load. Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
 window and count only where they stand clear of their floor by a gate (6 dB at the least) that rises with the tests the
 measurement makes, every product, channel and step of a sweep counted together, set for noise alone to make a product in
-about 1 measurement in 1000 (measured, 1 to 3 in 1000): with 32 clean bins read beside each product, on two channels at
-one level about 8.9 dB for CCIF, 9.6 dB for four pairs and 10.3 dB for SMPTE's twelve, about 12 dB across a 21-step
-SMPTE sweep, less where more clean bins are read
+no more than about 1 measurement in 1000 (measured on clean pairs, 1 to 8 in 10,000): on two channels at one level
+about 8.9 dB for CCIF, 9.6 dB for four pairs and 10.3 dB for SMPTE's twelve, about 12 dB across a 21-step SMPTE sweep,
+higher for a product with fewer than 32 clean bins beside it and never lower for one with more (the floor model
+under-rates the scatter of a median of more bins: lowered there, the gate let noise through 1.3 to 2.6 times as often)
 (each product's `seenDb` is its own gate, a channel's `seenDb` the largest used); the noise beside a product is the median of the clean bins either side of its
 lobe (every tone, product and harmonic left out, the window widened until it holds enough), and a product lying on a
 harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is the tone's own harmonic (against frequency the upper
 tone is moved a few bins off such a collision, or the point left out). With `imd.lowTone` `Off the mains`, SMPTE's low tone is 50 Hz on 60 Hz mains (60 on 50), and a low tone within 2 Hz of the mains is flagged in `checks`; otherwise, read by sidebands, any order whose offset
 from the high tone ((order − 1) × f1) lies within a lobe and a bin of a multiple of the mains is named there (ripple
 or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Results: `std`, `f1`, `f2` (bin-centred; for Multitone and NPR the lowest and highest bin played), `ratio`, `mode`, `level`,
-`drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
+`drive`, `loadOhms`, `overloaded` (any step's input clipped), `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
 tone2, level, volts, watts, seenDb, products: [{name, hz, order, dbc, dbv, floorDbc, seenDb}]}` in dB against the reference tone,
 `null` under the floor, with `floor` the noise in the products' lobes summed, read beside them with the signal on, and `bound` what a reading
 of nothing is under: each product's detection threshold (the net power at its own gate: its lobe noise × (10^(its `seenDb`/10) − 1)) summed as the reading is (the window shows `<` it); in an order with
@@ -2362,12 +2410,12 @@ output's own peak, the played tones (or noise) rebuilt from the block (a device'
 factor: 0.8 dB through a one-pole all-pass at 1 kHz), and `rms` their RMS; DIM's `level` is read the same way, from the
 square's harmonics and the sine.
 Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the tones' total, dB), `td` the products alone
-(the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless 3 × the noise clear of it), `even` and `odd`
+(the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless clear of the noise by the gate the stretches use, below), `even` and `odd`
 the same for the gaps on multiples of 4 (even orders) and twice an odd number (odd orders), adding to `td`, `tones [{hz, dbv,
 gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV),
 `notches [{hz, npr, densBeside, mainsBinsOut}]` for NPR (per notch, the density played beside it and the bins on a mains multiple left out of its power), `segments [{lo, hi, hz, tdn, td, even, odd, noise}]` (distortion against frequency: each stretch between neighbouring
 tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from its odd bins and its neighbours', `td`
-the products less that noise summed over their bins, null unless 3 times its power clear of it, `even` and `odd` td split by order (bins that
+the products less that noise summed over their bins, null unless their mean stands clear of the noise's where noise alone passes less than once in 1000 measurements, every stretch's td, even and odd and the band's on the channels read together (about 18 times the noise for a stretch with one product bin, never under 4 times; the noise from 16 odd bins at least, further neighbours' taken in as needed), `even` and `odd` td split by order (bins that
 are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total. `tdn` and `noise` are the mean per bin scaled
 to the stretch's width, so the stretches' `tdn` add as powers to about `imd`; `td`, `even` and `odd` are summed over
 the bins they occupy, not scaled, so the stretches' `td` add to about `td`; the graph's view `imd.view`
@@ -2430,7 +2478,7 @@ The results also say `kind` and `maxOrder`.
 with `imd.mtExtra` `On` (the default), a Multitone at one level is followed by the
 multitone on the left output alone, on the right alone (both channels playing only), and a block with nothing playing.
 The results add `crosstalk {LR, RL: {f, db, floor, bound, worst {db, hz, bound}, floorWorst}}` (the listening input at each tone
-against the driven one, its bin's power less the noise round it, null within 9 dB of that noise; `bound` per tone, counted or
+against the driven one, its bin's power less the noise round it, null unless its bin stands about 11.5 dB clear of that noise (the gate for noise alone to count a tone less than once in 1000 measurements, every tone both ways, from the bins round it); `bound` per tone, counted or
 not, the most its leak can be: its bin's amplitude with one bin's noise (ten times the expected power) added in phase, rounded
 up, since the noise can stand against a leak as well as with it; `worst` the largest of the readings 30 dB or more clear of the
 noise (figures) and the other tones' bounds; `bound` true where that largest is a bound, which the leak at every tone is then
@@ -2480,7 +2528,11 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 0 dBV (`tvl`; over the whole sweep when no step lies there; set at the output, every step short of one that stopped
 it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
-most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out; the window shows them when `limits.on` is true.
+most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out, and each carries `limitsOn`: whether `limits.on` was true when it was
+graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
+film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as
+measured keep a verdict graded with limits on after they are turned off, and a recipe run's card, its `passed` and
+`failed` counts and its line in a report count its steps as graded, `limitsOn` or not.
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
 side of the reference, it stays within the limit, each `{hz, beyond}` (`beyond` true when it is still inside at the
 sweep's end, `hz` then the sweep's end); `null` for a channel where no such band can be read (one already outside
@@ -2526,12 +2578,16 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
 - `PUT /api/v1/limits/curve/{m}` (`fr` or `tvf`) `{name?, points: [[Hz, lowest, highest], ...]}` (or `{path}` to a text file of such
   lines: Hz, lowest, highest, separated by spaces, tabs or commas, a dash for an open side) sets a curve the frequency
   response must stay between, in dB against its gain at the reference frequency, straight lines between points on a
-  log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it.
+  log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it;
+  a `PUT` with neither a points list nor a path is 400 `bad_limit`, and the curve set stays. A change to the rules or a
+  curve raises `state.stamps` of each measurement on show whose verdict it can change.
 - A `verdict` then carries, beside the measurement's own (`metric`, `limit`, `values`): `own` (the measurement's own
   limit alone: true, false, or null without one), `more` (each rule: `{meas, reading, channel, min, max, margin, values
   {L|R}, unit, passes {L|R}, marginal {L|R}, by {L|R}, bounds {L|R}, ok, state}`, state `pass`, `marginal`, `fail` or
   `not read`; `ok` true when every channel read passes, `null` when nothing was read; `bounds` true for a channel whose
-  reading was a bound under the noise, `< −95 dB`, that settles an at-most rule), `curve` (`{name, pass, channels {L|R:
+  reading was a bound under the noise, `< −95 dB`, that settles an at-most rule; a rule grades only the channels the
+  measurement's own limit grades, those that played (every channel for noise, pop and wow & flutter; `L` alone for a
+  response read against the right input), so a channel that did not play is left out of `values` and fails nothing), `curve` (`{name, pass, channels {L|R:
   {pass, by, at, points, used?, usedAt?}}, from, to}`: the least room left inside the curve, dB, negative when
   outside, and where; `from` and `to` the curve's first and last frequencies) and `marginal`; `pass` is all of them
   together. A response's curve (`fr`) is a tolerance about the reference, 0 dB: `used` is the largest share of it the
@@ -2589,11 +2645,17 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 ## Runs on file, overlays, plots and reports
 
 - `GET /api/v1/runs`: the project's runs, oldest first: `{runs: [{id, meas, created, summary, verdict (true/false/null),
-  wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, recipe?, importedFrom?}]}`
+  limitsOn, wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, recipe?, importedFrom?}]}`
   (`sequence`: the id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load
   a recipe's step had connected; `recipe {id, run, step, pass?, level?, marginal?}`: the recipe, its recipe run and
   step, in a run at every level the pass and its entry in words, and `marginal: false` for a step graded pass or fail
-  only).
+  only; `limitsOn`: whether limits were on when the run was kept, and `verdict` is null when they were off, since a
+  verdict then is neither shown nor counted). `summary` and `verdict` are as measured: written when the run was kept,
+  with the analysis settings and limits of that time, and not brought up to date. `GET /results/{m}` gives the run on
+  show as the page shows it now, analysed and graded with today's; the window's film strip and navigator take the run on
+  show's figure and verdict from it, and say no verdict where neither is in force (`changes[m]` has `applied` items or
+  `limits`; `changes[m]` doesn't list a change of `userWeighting`, `frCorrection`, `speaker` or `noise.mains`, so after
+  one of those alone the navigator can still give the kept verdict until the page is opened).
 - `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
   (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
   loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is
@@ -2623,7 +2685,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   0 dB at 1 kHz), `RIAA inv`, `User`; `weightUser` `On` applies the project's curve on top of a standard one.
 - `PUT /api/v1/weighting` `{name?, points: [[Hz, dB], ...]}` or `{path}` (a text file, two columns) sets the project's
   own weighting curve, used where a weighting setting is `User` (Level & distortion, Noise & hum, the stepped sweeps);
-  `{points: null}` removes it. It is kept in `settings.userWeighting`, saved with each run and carried by setups.
+  `{points: null}` removes it; a body with neither a points list nor a path, or points that aren't 2 to 2000 finite
+  `[Hz, dB]` pairs, is 400 `bad_curve` and the curve set stays. It is kept in `settings.userWeighting`, saved with each
+  run and carried by setups.
 - LTspice: `POST /api/v1/references` `{path}` (or `{text}`), `name?` imports an AC analysis exported as text (polar dB
   and degrees, or Cartesian; `.step` runs; UTF-16 or 8-bit) → `{id, name, source, made, shown, traces: [{name, step,
   points}]}`; `state.references` lists them. `GET /api/v1/references/{id}` returns the curves (`traces: [{name, step,
@@ -2643,7 +2707,14 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - Setups: `GET /api/v1/setup` is the open project's setup, `{format: "qa403-setup", version, app, made, from,
   settings}`: every setting but the unit's identity (`session.name`, `serial`, `operator`, `notes`; `analyzer.demo`).
   `POST /api/v1/setup` applies one, `{setup}`, `{path}` (a `.qa403setup.json` file) or `{template}`, each setting
-  checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. While a recipe runs, a setup that would
+  checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. What it carries beside the settings
+  (`userWeighting`, `frCorrection` with its `cal` and `curve`, `moreLimits`) passes the same checks as `PUT /weighting`,
+  `PUT /fr/curve` and the limit routes: one refused is listed in `ignored` (`"userWeighting: why"`,
+  `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays. One that changes what is in
+  force works the runs on show it touches out again (their `stamps` go up) and moves `rev`, even when no setting
+  changed (a run that takes the user curve through `weightUser` `On`, and not as its weighting, is not worked out again
+  until an analysis setting next changes). A project file whose curves fail those checks opens without them, and the log says so.
+  While a recipe runs, a setup that would
   change what its run was checked against (as `PATCH /settings` holds it: the rating, its unit and load, the load,
   `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,
   response correction and limits on readings neither); one that leaves them as they stand is applied as ever.

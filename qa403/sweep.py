@@ -400,11 +400,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     first measured input reads short of the target, until it is within tol or the tries run out, never past the
     ceiling (the analyzer "adjusts its generator output level so as to maintain constant the measured input level on
     one channel": Metzler, AMH p.139); the held input's gain at the last step that heard its tone starts the next. Only
-    a reading whose held input holds its tone (prove_tone) moves the generator: one that doesn't (a dropped block, a
-    muting relay, a sense lead off) leaves it where it is (the step's `regulated` says `lost`, and its proof takes it
-    again or leaves it out). No move takes any input whose tone stands clear past stop_level_dbv at the gain it just
-    read, no step starts past it at the gains last heard on each input, and a reading past it at the gains it read (one
-    whose gain rose since the step before) is brought down to it before anything else (`why` "limit"); `ceilingTries`
+    a reading whose held input holds its tone (prove_tone) moves the generator up: one that doesn't (a dropped block, a
+    muting relay, a sense lead off) leaves it where it is, or brings it down where another input heard its tone past
+    stop_level_dbv (the step's `regulated` says `lost`, and its proof takes it again or leaves it out). No move takes
+    any input whose tone stands clear past stop_level_dbv at the gain it just read, no step starts past it at the gains
+    last heard on each input, and a reading past it at the gains it read (one whose gain rose since the step before,
+    its held input's tone heard or not) is brought down to it before anything else (`why` "limit"); `ceilingTries`
     counts the readings played at the ceiling, a later one that came back too.
     prove: {"mains": Hz, "gainHz": where gain_guess_db was measured, or None where it is only a guess}: each step proves
     its block holds its own tone on every measured input (prove_tone), against the gain of the last step whose tone was
@@ -512,7 +513,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if regulate is not None and not rec.overloaded:
                 # why: what capped it ("ceiling", "limit": stop_level_dbv at another input's gain); ceilingTries: the
                 # readings taken with the generator at the ceiling, whether or not a later one came back; lost: the held
-                # input heard no tone (a block dropped, a relay muted, a sense lead off), and the generator was held
+                # input heard no tone (a block dropped, a relay muted, a sense lead off): the generator was not raised
                 reg = {"tries": 1, "held": False, "capped": False, "why": None, "lost": False,
                        "ceilingTries": int(lvl >= qa.ceiling_dbv - 1e-9)}
                 limited = False
@@ -522,9 +523,6 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     # only a reading whose held input holds its tone moves the generator: a block with no tone is a failed
                     # block (the step's proof takes it again), not a shortfall to make up
                     heard = _held_tones(rec, lvl)
-                    if not heard[channels[0]]:
-                        reg["lost"] = True
-                        break
                     outs = _fundamentals(rec, channels)
                     err = regulate["target"] - outs[0]
                     top = None
@@ -532,13 +530,18 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         # never past what the gains just read allow: every input whose tone stands clear kept under the
                         # sweep's stop level (the inputs' limit, the load's rating), a channel not held too
                         gains = [o - lvl for c, o in zip(channels, outs) if heard[c]]
-                        top = stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - max(gains)
-                    if top is not None and lvl > top + 1e-6 and (
-                            reg["tries"] < regulate["tries"]
-                            or (lvl > top + REGULATE_LIMIT_MARGIN_DB and reg["tries"] < 2 * regulate["tries"])):
+                        top = stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - max(gains) if gains else None
+                    over = top is not None and lvl > top + 1e-6 and (
+                        reg["tries"] < regulate["tries"]
+                        or (lvl > top + REGULATE_LIMIT_MARGIN_DB and reg["tries"] < 2 * regulate["tries"]))
+                    if not heard[channels[0]] and not over:
+                        reg["lost"] = True
+                        break
+                    if over:
                         # a reading already past that (the step's first, where a gain rose since the step before; one at
-                        # the ceiling; one within the tolerance) is brought down to it before anything else: past the
-                        # tries too while it is over the stop level itself
+                        # the ceiling; one within the tolerance; one whose held input heard no tone, from the inputs
+                        # that did: lowering the generator is always safe) is brought down to it before anything else:
+                        # past the tries too while it is over the stop level itself
                         new, limited = top, True
                     else:
                         if abs(err) <= regulate["tol"]:

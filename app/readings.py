@@ -287,7 +287,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         made = {c: (ch.get(c) or {}).get("made") for c in "LR"}
         if any(made.values()):
             # bins too coarse to read the mains' multiples apart: hum and noise only together (humCoarse), the two apart a dash
-            coarse = any(made[c] and made[c].get("humCoarse") for c in "LR")
+            # (and so where the mains reads at the other nominal: humOther)
+            coarse = any(made[c] and (made[c].get("humCoarse") or made[c].get("humOther")) for c in "LR")
             for key, label in (("thd", "distortion"), ("hum", "hum"), ("noise", "noise")) + ((("humNoise", "hum and noise, not told apart"),) if coarse else ()):
                 rows.append([f"THD+N is made of: {label}"] + [
                     "—" if not made[c] or made[c]["share"].get(key) is None else f"{100 * made[c]['share'][key]:.0f} %" + (f" ({made[c][key]:.1f} dB)" if made[c].get(key) is not None else "")
@@ -342,12 +343,18 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             both("Hum (the mains and its multiples)", "hum", 1, "dBV"); both("Hiss (the rest)", "hiss", 1, "dBV")
             rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])
             rows.append(["Hum, peak to peak (unweighted, 10 Hz – 3 kHz)"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
-            rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name") or ("bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "—")) for c in "LR"])
+            rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name")
+                                              or (f"not read: the mains reads {round(ch[c]['humOther']):g} Hz, not the project’s {float(r.get('mains') or 0):g}" if (ch.get(c) or {}).get("humOther")
+                                                  else "bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "—")) for c in "LR"])
             if r.get("mainsHz"):
                 rows.append(["Mains frequency, as found", f"{r['mainsHz']:.3f} Hz", ""])
         for rng, v in (r.get("floors") or {}).items():
             rows.append([f"Floor on +{rng} dBV", _fmt(v["L"], 1, "dBV"), _fmt(v["R"], 1, "dBV")])
     elif m == "fr":
+        # a channel the generator didn't play into has no gain, bandwidth, delay or phase: a dash under it in every row
+        # (the right input as the reference is read, against the generator, whether or not R played)
+        played = (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
+        ch = {c: ch.get(c) if c in played else None for c in "LR"}
         ref = _hz(r.get("refHz") or 1000.0)
         both("Gain at 1 kHz", "gain1k", 3, "dB")
         mt = r.get("match") or {}
@@ -399,7 +406,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             rows.append([label] + [corner(c, key, label) for c in "LR"])
         if any((ch.get(c) or {}).get("cohMean") is not None for c in "LR"):
             both("Coherence, mean " + W.hz_span(r.get("flatSpan")), "cohMean", 3, ""); both("  lowest", "cohMin", 3, ""); both("  at", "cohMinAt", 1, "Hz")
-        lp = r.get("loop") or {}
+        lp = {c: v for c, v in (r.get("loop") or {}).items() if c in played}
         if lp:
             rel = any(v.get("label") != c for c, v in lp.items())
 
@@ -580,11 +587,13 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return "—"
             v = _sig3(x.get("watts"), "W") if r.get("loadOhms") else _sig3(x.get("volts"), "V")
             why = str(x.get("why", ""))
-            # a search the gain's fall stopped: the maximum is at most that; one a limit stopped: more than that; one over
-            # the target at every level found none
-            if not x.get("reached") and why.startswith("over"):
+            # its bound: a search the gain's fall stopped, the maximum is at most that ("le"); one a limit stopped, more
+            # than that ("ge"); one over the target at every level found none ("none")
+            bound = x.get("bound") or ("eq" if x.get("reached") else "le" if why in ("compression", "THD floor") else
+                                       "none" if why.startswith("over") else "ge")
+            if bound == "none":
                 return "over the target at every level"
-            return v if x.get("reached") else ("at most " if why in ("compression", "THD floor") else "more than ") + v
+            return {"eq": "", "le": "at most ", "ge": "more than "}.get(bound, "more than ") + v
         rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {W.ohms(r['loadOhms'])}" if r.get("loadOhms") else ""), out("L"), out("R")])
         both("  as a level", "dbv", 1, "dBV"); both("Input for it", "genDbv", 1, "dBV"); both("Gain there", "gain", 2, "dB")
         if any(pt(c).get("againstRatedDb") is not None for c in "LR"):

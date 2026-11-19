@@ -149,12 +149,14 @@
     // title's line, so the line under it keeps the item's width
     const rm = QA.recipeMark(st), recipeTag = rm ? QA.endTag({ words: rm.words.split(',')[0], tone: rm.tone }) : '';
     const status = (id) => {
-      const last = (st.runs || []).filter((r) => r.meas === id).pop();
       if (job && job.state === 'waiting' && job.progress.measurement === id) return ['Waiting', 'live'];
       if (job && job.state === 'running' && job.progress.measurement === id) return ['Running', 'live'];
       if (st.live && st.live.measurement === id) return ['Live', 'live'];
-      if (last && last.verdict !== null && last.verdict !== undefined && S.limits.on) return last.verdict ? ['Pass', 'ok'] : ['Fail', 'bad'];
-      return null;
+      // Pass or Fail for the run on its page, as the page grades it (C2): the page's own verdict when its results are
+      // fresh; else the runs list's, kept when the run was made, only while neither its analysis nor its limits have
+      // moved since; else nothing
+      const v = QA.shownVerdict(id);
+      return v === true ? ['Pass', 'ok'] : v === false ? ['Fail', 'bad'] : null;
     };
     const tagCss = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' };
     // Find: a measurement stays in the list when its name, its line, or the name of one of its settings has what was typed
@@ -603,6 +605,23 @@
   }
 
   // -- the film strip ----------------------------------------------------------------------------------------------------------
+  // The verdict of the run on show of a measurement, as its page grades it now (true, false, or null for none to show):
+  // the page's when its results are those of that run and fresh; else the runs list's verdict, graded when the run was
+  // kept, while nothing of its analysis and none of its limits has moved since; else null (C2).
+  QA.shownVerdict = (m) => {
+    const st = QA.S.server, S = st.settings, rid = st.current[m];
+    if (!rid || !S.limits.on) return null;
+    const p = QA.S.results[m];
+    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid) {
+      const v = p.verdict;
+      return v && v.limitsOn !== false && typeof v.pass === 'boolean' ? v.pass : null;
+    }
+    const ch = (st.changes || {})[m];
+    if (!ch || (ch.applied || []).length || ch.limits) return null;
+    const r = (st.runs || []).find((x) => x.id === rid);
+    return r && typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null;
+  };
+
   function film(page) {
     const st = QA.S.server;
     const all = QA.S.ui.filmAll;
@@ -611,8 +630,18 @@
     const shown = st.current;
     const ovs = st.overlays[page] || [];
     const canOverlay = (r) => r.meas === page && shown[page] !== r.id && !(QA.S.live && QA.S.live.measurement === page) && true;
+    const S = st.settings;
     const cards = runs.map((r) => {
       const on = shown[r.meas] === r.id;
+      // the run on show of this page takes its figure and verdict from the page, as the page shows it now; every other
+      // card is as measured, with the analysis and the limits of its time (C2)
+      const pr = on && r.meas === page && QA.S.results[page] && QA.S.results[page].runId === r.id ? QA.S.results[page] : null;
+      const summary = pr ? ((pr.results && pr.results.summary) || '') : (r.summary || '');
+      const sumTitle = pr ? 'As the page shows it now' + (summary ? ': ' + summary : '') : 'As measured' + (r.summary ? ': ' + r.summary : '');
+      const pv = pr ? pr.verdict : null;
+      const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
+        : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);
+      const vTitle = pr ? 'As the page grades it now' : 'As measured, against the limits then';
       const ovOn = ovs.indexOf(r.id) >= 0;
       const k = ovs.indexOf(r.id);
       const noteOn = QA.S.ui.noteEdit && QA.S.ui.noteEdit.id === r.id;
@@ -621,8 +650,8 @@
       // the card keeps its width: a line too long for it ends in an ellipsis, its whole text in its title
       const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '');
       const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : 'loopback') + ' · ' + (r.wiring || '');
-      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(r.summary || '')}">${esc(r.summary || '')}</small></button>${note}`
-        + `<div class="fbtns">${r.verdict === true ? '<span class="fv pass">PASS</span>' : r.verdict === false ? '<span class="fv fail">FAIL</span>' : ''}${(r.flags || []).length ? `<span class="fv suspect${r.flags.some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(r.flags.map((f) => f.text).join('\n'))}">Suspect</span>` : ''}<span class="grow"></span>`
+      return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
+        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${vTitle}">PASS</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(r.flags || []).length ? `<span class="fv suspect${r.flags.some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(r.flags.map((f) => f.text).join('\n'))}">Suspect</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
         + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="Move it to the trash (it can come back)">✕</button></div></div>`;

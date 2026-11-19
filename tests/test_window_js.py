@@ -296,6 +296,32 @@ def test_the_verdict_on_an_at_least_limit_says_at_least(app):
     assert " ≥ 60.0" in head and " ≤ " not in head and "at least 60" in head
 
 
+def test_with_limits_off_no_tile_shows_a_verdict_and_with_them_on_it_does(app):
+    """Audit consistency2-1: limits start off. A fresh project's Level & distortion and Noise & hum on the demo line stage
+    (worse than the analyzer-class default limits): no tile carries a PASS or FAIL chip, none is drawn failed, no value
+    is red. With limits on, the THD+N tile has its FAIL chip."""
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.set(analyzer={"settle": 0.1, "demoDevice": "Line stage"}, thd={"fft": 8192, "xtalk": "Off"}, noise={"fft": 8192})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    assert c.settings()["limits"]["on"] is False
+    c.run("thd", wait=True)
+    c.run("noise", wait=True)
+    thd, noise = c.results("thd"), c.results("noise")
+    assert thd["verdict"]["pass"] is False and thd["verdict"]["limitsOn"] is False      # graded all the same, and kept out
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
+              + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
+    for m in ("thd", "noise"):
+        assert 'class="fv ' not in ans[m] and "tile fail" not in ans[m] and "tval num fail" not in ans[m], m
+    c.set(limits={"on": True, "thd": -100.0})
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    assert thd["verdict"]["limitsOn"] is True
+    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    assert re.search(r'<span class="fv fail" title="Limit: THD\+N -100">FAIL</span>', t) and "tile fail" in t
+
+
 def test_a_trend_whose_thd_stayed_below_the_noise_says_so_not_that_it_only_listened(app):
     """Readings over time with a tone playing, every THD reading below the noise (a quiet device, a loopback): the THD
     view has nothing to draw and says it needs a harmonic above the noise, not that the run only listened; a run that
@@ -2117,3 +2143,76 @@ def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatev
     ans = _laid(tmp, c, ctl, "noise", main, {b["runId"]: old})
     assert _ov(ans) == [] and ans["left"] == [{"id": b["runId"], "why": "no density in this run"}]
     assert "(not drawn here: no density in this run)" in ans["head"]
+
+
+def test_the_hum_tiles_say_the_mains_reads_at_the_other_nominal_not_no_hum(app):
+    """tones2-1: with 50 Hz hum on a project at 60 the Hum and hiss tile said 'no hum found' and the Largest hum line
+    'at 60 Hz'; and THD+N's make-up was all noise. Where the result says the mains reads at the other nominal, the
+    tiles say that, and a dash."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 32768}, thd={"fft": 32768, "xtalk": "Off"})
+    c.run("noise", wait=True)
+    c.run("thd", wait=True)
+    noise, thd = c.results("noise"), c.results("thd")
+    for ch in noise["results"]["channels"].values():
+        ch.update(hum=None, hiss=None, humShare=None, humKind=None, humLines=[], lines=[], biggestLine=None, humOther=50.012)
+    for ch in thd["results"]["channels"].values():
+        ch["made"] = {"thd": None, "humNoise": -80.0, "hum": None, "noise": None, "share": {"thd": 0.0, "humNoise": 1.0, "hum": None, "noise": None},
+                      "most": "humNoise", "humLines": [], "humKind": None, "humCoarse": False, "humOther": 50.012, "mains": 60.0}
+    ans = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; QA.S.results.thd = " + json.dumps(thd)
+              + "; return { noise: QA.tiles('noise'), thd: QA.tiles('thd') };")
+    t = ans["noise"].replace("−", "-")
+    assert "mains reads 50 Hz: set Mains · hum and hiss -" in t and "The mains reads 50 Hz, not the project’s 60: set Mains under Hum" in t
+    assert "no hum found" not in t and "no hum line found" not in t
+    assert "hum and noise " not in ans["thd"] and "The mains reads 50 Hz, not the project’s 60: hum is given with the noise" in ans["thd"]
+    assert "100" in ans["thd"] and "noise 100" not in ans["thd"]
+
+
+def _film_nav(tmp, c, ctl, loaded):
+    """The film strip of Level & distortion and the navigator, with the results in `loaded` ({page: GET /results}) as the
+    window fetched them for today's settings; each card's text and the navigator's items, tags stripped."""
+    body = "QA.S.server.view.page = 'thd';" + "".join(
+        f"QA.S.results.{m} = {json.dumps(r)}; QA.S.resultsKey.{m} = QA.resultsKey(QA.S.server, '{m}');" for m, r in loaded.items())
+    ans = run(tmp, c, ctl, body + " return { film: QA.pages.film('thd'), nav: QA.pages.nav() };")
+    strip = lambda h: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).replace("&amp;", "&").strip()      # noqa: E731
+    cards = re.findall(r'<div class="fcard.*?</div></div>', ans["film"], re.S)
+    items = {m.group(1): strip(m.group(2)) for m in re.finditer(r'<button type="button" class="nav-item[^>]*data-page="(\w+)"[^>]*>(.*?)</button>', ans["nav"], re.S)}
+    return [(strip(x), x) for x in cards], items
+
+
+def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app):
+    # C2: the card marked Shown and the navigator's Pass or Fail follow the page (today's analysis and limits); the other
+    # cards say they are as measured; a verdict that can't be the page's is not said
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(analyzer={"demoDevice": "Line stage"}, thd={"fft": 16384, "level": 0.0})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set(limits={"on": True, "thd": -100.0})              # graded with limits on, so the runs list keeps its verdict
+    c.run("noise", wait=True)
+    c.run("thd", wait=True)
+    first = ctl.current["thd"]
+    # (i) the THD+N limit moved to -50 dB: the run kept FAIL against -100, the page passes it
+    c.set(limits={"thd": -50.0})
+    res = c.results("thd")
+    assert res["verdict"]["pass"] is True and [r for r in c.runs() if r["id"] == first][0]["verdict"] is False
+    cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
+    assert "Shown" in cards[0][0] and "PASS" in cards[0][0] and "FAIL" not in cards[0][0], cards[0][0]
+    assert nav["thd"].endswith("Pass"), nav["thd"]
+    # (iv) noise's limit moved since its run on show, its results not loaded: no Pass or Fail for it
+    c.set(limits={"noise": -40.0})
+    _, nav = _film_nav(tmp, c, ctl, {"thd": res})
+    assert not re.search(r"\b(Pass|Fail)$", nav["noise"]), nav["noise"]
+    # (ii) A-weighting and a 400 Hz to 20 kHz band: the card holds the page's summary, not the one kept with the run
+    c.set(thd={"weight": "A", "band": "Custom", "lo": 400.0, "hi": 20000.0})
+    res = c.results("thd")
+    kept = [r for r in c.runs() if r["id"] == first][0]["summary"]
+    assert res["results"]["summary"] != kept
+    cards, _ = _film_nav(tmp, c, ctl, {"thd": res})
+    assert res["results"]["summary"] in cards[0][0] and kept not in cards[0][0]
+    assert 'title="As the page shows it now' in cards[0][1]
+    # (iii) after a second run, the first run's card is as measured, and says so
+    c.run("thd", wait=True)
+    cards, _ = _film_nav(tmp, c, ctl, {"thd": c.results("thd")})
+    old = [x for x in cards if first in x[0]][0]
+    assert 'title="As measured: ' in old[1] and 'title="As the page shows it now' not in old[1]

@@ -275,12 +275,13 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
         return []
     rows = {row[0]: row for row in readings_rows(m, results)}
     raw = RD.last_raw()
+    graded = E.graded_channels(m, results)          # a channel that did not play has no figure to grade (as the verdict)
     out = []
     for r in mine:
         row = rows.get(r["reading"])
         item = dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={})
         for c, k in (("L", 1), ("R", 2)):
-            if c not in r["channel"] or row is None or len(row) <= k:
+            if c not in r["channel"] or c not in graded or row is None or len(row) <= k:
                 continue
             v, unit, _ = _parse(row[k])
             if (r["reading"], c) in raw:
@@ -320,7 +321,20 @@ def grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] =
         if v.get("more"):                              # each rule too: a pass inside its margin reads pass, on the page as in reports
             v["more"] = [dict(x, state="pass" if x.get("state") == "marginal" else x.get("state"),
                               marginal={c: False for c in (x.get("marginal") or {})}) for x in v["more"]]
+    if v is not None:                                  # graded always; shown and counted only where limits were on
+        v = dict(v, limitsOn=bool((limits or {}).get("on")))
     return v
+
+
+def in_force(v: Optional[dict], limits: Optional[dict] = None) -> bool:
+    """Whether a verdict is in force: graded against limits that were on. A verdict is always worked out, but only one in
+    force is shown, counted or kept in a list. The verdict's own `limitsOn` decides; a verdict kept before it carried
+    one is decided by the limits of its own record (`limits`, its settings' limits; on where they don't say)."""
+    if not isinstance(v, dict):
+        return False
+    if "limitsOn" in v:
+        return bool(v["limitsOn"])
+    return bool((limits or {}).get("on", True))
 
 
 def _grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] = None) -> Optional[dict]:

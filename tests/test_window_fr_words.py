@@ -88,3 +88,21 @@ def test_a_reference_that_read_no_signal_gives_no_l_over_r_figure_or_legend(app)
     b["results"]["reference"] = "Right input"
     assert "L over R at 1 kHz" in _tiles(tmp, c, ctl, b, {"ref": "Generator"})["tiles"]
     assert "IN L over IN R" in head(b)
+
+
+def test_with_one_channel_playing_the_window_shows_no_channel_match_or_phase_between_them(app):  # noqa: F811
+    """channels2-7: a response with Channels that play Left showed 'Channel match R−L −116.911 dB' and 'Phase between
+    the channels −179.36°', made against the silent input's floor. A run that holds such a match (an older one) shows
+    neither: the match tile says it needs both channels, and the phase tile is left out."""
+    import re
+    c, ctl, tmp = app
+    fr = _fr(c, ctl)
+    assert fr["results"]["match"] and fr["results"]["match"].get("phaseDevDeg") is not None      # both played: shown
+    t = re.sub(r"<[^>]+>", " ", _tiles(tmp, c, ctl, fr)["tiles"])
+    assert "Phase between the channels" in t
+    a = copy.deepcopy(fr)
+    a["results"]["channelsPlayed"] = "L"
+    a["results"]["match"].update(at1kDb=-116.911, bandMaxDb=29.878, bandMaxAt=30.8, phaseDevDeg=-179.36, phaseDevAt=30.8)
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _tiles(tmp, c, ctl, a)["tiles"]))
+    assert "Phase between the channels" not in t and "116.9" not in t and "179.3" not in t
+    assert "Needs both channels" in t

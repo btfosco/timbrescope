@@ -210,3 +210,93 @@ def test_the_hum_fold_withholds_a_peak_to_peak_the_noise_would_set():
     assert cs["pp"]["L"] == pytest.approx(40e-6, rel=0.1) and cs["residual"]["L"] < 1e-6
     cw = E.mains_cycle({"L": weak, "R": weak}, fs, 60.0, lines)
     assert cw["pp"]["L"] is None                                                # 0.2 uV of hum in 2.5 uV of hiss: no peak to peak claimed
+
+
+def _white(rng, n, floor_dbv=-116.7):
+    """White noise whose 20 Hz - 20 kHz power is floor_dbv."""
+    return rng.normal(0.0, 10 ** (floor_dbv / 20) * np.sqrt((FS / 2) / 19980.0), n)
+
+
+def test_a_hum_family_at_the_other_nominal_is_said_and_never_read_as_hiss():
+    """tones2-1: 50, 100 and 150 Hz pickup (-78.7 dBV of hum over -116.7 dBV of hiss) on a project left at Mains 60
+    read 'hiss, with no hum to speak of', the lines listed as spurs, and no check, at most FFT sizes; the reverse never
+    had one. The mains as read is said, the hum at the project's withheld, and the lines named as the other's mains."""
+    from app.headline import headline
+    for project, fam, sizes in ((60, 50.0, ((32768, 1), (32768, 4), (65536, 1), (131072, 1))), (50, 60.0, ((32768, 1), (65536, 1)))):
+        hum = [(fam, 1e-4), (2 * fam, 3e-5), (3 * fam, 5e-5)]
+        for fft, avg in sizes:
+            r = measured(hum, "noise", fft=fft, avg=avg, range=0, mains=project)
+            why = (project, fft, avg)
+            assert any(f"Set Mains to {fam:g} Hz" in k["text"] for k in r["checks"]), why
+            assert r["mainsFound"] == {"L": None, "R": None}, why
+            text = headline("noise", r)["text"]
+            assert "no hum to speak of" not in text and f"stand at {fam:g} Hz, not the project’s {project}" in text, (why, text)
+            for c in "LR":
+                ch = r["channels"][c]
+                assert ch["hum"] is None and ch["hiss"] is None and ch["humShare"] is None and ch["humOther"] == pytest.approx(fam, abs=0.05), why
+                for sp in ch["spurs"]:
+                    if min(abs(sp["hz"] - k * fam) for k in (1, 2, 3)) < 1.0:
+                        assert sp["what"].startswith("mains × ") and sp["what"].endswith(f"({fam:g} Hz)"), (why, sp)
+            rows = {row[0]: row[1:] for row in readings_rows("noise", r)}
+            assert rows["Hum is mostly"][0].startswith(f"not read: the mains reads {fam:g} Hz") and rows["Hiss (the rest)"][0] == "—", why
+    # the project's own mains: no check, the hum read
+    r = measured([(60.0, 1e-4), (120.0, 3e-5), (180.0, 5e-5)], "noise", fft=32768, avg=1, range=0)
+    assert not any("Set Mains" in k["text"] for k in r["checks"]) and r["channels"]["L"]["hum"] == pytest.approx(-78.7, abs=0.3)
+    assert r["mainsFound"]["L"] == pytest.approx(60.0, abs=0.05) and "humOther" not in r["channels"]["L"]
+
+
+def test_level_and_distortion_says_the_mains_reads_at_the_other_nominal():
+    """tones2-1: the same 50 Hz hum on a 1 kHz tone, project at 60: 'THD+N is made of' read noise 100 %, no check."""
+    from app.headline import headline
+    hum = [(50.0, 1e-4), (100.0, 3e-5), (150.0, 5e-5)]
+    r = measured(hum, "thd", fft=32768, range=0, level=-6.0, xtalk="Off")
+    assert any("Set Mains to 50 Hz" in k["text"] for k in r["checks"])
+    m = r["channels"]["L"]["made"]
+    assert m["humOther"] == pytest.approx(50.0, abs=0.05) and m["most"] == "humNoise" and m["share"]["noise"] is None and m["share"]["humNoise"] > 0.99
+    assert all(sp["what"] != "spur" for sp in r["channels"]["L"]["spurs"] if min(abs(sp["hz"] - k * 50.0) for k in (1, 2, 3)) < 1.0)
+    assert "hum and noise (the mains reads 50 Hz, not the project’s 60)" in headline("thd", r)["text"]
+    rows = {row[0]: row[1:] for row in readings_rows("thd", r)}
+    assert rows["THD+N is made of: noise"][0] == "—" and rows["THD+N is made of: hum and noise, not told apart"][0].startswith("100 %")
+    # a tone of its own at 50 Hz (or 100) is the tone, not a mains: no check
+    for f in (50.0, 100.0):
+        r = measured(None, "thd", fft=32768, range=0, level=-6.0, xtalk="Off", freq=f)
+        assert not any("Set Mains" in k["text"] for k in r["checks"]) and not r["channels"]["L"]["made"].get("humOther"), f
+
+
+def test_noise_alone_seldom_reads_a_mains_and_ripple_reads_it_from_its_own_lines():
+    """tones2-18: a single bin 10 dB over the median within 1.5 Hz 'found' a mains in 1 to 2.7 % of noise-only spectra
+    (the skirt of a line outside the search too); with ripple only (120 and 240 Hz) the multiples were then sought off
+    their lines and one was lost. The clearest multiple, a peak, through a gate set at 1 in 1000."""
+    n = 32768
+    found = 0
+    for seed in range(400):
+        x = _white(np.random.default_rng(7000 + seed), n).astype(np.float32).astype(float)
+        found += E.measured_mains(M.spectrum(x, FS, "hann"), 60.0) is not None
+    assert found <= 2, found
+    t = np.arange(n) / FS
+    hum = sum(v * np.sqrt(2) * np.sin(2 * np.pi * f * t + 0.3) for f, v in ((120.0, 10e-6), (240.0, 5e-6)))
+    for seed in (921, 932):                                   # 'mains' at 57.86 and 62.26 Hz; the 240 Hz line lost
+        sp = M.spectrum((hum + _white(np.random.default_rng(5000 + seed), n)).astype(np.float32).astype(float), FS, "hann")
+        mm = E.measured_mains(sp, 60.0)
+        assert mm is None or abs(mm - 60.0) < 0.05, (seed, mm)
+        assert sorted(l["n"] for l in E.hum_split(sp, mm or 60.0, 20.0, 20000.0, "none")["lines"]) == [2, 4], seed
+    # a line's skirt from outside the search is a slope, not the mains: 50 Hz alone, looked for at 60
+    sp = M.spectrum(1e-4 * np.sqrt(2) * np.sin(2 * np.pi * 50.0 * t) + _white(np.random.default_rng(3), n), FS, "hann")
+    assert E.measured_mains(sp, 60.0) is None and E.measured_mains(sp, 50.0) == pytest.approx(50.0, abs=0.02)
+
+
+def test_other_peaks_names_the_multiples_of_the_mains_as_read():
+    """tones2-24: a buzz of multiples 1 to 20 of a mains really at 59.95 Hz: Noise & hum counted all twenty as hum while
+    Other peaks called the high ones 'spur' (named against the nominal 60)."""
+    for n in (131072, 262144):
+        t = np.arange(n) / FS
+        x = sum(1e-5 * np.sqrt(2) * np.sin(2 * np.pi * k * 59.95 * t + 0.3) for k in range(1, 21)) + _white(np.random.default_rng(2), n)
+        raw = E.Raw("noise", FS, {"L": x.reshape(1, n).astype(np.float32), "R": x.reshape(1, n).astype(np.float32)},
+                    {"input_range": 0, "fft": n, "avg": 1, "overloaded": False, "block_starts": [0], "block_segments": [0], "in_wiring": "balanced", "load_ohms": 0.0})
+        s = ST.defaults()
+        s["noise"].update(fft=n)
+        ch = E.analyse_noise(raw, s)["channels"]["L"]
+        assert len(ch["humLines"]) == 20 and len(ch["spurs"]) == 10, n
+        for sp in ch["spurs"]:
+            k = round(sp["hz"] / 59.95)
+            assert sp["what"] == f"mains × {k}", (n, sp)

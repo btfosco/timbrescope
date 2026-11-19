@@ -42,9 +42,13 @@ BURST_SKIP = 2                 # cycles left out at each end of the burst when i
 CONFIRM_DROP_DB = 0.5           # ... and says so when the output had fallen this much
 CONFIRM_HOLD_S = 5.0            # the confirmation pass holds the level found at least this long before reading it again (C6)
 COMPRESS_DB = 1.0
+COLLAPSE_DB = E.COLLAPSE_DB     # an output that falls this far while the level rises has collapsed (muting, protection): no crossing
 AT_MOST = ("compression", "THD floor")    # a point's `why` that makes its figure an upper bound on the maximum
+# what a point's figure is (its `bound`): the maximum ("eq"), an upper bound on it ("le": compression, THD's floor), a
+# lower bound ("ge": a limit, the input range or a collapsing output stopped the search), or no figure ("none")
+BOUNDS = ("eq", "le", "ge", "none")
 UNDER_FLOOR = -300.0
-NO_SIGNAL = {"reached": False, "dbv": None, "volts": None, "watts": None, "genDbv": None, "gain": None, "why": "no signal"}           # THD with no harmonic above its floor (-inf as read): under any target, a bound, not an unknown
+NO_SIGNAL = {"reached": False, "dbv": None, "volts": None, "watts": None, "genDbv": None, "gain": None, "why": "no signal", "bound": "none"}           # THD with no harmonic above its floor (-inf as read): under any target, a bound, not an unknown
 
 
 def reach_hz(g: dict, fs: int) -> float:
@@ -162,6 +166,37 @@ def limit_reason(s: dict) -> Tuple[str, str]:
     if part is None or part >= lim:
         return "the inputs' limit", ""
     return ("the divider's limit" if "divider" in words else "the load's rating"), words
+
+
+def top_reason(s: dict) -> Tuple[float, str]:
+    """The top of the search, dBV at the device, and which bound set it, in words: the At most typed, the project's
+    ceiling, or what the outputs can give (on a tie the harder one is named: the outputs, then the ceiling). The words
+    up to the first comma are the short form (a point's `why`)."""
+    g = s["maxout"]
+    out, ceil, mine = E.output_limit_dbv(s), ceiling(s), float(g["top"])
+    top = min(mine, ceil, out)
+    if out <= top + 1e-9:
+        pin = (s.get("analyzer") or {}).get("outRange")
+        held = ([f"the output range pinned at {float(pin):g} dBV"] if pin not in (None, "Auto") else []) + \
+               (["the attenuator after them"] if E.pad_db(s) > 0 else [])
+        return top, f"what the outputs can give, {top:.1f} dBV at the device" + (" (" + " and ".join(held) + ")" if held else "")
+    if ceil <= top + 1e-9:
+        return top, f"the project's ceiling, {ceil:.1f} dBV"
+    return top, f"the At most you set, {mine:.1f} dBV"
+
+
+def read_as(g: dict, fs: int) -> dict:
+    """The band, weighting and window a run's search judged its levels by (re-reading it with others may move where the
+    metric crosses the target)."""
+    lo, hi = E.band_of(g, fs)
+    return {"band": [lo, hi], "weighting": g.get("weight", "None") + (" with the user curve" if g.get("weightUser") == "On" else ""),
+            "window": g.get("win", "Hann")}
+
+
+def _read_as_words(ra: dict) -> str:
+    w = ra.get("weighting") or "None"
+    return (f"the {W.hz(ra['band'][0])} to {W.hz(ra['band'][1])} band, " + ("no weighting" if w == "None" else f"weighting {w}")
+            + f", the {ra.get('window')} window")
 
 
 def frequencies(g: dict, fs: int) -> List[float]:
@@ -299,8 +334,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     metric, target_db = g["metric"], 20 * math.log10(float(g["target"]) / 100.0)
     lo, hi = E.band_of(g, fs)
     win, wt = WINDOW_KEYS[g["win"]], E.weighting_of(g, s)
-    top = min(float(g["top"]), ceiling(s))        # the project's ceiling: the search climbs to it with the gain known at each step
-    top = min(top, E.output_limit_dbv(s))         # ... and no further than the outputs can give (a pinned range, an attenuator after them)
+    # the At most typed, the project's ceiling (the search climbs to it with the gain known at each step), and no further
+    # than the outputs can give (a pinned range, an attenuator after them): the lowest, and which it was, said if it stops it
+    top, top_why = top_reason(s)
     freqs = frequencies(g, fs)
     if not freqs:
         raise E.MeasureError("no frequencies between From and To")
@@ -321,6 +357,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     silent: List[List[str]] = []                      # by frequency: the channels with no signal at any level
     start = float(g["startLevel"])
     confirms: List[dict] = []
+    stops: List[dict] = []                            # by frequency: why each channel's search stopped (None: it crossed the target)
     for k, f in enumerate(freqs):
         ctx.check()
         state = {"gain": gain, "gains": {}, "by_thdn": False, "heard": {}, "silent": set()}
@@ -384,7 +421,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         def progress(lv, worst, k=k, f=f):
             ctx.progress(k, len(freqs), f"{f:g} Hz at {lv:+.1f} dBV: {metric} " + (f"{100 * 10 ** (worst / 20):.3g} %" if worst > UNDER_FLOOR else "under its floor"))
         steps, why = _search(measure, start, top, target_db, progress)
-        steps += _others(measure, steps, chans, metric, target_db, top, progress, why)
+        whys: Dict[str, Optional[str]] = {c: why for c in chans}
+        steps += _others(measure, steps, chans, metric, target_db, top, progress, why, whys)
+        stops.append(whys)
         if g.get("confirm") == "On" and steps:
             # the level found measured once more, held for `hold` (or CONFIRM_HOLD_S) first: a supply that sags or a
             # stage that heats shows less the second time, and the result says by how much (C6)
@@ -422,7 +461,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         "hold_s": float(g.get("hold", 0) or 0), "confirms": confirms,
         "out_wiring": w["out"], "in_wiring": w["in"], "load_ohms": E.load_ohms(s), "reach_hz": reach,
         "skipped": skipped, "blind_odd": [f for f in freqs if blinds[f] == "odd"], "judged_by_thdn": judged_by_thdn,
-        "silent": silent})
+        "silent": silent, "stops": stops, "top_why": top_why, "read_as": read_as(g, fs)})
     for st, grp, src in zip(raw.meta["steps"], groups, all_steps):
         st["grp"] = grp
         if getattr(src, "compressed", None):
@@ -432,11 +471,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     return raw
 
 
-def _others(measure, steps: List, chans: str, metric: str, target_db: float, top: float, progress, why: Optional[str]) -> List:
+def _others(measure, steps: List, chans: str, metric: str, target_db: float, top: float, progress, why: Optional[str],
+            whys: Optional[Dict[str, Optional[str]]] = None) -> List:
     """The search went on judged by the worse channel: once it has crossed the target the other may not have (L clipping
     2.5 dB first left R 'more than 24.9 W: the inputs' limit', true 26.2 W). For each channel that hasn't crossed, and
     wasn't stopped by a limit, search again judged by it alone, from the highest level it read under at. Returns the
-    further steps."""
+    further steps; `whys` gets each such channel's own reason to stop (that search's, or "ceiling" already at the top)."""
     more: List = []
     if len(chans) < 2 or why in ("overload", "level", "ceiling", "floor") or not steps:
         return more
@@ -455,8 +495,12 @@ def _others(measure, steps: List, chans: str, metric: str, target_db: float, top
             continue                                  # no signal at any level: nothing to search for
         under = [st.level_dbv for st in steps if c in st.readings and not crossed(c, st)]
         if not under or max(under) >= top - 1e-9:
+            if under and whys is not None:
+                whys[c] = "ceiling"
             continue
-        extra, _ = _search(lambda lv, c=c: measure(lv, judge=c), max(under), top, target_db, progress)
+        extra, w = _search(lambda lv, c=c: measure(lv, judge=c), max(under), top, target_db, progress)
+        if whys is not None:
+            whys[c] = w
         more += extra
     return more
 
@@ -517,6 +561,7 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
     # the steady search ended near the target: the burst starts a little under it
     steady = [st["dbv"] for st in raw.meta["steps"]]
     got, why = _search(measure, max(FLOOR_DBV, max(steady) - 2 * COARSE_DB), top, target_db, progress)
+    bstops: Dict[str, Optional[str]] = {c: why for c in chans}
     if len(chans) == 2 and why not in ("overload", "level", "ceiling", "floor") and got:
         # the other channel, as in the steady search: judged by it alone from the highest level it read under at
         key = "thdn" if metric == "THD+N" else "thd"
@@ -529,12 +574,15 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
                 continue
             under = [m["dbv"] for m in got if not over(m)]
             if under and max(under) < top - 1e-9:
-                _search(lambda lv, c=c: measure(lv, judge=c), max(under), top, target_db, progress)
+                _, bstops[c] = _search(lambda lv, c=c: measure(lv, judge=c), max(under), top, target_db, progress)
+            elif under:
+                bstops[c] = "ceiling"
     if bl:
         raw.arrays["bL"], raw.arrays["bR"] = np.stack(bl), np.stack(br)
         raw.meta["bursts"] = meta
         raw.meta["burst_hz"] = f
         raw.meta["burst_silent"] = sorted(c for c in silent if not heard.get(c))
+        raw.meta["burst_stops"] = bstops
 
 
 def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
@@ -554,14 +602,42 @@ def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
     b = min(above, key=lambda r: r["gen"])
     if a.get("bound") and a[key] > target_db:
         return {"floor": a, "over": b}
+    if b["out"] < a["out"] - COLLAPSE_DB:
+        return None                                  # the output collapsed (muting, protection): its metric is no distortion
     t = (target_db - a[key]) / (b[key] - a[key]) if b[key] != a[key] else 0.0
     t = min(1.0, max(0.0, t))
-    return {"out": a["out"] + t * (b["out"] - a["out"]), "gen": a["gen"] + t * (b["gen"] - a["gen"])}
+    # never under an output already read under the target: an output that fell a little past the clean level is no
+    # lower maximum (the device gave that much cleanly)
+    out = max(a["out"] + t * (b["out"] - a["out"]), max(r["out"] for r in under))
+    return {"out": out, "gen": a["gen"] + t * (b["gen"] - a["gen"])}
 
 
-def _point(rows: List[dict], key: str, target_db: float, load: float, top: float, limit_why: str = "the inputs' limit") -> dict:
-    """One channel at one frequency: the maximum output, or how far it got. A row with "compressed" set is a level where
-    the gain had fallen COMPRESS_DB under its largest: the search stopped there, and the maximum is at most that."""
+def _collapse(rows: List[dict], key: str, target_db: float) -> Optional[Tuple[dict, dict]]:
+    """The first level (by generator level) whose output fell COLLAPSE_DB or more under the highest output read under the
+    target at a lower level (muting, protection, fold-back), with that clean level: (clean, fallen), or None."""
+    rows = sorted(rows, key=lambda r: r["gen"])
+    for i, b in enumerate(rows):
+        clean = [r for r in rows[:i] if r["gen"] < b["gen"] and r[key] is not None and (r[key] <= target_db or r.get("bound"))]
+        if clean:
+            a = max(clean, key=lambda r: r["out"])
+            if b["out"] < a["out"] - COLLAPSE_DB:
+                return a, b
+    return None
+
+
+def _point(rows: List[dict], key: str, target_db: float, load: float, top: float, limit_why: str = "the inputs' limit",
+           stop: Optional[str] = None, recorded: bool = False, top_why: Optional[str] = None, reread: Optional[str] = None) -> dict:
+    """One channel at one frequency: the maximum output, or how far it got, with its `bound` (BOUNDS). A row with
+    "compressed" set is a level where the gain had fallen COMPRESS_DB under its largest: the search stopped there, and the
+    maximum is at most that. A row with "overloaded" set is the analyzer's input clipping, not the device: left out. A
+    level whose output collapsed is no crossing: the levels from it up are left out. `stop` is why the search stopped
+    (as _search gives it; `recorded` false for a run kept before it was recorded: then guessed from the levels),
+    `top_why` what set its top, `reread` the band, weighting and window it ran with where the run is read now with others."""
+    clipped = any(r.get("overloaded") for r in rows)
+    rows = [r for r in rows if not r.get("overloaded")]
+    fell = _collapse(rows, key, target_db)
+    if fell is not None:
+        rows = [r for r in rows if r["gen"] < fell[1]["gen"]]
     x = _crossing(rows, key, target_db)
     if x is not None and "floor" in x:
         # THD's floor at the highest level under the target lay over the target: where between that level and the next
@@ -570,27 +646,54 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
         v, wt = E.output_power(r["out"], load)
         return {"reached": False, "dbv": E.num(r["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(r["gen"], 3),
                 "gain": E.num(r["out"] - r["gen"], 3), "at": E.num(r[key], 2), "floorDb": E.num(x["floor"][key], 2),
-                "floorGenDbv": E.num(x["floor"]["gen"], 3), "why": "THD floor"}
+                "floorGenDbv": E.num(x["floor"]["gen"], 3), "why": "THD floor", "bound": "le"}
     squashed = [r for r in rows if r.get("compressed")]
     if x is None and squashed:
         r = min(squashed, key=lambda r: r["gen"])
         v, wt = E.output_power(r["out"], load)
         return {"reached": False, "dbv": E.num(r["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(r["gen"], 3),
                 "gain": E.num(r["out"] - r["gen"], 3), "at": E.num(r[key], 2) if r[key] > -299 and not r.get("bound") else None,
-                "compressedDb": E.num(r["compressed"], 2), "why": "compression"}
+                "compressedDb": E.num(r["compressed"], 2), "why": "compression", "bound": "le"}
     if x is not None:
         v, wt = E.output_power(x["out"], load)
         return {"reached": True, "dbv": E.num(x["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(x["gen"], 3),
-                "gain": E.num(x["out"] - x["gen"], 3)}
+                "gain": E.num(x["out"] - x["gen"], 3), "bound": "eq"}
+    if fell is not None and not all(r[key] is not None and r[key] > target_db and not r.get("bound") for r in rows):
+        # the output collapsed above the last clean level: the maximum is more than that, how much more unknown
+        a, b = fell
+        v, wt = E.output_power(a["out"], load)
+        return {"reached": False, "dbv": E.num(a["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(a["gen"], 3),
+                "gain": E.num(a["out"] - a["gen"], 3), "at": None if a.get("bound") else E.num(a[key], 2),
+                "why": "the output collapsed", "bound": "ge",
+                "collapse": {"genDbv": E.num(b["gen"], 3), "fromDbv": E.num(a["out"], 3), "toDbv": E.num(b["out"], 3)}}
     best = max(rows, key=lambda r: r["gen"]) if rows else None
     if best is None:
-        return {"reached": False, "dbv": None, "volts": None, "watts": None, "genDbv": None, "gain": None, "why": "not measured"}
+        return {"reached": False, "dbv": None, "volts": None, "watts": None, "genDbv": None, "gain": None, "why": "not measured", "bound": "none"}
     v, wt = E.output_power(best["out"], load)
     over = best[key] is not None and best[key] > target_db and not best.get("bound")     # a floor is no reading over it
-    return {"reached": False, "dbv": E.num(best["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(best["gen"], 3),
-            "gain": E.num(best["out"] - best["gen"], 3), "at": None if best.get("bound") else E.num(best[key], 2),
-            "why": "over the target at every level tried" if over else
-            ("the generator's limit" if best["gen"] >= top - 0.05 else limit_why)}
+    more = None                                    # the reason in full, for the checks (`why` is short: a tile's line)
+    if over:
+        why = "over the target at every level tried"
+    elif stop == "overload" or (clipped and not recorded):
+        why = "the input range"                    # the analyzer's input clipped at the next level: not the device
+    elif not recorded:
+        why = "the generator's limit" if best["gen"] >= top - 0.05 else limit_why     # a run kept before the stop was recorded
+    elif stop == "ceiling":
+        why, more = (top_why.split(",")[0], top_why) if top_why else ("the generator's limit", None)
+    elif stop == "level":
+        why = limit_why
+    elif stop is None and reread:
+        # the search crossed the target as it read the levels; read now with another band, weighting or window they don't
+        why = "not reached as read now"
+        more = f"not at the levels tried, read with the band, weighting and window set now; the search ran with {reread}"
+    else:
+        why = "not reached at the levels tried"
+    out = {"reached": False, "dbv": E.num(best["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(best["gen"], 3),
+           "gain": E.num(best["out"] - best["gen"], 3), "at": None if best.get("bound") else E.num(best[key], 2),
+           "why": why, "bound": "none" if over else "ge"}
+    if more:
+        out["whyMore"] = more
+    return out
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -603,6 +706,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     key = "thdn" if metric == "THD+N" else "thd"
     freqs = meta["freqs"]
     limit_why = meta.get("limit_why") or "the inputs' limit"
+    stops, top_why = meta.get("stops"), meta.get("top_why")      # why each search stopped, as it stopped (None: a run kept before)
+    ra = meta.get("read_as")
+    now = read_as(g, fs)
+    reread = _read_as_words(ra) if ra and (ra.get("weighting") != now["weighting"] or ra.get("window") != now["window"] or
+                                           any(abs(a - b) > 1e-6 for a, b in zip(ra.get("band") or [], now["band"]))) else None
+
+    def why_of(rec, c):
+        return {"stop": (rec or {}).get(c), "recorded": rec is not None, "top_why": top_why, "reread": reread}
     for st, m in zip(steps, meta["steps"]):
         st["grp"] = m.get("grp", 0)
         if m.get("compressed"):
@@ -618,9 +729,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # THD unresolved at a step (harmonicsUnread): its THD+N judged it, as the search was (meta judged_by_thdn
             # says where); THD with no harmonic over its floor: the floor, a bound (_step_value)
             rows = [dict(zip((key, "bound"), _step_value(st[c], key, target_db)), gen=st["dbv"], out=st[c]["level"],
-                         compressed=_compressed(st, c))
+                         compressed=_compressed(st, c), overloaded=bool(st.get("overloaded")))
                     for st in grp if st[c] is not None and st[c]["level"] is not None]
-            row[c] = _point(rows, key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why)
+            row[c] = _point(rows, key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why, **why_of(stops[k] if stops and k < len(stops) else None, c))
         points.append(row)
     main = min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / float(g["freq"])))) if meta["mode"] != "Across frequency" \
         else min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / 1000.0)))
@@ -653,7 +764,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 r = read_burst(raw.arrays["b" + c][i], b["s0"], b["spc"], delay)
                 if r["level"] is not None:
                     rows[c].append({"gen": b["dbv"], "out": r["level"], key: r[key] if r[key] is not None else -300.0,
-                                    "compressed": _compressed(b, c)})
+                                    "compressed": _compressed(b, c), "overloaded": bool(b.get("overloaded"))})
         b0 = meta["bursts"][0]
         burst = {"hz": E.num(meta.get("burst_hz"), 3), "cyclesOn": BURST_ON, "cyclesPeriod": BURST_PERIOD, "downDb": BURST_DOWN_DB,
                  # what played: one burst an acquisition, after this many cycles 20 dB down (faded in from silence)
@@ -667,7 +778,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                 for c in played}}
         for c in played:
             p = dict(NO_SIGNAL) if c in (meta.get("burst_silent") or []) else \
-                _point(rows[c], key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why)
+                _point(rows[c], key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why,
+                       **why_of(meta.get("burst_stops"), c))
             if chans[c]["reached"] and p["reached"]:
                 p["headroomDb"] = E.num(p["dbv"] - chans[c]["dbv"], 2)
             if rated is not None and p["reached"]:
@@ -681,11 +793,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             return "no signal"
         if ch is None or ch["dbv"] is None:
             return "—"
-        why = ch.get("why", "")
-        if not ch["reached"] and why.startswith("over"):
+        bound = ch.get("bound") or ("eq" if ch["reached"] else "le" if ch.get("why") in AT_MOST else
+                                    "none" if str(ch.get("why", "")).startswith("over") else "ge")
+        if bound == "none":
             return "over the target at every level"
         v = W.power(ch["watts"]) if load > 0 else W.volts(ch["volts"])
-        return v if ch["reached"] else ("at most " if why in AT_MOST else "more than ") + v
+        return {"eq": "", "le": "at most ", "ge": "more than "}[bound] + v
     across = meta["mode"] == "Across frequency"
     # across frequency the figure is the one at 1 kHz: said, so it doesn't read as the whole band's (recipes-5)
     summary = f"Maximum output at {target:g} % {metric}{' at ' + W.hz(points[main]['f']) if across else ''}: " + " / ".join(fmt(chans[c]) for c in played)
@@ -735,6 +848,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     f"{target:g} % target at the highest level with no harmonic clear of it: the "
                                                     "harmonics can't be seen down to the target there, so where THD passed it isn't "
                                                     "known. Its maximum output is at most the figure given; a larger FFT lowers the floor."})
+        elif chans[c].get("why") == "the output collapsed" and chans[c].get("collapse"):
+            cl = chans[c]["collapse"]
+            checks.append({"level": "warn", "text": f"IN {c}: above {chans[c]['genDbv']:.1f} dBV in, the output fell from {cl['fromDbv']:.1f} to "
+                                                    f"{cl['toDbv']:.1f} dBV (muting, protection or fold-back): the maximum is more than "
+                                                    f"{fmt(chans[c])[len('more than '):]}, the last clean output."})
+        elif chans[c].get("why") == "the input range":
+            checks.append({"level": "warn", "text": f"IN {c}: the analyzer's input clipped above {chans[c]['dbv']:.1f} dBV out: the maximum "
+                                                    f"is more than {fmt(chans[c])[len('more than '):]}; a higher input range reads it."})
         elif not chans[c]["reached"]:
             at = chans[c].get("at")
             if chans[c].get("why") == limit_why and meta.get("limit_words"):
@@ -743,7 +864,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                         f"{meta['limit_words']}" + (f"; {metric} {100 * 10 ** (at / 20):.3g} % at the highest level."
                                                                                    if at is not None else ".")})
                 continue
-            checks.append({"level": "warn", "text": f"IN {c} didn't reach {target:g} % {metric}: {chans[c].get('why', '')}"
+            checks.append({"level": "warn", "text": f"IN {c} didn't reach {target:g} % {metric}: {chans[c].get('whyMore') or chans[c].get('why', '')}"
                                                     + (f" ({metric} {100 * 10 ** (at / 20):.3g} % at the highest level)."
                                                        if at is not None else ".")})
     no_signal = {c: [f for f, sl in zip(freqs, meta.get("silent") or []) if c in sl] for c in played}
@@ -805,6 +926,13 @@ def _status(pt: dict) -> Optional[str]:
     """What a frequency's point says for the half-power walk: "reached" (a maximum, or at most one: compression), "over"
     (over the target at every level: below any edge), "limit" (a limit stopped the search short: unknown beyond), None
     (not measured)."""
+    b = pt.get("bound")
+    if b is not None:
+        if b in ("eq", "le"):
+            return "reached" if pt.get("dbv") is not None else None
+        if b == "ge":
+            return "limit"
+        return "over" if str(pt.get("why") or "").startswith("over") else None
     if pt.get("reached") or pt.get("why") in AT_MOST:
         return "reached" if pt.get("dbv") is not None else None
     why = pt.get("why") or ""

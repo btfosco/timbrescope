@@ -631,6 +631,7 @@ def test_a_report_made_while_a_recipe_runs_names_its_recipe_run_in_progress(ctl,
 
 def test_the_summary_lists_the_runs_not_from_a_recipe_once_after_the_recipe_runs(ctl, monkeypatch):
     """A project whose first and last runs are runs of their own: one heading over them, after the recipe runs."""
+    ctl.patch_settings({"limits": {"on": True}})       # the runs graded, so the report has its "Against the limits"
     confirm(ctl)
     a = through(ctl, ctl.run("thd"))["runIds"][-1]
     rid = ctl.save_recipe({"name": "One look", "session": {"dut": "device"}, "about": "One look.", "needs": "Nothing.",
@@ -873,7 +874,7 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     "now"); "measured" gives them as they were made. Every run page and CSV says which; a recipe run's report is always
     as measured."""
     confirm(ctl)
-    ctl.patch_settings({"limits": {"thd": 0.0}})
+    ctl.patch_settings({"limits": {"thd": 0.0, "on": True}})
     rid = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
     made = ctl.run_record(rid)
     assert made["verdict"]["pass"] is True
@@ -907,6 +908,27 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     with pytest.raises(ApiError) as e:
         RP.make_report(ctl, "pdf", recipe_run="q0001", analysis="now")
     assert e.value.code == "bad_analysis" and "as measured" in e.value.message
+
+
+def test_with_limits_off_a_report_neither_grades_nor_counts_a_run_and_a_run_kept_so_stays_ungraded_as_measured(ctl, monkeypatch):
+    """Audit consistency2-1: limits start off. Two runs that fail the project's limit: the report has no pass/fail tally,
+    no "Against the limits", no FAIL. With limits turned on the default report ("now") grades them; a report as measured
+    of a run kept with limits off still has no verdict."""
+    confirm(ctl)
+    ctl.patch_settings({"limits": {"thd": -150.0}})
+    assert ctl.settings["limits"]["on"] is False
+    a = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    b = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
+    assert ctl.run_record(a)["verdict"]["pass"] is False                     # graded all the same
+    res, got = pages(monkeypatch, ctl, "pdf", scope="latest")
+    text = " ".join(t[2] for p in got for t in p[0])
+    assert res["grades"] == [] and " pass, " not in text and "Against the limits" not in text and "FAIL" not in text
+    ctl.patch_settings({"limits": {"on": True}})
+    res = RP.make_report(ctl, "pdf", [a, b])
+    assert [g["grade"] for g in res["grades"]] == ["fail", "fail"]
+    res, got = pages(monkeypatch, ctl, "pdf", [a], analysis="measured")
+    text = " ".join(t[2] for p in got for t in p[0])
+    assert res["grades"] == [] and "Against the limits" not in text and "FAIL" not in text
 
 
 def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_too_and_says_which_readings_have_them(ctl, monkeypatch):

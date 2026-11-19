@@ -13,8 +13,8 @@ def test_projects_and_runs_round_trip(tmp_path):
     s = st.new_project("Preamp rev B", ST.defaults())
     assert s.path.name == "Preamp rev B.qa403" and (s.path / "project.json").exists() and s.name == "Preamp rev B"
     raw = Raw("thd", 48000, {"L": np.ones((2, 8), np.float32), "R": np.zeros((2, 8), np.float32)}, {"f": 1000.0, "steps": [{"a": None}]})
-    info = s.add_run("thd", ST.defaults(), raw, {"summary": "THD+N −107 dB"}, {"pass": True})
-    assert info["id"] == "r0001" and info["verdict"] is True and info["wiring"] == "balanced, stereo"
+    info = s.add_run("thd", ST.defaults(), raw, {"summary": "THD+N −107 dB"}, {"pass": True, "limitsOn": True})
+    assert info["id"] == "r0001" and info["verdict"] is True and info["limitsOn"] is True and info["wiring"] == "balanced, stereo"
     s._raw_cache.clear()
     back = s.raw("r0001")
     assert back.meas == "thd" and back.fs == 48000 and back.meta["f"] == 1000.0 and back.meta["steps"][0]["a"] is None

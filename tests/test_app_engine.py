@@ -1419,3 +1419,15 @@ def test_level_and_distortion_crosstalk_counts_where_the_crosstalk_page_does():
         pv, nv = E._tone_power(rng.normal(0.0, 1e-6, n), f, fs)
         hits += pv > E.XTALK_SEEN * nv
     assert hits <= 1
+
+
+def test_an_input_the_generator_did_not_play_has_no_gain_volts_or_watts(qa):
+    # Channels that play = Left: R holds crosstalk and noise; its level and THD stay (the other input shows crosstalk),
+    # but a gain read off its floor (about -150 dB), and volts and watts, are not figures of the device
+    s = cfg(thd={"level": -6.0, "fft": 16384, "range": 0}, path={"chan": "Left"})
+    raw, r = run(qa, "thd", s)
+    assert r["tone"]["channels"] == "L"
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["gain"] == pytest.approx(0.0, abs=0.02) and L["volts"] is not None
+    assert R["gain"] is None and R["volts"] is None and R["watts"] is None
+    assert R["level"] is not None and R["thdn"] is not None
