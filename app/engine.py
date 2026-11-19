@@ -6314,6 +6314,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             bits = [b for b in bits if b]
             if bits:
                 out["qualifier"] = ", ".join(bits)              # beside the metric, in words: the metric itself stays as it was
+    if meas == "imd" and results.get("humInTdn") is not None:
+        # a Multitone's IMD is its TD+N, with the device's hum counted or left out as imd.mtHum says: named beside it
+        out["qualifier"] = "TD+N, hum " + ("included" if results["humInTdn"] else "left out")
     if meas == "fr":                              # where each channel stays inside the limit, outward from the reference
         gr = results.get("graph") or {}
         series = {"L": gr.get("rel")} if rel_ref else {c: gr.get(c) for c in vals}       # L over R: the device's own curve

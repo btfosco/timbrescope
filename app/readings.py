@@ -707,6 +707,11 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         std = r.get("std")
         if std == "Multitone":
             both("TD+N" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB")
+            if r.get("humInTdn") is not None:
+                # imd.mtHum: the hum counted in TD+N, the noise and the SNR, or left out of them; both TD+N figures given
+                rows.append(["  the hum in TD+N, the noise and the SNR", "counted" if r["humInTdn"] else "left out", ""])
+                if any((ch.get(c) or {}).get("imdHum") is not None for c in "LR"):
+                    both("  TD+N with the hum", "imdHum", 2, "dB"); both("  TD+N with the hum left out", "imdNoHum", 2, "dB")
             both("  distortion alone (TD, the noise taken off)", "td", 1, "dB")
             both("  even orders (the gaps on multiples of 4)", "even", 1, "dB"); both("  odd orders (the gaps between the tones)", "odd", 1, "dB")
             if any((ch.get(c) or {}).get("noise") is not None for c in "LR"):
@@ -737,7 +742,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if any((ch.get(c) or {}).get("snr") is not None for c in "LR"):
                 both("SNR, the tones over the noise with nothing playing", "snr", 1, "dB"); both("  that noise", "noiseOff", 1, "dBV")
                 if any((ch.get(c) or {}).get("humOff") is not None for c in "LR"):
-                    both("  hum with nothing playing (taken out of that noise)", "humOff", 1, "dBV")
+                    both("  hum with nothing playing (" + ("counted in" if r.get("humInTdn") else "taken out of") + " that noise)", "humOff", 1, "dBV")
             if r.get("crosstalk"):
                 def xt(d):
                     x = r["crosstalk"][d]

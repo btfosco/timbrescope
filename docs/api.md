@@ -2518,7 +2518,9 @@ block and are read with a rectangular window; results add `preRollS` (how long t
 output's own peak, the played tones (or noise) rebuilt from the block (a device's phase and response change the crest
 factor: 0.8 dB through a one-pole all-pass at 1 kHz), and `rms` their RMS; DIM's `level` is read the same way, from the
 square's harmonics and the sine.
-Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the tones' total, dB), `td` the products alone
+Multitone: `imd` is TD+N (the gaps' mean power over the whole band, and the device's hum unless `imd.mtHum` leaves it
+out, against the tones' total, dB; `imdHum` and `imdNoHum` give it both ways, and the results' `humInTdn` says which
+`imd`, `noise`, `noiseDbv`, the stretches' `tdn` and `noise`, `snr` and `noiseOff` follow), `td` the products alone
 (the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless clear of the noise by the gate the stretches use, below), `even` and `odd`
 the same for the gaps on multiples of 4 (even orders) and twice an odd number (odd orders), adding to `td`, `tones [{hz, dbv,
 gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV),
@@ -2528,7 +2530,9 @@ the products less that noise summed over their bins, null unless their mean stan
 are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total. `tdn` and `noise` are the mean per bin scaled
 to the stretch's width, so the stretches' `tdn` add as powers to about `imd`; `td`, `even` and `odd` are summed over
 the bins they occupy, not scaled, so the stretches' `td` add to about `td`; `hum {dbv, db, pm, lines [{hz, dbv}]}`:
-the device's hum, taken out of every bin before the gaps are read. Each multiple of
+the device's hum, taken out of every bin before the gaps are read (so `td`, `even` and `odd`, the band's and the
+stretches', never hold it) and, with `imd.mtHum` `Included`, counted back in `imd`, `noise` and `noiseDbv` and in the
+`tdn` and `noise` of the stretch each line lies in. Each multiple of
 `noise.mains` up to 3 kHz whose odd bins stand clear of those round it (noise alone passes less than once in 1000
 measurements, every multiple counted) is fitted by least squares with the rectangular window's exact kernel, its
 frequency searched within 0.5 Hz times the multiple; `dbv` the lines' total (dBV, null when none stands clear), `db`
@@ -2536,8 +2540,9 @@ against the tones' total, `pm` the fit's own uncertainty of `dbv` (dB, two stand
 line's frequency and level go together), `lines` each line's fitted frequency and level. The few bins beside a line
 where the fit's variance is over 5 % of the noise's are left out of every figure. `humLeft [{hz, lo, hi}]`: lines that
 still stand clear after the fit (the mains further off than the search): `hz` the multiple, `lo`, `hi` the stretches its
-skirt reaches (64 bins either side), which are marked `hum: true` with `td`, `even` and `odd` null and are left out of
-the band's `td`, `even`, `odd` and noise; that line's `dbv` and the total are then null, and a check says so. The graph's view `imd.view`
+skirt reaches (64 bins either side), which are marked `hum: true` with `td`, `even` and `odd` null (and `tdn` and
+`noise` null with the hum left out) and are left out of the band's `td`, `even`, `odd` and noise (and of `imd` with the
+hum left out; `imd` holds that line with it counted); that line's `dbv` and the total are then null, and a check says so. The graph's view `imd.view`
 `Distortion against frequency`, `GET /api/v1/results/imd/plot.png?view=mtdist`);
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
 distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
@@ -2605,8 +2610,16 @@ under, by some decibels near the noise, and `hz` then the tone that sets it, whi
 noise is higher there than at the leading tone); `floorWorst` the highest uncounted bound, what every tone is under when none
 counts) and per channel `snrSine` (the SNR the sine of `level`, the output's peak, would have: `snr` plus `level` less `rms`) and `snr` (the tones' total over the noise in
 the band with the generator off, dB), `noiseOff` (dBV) and `humOff` (dBV, null with none): the hum in that silent block
-(the multiples of `noise.mains` that stand clear, as the noise measurement finds them), taken out of `noiseOff` and so of
-`snr`, as it is from the gaps with the tones playing.
+(the multiples of `noise.mains` that stand clear, as the noise measurement finds them), counted in `noiseOff` and so in
+`snr` with `imd.mtHum` `Included`, taken out of them with `Left out`, as it is in the gaps with the tones playing.
+
+- `imd.mtHum` (Multitone): `Included` (the default) or `Left out`, whether the device's hum lines count in TD+N, the
+  noise read with the tones playing and the SNR. Included, as THD+N counts everything but the tone inside its band and
+  as other analyzers' multitone TD+N does: the figure to compare with them. Left out: for hum from the bench (a ground
+  loop, an unshielded jig) rather than the device, like a stated high-pass filter on a THD+N reading. An analysis
+  setting: a run is read again under the other. In a sweep the steps read as it runs (its stop) follow it, as does the
+  generator-off floor line (its hum lines fitted as in the reading, and counted or taken out as there). A limit's verdict on a Multitone names
+  it in `qualifier` (`TD+N, hum included` or `TD+N, hum left out`).
 
 ### DIM (dynamic intermodulation)
 
