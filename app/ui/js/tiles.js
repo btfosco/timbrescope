@@ -855,6 +855,34 @@
     return out;
   }
 
+  // Live mode redraws the readings several times a second, and a note that ran to one more line made its whole row of
+  // tiles taller, then shorter again at the next update: the graph under the tiles went up and down with it. While a
+  // page is live a tile is never less tall than it has been since live began there, at this width and with these
+  // tiles on show: a row grows to what its longest note needed and stays. QA.tilesHeld is the rule (held: what is kept,
+  // or null; key: what the heights hold for; heights: each tile's now, by its name); QA.tilesHold applies it to the page.
+  let held = null;
+  QA.tilesHeld = (was, key, heights) => {
+    const h = was && was.key === key ? Object.assign({}, was.h) : {};
+    Object.keys(heights).forEach((k) => { if (!(h[k] >= heights[k])) h[k] = heights[k]; });
+    return { key, h };
+  };
+  QA.tilesHold = (el, page) => {
+    if (!el) return;
+    const tiles = Array.prototype.filter.call(el.querySelectorAll('.tile'), (t) => t.offsetParent !== null);
+    if (!(QA.S.live && QA.S.live.measurement === page)) {
+      if (held) tiles.forEach((t) => { t.style.minHeight = ''; t.style.boxSizing = ''; });
+      held = null;
+      return;
+    }
+    const name = (t, i) => (t.dataset.tile || '') + '#' + i;
+    tiles.forEach((t) => { t.style.minHeight = ''; });                     // as tall as what it holds now asks for
+    const now = {};
+    tiles.forEach((t, i) => { now[name(t, i)] = t.getBoundingClientRect().height; });
+    held = QA.tilesHeld(held, [page, el.clientWidth, el.className, tiles.map(name).join(' ')].join('|'), now);
+    // (the height read is the tile's whole box, padding and border in: the least height is set of the same box)
+    tiles.forEach((t, i) => { t.style.boxSizing = 'border-box'; t.style.minHeight = held.h[name(t, i)] + 'px'; });
+  };
+
   QA.tiles = (page) => {
     const settings = QA.settings();
     if (!settings || !T[page]) return '';
