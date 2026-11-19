@@ -825,21 +825,22 @@ def test_a_table_wider_than_its_column_scrolls_with_a_cue(app):
 def test_continue_sends_the_project_s_operator_or_no_one_and_the_hookup_still_names_its_own(app):
     """Final pass, F5 (R2): the window's Continue said it was "the window", so every Continue from it was recorded under
     that name. It sends the Project page's operator as by when one is typed, else no by, so the app records this
-    computer's user; the hookup's confirmation from the window is unchanged."""
+    computer's user; the hookup's confirmation from the window is unchanged. It names the prompt on show (prompt.n), so a
+    Continue meant for a stop a script already answered never answers the next one."""
     c, ctl, tmp = app
     bench(c, ctl)
     st = ctl.state()
-    st["job"] = {"id": "j0007", "state": "waiting", "prompt": {"text": "Swap the load, then Continue."}}
+    st["job"] = {"id": "j0007", "state": "waiting", "prompt": {"text": "Swap the load, then Continue.", "n": 3}}
     press = """var sent = []; QA.post = function (p, b) { sent.push([p, b]); return new Promise(function () {}); };
       QA.actions['job-continue']();
       QA.S.ui.sheet = { action: 'check', meas: 'thd', checks: [true], why: false, key: 'k' };
       QA.actions['hookup-confirm']();
       return sent;"""
     st["settings"]["session"]["operator"] = "  Sam, at the bench "
-    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"by": "Sam, at the bench", "answer": ""}],
+    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3, "by": "Sam, at the bench", "answer": ""}],
                                                      ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
     st["settings"]["session"]["operator"] = ""
-    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"answer": ""}],
+    assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3, "answer": ""}],
                                                      ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
 
 
