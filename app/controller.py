@@ -4798,7 +4798,8 @@ class Controller:
             ref = {"round": r0, "run": rec["run"]}
             twin = E.Raw(raw.meas, raw.fs, raw.arrays, dict(raw.meta, referred=dict(ref, meas=m)))
             results = E.ANALYSE[m](twin, self._paired(m, snap))
-            verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"))
+            # a step marked marginal false is graded pass or fail only, in the rounds it is referred to too
+            verdict = LM.grade(m, results, snap["limits"], snap.get("moreLimits"), marginal=rstep.get("marginal") is not False)
             if verdict is not None and (worst is None or worst["pass"] or not verdict["pass"]):
                 worst = verdict                        # the last, unless an earlier level failed
             with self.lock:
@@ -4807,6 +4808,8 @@ class Controller:
                     extra["nest"] = dict(rec["nest"])
                 extra["recipe"] = {"id": job.recipe["id"], "name": job.recipe["name"], "run": job.recipe_run, "step": i,
                                    "stepName": rstep["name"], "pass": pi, "level": level, "referred": dict(ref)}
+                if rstep.get("marginal") is False:     # its grade is pass or fail only, wherever it is regraded
+                    extra["recipe"]["marginal"] = False
                 if pi != job.pass_index:              # referred to an earlier round after the rounds: that round's run
                     extra["recipe"]["run"] = next((e["id"] for e in job.entries if (e.get("series") or {}).get("index") == pi), job.recipe_run)
                 if job.passes[pi].get("levels"):

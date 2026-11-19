@@ -1248,3 +1248,25 @@ def test_a_noise_step_referred_to_a_level_in_watts_takes_it_into_its_own_load_no
     assert [x["verdict"]["pass"] for x in recs] == [True, True]
     c.shutdown()
 
+
+def test_a_step_graded_pass_or_fail_only_stays_so_in_the_rounds_its_recording_is_referred_to(tmp_path):
+    """A noise step marked marginal false, recorded once and referred to the next round's level, with a rule on its Noise
+    reading passing inside its margin: the referred round's verdict is pass or fail only too (marginal false,
+    marginalOff), the rule reads pass, and its record keeps recipe.marginal false, so it is regraded so wherever."""
+    c = _hp_into_330(tmp_path)
+    r = _two_loads_with_noise(90)
+    r["name"] = "Marginal off"
+    r["steps"][0] = dict(r["steps"][0], marginal=False, load=None, name="Noise as S/N against {level}")
+    rid = c.save_recipe(r)["id"]
+    c.set_limit_rules([{"meas": "noise", "reading": "Noise (band, weighting)", "max": 0.0, "margin": 500.0}])
+    j, _ = through(c, c.run_recipe(rid, show=False, every="level"))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    noise = [x for x in j["results"] if x["step"] == 0]
+    assert [x["pass"] for x in noise] == [0, 1] and noise[1]["referred"]["round"] == 0
+    for x in noise:
+        rec = c.run_record(x["runId"])
+        v = rec["verdict"]
+        assert v["pass"] is True and v["marginal"] is False and v.get("marginalOff") is True, (x["pass"], v)
+        assert [m["state"] for m in v["more"]] == ["pass"]
+        assert rec["recipe"]["marginal"] is False
+    c.shutdown()
