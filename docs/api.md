@@ -1721,7 +1721,9 @@ the coherence. It takes about four times as long. Either way the analyzer's dela
 `corrected` (`{cal, curve}`: what was taken out of the response. With `fr.cal` `On`, the stored loopback calibration,
 gain and phase, `{runId, created, rate, wiring}`: store one with `POST /api/v1/fr/calibration {runId?}` from a run of the
 path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name: set it with
-`PUT /api/v1/fr/curve` `{points: [[Hz, dB] or [Hz, dB, degrees], ...]}` or `{path}`, clear it with `{points: null}`.
+`PUT /api/v1/fr/curve` `{points: [[Hz, dB] or [Hz, dB, degrees], ...]}` or `{path}`, clear it with `{points: null}`;
+a body with neither a points list nor a path, or points that aren't 2 to 5000 finite pairs (or triples), is 400 `bad_curve`
+and the curve set stays.
 `GET /api/v1/fr/correction` says what is stored. Both belong to the project, travel in its setup, and apply to any run
 analysed again),
 `sweeps` (`fr.sweeps`, 1 to 16: the log sweep played that many times and the recordings averaged in time before
@@ -2526,7 +2528,8 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
 - `PUT /api/v1/limits/curve/{m}` (`fr` or `tvf`) `{name?, points: [[Hz, lowest, highest], ...]}` (or `{path}` to a text file of such
   lines: Hz, lowest, highest, separated by spaces, tabs or commas, a dash for an open side) sets a curve the frequency
   response must stay between, in dB against its gain at the reference frequency, straight lines between points on a
-  log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it.
+  log frequency scale. For `tvf` only the highest counts: THD+N at most, frequency by frequency. `DELETE` removes it;
+  a `PUT` with neither a points list nor a path is 400 `bad_limit`, and the curve set stays.
 - A `verdict` then carries, beside the measurement's own (`metric`, `limit`, `values`): `own` (the measurement's own
   limit alone: true, false, or null without one), `more` (each rule: `{meas, reading, channel, min, max, margin, values
   {L|R}, unit, passes {L|R}, marginal {L|R}, by {L|R}, bounds {L|R}, ok, state}`, state `pass`, `marginal`, `fail` or
@@ -2623,7 +2626,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   0 dB at 1 kHz), `RIAA inv`, `User`; `weightUser` `On` applies the project's curve on top of a standard one.
 - `PUT /api/v1/weighting` `{name?, points: [[Hz, dB], ...]}` or `{path}` (a text file, two columns) sets the project's
   own weighting curve, used where a weighting setting is `User` (Level & distortion, Noise & hum, the stepped sweeps);
-  `{points: null}` removes it. It is kept in `settings.userWeighting`, saved with each run and carried by setups.
+  `{points: null}` removes it; a body with neither a points list nor a path, or points that aren't 2 to 2000 finite
+  `[Hz, dB]` pairs, is 400 `bad_curve` and the curve set stays. It is kept in `settings.userWeighting`, saved with each
+  run and carried by setups.
 - LTspice: `POST /api/v1/references` `{path}` (or `{text}`), `name?` imports an AC analysis exported as text (polar dB
   and degrees, or Cartesian; `.step` runs; UTF-16 or 8-bit) → `{id, name, source, made, shown, traces: [{name, step,
   points}]}`; `state.references` lists them. `GET /api/v1/references/{id}` returns the curves (`traces: [{name, step,

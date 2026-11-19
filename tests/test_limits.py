@@ -250,3 +250,40 @@ def test_a_step_that_grades_pass_or_fail_only_is_never_marginal():
     bad = LM.grade("thd", dict(res, channels={"L": {"thdn": -79.0}}), {"thd": -80.0}, marginal=False)
     assert bad["pass"] is False and bad["marginalOff"] is True
     assert LM.grade("thd", res, {"thd": None}, marginal=False) is None              # nothing to grade: no verdict
+
+
+def test_a_put_with_no_usable_points_is_refused_and_removes_nothing(tmp_path):
+    """api2-16: a PUT of a limit curve, the weighting curve or the correction curve whose body gave no points list removed
+    the curve that was set, answered 200, and a failing verdict turned to pass."""
+    from app.client import Client, ClientError
+    from app.server import AppServer
+    c = controller(tmp_path)
+    srv = AppServer(c, port=0, api_file=tmp_path / "api.json").start()
+    assert srv.port != 8403
+    try:
+        cl = Client(srv.url, srv.token)
+        run(c, "fr")
+        tight = [[20, 0.5, 1.0], [20000, 0.5, 1.0]]
+        cl.set_limit_curve("fr", tight, name="Tight")
+        assert c.results("fr")["verdict"]["pass"] is False
+        for body in ({"points": "20 0.5 1.0\n20000 0.5 1.0"}, {"points": {"20": [0.5, 1.0]}}, {"points": None}, {}, {"name": "Renamed"}):
+            with pytest.raises(ClientError) as e:
+                cl.request("PUT", "/api/v1/limits/curve/fr", body)
+            assert e.value.status == 400 and e.value.code == "bad_limit", body
+            assert c.more_limits()["curves"]["fr"]["name"] == "Tight" and c.results("fr")["verdict"]["pass"] is False
+        cl.set_weighting([[20, -10], [1000, 0], [20000, -10]], name="Mine")
+        cl.set_fr_curve([[20, 1], [1000, 0], [20000, 1]], name="Mic")
+        for route, kept in (("/api/v1/weighting", lambda: c.settings["userWeighting"]["name"] == "Mine"),
+                            ("/api/v1/fr/curve", lambda: c.settings["frCorrection"]["curve"]["name"] == "Mic")):
+            for body in ({"name": "Renamed"}, {}, {"points": "20 0"}):
+                with pytest.raises(ClientError) as e:
+                    cl.request("PUT", route, body)
+                assert e.value.status == 400 and e.value.code == "bad_curve" and kept(), (route, body)
+            cl.request("PUT", route, {"points": None})                     # asked plainly: cleared
+        assert "userWeighting" not in c.settings and not (c.settings.get("frCorrection") or {}).get("curve")
+        cl.delete_limit_curve("fr")
+        assert c.more_limits()["curves"] == {} and c.results("fr")["verdict"]["pass"] is True
+    finally:
+        c.shutdown()
+        srv.stop()
+
