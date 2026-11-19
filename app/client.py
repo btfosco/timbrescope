@@ -886,8 +886,9 @@ def _row_unit(rows, name: str) -> str:
 
 def _verdict_lines(v, rows) -> List[str]:
     """The readings command's verdict: the grade (PASS, MARGINAL or FAIL), then what decided it: the measurement's own
-    limit, each rule read with its state, the limit curve, and each rule not read. No verdict: nothing."""
-    if not v:
+    limit, each rule read with its state, the limit curve, and each rule not read. No verdict, or one graded with the
+    limits off (limitsOn false: the window, the runs list and the report show no grade for it): nothing."""
+    if not v or v.get("limitsOn") is False:
         return []
     out = ["FAIL" if not v.get("pass") else "MARGINAL" if v.get("marginal") else "PASS"]
     chans = lambda vals, unit: " (" + ", ".join(f"{c} {vals[c] if isinstance(vals[c], str) else _num(vals[c])}" for c in ("L", "R") if c in vals) + (f" {unit}" if unit else "") + ")" if vals else ""

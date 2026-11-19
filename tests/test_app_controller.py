@@ -3848,12 +3848,65 @@ def test_a_project_s_limit_that_fails_its_check_is_left_out_alone_and_the_window
     err = ctl.state()["error"]
     assert "Limit 2" in err and "Level & distortion" in err and "THD+N" not in err
     assert any("Limit 2" in e["text"] for e in ctl.log())
-    # a setup the same: the limit that fails is listed, the others are applied
+    # a setup: the limit that fails is listed, and the list in force stays (api-f02-b7-1)
     su = ctl.setup()
     su["moreLimits"] = {"rules": [{"meas": "nothing"}, dict(good, max=-70)], "curves": {}}
     r = ctl.apply_setup(su)
     assert any(x.startswith("limits on readings: Limit 1") for x in r["ignored"])
-    assert [r["max"] for r in ctl.settings["moreLimits"]["rules"]] == [-70]
+    assert [r["max"] for r in ctl.settings["moreLimits"]["rules"]] == [-60]
+
+
+def test_a_project_at_another_rate_still_says_in_the_window_what_was_left_out(ctl):
+    """api-f02-b7-2, api-f02-b7-3: a project opened at another sample rate connected the analyzer again, and that cleared
+    the error saying which limits were left out (only the log said it); the line also ended '..' and joined '.;'."""
+    import json as _json
+    good = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -60}
+    bad = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": 5, "max": 1}
+    path = ctl.session.path
+    ctl.close_project()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["moreLimits"] = {"rules": [good, bad], "curves": {"fr": {"points": [[20, 1, -1], [30, 0, 0]]}}}
+    data["settings"]["analyzer"]["rate"] = 96000
+    f.write_text(_json.dumps(data))
+    ctl.new_project("Other")
+    assert ctl.qa.connected and ctl.qa.sample_rate == 48000
+    ctl.open_project(str(path))
+    assert ctl.qa.connected and ctl.qa.sample_rate == 96000
+    err = ctl.state()["error"]
+    assert err and err.startswith("Left out of this project's settings, as they couldn't be used: ")
+    assert "Limit 2" in err and "limit curve of Frequency response" in err
+    assert ".." not in err and ".;" not in err and err.endswith(".")
+
+
+def test_a_setup_s_refused_limit_or_limit_curve_leaves_the_one_in_force(ctl):
+    """api-f02-b7-1: a setup whose limit curve, or one of its limits on readings, failed its check took the one in force
+    with it: frequency response runs were then graded against no curve, and a setup whose only limit was refused left
+    none."""
+    good1 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -200.0}
+    good2 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": -400.0}
+    bad = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": 5, "max": 1}
+    curve = {"name": "c", "points": [[20, -1, 1], [20000, -1, 1]]}
+    ctl.set_limit_rules([good1, good2])
+    ctl.set_limit_curve("fr", curve)
+    su = ctl.setup()
+    su["moreLimits"] = {"rules": [bad], "curves": {}}
+    r = ctl.apply_setup(su)
+    assert any("Limit 1" in x for x in r["ignored"]) and any("in force stay" in x for x in r["ignored"])
+    ml = ctl.settings["moreLimits"]
+    assert [(x["min"], x["max"]) for x in ml["rules"]] == [(None, -200.0), (-400.0, None)]
+    assert ml["curves"] == {}                          # the setup says no curve, and that one is applied
+    ctl.set_limit_curve("fr", curve)
+    su["moreLimits"] = {"rules": [good1, bad], "curves": {"fr": {"points": [[20, 1, -1], [30, 0, 0]]}}}
+    r = ctl.apply_setup(su)
+    assert any("limit curve of Frequency response" in x for x in r["ignored"])
+    ml = ctl.settings["moreLimits"]
+    assert [(x["min"], x["max"]) for x in ml["rules"]] == [(None, -200.0), (-400.0, None)]
+    assert [p[:3] for p in ml["curves"]["fr"]["points"]] == curve["points"]
+    # one with nothing refused is applied as it is
+    su["moreLimits"] = {"rules": [good1], "curves": {}}
+    assert ctl.apply_setup(su)["ignored"] == []
+    assert len(ctl.settings["moreLimits"]["rules"]) == 1 and ctl.settings["moreLimits"]["curves"] == {}
 
 
 def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
