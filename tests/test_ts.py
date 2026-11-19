@@ -344,3 +344,39 @@ def test_a_large_voice_coil_inductance_is_said_to_move_the_qs_up():
         assert "Qes and Qts read high" in c[0]["text"]
         t, c = le_check(**dict(kw, le_h=0.0))
         assert not c and t["departure"] == pytest.approx(1.0, abs=0.002) and not t["checks"]
+
+
+def _rate_run(rate, length, drv):
+    fake = FakeAnalyzer(jig=drv, seed=1)
+    qa = QA403(fake, relock_s=0, sample_rate=rate)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="unbalanced")
+    s = ST.defaults()
+    s["analyzer"]["rate"] = rate
+    s["session"].update(dut="jig", device="part", rs=drv.rs)
+    s["path"].update(mode="Unbalanced")
+    s["imp"].update(len=length)
+    return Z.analyse(Z.acquire(E.Ctx(qa, s)), s)
+
+
+def test_a_sweep_too_coarse_for_a_narrow_resonance_says_so_or_withholds_the_qs():
+    """A subwoofer (fs 20 Hz, Qms 12) read at 192 kHz: its peak spans too few of the sweep's frequency steps, so Qms and
+    Zmax would read 15 to 25 % low. At length 131072 and 65536 they are not given and a check names a Length that reads
+    them; at 48 kHz with 65536 they read, a little low, with a check; the default (48 kHz, 131072) reads them with none."""
+    sub = lambda: LoudspeakerDriver(rs=100.0, re=3.4, le_h=1e-3, fs=20.0, qms=12.0, qes=0.5, mms_g=150.0)
+    for length in (131072, 65536):
+        r = _rate_run(192000, length, sub())
+        t = r["ts"]
+        assert t["found"] and t["fs"] == pytest.approx(20.0, rel=0.03)
+        assert t["qms"] is None and t["qts"] is None and t["zmax"] is None and "not given" in t["how"]["qms"]
+        c = [x["text"] for x in r["checks"] if "frequency steps" in x["text"]]
+        assert len(c) == 1 and "not given" in c[0] and "at 48 kHz" in c[0], c
+        assert "Qts" not in r["summary"] and "fs 19." in r["summary"]
+        rows = {row[0]: row[1] for row in readings_rows("imp", r)}
+        assert rows["Driver: Qms"].startswith("—, not given")
+    r = _rate_run(48000, 65536, sub())
+    c = [x["text"] for x in r["checks"] if "frequency steps" in x["text"]]
+    assert len(c) == 1 and "Qms and Zmax read low" in c[0] and "Length of 131072 or more" in c[0], c
+    assert r["ts"]["qms"] == pytest.approx(12.0, rel=0.05)
+    r = _rate_run(48000, 131072, sub())
+    assert not [x for x in r["checks"] if "frequency steps" in x["text"]] and r["ts"]["qms"] == pytest.approx(12.0, rel=0.01)

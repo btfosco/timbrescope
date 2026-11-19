@@ -2078,14 +2078,16 @@ crosses zero; `zmax` (Ω) |Z| at fs; `r0` = zmax / re; `f1`, `f2` (Hz) where |Z|
 `qms` = fs √r0 / (f2 − f1), `qes` = qms / (r0 − 1), `qts` = qms qes / (qms + qes); `how {re, fs, zmax, r0, f1f2, qms, qes,
 qts, mms?, cms?, vas?}` says in words how each was found; `departure` = f1 f2 / fs², 1 for a driver with no voice-coil
 inductance. `checks` [{level, text}], also among the run's `checks`, says where the figures depart from what they
-measure: `departure` under 0.98 (a large voice-coil inductance) moves qes and qts
+measure: a resonance whose peak (fs / qms wide) spans under 3 of the sweep's frequency steps (sample rate ÷ `imp.len`)
+reads low in qms and zmax, and under 1.5 of them `zmax`, `r0`, `qms`, `qes` and `qts` are `null` (`how` says why), the
+check naming a Length (or 48 kHz) that reads it; `departure` under 0.98 (a large voice-coil inductance) moves qes and qts
 up by a few %; a typed `imp.re` under 0.8 times the lowest |Z| makes them read low. A run made with `imp.mass` (grams on the cone, a run setting:
 it stays with the run) adds `massG` and `pairedWith`: the id of the free-air run it is paired with, the most recent
 Impedance run of the project before it made without a mass (worked out again whenever the run is analysed). Paired,
 `freeFs` (that run's fs, Hz), `mms` (g) = M / ((freeFs / fs)² − 1), `cms` (mm/N) = 1 / ((2π freeFs)² mms), and `vas`
 (litres) = ρ c² Sd² cms with `sdCm2` (`imp.sd`, cm²) and the air at 20 °C, 1013 hPa (ρ 1.204 kg/m³, c 343 m/s), `null`
 until `imp.sd` is typed. Not paired (`pairedWith` null), `unpaired` says why: no free-air run before it, one that shows
-no resonance, or a mass that moved fs by under 1 %. The summary adds `fs …, Qts … as a driver in free air` (on an added-mass run
+no resonance, or a mass that moved fs by under 1 %. The summary adds `fs …, Qts … as a driver in free air` (Qts left out where it is `null`; on an added-mass run
 `fs … and Qts … with 10 g, Vas …`, both with the mass on); the readings add a
 `Driver: …` row for each figure, its method beside it. The settings, each 0 until typed: `imp.re` (Ω, the DC resistance
 as measured) and `imp.sd` (cm², the cone's effective area) are analysis settings, so the run on show is read again with
