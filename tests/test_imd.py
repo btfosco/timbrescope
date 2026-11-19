@@ -1354,6 +1354,24 @@ def test_a_graded_imd_read_as_a_range_is_said_as_that_range_never_its_top_alone(
     assert "shown" not in v and RP._figure({"meas": "imd", "results": n, "verdict": v}) == ("IMD", "−113.9 dB")
 
 
+def test_the_csv_step_table_gives_beside_each_step_s_imd_the_most_it_can_be(tmp_path):
+    """imd2-8 (the CSV): the step table's 'L IMD dB' held the seen sum alone, -117.058 from 2 of 24 products where the
+    step's IMD was -113.4 and its top -106.5. Beside it, 'IMD at most dB': imdMax; the figure where nothing was left
+    under the noise; the bound where nothing was seen."""
+    r = _ranged("Sweep")
+    r["steps"] = [{"dbv": -20.0, "L": dict(r["channels"]["L"], imd=-117.058, imdMax=-106.53), "R": dict(r["channels"]["R"], imdMax=None)},
+                  {"dbv": -15.0, "L": dict(r["channels"]["L"], imd=None, imdMax=-111.7), "R": None}]
+    write_csv(tmp_path / "imd.csv", "imd", {"id": "r0001", "created": "now", "results": r, "settings": ST.defaults()})
+    table = list(csv.reader(open(tmp_path / "imd.csv", encoding="utf-8")))
+    k = next(i for i, row in enumerate(table) if row and row[0] == "step")
+    head, one, two = table[k], table[k + 1], table[k + 2]
+    at = {name: head.index(name) for name in ("L IMD dB", "L IMD at most dB", "R IMD dB", "R IMD at most dB")}
+    assert at["L IMD at most dB"] == at["L IMD dB"] + 1
+    assert (one[at["L IMD dB"]], one[at["L IMD at most dB"]]) == ("-117.058", "-106.53")
+    assert (one[at["R IMD dB"]], one[at["R IMD at most dB"]]) == ("-114.401", "-114.401")
+    assert (two[at["L IMD dB"]], two[at["L IMD at most dB"]]) == ("", "-111.7")
+
+
 def _swept(qa_kw=None, fake_kw=None, session=None, **g):
     fake = FakeAnalyzer(**(fake_kw or {"wiring": {"IN L": "OUT L±", "IN R": "OUT R±"}, **(qa_kw or {})}))
     qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)

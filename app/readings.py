@@ -1008,12 +1008,16 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                 w.writerow(row)
         elif m == "imd":
             w.writerow(["step", "level at its input dBV", "target at output dBV", "drawn at Hz", "tone 1 Hz", "tone 2 Hz"] + [f"{c} {k}" for c in "LR" for k in
-                       ("level dBV", "volts", "watts", "IMD dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV", "floor, generator off dB")])
+                       ("level dBV", "volts", "watts", "IMD dB", "IMD at most dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV",
+                        "floor, generator off dB")])
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["dbv"], st.get("target"), st.get("f"), st.get("f1", r.get("f1")), st.get("f2", r.get("f2"))]
                 for c in "LR":
                     x = st[c] or {}
-                    row += [x.get(k) for k in ("level", "volts", "watts", "imd", "d2", "d3", "tone1", "tone2", "floorOff")]
+                    # the IMD is the products seen: with some under the noise it is the least the step's IMD can be, and
+                    # beside it the most (imdMax: those under the noise at their gates; nothing seen, the bound)
+                    top = x.get("imdMax") if x.get("imdMax") is not None else x.get("imd")
+                    row += [x.get(k) for k in ("level", "volts", "watts", "imd")] + [top] + [x.get(k) for k in ("d2", "d3", "tone1", "tone2", "floorOff")]
                 w.writerow(row)
             last = r["steps"][-1] if r["steps"] else {}
             segs = {c: ((r.get("channels") or {}).get(c) or {}).get("segments") for c in "LR"}
