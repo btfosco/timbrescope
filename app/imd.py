@@ -851,7 +851,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     before = (E.PROBE_HZ, E.PROBE_HZ) if prove and prove["gainHz"] else (None, None)
     retaken: List[float] = []
     missing: List[dict] = []
-    worst_hist: List[Tuple[float, float]] = []     # (level, worst IMD) of each step kept: the IMD stop's trend
+    worst_hist: List[Tuple[float, float]] = []     # (level, worst IMD) of each step kept since the last dash or step left out: the IMD stop's trend
 
     def take(x, pre):
         """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads."""
@@ -935,6 +935,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     missing.append({"f": float(across[i][0] if across else f2), "dbv": float(lv), "why": W.minus(why),
                                     **({"target": targets[i]} if drive else {})})
                     before = (f1, f2)
+                    worst_hist.clear()         # nor is a step kept after it compared with one kept before it
                     continue                   # left out: not in the curve, nor the stops that follow it
                 retaken.append(float(across[i][0]) if across else float(lv))
             for (c, j), p in proofs.items():
@@ -962,18 +963,23 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             stopped = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}"
             break
         worst = max((r["imd"] for r in reads if r["imd"] is not None), default=None)
+        if worst is None:
+            # a dash: what this step read isn't known, so a reading after it is neither falling from it nor the first
+            worst_hist.clear()
         if stop is not None and worst is not None:
             # Over the limit ends the sweep unless the reading is on its way down, as the level sweep's THD+N stop has it:
             # a multitone or NPR sweep that starts quietly reads the analyzer's noise against a small signal (4 % at
             # -80 dBV on a loopback) and falls a dB a dB as the level rises. The first step may be over, and so may a step
             # reading under the one before by half the level step (SW.STOP_FALLING_DB at most, SW.STOP_FALLING_MIN_DB at
             # least), or one where the last four steps fall more than 0.4 dB a dB; distortion level or rising stops it.
+            # The first step is the sweep's own (a reading after steps that read a dash isn't), and the step before is the
+            # one right before: after a dash there is none to fall from, and a sweep from a dash played on into clipping.
             before_w = worst_hist[-1] if worst_hist else None
             worst_hist.append((float(lv), float(worst)))
             recent = worst_hist[-4:]
             trend = (len(recent) >= 3 and recent[-1][0] - recent[0][0] > 0
                      and np.polyfit([a for a, _ in recent], [b for _, b in recent], 1)[0] < -0.4)
-            falling = before_w is None or trend or worst < before_w[1] - min(
+            falling = len(steps) == 1 or trend or before_w is not None and worst < before_w[1] - min(
                 SW.STOP_FALLING_DB, max(SW.STOP_FALLING_MIN_DB, 0.5 * abs(float(lv) - before_w[0])))
             if worst > stop and not falling:
                 pct = f"{100 * 10 ** (worst / 20):.2g} %"

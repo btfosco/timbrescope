@@ -2269,7 +2269,8 @@ both tones' RMS sum unless `imd.ccifRef` says otherwise). The level is the sine 
 `level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %:
 the stop is on IMD, Multitone's TD+N, or NPR as IMD (−NPR), and as the level sweep's THD+N stop the first step may be over
 it, and so may a step reading under the one before by half the level step (0.1 to 0.5 dB), or one where the last four
-steps fall more than 0.4 dB a dB of level: a sweep that starts quietly reads the analyzer's noise; and the input
+steps fall more than 0.4 dB a dB of level: a sweep that starts quietly reads the analyzer's noise. A step after one that
+read a dash or was left out is neither the first nor falling, so over the limit it stops the sweep; and the input
 stop, +29 dBV, or less where the load's rating or a divider's limit comes first, `stopped` naming which). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
 window and count only where they stand clear of their floor by the gate the result gives as `seenDb` (6 dB at the
 least; it rises with the number of products read, so that noise alone makes a product in about 1 run in 100: about
