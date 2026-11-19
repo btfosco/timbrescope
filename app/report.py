@@ -576,7 +576,10 @@ def _figure(rec: dict) -> tuple:
                 text = f"±{W.fixed(x, 3)} dB"
             elif m == "xtalk" and (((r.get("channels") or {}).get(c) or {}).get("worst") is None
                                    or ((r.get("channels") or {}).get(c) or {}).get("worstIsBound")):
-                text = "< " + _num(x, unit)                # under the noise there, or an uncounted tone's bound: a bound
+                # under the noise there, or an uncounted tone's bound: a bound, in whole dB rounded up (outward)
+                text = f"< {W.fixed(math.ceil(x - 1e-9), 0)} {unit}"
+            elif m == "xtalk" and (((r.get("directions") or {}).get({"L": "LR", "R": "RL"}.get(c)) or {}).get("worst") or {}).get("dp") == 0:
+                text = f"{W.fixed(x, 0)} {unit}"           # a reading near its floor, whole dB as the summary prints it
             else:
                 text = _num(x, unit)
             what = str(v.get("metric") or "") + (f", {v['qualifier']}" if v.get("qualifier") else "")     # its band, weighting, detector

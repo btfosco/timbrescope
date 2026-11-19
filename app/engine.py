@@ -2608,17 +2608,24 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     xtalk = None
     if "xLL" in raw.arrays:
         # the listening input's tone as the Crosstalk page reads it: its lobe less the noise beside it, counted only
-        # XTALK_SEEN times that noise over it (a ratio of single bins printed the noise bin as crosstalk when nothing leaked)
+        # where it stands the Crosstalk page's gate over that noise (xtalk.need, for the two readings: noise alone
+        # counts one in at most a thousand measurements; a ratio of single bins printed the noise bin as crosstalk when
+        # nothing leaked), the bound widened for the floor's own scatter, a reading near the floor to whole dB
         def ratio(drv, other):
+            x = raw.arrays["x" + drv + other]
             pd, _ = _tone_power(raw.arrays["x" + drv + drv].astype(float), f0, fs)
-            pv, nv = _tone_power(raw.arrays["x" + drv + other].astype(float), f0, fs)
+            pv, nv = _tone_power(x.astype(float), f0, fs)
             if pd <= 0:
-                return None, None
-            floor = num(10 * math.log10(nv * (1.0 + XTALK_SEEN) / pd), 1) if nv > 0 else None
-            return (num(10 * math.log10(pv / pd), 2) if pv > XTALK_SEEN * nv and pv > 0 else None), floor
-        lr, lr_f = ratio("L", "R")
-        rl, rl_f = ratio("R", "L")
-        xtalk = {"LR": lr, "RL": rl, "floorLR": lr_f, "floorRL": rl_f}
+                return None, None, None
+            n = x.shape[-1]
+            need = _xtalk.need(f0, fs, n, 2)
+            floor = num(10 * math.log10(nv * (1.0 + need) * _xtalk.allowance(f0, fs, n) / pd), 1) if nv > 0 else None
+            seen = pv > need * nv and pv > 0
+            return (num(10 * math.log10(pv / pd), 2) if seen else None), floor, (_xtalk.places(pv, nv) if seen else None)
+        lr, lr_f, lr_p = ratio("L", "R")
+        rl, rl_f, rl_p = ratio("R", "L")
+        # dpLR, dpRL: the places each reading is printed to (whole dB under xtalk.PRECISE_DB over its floor)
+        xtalk = {"LR": lr, "RL": rl, "floorLR": lr_f, "floorRL": rl_f, "dpLR": lr_p, "dpRL": rl_p}
     gains = [chans[c]["gain"] for c in meta.get("channels") or "" if chans[c]["gain"] is not None]
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, at_hz=round(float(f0), 1) if gains and f0 else None)
     if meta.get("overloaded"):
@@ -3407,10 +3414,6 @@ def _fold(x: np.ndarray, fs: int, f: float, phi: float) -> Tuple[np.ndarray, np.
     ph = (2 * np.pi * f * np.arange(len(x)) / fs + phi) % (4 * np.pi)
     idx = np.minimum((ph / (4 * np.pi) * HUM_FOLD_POINTS).astype(int), HUM_FOLD_POINTS - 1)
     return np.bincount(idx, weights=x, minlength=HUM_FOLD_POINTS), np.bincount(idx, minlength=HUM_FOLD_POINTS)
-
-
-XTALK_SEEN = 7.0                   # Level & distortion's crosstalk: the listening input's tone counts 9 dB clear of its floor (as xtalk.py's
-                                   # SEEN): at 6 dB noise alone printed a crosstalk figure about once in 250 readings
 
 
 def _tone_power(x: np.ndarray, f: float, fs: int) -> Tuple[float, float]:

@@ -4,12 +4,13 @@ supply make it rise with frequency, so one reading at 1 kHz (Level & distortion)
 
 The victim channel's input should be driven by nothing (its device input shorted or terminated), with both device
 outputs loaded as in use. The victim's reading is its tone's lobe power less the noise beside it (as a harmonic is
-read), and a reading within 6 dB of that floor is reported as under it, with the floor given: at the analyzer's own
+read), and a reading not clear of that floor (need) is reported as under it, with a bound given: at the analyzer's own
 -130 dB that a loopback was once said to read; the unit tested reads -123 dB flat to 3 kHz and -112 at 20 kHz, coherent leaks
 that stand above the noise, so Check the analyzer keeps the loopback curve and device points are given their margin over it."""
 from __future__ import annotations
 
 import dataclasses
+import functools
 import math
 from typing import Dict, List, Optional
 
@@ -22,9 +23,17 @@ from . import engine as E
 from .settings import wiring
 
 WINDOW = "hann"
-SEEN = 7.0                     # the victim's tone counts 9 dB clear of its floor (its power, the floor off, 7 x the floor): noise alone
-                               # passes that about once in 10,000 steps (at 3 x, 6 dB, once in 150: a run of 32 steps showed a
-                               # noise-made point one time in five)
+SEEN = 7.0                     # the sweep's least gate (a band's power, the floor off, 7 x its floor), and the live graph's check
+                               # that the driven input holds its tone; tone by tone the reading's gate is need()
+TONE_FALSE = 1e-3              # tone by tone (Crosstalk, CMRR, Level & distortion's crosstalk): noise alone counts a tone in at most
+                               # one measurement in a thousand, all its tones together. A fixed 7 x the floor (9 dB) let noise through
+                               # once in 1,300 tones at the lowest bins and once in 10,000 above bin 22, 0.4 % of default runs and
+                               # 2.4 % at FFT 8192, 6 an octave
+BOUND_Z = 3.09                 # an uncounted tone's bound: the floor x (1 + need) widened for the floor estimate's own scatter, to
+                               # its 99.9 % point (on noise and a leak near the gate the truth stood over it in under 0.02 % of blocks;
+                               # without it in up to 9 %)
+PRECISE_DB = 17.0              # a counted reading less than this over its floor prints to whole dB: under it the reading's own
+                               # 95 % scatter is over +/-1.2 dB (+/-2 dB at 10 dB over)
 
 
 def _tone(x: np.ndarray, f: float, fs: int):
@@ -35,6 +44,55 @@ def _tone(x: np.ndarray, f: float, fs: int):
     raw = float(sp.pwr[max(k - lobe, 1):k + lobe + 1].sum())
     noise = (2 * lobe + 1) * M._local_noise(sp.pwr, k, lobe) / M._median_factor(sp.averages)
     return max(raw - noise, 0.0), noise
+
+
+def floor_bins(f: float, fs: int, n: int) -> int:
+    """How many bins _tone's floor (measure._local_noise: 16 each side of the lobe) takes at f on an n-point record:
+    fewer at the lowest bins, whose low side stops at bin 1 (and at the top, at Nyquist)."""
+    lobe, span = M._LOBE[WINDOW], 16
+    k, top = int(round(f / (fs / n))), n // 2 + 1
+    low = max(0, max(1, k - lobe - 1) - max(1, k - lobe - 1 - span))
+    high = max(0, min(top, k + lobe + 2 + span) - min(top, k + lobe + 2))
+    return low + high
+
+
+@functools.lru_cache(maxsize=None)
+def _need(noise_bins: int, tests: int) -> float:
+    from . import imd                                  # (imported here: imd imports engine, which imports this module)
+    lobe = M._LOBE[WINDOW]
+    nu = round(M.lobe_dof(WINDOW, 2 * lobe + 1, 1), 6)
+    one_sided = sum(M.bin_correlation(WINDOW, d) ** 2 for d in range(0, 9))
+    return imd._median_gate(round(TONE_FALSE / max(1, tests), 12), nu, round(max(1.0, noise_bins / one_sided), 4)) - 1.0
+
+
+def need(f: float, fs: int, n: int, tests: int) -> float:
+    """How many times its floor a tone read by _tone (its power, the floor off) must stand to count, with `tests` such
+    tones read in the measurement: noise alone then counts one in at most TONE_FALSE of measurements. The floor is the
+    median of the bins beside the lobe, whose low tail is what lets noise through (the median of exponential bins,
+    imd._median_gate: on Hann noise 1.0 to 1.1 times the rate asked with 32 bins, 0.3 to 0.9 times with 16 to 22, where
+    measure.harmonic_gate's lognormal floor let 1.3 to 3.2 times through). For 30 tones (15 each way): 8.3 x (9.7 dB
+    with the floor) at 32 bins, 15.6 x (12.2 dB) at bin 3, whose floor has 16."""
+    return _need(floor_bins(f, fs, n), max(1, int(tests)))
+
+
+_tone_need = need                  # (analyse's loops name each reading's gate `need`)
+
+
+@functools.lru_cache(maxsize=None)
+def _allowance(noise_bins: int) -> float:
+    s = M.noise_rel_sd(WINDOW, max(1, noise_bins), 1)
+    return math.exp(BOUND_Z * math.sqrt(math.log(1.0 + s * s)))
+
+
+def allowance(f: float, fs: int, n: int) -> float:
+    """What an uncounted tone's bound (the floor x (1 + need)) is widened by for the floor's own scatter: the floor is
+    the median of the bins beside it, one spectrum's worth, and reads low as often as high (2.5 x, 4 dB, at 32 bins)."""
+    return _allowance(floor_bins(f, fs, n))
+
+
+def places(pv: float, nv: float) -> int:
+    """Decimal places a counted reading carries: whole dB under PRECISE_DB over its floor, else 0.1 dB."""
+    return 1 if nv > 0 and pv >= nv * 10 ** (PRECISE_DB / 10) else 0
 
 
 SWEEP_PER_OCTAVE = 6           # the log sweep method reads this many bands to the octave
@@ -357,6 +415,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                                        "retaken": retaken, "retakenDriven": retaken_by, "missing": missing})
 
 
+def _up(v: float) -> str:
+    """A '<' bound in whole dB, rounded up (outward): -129.7 is '< -129', never the tighter -130."""
+    t = f"{math.ceil(v - 1e-9):.0f}"
+    return "0" if t == "-0" else t
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     out: Dict[str, dict] = {}
@@ -367,18 +431,24 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     mains = float(meta.get("mains") or s["noise"]["mains"])
     other: Dict[str, dict] = {}                        # stepped: where the listening input hums at the other nominal's multiples
     for drv, vic in (("L", "R"), ("R", "L")):
-        f, db, floor, levels = [], [], [], []
+        f, db, floor, levels, dps = [], [], [], [], []
         if swept:
             readings = [(fc, pd * played, pv * played, nv * played, need, nd * played, lone)
                         for fc, pd, pv, nv, need, nd, lone in zip(*swept[drv + vic])]
+            widen = [1.0] * len(readings)
         else:
-            readings = []
+            readings, widen = [], []
+            # the gate for every tone read, both ways (need): noise alone counts one in at most TONE_FALSE of runs
+            tests = sum(len(meta["steps"][c]) for c in "LR")
+            m = raw.arrays[drv + vic].shape[1]
             for i, st in enumerate(meta["steps"][drv]):
                 pd, nd = _tone(raw.arrays[drv + drv][i].astype(float), st["f"], fs)
                 pv, nv = _tone(raw.arrays[drv + vic][i].astype(float), st["f"], fs)
-                readings.append((st["f"], pd, pv, nv, SEEN, nd, SEEN))
+                g = _tone_need(st["f"], fs, m, tests)
+                readings.append((st["f"], pd, pv, nv, g, nd, g))
+                widen.append(allowance(st["f"], fs, m))
             # what the listening input holds at each tone in every other step (a hum line's skirt): a reading that
-            # doesn't stand SEEN x over it is the device's own hum as much as leak, and is given as a bound
+            # doesn't stand need x over it is the device's own hum as much as leak, and is given as a bound
             spectra = E.step_spectra(raw.arrays[drv + vic], fs, WINDOW)
             steady = E.steady_lobes(spectra, [st["f"] for st in meta["steps"][drv]], fs, M._LOBE[WINDOW])
             # the input humming at the other nominal's multiples (Mains set to 60 on a 50 Hz device): the tones beside
@@ -417,13 +487,16 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             if mine and not seen and i not in hummed and i not in off:
                 lone_f.append(E.num(fc, 4))            # clear of its floor, but no neighbour was
             db.append(E.num(M.db_power(pv / pd), 2) if seen else None)
+            # the places it is printed to: tone by tone, whole dB where it stands under PRECISE_DB over its floor
+            dps.append((1 if swept else places(pv, nv)) if seen else None)
             floor.append(E.num(M.db_power(nv / pd), 1) if hd and nv > 0 else None)
             # a leak counts only `need` times the floor over it (its power, the floor off), so one that doesn't count can
             # still be floor x (1 + need): the floor alone understated the bound by 5-6 dB (10.8 in the sweep's low bands).
             # A band that stood clear of its floor but was dropped for want of a neighbour may hold more than that: its
             # own reading with the noise's most at that rate added in amplitude, so a bound is never under the reading
-            # it bounds
-            top = nv * (1.0 + need)
+            # it bounds. Tone by tone the floor is the median of 32 bins of one spectrum, which reads low as often as
+            # high: widened for that (allowance), the truth stood over it in up to 9 % of tones near the gate
+            top = nv * (1.0 + need) * widen[i]
             if mine and not seen:
                 top = max(top, (math.sqrt(pv) + math.sqrt(need * nv)) ** 2)
             if i in hummed or i in off:
@@ -451,12 +524,13 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 # beside it say a tone beside the mark is under the noise, not that the leak at the mark is
                 return {"hz": hz, "db": None, "floor": max(fl) if fl else None, "bound": True,
                         "mixed": any(db[i] is not None for i in pair)}
-            return {"hz": hz, "db": E.num(E._interp(f, [v if v is not None else -999 for v in db], hz), 2), "floor": None}
+            return {"hz": hz, "db": E.num(E._interp(f, [v if v is not None else -999 for v in db], hz), 2), "floor": None,
+                    "dp": min(dps[i] for i in pair)}      # printed no finer than the coarser of its two tones
         # the worst: the worse of the worst counted reading and the highest uncounted bound, and which it is
         wi = int(np.argmax([v if v is not None else -999 for v in db])) if vals else None
         bi = int(np.argmax([b if (v is None and b is not None) else -999 for v, b in zip(db, bound)])) if unc else None
         if wi is not None and (bi is None or db[wi] >= bound[bi]):
-            worst = {"hz": f[wi], "db": db[wi], "bound": False}
+            worst = {"hz": f[wi], "db": db[wi], "bound": False, "dp": dps[wi]}
         elif wi is not None or ((lone_f or hummed or off) and bi is not None):
             # something counted, but an uncounted tone's bound stands higher; or nothing counted, but a band stood over
             # its floor alone, or read the hum beside it, so the direction isn't "below the noise": its bound (at least its
@@ -467,11 +541,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         def tone(i):
             """The tone at an end of the series: its reading, or the bound it is under."""
             if db[i] is not None:
-                return {"hz": f[i], "db": db[i], "floor": None}
+                return {"hz": f[i], "db": db[i], "floor": None, "dp": dps[i]}
             if f[i] in unheard:
                 return None                            # its driven input held no tone: not read
             return {"hz": f[i], "db": None, "floor": bound[i], "bound": True}
         out[drv + vic] = {"f": f, "db": db, "floor": floor, "bound": bound, "driven": levels,
+                          "dp": dps,                   # per tone, the places its reading is printed to (None: not counted)
                           "at1k": at(1000.0), "at10k": at(10000.0), "at20k": at(20000.0),
                           # tone by tone: the series' first and last tones, named by the result's ends
                           "atLo": tone(0) if f and not swept else None, "atHi": tone(-1) if f and not swept else None,
@@ -554,10 +629,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                    else f"IN {d[0]} heard no tone" + (" there" if where else ""))
             return f"not read{where} ({why})"
         if w is None:
-            return "below the noise" + (f" (< {out[d]['boundMax']:.0f} dB)" if out[d]["boundMax"] is not None else "")
+            return "below the noise" + (f" (< {_up(out[d]['boundMax'])} dB)" if out[d]["boundMax"] is not None else "")
         hz = float(f"{w['hz']:.3g}")                               # 20.5 Hz is said in hertz, 12.6 kHz in kilohertz
         where = f"{hz / 1000:g} kHz" if hz >= 1000 else f"{hz:g} Hz"
-        return (f"< {w['db']:.1f} dB at {where} (a bound: nothing counted stands over it)" if w["bound"] else f"{w['db']:.1f} dB at {where}")
+        # a bound in whole dB, rounded up (outward); a reading to the places it carries
+        return (f"< {_up(w['db'])} dB at {where} (a bound: nothing counted stands over it)" if w["bound"]
+                else f"{w['db']:.{w.get('dp', 1)}f} dB at {where}")
     def under(d):
         return out[d]["boundMax"] if out[d]["counted"] == 0 and d not in unread else None
     summary = "Crosstalk, worst: L→R " + fmt("LR") + " · R→L " + fmt("RL") + E.proof_note(meta)
