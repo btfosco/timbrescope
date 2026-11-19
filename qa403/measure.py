@@ -211,33 +211,125 @@ def sinc_at(x: np.ndarray, p: np.ndarray, reach: int = 64, atten_db: float = 120
 
 
 TRUE_PEAK_UP = 16                   # true peak: looked for between samples at a sixteenth of a sample
+TRUE_PEAK_REACH = 64                # ... with sinc_at's interpolator, which reaches this many samples either side
+TRUE_PEAK_SCAN_ABOVE = 1024         # more flat-run ends than this and than one sample in TRUE_PEAK_SCAN_EVERY (a long
+TRUE_PEAK_SCAN_EVERY = 16           # hard-limited file): the whole waveform is read a sixteenth of a sample apart instead
+                                    # (_scan_peak), in chunks, which is then the quicker
 
 
-def true_peak(x: np.ndarray, candidates: int = 32) -> Tuple[float, int]:
-    """The waveform's peak magnitude between its samples, and the sample nearest it: the largest samples (each local peak
-    of |x| within 3 dB of the largest, at most `candidates` of them) looked between, a sixteenth of a sample apart, a
-    sample either side, with a band-limited interpolation (sinc_at). Never under the largest sample."""
+@functools.lru_cache(maxsize=4)
+def _phase_kernels(up: int, reach: int = TRUE_PEAK_REACH, atten_db: float = 120.0) -> np.ndarray:
+    """sinc_at's weights for positions a whole number of 1/up of a sample past a sample: row j, column c is the weight
+    of x[i - reach + 1 + c] at position i + j / up (the same numbers sinc_at computes there)."""
+    beta = 0.1102 * (atten_db - 8.7)
+    q = np.arange(-reach + 1, reach + 1)
+    t = (np.arange(up) / up)[:, None] - q[None, :]
+    w = np.i0(beta * np.sqrt(np.clip(1 - (t / reach) ** 2, 0, 1))) / np.i0(beta)
+    k = np.sinc(t) * w
+    k.flags.writeable = False
+    return k
+
+
+def _extended(x: np.ndarray, periodic: bool, reach: int = TRUE_PEAK_REACH) -> np.ndarray:
+    """x with reach + 1 samples added at each end: the loop round again (periodic), or the record reflected there (as
+    sinc_at reads it). ext[reach + 1 + i] is x[i]."""
+    n = len(x)
+    idx = np.arange(-reach - 1, n + reach + 1)
+    if periodic:
+        idx = idx % n
+    else:
+        idx = np.where(idx < 0, -idx, idx)
+        idx = np.where(idx >= n, 2 * (n - 1) - idx, idx)
+        idx = np.clip(idx, 0, n - 1)
+    return x[idx]
+
+
+def _on_grid(ext: np.ndarray, units: np.ndarray, up: int, reach: int = TRUE_PEAK_REACH) -> np.ndarray:
+    """The band-limited values at positions units / up (whole numbers of 1/up of a sample; ext as _extended made it)."""
+    kern = _phase_kernels(up, reach)
+    i, j = np.divmod(units, up)
+    q = np.arange(-reach + 1, reach + 1)
+    out = np.empty(len(units))
+    for a in range(0, len(units), 4096):
+        b = a + 4096
+        idx = (reach + 1 + i[a:b])[:, None] + q[None, :]
+        out[a:b] = np.einsum("ij,ij->i", ext[idx], kern[j[a:b]])
+    return out
+
+
+def _scan_peak(x: np.ndarray, periodic: bool, reach: int = TRUE_PEAK_REACH) -> Tuple[float, int]:
+    """true_peak for a loop, or a waveform with too many flat runs to look round each end (a long hard-limited file): every
+    position a sixteenth of a sample apart, by FFT convolution in chunks, with sinc_at's interpolator, the largest
+    taken. Not periodic: the positions within reach of either end are left to their samples, as true_peak leaves them."""
+    n, up = len(x), TRUE_PEAK_UP
+    ext = _extended(x, periodic, reach)
+    g = _phase_kernels(up, reach)[:, ::-1]                      # the correlation as a convolution
+    C = min(1 << 16, n)
+    nfft = 1 << int(math.ceil(math.log2(C + 4 * reach)))
+    G = np.fft.rfft(g, nfft, axis=1)
+    edge = (not periodic) and n > 4 * reach
+    a = np.abs(x)
+    best, at = float(a.max()), int(np.argmax(a))
+    for c0 in range(0, n, C):
+        c1 = min(n, c0 + C)
+        seg = ext[c0 + 1:c1 + 2 * reach + 1]                    # ext[reach + 1 + i + q] for i in [c0, c1), q in (-reach, reach]
+        y = np.fft.irfft(np.fft.rfft(seg, nfft)[None, :] * G, nfft, axis=1)[:, 2 * reach:2 * reach + (c1 - c0)]
+        v = np.abs(y.T)                                         # row i - c0, column j: position i + j / up
+        if edge:
+            i = c0 + np.arange(c1 - c0)
+            v[(i < reach) | (i >= n - reach), 1:] = 0.0          # left to their samples
+        k = int(np.argmax(v))
+        if v.flat[k] > best:
+            best, at = float(v.flat[k]), (c0 + k // up + (1 if k % up >= up // 2 else 0)) % n
+    return best, at
+
+
+def true_peak(x: np.ndarray, candidates: int = 32, periodic: bool = False) -> Tuple[float, int]:
+    """The waveform's peak magnitude between its samples, and the sample nearest it: the largest samples (each local
+    peak of |x| within 3 dB of the largest, at most `candidates` of them) and both ends of every run of equal samples
+    within 3 dB of it (a flat top overshoots at its ends, and its samples all tie, so the largest are all along it)
+    looked between, a sixteenth of a sample apart, a sample either side, with sinc_at's band-limited interpolation.
+    More run ends than one sample in TRUE_PEAK_SCAN_EVERY (a long hard-limited file): every position is read instead
+    (_scan_peak). periodic: x repeats (a loop too long to oversample whole), so every position is read, round its seam
+    too (a step there overshoots where no sample is large). Never under the largest sample."""
     x = np.asarray(x, dtype=float)
-    if len(x) < 4:
-        k = int(np.argmax(np.abs(x))) if len(x) else 0
-        return (float(abs(x[k])) if len(x) else 0.0), k
+    n = len(x)
+    if n < 4:
+        k = int(np.argmax(np.abs(x))) if n else 0
+        return (float(abs(x[k])) if n else 0.0), k
     a = np.abs(x)
     top = float(a.max())
-    loc = np.flatnonzero((a[1:-1] >= a[:-2]) & (a[1:-1] >= a[2:]) & (a[1:-1] >= top / math.sqrt(2))) + 1
+    if top <= 0:
+        return 0.0, 0
+    reach = TRUE_PEAK_REACH
+    if periodic:
+        return _scan_peak(x, True, reach)
+    tol = 1e-12 * top
+    ap, an, xp, xn = a[:-2], a[2:], x[:-2], x[2:]
+    i0, ac, xc = 1, a[1:-1], x[1:-1]
+    near = ac >= top / math.sqrt(2)
+    same_p, same_n = np.abs(xc - xp) <= tol, np.abs(xc - xn) <= tol
+    end = near & (same_p ^ same_n)                                  # either end of a flat run
+    loc = np.flatnonzero(near & (ac >= ap) & (ac >= an) & ~same_p & ~same_n) + i0      # local peaks
+    ends = np.flatnonzero(end) + i0
     # a crest within the interpolator's reach of either end is read against the record reflected there, which rings:
     # +0.6 dB on a clean tone, +1.1 on short blocks. Those crests are left to their samples (under-read by 0.03 dB at most)
-    reach = 64
-    if len(x) > 4 * reach:
-        loc = loc[(loc >= reach) & (loc < len(x) - reach)]
+    if n > 4 * reach:
+        loc = loc[(loc >= reach) & (loc < n - reach)]
+        ends = ends[(ends >= reach) & (ends < n - reach)]
+    if len(ends) > max(TRUE_PEAK_SCAN_ABOVE, n // TRUE_PEAK_SCAN_EVERY):
+        return _scan_peak(x, False, reach)
+    loc = np.concatenate([loc[np.argsort(-a[loc])][:candidates], ends])
     if len(loc) == 0:
         loc = np.array([int(np.argmax(a))])
-    loc = loc[np.argsort(-a[loc])][:candidates]
-    off = np.arange(-TRUE_PEAK_UP, TRUE_PEAK_UP + 1) / TRUE_PEAK_UP
-    p = (loc[:, None] + off[None, :]).ravel()
-    v = np.abs(sinc_at(x, p))
+    ext = _extended(x, False, reach)
+    off = np.arange(-TRUE_PEAK_UP, TRUE_PEAK_UP + 1)
+    u = ((loc * TRUE_PEAK_UP)[:, None] + off[None, :]).ravel()
+    v = np.abs(_on_grid(ext, u, TRUE_PEAK_UP, reach))
     j = int(np.argmax(v))
-    best = max(float(v[j]), top)
-    return best, int(round(p[j])) if v[j] >= top else int(np.argmax(a))
+    if v[j] > top:
+        return float(v[j]), int(round(u[j] / TRUE_PEAK_UP)) % n
+    return top, int(np.argmax(a))
 
 
 def true_peak_signed(x: np.ndarray) -> float:

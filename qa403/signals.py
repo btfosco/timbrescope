@@ -91,14 +91,15 @@ def true_peak_of(x: np.ndarray, periodic: bool = True) -> float:
     """The waveform's own peak magnitude, between its samples: a sampled signal's largest sample reads under its true
     peak (by up to 3 dB for a tone at a quarter of the rate), so a stimulus scaled to its samples can overshoot the
     ceiling and its output range after reconstruction. Periodic signals (a loop, a block that repeats) are interpolated
-    exactly by zero-padding their spectrum; anything else by band-limited interpolation round its largest samples."""
+    exactly by zero-padding their spectrum; anything else by band-limited interpolation round its largest samples (and
+    the ends of its flat runs), a loop over 2^21 frames read round its seam that way."""
     x = np.asarray(x, dtype=float)
     if len(x) < 16:
         return float(np.max(np.abs(x))) if len(x) else 0.0
     if periodic and len(x) <= (1 << 21):
         return _periodic_peak(x)
     from .measure import true_peak
-    return float(true_peak(x)[0])
+    return float(true_peak(x, periodic=periodic)[0])
 
 
 def _periodic_peak(x: np.ndarray) -> float:
