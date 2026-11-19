@@ -548,15 +548,15 @@ class Handler(BaseHTTPRequestHandler):
     def post_outputs_off(self):
         self._json(200, self.ctl.outputs_off())
 
-    @route("POST", r"/api/v1/live/stop", "Stop live mode (the outputs go silent).")
+    @route("POST", r"/api/v1/live/stop", "Stop live mode (the outputs go silent); its last view is held until a run, live or Keep takes its place.")
     def post_live_stop(self):
         self._json(200, self.ctl.live_stop())
 
-    @route("GET", r"/api/v1/live/latest", "The newest live result: ?after=SEQ (null when nothing newer).")
+    @route("GET", r"/api/v1/live/latest", "The newest live result: ?after=SEQ (null when nothing newer); after a stop, the view held from it, live.stopped true.")
     def get_live_latest(self):
         self._json(200, {"latest": self.ctl.live_latest(self._int("after", 0))})
 
-    @route("POST", r"/api/v1/live/keep", "Keep the live view (its average) as a run.")
+    @route("POST", r"/api/v1/live/keep", "Keep the live view (its average) as a run; after a stop, the view held from it.")
     def post_live_keep(self):
         self._json(200, self.ctl.live_keep())
 

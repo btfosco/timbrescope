@@ -331,7 +331,8 @@ The app enforces these; a script must also respect them in what it asks for.
 | `overlays` | Per measurement, the runs drawn on its graph |
 | `view` | `{page}`: the page the window shows |
 | `job` | The latest job (see [Runs and jobs](#runs-and-jobs)), or `null`. Its `progress` counts the points of the sweep it is running |
-| `live` | Live mode's state, or `null` |
+| `live` | Live mode's state while it runs, or `null` (also `null` while a stopped session's view is held: see `liveFrozen`). Its `id` numbers the session |
+| `liveFrozen` | Live mode's last view, held after it stopped: `{measurement, id, seq, at, why, canKeep}`, or `null`. See [Live mode](#live-mode) |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
 | `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40 V peak on an analyzer input: the outputs were silenced and the hookup withdrawn), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
@@ -2616,8 +2617,24 @@ continuously, and every block is analysed as a run would be, averaged over the l
   measurement's `fft`.
 - `GET /api/v1/live/latest?after=SEQ` → `{latest: results | null}`: the newest result if its `live.seq` is above
   `SEQ`. Each result is a full `thd` or `noise` result plus `live {seq, index, averaged, of, segment}` and `verdict`.
-- `POST /api/v1/live/keep`: keep the current average as a run (film strip, on show).
+  After a stop, the view held (below), its `live` with `stopped: true`, `at` and `why`.
+- `POST /api/v1/live/keep`: keep the current average as a run (film strip, on show). After a stop, it keeps the view
+  held instead (below); with neither, `409 nothing_live`.
 - `POST /api/v1/live/stop`.
+
+**Freeze on stop.** When live ends for any reason (`/live/stop`, `/outputs/off`, the hookup withdrawn or lapsing, a
+settings change that stops it, the sample rate or the analyzer changing, connecting or disconnecting, an error), the
+stream stops and the outputs fall silent as before, and its last view is held: state's `live` is `null` (nothing
+streams; `analyzer.outputOn` and the quit question don't count it), and state's `liveFrozen` is `{measurement, id, seq,
+at, why, canKeep}`: the session's number, the `seq` of its last result, when it stopped (local time, ISO), and why in
+the app's words (`"Stopped"` for `/live/stop`; else the reason the app gave, such as `the hookup was withdrawn`, `the
+outputs were turned off` or the PATCH reply's `liveStopped`; a session that had failed gives its `live.error`).
+`GET /live/latest` returns that last result and verdict as they were: a settings change doesn't analyse or grade it
+again (`changes` for its measurement lists every change since it stopped under `run`, and `POST /settings/revert`
+`{kind: "run"}` puts them back). `POST /live/keep` stores it as a run exactly as Keep while live does, analysed with
+the settings it stopped with, puts it on show and lets the view go. The view also goes when a job, a recipe, a path or
+relock measurement or live starts, when a run of its measurement is opened (`POST /runs/{id}/open`), when the project
+is closed or another opened, and at quitting. A session stopped before it analysed a block holds nothing.
 - `POST /api/v1/outputs/off`: silence the analyzer, whatever is playing. A running job is cancelled (the outputs
   disarmed at once, as `POST /api/v1/jobs/{id}/cancel` does too: a stream fades out there and then, and nothing more
   is played, but a single recording already under way plays out to its end, as long as its settings make it: 65536

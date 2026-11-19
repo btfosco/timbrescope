@@ -67,9 +67,9 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/live/record/stop` | none | Stop the recording now (it keeps what it has). |
 | POST | `/api/v1/diagnostics/bundle` | none | One zip of logs, settings, recent runs, the analyzer's status and calibration and versions, for someone helping. |
 | POST | `/api/v1/outputs/off` | none | Silence the analyzer now: cancels a running job, stops live and the tone kept between runs. |
-| POST | `/api/v1/live/stop` | none | Stop live mode (the outputs go silent). |
-| GET | `/api/v1/live/latest` |  | The newest live result: ?after=SEQ (null when nothing newer). |
-| POST | `/api/v1/live/keep` | none | Keep the live view (its average) as a run. |
+| POST | `/api/v1/live/stop` | none | Stop live mode (the outputs go silent); its last view is held until a run, live or Keep takes its place. |
+| GET | `/api/v1/live/latest` |  | The newest live result: ?after=SEQ (null when nothing newer); after a stop, the view held from it, live.stopped true. |
+| POST | `/api/v1/live/keep` | none | Keep the live view (its average) as a run; after a stop, the view held from it. |
 | GET | `/api/v1/results/{measurement}` |  | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). |
 | GET | `/api/v1/results/{measurement}/spectrum` |  | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run. |
 | GET | `/api/v1/results/{measurement}/readings` |  | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |

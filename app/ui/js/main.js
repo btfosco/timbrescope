@@ -123,9 +123,7 @@
     syncCompare(page);
     syncZoom(page);
     syncGrowing(st);
-    if (st.live && st.live.measurement && st.live.seq > QA.S.liveSeq) fetchLive();
-    if (!st.live && QA.S.live) { QA.S.live = null; QA.S.liveSeq = 0; }
-    if (st.live && QA.S.live && QA.S.live.measurement !== st.live.measurement) { QA.S.live = null; QA.S.liveSeq = 0; }
+    if (QA.liveSync(st)) fetchLive();
     if (page === 'analyzer' && st.analyzer.connected && !QA.S.cal) fetchCal();
     if (!st.analyzer.connected) QA.S.cal = null;
     if (page === 'session') fetchLog();
@@ -247,21 +245,30 @@
     });
   }
 
+  // Live mode's view in the window, QA.S.live: the newest result of the session that runs, or of the one whose view is
+  // held after it stopped (state liveFrozen: then QA.S.live.stopped is that, and the page draws it as the last update
+  // left it). Let go of when neither is there or another session's is. True when a newer result is to be fetched.
+  QA.liveSync = (st) => {
+    const on = st.live && st.live.measurement ? st.live : null, src = on || st.liveFrozen || null;
+    if (QA.S.live && (!src || QA.S.live.measurement !== src.measurement || QA.S.live.id !== src.id)) { QA.S.live = null; QA.S.liveSeq = 0; }
+    if (QA.S.live) QA.S.live.stopped = on ? null : src;
+    return !!src && src.seq > QA.S.liveSeq;
+  };
   let liveBusy = false;
   async function fetchLive() {
     if (liveBusy) return;
     liveBusy = true;
     try {
       const r = await QA.get('/api/v1/live/latest', { after: QA.S.liveSeq });
-      const L = r.latest, srv = QA.S.server.live;
+      const L = r.latest, on = QA.S.server.live, srv = on || QA.S.server.liveFrozen;
       if (L && srv) {
-        QA.S.live = { measurement: srv.measurement, results: L, verdict: L.verdict, seq: L.live ? L.live.seq : 0, live: L.live };
+        QA.S.live = { measurement: srv.measurement, id: srv.id, results: L, verdict: L.verdict, seq: L.live ? L.live.seq : 0, live: L.live, stopped: on ? null : srv };
         QA.S.liveSeq = QA.S.live.seq;
       }
     } catch (e) { QA.report('live', e); }
     liveBusy = false;
     QA.render();
-    const srv = QA.S.server.live;
+    const srv = QA.S.server.live || QA.S.server.liveFrozen;
     if (srv && srv.seq > QA.S.liveSeq) setTimeout(fetchLive, 30);
   }
 

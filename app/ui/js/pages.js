@@ -103,6 +103,8 @@
     const st = QA.S.server, a = st.analyzer, page = QA.page();
     const job = QA.jobActive(st.job) ? st.job : null;
     const live = st.live;
+    // live's view held after a stop, on its own page: Keep saves it; nothing of it plays, so Run, not Stop, and no pill
+    const frozen = !live && st.liveFrozen && st.liveFrozen.measurement === page && st.liveFrozen.canKeep ? st.liveFrozen : null;
     const conn = a.connected ? (a.demo ? ['warn', 'Demo', 'simulated QA403 · ' + (a.rate / 1000) + ' kHz'] : ['ok', 'QA403', (a.serial ? 'serial ' + a.serial + ' · ' : '') + (a.rate / 1000) + ' kHz']) : ['bad', 'Not connected', a.error ? 'see the Analyzer page' : 'click to connect'];
     const proj = st.project;
     const out = a.outputOn;
@@ -121,6 +123,7 @@
       if (canLive) extra.push(`<button type="button" class="tool" data-act="single" ${dis} title="One run, kept in the film strip${page === 'thd' ? ', crosstalk included' : ''}">Once</button>`);
       if (QA.REPEAT(page)) extra.push(`<button type="button" class="tool" data-act="repeat" ${dis} title="Run ${esc(QA.titles[page])} again and again until Stop; the last pass is kept">Repeat</button>`);
     }
+    if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep live mode’s view as it was when it stopped (its average) as a run in the film strip">Keep</button>`);
     if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed ? ' confirmed' : ''}" data-act="check" title="${st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed ? '✓ Checked' : 'Check'}</button>`);
     const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>Timbre</b><span class="scope">scope</span><small>Audio analyzer</small></div></div>`;
     const projChip = proj ? `<button type="button" class="chip" data-act="nav" data-page="session" title="The open project: ${esc(proj.path)}">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
@@ -152,6 +155,7 @@
       if (job && job.state === 'waiting' && job.progress.measurement === id) return ['Waiting', 'live'];
       if (job && job.state === 'running' && job.progress.measurement === id) return ['Running', 'live'];
       if (st.live && st.live.measurement === id) return ['Live', 'live'];
+      if (st.liveFrozen && st.liveFrozen.measurement === id) return ['Stopped', 'plain'];      // live's view held, not kept
       // Pass or Fail for the run on its page, as the page grades it (C2): the page's own verdict when its results are
       // fresh; else the runs list's, kept when the run was made, only while neither its analysis nor its limits have
       // moved since; else nothing
@@ -241,6 +245,13 @@
       const lv = st.live;
       if (lv.probing) return 'Live · ' + lv.probing + ' · then ' + QA.playText(page);
       return 'Live · ' + (lv.drive ? 'generator ' + sg(lv.drive.generatorDbv, 2) + ' dBV for ' + lv.drive.text + ' · ' : '') + (lv.clockSettling > 0 ? 'waiting ' + Math.ceil(lv.clockSettling) + ' s for the clock to settle after the rate change · ' : '') + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
+    }
+    const fz = st.liveFrozen && st.liveFrozen.measurement === page ? st.liveFrozen : null;
+    if (fz) {
+      // live's view held after it stopped: when, why if the app stopped it, and that it isn't a run until kept
+      const L = QA.S.live && QA.S.live.measurement === page && QA.S.live.live;
+      return 'Live view as it was when stopped at ' + QA.timeOfDay(fz.at) + (fz.why && fz.why !== 'Stopped' ? ' · ' + QA.lowerFirst(fz.why) : '') + ' · not kept: Keep saves it as a run'
+        + (L && L.of ? ' · ' + L.averaged + ' of ' + L.of + ' averaged' : '');
     }
     const r = QA.S.results[page];
     const res = r && r.results;
