@@ -2620,7 +2620,10 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   when no point is). A report grades a pass with more than 0.75 used
   as marginal. `marginalOff: true` (with `marginal` false, and each rule's `state` pass where it would read marginal) on
   the verdict of a recipe step marked `marginal: false`. With no rule or curve for a measurement its verdict is as before.
-  A rule whose reading a run doesn't have fails nothing. They travel with a setup file and are kept with each run's settings.
+  A rule whose reading a run doesn't have fails nothing and passes nothing: on a measurement with no limit of its own
+  (the signal generator, output impedance, maximum output, CMRR, impedance, a trend), a run none of whose rules was read
+  and with no curve has no verdict (`null`), as with no limit at all, and is not graded in the runs list, the log or a
+  report; the window marks such a rule `not read`. They travel with a setup file and are kept with each run's settings.
 
 ## Live mode
 
@@ -3338,7 +3341,8 @@ COMMAND --help` its arguments. In short:
 
 ```
 state | status | connect [--demo] [--rate R] | disconnect | schema | settings
-set group.key=value ...          values are JSON where they parse (numbers, null, true) or text
+set group.key=value ...          values are JSON where they parse (numbers, null, true) or text; a text setting
+                                 (session.model=300, session.operator=1e3) takes the value as typed, as text
 undo | redo | revert M run|applied
 hookup | confirm --by "who, how" --key KEY | revoke | outputs-off
 run M [--wait] [--no-show] | repeat M | sequence M [M ...] [--wait] [--no-show]
@@ -3350,5 +3354,7 @@ runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | rep
 projects | project | new-project NAME [--location P] | open-project PATH | close-project | selftest | quit
 ```
 
-Each prints JSON (readings prints a table; `results` leaves the graph's arrays out unless `--graph`) and exits 1 on an
+Each prints JSON (readings prints a table, then the run's grade, PASS, MARGINAL or FAIL, and what decided it: the
+measurement's own limit, each limit on another reading with its state, the limit curve held or broken, and each limit not
+read; nothing when the run has no verdict; `results` leaves the graph's arrays out unless `--graph`) and exits 1 on an
 error, with `{"error": {status, code, message}}`.

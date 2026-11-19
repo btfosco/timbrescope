@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import urllib.error
@@ -22,6 +23,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from . import settings as ST
 from .settings import MEASUREMENTS
 
 API_FILE = Path.home() / ".timbrescope" / "api.json"       # app.CONFIG_DIR (spelt out: the client stands alone)
@@ -837,6 +839,61 @@ def _parse_value(v: str):
         return v
 
 
+def _num(x) -> str:
+    """A figure to 3 significant figures, never in exponent notation: -103, -60.0, 0.0200."""
+    if x is None:
+        return "—"
+    x = float(x)
+    if x == 0 or not math.isfinite(x):
+        return f"{x:g}" if not math.isfinite(x) else "0"
+    return f"{x:.{max(0, 2 - math.floor(math.log10(abs(x))))}f}"
+
+
+def _row_unit(rows, name: str) -> str:
+    """The unit at the end of a reading's row (its left channel, else its right): 'dB' of '-103.0 dB'."""
+    for row in rows or []:
+        if row and row[0] == name:
+            for cell in row[1:3]:
+                words = str(cell).split(",")[0].split()
+                if len(words) >= 2:
+                    try:
+                        float(words[-1].replace("−", "-"))
+                    except ValueError:
+                        return words[-1]
+    return ""
+
+
+def _verdict_lines(v, rows) -> List[str]:
+    """The readings command's verdict: the grade (PASS, MARGINAL or FAIL), then what decided it: the measurement's own
+    limit, each rule read with its state, the limit curve, and each rule not read. No verdict: nothing."""
+    if not v:
+        return []
+    out = ["FAIL" if not v.get("pass") else "MARGINAL" if v.get("marginal") else "PASS"]
+    chans = lambda vals, unit: " (" + ", ".join(f"{c} {_num(vals[c])}" for c in ("L", "R") if c in vals) + (f" {unit}" if unit else "") + ")" if vals else ""
+    own = v["own"] if "own" in v else v.get("pass")        # with rules or a curve beside it, the verdict keeps its own apart
+    if own is not None and v.get("limit") is not None:
+        unit = _row_unit(rows, v.get("metric"))
+        out.append(f"{v.get('metric')}, limit {_num(v['limit'])}{' ' + unit if unit else ''}: {'pass' if own else 'fail'}"
+                   + chans(v.get("values") or {}, unit))
+    names = {row[0] for row in rows or [] if row}
+    unread = []
+    for x in v.get("more") or []:
+        if x.get("state") == "not read":
+            unread.append(x)
+            continue
+        unit = x.get("unit") or ""
+        bound = ", ".join(([f"at least {_num(x['min'])}"] if x.get("min") is not None else [])
+                          + ([f"at most {_num(x['max'])}"] if x.get("max") is not None else [])) + (f" {unit}" if unit else "")
+        out.append(f"{x.get('reading')}, {bound}: {x.get('state')}" + chans(x.get("values") or {}, unit))
+    cv = v.get("curve")
+    if cv:
+        out.append(f"limit curve {cv.get('name') or ''}: {'held' if cv.get('pass') else 'broken'}".replace("curve :", "curve:"))
+    for x in unread:
+        why = "no reading of that name in this run" if x.get("reading") not in names else "not read on the channels graded"
+        out.append(f"{x.get('reading')}: not read: {why}")
+    return out
+
+
 CLI_EPILOG = """examples:
   python -m app.client status                         is the analyzer connected, at what rate, are the outputs on
   python -m app.client new-project "First look"       a project to keep the runs in (a run needs one open)
@@ -868,7 +925,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("schema", help="every setting: its choices or range, unit, default, and what a change does")
     sub.add_parser("settings", help="the settings as they stand")
     p = sub.add_parser("set", help="change settings: set thd.freq=1000 thd.level=-6 path.chan=Both")
-    p.add_argument("pairs", nargs="+", metavar="group.key=value", help="as many as wanted; the whole set is checked before any applies")
+    p.add_argument("pairs", nargs="+", metavar="group.key=value", help="as many as wanted; the whole set is checked before any applies. Values are JSON where they parse; a text setting takes what is typed as text")
     sub.add_parser("undo", help="take back the last change of settings")
     sub.add_parser("redo", help="put back what undo took back")
     p = sub.add_parser("revert", help="one measurement's settings back to those of the run on show")
@@ -973,8 +1030,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 g, dot, key = k.partition(".")
                 if not eq or (a.cmd == "set" and not (dot and key)):
                     ap.error(f"{pair!r}: " + ("group.key=value" if a.cmd == "set" else "key=value"))
-                groups.setdefault(g, {})[key] = _parse_value(v)
-                flat[k] = _parse_value(v)
+                val = _parse_value(v)
+                if a.cmd == "set" and getattr(ST.SCHEMA.get(g, {}).get(key), "type", None) == "text" and not isinstance(val, str):
+                    val = v                            # a text setting takes what was typed as text: model 300, operator 1e3
+                groups.setdefault(g, {})[key] = val
+                flat[k] = val
             out = c.set(**groups) if a.cmd == "set" else c.window(a.command, **flat)
         elif a.cmd == "connect":
             out = c.connect(demo=True if a.demo else None, rate=a.rate)
@@ -1018,9 +1078,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"{r['measurement']} {r['runId']}: {r['summary']}")
             for row in r["rows"]:
                 print(f"  {row[0]:<{width}}  {row[1]:>16}  {row[2]:>16}")
-            if r["verdict"]:
-                v = r["verdict"]
-                print(f"  {'PASS' if v['pass'] else 'FAIL'}: {v['metric']} limit {v['limit']}")
+            for line in _verdict_lines(r["verdict"], r["rows"]):
+                print("  " + line)
             for chk in r["checks"]:
                 print(f"  [{chk['level']}] {chk['text']}")
             return 0
