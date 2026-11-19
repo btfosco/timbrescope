@@ -1429,7 +1429,9 @@ def test_a_step_recorded_after_the_last_round_keeps_its_marginal_grade_in_each_e
     last: a run that passes inside its margin reads marginal in every round, and each round counts it."""
     c = _amp_series(tmp_path)
     try:
-        # a limit on the noise run's DC that every run passes inside its margin: each noise run is marginal
+        # a limit on the noise run's DC that every run passes inside its margin: each noise run is marginal (limits on:
+        # a step graded with them off has no verdict in force, and counts neither way)
+        c.patch_settings({"limits": {"on": True}})
         c.set_limit_rules([{"meas": "noise", "reading": "DC", "min": -1000, "max": 1000, "margin": 5000}])
         levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
             {"id": "a", "label": "0.5 V", "short": "0.5 V", "volts": 0.5}, {"id": "b", "label": "1 V", "short": "1 V", "volts": 1.0}]}}
