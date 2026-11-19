@@ -2075,6 +2075,36 @@ def test_the_state_and_the_level_answers_say_which_entries_a_run_at_every_level_
 
 
 # -- a Continue names the prompt it answers ---------------------------------------------------------------------------------
+def test_a_continue_naming_a_prompt_the_job_never_showed_is_not_told_the_prompt_changed(app):
+    """api-03-b2-1: a Continue naming prompt 7 while the job waited at its first was told the prompt "changed since it was
+    read": no prompt 7 was ever shown. A number the job never showed says so; one already answered says the prompt changed."""
+    c, ctl, tmp = app
+    device_project(c, ctl, device="Power amplifier", load=4.0)
+    rec = c.save_recipe({"name": "Two stops", "session": {"dut": "device"},
+                         "steps": [{"meas": "thd", "name": "Gain into 8 ohms", "load": 8, "base": "defaults",
+                                    "ask": "Turn the amplifier's volume control to its lowest setting.",
+                                    "settings": {"thd": {"level": -20, "fft": 8192}}}]})
+    job = c.run_recipe(rec["id"], every=False)
+    j = c.wait(job["id"], 60)
+    assert j["state"] == "waiting" and j["prompt"]["n"] == 1
+    url = f"/api/v1/jobs/{job['id']}/continue"
+    for n in (7, 0, -1):
+        e = refused(c.request, "POST", url, {"by": "the script", "prompt": n})
+        assert (e.status, e.code) == (409, "prompt_changed"), n
+        assert f"has shown no prompt {n}: the one up is prompt 1" in e.message and "changed since" not in e.message, e.message
+        assert j["prompt"]["text"] in e.message and "Nothing was carried on" in e.message
+    assert c.job(job["id"])["state"] == "waiting" and c.job(job["id"])["prompt"]["n"] == 1
+    assert c.request("POST", url, {"by": "the window: the 8 ohm load is on", "prompt": 1})["state"] == "running"
+    j = c.wait(job["id"], 60)
+    assert j["state"] == "waiting" and j["prompt"]["n"] == 2
+    e = refused(c.request, "POST", url, {"by": "the script", "prompt": 1})
+    assert e.code == "prompt_changed" and "changed since it was read: prompt 1 was answered already" in e.message
+    e = refused(c.request, "POST", url, {"by": "the script", "prompt": 3})
+    assert "has shown no prompt 3: the one up is prompt 2" in e.message
+    c.cancel(job["id"])
+    c.wait(job["id"], 60)
+
+
 def test_a_second_continue_for_a_stop_already_answered_never_answers_the_next_prompt(app):
     """Two callers answer one stop a moment apart (the window and a script): the first carries the job on, and the job at
     once stops again with the step's own instruction. The second, sent for the load swap, names that stop's prompt: it is

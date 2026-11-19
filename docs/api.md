@@ -599,7 +599,8 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   `prompt` is the number of the prompt answered, the `prompt.n` that was shown to them (each stop of a job has the next
   number, from 1): a Continue for a prompt no longer up (a second Continue for a stop already answered, from the window
   and a script both) is `409 prompt_changed`, its message quoting the prompt now up, and nothing is carried on, logged or
-  kept from its `answer`; without `prompt` it is `400 bad_request`. The Python client's `continue_job` reads the prompt
+  kept from its `answer`; a number the job never showed (above the one up, or below 1) is refused the same way, its
+  message saying the job showed no such prompt; without `prompt` it is `400 bad_request`. The Python client's `continue_job` reads the prompt
   up now when it is given none: a script that showed a prompt to a person passes the `n` it showed. `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
   kept, at most 200 characters, in the log line "Continued by …" and its `by`). A Continue without a usable one is never
   refused: it is recorded as the project's operator
@@ -2954,7 +2955,7 @@ shown to a person.
 | 400 | `empty_sequence` | `POST /sequence` without its list of measurements |
 | 400 | `bad_command` | `POST /window` with a command the window doesn't have |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
-| 409 | `prompt_changed` | continue named a prompt (`prompt`, its `prompt.n`) that is no longer up: the job asks something else now (the message quotes it), and nothing was carried on |
+| 409 | `prompt_changed` | continue named a prompt (`prompt`, its `prompt.n`) that isn't the one up: one answered already, so the job asks something else now, or a number the job never showed (the message says which, and quotes the prompt up); nothing was carried on |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
 | 409 | `hookup_changed` | the hookup confirmation's `key` isn't the hookup's now: it changed since its checks were read (the message says what differs); nothing is recorded |
 | 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` or without its `key` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user); or a job's Continue without the `prompt` it answers |

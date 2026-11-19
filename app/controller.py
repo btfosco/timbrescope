@@ -5922,10 +5922,17 @@ class Controller:
                 raise ApiError(404, "no_such_job", f"No job {jid}.")
             if job.state != "waiting":
                 raise ApiError(409, "not_waiting", f"Job {jid} isn't waiting for anything (it is {job.state}).")
-            if prompt is not None and prompt != (job.prompt or {}).get("n"):
-                # the Continue was meant for another stop (one already answered): nobody has read this one yet
-                raise ApiError(409, "prompt_changed", f"Job {jid}'s prompt changed since it was read: it now asks: "
-                                                      f"“{(job.prompt or {}).get('text', '')}” Nothing was carried on.")
+            up = (job.prompt or {}).get("n")
+            if prompt is not None and prompt != up:
+                asks = f"“{(job.prompt or {}).get('text', '')}”"
+                if isinstance(up, int) and 1 <= prompt < up:
+                    # the Continue was meant for another stop (one already answered): nobody has read this one yet
+                    raise ApiError(409, "prompt_changed", f"Job {jid}'s prompt changed since it was read: prompt {prompt} "
+                                                          f"was answered already, and it now asks (prompt {up}): {asks} "
+                                                          "Nothing was carried on.")
+                # a number this job never showed: nothing changed, the Continue names none of its prompts
+                raise ApiError(409, "prompt_changed", f"Job {jid} has shown no prompt {prompt}: the one up is prompt {up}, "
+                                                      f"which asks: {asks} Nothing was carried on.")
             who, how = self._continued_by(by)
             job.answer = None if answer is None else str(answer).strip()[:200]
             job.continued_by = who
