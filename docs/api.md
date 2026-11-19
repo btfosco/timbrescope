@@ -2336,9 +2336,10 @@ from the step before; a 1:1 pair is 3.01 dB under its level), `stopped` naming w
 ends are peak as a sine too: a 1:1 pair at `outW` 1 puts 0.5 W into the load. Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
 window and count only where they stand clear of their floor by a gate (6 dB at the least) that rises with the tests the
 measurement makes, every product, channel and step of a sweep counted together, set for noise alone to make a product in
-about 1 measurement in 1000 (measured, 1 to 3 in 1000): with 32 clean bins read beside each product, on two channels at
-one level about 8.9 dB for CCIF, 9.6 dB for four pairs and 10.3 dB for SMPTE's twelve, about 12 dB across a 21-step
-SMPTE sweep, less where more clean bins are read
+no more than about 1 measurement in 1000 (measured on clean pairs, 1 to 8 in 10,000): on two channels at one level
+about 8.9 dB for CCIF, 9.6 dB for four pairs and 10.3 dB for SMPTE's twelve, about 12 dB across a 21-step SMPTE sweep,
+higher for a product with fewer than 32 clean bins beside it and never lower for one with more (the floor model
+under-rates the scatter of a median of more bins: lowered there, the gate let noise through 1.3 to 2.6 times as often)
 (each product's `seenDb` is its own gate, a channel's `seenDb` the largest used); the noise beside a product is the median of the clean bins either side of its
 lobe (every tone, product and harmonic left out, the window widened until it holds enough), and a product lying on a
 harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is the tone's own harmonic (against frequency the upper

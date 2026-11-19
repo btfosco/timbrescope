@@ -578,17 +578,21 @@ def seen_gate(n_tests: int, averages: int = 1, window_name: str = WINDOW, noise_
     floor estimate's scatter are in (measure.ratio_gate), the latter from the `noise_bins` clean bins the product's noise
     was read from (_read). At 1 % a block and channel, a lognormal floor and the scatter of 32 bins assumed where the
     noise came from 8 to 16, a clean device showed a noise-made product in 2 % of single runs and a third to a half of
-    default sweeps."""
+    default sweeps. More than 2 x NOISE_SPAN bins never lowers the gate: the model holds at 32 (checked on noise, 0.9
+    to 1 times the rate asked) but under-rates the scatter of a median of more (1.3 to 1.5 times at 64 bins, up to 2.6
+    at 128), and at 48 kHz on 65k most of SMPTE's products read 63, so a clean device showed a noise-made product in
+    0.18 % of blocks for 0.1 %; a median of more bins only scatters less, so the 32-bin gate holds for them."""
     lobe = M._LOBE[window_name]
+    noise_bins = min(max(1, int(noise_bins)), 2 * NOISE_SPAN)
     false = round(IMD_FALSE / max(1, n_tests), 12)
     nu = round(M.lobe_dof(window_name, 2 * lobe + 1, max(1, averages)), 6)
     if max(1, averages) == 1:
         # one spectrum: the floor is the median of exponential bins, whose low tail (what lets noise through) is far
         # heavier than measure.ratio_gate's lognormal at these rates: it let 2 to 2.5 times IMD_FALSE through
         one_sided = sum(M.bin_correlation(window_name, d) ** 2 for d in range(0, 9))
-        g = _median_gate(false, nu, round(max(1.0, int(noise_bins) / one_sided), 4))
+        g = _median_gate(false, nu, round(max(1.0, noise_bins / one_sided), 4))
     else:
-        g = M.ratio_gate(false, nu, round(M.noise_rel_sd(window_name, max(1, int(noise_bins)), max(1, averages)), 6))
+        g = M.ratio_gate(false, nu, round(M.noise_rel_sd(window_name, noise_bins, max(1, averages)), 6))
     return max(SEEN, g - 1.0)
 
 
@@ -601,7 +605,8 @@ def _median_gate(false: float, nu: float, m: float) -> float:
     noise alone this seldom, the estimate being the median of m independent exponential bins over ln 2: m is the clean
     bins over the window's correlation (the one-sided sum measure.noise_rel_sd uses). The median's quantile u is
     Beta((m + 1) / 2, (m + 1) / 2), integrated over; checked against Monte Carlo on Blackman-Harris spectra (32 bins
-    beside the lobe, 1 % to 0.004 %): 0.91 to 0.97 times the rate asked; with 8 or 16 bins it lets through less."""
+    beside the lobe, 1 % to 0.004 %): 0.91 to 0.97 times the rate asked; with 8 or 16 bins it lets through less, with
+    64 or more it lets through more (1.3 to 2.6 times), so seen_gate never asks it for more than 32."""
     a = (m + 1) / 2
     u = 1.0 / (1.0 + np.exp(-_MEDIAN_Z))
     w = np.exp(a * np.log(u) + a * np.log1p(-u) - (2 * math.lgamma(a) - math.lgamma(2 * a)))   # Beta density x du/dz
@@ -625,7 +630,9 @@ def _read(sp: M.Spectrum, f: float, mask: Optional[np.ndarray] = None) -> Tuple[
     neighbouring sidebands filled a fixed window and read as noise: sidebands 70 dB clear read 'below the noise'). The
     count is the one seen_gate's scatter term assumes: stopped at a quarter of it (12 bins between SMPTE's masked
     sidebands at 192 kHz on 32k), the floor scattered more than the gate allows and a clean device read a noise-made
-    product in 6.6 % of runs, not 1 %. Where even the widest window holds fewer, the count is returned for seen_gate."""
+    product in 6.6 % of runs, not 1 %. The count is returned for seen_gate: where even the widest window holds fewer,
+    the gate rises; where the widened window holds more (63 for most of SMPTE's products at 48 kHz on 65k), it stays
+    the 32-bin gate."""
     lobe = M._LOBE[WINDOW]
     k = int(round(f / sp.bin_hz))
     a = max(k - 1, 1)
