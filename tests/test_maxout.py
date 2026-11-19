@@ -864,6 +864,24 @@ def test_the_confirmation_is_judged_by_the_distortion_held(sag):
         assert re.search(r"THD\+N read (2\.[5-9]|3\.[0-6])\d* %", warn[0]), warn[0]
 
 
+@pytest.mark.parametrize("sag", [0.0, 1.0])
+def test_a_run_read_again_names_the_band_its_held_reading_was_taken_with(sag):
+    """loads-06-b8-1: read again A-weighted, the result no longer finds 1 %, yet the confirm words gave the held THD+N
+    (read as the run was taken, unweighted) against 'the 1 % found' and 'the short-term figure', naming neither."""
+    fake = _Sagging(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.75, sag_db=sag)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, confirm="On")
+    r2 = MO.analyse(raw, ST.validate_patch(s, {"maxout": {"weight": "A"}}))
+    held = [c["text"] for c in r2["checks"] if c["text"].startswith(("Confirmed", "Held"))]
+    assert held, r2["checks"]
+    for t in held:
+        assert "no weighting" in t and "as the search ran" in t and "short-term figure" not in t, t
+    first = [c["text"] for c in r["checks"] if c["text"].startswith(("Confirmed", "Held"))]
+    assert first and not any("as the search ran" in t for t in first)             # as run, nothing to name
+
+
 @pytest.mark.parametrize("connected", [4.0, 8.0])
 def test_a_rating_into_another_load_is_compared_by_its_voltage_and_named(connected):
     """loads2-12: rated 50 W into 8 Ω, 4 Ω connected: '81 W ... −0.9 dB against rated' (by power it is +2.1 dB) and

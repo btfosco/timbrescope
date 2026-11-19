@@ -2235,7 +2235,9 @@ and read: `confirms` lists `{f, level, holdS, dropDb {L, R}, metricAgain {L, R}}
 the metric held, dB). The check says "Confirmed" only where the fundamental fell less than 0.5 dB and the metric held
 stands within 1 dB of the target; a held metric further over (3.1 % against the 1 % found) warns that the held maximum
 is lower than the short-term figure, since a clipped tone's fundamental moves far less than its clip level (a supply
-sagging 1 dB moves it about 0.2 dB); a fall of 0.5 dB or more warns too.
+sagging 1 dB moves it about 0.2 dB); a fall of 0.5 dB or more warns too. `metricAgain` is read as the run was taken,
+with the band, weighting and window the search ran with, and is not read again: where the run is read now with others,
+the check names the ones it was read with ("as the search ran").
 
 With a rated output given (`session.rated`, `session.ratedUnit`: watts or milliwatts into the load the Project page
 names, never one a recipe's step connected with none named, or volts), each channel also has
