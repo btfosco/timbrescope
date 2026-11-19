@@ -412,3 +412,138 @@ def test_a_search_that_can_t_read_its_metric_refuses_rather_than_climb(monkeypat
     monkeypatch.setattr(SW, "adaptive_n", lambda f, fs, n: n)            # an FFT that can't grow
     with pytest.raises(E.MeasureError, match=r"at 20 Hz THD\+N reads nothing on an FFT of 8192 points.*larger FFT"):
         go(amp(dut_clip_v=4.0, dut_knee=0.9), freq=20.0, startLevel=-30.0)
+
+
+def _thd_truth(target, gain=10.0, clip=12.0, knee=0.75, n=1 << 14, kk=341):
+    """The output (V RMS) where THD (H2 to H11, the harmonics alone) of the fake's knee clipper reaches `target` (a
+    ratio), computed apart from the app: a bin-centred sine through the same curve."""
+    t = np.arange(n)
+
+    def thd(a):
+        v = gain * a * math.sqrt(2) * np.sin(2 * np.pi * kk * t / n)
+        x = np.abs(v) / clip
+        y = np.sign(v) * clip * np.where(x > knee, knee + (1 - knee) * np.tanh((x - knee) / (1 - knee)), x)
+        Y = np.abs(np.fft.rfft(y)) / n * 2
+        return math.sqrt(sum(Y[kk * m] ** 2 for m in range(2, 12))) / Y[kk], Y[kk] / math.sqrt(2)
+    lo, hi = 0.01, 3.0
+    for _ in range(60):
+        m = math.sqrt(lo * hi)
+        lo, hi = (m, hi) if thd(m)[0] < target else (lo, m)
+    return thd(lo)[1]
+
+
+def test_thd_with_no_harmonic_over_its_floor_is_under_it_not_unresolved():
+    """loads2-25: THD read -inf where no harmonic stood above the noise, and the search took that for 'unresolved, the
+    tone too close to DC' and judged by THD+N: a 20 dB amplifier with 20 mV of its own noise (THD+N never under 0.2 %)
+    read 'at most 52 µW', '2.26 W / 102 mW' or 'at most 49 µW' at 0.1 % THD by the seed, driven to 0 dBV (7 % THD) on
+    the way; true 7.01 V, 6.14 W. -inf is a reading under THD's floor; NaN (harmonics unread) still lets THD+N stand in."""
+    from types import SimpleNamespace
+    v, by = MO._judge(SimpleNamespace(thd_db=-math.inf, thdn_db=-30.0), "THD")
+    assert by == "THD" and v < -60.0
+    assert MO._judge(SimpleNamespace(thd_db=float("nan"), thdn_db=-30.0), "THD") == (-30.0, "THD+N")
+    assert MO._readable(SimpleNamespace(thd_db=-math.inf, thdn_db=float("nan")), "THD")
+    truth = _thd_truth(0.001)
+    assert truth == pytest.approx(7.01, abs=0.01)
+    for seed in (1, 2, 3):
+        raw, r, s = go(amp(dut_knee=0.75, dut_noise=20e-3, seed=seed), metric="THD", target=0.1, fft=16384)
+        L = r["channels"]["L"]
+        assert L["reached"] and 20 * math.log10(L["volts"] / truth) == pytest.approx(0.0, abs=0.2), (seed, L)
+        assert r["judgedByThdn"] == [] and not any("too close to DC" in c["text"] for c in r["checks"])
+        assert "THD+N judged" not in str(r)
+        # never more than one coarse step past the crossing: the ceiling (0 dBV, 7 % THD) isn't visited
+        assert max(st["dbv"] for st in r["steps"]) <= L["genDbv"] + MO.COARSE_DB + 0.01, (seed, [st["dbv"] for st in r["steps"]])
+
+
+def test_thd_on_a_clean_device_names_no_false_cause():
+    """loads2-25 (loads2-9): with 3 mV of noise or none the figure was right, but a check said THD 'couldn't be resolved
+    (the tone sits too close to DC)' with the tone on bin 171, and the Search tile said THD+N judged."""
+    for noise, target in ((0.0, 1), (3e-3, 0.1)):
+        raw, r, s = go(amp(dut_knee=0.75, dut_noise=noise), metric="THD", target=target)
+        L = r["channels"]["L"]
+        assert L["reached"] and 20 * math.log10(L["volts"] / _thd_truth(target / 100)) == pytest.approx(0.0, abs=0.2)
+        assert r["judgedByThdn"] == [] and not any("too close to DC" in c["text"] for c in r["checks"])
+
+
+def test_thd_whose_floor_lies_over_the_target_gives_at_most():
+    """Where THD's floor at the highest level read under the target lies over the target, where THD passed it can't be
+    told: the maximum is at most the next level's output, said so with the floor, never a crossing it didn't measure."""
+    raw, r, s = go(amp(dut_knee=0.75, dut_noise=100e-3), metric="THD", target=0.1)
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["why"] == "THD floor" and L["floorDb"] > -60.0 and L["at"] > -60.0
+    assert L["volts"] >= _thd_truth(0.001)                                   # an upper bound, and true
+    assert r["summary"].startswith("Maximum output at 0.1 % THD: at most ")
+    assert readings_rows("maxout", r)[0][1].startswith("at most ")
+    assert any(c["text"].startswith("IN L: at 1000 Hz THD's floor (") and "at most the figure given" in c["text"] for c in r["checks"])
+    assert not any("didn't reach" in c["text"] for c in r["checks"])
+    # a step under its floor by the analysis' own reading is a bound, an unresolved one is THD+N standing in
+    assert MO._step_value({"thd": None, "thdn": -30.0, "harmonicsUnread": True}, "thd", -60.0) == (-30.0, False)
+    assert MO._step_value({"thd": None, "thdn": -30.0, "thdFloor": -55.0}, "thd", -60.0) == (-55.0, True)
+    assert MO._step_value({"thd": -57.5, "thdn": -30.0, "thdFloor": -51.3}, "thd", -60.0) == (-51.3, True)   # a noise bin, under the floor
+    assert MO._step_value({"thd": -45.0, "thdn": -30.0, "thdFloor": -51.3}, "thd", -60.0) == (-45.0, False)
+
+
+class _Uneven(FakeAnalyzer):
+    """OUT R reaches the device 6 dB down (a balance control off centre): the right channel needs 6 dB more to clip."""
+    def _process(self, out, delay, started, frames_before, rng):
+        from qa403 import protocol as P
+        l, r_ = (a.copy() for a in P.deinterleave_out(out))
+        return super()._process(P.interleave_out(l, r_ * 0.5), delay, started, frames_before, rng)
+
+
+def test_the_compression_flag_is_each_channels_own():
+    """loads2-26: the gain's fall was kept per step, the larger of the two, and read for both channels: at 8 kHz (H3 out
+    of the band, so only the backstop stops the search) with R 6 dB lower in gain, R read 'at most 1.09 W' and L's
+    1.01 dB fall, its own gain having fallen 0.13 dB; its maximum is the same 3.69 W, reached 6 dB later."""
+    fake = _Uneven(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=26.0, dut_clip_v=12.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, freq=8000.0, startLevel=-40.0)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["why"] == "compression" and L["watts"] == pytest.approx(3.69, rel=0.02)
+    # R's own maximum, found by its own fall 6 dB further up, never L's figure or L's fall
+    assert R["watts"] == pytest.approx(3.69, rel=0.05) and R["watts"] > 2.0 and R["genDbv"] > L["genDbv"] + 5.0
+    assert "1.09 W" not in r["summary"]
+    for st in raw.meta["steps"]:
+        comp = st.get("compressed")
+        assert comp is None or isinstance(comp, dict)
+        if comp and st["dbv"] <= L["genDbv"] + 0.01:
+            assert set(comp) == {"L"}                                     # where L fell first, R hadn't
+    rstep = min((st for st in raw.meta["steps"] if (st.get("compressed") or {}).get("R")), key=lambda st: st["dbv"])
+    assert R["why"] == "compression" and R["compressedDb"] == pytest.approx(rstep["compressed"]["R"], abs=0.01)
+    assert R["genDbv"] == pytest.approx(rstep["dbv"], abs=0.01)
+    # a run kept before: one figure a step, the larger drop, applied to both channels as it was
+    import copy
+    old = copy.deepcopy(raw)
+    for st in old.meta["steps"]:
+        if st.get("compressed"):
+            st["compressed"] = max(st["compressed"].values())
+    r_old = MO.analyse(old, s)
+    assert r_old["channels"]["R"]["why"] == "compression" and r_old["channels"]["R"]["genDbv"] == pytest.approx(L["genDbv"], abs=0.01)
+    assert MO._compressed({"compressed": 1.2}, "R") == 1.2 and MO._compressed({"compressed": {"L": 1.2}}, "R") is None
+
+
+def test_a_channel_with_no_signal_is_left_out_and_named():
+    """loads2-1: both channels played, IN R getting nothing (a dead channel, a mono amplifier): its noise read THD+N
+    +30 dB, over the target at every level, so the search judged by the worse channel came down to -78 dBV, where the
+    noise in the gain readings tripped the compression flag for both: 'at most 0 W / at most 0 W', nothing saying IN R
+    had no signal. L's maximum at 1 % is 1.05 W."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": None}, dut_gain_db=20.0, dut_clip_v=12.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["reached"] and 10 * math.log10(L["watts"] / 1.05) == pytest.approx(0.0, abs=0.1)
+    assert R["why"] == "no signal" and R["dbv"] is None and R["watts"] is None and R["genDbv"] is None
+    assert r["noSignal"] == {"R": [1000.0]} and raw.meta["silent"] == [["R"]]
+    assert any(c["text"].startswith("IN R: no signal at any level tried") and "connected and working" in c["text"] for c in r["checks"])
+    assert not any("compressing" in c["text"] for c in r["checks"]) and "at most" not in r["summary"]
+    assert min(st["dbv"] for st in r["steps"]) >= -40.0
+    assert r["summary"].startswith("Maximum output at 1 % THD+N: 1.05 W / no signal")
+    rows = readings_rows("maxout", r)
+    assert rows[0][2] == "—"
+    # the burst likewise: the dead input doesn't steer it
+    raw, r, s = go(qa, mode="Burst")
+    assert r["channels"]["L"]["burst"]["reached"] and r["channels"]["R"]["burst"]["why"] == "no signal"
+    assert raw.meta["burst_silent"] == ["R"]

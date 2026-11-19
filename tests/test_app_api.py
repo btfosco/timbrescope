@@ -70,7 +70,7 @@ def test_the_whole_workflow_through_the_api(app):
     with pytest.raises(ClientError) as e:
         c.run("thd")
     assert e.value.code == "hookup_not_confirmed" and e.value.status == 409
-    h = c.confirm_hookup(by="test: simulated balanced loopback")
+    h = c.confirm_hookup(key=c.hookup()["key"], by="test: simulated balanced loopback")
     assert h["confirmed"] and h["confirmedBy"].startswith("test")
     j = c.run("thd", wait=True)
     assert j["state"] == "done" and j["results"][0]["verdict"]["metric"] == "THD+N"
@@ -105,7 +105,7 @@ def test_the_whole_workflow_through_the_api(app):
 def test_live_and_state_following(app):
     c, ctl, srv, tmp = app
     c.connect(demo=True)
-    c.confirm_hookup(by="test")
+    c.confirm_hookup(key=c.hookup()["key"], by="test")
     s0 = c.state()
     c.live_start("thd")
     s1 = c.state(after=s0["rev"], timeout=10)
@@ -154,7 +154,9 @@ def test_the_command_line(app, capsys, monkeypatch):
     assert code == 0 and out["settings"]["thd"]["freq"] == 2000 and out["settings"]["thd"]["win"] == "Flat top"
     code, out = cli("run", "thd")
     assert code == 1 and out["error"]["code"] == "hookup_not_confirmed"
-    code, out = cli("confirm", "--by", "test")
+    code, out = cli("hookup")
+    assert code == 0 and out["checks"] and not out["confirmed"]
+    code, out = cli("confirm", "--by", "test", "--key", out["key"])
     assert code == 0 and out["confirmed"]
     code, out = cli("run", "thd", "--wait")
     assert code == 0 and out["state"] == "done"
@@ -184,7 +186,7 @@ def test_a_body_nobody_reads_doesnt_spoil_the_connection(app):
 def test_readings_overlays_selftest_and_quit(app):
     c, ctl, srv, tmp = app
     c.connect(demo=True)
-    c.confirm_hookup(by="test")
+    c.confirm_hookup(key=c.hookup()["key"], by="test")
     j1 = c.run("thd", wait=True)
     j2 = c.run("thd", wait=True)
     first = j1["runIds"][0]
@@ -219,7 +221,7 @@ def test_readings_overlays_selftest_and_quit(app):
 def test_run_names_and_saved_setups_over_http(app):
     c, ctl, srv, tmp = app
     c.connect()
-    c.confirm_hookup(by="pytest")
+    c.confirm_hookup(key=c.hookup()["key"], by="pytest")
     rid = c.run("thd", wait=True)["runIds"][0]
     assert c.set_run_name(rid, "unit 2, left")["name"] == "unit 2, left" and c.state()["runs"][-1]["name"] == "unit 2, left"
     assert c.presets() == {m: [] for m in c.presets()} and "thd" in c.presets()
@@ -240,7 +242,7 @@ def test_run_names_and_saved_setups_over_http(app):
 def test_runs_out_and_in_over_http(app):
     c, ctl, srv, tmp = app
     c.connect()
-    c.confirm_hookup(by="pytest")
+    c.confirm_hookup(key=c.hookup()["key"], by="pytest")
     rid = c.run("thd", wait=True)["runIds"][0]
     out = c.export_runs([rid], str(tmp / "one"))
     assert out["path"].endswith("one.qa403runs.zip") and out["runs"] == [rid]
@@ -256,7 +258,7 @@ def test_runs_out_and_in_over_http(app):
 def test_suspect_runs_recordings_and_the_whole_log_over_http(app):
     c, ctl, srv, tmp = app
     c.connect()
-    c.confirm_hookup(by="pytest")
+    c.confirm_hookup(key=c.hookup()["key"], by="pytest")
     rid = c.run("thd", wait=True)["runIds"][0]
     assert c.runs(suspect=True) == [] and [r["id"] for r in c.runs()] == [rid]
     wav = c.run_audio(rid, out=str(tmp / "run.wav"))
@@ -275,7 +277,7 @@ def test_suspect_runs_recordings_and_the_whole_log_over_http(app):
 def test_a_run_s_csv_a_file_the_app_made_and_the_preferences_over_http(app):
     c, ctl, srv, tmp = app
     c.connect()
-    c.confirm_hookup(by="pytest")
+    c.confirm_hookup(key=c.hookup()["key"], by="pytest")
     rid = c.run("thd", wait=True)["runIds"][0]
     text = c.run_csv(rid, out=str(tmp / "run.csv"))
     assert text.startswith(f"run,{rid},") and "harmonic,Hz" in text and (tmp / "run.csv").read_text(encoding="utf-8") == text
@@ -300,7 +302,7 @@ def test_the_client_hands_back_lists_bare_and_downloads_by_a_relative_path(app, 
     an absolute one: the app is a process of its own, and its current folder isn't the script's."""
     c, ctl, srv, tmp = app
     c.connect()
-    c.confirm_hookup(by="pytest")
+    c.confirm_hookup(key=c.hookup()["key"], by="pytest")
     gone = c.run("thd", wait=True)["runIds"][0]
     kept = c.run("thd", wait=True)["runIds"][0]
     c.delete_run(gone)
@@ -386,7 +388,7 @@ def test_a_misspelt_field_runs_nothing_and_a_recipe_with_one_is_neither_kept_nor
     on saving; the check said nothing."""
     c, ctl, srv, tmp = app
     c.connect(demo=True)
-    c.confirm_hookup(by="test")
+    c.confirm_hookup(key=c.hookup()["key"], by="test")
     with pytest.raises(ClientError) as e:
         c.request("POST", "/api/v1/recipes/quick/run", {"level": {"level": "one"}})
     assert e.value.code == "bad_request" and e.value.body["fields"] == ["level"] and "levels" in e.value.message
@@ -574,14 +576,14 @@ def test_a_confirmation_names_the_hookup_it_confirms_and_one_read_for_another_is
     st, e = _raw_confirm(srv, {"checks": [True] * 7, "by": "Sam, in chat: as you read it out"})
     assert st == 400 and e["code"] == "bad_request" and "key" in e["message"]
     assert c.hookup()["confirmed"] is False
-    # the client fills the key with the checks from one read, and a stale key it is given is refused
+    # the client sends the key of its last hookup() read, or the one it is given: a stale one is refused
     c.set(path={"pad": 20})
     stale = c.hookup()["key"]
     c.set(session={"load": 4, "ceiling": 12}, path={"pad": 0, "extL": -20, "mode": "Unbalanced"})
     with pytest.raises(ClientError) as x:
         c.confirm_hookup(by="Sam, in chat: as you read it out", key=stale)
     assert x.value.status == 409 and x.value.code == "hookup_changed" and "the load, from 8 Ω to 4 Ω" in x.value.message
-    assert c.hookup()["confirmed"] is False
+    assert c.hookup()["confirmed"] is False                         # read: the checks as they now are
     done = c.confirm_hookup(by="Sam, at the bench")
     assert done["confirmed"] and done["key"] == c.hookup()["key"] and len(done["checks"]) == len(c.hookup()["checks"])
     # a key read for this very hookup is taken over HTTP
@@ -589,6 +591,65 @@ def test_a_confirmation_names_the_hookup_it_confirms_and_one_read_for_another_is
     now = c.hookup()
     st, ok = _raw_confirm(srv, {"checks": [True] * len(now["checks"]), "key": now["key"], "by": "Sam, at the bench"})
     assert st == 200 and ok["confirmed"] and ok["key"] == now["key"]
+
+
+def test_a_change_of_the_loads_rating_after_the_checks_were_read_is_refused_not_confirmed(app):
+    """api-02-b2-1: the key left out the load's rating, which the load's check states with the volts it allows: the person
+    was read "rated for 0.05 W", the window made it 200 W, and the key read with the checks still confirmed the 200 W line;
+    a 0.1 W run then played. The rating is now part of the key: that confirmation is refused, and the run with it."""
+    c, ctl, srv, tmp = app
+    c.connect(demo=True)
+    c.set(session={"dut": "device", "device": "Power amp", "load": 8, "loadWatts": 0.05},
+          thd={"fft": 8192, "drive": "Output watts", "outW": 0.1})
+    h = c.hookup()
+    assert any("rated for 0.05 W" in t for t in h["checks"])
+    c.set(session={"loadWatts": 200})                                # meanwhile, at the window
+    now = c.hookup()
+    assert any("rated for 200 W" in t for t in now["checks"]) and now["key"] != h["key"]
+    st, e = _raw_confirm(srv, {"checks": [True] * len(h["checks"]), "key": h["key"], "by": "Sam, in chat: as you read it out"})
+    assert st == 409 and e["code"] == "hookup_changed", (st, e)
+    assert "the load's rating, from 0.05 W to 200 W" in e["message"]
+    assert c.hookup()["confirmed"] is False and ctl.hookup is None
+    with pytest.raises(ClientError) as x:
+        c.run("thd", wait=True)
+    assert x.value.code == "hookup_not_confirmed"
+    # a rating given or taken away is a change too; a confirmed hookup lapses with it, and the log says what changed
+    c.set(session={"loadWatts": 0.05})
+    ok = c.confirm_hookup(by="Sam, at the bench", key=c.hookup()["key"])
+    assert ok["confirmed"]
+    c.set(session={"loadWatts": 0})
+    assert c.hookup()["confirmed"] is False
+    assert any(x["text"].startswith("Hookup confirmation lapsed: the load's rating, from 0.05 W to not given") for x in c.log())
+    st, e = _raw_confirm(srv, {"checks": [True] * len(h["checks"]), "key": ok["key"], "by": "Sam, in chat"})
+    assert st == 409 and "the load's rating, from 0.05 W to not given" in e["message"], e
+
+
+def test_one_hookup_key_never_stands_for_two_sets_of_checks(app):
+    """The key is what a confirmation is checked against: two hookups whose checks (or lead) read differently must never
+    share one, whatever the settings (the load's rating was the one left out)."""
+    import random
+    c, ctl, srv, tmp = app
+    rnd = random.Random(7)
+    choices = {("session", "dut"): ["none", "device", "jig"], ("session", "device"): ["", "Amp", "x|pad 3"],
+               ("session", "load"): [0, 4, 8], ("session", "loadWatts"): [0, 0.05, 2, 200],
+               ("session", "rs"): [100, 220], ("session", "ceiling"): [0, 12],
+               ("path", "pad"): [0, 20], ("path", "extL"): [0, -20], ("path", "mode"): ["Balanced", "Unbalanced"],
+               ("path", "chan"): ["Both", "Left"]}
+    seen = {}
+    for _ in range(8):                                               # from a few hookups, each setting moved alone
+        base = {}
+        for (g, k), vals in choices.items():
+            base.setdefault(g, {})[k] = rnd.choice(vals)
+        for (g, k), vals in choices.items():
+            for v in vals:
+                try:
+                    ctl.patch_settings({**base, g: dict(base[g], **{k: v})})
+                except Exception:
+                    continue                                         # a combination the settings refuse
+                h = ctl.hookup_info()
+                said = (tuple(h["checks"]), h["lead"])
+                assert seen.setdefault(h["key"], said) == said, (h["key"], seen[h["key"]], said)
+    assert len(seen) > 30
 
 
 def test_the_command_line_confirms_with_the_key_it_was_given(app, capsys, monkeypatch):
@@ -603,6 +664,49 @@ def test_the_command_line_confirms_with_the_key_it_was_given(app, capsys, monkey
     assert json.loads(capsys.readouterr().out)["error"]["code"] == "hookup_changed" and not c.hookup()["confirmed"]
     assert C.main(["confirm", "--by", "Sam, at the bench", "--key", c.hookup()["key"]]) == 0
     assert json.loads(capsys.readouterr().out)["confirmed"]
+
+
+def test_the_client_confirms_the_checks_it_read_never_the_hookup_up_when_it_sends(app):
+    """api2-2 (again): the client filled the key in from a read made as it sent, so a script that printed the checks, saw
+    the window change the hookup, and then confirmed with no key confirmed the new checks nobody read. It now sends the key
+    of its own last hookup() read, and with none read it sends nothing."""
+    c, ctl, srv, tmp = app
+    c.connect(demo=True)
+    c.set(session={"dut": "device", "device": "Amp", "load": 0})
+    a = Client(srv.url, srv.token)
+    h = a.hookup()                                                   # read out to the person
+    c.set(session={"load": 4}, path={"extL": -20, "mode": "Unbalanced"})    # meanwhile, at the window
+    assert len(c.hookup()["checks"]) != len(h["checks"])
+    with pytest.raises(ClientError) as x:
+        a.confirm_hookup(by="Sam, in chat: as you read it out")
+    assert x.value.status == 409 and x.value.code == "hookup_changed" and "the load, from none to 4 Ω" in x.value.message
+    assert c.hookup()["confirmed"] is False and ctl.hookup is None
+    # a client that never read the checks has nothing to confirm: refused before anything is sent
+    fresh = Client(srv.url, srv.token)
+    with pytest.raises(ClientError) as x:
+        fresh.confirm_hookup(by="Sam, in chat")
+    assert x.value.status == 400 and x.value.code == "bad_request" and "hasn't read the hookup's checks" in x.value.message
+    assert "Nothing was sent" in x.value.message and c.hookup()["confirmed"] is False
+    assert not any(e["text"].startswith("Hookup confirmed") for e in c.log())
+    # read again, the checks as they now are: confirmed
+    n = len(a.hookup()["checks"])
+    done = a.confirm_hookup(by="Sam, in chat: as you read it out")
+    assert done["confirmed"] and len(done["checks"]) == n
+
+
+def test_the_command_line_needs_the_key_and_the_prompt_it_was_shown(app, capsys, monkeypatch):
+    """The command line's confirm and continue run in a process of their own, which read nothing: without --key or
+    --prompt they would confirm the hookup, or answer the prompt, up when they are sent. Both are required."""
+    c, ctl, srv, tmp = app
+    from app import client as C
+    monkeypatch.setattr(C.Client.__init__, "__defaults__", (None, None, tmp / "api.json", 30.0))
+    c.connect(demo=True)
+    for argv in (["confirm", "--by", "Sam, at the bench"], ["continue", "j0001", "--by", "Sam, at the bench"]):
+        with pytest.raises(SystemExit) as x:
+            C.main(argv)
+        assert x.value.code == 2, argv
+        assert ("--key" if argv[0] == "confirm" else "--prompt") in capsys.readouterr().err
+    assert not c.hookup()["confirmed"]
 
 
 def test_how_many_checks_a_hookup_has_as_the_docs_give_them(app):

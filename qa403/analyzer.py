@@ -9,6 +9,10 @@
   ceiling's (a sine's at 0 dBV unless armed higher) is refused, whatever its shape; with a balanced output each leg
   plays half;
 - after any error during a tone the output is flushed with silence where possible and disarmed;
+- a block that played and read more than INPUT_PEAK_LIMIT_V at the peak on an analyzer input disarms the output as soon
+  as it is read (input_over says which input and how much), and nothing plays again until the caller clears it, after
+  the hookup has been confirmed afresh: a level typed at the generator into a gain not yet measured can't be checked
+  before it plays, but it isn't let play on;
 - the input never reaches 0 dBV within VIA6_S of the attenuator coming out: from an attenuated range (+24 dBV and up)
   it goes through +6 dBV and waits there, and from a lower range it waits out what is left. Otherwise the analyzer
   produces a burst on both inputs about a second later (docs/protocol.md);
@@ -21,6 +25,7 @@
 Nothing here knows about high voltage: keeping anything above +/-50 V away from the inputs stays with whoever wires the bench."""
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -40,8 +45,33 @@ CEILING_TOLERANCE = 1e-6       # a peak this much over the ceiling (relative) is
                                 # (looped or not) agree within it; 0.00001 dB
 OVERLOAD_FRACTION = 0.999       # ADC counts this close to full scale mean the input clipped
 WIRINGS = ("unbalanced", "balanced")
+INPUT_PEAK_LIMIT_V = 40.0       # peak, DC included, on an analyzer input: they take 40 V RMS (56 V at the peak, DC included)
+INPUT_OVER_MARGIN = 1.02        # a block reading this much over it stops the outputs (sweeps and searches aim at it exactly)
 RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
 _RATE_CHANGED_AT: Dict[str, float] = {}   # per analyzer serial: when this process last changed its sample rate
+REACH_WINDOW_S = 0.1            # what a run reached (QA403.reach): the highest RMS over this long
+
+
+def top_rms(x: np.ndarray, fs: int) -> float:
+    """The highest RMS, volts, over any REACH_WINDOW_S of x, its mean taken off (the analyzer's own offset is not the
+    device's). Each window is Hann-weighted and they overlap by half, so a low tone that doesn't fit a window a whole
+    number of times reads its own RMS (within 0.01 dB from 33 Hz up) rather than what the window's ends add or leave out."""
+    x = np.asarray(x, dtype=float)
+    if x.size == 0:
+        return 0.0
+    x = x - x.mean()
+    sq = x * x
+    win = max(16, int(REACH_WINDOW_S * fs))
+    if sq.size <= win:
+        w = np.hanning(sq.size + 2)[1:-1]
+        return float(np.sqrt(sq @ w / w.sum()))
+    w = np.hanning(win + 2)[1:-1]
+    top = float(sq[-win:] @ w)                      # the block's end: a window ending there
+    for off in (0, win // 2):
+        k = (sq.size - off) // win
+        if k:
+            top = max(top, float((sq[off:off + k * win].reshape(k, win) @ w).max()))
+    return float(np.sqrt(top / w.sum()))
 
 
 @dataclass
@@ -61,6 +91,32 @@ class Recording:
     block_start: int = 0                  # where the block starts in the played stream, in frames (for phase readings)
     since_change_s: Optional[float] = None  # from the last input-range change to the stream's start, seconds on the analyzer's
                                             # clock: the block's first frame came this plus block_start / fs after the change
+    over_input: bool = False              # an input read past INPUT_PEAK_LIMIT_V in it: the outputs were disarmed after it
+
+
+def input_peaks(raw_l: np.ndarray, raw_r: np.ndarray, input_range: int, cal: Tuple[float, float]) -> Tuple[Tuple[float, bool], ...]:
+    """Per input, from its raw ADC counts: the largest |volts| on the analyzer's input itself (before any gain or
+    divider in front of it is taken out, DC included), and whether it clipped there (then the input carried that or
+    more)."""
+    out = []
+    for x, c in ((raw_l, cal[0]), (raw_r, cal[1])):
+        top = float(np.abs(x).max(initial=0))
+        out.append((float(P.adc_to_volts(np.array([top]), input_range, c)[0]), top >= OVERLOAD_FRACTION * P.FULL_SCALE))
+    return tuple(out)
+
+
+def input_over_of(peaks: Tuple[Tuple[float, bool], ...]) -> Optional[dict]:
+    """{channel, peakV, read, words} when an input read past INPUT_PEAK_LIMIT_V (with INPUT_OVER_MARGIN), the higher
+    one named first; None otherwise. peaks: input_peaks'."""
+    over = [(v, clip, c) for c, (v, clip) in zip("LR", peaks) if v > INPUT_PEAK_LIMIT_V * INPUT_OVER_MARGIN]
+    if not over:
+        return None
+    over.sort(reverse=True)
+    say = lambda v, clip: (f"{v:.0f}" if v >= 999.5 else f"{v:.3g}") + " V peak" + (" or more (it clipped)" if clip else "")
+    read = " and ".join(f"IN {c} {say(v, clip)}" if k else f"IN {c} read {say(v, clip)}" for k, (v, clip, c) in enumerate(over))
+    words = (f"{read}, more than the {INPUT_PEAK_LIMIT_V:g} V peak this app lets the analyzer's inputs take: the "
+             "outputs were silenced.")
+    return {"channel": over[0][2], "peakV": round(over[0][0], 3), "read": read, "words": words}
 
 
 class QA403:
@@ -85,6 +141,13 @@ class QA403:
         self.settle_s = settle_s              # wait after an input-range change before recording
         self.via6_s = via6_s                  # minimum time between the attenuator coming out and 0 dBV; None: no wait
         self.ceiling_dbv: Optional[float] = None
+        # Set when a block that played read past INPUT_PEAK_LIMIT_V on an input ({channel, peakV, words}): the output is
+        # disarmed then, and stays refused (armed False, NotArmed with the words) until the caller sets it back to None,
+        # which it does only once the hookup has been confirmed again: arm() alone doesn't clear it.
+        self.input_over: Optional[dict] = None
+        # While a block with a signal is in flight (handed to the analyzer and not yet back): when it ends, on
+        # time.monotonic(); None otherwise. Disarming doesn't stop a block in flight: it plays to its end (see playing).
+        self._playing_until: Optional[float] = None
         self.output_wiring = "unbalanced"     # set by arm()
         if input_wiring not in WIRINGS:
             raise ValueError(f"input wiring {input_wiring!r}: choose one of {WIRINGS}")
@@ -124,6 +187,36 @@ class QA403:
         self._ka_thread: Optional[threading.Thread] = None
         self._ka_stop = threading.Event()
         self._pings_off_in = None             # the live session in which a ping failed: no more pings during it
+        # What every block read since reach_reset() reached, per input ("L", "R"): {"rmsV": the highest RMS at the
+        # device (top_rms, after the gain before the inputs), "peakV": the largest peak on the analyzer's input itself,
+        # DC included}. Single acquisitions and live blocks alike, kept or not: probes, retakes and regulating tries too.
+        self.reach: Dict[str, Dict[str, float]] = {}
+        self._reach_lock = threading.Lock()
+
+    # -- what the inputs read ---------------------------------------------------------------------------------------
+    def reach_reset(self) -> None:
+        """Start counting what the inputs reach afresh (a run, or live mode, starting)."""
+        with self._reach_lock:
+            self.reach = {}
+
+    def reach_add(self, at_device: Tuple[np.ndarray, np.ndarray], at_inputs: Tuple[np.ndarray, np.ndarray]) -> None:
+        """Count a block read: (IN L, IN R) in volts at the device, and the same on the analyzer's inputs."""
+        fs = self.sample_rate
+        for c, d, i in zip("LR", at_device, at_inputs):
+            if d is None or i is None or len(d) == 0:
+                continue
+            rms, pk = top_rms(d, fs), float(np.abs(i).max())
+            with self._reach_lock:
+                r = self.reach.get(c) or {"rmsV": 0.0, "peakV": 0.0}
+                self.reach[c] = {"rmsV": max(r["rmsV"], rms), "peakV": max(r["peakV"], pk)}
+
+    def reach_summary(self) -> Dict[str, Dict[str, Optional[float]]]:
+        """What the inputs reached since reach_reset(), per input: {"rmsDbv": the highest RMS at the device, dBV (None
+        for silence), "peakV": the largest peak on the analyzer's input, volts}, to 3 decimals. {} if nothing was read."""
+        with self._reach_lock:
+            reach = {c: dict(r) for c, r in self.reach.items()}
+        return {c: {"rmsDbv": round(20 * math.log10(r["rmsV"]), 3) if r["rmsV"] > 0 else None,
+                    "peakV": round(float(r["peakV"]), 3)} for c, r in sorted(reach.items())}
 
     # -- connection -------------------------------------------------------------------------------------------------
     def connect(self) -> DeviceInfo:
@@ -366,7 +459,8 @@ class QA403:
     # -- arming -----------------------------------------------------------------------------------------------------
     def arm(self, ceiling_dbv: float = 0.0, output: str = "unbalanced") -> None:
         """Allow signals up to `ceiling_dbv` (RMS of a sine) at the device, for the output wiring the user confirmed:
-        "unbalanced" (OUT+ only) or "balanced" (OUT+ and OUT-). Call only after that hookup has been confirmed."""
+        "unbalanced" (OUT+ only) or "balanced" (OUT+ and OUT-). Call only after that hookup has been confirmed. After a
+        block read past the inputs' limit (input_over) nothing plays, armed or not, until input_over is set back to None."""
         self._need()
         if output not in WIRINGS:
             raise ValueError(f"output wiring {output!r}: choose one of {WIRINGS}")
@@ -408,12 +502,32 @@ class QA403:
 
     @property
     def armed(self) -> bool:
-        return self.ceiling_dbv is not None
+        return self.ceiling_dbv is not None and self.input_over is None
+
+    @property
+    def playing(self) -> bool:
+        """True while a block with a signal is in flight: handed to the analyzer and still playing. Disarming refuses
+        the next block but doesn't end this one, so only this says whether a single acquisition's signal is sounding
+        (a live session's is its own: LiveSession.running)."""
+        return getattr(self, "_playing_until", None) is not None
+
+    def _inputs_read(self, peaks: Tuple[float, float]) -> bool:
+        """After a block that played: an input past INPUT_PEAK_LIMIT_V disarms the output there and then (input_over).
+        True when it did."""
+        over = input_over_of(peaks)
+        if over is None:
+            return False
+        self.ceiling_dbv = None
+        if self.input_over is None:
+            self.input_over = over
+        return True
 
     def _check_ceiling(self, *at_device: np.ndarray, periodic: bool = False) -> None:
         """Refuse anything whose peak at the device, between its samples too (signals.true_peak_of: a waveform held to
         the ceiling on its samples alone runs up to 3 dB over it between them), is above the ceiling. One array per
         channel; periodic: each loops round and round (a live session's waveform)."""
+        if self.input_over is not None:
+            raise NotArmed(self.input_over["words"])
         if self.ceiling_dbv is None:
             raise NotArmed("The output isn't armed. Confirm the hookup, then arm it.")
         limit = np.sqrt(2) * 10 ** (self.ceiling_dbv / 20)   # the peak of a sine at the ceiling
@@ -504,10 +618,12 @@ class QA403:
         fs = self.sample_rate
         lead = signals.lead_frames(fs)
         freq = tone_hz
+        at_device = (out_l, out_r)
+        scale = self.out_scale
         if playing:
             self._no_playing()
             self._check_ceiling(out_l, out_r)
-            out_l, out_r = out_l * self.out_scale, out_r * self.out_scale       # volts on each leg, ahead of any attenuator
+            out_l, out_r = out_l * scale, out_r * scale                         # volts on each leg, ahead of any attenuator
             # the range from the waveform's true peak: a stimulus held to the ceiling on its samples still runs higher
             # between them, and the margin was set against samples
             self._set_output_range(self.output_range_for(float(max(signals.true_peak_of(out_l, periodic=False),
@@ -520,6 +636,16 @@ class QA403:
         self._sleep(self.settle_s - (self.clock() - self._input_changed_at))
         self.wait_for_clock()
         self.keepalive_if_due()
+        if playing:
+            # Again, right before it plays: the waits above can be seconds, and the output may have been disarmed (Outputs
+            # off, the hookup withdrawn), stopped by an input past its limit, or re-armed for something else meanwhile.
+            if self.input_over is not None:
+                raise NotArmed(self.input_over["words"])
+            if self.ceiling_dbv is None:
+                raise NotArmed("The output was disarmed while the analyzer waited to play: nothing played.")
+            if self.out_scale != scale:
+                raise NotArmed("The output's wiring or attenuator changed while the analyzer waited to play: nothing played.")
+            self._check_ceiling(*at_device)
         cal = self.calibration
         dac_r_db, dac_l_db = cal.dac_db[self.output_range]          # slot 0 (OUT R) takes the 'left' factor
         if self.capture_only:                          # zeros, whatever the calibration would make of silence
@@ -532,6 +658,8 @@ class QA403:
         told = self.on_capture
         if told is not None:
             told(len(out_l) / fs)                      # the block plays and records in real time: this long, near enough
+        if playing:
+            self._playing_until = time.monotonic() + len(out_l) / fs / self.pace
         try:
             data_in = self.transport.stream(data_out, stream_depth(fs)) if self.capture_only else self.transport.stream(data_out)
         except QA403Error:
@@ -539,6 +667,7 @@ class QA403:
                 self._after_failed_tone()
             raise
         finally:
+            self._playing_until = None
             if told is not None:
                 told(None)
         seconds = time.monotonic() - t0
@@ -548,12 +677,17 @@ class QA403:
         keep = slice(None) if keep_all else slice(start, start + n)
         # overload in what is returned: a spike in the lead-in or the dwell, thrown away, doesn't make a clean block clipped
         peak = float(max(np.abs(raw_l[keep]).max(initial=0), np.abs(raw_r[keep]).max(initial=0)) / P.FULL_SCALE)
-        left = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep] * 10 ** (-self.ext_db[0] / 20)
-        right = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep] * 10 ** (-self.ext_db[1] / 20)
+        in_l = P.adc_to_volts(raw_l, self.input_range, adc_l_db)[keep]          # volts on the analyzer's inputs
+        in_r = P.adc_to_volts(raw_r, self.input_range, adc_r_db)[keep]
+        left = in_l * 10 ** (-self.ext_db[0] / 20)                                # volts at the device
+        right = in_r * 10 ** (-self.ext_db[1] / 20)
+        self.reach_add((left, right), (in_l, in_r))
+        # what played reached the inputs: past what they take, the outputs stop now, before anything else plays
+        over = playing and self._inputs_read(input_peaks(raw_l[keep], raw_r[keep], self.input_range, (adc_l_db, adc_r_db)))
         return Recording(left, right, fs, self.input_range, self.output_range if playing else None,
                          freq, tone_dbv, seconds, peak >= OVERLOAD_FRACTION, peak,
                          self.output_wiring if playing else None, self.input_wiring,
-                         block_start=0 if keep_all else start, since_change_s=since_change)
+                         block_start=0 if keep_all else start, since_change_s=since_change, over_input=over)
 
     def live(self, block: int = 32768, tone_hz: Optional[float] = None, tone_dbv: Optional[float] = None,
              channels: str = "L", queue_blocks: int = 8, wait_when_full: bool = False, hop: Optional[int] = None,

@@ -434,3 +434,33 @@ def test_the_level_stop_places_its_level_by_the_input_it_came_from():
     res2 = S.level_sweep(qa2, [-30.0, -20.0], 1000.0, n=8192, channels="LR", stop_level_dbv=4.0, gain_guess_db=35.0)
     assert res2.stop_reason == "level" and res2.stopped.startswith(
         "step 1 would put about +5.0 dBV at the device's output (-15.0 dBV on IN L, +5.0 dBV on IN R), above"), res2.stopped
+
+
+# -- a step past what the analyzer's inputs take ends the sweep, the outputs stopped (safety2-6) ----------------------
+
+WORDS = "IN L read 70.9 V peak, more than the 40 V peak this app lets the analyzer's inputs take: the outputs were silenced."
+
+
+def _amp34():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, dut_gain_db=34.0)
+    qa = QA403(fake, settle_s=0.0, via6_s=0.0, relock_s=0.0)
+    qa.connect()
+    qa.arm(0.0)
+    return qa, fake
+
+
+def test_a_step_past_the_inputs_limit_is_kept_as_read_and_the_sweep_goes_no_further():
+    qa, fake = _amp34()
+    # -20 dBV puts +14 dBV on the inputs, -10 dBV +24 dBV (22 V peak), 0 dBV +34 dBV (70.9 V peak): no stop level given,
+    # so only the driver sees it
+    res = S.level_sweep(qa, [-20.0, -10.0, 0.0, -5.0], 1000.0, input_range=42)
+    assert res.stop_reason == "level" and res.stopped == WORDS
+    assert [round(st.level_dbv) for st in res.steps] == [-20, -10, 0] and not qa.armed
+
+
+def test_a_step_whose_second_try_is_refused_for_the_inputs_limit_ends_the_sweep_keeping_the_steps_before():
+    qa, fake = _amp34()
+    # settling takes each step twice or more: the first try at 0 dBV reads past the limit, the second is refused
+    res = S.level_sweep(qa, [-20.0, -10.0, 0.0, -5.0], 1000.0, input_range=42, settle_db=1e-9, settle_tries=3)
+    assert res.stop_reason == "level" and res.stopped == WORDS
+    assert [round(st.level_dbv) for st in res.steps] == [-20, -10] and not qa.armed

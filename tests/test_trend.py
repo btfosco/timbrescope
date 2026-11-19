@@ -129,3 +129,26 @@ def test_the_channel_not_played_reads_no_tone_of_its_own():
     s = ST.validate_patch(s, {"trend": {"signal": "Listen"}})
     r = TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
     assert r["channels"]["R"]["hz"] is not None and r["channels"]["L"]["hz"] is not None
+
+
+def test_a_stream_that_passes_the_inputs_limit_ends_the_run_saying_why():
+    # safety2-6: the device's gain rises 20 dB a few readings in (a volume control turned up), and +30 dBV, 44.7 V peak,
+    # reaches the inputs on their +42 dBV range: the stream silences its outputs and the run ends there, saying why
+    qa = bench(dut_gain_db=20.0)
+    fake = qa.transport
+    s = ST.validate_patch(ST.defaults(), {"trend": {"duration": 6.0, "fft": 8192, "level": -10.0, "range": 42}})
+    seen = []
+
+    def point(p):
+        seen.append(p)
+        if len(seen) == 3:
+            fake.dut_gain = 10 ** (40 / 20)
+    with pytest.raises(E.MeasureError) as e:
+        TR.acquire(E.Ctx(qa, s, point=point))
+    import re
+    words = str(e.value)
+    peaks = [float(v) for v in re.findall(r"IN [LR] (?:read )?([\d.]+) V peak", words)]
+    assert words.startswith("IN ") and words.endswith("more than the 40 V peak this app lets the analyzer's inputs take: "
+                                                     "the outputs were silenced.")
+    assert len(peaks) == 2 and min(peaks) > 44.0, words           # 44.7 V steady; the step itself rings higher
+    assert not qa.armed and qa.input_over is not None and qa._live is None and len(seen) < 10

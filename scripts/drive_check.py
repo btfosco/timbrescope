@@ -51,7 +51,7 @@ def main() -> int:
     c.set(analyzer={"rate": 48000}, path={"mode": "Balanced", "chan": "Both"})
     st = c.status()
     say(f"Analyzer: {'demo' if st['demo'] else 'QA403'} at {st['rate']} Hz, firmware {st.get('firmware')}")
-    c.confirm_hookup(by=a.by)
+    c.confirm_hookup(key=c.hookup()["key"], by=a.by)
     db = lambda v: 20 * math.log10(v)          # noqa: E731
 
     say("\nLevel & distortion, 0.5 V out")

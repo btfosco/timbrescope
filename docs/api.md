@@ -109,7 +109,7 @@ c = Client()                                   # finds the running app through ~
 c.new_project("First script")                  # a run needs a project to be kept in
 c.set(thd={"freq": 1000, "level": -6})         # 1 kHz at -6 dBV, on Level & distortion
 print(c.hookup()["checks"])                    # what has to be true of the bench before a tone plays
-c.confirm_hookup(by="the simulated analyzer: no bench to ask")     # on a real analyzer: only once the person has said so
+c.confirm_hookup(by="the simulated analyzer: no bench to ask")     # those checks; on a real analyzer: once the person has said so
 job = c.run("thd", wait=True)                  # a job; wait=True returns when it ends (or stops to ask something)
 assert job["state"] == "done", job
 print(c.readings("thd")["rows"])               # every reading as [name, left, right], as the window prints them
@@ -241,6 +241,19 @@ The app enforces these; a script must also respect them in what it asks for.
 3. **High voltage.** Nothing above ±50 V is connected to the analyzer, except through a divider or an interface built
    and rated for it. The app can't see this: it is one of the hookup checks, and a script must not confirm it for a
    person. The inputs themselves take 40 V RMS, and never more than ±56 V of peak and DC together, on every range.
+   The app keeps them to 40 V peak: levels set at the output, sweeps and searches stay under it from the gain they
+   read, but a level given at the generator into a gain not yet measured can't be checked before it plays. The first
+   block that reads more than 40 V peak on an input (on the +30 dBV range and up; the lower ranges clip first, which
+   the run says) silences the outputs as soon as it is read and withdraws the hookup ("Hookup withdrawn: IN L read
+   70.9 V peak, more than the analyzer's inputs take (40 V peak). Lower the level, or put a divider before them
+   (Signal path), then confirm the hookup again." in the log, and `alerts.inputLimit`). A run of that one block is
+   kept as read; a run that would have taken another block ends `failed`, its error saying so ("IN L read 70.9 V peak,
+   more than the 40 V peak this app lets the analyzer's inputs take: the outputs were silenced."); a sequence plays
+   none of its later measurements; a Repeat keeps that pass (or, where the pass had another block to take, the pass
+   before it) and ends `cancelled`, saying why; a stepped sweep keeps the steps it read and stops there, `stopped`
+   saying why; Readings over time, the Signal generator and Wow & flutter playing the analyzer's own tone end `failed`,
+   keeping nothing read after the outputs fell silent; live stops, `live.error` saying why. Nothing plays again until the
+   hookup is confirmed afresh.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
    which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts.
@@ -315,7 +328,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) and `ranged` (Noise & hum live raised its input range after a clipped block, its average started again), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) `ranged` (Noise & hum live raised its input range after a clipped block, its average started again) and `inputLimit` (a block read more than 40 V peak on an analyzer input: the outputs were silenced and the hookup withdrawn), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
@@ -348,7 +361,10 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 ## The analyzer
 
 - `GET /api/v1/status`: always `connected`, `demo`, `error` (the last error worth showing, or `null`), `outputOn` (what
-  is playing, in words, or `null`) and `reconnecting` (see [A lost analyzer](#a-lost-analyzer)). Before the analyzer
+  is playing, in words, or `null`: live mode or the tone kept between runs only while its stream runs, not once it has
+  failed or the analyzer is lost; a measurement's recording from when it is handed to the analyzer to its end, after a
+  Stop or a withdrawal of the hookup too, whatever `armed` says; between a running job's recordings, while its outputs
+  are armed) and `reconnecting` (see [A lost analyzer](#a-lost-analyzer)). Before the analyzer
   is connected, and once it is lost or let go, that is all: `{"connected": false, "demo": true, "error": null,
   "outputOn": null, "reconnecting": false}`. While connected it also has `serial`, `rate`, `inputRange` /
   `outputRange` (dBV), `armed`, `outputWiring` (`balanced` or `unbalanced` while the outputs are armed, else `null`),
@@ -514,15 +530,36 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   a divider before the inputs takes, volts RMS (0: not given; it counts while `path.extL` or `extR` is negative).
   With either, the most a run may reach at the device's output is the lower of the two (the volts that put the rated
   power into the load) and what the analyzer's inputs take: a level set at the output beyond it is refused with 400
-  `drive_unmet` (a square or triangle by its RMS: half its peak to peak, or its peak over √3), a sweep or a search
+  `drive_unmet` (a square or triangle by its RMS: half its peak to peak, or its peak over √3; an Intermodulation level,
+  `imd.outV` or `outW` peak as a sine, by the RMS of what it plays, a 1:1 pair 0.7071 of it and a 4:1 pair 0.8246, a
+  multitone, NPR or DIM's square and sine as their own signal has it, the refusal giving both: "25.69 V RMS peak as a
+  sine: 18.17 V RMS in all, 1 W, more than the 0.75 W …"; a recipe's load stops count its power the same way; the
+  analyzer's inputs' 40 V peak is held to the level itself), a sweep or a search
   stops before a step it expects to pass it, or after the first step that does (`stopped` says so; the first step can,
   where the level is set at the generator and the device's gain isn't known yet), and a run whose readings went past
-  it carries a `bad` check saying by how much: the highest level read on either input, a reading over time's highest,
-  and for Frequency response, Square & triangle, Crosstalk and IMD the highest RMS over any 0.1 s of the recordings
-  (IMD's `level` is the level of the sine with the same peak, not an RMS). Level over time with a tone fails after its
+  it carries a `bad` check saying by how much ("The output reached 8.24 V RMS, 8.49 W into the 8 Ω load: more than
+  the 5 W …"), in every measurement and in live mode (`/live/latest`, and the run `live/keep` saves): from the run's
+  `meta.reach` (below), the highest RMS over any 0.1 s that either input read in any block of the run, gain probes,
+  retakes and settling tries included (IMD's `level` is the level of the sine with the same peak, not an RMS; Output
+  impedance reads its first load's level, as its second load has a rating of its own, and a Frequency response
+  against the right input reads IN L alone). A run kept before `meta.reach` was reads the highest level in its
+  results on either input, a reading over time's highest, and for Frequency response, Square & triangle, Crosstalk
+  and IMD the highest RMS over any 0.1 s of the recordings. Level over time with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
   at the output. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
+- The analyzer's inputs: a run (or live) whose inputs read more than 40 V peak, DC included, carries a `bad` check
+  whether or not a rating is given: "IN L read 70.9 V peak, more than the 40 V peak this app lets the analyzer's inputs
+  take (they are rated 40 V RMS and 56 V of peak and DC together): lower the level, or put a divider before them
+  (Signal path)." ("IN L and IN R read up to …" for both; "at least" where the input clipped). A level set at the
+  output, a sweep or a search stays under it; a level typed at the generator, into a gain not yet measured, can pass it.
+- `meta.reach`, kept in a run's recording (the project's `runs/rNNNN.npz`): what every block the run read reached,
+  per input: `{"L": {"rmsDbv", "peakV"}, "R": {…}}`. `rmsDbv` is the highest RMS over any 0.1 s at the device (the gain
+  before the inputs taken off; each 0.1 s Hann-weighted and half overlapping, the block's mean taken off; null for
+  silence), `peakV` the largest peak on the analyzer's input itself, volts, DC included; both to 3 decimals. Live mode
+  counts from its start, and afresh when it restarts (a new FFT size, a new target at the output), so its red check
+  stays once the load has been past its rating, though the level is lowered meanwhile. The two checks above read it
+  whenever the run is analysed again.
 - `session.ratedLoad`: the load a rated output in watts (or milliwatts) is into (0: the load named, `session.load`;
   −1: none). The app sets it: when a recipe's step connects another load, the rating stays into the one the Project
   page named, so it still reads "50 W into 8 Ω" and the SNR against the rated output is still stated against its
@@ -558,12 +595,13 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   has five, whatever else is set, since its ceiling is never raised and it takes no attenuator: send one per entry
   rather than counting). `key` is the `key` `GET /hookup` gave
   with the checks that were read out to the person: if the hookup has changed since (another caller, or the window,
-  changed the wiring, channels, device, load, attenuator or ceiling), the confirmation is refused, 409
+  changed the wiring, channels, device, load, the load's rating, attenuator or ceiling), the confirmation is refused, 409
   `hookup_changed`, its message saying what differs, and nothing is recorded: read the checks out again and confirm
   those. Over HTTP `key` is required (400 `bad_request` without one). The Python client's `confirm_hookup(by, checks,
-  key)` fills `checks` (every one true) and `key` in from one read of `GET /hookup` when they are left out, which
-  confirms the hookup as it is at that moment: a script that reads the checks out passes the `key` it read with them
-  (on the command line, `confirm --key`). Only after the
+  key)` sends, when `key` is left out, the key of that client's own last `hookup()` read (the checks it was given to
+  read out), never the hookup as it is when it sends: a client that has read no checks is refused before anything is
+  sent (`ClientError` 400 `bad_request`); `checks` left out is every one of them true. On the command line `confirm`
+  needs `--key`, the `key` the `hookup` command printed with the checks. Only after the
   person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)). `by` is required: a
   text of at least 3 characters saying who at the bench said the hookup is as described, and how (kept, at most 200
   characters, as `confirmedBy` and in the log); without one the confirmation is refused, 400 `bad_request`: it is the
@@ -571,11 +609,14 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   never refused without it.)
 - `POST /api/v1/hookup/revoke`: withdraw it (stops live mode and the idle tone). A job running or waiting is stopped at
   once: the outputs are disarmed, so nothing more plays (a block already streaming runs to its end, the analyzer can't
-  stop one part-way), and the job ends there, `cancelled`, with `cancelReason` "the hookup was withdrawn" (a repeat keeps
+  stop one part-way, and `outputOn` says so until it has; one still waiting for the inputs to settle is refused before
+  it starts), and the job ends there, `cancelled`, with `cancelReason` "the hookup was withdrawn" (a repeat keeps
   its last full pass as before; a run at every level tries no further round).
 
 The confirmation belongs to a `key` made of the wiring out and in, the channels that play, what's connected, the device,
-its load, the jig's resistor, any gain before the inputs and a raised ceiling. Changing any of them makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
+its load and the load's rating (`session.loadWatts`, which the load's check states), the jig's resistor, any gain before
+the inputs, a raised ceiling, the attenuator after the outputs and demo mode: everything the checks say, so checks that
+read otherwise have another key. Changing any of them makes it lapse. A run that needs a tone without it gets `409 hookup_not_confirmed`. Noise & hum, and
 Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need no confirmation.
 
 ## Runs and jobs
@@ -597,14 +638,18 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   `prompt` is the number of the prompt answered, the `prompt.n` that was shown to them (each stop of a job has the next
   number, from 1): a Continue for a prompt no longer up (a second Continue for a stop already answered, from the window
   and a script both) is `409 prompt_changed`, its message quoting the prompt now up, and nothing is carried on, logged or
-  kept from its `answer`; without `prompt` it is `400 bad_request`. The Python client's `continue_job` reads the prompt
-  up now when it is given none: a script that showed a prompt to a person passes the `n` it showed. `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
+  kept from its `answer`; a number the job never showed (above the one up, or below 1) is refused the same way, its
+  message saying the job showed no such prompt; without `prompt` it is `400 bad_request`. The Python client's `continue_job` sends, when it is given no
+  `prompt`, the `n` of the last prompt that client read of the job (`job()`, `wait()`, a run's `wait=True`), never the
+  prompt up when it sends: a client that has read no prompt of the job is refused before anything is sent
+  (`ClientError` 400 `bad_request`). On the command line `continue` needs `--prompt`, the `prompt.n` the `job` or `wait`
+  command showed. `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
   kept, at most 200 characters, in the log line "Continued by …" and its `by`). A Continue without a usable one is never
   refused: it is recorded as the project's operator
   (`session.operator`, the Project page's Operator) when one is typed, else as the name this computer's user signs in
   under, and the log line says which, and why ("Continued by Sam (the project's operator: the Continue named no one):
   …"; "the name the Continue sent (“x”) is too short to say who" for one under 3 characters). The window's
-  Continue sends the `prompt.n` of the banner on show, and the project's operator as `by` when one is typed, else no
+  Continue sends the `prompt.n` of the banner on show, once (a second click on that banner sends nothing; one the app refused can be sent again), and the project's operator as `by` when one is typed, else no
   `by`, so the app records this computer's user. The hookup's confirmation, above, still needs its `by`. The outputs are silent and disarmed while a job waits. `wait`
   returns when the job starts waiting: call it again after `continue`. Afterwards (done, failed or cancelled) the hookup
   confirmation is withdrawn, because the bench no longer matches it.
@@ -696,7 +741,15 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
 - `meas`: the measurement (any but `imp`); the same one may appear as often as wanted.
 - `settings`: `{group: {key: value}}` for the measurement's own group (and `path`, the wiring it needs; any other group
   is refused, naming the step and the group), applied to the project before the step runs, as if set on its page, so
-  the page shows what was measured. A value may be given relative to the
+  the page shows what was measured. Where the step's `path` needs another hookup than the one in force (the outputs'
+  or inputs' wiring, the channels, the attenuator after the outputs, the gain before the inputs), the run stops before
+  the step, the outputs off (`prompt.step` `wiring`): the text says what changes and each check of the new hookup the
+  old one didn't have ("Change the wiring for this step: the channels, from both to left. OUT L+ and OUT L- go to the
+  device's balanced input (…). Then Continue."), with the step's own `ask` in the same stop. The Continue is the
+  person's word that it is wired so, as for a load: the Signal path is set and the confirmed hookup carried over to it
+  (logged as such), and the hookup is withdrawn when the job ends, as after any stop. In a run at every level a step
+  on other wiring than the first step's changes the bench, and every step names the wiring it runs on (see `every`,
+  below). A value may be given relative to the
   project: `{"timesLoad": 2}` (twice the load named on the Project page), `{"ceiling": true}` (the project's ceiling),
   `{"rated": -3, "unit": "V", "else": 1}` (the rated output on the Project page, 3 dB down, or 1 V when it gives none,
   as it gives none for a rating in watts with no load named there, whatever load a step connects:
@@ -895,8 +948,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     a Maximum output search starts, its `startLevel`, doesn't count: it finds the same maximum from any start): in the
     first round, in the recipe's order; or once after the last round, as part of the last round's run, where it
     changes the bench (it measures into another load than the one the recipe's first step runs into, its own or else
-    the Project page's, or it stops to swap a load or rewire: Output impedance, Common-mode rejection), so each swap is
-    made once, or where it drives the device to its limits, so no clean round follows a clipping run: a Maximum output
+    the Project page's, or on wiring whose hookup is another than that step's, or it stops to swap a load or rewire:
+    Output impedance, Common-mode rejection), so each swap or rewiring is made once, or where it drives the device to its limits, so no clean round follows a clipping run: a Maximum output
     search, and a level sweep (`tvl`, or `imd` with `mode` `Sweep`) that runs to a distortion stop (`stopAt`), or to the
     inputs' limit or the ceiling (its top an `inputMax` or a `ceiling` value, or a level at the generator at the
     project's ceiling), each step's settings taken as it will find the page. After the last round those run on the load
@@ -933,7 +986,10 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     step before any step of the recipe connects one measures into none: a round that finds the load a later step
     connected still on asks for it to be taken off first (`prompt.step` `restore`, `prompt.load` 0: "Take the 8 Ω load
     off each measured output, as the hookup has it, then Continue."), the project's `session.load` goes back to none
-    and the hookup's confirmation moves with it. A step that follows the level and
+    and the hookup's confirmation moves with it. Where a step sets the wiring it needs (`path`), each step names the
+    wiring it runs on too (the settings of `path` any step sets: its own, else as the steps before it in the recipe
+    leave them, else the Project page's), so a round that finds other wiring stops for it to be changed first
+    (`prompt.step` `wiring`). A step that follows the level and
     changes the bench (an Output impedance step that follows it) runs in every round, and the step after it, in its
     round or the next (the first that can run), asks first for the bench back as the hookup has it (its `prompt.step` is
     `restore`), naming the loads: "Put the 8 Ω load back on each measured output in place of the 4 Ω load, as the hookup
@@ -979,7 +1035,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   3 rounds went on past steps that couldn't run: Round 2 of 3, at 20 W: 1 of 2 steps couldn't run: …"), then those
   where not one step could ("1 of 3 rounds couldn't run through: Round 3 of 3, at 40 W: 2 of 2 steps couldn't run:
   …"; for a series that failed, `error` says the same), while each round's own note stays on its kept run. The hookup lapsing
-  mid-run (the wiring or what's connected changed) ends the job `failed`: nothing more may play. Withdrawing it
+  mid-run (the wiring, what's connected, the load or its rating changed) ends the job `failed`: nothing more may play. Withdrawing it
   (`POST /hookup/revoke`) disarms the outputs and stops the job at once, kept `cancelled` with `cancelReason` "the
   hookup was withdrawn" (the recipe run's note says so); a series tries no further round.
   An entry that can't be worked out from the project is refused before anything plays, as a level asked for is.
@@ -1003,8 +1059,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   the page as the steps before it leave it (within a round, and from the round before in a run at every level: a step
   that leaves its drive to the page finds the drive an earlier step set), each as it will be set up (its load
   connected, a load it changes taking its power rating from the parts list, or, for the load the Project page named
-  with its rating when the run began, that rating (the smaller where both give one), its saved setup or the app's
-  defaults first, then its settings): a value the project doesn't give is
+  with its rating when the run began, that rating (the smaller where both give one; a rating the page gave a load as a
+  step took it off, typed by hand during the run among them, counts too, never loosening the others), its saved setup
+  or the app's defaults first, then its settings): a value the project doesn't give is
   refused with 409 `level_unmet` (a level that needs the load or the rated output, `timesLoad` or watts with no load
   named, and with nothing connected there is no load whatever load was named for a device before; `rated` or
   `ratedDbv` without `else` and no rated output, which a rating in watts with no load named on the Project page is
@@ -1429,7 +1486,7 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   two and holds the analyzer only: the rest of the API answers meanwhile, other calls that use the analyzer (a run,
   live, connecting, another project) are refused 409 `busy`, and `POST /outputs/off` or withdrawing the hookup (or a
   path setting that unconfirms it) stops it, the call then answering 409 `relock_stopped` with nothing kept. While its
-  tone plays, `outputOn` says `relock · 1000 Hz · -10.0 dBV`. A settings change meanwhile (to
+  tone plays (a reading under way when it is stopped plays to its end), `outputOn` says `relock · 1000 Hz · -10.0 dBV`. A settings change meanwhile (to
   `analyzer.relock` or anything else) never puts a wait after the rate change back while it reads: the readings time
   the clock with none, and the wait the settings ask for takes effect when it ends.
 - `GET /api/v1/results/noise`, `/results/thd` and `/results/xtalk` then carry `own`: `{what, unit, channels {L|R: {own, above, alone}},
@@ -1933,19 +1990,27 @@ L→R's as before (`drive.gainDb` and `probeOutDbv` carry both channels, each re
 right output short of the level set is said in a check. Runs kept before this have neither. `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
 way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
 bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
-reads the floor, which rises 3 dB an octave. A band counts when it stands clear of the floor by the tail of its power over the floor's (two degrees of freedom per independent reading, the floor mean's scatter in) at one noise-made band in 10,000 (9 dB at least); the bands under 100 Hz are read through a gate four times as long; `method` in the results says which was used; the sweep's settling fit (an input's slow
+reads the floor, which rises 3 dB an octave. A band counts when it stands clear of the floor by the tail of its power over the floor's (two degrees of freedom per independent reading, the floor mean's scatter in) at one noise-made band in 10,000 (9 dB at least) and a neighbouring band stands clear too (crosstalk is smooth across frequency, and noise isn't); a sweep of one band (a span under about a third of an octave) has no neighbour, and its band counts alone at the rate the rule gives two bands together (one in a hundred million). A band that stands clear with no neighbour that does is not counted: it is listed in `lone`, its bound is at least its own reading with the noise's most at that rate added in amplitude ((√reading + √(need × floor))²), and a check says so (the Stepped method reads such a narrow leak tone by tone). The sweep reads only what arrives from 10 ms before the sweep to 40 ms after it (160 ms under 100 Hz): where the driven input's own response peaks outside that gate (a device that delays its output by more than about 40 ms: a DSP stage, a converter loop) the bands it misses are not read, and a check gives the delay and points to the Stepped method; the bands under 100 Hz are read through a gate four times as long; `method` in the results says which was used; the sweep's settling fit (an input's slow
 recovery taken out before the bands are read) runs at the full rate. Stepped tones within three bins of a mains multiple are moved a few
 bins off it (`moved [[from, to]]`, and a check), so the device's own hum isn't read as leak. `directions {LR, RL}`, each `{f, db, floor, bound, driven, at1k, at10k,
-at20k, worst, counted, boundMax, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
+at20k, worst, counted, boundMax, floorBest, unheard, lone}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
 less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
-threshold on it, floor × (1 + need): what an uncounted tone is under, and `boundMax` the highest of those); `at…` are read
+threshold on it, floor × (1 + need), never under the band's own reading (a `lone` band's): what an uncounted tone is under, and `boundMax` the highest of those).
+The driven input must hold the tone (or the sweep's response) clear of its own floor by the same gate: a tone or band where it doesn't (a channel that
+gives nothing, a response past the sweep's gate) is listed in `unheard` and has no `db`, `floor` or `bound` (`null`), nor a mark beside it (`at…`
+`null`); nothing is said there, and a check names the input (`bad` where nothing in the direction was heard, or by sweep nothing from 100 Hz up: the
+summary then says `not read`, the direction's `worst` and `boundMax` are `null` (its `f`, `db` and `bound` keep what was read under 100 Hz), and the channel is not graded; `warn` where only some tones were missed); `at…` are read
 between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`, where either tone is uncounted: the larger of the uncounted tone's bound and the other tone's reading, with `mixed: true` where the other tone counted, so the bound may be a reading over the noise; `null` beyond the
 tones played: `ISO`'s two-thirds of an octave stop at 16 kHz), and, tone by tone, `atLo` and `atHi` the same at the series' first and
 last tones, which the result's `ends {lo, hi}` names as set (the readings' and the window's top end is `atHi`, named for it; a sweep has
 neither); `worst {hz, db, bound}` is the worse of the worst
-counted reading and the highest uncounted bound (`bound` says which). Per channel `worst` (L: L→R, R:
-R→L; `worstIsBound`) for the verdict against `limits.xtalk`, and `under` (the highest bound) where nothing counted.
-Tone by tone, each tone proves itself on the input that is driven (see the stepped sweeps): `retaken` and `missing`
+counted reading and the highest uncounted bound (`bound` says which; with nothing counted it is `null`, below the noise, unless a band stood clear
+alone, when it is that highest bound). Per channel `worst` (L: L→R, R:
+R→L; `worstIsBound`) for the verdict against `limits.xtalk`, and `under` (the highest bound) where nothing counted; both `null` for a direction not
+read, which the verdict leaves out. The check that the channels are separated better than the analyzer can read is given only where every tone of
+both directions was heard and nothing counted or stood clear alone. Tone by tone with the level set at the device's output, each tone proves itself on
+the input that is driven (see the stepped sweeps); at the generator's level nothing is expected of a tone's level until one is heard, and the driven input's test
+above is what keeps noise from reading as a figure. The live points as the run goes are drawn only where the driven input holds the tone. `retaken` and `missing`
 are the two directions' together (`retakenDriven`, and each missing entry's `driven`, say which output played), and a
 tone left out one way is missing from that direction's `f` alone.
 
@@ -1964,12 +2029,22 @@ read from 16 whole cycles inside the burst; the standards repeat 20 cycles in ev
 side), the generator level that gave it (the sensitivity) and the gain there; with `reached` false the same at the
 highest level tried, `at` (the metric there, dB) and `why`: `the generator's limit`, `the inputs' limit`, `the load's
 rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`), `over the target at every level
-tried` (the summary then gives no figure), or `compression`, with `compressedDb`: the search also stops at the first
+tried` (the summary then gives no figure), `compression`, with `compressedDb`: the search also stops at the first
 level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
-see it), and the figures are then that level's, an upper bound. The metric sees only harmonics within its reach (THD+N's
+see it), and the figures are then that level's, an upper bound. Each channel by its own fall: the steps carry
+`compressed` `{L?, R?}`, the fall in dB of each channel that fell 1 dB or more there (a run kept before this had one
+figure a step, the larger fall, and reads it for both); or `THD floor` (metric THD), with `floorDb` and
+`floorGenDbv`: at the highest level read under the target THD was under its floor (no harmonic clear of the noise, or
+none further over it than the floor itself) and that floor lay over the target, so where THD passed the target isn't
+known; the figures are the next level's, over the target, an upper bound, and a check says so; or `no signal`, with
+every figure null: the channel read THD+N at or over 0 dB (its fundamental under its own noise) at every level tried
+while another channel read a tone, so it is left out of the search (neither steering it nor its compression check) and
+a check asks whether it is connected and working; `noSignal` lists such channels with the frequencies (as asked for)
+where they had none, `{R: [1000]}`, and the burst's channel reads the same where the burst found no signal on it. A
+channel that had a signal at a lower level and loses it higher is not that: it reads over the target there. The metric sees only harmonics within its reach (THD+N's
 band top; 0.45 × the rate for THD): a frequency whose second harmonic lies beyond it is refused (One frequency, Burst) or
 left out (Across frequency, listed in a check, and in the results' `skipped`); one whose third harmonic does is run with a
-check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. The FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC, for THD and THD+N alike; where THD still can't be resolved the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check, and where neither reads anything the job fails, saying why, rather than search blind. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
+check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. The FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC, for THD and THD+N alike; where THD still can't be resolved (the tone too few bins up for its harmonics to be told apart: `harmonicsUnread`) the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check; a step where no harmonic stands clear of the noise is not that case: THD is under its floor there, which counts as under the target (the steps' `thd` is then null and `thdFloor` the floor); and where neither reads anything the job fails, saying why, rather than search blind. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
 beyond, over?, unknown?}}` (where maximum output is 3 dB under its value at the reference frequency `refHz`, the point nearest 1 kHz, which the list always holds; read outward from it on the frequencies played: `over` places the edge between a frequency over the target at every level and its neighbour, `unknown` ends the walk where a limit stopped the search; `{lo: null, hi: null, underAtRef, refDbv, atRefDbv}` when the output at 1 kHz is already 3 dB under the reference) and `reachedAt`; Burst adds `burst {hz, cyclesOn,
 cyclesPeriod, downDb, cyclesBefore, steps, waveform {dt, t0, L, R}}` (`cyclesPeriod` the standards' 500; `cyclesBefore`
 the cycles 20 dB down that played before the burst in each acquisition) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
@@ -2034,7 +2109,8 @@ itself always takes and returns levels in dBV.
 ### Several loads, and asking first
 
 a [recipe](#recipes)'s steps do both. A step with `load` stops for that load
-to be connected (`prompt {step: "load", load}`), and one with `ask` or `note` puts a question (`step: "prompt"`), each
+to be connected (`prompt {step: "load", load}`), one whose `path` needs another hookup stops for the wiring to be
+changed (`step: "wiring"`), and one with `ask` or `note` puts a question (`step: "prompt"`), each
 until `POST /api/v1/jobs/{id}/continue`; every run is saved with the load it was made into. A job that waited
 withdraws the hookup when it ends.
 
@@ -2217,8 +2293,14 @@ the left's, reading by reading, and `balance {worst, at, first, last}` sums it u
 n = 1..15 with a 50 Hz low tone, or 1..14 where the FFT size and rate put it a little above 50 Hz (50.17 or
 52.73 Hz on the block's bins), against the 7 kHz tone; the result's `maxOrder` says which), DIN (250 Hz + 8 kHz, 4:1, likewise, orders 2 and 3) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 both tones' RMS sum unless `imd.ccifRef` says otherwise). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:
-`level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %,
-and the +29 dBV input stop). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
+`level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %:
+the stop is on IMD, Multitone's TD+N, or NPR as IMD (−NPR), and as the level sweep's THD+N stop the first step may be over
+it, and so may a step reading under the one before by half the level step (0.1 to 0.5 dB), or one where the last four
+steps fall more than 0.4 dB a dB of level: a sweep that starts quietly reads the analyzer's noise. A step after one that
+read a dash or was left out is neither the first nor falling, so over the limit it stops the sweep; and the input
+stop, +29 dBV peak as a sine, and the load's rating or a divider's limit, held to the RMS of what plays (as measured
+from the step before; a 1:1 pair is 3.01 dB under its level), `stopped` naming which). `outV`/`outW` and their sweep
+ends are peak as a sine too: a 1:1 pair at `outW` 1 puts 0.5 W into the load. Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
 window and count only where they stand clear of their floor by the gate the result gives as `seenDb` (6 dB at the
 least; it rises with the number of products read, so that noise alone makes a product in about 1 run in 100: about
 6.5 dB for 3-4 products, 7.2 dB for four pairs, 7.9 dB for SMPTE's twelve, 8.1 dB for fifteen); the noise beside a product is the median of the clean bins either side of its
@@ -2269,6 +2351,17 @@ difference tones to the 3rd, and a pair of your own read by sidebands to the 5th
 carries `orders {"2": dB, "3": dB, ...}` beside `d2` and `d3`, and `orderBounds {"2": dB, ...}`: what each order is under
 when nothing of it is seen (its products' detection thresholds, summed as the reading is; together they make `bound`),
 so an order below the noise reads `<` its own bound (the window's tiles and the readings: one `<` an order).
+
+A product is read only where it lies 9 bins of the FFT used (twice the window's lobe, and one) clear of both tones, of
+every other product of the orders read, and of the tones' own harmonics (2nd to 10th), 18 bins clear of 0 Hz and under
+0.45 × the rate. A difference that comes out below zero is the line at its positive frequency and is read there (600 Hz
++ 1.7 kHz: 2f1 − f2 is the line at 500 Hz); `products[].hz` is never negative. A pair is refused (an error naming the
+FFT size that would separate it) when the lower tone (`Sidebands`) or the tones' spacing (`Difference`) is under 9 bins,
+since the first products then sit inside a tone's own lobe; and, at one level or against level, when products of two
+orders read fall on one line (10 + 15 kHz: f2 − f1 and 2f1 − f2 both at 5 kHz), the error naming the line and the order to
+read up to instead. Only a pair of your own can trip either at the FFT sizes offered. Where an order's product lies on a
+tone or a tone's harmonic and is left out (or, read again with more orders, on another product), `checks` warns that
+the order is read from the rest (6.02 dB low added as voltages, 3.01 as powers, where the two are equal) or not read.
 
 Read by sidebands (SMPTE, DIN, or `Custom` with `Sidebands`), each channel also carries `amfm {am, fm, orders}`: the
 products split by their phases into an AM part (the high tone's level moving with the low tone) and an FM part (its
@@ -2324,7 +2417,9 @@ second order), `"3"` the four with k even (the sine against two of them, third o
 
 `imd.mode` `Frequency` holds the level (`level`, or `outV`/`outW`) and moves the
 tones through `imd.fStart`..`imd.fStop` (`imd.fPts`): a difference pair keeps its spacing and steps its centre, a
-sideband pair keeps its low tone and steps the upper one; points whose tones or products leave the band are left out.
+sideband pair keeps its low tone and steps the upper one; points whose tones or products leave the band are left out,
+and where a product of the orders read would lie on a tone, a tone's harmonic or another product (within 9 bins), the
+upper tone is moved by whole bins (20 at most) until none does, or the point is left out.
 Each step then carries `f` (where it is drawn), `f1`, `f2`; the results' `mode` is `Frequency`, the channels add
 `worstAt`, and the noise-floor trace (`floorOff`) is read where each step's own products fall. Two tones only.
 
@@ -2438,7 +2533,7 @@ continuously, and every block is analysed as a run would be, averaged over the l
   Frequency response by noise up to about three minutes; the job ends `cancelled` when it has, a
   Repeat `done`), live stops, and so does the tone kept between runs (`analyzer.idle` `Keep playing`). That tone also
   stops when `analyzer.idle` goes back to `Off`, when Level & distortion's signal, frequency or level changes, and when
-  the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, relock, outputOn}`: what it stopped (`relock` true when it stopped the relock's tone) and what still plays. Safe to call when nothing
+  the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, relock, outputOn}`: what it stopped (`relock` true when it stopped the relock's tone) and what still plays: a recording under way plays out, and `outputOn` names it (`measuring · <title>`) until it has ended. Safe to call when nothing
   plays.
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
@@ -2537,8 +2632,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   and checked before anything is written; only files named `runs/rNNNN.json|npz` are read from a source.
 - Suspect runs: a run's record and its entry in the runs list carry `flags: [{level: "bad"|"warn", code, text}]` when
   something says its numbers may not be the device's (absent otherwise): every `bad` or `warn` check of its analysis
-  (`clipped`, `unsettled`, `stopped`, `loopback`, `missing` (a stepped sweep's points left out), `check`), and for a tone `no-signal` (a played channel under
-  −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
+  (`clipped`, `unsettled`, `stopped`, `loopback`, `missing` (a stepped sweep's points left out), `no-signal` (crosstalk: a driven input that
+  heard no tone), `check`), and for a tone `no-signal` (a played channel under −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
   limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
 - A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details, every
   reading, then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
@@ -2794,7 +2889,7 @@ Every measurement is started the same way and gives its data the same way:
 | The harmonics as bars over their table | `results.channels.{L,R}.harmonics` (`dbc`, `floorDbc`, `phase` per harmonic) |
 | Runs side by side under the graph, and as a file | `GET /api/v1/compare/{m}`, `POST /api/v1/compare/{m}/save`; in a report, `sections.combined` (the runs of one measurement on one chart, their readings side by side after it) |
 | Report… | `POST /api/v1/report` (every choice of the sheet is a field of the body) |
-| The warnings that stay up (clipped, lost data, a glitch, the input range raised) | `alerts` in the state; `POST /api/v1/alerts/clear` |
+| The warnings that stay up (clipped, lost data, a glitch, the input range raised, the inputs past their limit) | `alerts` in the state; `POST /api/v1/alerts/clear` |
 | The Guide's topics | `GET /api/v1/help` |
 
 What differs from page to page:
@@ -2920,7 +3015,8 @@ analyzer: it drives the app over HTTP and reads the window's own page after each
   open is acted on when the dialog closes.
 - Asking before quitting: `GET /api/v1/quit/ask`, `POST /api/v1/quit/answer` `{answer}`. With the window, the red
   button, Cmd-W and Quit (the menu, Cmd-Q, the Dock) ask first while a job runs or waits at the bench, live mode plays,
-  or the tone kept between runs plays. The close is called off, the window comes to the front and the state's
+  or the tone kept between runs plays (as `outputOn` says: not once live or the tone has ended by itself, on an error
+  or a lost analyzer). The close is called off, the window comes to the front and the state's
   `quitAsk` becomes `{n, question}`, the question being "A measurement is running. Quit anyway? The outputs go silent
   and the run is kept as cancelled." (for a job) or "A tone is playing. Quit anyway? The outputs go silent." (live
   mode or the tone). The window puts it with two buttons, Quit and Keep running, and sends the answer: `{answer:
@@ -2952,7 +3048,7 @@ shown to a person.
 | 400 | `empty_sequence` | `POST /sequence` without its list of measurements |
 | 400 | `bad_command` | `POST /window` with a command the window doesn't have |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
-| 409 | `prompt_changed` | continue named a prompt (`prompt`, its `prompt.n`) that is no longer up: the job asks something else now (the message quotes it), and nothing was carried on |
+| 409 | `prompt_changed` | continue named a prompt (`prompt`, its `prompt.n`) that isn't the one up: one answered already, so the job asks something else now, or a number the job never showed (the message says which, and quotes the prompt up); nothing was carried on |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
 | 409 | `hookup_changed` | the hookup confirmation's `key` isn't the hookup's now: it changed since its checks were read (the message says what differs); nothing is recorded |
 | 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` or without its `key` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user); or a job's Continue without the `prompt` it answers |
@@ -3013,9 +3109,9 @@ The app starts with no project open. Open the one the person is working on, or m
 
 ```sh
 .venv/bin/python -m app.client set thd.freq=1000 thd.level=-6 thd.fft=131072 path.mode=Balanced path.chan=Both
-.venv/bin/python -m app.client hookup                    # read the checks; ask the person at the bench
-# only after they have confirmed the wiring, in their own words:
-.venv/bin/python -m app.client confirm --by "Sam, in chat: balanced stereo loopback"
+.venv/bin/python -m app.client hookup                    # read the checks and their key; ask the person at the bench
+# only after they have confirmed the wiring, in their own words, with the key printed with the checks they were read:
+.venv/bin/python -m app.client confirm --by "Sam, in chat: balanced stereo loopback" --key "balanced|balanced|LR|none||0"
 .venv/bin/python -m app.client run thd --wait
 .venv/bin/python -m app.client readings thd
 .venv/bin/python -m app.client plot thd --view spectrum --out /tmp/thd.png    # then look at the PNG
@@ -3060,7 +3156,8 @@ for w in ("Hann", "Blackman-Harris", "Flat top"):
 
 ```python
 c.set(session={"dut": "device", "device": "Power amplifier", "load": 8}, zout={"load2": 4, "pts": "ISO"})
-c.confirm_hookup(by="Sam, in chat: amp on the 8 ohm load, outputs to IN L and IN R")
+print(c.hookup()["checks"])                      # read out to the person
+c.confirm_hookup(by="Sam, in chat: amp on the 8 ohm load, outputs to IN L and IN R")   # those checks, as read
 job = c.run("zout")
 while c.job(job["id"])["state"] == "running":
     time.sleep(0.5)
@@ -3104,10 +3201,10 @@ COMMAND --help` its arguments. In short:
 state | status | connect [--demo] [--rate R] | disconnect | schema | settings
 set group.key=value ...          values are JSON where they parse (numbers, null, true) or text
 undo | redo | revert M run|applied
-hookup | confirm --by "who, how" | revoke | outputs-off
+hookup | confirm --by "who, how" --key KEY | revoke | outputs-off
 run M [--wait] [--no-show] | repeat M | sequence M [M ...] [--wait] [--no-show]
 recipes | recipe ID [--level NAME=CHOICE ...] [--wait] [--no-show] | recipe-import PATH [--replace] | recipe-export ID PATH
-job ID | points ID [--after N] | wait ID | cancel ID | continue ID [--by "who, how"] [--answer TEXT]
+job ID | points ID [--after N] | wait ID | cancel ID | continue ID --prompt N [--by "who, how"] [--answer TEXT]
 live start thd|noise | live latest | live keep | live stop
 results M [--graph] | readings M | run-results RUN | plot [M] [--run RUN] [--view V] --out FILE [--theme T]
 runs | open RUN | view [--page P] | window COMMAND [key=value ...] | front | report [pdf|csv|both] | log [--after N]

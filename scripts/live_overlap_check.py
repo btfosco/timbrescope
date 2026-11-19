@@ -48,7 +48,7 @@ def main() -> int:
 
     c.new_project("Live overlap check " + time.strftime("%d %b %H.%M"), location=a.location, dut="none")
     c.set(analyzer={"rate": 48000}, path={"mode": "Balanced", "chan": "Both"})
-    c.confirm_hookup(by=a.by)
+    c.confirm_hookup(key=c.hookup()["key"], by=a.by)
     for hop in ("Every block", "Faster"):
         c.set(thd={"wave": "Sine", "freq": 1000.0, "level": -6.0, "drive": "Generator", "fft": 262144, "avg": 1,
                    "range": 0, "xtalk": "Off", "liveHop": hop})

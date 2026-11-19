@@ -203,6 +203,9 @@ class Job:
         # None (the load the run started on, or none): a step the plan now runs into it that the stop didn't name, with
         # more power or a clipping search, has the load asked for again first (the follow-up pass, N4 and N5)
         self.load_named: Optional[dict] = None
+        # the rating the Project page gave each load as a step of the run took it off (W by ohms, 0 for none): one typed
+        # by hand during the run is the load's own from then on, when a step connects it again (_step_load_rating)
+        self.load_ratings: Dict[float, float] = {}
         self.presets_seen: Optional[dict] = None
         self.page_edits: set = set()
         # of those, the ones changed since the step now running had its settings set (its note, asked after that, or a
@@ -437,6 +440,22 @@ class _HookupLost(E.MeasureError):
     job ends here rather than going on to the next step."""
 
 
+def _reach_reset(qa) -> None:
+    """Start counting what the analyzer's inputs reach (QA403.reach), for a run or live mode starting."""
+    f = getattr(qa, "reach_reset", None)
+    if f is not None:
+        f()
+
+
+def _reach_keep(qa, raw) -> None:
+    """Keep what the run's every block reached (QA403.reach_summary) with its recording, as meta 'reach': the after-run
+    checks (engine.parts_checks) read it, however often the run is analysed again."""
+    f = getattr(qa, "reach_summary", None)
+    reach = f() if f is not None else None
+    if reach:
+        raw.meta["reach"] = reach
+
+
 class LiveBench:
     """Bench mode for Level & distortion or Noise: the analyzer streams, and every block (averaged over the last N, as
     the settings say) is analysed exactly as a single run would be."""
@@ -492,6 +511,8 @@ class LiveBench:
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2], round_to_bin=g.get("round", "On") == "On")   # live honours Round Off
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
         E.set_bench(self.qa, s)
+        _reach_reset(self.qa)                          # what live reaches from here, the probe included (raw(), analyse)
+        self._over_before = getattr(self.qa, "input_over", None)     # a stop from before (listening only): not this session's
         self.blocks = collections.deque(maxlen=self._keep(g))
         self._cancel = threading.Event()
         if drive:
@@ -540,6 +561,7 @@ class LiveBench:
                 return                                 # stopped meanwhile: whoever stopped it owns the outputs now
             try:
                 self.error, self.probing = str(e), None
+                self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")    # a probe block past the inputs' limit
                 if isinstance(e, Unplugged):
                     self.ctl._lost(self.qa)
                 try:
@@ -562,6 +584,7 @@ class LiveBench:
             except Exception as e:
                 self.error, self.probing = str(e), None
                 self.qa.disarm()
+                self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
                 self.ctl._bump()
                 return
             self.drive, self.probing, self.session = drive, None, session
@@ -600,6 +623,24 @@ class LiveBench:
                     if isinstance(e, Unplugged) or isinstance(getattr(session, "error", None), Unplugged):
                         self.ctl._lost(self.qa)
                     self.ctl._bump()
+                return
+            over = getattr(self.qa, "input_over", None)
+            if over is not None and over is not self._over_before:
+                # a block read past what the analyzer's inputs take: the session has faded its outputs out and the driver
+                # is disarmed; live stops, saying why, and the hookup is asked again
+                if not self._lock_unless_stopped(session):
+                    return                            # stopped meanwhile: the next thing to play is refused, and says why
+                try:
+                    if self.session is session:
+                        self.session = None
+                        try:
+                            session.stop()
+                        except Exception:
+                            pass
+                        self.error = self.ctl._input_limit_hit(self.qa, f"live {ST.TITLES[self.meas]}")
+                        self.ctl._bump()
+                finally:
+                    self.ctl.lock.release()
                 return
             if blk is None:
                 return
@@ -822,13 +863,13 @@ class LiveBench:
     def raw(self) -> E.Raw:
         L = np.stack([b[0] for b in self.blocks])
         R = np.stack([b[1] for b in self.blocks])
-        return E.Raw(self.meas, self.qa.sample_rate, {"L": L, "R": R}, dict(self.meta))
+        raw = E.Raw(self.meas, self.qa.sample_rate, {"L": L, "R": R}, dict(self.meta))
+        _reach_keep(self.qa, raw)                      # what every block reached since live started, read or dropped
+        return raw
 
     def analyse(self, settings: dict) -> dict:
-        raw = self.raw()
-        if self.meas == "thd":
-            return E.analyse_thd(raw, settings)
-        return E.analyse_noise(raw, settings)
+        """As a single run is analysed, the after-run checks included (the load's rating, the inputs' peak)."""
+        return E.ANALYSE[self.meas](self.raw(), settings)
 
     def apply(self, old: dict, new: dict) -> Optional[str]:
         """Apply a settings change while live. Returns why live had to stop, if it did."""
@@ -838,8 +879,8 @@ class LiveBench:
         if E.load_ohms(old) != E.load_ohms(new):
             return "the load changed: confirm the hookup and start again"
         if self.ctl.hookup_key_of(old) != self.ctl.hookup_key_of(new):
-            return ("the hookup changed (the attenuator after the outputs, the gain before the inputs or the ceiling): "
-                    "confirm the hookup and start again")
+            return ("the hookup changed (the load's rating, the attenuator after the outputs, the gain before the inputs or "
+                    "the ceiling): confirm the hookup and start again")
         driven = lambda st: self._tone(st) is not None and st["thd"].get("drive", "Generator") != "Generator"  # noqa: E731
         restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop") if k in g0) or old["analyzer"] != new["analyzer"]
         if self.meas == "thd" and (driven(old) or driven(new)) and E.drive_key("thd", old) != E.drive_key("thd", new):
@@ -1290,20 +1331,39 @@ class Controller:
         out["reconnecting"] = self.reconnecting()
         return out
 
+    @staticmethod
+    def _sounding(session) -> bool:
+        """A live session (live mode's, or the tone kept between runs) that is still streaming: one that has failed or
+        lost the analyzer has ended its thread and silenced the outputs, whether or not anyone has stopped it yet."""
+        return session is not None and bool(getattr(session, "running", False)) and getattr(session, "error", None) is None
+
     def _output_on(self) -> Optional[str]:
-        lv = self.live
-        if lv is not None and lv.probing and self.qa is not None and self.qa.armed:
+        """What the outputs are playing, in a few words, or None when they are silent. Read from what plays it: a
+        live session only while it streams, and a single acquisition while the driver has its block in flight (a block
+        already handed to the analyzer plays to its end after a Stop or a withdrawal, armed or not)."""
+        lv, qa = self.live, self.qa
+        if lv is not None and lv.probing and qa is not None and (qa.armed or getattr(qa, "playing", False)):
             return f"live · {lv.probing}"
-        if lv is not None and lv.session is not None and lv._tone(lv.settings):
+        # lv.error is not asked: an analysis that failed leaves the stream, and so the tone, running
+        if lv is not None and self._sounding(lv.session) and lv._tone(lv.settings):
             f, dbv, ch = lv._tone(lv.settings)
-            if lv.drive:
-                dbv = lv.drive["generatorDbv"]
+            drive = lv.drive                               # read once: quit_question comes here without the lock
+            if drive:
+                dbv = drive["generatorDbv"]
             return f"live · {f:g} Hz · {dbv:+.1f} dBV · {ch}"
-        if self.idle is not None:
+        if self._sounding(self.idle):
             return "idle tone"
-        if self.job is not None and self.job.state in ("running", "waiting") and self.qa is not None and self.qa.armed:
-            return f"measuring · {ST.TITLES.get(self.job.step.get('measurement') or '', '')}"
-        if self._relocking is not None and self.qa is not None and self.qa.armed:
+        job = self.job
+        running = job is not None and job.state in ("running", "waiting")
+        if qa is not None and getattr(qa, "playing", False):
+            if running:
+                return f"measuring · {ST.TITLES.get(job.step.get('measurement') or '', '')}"
+            if self._relocking is not None:
+                return "relock · 1000 Hz · -10.0 dBV"     # the tone measure_relock plays
+            return "playing"
+        if running and qa is not None and qa.armed:     # between the blocks of a running job
+            return f"measuring · {ST.TITLES.get(job.step.get('measurement') or '', '')}"
+        if self._relocking is not None and qa is not None and qa.armed:
             return "relock · 1000 Hz · -10.0 dBV"         # the tone measure_relock plays
         return None
 
@@ -1666,7 +1726,26 @@ class Controller:
             self.session.save()
 
     ALERT_TEXT = {"clipped": "The input clipped", "dropped": "Live mode lost data", "glitch": "Live mode caught a glitch",
-                  "ranged": "A transient raised the input range"}
+                  "ranged": "A transient raised the input range",
+                  "inputLimit": "The analyzer's inputs read more than they take"}
+
+    def _input_limit_hit(self, qa, where: str, job: Optional["Job"] = None) -> Optional[str]:
+        """(The lock held.) After anything that played: when a block read past what the analyzer's inputs take, the
+        driver has stopped the outputs (qa.input_over); the first time it is seen here the hookup is withdrawn, so nothing
+        plays again until it is confirmed afresh, and the log and the alerts say why. The words, or None."""
+        over = getattr(qa, "input_over", None) if qa is not None else None
+        if not isinstance(over, dict):
+            return None
+        if not over.get("told"):
+            over["told"] = True
+            self._alert("inputLimit", f"{where}: {over['read']}")
+            self.hookup = None
+            self._log("hookup", f"Hookup withdrawn: {over['read']}, more than the analyzer's inputs take "
+                                f"({E.INPUT_PEAK_LIMIT_V:g} V peak). Lower the level, or put a divider before them "
+                                "(Signal path), then confirm the hookup again.",
+                      **({"job": job.id} if job is not None else {}))
+            self._bump()
+        return over["words"]
 
     def _alert(self, kind: str, where: str, n: int = 1) -> None:
         """Count a clip or a drop (the lock held): the first of a kind goes in the log, every one in the count."""
@@ -1740,13 +1819,13 @@ class Controller:
 
     def quit_question(self) -> Optional[str]:
         """What a person who closes the window or quits is asked first: while a job runs or waits at the bench, the
-        measurement's question; while live mode or the tone kept between runs plays, the tone's; None when quitting
-        would stop nothing. Read without the app's lock (the window's close asks on the main thread, which must never
+        measurement's question; while live mode or the tone kept between runs is still streaming, or a block still plays
+        out, the tone's (as status outputOn says); None when quitting would stop nothing. Read without the app's lock (the window's close asks on the main thread, which must never
         wait on a long call): a value a moment old is good enough to decide whether to ask."""
         job = self.job
         if job is not None and job.state in ("running", "waiting"):
             return self.QUIT_JOB_QUESTION
-        if self.live is not None or self.idle is not None:
+        if self._output_on() is not None:              # live or the tone between runs still streaming, or a block in flight
             return self.QUIT_TONE_QUESTION
         return None
 
@@ -1904,17 +1983,22 @@ class Controller:
     @staticmethod
     def _hookup_parts(settings: dict) -> Dict[str, Any]:
         """The parts of the hookup a set of settings needs confirmed, by name: the outputs' and inputs' wiring, the
-        channels, what's connected, the device's name, its load, the jig's series resistor (None but on the jig), the gain
-        before the inputs (None for none), a raised ceiling (None unless raised), the attenuator after the outputs (None
-        for none) and whether it is the simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup
+        channels, what's connected, the device's name, its load, the load's rating (None when no load is named or no rating
+        given: the check then says "rated for the power these tests reach"), the jig's series resistor (None but on the
+        jig), the gain before the inputs (None for none), a raised ceiling (None unless raised), the attenuator after the
+        outputs (None for none) and whether it is the simulated analyzer (demo mode) or the real one: everything the
+        checks of hookup_info say, so that checks reading otherwise always have another key. Never the serial: GET /hookup
         shows the key."""
         w = ST.wiring(settings["path"])
         s = settings["session"]
         ext = E.ext_db(settings)
         top = ST.ceiling(settings)
         pad = E.pad_db(settings)
+        load = E.load_ohms(settings)
+        watts = float(s.get("loadWatts") or 0.0) if load > 0 else 0.0
         return {"out": w["out"], "in": w["in"], "channels": w["channels"], "dut": s["dut"], "device": s["device"].strip(),
-                "load": E.load_ohms(settings), "rs": float(s.get("rs") or 0) if s["dut"] == "jig" else None,
+                "load": load, "watts": watts if watts > 0 else None,  # the load check states the rating and the volts it allows
+                "rs": float(s.get("rs") or 0) if s["dut"] == "jig" else None,
                 "ext": ext if any(ext) else None, "ceiling": top if top > ST.CEILING_DBV else None,
                 "pad": pad if pad else None,           # fitted or taken out, the device gets that much less or more: confirm again
                 # given to the simulation, where nothing is wired, it says nothing of the analyzer's own outputs (nor the other way)
@@ -1922,19 +2006,22 @@ class Controller:
 
     @classmethod
     def hookup_key_of(cls, settings: dict) -> str:
-        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
+        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load and the load's
+        rating, and what sits
         around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs), and whether it is the
         simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup shows the key."""
         p = cls._hookup_parts(settings)
+        rated = f"|rated {p['watts']:g}" if p["watts"] is not None else ""
         jig = f"|rs {p['rs']:g}" if p["rs"] is not None else ""
         before = f"|ext {p['ext'][0]:g} {p['ext'][1]:g}" if p["ext"] is not None else ""
         raised = f"|ceiling {p['ceiling']:g}" if p["ceiling"] is not None else ""
         padded = f"|pad {p['pad']:g}" if p["pad"] is not None else ""
         demo = "|demo" if p["demo"] else ""
-        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{jig}{before}{raised}{padded}{demo}"
+        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{rated}{jig}{before}{raised}{padded}{demo}"
 
     _HOOKUP_PART_WORDS = {"out": "the outputs' wiring", "in": "the inputs' wiring", "channels": "the channels",
                           "dut": "what's connected", "device": "the device's name", "load": "the load",
+                          "watts": "the load's rating",
                           "rs": "the jig's series resistor", "ext": "the gain before the inputs",
                           "ceiling": "the raised ceiling", "pad": "the attenuator after the outputs",
                           "demo": "demo mode"}
@@ -1958,6 +2045,8 @@ class Controller:
                 return f"“{v}”" if v else "none"
             if k in ("load", "rs"):
                 return W.ohms(v) if v else "none"
+            if k == "watts":
+                return f"{v:g} W" if v is not None else "not given"
             if v is None:
                 return "none"
             if k == "ext":
@@ -1973,68 +2062,79 @@ class Controller:
         """(the lock held) Whether the confirmed hookup is the one these settings (the page's, by default) need."""
         return self.hookup is not None and self.hookup["key"] == self.hookup_key_of(self.settings if settings is None else settings)
 
+    @staticmethod
+    def hookup_lines_of(s: dict) -> List[str]:
+        """The checks of the hookup a set of settings (`s`) needs, in words and in order, as GET /hookup gives them: what's
+        connected, the outputs' and the inputs' wiring, the attenuator after the outputs, the gain before the inputs, the
+        load, the terminators, the jig, a raised ceiling. Two sets of settings compared line by line give what a change
+        between them changes at the bench (a recipe's step that sets the wiring it needs: _rewire_words)."""
+        w = ST.wiring(s["path"])
+        outs = list(w["channels"])
+        bal_out, bal_in = w["out"] == "balanced", w["in"] == "balanced"
+        dut = s["session"]["dut"]
+        dev = s["session"]["device"].strip() or "The device"
+        checks = [
+            "Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device."
+            if dut == "none" else f"{dev} is the only thing between the outputs and the inputs, and it is powered and warmed up.",
+            ("; ".join(f"OUT {c}+ and OUT {c}-" for c in outs) + " go to the device's balanced input" + ("s, left and right" if len(outs) == 2 else "")
+             + " (XLR: + to pin 2, - to pin 3, the shells to pin 1).") if bal_out else
+            ("; ".join(f"OUT {c}+" for c in outs) + (" go to the device's inputs, left and right" if len(outs) == 2 else " goes to the device's input") + "; OUT- stays open."),
+            # said of any output, an XLR's pins or a speaker terminal's two posts alike: which side goes where
+            "The device's outputs go across IN L+ and IN L-, and IN R+ and IN R-: each output's hot (+) side to IN+, its "
+            "common (-) side to IN-, with no terminators." if bal_in
+            else "The device's outputs go to IN L+ and IN R+: each output's hot side to the centre pin, its common side to the shell.",
+            "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
+            "Nothing connected to the analyzer is above +/-50 V.",
+        ]
+        if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
+            checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
+                             "them, and left open they pick up hum and noise that is read as the device's.")
+        pad = E.pad_db(s)
+        if pad:
+            checks.insert(2, f"An attenuator of {pad:g} dB is between each output that plays and the device, at the device's end of the "
+                             f"lead. The analyzer plays {pad:g} dB more than the device is to get ({10 ** (pad / 20):.3g} times the voltage): "
+                             "without the attenuator in place the device would get all of it.")
+        ext = E.ext_db(s)
+        if any(ext):
+            def what(g):
+                return "nothing" if not g else f"a {'divider, probe or attenuator' if g < 0 else 'preamp'} of {g:+g} dB"
+            checks.insert(3, f"Between the device and IN L there is {what(ext[0])}, and before IN R {what(ext[1])}: "
+                             "readings are given at the device.")
+        load = E.load_ohms(s)
+        if load > 0:
+            watts = float(s["session"].get("loadWatts") or 0.0)
+            checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, "
+                             + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: a level set at the output "
+                                "beyond that is refused, a sweep or a search stops before a step that would pass it or once one "
+                                "has, and a level set at the generator that passes it is shown in red after the run), "
+                                if watts > 0 else "rated for the power these tests reach, ")
+                             + "and the analyzer's inputs are across the load.")
+        if dut == "jig":
+            part = s["session"]["device"].strip() or "The part"
+            rs = float(s["session"].get("rs") or 0)
+            checks = [
+                f"{part} is connected from the jig's node to ground, with nothing else connected to it, and it holds no "
+                "charge: a transformer's amplifier unplugged and its capacitors discharged, a capacitor discharged.",
+                f"OUT L+ drives the {rs:g} ohm series resistor; its other end is the node. OUT L- and OUT R stay open.",
+                "IN L+ is at OUT L+, before the resistor, and IN R+ at the node.",
+                "IN L- and IN R- each carry a 50 ohm terminator (or go to ground).",
+                "Nothing connected to the analyzer is above +/-50 V.",
+            ]
+        top = ST.ceiling(s)
+        if top > ST.CEILING_DBV:
+            volts = 10 ** (top / 20)
+            checks.append(f"This project's ceiling is raised to {top:+g} dBV: {dev if dut != 'none' else 'whatever the outputs drive'} "
+                          f"takes {volts * math.sqrt(2):.2f} V peak at its input without harm (a sine of {volts:.2f} V RMS, a "
+                          f"square of {volts * math.sqrt(2):.2f} V RMS), each output sees 200 ohms or more, and no "
+                          "terminator or shorting cap is on an output.")
+        return checks
+
     def hookup_info(self) -> dict:
         with self.lock:
             s = self.settings
-            w = ST.wiring(s["path"])
-            outs = list(w["channels"])
-            bal_out, bal_in = w["out"] == "balanced", w["in"] == "balanced"
-            dut = s["session"]["dut"]
-            dev = s["session"]["device"].strip() or "The device"
-            checks = [
-                "Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device."
-                if dut == "none" else f"{dev} is the only thing between the outputs and the inputs, and it is powered and warmed up.",
-                ("; ".join(f"OUT {c}+ and OUT {c}-" for c in outs) + " go to the device's balanced input" + ("s, left and right" if len(outs) == 2 else "")
-                 + " (XLR: + to pin 2, - to pin 3, the shells to pin 1).") if bal_out else
-                ("; ".join(f"OUT {c}+" for c in outs) + (" go to the device's inputs, left and right" if len(outs) == 2 else " goes to the device's input") + "; OUT- stays open."),
-                # said of any output, an XLR's pins or a speaker terminal's two posts alike: which side goes where
-                "The device's outputs go across IN L+ and IN L-, and IN R+ and IN R-: each output's hot (+) side to IN+, its "
-                "common (-) side to IN-, with no terminators." if bal_in
-                else "The device's outputs go to IN L+ and IN R+: each output's hot side to the centre pin, its common side to the shell.",
-                "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
-                "Nothing connected to the analyzer is above +/-50 V.",
-            ]
-            if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
-                checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
-                                 "them, and left open they pick up hum and noise that is read as the device's.")
-            pad = E.pad_db(s)
-            if pad:
-                checks.insert(2, f"An attenuator of {pad:g} dB is between each output that plays and the device, at the device's end of the "
-                                 f"lead. The analyzer plays {pad:g} dB more than the device is to get ({10 ** (pad / 20):.3g} times the voltage): "
-                                 "without the attenuator in place the device would get all of it.")
-            ext = E.ext_db(s)
-            if any(ext):
-                def what(g):
-                    return "nothing" if not g else f"a {'divider, probe or attenuator' if g < 0 else 'preamp'} of {g:+g} dB"
-                checks.insert(3, f"Between the device and IN L there is {what(ext[0])}, and before IN R {what(ext[1])}: "
-                                 "readings are given at the device.")
-            load = E.load_ohms(s)
-            if load > 0:
-                watts = float(s["session"].get("loadWatts") or 0.0)
-                checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, "
-                                 + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: a level set at the output "
-                                    "beyond that is refused, a sweep or a search stops before a step that would pass it or once one "
-                                    "has, and a level set at the generator that passes it is shown in red after the run), "
-                                    if watts > 0 else "rated for the power these tests reach, ")
-                                 + "and the analyzer's inputs are across the load.")
-            if dut == "jig":
-                part = s["session"]["device"].strip() or "The part"
-                rs = float(s["session"].get("rs") or 0)
-                checks = [
-                    f"{part} is connected from the jig's node to ground, with nothing else connected to it, and it holds no "
-                    "charge: a transformer's amplifier unplugged and its capacitors discharged, a capacitor discharged.",
-                    f"OUT L+ drives the {rs:g} ohm series resistor; its other end is the node. OUT L- and OUT R stay open.",
-                    "IN L+ is at OUT L+, before the resistor, and IN R+ at the node.",
-                    "IN L- and IN R- each carry a 50 ohm terminator (or go to ground).",
-                    "Nothing connected to the analyzer is above +/-50 V.",
-                ]
+            checks = self.hookup_lines_of(s)
+            bal_out = ST.wiring(s["path"])["out"] == "balanced"
             top = ST.ceiling(s)
-            if top > ST.CEILING_DBV:
-                volts = 10 ** (top / 20)
-                checks.append(f"This project's ceiling is raised to {top:+g} dBV: {dev if dut != 'none' else 'whatever the outputs drive'} "
-                              f"takes {volts * math.sqrt(2):.2f} V peak at its input without harm (a sine of {volts:.2f} V RMS, a "
-                              f"square of {volts * math.sqrt(2):.2f} V RMS), each output sees 200 ohms or more, and no "
-                              "terminator or shorting cap is on an output.")
             ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
                     "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
@@ -2083,19 +2183,19 @@ class Controller:
     @staticmethod
     def _hookup_key_parts(key: str) -> Optional[Dict[str, Any]]:
         """The parts a hookup key names, as text (as hookup_key_of writes them: the outputs', the inputs', the channels,
-        what's connected, the device's name, the load, then the jig's resistor, the gain before the inputs, a raised
-        ceiling, the attenuator and demo mode where there are), or None when it isn't one."""
+        what's connected, the device's name, the load, then the load's rating, the jig's resistor, the gain before the
+        inputs, a raised ceiling, the attenuator and demo mode where there are), or None when it isn't one."""
         bits = key.split("|")
         if len(bits) < 6:
             return None
         parts: Dict[str, Any] = dict(zip(("out", "in", "channels", "dut"), bits[:4]))
         rest = bits[4:]
-        tail: Dict[str, Any] = {"rs": None, "ext": None, "ceiling": None, "pad": None, "demo": rest[-1] == "demo"}
+        tail: Dict[str, Any] = {"watts": None, "rs": None, "ext": None, "ceiling": None, "pad": None, "demo": rest[-1] == "demo"}
         if tail["demo"]:
             rest = rest[:-1]
-        for tag in ("pad", "ceiling", "ext", "rs"):    # written in the other order: taken off the end
-            if len(rest) > 2 and rest[-1].startswith(tag + " "):
-                tail[tag] = rest.pop()[len(tag) + 1:]
+        for tag, part in (("pad", "pad"), ("ceiling", "ceiling"), ("ext", "ext"), ("rs", "rs"), ("rated", "watts")):
+            if len(rest) > 2 and rest[-1].startswith(tag + " "):   # written in the other order: taken off the end
+                tail[part] = rest.pop()[len(tag) + 1:]
         if len(rest) < 2:
             return None
         parts.update(device="|".join(rest[:-1]), load=rest[-1], **tail)
@@ -2126,6 +2226,8 @@ class Controller:
                 return f"“{v}”" if v else "none"
             if k in ("out", "in"):
                 return str(v)
+            if k == "watts":
+                return "not given" if v is None else f"{num(v):g} W" if num(v) is not None else str(v)
             if v is None:
                 return "none"
             if k in ("load", "rs"):
@@ -2163,6 +2265,8 @@ class Controller:
             if not isinstance(checks, list) or len(checks) != len(info["checks"]) or not all(c is True for c in checks):
                 raise ApiError(400, "hookup_incomplete", f"Confirm all {len(info['checks'])} checks (a list of true values, in order).")
             self.hookup = {"key": info["key"], "at": _now(), "by": who}
+            if self.qa is not None and getattr(self.qa, "input_over", None) is not None:
+                self.qa.input_over = None              # stopped for a block past the inputs' limit: the outputs may play again
             w = ST.wiring(self.settings["path"])
             sess = self.settings["session"]
             what = "nothing between (loopback)" if sess["dut"] == "none" else (sess["device"].strip() or "a device")
@@ -2294,6 +2398,7 @@ class Controller:
                         raise E.MeasureError(f"Above the {E.arm_dbv(m, snap):+.1f} dBV ceiling at the device.")
                     qa.arm(E.arm_dbv(m, snap), output=w["out"])
                 self._demo_jig(qa, snap)
+                _reach_reset(qa)                       # what this pass's every block reaches (the parts checks read it)
                 try:
                     raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, point=lambda p: self._point(job, p)))
                 except E.Cancelled:
@@ -2301,10 +2406,17 @@ class Controller:
                 except NotArmed:
                     if job.cancel.is_set() and not job.cancel_why:
                         break                          # Stop disarmed the outputs mid-pass: the pass before is the last
+                    over = getattr(qa, "input_over", None)
+                    if over is not None:               # a block past the inputs' limit stopped them: the pass before is the last
+                        job.cancel_why = over["words"]
+                        break
                     raise
                 finally:
                     qa.disarm()
+                    with self.lock:                    # a block past the inputs' limit: the hookup is asked again
+                        self._input_limit_hit(qa, f"{ST.TITLES[m]}, Repeat", job)
                 raw.meta["analyzer"] = self.analyzer_record(qa)
+                _reach_keep(qa, raw)
                 results = E.ANALYSE[m](raw, self._paired(m, snap))
                 with self.lock:
                     job.cycle += 1
@@ -2312,6 +2424,10 @@ class Controller:
                     self.current[m], self._results[m] = None, results       # on show, not yet a run
                     self._bump()
                 if raw.meta.get("cancelled"):
+                    break
+                over = getattr(qa, "input_over", None)
+                if over is not None:                   # this pass read past the inputs' limit: it is the last, kept
+                    job.cancel_why = over["words"]
                     break
             with self.lock:
                 if last is not None:                     # the last pass is kept
@@ -3819,8 +3935,8 @@ class Controller:
         first, else right after the recording. A step whose settings come out the same in every round doesn't follow
         the level and runs once: in the first round, in the
         recipe's order; or once after the last round where it changes the bench (it measures into another load than the
-        one the recipe's first step runs into, or stops to swap one or to rewire: Output impedance, Common-mode
-        rejection), so the swap is made once, or where it drives the device to its limits (_to_the_limits: a maximum
+        one the recipe's first step runs into, or on wiring whose hookup is another than that step's, or stops to swap one
+        or to rewire: Output impedance, Common-mode rejection), so the swap or the rewiring is made once, or where it drives the device to its limits (_to_the_limits: a maximum
         output search, a level sweep to a distortion stop or to the inputs' limit or the ceiling), so no clean round
         follows a clipping run. One of those with an ask of its own (not marked askAfterPrevious) that comes right after
         a step with an ask run once in the first round stays there, right after it (`kept`): its ask may put back what
@@ -3834,7 +3950,10 @@ class Controller:
         round, in order. Every step then names the load it measures into (the one an earlier step of the recipe
         connected, or the Project page's), so a round that finds another on the bench asks for it first; with no load on
         the Project page, a step before any step of the recipe connects one measures into none (`noLoad`), so a round
-        that finds one left connected from the round before asks for it to be taken off first. A round that stops at a
+        that finds one left connected from the round before asks for it to be taken off first. Where a step sets the
+        wiring it needs (`path`), every step names the wiring it runs on (the settings of path any step sets: its own, or
+        as the steps before it leave them, or the Project page's), so a round that finds other wiring stops to have it
+        changed first. A round that stops at a
         failed step before a step it was to run once hands that step on (see _stopped_before)."""
         n = len(passes[0]["steps"])
         if every is None:
@@ -3854,7 +3973,23 @@ class Controller:
             if st.get("load") is not None:
                 cur = float(st["load"])
             eff.append(cur)
-        changes = [abs((eff[i] or 0.0) - load0) > 1e-9 or passes[0]["steps"][i]["meas"] in self.BENCH_MEAS for i in range(n)]
+        # the wiring each step runs on, carried as the load is (its own path, else the one a step before it set, else the
+        # Project page's), and the hookup it needs: a step on another hookup than the recipe's first step's changes the
+        # bench (it stops to have it rewired)
+        wired: List[dict] = []
+        cur_p: dict = {}
+        for st in passes[0]["steps"]:
+            own = (st.get("settings") or {}).get("path")
+            cur_p = dict(cur_p, **own) if isinstance(own, dict) else cur_p
+            wired.append(cur_p)
+        hooks = []
+        for pp in wired:
+            try:
+                hooks.append(self.hookup_key_of(ST.validate_patch(s, {"path": pp})) if pp else self.hookup_key_of(s))
+            except ST.SettingsError:
+                hooks.append(None)                     # (the check before the run says why)
+        changes = [abs((eff[i] or 0.0) - load0) > 1e-9 or passes[0]["steps"][i]["meas"] in self.BENCH_MEAS
+                   or (hooks[i] != hooks[0]) for i in range(n)]
         hard = self._to_the_limits(passes[0]["steps"], s)
         steps = passes[0]["steps"]
         after: List[int] = []
@@ -3874,12 +4009,17 @@ class Controller:
                     kept.append(i)
                 else:
                     after.append(i)
+        named = sorted({k for pp in wired for k in pp})                # the wiring any step sets
         for p in passes:                               # each step names its load: a round finding another on the bench asks for it
             for i, st in enumerate(p["steps"]):
                 if eff[i]:
                     st["load"] = eff[i]
                 elif rounds > 1:                       # no load on the Project page, none connected yet: into none
                     st["noLoad"] = True
+                if named and rounds > 1:               # and its wiring: a round finding another stops to have it rewired
+                    own = (st.get("settings") or {}).get("path")
+                    st["settings"] = dict(st.get("settings") or {}, path=dict(
+                        {k: wired[i].get(k, s["path"][k]) for k in named}, **(own if isinstance(own, dict) else {})))
         steps_of = {0: [i for i in range(n) if i not in after]}
         for r in range(1, rounds):                     # a step recorded once in the first round is referred to in each
             steps_of[r] = [i for i in range(n) if follows[i] or (i in refer and i not in after)]
@@ -3991,7 +4131,8 @@ class Controller:
         plays (a level the generator sets, the output not known before the gain is; an outside source) or can't be
         worked out. A sweep's: its top. A stepped frequency sweep's: the most of its level and each of its Also at these
         levels (tvf.nest, in the drive's unit), which it plays as well (the follow-up pass: a load named for 1 W took a
-        0.5 W sweep nested at 5 W unasked)."""
+        0.5 W sweep nested at 5 W unasked). Intermodulation's: what its signal plays (its level is the sine's with the
+        same peak: a 1:1 pair puts half that power into the load)."""
         if m in ("noise", "pop"):
             return 0.0
         try:
@@ -4004,12 +4145,13 @@ class Controller:
             if m == "tvf":                             # its extra levels, in the drive's unit (outW or outV)
                 key = "out" + d["unit"]
                 top = max([top] + [float(p[key]) for _, p in E.nest_plan(m, s) if key in p])
+            share = E._imd.rms_ratio(s["imd"], int(s["analyzer"]["rate"])) ** 2 if m == "imd" else 1.0
         except (E.MeasureError, KeyError, TypeError, ValueError):
             return None
         if d["unit"] == "W":
-            return top
+            return top * share
         r = E.load_ohms(s)
-        return top ** 2 / r if r > 0 else None
+        return top ** 2 / r * share if r > 0 else None
 
     def _named_load(self, job: Job, load: float, on_it: List[Tuple[int, int]], first: Optional[int],
                     was: Optional[dict] = None) -> dict:
@@ -4093,6 +4235,11 @@ class Controller:
         unless it connects a load of its own or measures into none: then its own stop names the load actually on (the
         job's own record, job.bench_load, never the Project page's when they differ: L2) as the one it replaces.
 
+        A step whose settings set the wiring it needs (`path`) where the hookup that wiring needs is another than the one
+        in force stops first, the outputs off, saying what changes and each check of the new hookup the old one didn't
+        have (_rewire_words), its own instruction in the same stop; the person's Continue is their word that it is so, as
+        for a load swap: the wiring is set, and the confirmed hookup carried over to it (never one that wasn't confirmed).
+
         A step whose ask undoes what the step before it changed on the bench (`askAfterPrevious`: "connect the analyzer
         again" after "short the inputs") has it shown right after that step, and nowhere else: by itself, when it is the
         step taken up next; otherwise (a run at every level that runs the step before elsewhere than right before it) the
@@ -4135,8 +4282,10 @@ class Controller:
         early = setup is not None and not job.setup_shown and i != 0
         # a note, the only thing to ask for the step in a round after the first, waits until the step has found its
         # level (its probe, and the level set: Ctx.ready), so nothing is asked for a step that can't reach it, (c)
+        # the wiring the step sets (its path), where the hookup it needs is another than the one in force: it stops first
+        rewire = self._rewire_patch(job, st)
         hold = bool(job.in_series() and job.pass_index > 0 and st["note"] and not ask and job.restore_due is None
-                    and not (carried or swap or off or early))
+                    and not (carried or swap or off or early or rewire))
         # the step as its setup will leave the page: the page as the steps before it left it (and anything changed by
         # hand since), its saved setup as it stands now, then its own settings
         page, bad = self._step_page(job, st)
@@ -4166,7 +4315,7 @@ class Controller:
             back = job.restore_due if (job.restore_due or {}).get("kind") == "load" else None
             again = None if (swap or off) else self._load_unnamed(job, i, st, page, float(back.get("load") or 0.0) if back else on)
         if (job.in_series() and job.pass_index > 0
-                and (job.restore_due is not None or carried or swap or off or ask or st["note"] or early or again)):
+                and (job.restore_due is not None or carried or swap or off or ask or st["note"] or early or again or rewire)):
             why = self._wont_run(job, i, st)
             if why:                                    # nothing asked for a step that can't run (the owed ask waits)
                 raise E.MeasureError(f"{where}: {why.rstrip('.')}. Nothing was asked for it, and nothing played.")
@@ -4214,6 +4363,41 @@ class Controller:
             self._pause(job, qa, out, owed["ask"], {"measurement": m, "step": "prompt", "note": None, "recipeStep": i,
                                                     "undoes": owed["after"]}, rearm=False)
             owed = None
+        ask_shown = False
+        if rewire:
+            rewire = self._rewire_patch(job, st)       # as the page stands now, after the stops before
+        if rewire:
+            # the step sets the wiring it needs: the outputs off, what changes said, and its own instruction with it;
+            # Continue is the person's word that it is wired so (as for a load swap), and the wiring is set only then
+            with self.lock:
+                was_s = copy.deepcopy(self.settings)
+                now_s = ST.validate_patch(was_s, {"path": rewire})
+            text = self._rewire_words(was_s, now_s) + (f" {ask}" if ask else "") + " Then Continue."
+            if i == 0 and ask:
+                job.setup_shown = True
+            self._pause(job, qa, out, text, {"measurement": m, "step": "wiring", "recipeStep": i}, rearm=False)
+            ask_shown = bool(ask)
+            with self.lock:
+                held = self.hookup is not None and self.hookup["key"] == self._hookup_key()
+                try:
+                    with self._set_by(job, i, st):
+                        self.patch_settings({"path": rewire})
+                except ApiError as e:
+                    raise E.MeasureError(f"{where}: {e}") from None
+                out = ST.wiring(self.settings["path"])["out"]
+                by = getattr(job, "continued_by", "the window")
+                changed = self._hookup_changed_words(was_s, self.settings)
+                if held:
+                    # Continue was the person's word that it is wired so: the hookup they confirmed, with that changed
+                    self.hookup = {"key": self._hookup_key(), "at": _now(), "by": f"{by} (the wiring changed for step {i + 1}, "
+                                                                                  f"in {job.recipe['name']})"}
+                    job.hookup_key = self.hookup["key"]
+                    self._log("hookup", f"Wiring changed during {job.recipe['name']}, for step {i + 1} ({changed}): confirmed by "
+                                        f"Continue ({by})", job=job.id)
+                else:                                  # nothing confirmed to carry over: none is made up
+                    self._log("job", f"Wiring changed during {job.recipe['name']}, for step {i + 1} ({changed}), with no "
+                                     "hookup confirmed.", job=job.id)
+                self._save_settings()
         if off:
             # no load on the Project page, and the round before left one connected: this step measures into none (the one
             # actually on taken off: Output impedance's second load, where it left that, L2)
@@ -4224,6 +4408,7 @@ class Controller:
                 try:
                     # the rating stays into whatever load it was into (said, so it isn't worked out again from this change)
                     rl = self.settings["session"].get("ratedLoad", 0.0)
+                    self._keep_load_rating(job)            # the rating of the load it takes off, as the page has it now
                     with self._set_by(job, i, st):
                         self.patch_settings({"session": {"load": 0.0, "loadWatts": 0.0, "ratedLoad": rl}})
                 except ApiError as e:
@@ -4266,9 +4451,10 @@ class Controller:
                     # a level taken from a rating in watts is that power into the load connected now; with none named,
                     # into none (-1): this load never stands in for it
                     rl = LV.with_load(self.settings, st["load"])["session"].get("ratedLoad", 0.0)
+                    self._keep_load_rating(job)            # the rating of the load it takes off, as the page has it now
                     with self._set_by(job, i, st):
                         start = job.checked[1]["session"] if job.checked else None     # the page as the run began
-                        self.patch_settings({"session": {"load": st["load"], "loadWatts": self._step_load_rating(st["load"], start), "ratedLoad": rl}})
+                        self.patch_settings({"session": {"load": st["load"], "loadWatts": self._step_load_rating(st["load"], start, job.load_ratings), "ratedLoad": rl}})
                 except ApiError as e:
                     raise E.MeasureError(f"{where}: {e}") from None
                 by = getattr(job, "continued_by", "the window")
@@ -4295,10 +4481,10 @@ class Controller:
         if setup_again:
             with self.lock:
                 self._log("job", f"{where}: its instruction (“{st['ask']}”) is the recipe's setup, shown in the first round only.", job=job.id)
-        if (ask or st["note"]) and not hold:
+        if ((ask and not ask_shown) or st["note"]) and not hold:
             if i == 0 and ask:
                 job.setup_shown = True
-            text = ask
+            text = "" if ask_shown else ask             # (shown with the wiring it changes)
             if st["note"]:
                 text = (text + " " if text else "") + self._note_words(st["note"])
             self._ask(job, qa, out, text, {"measurement": m, "step": "prompt", "note": st["note"] or None, "recipeStep": i}, st["note"])
@@ -4375,6 +4561,31 @@ class Controller:
         first, comes after its settings are set) and with no change through the API able to land between (the follow-up
         pass, N1)."""
         return self._tokens_idle(job, i, self.settings) or self._plays_otherwise(job, i, st, self.settings)
+
+    def _rewire_patch(self, job: Job, st: dict) -> Optional[dict]:
+        """The wiring a recipe's step sets (its settings' path, worked out against the page as it stands) where the
+        hookup it needs is another than the one the page needs now, or None: none set, the same hookup, or a path that
+        doesn't fit (the step's own setup says why)."""
+        own = (st.get("settings") or {}).get("path")
+        if not isinstance(own, dict) or not own:
+            return None
+        with self.lock:
+            try:
+                pp = RC.step_patch({"meas": st["meas"], "settings": {"path": own}}, self.settings, self._recipe_prior(job)).get("path")
+                now = ST.validate_patch(self.settings, {"path": pp}) if pp else None
+            except (RC.RecipeError, ST.SettingsError):
+                return None
+            return pp if now is not None and self.hookup_key_of(now) != self._hookup_key() else None
+
+    @classmethod
+    def _rewire_words(cls, was: dict, now: dict) -> str:
+        """What the stop before a recipe's step that sets the wiring it needs says: what changes between the hookups the
+        page needs as it stands (`was`) and as the step sets it (`now`), then each check of the new hookup the old one
+        doesn't have (hookup_lines_of): "Change the wiring for this step: the channels, from both to left. OUT L+ and OUT
+        L- go to the device's balanced input (…)." The stop adds the step's own instruction and "Then Continue."."""
+        old = cls.hookup_lines_of(was)
+        return " ".join([f"Change the wiring for this step: {cls._hookup_changed_words(was, now)}."]
+                        + [x for x in cls.hookup_lines_of(now) if x not in old])
 
     @staticmethod
     def _note_words(note: str) -> str:
@@ -4596,7 +4807,8 @@ class Controller:
             now = float(s["session"].get("load") or 0.0)
             if st["load"] is not None and abs(st["load"] - now) > 1e-9:
                 s = LV.with_load(s, st["load"])
-                s["session"]["loadWatts"] = self._step_load_rating(float(st["load"]), job.checked[1]["session"] if job.checked else None)
+                s["session"]["loadWatts"] = self._step_load_rating(float(st["load"]), job.checked[1]["session"] if job.checked else None,
+                                                                   job.load_ratings)
             elif st["load"] is None and st.get("noLoad") and now > 0:
                 s["session"]["load"], s["session"]["loadWatts"] = 0.0, 0.0
             try:
@@ -5651,7 +5863,8 @@ class Controller:
                                 same = job.kind == "recipe" or self.hookup is None or self.hookup["key"] == job.hookup_key
                                 if not (self.hookup_holds(snap) and self.hookup_holds() and same):
                                     raise _HookupLost("The hookup was withdrawn or changed (the wiring, what's connected, the "
-                                                      "attenuator after the outputs, the gain before the inputs or the ceiling) "
+                                                      "load or its rating, the attenuator after the outputs, the gain before "
+                                                      "the inputs or the ceiling) "
                                                       "before this measurement started, so it didn't play. Confirm the hookup "
                                                       "and run it again.")
                         qa.input_wiring = w["in"]
@@ -5685,6 +5898,7 @@ class Controller:
                             # the second load's rating in Your loads, for the second pass to stop at (0: none listed);
                             # given to the measurement alone, never kept with the run's settings
                             acq = dict(snap, _load2Watts=self._rating_for(float(snap["zout"]["load2"])))
+                        _reach_reset(qa)               # what the run's every block reaches (the parts checks read it)
                         try:
                             raw = E.ACQUIRE[m](E.Ctx(qa, acq, should_stop=job.cancel.is_set, progress=progress, pause=pause,
                                                      point=lambda p: self._point(job, p),
@@ -5693,6 +5907,8 @@ class Controller:
                             qa.disarm()
                             if m == "pop" and hasattr(demo_fake, "thumps"):
                                 demo_fake.thumps = []
+                            with self.lock:            # a block past the inputs' limit: the hookup is asked again
+                                self._input_limit_hit(qa, ST.TITLES[m], job)
                         if job.cancel.is_set() and not raw.meta.get("cancelled"):
                             # stopped while its one block played out (Frequency response, Square & triangle): cancelled,
                             # as every other measurement is, not kept as a whole run (a sweep cut short is kept: below)
@@ -5703,6 +5919,7 @@ class Controller:
                             due, job.note_due = job.note_due, None
                             self._ask(job, qa, w["out"], due["text"], due["info"], due["note"])
                         raw.meta["analyzer"] = self.analyzer_record(qa)
+                        _reach_keep(qa, raw)
                         if rstep is not None and job.step_meta:
                             # what the step's setup did that the run says (a level held to the ceiling, a top the inputs
                             # set): kept with the recording, so the run says it however often it is analysed again
@@ -5909,10 +6126,17 @@ class Controller:
                 raise ApiError(404, "no_such_job", f"No job {jid}.")
             if job.state != "waiting":
                 raise ApiError(409, "not_waiting", f"Job {jid} isn't waiting for anything (it is {job.state}).")
-            if prompt is not None and prompt != (job.prompt or {}).get("n"):
-                # the Continue was meant for another stop (one already answered): nobody has read this one yet
-                raise ApiError(409, "prompt_changed", f"Job {jid}'s prompt changed since it was read: it now asks: "
-                                                      f"“{(job.prompt or {}).get('text', '')}” Nothing was carried on.")
+            up = (job.prompt or {}).get("n")
+            if prompt is not None and prompt != up:
+                asks = f"“{(job.prompt or {}).get('text', '')}”"
+                if isinstance(up, int) and 1 <= prompt < up:
+                    # the Continue was meant for another stop (one already answered): nobody has read this one yet
+                    raise ApiError(409, "prompt_changed", f"Job {jid}'s prompt changed since it was read: prompt {prompt} "
+                                                          f"was answered already, and it now asks (prompt {up}): {asks} "
+                                                          "Nothing was carried on.")
+                # a number this job never showed: nothing changed, the Continue names none of its prompts
+                raise ApiError(409, "prompt_changed", f"Job {jid} has shown no prompt {prompt}: the one up is prompt {up}, "
+                                                      f"which asks: {asks} Nothing was carried on.")
             who, how = self._continued_by(by)
             job.answer = None if answer is None else str(answer).strip()[:200]
             job.continued_by = who
@@ -6938,17 +7162,29 @@ class Controller:
         w = [float(p.get("watts") or 0) for p in self.store.parts()["loads"] if abs(float(p.get("ohms") or 0) - ohms) <= 1e-6 * max(ohms, 1) and p.get("watts")]
         return min(w) if w else 0.0
 
-    def _step_load_rating(self, ohms: float, start: Optional[dict]) -> float:
+    def _step_load_rating(self, ohms: float, start: Optional[dict], since: Optional[Dict[float, float]] = None) -> float:
         """The power rating of a load a recipe's step connects: a load's rating belongs to the load, so the one the Project
         page named with its rating when the run began (`start`: the session as it stood then) keeps that rating whenever a
-        step connects that value again, besides what the parts list gives a load of this many ohms. The smaller where both
-        give one, never above either (0 when neither does)."""
+        step connects that value again, besides what the parts list gives a load of this many ohms, and a load the page gave
+        a rating as a step took it off (`since`: Job.load_ratings, a rating typed by hand during the run among them) takes
+        that one too. The smallest of those given, never above any (0 when none is): a rating lowered during the run
+        stands, one raised doesn't loosen the one the run began with, and one cleared leaves the others."""
+        same = lambda was: was > 0 and abs(was - ohms) <= 1e-6 * max(ohms, 1)
         given = [w for w in (self._rating_for(ohms),) if w > 0]
         if start and start.get("dut") == "device":
             was, typed = float(start.get("load") or 0.0), float(start.get("loadWatts") or 0.0)
-            if typed > 0 and was > 0 and abs(was - ohms) <= 1e-6 * max(ohms, 1):
+            if typed > 0 and same(was):
                 given.append(typed)
+        given += [w for was, w in (since or {}).items() if w > 0 and same(was)]
         return min(given) if given else 0.0
+
+    def _keep_load_rating(self, job: Job) -> None:
+        """Note the rating the Project page gives the load it names (lock held), as a recipe's step takes that load off:
+        what a step connecting it again takes (_step_load_rating), so a rating typed by hand during the run isn't lost."""
+        s = self.settings["session"]
+        load = float(s.get("load") or 0.0)
+        if s.get("dut") == "device" and load > 0:
+            job.load_ratings[load] = float(s.get("loadWatts") or 0.0)
 
     # -- limits on any reading, and limit curves ----------------------------------------------------------------------------
     def more_limits(self) -> dict:

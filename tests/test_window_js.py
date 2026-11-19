@@ -274,6 +274,14 @@ def test_the_hookup_sheet_before_a_recipe_says_what_the_recipe_does(app):
     c.set(session={"load": 0})
     plays = run(tmp, c, ctl, "return QA.recipePlays(QA.recipeOf('amp-valve'));")
     assert "It stops to ask for a second load, twice the load named on the Project page, at step 12." in plays
+    # the wiring a step sets, where its hookup is another than the one before it (the attenuator alone, then the left
+    # channel; a step that sets what is already so stops for nothing)
+    wired = {"name": "Wiring by step", "session": {"dut": "device"}, "steps": [
+        {"meas": "thd", "settings": {"path": {"chan": "Both"}}}, {"meas": "thd", "settings": {"path": {"pad": 20.0}}},
+        {"meas": "thd", "settings": {"path": {"chan": "Left"}}}, {"meas": "thd", "settings": {"path": {"genUnit": "dBrG"}}}]}
+    rid = c.save_recipe(wired)["id"]
+    plays = run(tmp, c, ctl, f"return QA.recipePlays(QA.recipeOf('{rid}'));")
+    assert "It stops for the wiring to be changed, as the step sets it, before steps 2 and 3." in plays, plays
 
 
 def test_the_verdict_on_an_at_least_limit_says_at_least(app):
@@ -686,6 +694,28 @@ def test_the_end_tiles_are_named_for_the_ends_measured_never_dashes(app):
     assert "At 16 kHz" in t and "At 20 kHz" not in t and "&lt; -123" in t.replace("−", "-")
 
 
+def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app):
+    """channels2-5: with nothing reaching IN R, the Worst tile read R→L '<20 dB below the noise everywhere' (noise over
+    noise); now R→L is not read and the tile says so with a dash, as the top tone's tile does."""
+    c, ctl, tmp = app
+    c.new_project("Dead channel")
+    d = {"f": [1000, 20000], "db": [None, None], "floor": [-140, -138], "bound": [-131, -129], "driven": [0, 0],
+         "at1k": {"hz": 1000, "db": None, "floor": -131, "bound": True, "mixed": False}, "at10k": None, "at20k": None,
+         "worst": None, "counted": 0, "boundMax": -129, "floorBest": -140, "unheard": [], "lone": []}
+    q = {"f": [1000, 20000], "db": [None, None], "floor": [None, None], "bound": [None, None], "driven": [-155, -155],
+         "at1k": None, "at10k": None, "at20k": None, "worst": None, "counted": 0, "boundMax": None, "floorBest": None,
+         "unheard": [1000, 20000], "lone": []}
+    res = {"directions": {"LR": d, "RL": q}, "level": -10, "method": "Sweep",
+           "channels": {"L": {"worst": None, "worstIsBound": False, "under": -129}, "R": {"worst": None, "worstIsBound": False, "under": None}}}
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; return QA.tiles('xtalk');")
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-").replace("\u00A0", " ")))
+    worst = t[t.find("Worst"):t.find("At 1 kHz")]
+    assert "R→L — not read: no tone on the driven input" in worst, worst
+    assert "&lt; -129 dB below the noise everywhere" in worst, worst
+    top = t[t.find("At 20 kHz"):]
+    assert "R→L — " in top and "R→L &lt;" not in top, top
+
+
 def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_below_the_noise(app):
     """channels-r1-2, r1-3: a mark between a counted tone and an uncounted one carries the counted reading as its bound,
     yet the tile said '< -127 dB below the noise · too small to tell from the noise there' (crosstalk) and '>110 dB the
@@ -728,6 +758,24 @@ def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
     t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-")
     assert "&lt; -121.0" in t and "&lt; -124.0" in t                   # d2 and d3, each under its own bound
     assert "&lt; -125 / &lt; -126" in t and "—/—" not in t.replace(" ", "")        # one < an order, each with its figure
+
+
+def test_the_third_order_tile_names_the_products_read_at_positive_frequencies(app):
+    """imd2-11: 600 Hz + 1.7 kHz read as difference tones: the caption printed 2 f1 - f2 as '-500.2 Hz'. It names the
+    third-order products the run read (500.2 Hz and 2.8 kHz), and says when only one of them is read."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "Custom", "f1": 600.0, "f2": 1700.0, "ratio": 1.0, "kind": "Difference", "fft": 65536})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")
+    d3 = t[t.index("Third order, d3"):]
+    assert "500.2 Hz and 2.8 kHz" in d3 and "−500" not in t and "-500" not in t, d3[:400]
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch["products"] = [p for p in ch["products"] if p["name"] != "d3 low"]
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")
+    assert "2.8 kHz · one product read" in t
 
 
 def test_the_imd_tile_says_am_only_when_read_so_not_all_added_as_powers(app):
@@ -843,6 +891,30 @@ def test_continue_sends_the_project_s_operator_or_no_one_and_the_hookup_still_na
     assert window_js(tmp, press, st, c.schema()) == [["/api/v1/jobs/j0007/continue", {"prompt": 3, "answer": ""}],
                                                      ["/api/v1/hookup/confirm", {"checks": [True], "key": "k", "by": "the window"}]]
 
+
+def test_a_double_click_on_continue_sends_one_continue_and_a_refused_one_can_be_sent_again(app):
+    """A second click on Done: continue (a double click: the window's copy of the job still shows the stop the first click
+    answered) sent a second Continue: answered prompt_changed or not_waiting, an error for a stop that had carried on. One
+    Continue goes per prompt; the next stop's banner answers once again, and one the app refused can be sent again."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["job"] = {"id": "j0007", "state": "waiting", "prompt": {"text": "Swap the load, then Continue.", "n": 3}}
+    ans = window_js_async(tmp, """var sent = [], hold = true;
+      QA.post = function (p, b) {
+        sent.push(b.prompt);
+        if (hold) return new Promise(function () {});
+        var e = new Error('Job j0007 is running, not waiting.'); e.code = 'not_waiting'; return Promise.reject(e);
+      };
+      QA.actions['job-continue'](); QA.actions['job-continue']();
+      QA.S.server.job = Object.assign({}, QA.S.server.job, { prompt: { text: 'Turn the volume fully down.', n: 4 } });
+      QA.actions['job-continue'](); QA.actions['job-continue']();
+      hold = false;
+      QA.S.server.job = Object.assign({}, QA.S.server.job, { prompt: { text: 'Again.', n: 5 } });
+      await QA.actions['job-continue']();
+      await QA.actions['job-continue']();
+      done(sent);""", st, c.schema())
+    assert ans == [3, 4, 5, 5]
 
 def test_the_question_before_quitting_is_put_with_quit_and_keep_running(app):
     c, ctl, tmp = app

@@ -364,6 +364,13 @@ def _check_plan(qa, levels: Iterable[float]) -> None:
                            f"ceiling; nothing was played")
 
 
+def _input_over(qa) -> Optional[str]:
+    """Why the outputs were stopped, when a block read past what the analyzer's inputs take (QA403.input_over); None
+    otherwise."""
+    over = getattr(qa, "input_over", None)
+    return over["words"] if isinstance(over, dict) else None
+
+
 class _StopNow(Exception):
     """Stop asked for while a step is being taken: the step is dropped and the sweep ends cancelled (_sweep)."""
 
@@ -655,6 +662,9 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
                     srec = play(sl, dwell_s)
             except (_StopNow, NotArmed):
+                if _input_over(qa):                # a block read past the inputs' limit: the outputs stopped there
+                    stopped, reason = _input_over(qa), "level"
+                    break
                 if should_stop is None or not should_stop():
                     raise
                 stopped, reason = f"cancelled during step {k + 1} of {len(plan)}", "cancelled"
@@ -685,7 +695,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             heard_now = reg is not None and not reg["lost"]
         except (_StopNow, NotArmed):
             # Stop during the step (the outputs disarmed: a further recording of it is refused): the step is dropped,
-            # the steps before it kept, as a Stop between steps keeps them
+            # the steps before it kept, as a Stop between steps keeps them; so too when a block of it read past what the
+            # analyzer's inputs take, which disarmed them
+            if _input_over(qa):
+                stopped, reason = _input_over(qa), "level"
+                break
             if should_stop is None or not should_stop():
                 raise
             stopped, reason = f"cancelled during step {k + 1} of {len(plan)}", "cancelled"
@@ -703,6 +717,9 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 # stop level is not played again)
                 rec, lvl, retried, reg, tries, settled, spread = take(min(lvl0, lvl), dwell_s + max(dwell_s, RETAKE_DWELL_S))
             except (_StopNow, NotArmed):
+                if _input_over(qa):
+                    stopped, reason = _input_over(qa), "level"
+                    break
                 if should_stop is None or not should_stop():
                     raise
                 stopped, reason = f"cancelled during step {k + 1} of {len(plan)}", "cancelled"
@@ -819,6 +836,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                      f"a reading of step {len(steps)} that wasn't kept put about")
             stopped, reason = (f"{which} {_where_level(qa, seen['step'], channels)}, above the "
                                f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
+            break
+        if _input_over(qa):
+            # the step read past what the analyzer's inputs take, and the outputs were stopped: kept as it read, and the
+            # sweep goes no further
+            stopped, reason = _input_over(qa), "level"
             break
     return SweepResult(variable, steps, stopped, reason, retaken, missing, seen["all"])
 

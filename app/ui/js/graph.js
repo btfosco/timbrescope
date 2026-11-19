@@ -1240,7 +1240,7 @@
       let i = 0;
       f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
       const parts = [{ t: QA.hz(f[i]), head: true }];
-      lines.forEach(([d, color, lbl]) => parts.push({ t: lbl + ' ' + (ok(D[d].db[i]) ? m(D[d].db[i], 1) + ' dB' : 'below the noise, <\u2009' + m(D[d].floor[i], 0) + ' dB'), color }));
+      lines.forEach(([d, color, lbl]) => parts.push({ t: lbl + ' ' + (ok(D[d].db[i]) ? m(D[d].db[i], 1) + ' dB' : ok(D[d].floor[i]) ? 'below the noise, <\u2009' + m(D[d].floor[i], 0) + ' dB' : 'not read: no tone on the driven input'), color }));
       return { x: f[i], parts };
     };
     M.title = 'Crosstalk against frequency';

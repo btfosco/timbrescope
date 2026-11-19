@@ -35,7 +35,7 @@ def main() -> int:
     c.set(path={"mode": "Balanced", "chan": "Both"})
     for rate in (48000, 192000):
         c.set(analyzer={"rate": rate})
-        c.confirm_hookup(by=a.by)
+        c.confirm_hookup(key=c.hookup()["key"], by=a.by)
         c.set(fr={"method": "Chirp", "len": 262144, "level": -6.0, "drive": "Generator", "range": "Auto",
                   "start": 10.0, "stop": 0.45 * rate})
         job = c.run("fr", wait=True, timeout=600)

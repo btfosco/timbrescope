@@ -1239,13 +1239,55 @@ def raw_top_dbv(raw) -> Optional[float]:
     return recorded_top_dbv([arrays.get(k) for k in RAW_LEVEL_KEYS.get(meas, ("L", "R"))], raw.fs)
 
 
-def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None) -> List[dict]:
-    """After a run: did the output go past what the bench's parts are rated for? The highest level read at the device,
-    on any channel and at any step (a reading over time: its highest), or from the recordings where the results give
-    none (raw_top: raw_top_dbv), against parts_limit. IMD's levels (RAW_LEVEL_ONLY) aren't RMS: its recordings alone."""
-    lim, why = parts_limit(s)
-    if lim is None or not isinstance(results, dict):
+# Measurements whose inputs don't read the rated load throughout: Output impedance's second pass reads its second load
+# (held to that load's own rating as it runs), its input side the device's input. Their parts check reads the results.
+REACH_LEVEL_EXCEPT = ("zout",)
+INPUT_PEAK_TOL_DB = 0.1            # a peak this much over INPUT_PEAK_LIMIT_V is past it: a level held at the limit is not
+
+
+def _reach_of(reach) -> Dict[str, dict]:
+    """A run's meta 'reach' (QA403.reach_summary: what every block it read reached, per input), only its sound entries."""
+    if not isinstance(reach, dict):
+        return {}
+    return {c: r for c, r in reach.items() if c in ("L", "R") and isinstance(r, dict)}
+
+
+def input_peak_checks(reach, overloaded: bool = False) -> List[dict]:
+    """After a run: did an analyzer input read more than the INPUT_PEAK_LIMIT_V this app lets them take? From the run's
+    meta 'reach' (every block read, probes and retakes included); none for a run made before it was kept."""
+    over = []
+    for c, r in sorted(_reach_of(reach).items()):
+        v = r.get("peakV")
+        if isinstance(v, (int, float)) and math.isfinite(v) and v > INPUT_PEAK_LIMIT_V * 10 ** (INPUT_PEAK_TOL_DB / 20):
+            over.append((c, float(v)))
+    if not over:
         return []
+    names = " and ".join(f"IN {c}" for c, _ in over)
+    least = "at least " if overloaded else ""         # a clipped input read less than it had
+    return [{"level": "bad", "text": f"{names} read {'up to ' if len(over) > 1 else ''}{least}{W.sig(max(v for _, v in over))} V peak, more than "
+                                     f"the {INPUT_PEAK_LIMIT_V:g} V peak this app lets the analyzer's inputs take (they are rated "
+                                     "40 V RMS and 56 V of peak and DC together): lower the level, or put a divider before them "
+                                     "(Signal path)."}]
+
+
+def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None, reach: Optional[dict] = None) -> List[dict]:
+    """After a run: did the output go past what the bench's parts are rated for, or the analyzer's inputs past what they
+    take? reach (the run's meta 'reach': every block it read, probes, retakes and regulating tries included) gives the
+    highest RMS at the device and the largest peak on the inputs; a run made before it was kept reads the highest level
+    at the device on any channel and at any step (a reading over time: its highest), or from the recordings where the
+    results give none (raw_top: raw_top_dbv), against parts_limit. IMD's levels (RAW_LEVEL_ONLY) aren't RMS: its
+    recordings alone. Output impedance (REACH_LEVEL_EXCEPT) reads its results whatever reach says."""
+    if not isinstance(results, dict):
+        return []
+    checks = input_peak_checks(reach, results.get("overloaded") is True)
+    lim, why = parts_limit(s)
+    if lim is None:
+        return checks
+    # Frequency response against the right input: IN R reads the device's input, not the load
+    reached = [r.get("rmsDbv") for c, r in _reach_of(reach).items() if c == "L" or results.get("reference") != "Right input"]
+    reached = [v for v in reached if isinstance(v, (int, float)) and math.isfinite(v)]
+    if _reach_of(reach) and results.get("meas") not in REACH_LEVEL_EXCEPT:
+        return checks + _parts_words(results, s, max(reached) if reached else None, lim, why)
     top = raw_top if isinstance(raw_top, (int, float)) and math.isfinite(raw_top) else None
     lt = results.get("levelTop")                       # a stepped sweep's every block, kept or not (qa403.sweep's top_dbv)
     if isinstance(lt, (int, float)) and math.isfinite(lt):
@@ -1262,6 +1304,11 @@ def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None) -> Lis
             v = (st.get(c) or {}).get("level") if isinstance(st, dict) and isinstance(st.get(c), dict) else None
             if isinstance(v, (int, float)) and math.isfinite(v):
                 top = v if top is None else max(top, v)
+    return checks + _parts_words(results, s, top, lim, why)
+
+
+def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: str) -> List[dict]:
+    """The parts check's words for the highest RMS level reached at the device (top, dBV) against lim (parts_limit)."""
     if top is None or top <= lim + 0.1:
         if results.get("overloaded") is True:          # a clipped recording reads less than the output was
             least = f" (at least {10 ** (top / 20):.4g} V RMS was read)" if top is not None else ""
@@ -1366,7 +1413,7 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
 # quiet probe tone measures the device's gain first and the generator is set from it. The probe plays PROBE_BELOW_DB
 # under the target, less any gain, so for a device with up to that much gain it never puts more on its output than the
 # target; the generator is never set above the ceiling, and no target may put more than INPUT_PEAK_LIMIT_V on the inputs.
-INPUT_PEAK_LIMIT_V = 40.0          # peak, at the inputs: they take 40 V RMS (56 V at the peak, DC included), so this leaves room for overshoot
+from qa403.analyzer import INPUT_PEAK_LIMIT_V  # noqa: E402  peak, at the inputs (40 V): they take 40 V RMS, 56 V at the peak with DC
 INPUT_LIMIT_DBV = 20 * math.log10(INPUT_PEAK_LIMIT_V / math.sqrt(2))     # the same as a sine's RMS, +29.0 dBV
 PROBE_BELOW_DB = 40.0              # the final probe; it climbs there from PROBE_RUNGS_DB under the target (see probe_gain)
 PROBE_RUNGS_DB = (80.0, 60.0, 40.0)
@@ -1452,6 +1499,12 @@ def out_text(x: float, by: str, load: float) -> str:
     return f"{x:.4g} V RMS" if by == "Output volts" else f"{x:.4g} W into {load:g} Ω"
 
 
+def imd_out_text(x: float, by: str, load: float) -> str:
+    """An Intermodulation level set at the output (imd.outV, imd.outW) in words: the sine's with the same peak, not
+    what the pair plays (a 1:1 pair is 3.01 dB under it)."""
+    return f"{x:.4g} V RMS peak as a sine" if by == "Output volts" else f"{x:.4g} W peak as a sine into {load:g} Ω"
+
+
 def drive_key(meas: str, s: dict) -> str:
     """Everything a drive depends on: a run's generator level holds while this is unchanged."""
     g = s[meas]
@@ -1488,17 +1541,25 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
     else:
         lo, hi = (float(g["from" + unit]), float(g["to" + unit])) if swept else (float(g["out" + unit]),) * 2
     top = _out_dbv(hi, by, load)
+    text = imd_out_text(hi, by, load) if meas == "imd" else out_text(hi, by, load)
     part, why = parts_limit(s)
-    if part is not None and not swept and top > part + 1e-6:          # a sweep stops short of it by itself; one level is refused
-        raise MeasureError(f"{out_text(hi, by, load)} is more than {why}. Nothing was played.")
+    if part is not None and not swept:          # a sweep stops short of it by itself; one level is refused
+        # IMD's level is the sine's with the same peak: the load's rating is held against the RMS of what plays
+        rms = top + (20 * math.log10(_imd.rms_ratio(g, int(s["analyzer"]["rate"]))) if meas == "imd" else 0.0)
+        if rms > part + 1e-6:
+            if meas != "imd":
+                raise MeasureError(f"{text} is more than {why}. Nothing was played.")
+            v = 10 ** (rms / 20)
+            raise MeasureError(f"{text}: {v:.4g} V RMS in all" + (f", {W.power(v * v / load)}" if load > 0 else "")
+                               + f", more than {why}. Nothing was played.")
     peak = math.sqrt(2) * 10 ** ((top + max(ext_db(s))) / 20)          # at the analyzer, after whatever sits before it
     if peak > INPUT_PEAK_LIMIT_V + 1e-9:
-        raise MeasureError(f"{out_text(hi, by, load)} is {peak:.1f} V peak at the analyzer's inputs, above the "
+        raise MeasureError(f"{text} is {peak:.1f} V peak at the analyzer's inputs, above the "
                            f"{INPUT_PEAK_LIMIT_V:g} V this app drives to (the inputs take 40 V RMS at most, 56 V at the peak). Nothing was played.")
     return {"by": by, "unit": unit, "loadOhms": load or None, "target": hi, "from": lo if swept else None,
             "targetDbv": round(top, 4), "fromDbv": round(_out_dbv(lo, by, load), 4), "ceilingDbv": ST.ceiling(s),
             "probeHz": float(g["freq"]) if meas in ("thd", "tvl") else PROBE_HZ,
-            "text": out_text(hi, by, load), "key": drive_key(meas, s)}
+            "text": text, "key": drive_key(meas, s)}
 
 
 XTALK_ONE_CHANNEL = ("Crosstalk plays each output alone while the other output stays on the listening channel's input: set "
@@ -5368,7 +5429,7 @@ def _with_parts_checks(fn):
     (step_notes): whichever way a run comes to be analysed."""
     def analyse(raw, s):
         res = fn(raw, s)
-        extra = parts_checks(res, s, raw_top_dbv(raw))
+        extra = parts_checks(res, s, raw_top_dbv(raw), (getattr(raw, "meta", None) or {}).get("reach"))
         notes, tail = step_notes(getattr(raw, "meta", None) or {})
         extra = extra + notes
         if extra:
@@ -5457,7 +5518,7 @@ def run_flags(meas: str, results: dict) -> List[dict]:
         text = str(chk.get("text", ""))
         if chk.get("level") in ("bad", "warn"):
             low = text.lower()
-            code = ("missing" if "left out of the curve" in low else
+            code = ("no-signal" if "heard no tone" in low else "missing" if "left out of the curve" in low else
                     "clipped" if "clipped" in low else "stopped" if "stopped" in low else "unsettled" if "settled" in low
                     else "loopback" if "loopback" in low or "nothing is connected" in low else "check")
             add(chk["level"], code, text)

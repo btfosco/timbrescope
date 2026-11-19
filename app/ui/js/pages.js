@@ -372,6 +372,7 @@
     const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times');
     const when = (x) => (x.last || '').slice(11, 16);
     if (al.clipped) out.push(`<div class="banner bad"><span class="grow"><b>The input clipped</b> ${times(al.clipped.count)}, last in ${esc(al.clipped.where)} at ${esc(when(al.clipped))}. Readings from a clipped block are wrong: choose a higher input range (or Auto) and measure again.</span><button type="button" data-act="alert-clear" data-kind="clipped">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
+    if (al.inputLimit) out.push(`<div class="banner bad"><span class="grow"><b>The analyzer’s inputs read more than they take</b> ${times(al.inputLimit.count)}, last in ${esc(al.inputLimit.where)} at ${esc(when(al.inputLimit))}. The outputs were silenced and the hookup withdrawn: lower the level, or put a divider before the inputs (Signal path), then confirm the hookup again.</span><button type="button" data-act="alert-clear" data-kind="inputLimit">Clear</button>${QA.infoBtn('alerts', 'About these warnings')}</div>`);
     if (al.glitch) out.push(`<div class="banner warn"><span class="grow"><b>Live mode caught a glitch</b> ${times(al.glitch.count)}, last at ${esc(when(al.glitch))}: ${esc(al.glitch.where)}. A sharp step that doesn’t repeat: a crackle, a dropout, a valve or a joint making intermittent contact. Tap things while you watch to find it.</span><button type="button" data-act="alert-clear" data-kind="glitch">Clear</button>${QA.infoBtn('glitches', 'About the glitch catcher')}</div>`);
     // the recorder: while live, what the inputs hear goes to a WAV file
     const rec = st.live && st.live.recording;
@@ -815,6 +816,19 @@
       }
     });
     if (loads.length) out.push('It stops to ask for ' + (loads.length === 1 ? loads[0] : loads.slice(0, -1).join(', ') + ' and ' + loads[loads.length - 1]) + '.');
+    // the wiring it stops to have changed: a step's own (path) where the hookup it needs is another, as the app works it out
+    // (the outputs' and inputs' wiring, the channels, the attenuator after the outputs, the gain before the inputs)
+    const hookOf = (p) => { const mixed = p.mode === 'Mixed'; return [mixed ? p.out : p.mode, mixed ? p.in : p.mode, p.chan, Math.max(0, +p.pad || 0), +p.extL || 0, +p.extR || 0].join('|'); };
+    let wp = Object.assign({}, (S0 || {}).path || {});
+    const rewired = [];
+    steps.forEach((st, i) => {
+      const own = (st.settings || {}).path;
+      if (!own || typeof own !== 'object') return;
+      const next = Object.assign({}, wp, own);
+      if (hookOf(next) !== hookOf(wp)) rewired.push(i + 1);
+      wp = next;
+    });
+    if (rewired.length) out.push('It stops for the wiring to be changed, as the step sets it, before step' + (rewired.length === 1 ? ' ' + rewired[0] : 's ' + rewired.slice(0, -1).join(', ') + ' and ' + rewired[rewired.length - 1]) + '.');
     const first = steps.findIndex(tone);
     if (first > 0) out.push('Step 1' + (first > 1 ? ' to ' + first : '') + ' play' + (first > 1 ? '' : 's') + ' nothing (' + (first > 1 ? 'they listen' : 'it listens') + '): the first tone is step ' + (first + 1) + '’s.');
     else if (first < 0) out.push('No step plays a tone: every one listens.');

@@ -498,6 +498,11 @@
   QA.on('job-continue', async () => {
     const j = QA.S.server.job;
     if (!j || j.state !== 'waiting') return;
+    // one Continue per prompt: a second click on the banner already answered (a double click: the window's copy of the
+    // job is a moment behind) sends nothing, rather than an error for a stop the first click carried on
+    const key = j.id + ' ' + (j.prompt ? j.prompt.n : 0);
+    if (QA.S.ui.continued === key) return;
+    QA.S.ui.continued = key;
     const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
     // the prompt on show is the one answered: if a script carried the job on meanwhile and it now asks something new,
     // the app answers prompt_changed and the new prompt stays up for the person to read
@@ -505,7 +510,8 @@
     if (op) body.by = op;
     if (el) { body.answer = el.value; el.blur(); }
     QA.S.ui.jobAnswer = '';
-    await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', body));
+    const r = await call(() => QA.post('/api/v1/jobs/' + j.id + '/continue', body));
+    if (!r && QA.S.ui.continued === key) QA.S.ui.continued = null;   // not carried on: the button answers again
   });
   // -- recipes ---------------------------------------------------------------------------------------------------------------
   QA.on('recipe-run', async (t) => {

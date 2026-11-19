@@ -31,6 +31,133 @@ def run(qa, **g):
     return I.analyse(I.acquire(E.Ctx(qa, s)), s), s
 
 
+def test_a_level_sweep_stopped_by_the_load_s_rating_names_the_rating():
+    """An SMPTE sweep held to an 8 ohm load's 5 W (+16.0 dBV) said it stopped for the inputs: name what sets the limit."""
+    qa = qa_with(dut_gain_db=20.0)
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=8.0, loadWatts=5.0)
+    s["imd"].update(std="SMPTE", mode="Sweep", step=5.0, fft=32768, **{"from": -30.0, "to": 0.0})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert r["stopped"] and "above the +16.0 dBV" in r["stopped"], r["stopped"]
+    assert "5 W" in r["stopped"] and "8 Ω" in r["stopped"] and "+29.0" not in r["stopped"], r["stopped"]
+
+
+def test_what_an_imd_signal_plays_against_its_level_peak_as_a_sine():
+    """rms_ratio: a pair's RMS over the sine's with the same peak, sqrt(a1^2 + a2^2) / (a1 + a2); a multitone, NPR and
+    DIM from the signal as it is built (a multitone far under its level, DIM's square a little over it)."""
+    g = ST.defaults()["imd"]
+    assert I.rms_ratio(dict(g, std="CCIF"), 48000) == pytest.approx(math.sqrt(0.5))
+    assert I.rms_ratio(dict(g, std="SMPTE"), 48000) == pytest.approx(math.sqrt(17) / 5)
+    assert I.rms_ratio(dict(g, std="DIN"), 48000) == pytest.approx(math.sqrt(17) / 5)
+    assert I.rms_ratio(dict(g, std="Custom", ratio=1.0), 48000) == pytest.approx(math.sqrt(0.5))
+    a1, a2 = I.amplitudes(0.0, 4.0)
+    assert I.rms_ratio(dict(g, std="SMPTE"), 48000) == pytest.approx(math.hypot(a1, a2) / (a1 + a2))
+    assert 0.3 < I.rms_ratio(dict(g, std="Multitone"), 48000) < 0.45
+    assert 0.25 < I.rms_ratio(dict(g, std="NPR"), 48000) < 0.45
+    assert 0.99 < I.rms_ratio(dict(g, std="DIM30"), 96000) < 1.1
+
+
+def imd_on_a_rated_load(std, watts, out_v, load=330.0):
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=load, loadWatts=watts)
+    s["imd"].update(std=std, mode="Single", drive="Output volts", outV=out_v)
+    return s
+
+
+def test_an_imd_level_set_at_the_output_is_held_to_the_load_s_rating_by_what_plays():
+    """'Output level, peak as a sine' 0.8124 V is a CCIF pair of 0.5745 V RMS, 1 mW into 330 ohm: the check before a run
+    held the 0.8124 V against the rating, as 2 mW, and said '0.8124 V RMS is more than ...' of a pair that plays 0.5745 V."""
+    assert E.drive_problem("imd", imd_on_a_rated_load("CCIF", 0.0011, 0.8124)) is None
+    why = E.drive_problem("imd", imd_on_a_rated_load("CCIF", 0.0009, 0.8124))
+    assert why == ("0.8124 V RMS peak as a sine: 0.5745 V RMS in all, 1 mW, more than the 0.0009 W the 330 Ω load is rated for "
+                   "(0.545 V RMS across it). Nothing was played."), why
+    # SMPTE's 4:1 pair is 0.8246 of its level: 1 V peak as a sine is 0.8246 V RMS, 2.06 mW into 330 ohm
+    assert E.drive_problem("imd", imd_on_a_rated_load("SMPTE", 0.0021, 1.0)) is None
+    why = E.drive_problem("imd", imd_on_a_rated_load("SMPTE", 0.002, 1.0))
+    assert why.startswith("1 V RMS peak as a sine: 0.8246 V RMS in all, 2.06 mW, more than the 0.002 W"), why
+    # in watts: 1 W peak as a sine into 8 ohm, SMPTE, is 0.68 W in all
+    s = imd_on_a_rated_load("SMPTE", 0.6, 1.0, load=8.0)
+    s["imd"].update(drive="Output watts", outW=1.0)
+    assert E.drive_problem("imd", s).startswith("1 W peak as a sine into 8 Ω: 2.332 V RMS in all, 680 mW, more than the 0.6 W"), E.drive_problem("imd", s)
+    s["session"]["loadWatts"] = 0.7
+    assert E.drive_problem("imd", s) is None
+    # the inputs' 40 V peak stays on the peak: 28.3 V peak as a sine is 40 V peak, 20 V RMS in all
+    s = imd_on_a_rated_load("CCIF", 0.0, 28.4)
+    assert "V peak at the analyzer's inputs" in E.drive_problem("imd", s)
+    assert E.drive_of("imd", imd_on_a_rated_load("CCIF", 0.0, 0.8124))["text"] == "0.8124 V RMS peak as a sine"
+
+
+def test_an_imd_sweep_is_held_to_the_load_s_rating_by_the_pair_s_rms():
+    """A CCIF sweep into 8 ohm rated 5 W (+16.0 dBV): its pair is 3.01 dB under its level, peak as a sine, so the step
+    at +18 dBV peak as a sine (+15 dBV RMS, 3.95 W) plays, where the stop held the level itself to the rating; the step
+    at +20 (+17 dBV RMS, 6.3 W) does not, and the stop says so in the pair's RMS."""
+    qa = qa_with(dut_gain_db=20.0)
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=8.0, loadWatts=5.0)
+    s["imd"].update(std="CCIF", mode="Sweep", step=2.0, fft=32768, **{"from": -6.0, "to": -2.0})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert not r["stopped"] and len(r["steps"]) == 3, r["stopped"]
+    assert not [k for k in E.parts_checks(r, s) if k["level"] == "bad"]
+    s["imd"]["to"] = 0.0
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert r["stopped"] and len(r["steps"]) == 3, r["stopped"]
+    assert re.search(r"an RMS of about \+17\.\d dBV on the inputs \(\+20\.\d dBV peak as a sine\), above the \+16\.0 dBV", r["stopped"]), r["stopped"]
+    assert "5 W the 8 Ω load" in r["stopped"], r["stopped"]
+
+
+def test_a_quiet_start_s_falling_noise_passes_the_imd_stop():
+    """A Multitone or NPR sweep from -80 dBV read the analyzer's noise at its first step (4 %) and stopped there, though
+    the reading fell 10 dB a step: a falling reading passes the stop, as it does the level sweep's."""
+    for std in ("Multitone", "NPR"):
+        r, _ = run(qa_with(), std=std, mode="Sweep", step=10.0, stopAt=1, fft=32768, **{"from": -80.0, "to": 0.0})
+        assert len(r["steps"]) == 9 and r["stopped"] is None, (std, r["stopped"])
+        assert r["steps"][0]["L"]["imd"] > -40.0                    # over the stop at the first step, and passed
+
+
+def test_the_imd_stop_still_stops_a_clipping_device():
+    """Distortion rising over the limit stops the sweep: a multitone at the first step whose TD+N passes 1 % (one step
+    later at the latest), and a pair of tones at the step whose IMD passes it; each named by what was read."""
+    span = dict(mode="Sweep", step=5.0, fft=32768, **{"from": -40.0, "to": 0.0})
+    for std, word in (("Multitone", "TD+N reached"), ("SMPTE", "IMD reached")):
+        free, _ = run(qa_with(dut_gain_db=20.0, dut_clip_v=4.0), std=std, stopAt="Off", **span)
+        over = next(i for i, st in enumerate(free["steps"]) if st["L"]["imd"] > -40.0)
+        r, _ = run(qa_with(dut_gain_db=20.0, dut_clip_v=4.0), std=std, stopAt=1, **span)
+        assert r["stopped"] and r["stopped"].startswith(word), (std, r["stopped"])
+        assert over + 1 <= len(r["steps"]) <= over + (2 if std == "Multitone" else 1), (std, over, len(r["steps"]))
+
+
+def test_a_reading_after_a_dash_is_not_the_imd_stop_s_first_step():
+    """A sweep whose first step read a dash (CCIF from -60 dBV into a device with 20 dB of gain, a 0.3 V soft clip and
+    10 mV of noise) passed the stop at step 2, over it at 2.3 %, as if it were the first step, and played step 3, 20 dB
+    louder, into clipping (37 %). Only the sweep's own first step may be over the limit."""
+    kw = dict(dut_gain_db=20.0, dut_clip_v=0.3, dut_noise=0.01)
+    for std, step, at in (("CCIF", 20.0, 2), ("SMPTE", 20.0, 2), ("CCIF", 10.0, 3)):
+        r, _ = run(qa_with(**kw), std=std, mode="Sweep", stopAt=1, step=step, fft=32768, **{"from": -60.0, "to": 0.0})
+        assert r["steps"][0]["L"]["imd"] is None and r["steps"][0]["R"]["imd"] is None, (std, step)
+        assert len(r["steps"]) == at and r["stopped"] and f"above the -40.0 dB stop, at step {at}" in r["stopped"], (std, step, r["stopped"])
+
+
+def test_the_imd_stop_s_step_before_is_the_step_before(monkeypatch):
+    """The stop compares a reading with the step right before it: after a step that read a dash, the next reading over
+    the limit isn't falling (unknown against a dash), nor is it the first step, wherever the dash falls."""
+    real = I.read_block
+    for script, at in (([None, -30.0, -20.0], 2),               # a dash, then a first reading over the limit
+                       ([-30.0, None, -31.0, -20.0], 3)):       # over at the first step, a dash, then a reading a dB under the first
+        seen = []
+
+        def scripted(*a, **k):
+            r = dict(real(*a, **k))
+            r["imd"] = script[len(seen) // 2] if len(seen) // 2 < len(script) else -60.0
+            seen.append(1)
+            return r
+        monkeypatch.setattr(I, "read_block", scripted)
+        s = ST.defaults()
+        s["imd"].update(std="SMPTE", mode="Sweep", step=10.0, stopAt=1, fft=32768, **{"from": -60.0, "to": 0.0})
+        raw = I.acquire(E.Ctx(qa_with(), s))
+        assert len(raw.meta["steps"]) == at, (script, raw.meta["stopped"])
+        assert raw.meta["stopped"] and raw.meta["stopped"].endswith(f"above the -40.0 dB stop, at step {at}"), (script, raw.meta["stopped"])
+
+
 def test_second_order_sidebands_match_theory():
     a2, level = 0.02, -6.0
     qa = qa_with(distortion=(a2, 0.0))
@@ -377,10 +504,11 @@ def test_a_tones_own_harmonics_are_not_read_as_intermodulation():
     f1b, f2b, _ = I.tones("DIN", fs, 65536, s["imd"])
     pts = I.pairs_across(s["imd"], "DIN", f1b, f2b, how, fs, 65536)
     assert pts
+    clear = (I.CLEAR_BINS - 0.5) * fs / 65536             # the clearance in bins of the FFT used (9), not 12 x fs / 65536 Hz
     for fc, a, b in pts:                                   # every point's products clear of both tones' harmonics
-        assert all(not I._on_harmonic(f, a, b, lobe) for _, f, _ in I.products("DIN", a, b, fs, how["kind"], how["max_order"], avoid_harmonics=False))
+        assert all(not I._on_harmonic(f, a, b, clear) for _, f, _ in I.products("DIN", a, b, fs, how["kind"], how["max_order"], avoid_harmonics=False, n=65536))
     near = [p for p in pts if abs(p[0] - 1000.0) < 1.0]                      # 1 kHz = 4 x f1: every product on a harmonic before
-    assert near and abs(near[0][2] / near[0][1] - round(near[0][2] / near[0][1])) * near[0][1] > lobe   # nudged off 4 x f1
+    assert near and abs(near[0][2] / near[0][1] - round(near[0][2] / near[0][1])) * near[0][1] > clear   # nudged off 4 x f1
     assert len(pts) >= 2
 
 
@@ -769,3 +897,161 @@ def test_multitone_crosstalk_bound_holds_at_an_uncounted_tone_and_names_the_tone
     row = [r for r in readings_rows("imd", {"std": "Multitone", "mode": "Single", "crosstalk": {"LR": x, "RL": x}, "channels": {}})
            if r[0].startswith("Crosstalk at the tones")][0]
     assert row[1] == f"< {math.ceil(x['floorWorst']):.0f} dB, below the noise"
+
+
+# -- products read apart: CLEAR_BINS bins of the FFT used from a tone, a harmonic or another product -----------------------
+def qa_at(rate, seed=1, **kw):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed, **kw)
+    qa = QA403(fake, sample_rate=rate, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa
+
+
+def test_a_pair_whose_low_tone_is_under_nine_bins_is_refused_and_one_clear_of_it_reads_clean():
+    """imd2-1: 20 Hz + 7 kHz read by sidebands at 96 kHz on 32k puts the low tone 7 bins wide: the first sidebands sat
+    inside the high tone's lobe and a clean loopback read 1.15 % to 15 %. Refused, naming the FFT that separates them;
+    at 65536 points (14 bins) the clean loopback reads nothing."""
+    pair = dict(std="Custom", f1=20.0, f2=7000.0, ratio=4.0, kind="Sidebands", level=-6.0)
+    with pytest.raises(E.MeasureError) as e:
+        run(qa_at(96000), fft=32768, **pair)
+    assert "7 FFT bins" in str(e.value) and "65536" in str(e.value) and "9 bins" in str(e.value), str(e.value)
+    for seed in (1, 2, 3, 4):
+        r, _ = run(qa_at(96000, seed=seed), fft=65536, **pair)
+        assert r["channels"]["L"]["imd"] is None and r["channels"]["R"]["imd"] is None, (seed, r["summary"])
+
+
+def test_a_clean_pair_nine_bins_apart_reads_nothing_and_eight_bins_lists_no_product():
+    """The rule's edge: with the low tone 9 bins wide a clean pair reads below the noise (in 19 of 20 runs at least, the
+    gate's 1 % false-reading rate); at 8 bins the sidebands can't be read apart (a clean pair read -39 dB there), so none
+    is listed."""
+    fs, n = 48000, 32768
+    hz = fs / n
+    f2 = signals.bin_centred(7000.0, fs, n)
+    a1, a2 = I.amplitudes(-6.0, 4.0)
+    t = np.arange(n) / fs
+    clean = 0
+    for seed in range(20):
+        noise = 1e-6 * np.random.default_rng(seed).standard_normal(n)
+        x = a1 * np.sin(2 * np.pi * 9 * hz * t) + a2 * np.sin(2 * np.pi * f2 * t) + noise
+        clean += I.analyse_block(x, fs, "Custom", 9 * hz, f2, "Sidebands", 5, "one")["imd"] is None
+    assert clean >= 19, clean
+    assert len(I.products("Custom", 9 * hz, f2, fs, "Sidebands", 5, n=n)) == 8
+    assert I.products("Custom", 8 * hz, f2, fs, "Sidebands", 5, n=n) == []
+    x = a1 * np.sin(2 * np.pi * 8 * hz * t) + a2 * np.sin(2 * np.pi * f2 * t) + 1e-6 * np.random.default_rng(1).standard_normal(n)
+    assert I.analyse_block(x, fs, "Custom", 8 * hz, f2, "Sidebands", 5, "one")["imd"] is None
+
+
+def test_a_difference_product_below_zero_is_read_at_its_positive_frequency():
+    """imd2-11: 600 Hz + 1.7 kHz (the headphone recipe's pair): 2 f1 - f2 is a line at 500 Hz. It was left out as a
+    negative frequency and d3 read 6 dB low (-83.5 dB, not -77.5 dB, through a cube law)."""
+    a3, level = 1e-3, -6.0
+    r, _ = run(qa_with(distortion=(0.0, a3)), std="Custom", f1=600.0, f2=1700.0, ratio=1.0, kind="Difference", level=level,
+               ccifRef="Both, RMS")
+    L = r["channels"]["L"]
+    hzs = [p["hz"] for p in L["products"] if p["order"] == 3]
+    assert len(hzs) == 2 and min(hzs) == pytest.approx(500.2, abs=1.0) and all(h > 0 for h in hzs), L["products"]
+    A = math.sqrt(2) * 10 ** (level / 20) / 2
+    truth = 20 * math.log10(2 * 0.75 * a3 * A ** 3 / (math.sqrt(2) * A))         # the two products as voltages, against both (RMS)
+    assert truth == pytest.approx(-77.5, abs=0.1) and L["d3"] == pytest.approx(truth, abs=0.2), L["d3"]
+    assert not [c for c in r["checks"] if c["text"].startswith("d3")]
+    # the products' lines in the noise mask too: the 500 Hz line isn't read as the noise beside another product
+    assert I.products("Custom", 600.0, 1700.0, 48000, "Difference", 3, n=65536)[1][1] == pytest.approx(500.0)
+
+
+def test_a_pair_whose_products_of_two_orders_share_a_line_is_refused():
+    """imd2-12: 10 + 15 kHz: f2 - f1 and 2 f1 - f2 are both 5 kHz, read as d2 and again as d3 (a square law read d3
+    -72 dB and IMD 3 dB high). Likewise 4 + 6 kHz, and 8 + 10 kHz read to the 5th order (d4 and d5's lower product at
+    4 kHz). Each is refused, naming the line and the orders."""
+    for f1, f2, mo, line, names in ((10000.0, 15000.0, "Standard", "5 kHz", ("d2 (f2 − f1)", "d3's lower product (2 f1 − f2)")),
+                                    (4000.0, 6000.0, "Standard", "2 kHz", ("d2 (f2 − f1)", "d3's lower product")),
+                                    (8000.0, 10000.0, 5, "4 kHz", ("d4 ", "d5's lower product (3 f1 − 2 f2)"))):
+        with pytest.raises(E.MeasureError) as e:
+            run(qa_with(distortion=(1e-3, 0.0)), std="Custom", f1=f1, f2=f2, ratio=1.0, kind="Difference", level=-6.0, maxOrder=mo)
+        msg = str(e.value)
+        assert f"both fall at {line}" in msg and all(w in msg for w in names), msg
+    assert "third order only" in msg                                   # 8 + 10 kHz: read up to the 3rd order
+    # read again with more orders than it was measured with, a run of 8 + 10 kHz says d4 isn't read
+    r, s = run(qa_with(distortion=(1e-3, 0.0)), std="Custom", f1=8000.0, f2=10000.0, ratio=1.0, kind="Difference", level=-6.0, maxOrder=3)
+    acq = I.acquire(E.Ctx(qa_with(distortion=(1e-3, 0.0)), s))
+    r5 = I.analyse(acq, ST.validate_patch(s, {"imd": {"maxOrder": 5}}))
+    assert any(c["text"].startswith("d4 isn't read") and "d5's lower product" in c["text"] for c in r5["checks"]), r5["checks"]
+    assert "4" not in r5["channels"]["L"]["orders"]
+
+
+def test_an_order_read_from_one_product_says_so():
+    """1 kHz + 2.5 kHz: 2 f2 - f1 is 4 kHz, the lower tone's 4th harmonic, and left out; d3 is its 500 Hz product alone,
+    which nothing said. A check says d3 is read from one product and may read 6 dB low."""
+    r, _ = run(qa_with(distortion=(0.0, 1e-3)), std="Custom", f1=1000.0, f2=2500.0, ratio=1.0, kind="Difference", level=-6.0)
+    L = r["channels"]["L"]
+    assert [p["name"] for p in L["products"]] == ["d2", "d3 low"]
+    warn = [c["text"] for c in r["checks"] if c["text"].startswith("d3 ")]
+    assert len(warn) == 1 and "one product alone (500 Hz)" in warn[0] and "4 kHz (2 f2 − f1)" in warn[0], warn
+    assert "fourth harmonic" in warn[0] and "6.0 dB low" in warn[0], warn
+
+
+def _ccif_lines(a, b):
+    return [b - a, abs(2 * a - b), 2 * b - a]
+
+
+def test_ccif_against_frequency_keeps_no_point_whose_products_touch_a_tone_or_each_other():
+    """With the page's defaults (1 to 20 kHz, ISO thirds) the 1 kHz point's 2 f1 - f2 folds to 7 bins from the 500 Hz
+    tone, and at 2.5 kHz d2 and d3's lower product were 8 bins apart on 32k: each kept point is moved clear or left out."""
+    s = ST.validate_patch(ST.defaults(), {"imd": {"std": "CCIF", "mode": "Frequency"}})
+    for fs, n in ((48000, 32768), (48000, 65536)):
+        how = I.spec("CCIF", s["imd"])
+        f1, f2, _ = I.tones("CCIF", fs, n, s["imd"])
+        pts = I.pairs_across(s["imd"], "CCIF", f1, f2, how, fs, n)
+        assert len(pts) >= 8
+        for _fc, a, b in pts:
+            lines = [f for f in _ccif_lines(a, b) if f < 0.45 * fs]
+            for i, f in enumerate(lines):
+                assert min(abs(f - a), abs(f - b)) >= (I.CLEAR_BINS - 0.5) * fs / n, (n, a, b, f)
+                assert all(abs(f - g) >= (I.CLEAR_BINS - 0.5) * fs / n for g in lines[i + 1:]), (n, a, b, lines)
+
+
+def test_ccif_against_frequency_reads_the_same_d3_at_every_point_through_a_cube_law():
+    """A law with no memory has the same d3 at every point: the 1 and 1.25 kHz points read 6 dB low before (their lower
+    third-order product, below zero, left out). At 96 kHz, clear of the simulator's aliasing."""
+    a3, level = 1e-3, -6.0
+    r, _ = run(qa_at(96000, distortion=(0.0, a3)), std="CCIF", mode="Frequency", level=level, floor="Off")
+    A = math.sqrt(2) * 10 ** (level / 20) / 2
+    truth = 20 * math.log10(2 * 0.75 * a3 * A ** 3 / (math.sqrt(2) * A))
+    d3 = [(st["f"], st["L"]["d3"]) for st in r["steps"]]
+    assert len(d3) >= 8 and min(f for f, _ in d3) < 1300
+    assert all(v is not None and v == pytest.approx(truth, abs=0.2) for _, v in d3), d3
+
+
+def test_the_standards_and_the_recipes_pairs_are_not_refused():
+    """The rule refuses only pairs of your own: SMPTE (either low tone), DIN, CCIF and DIM, and the headphone recipe's
+    600 Hz + 1.7 kHz and 50 Hz + 7 kHz pairs, at every rate and FFT size offered."""
+    import json
+    from pathlib import Path
+    recipe = json.loads((Path(__file__).resolve().parents[1] / "app" / "recipes" / "headphone-sbaf.json").read_text(encoding="utf-8"))
+    pairs = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            g = o.get("imd")
+            if isinstance(g, dict) and g.get("std") == "Custom":
+                pairs.append({k: g[k] for k in ("std", "f1", "f2", "ratio", "kind")})
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(recipe)
+    assert len(pairs) == 4
+    sets = pairs + [{"std": "SMPTE"}, {"std": "SMPTE", "lowTone": "Off the mains"}, {"std": "DIN"}, {"std": "CCIF"},
+                    {"std": "DIM30"}, {"std": "DIM100"}]
+    for fs in (48000, 96000, 192000):
+        for n in (32768, 65536, 131072, 262144):
+            for mains in (50.0, 60.0):
+                for g in sets:
+                    s = ST.validate_patch(ST.defaults(), {"imd": dict(g, fft=n), "noise": {"mains": mains}})
+                    f1, f2, _ = I.tones(g["std"], fs, n, dict(s["imd"], _mains=mains))
+                    how = I.spec(g["std"], s["imd"], f1=f1)
+                    if g["std"] not in I.DIM:
+                        I._refuse_unreadable_pair(g["std"], s["imd"], f1, f2, how, fs, n, mains)
+                    assert I.product_clashes(g["std"], f1, f2, fs, n, how["kind"], how["max_order"]) == [] or g["std"] == "Custom", (g, fs, n)
+                    assert I.products(g["std"], f1, f2, fs, how["kind"], how["max_order"], n=n), (g, fs, n)

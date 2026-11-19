@@ -205,6 +205,42 @@ def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a
     c.shutdown()
 
 
+def test_an_imd_step_s_power_is_what_its_pair_plays_into_the_load(tmp_path):
+    """The SBAF recipe's 600 Hz + 1.7 kHz pair at 500 mW in all into a 330 ohm load rated 0.75 W was refused before the
+    run as '18.17 V RMS is more than the 0.75 W': 18.17 V is the sine with the pair's peak; the pair plays 12.85 V RMS,
+    500 mW. At 1 W it is refused, in the pair's own figures. The load stops' power (_watts_of) is the pair's too."""
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=6.0))
+    try:
+        c.new_project("SBAF", {"dut": "device"})
+        c.connect()
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"load": 330.0, "loadWatts": 0.75}})
+        c.set_parts({"loads": [{"name": "330", "ohms": 330.0, "watts": 0.75}, {"name": "33", "ohms": 33.0, "watts": 5.0}], "dividers": []})
+        confirm(c)
+        job = c.run_recipe("headphone-sbaf", show=False, levels={"level": 500.0})
+        c.cancel_job(job["id"])
+        c.wait_job(job["id"], 60)
+        confirm(c)      # a run cancelled once it waits at its first bench stop withdraws the hookup; one cancelled sooner doesn't
+        # at 1 W its 1 kHz step is refused first: the pair alone, at 1 W in all, is refused in its own figures
+        pair = c.recipe(c.copy_recipe("headphone-sbaf", "The pair alone")["id"], raw=True)
+        pair["steps"] = [st for st in pair["steps"] if st["name"] == "600 Hz + 1.7 kHz 1:1 into 330 Ω at {level} in all"]
+        pair = c.save_recipe(pair, pair["id"])
+        assert len(pair["steps"]) == 1
+        with pytest.raises(ApiError) as e:
+            c.run_recipe(pair["id"], show=False, levels={"level": 1000.0})
+        assert (e.value.status, e.value.code) == (409, "step_unfit"), e.value.message
+        assert e.value.message.endswith(": 25.69 V RMS peak as a sine: 18.17 V RMS in all, 1 W, more than the 0.75 W the 330 Ω "
+                                        "load is rated for (15.73 V RMS across it). Nothing was played."), e.value.message
+        s = ST.defaults()
+        s["session"].update(dut="device", device="Amp", load=330.0)
+        s["imd"].update(std="CCIF", mode="Single", drive="Output volts", outV=0.8124)
+        assert Controller._watts_of("imd", s) == pytest.approx(0.001, rel=1e-4)
+        s["imd"].update(std="SMPTE", drive="Output watts", outW=1.0)
+        assert Controller._watts_of("imd", s) == pytest.approx(17 / 25)
+    finally:
+        c.shutdown()
+
+
 def test_a_step_that_cannot_run_ends_the_recipe_saying_which_and_why(tmp_path):
     c = controller(tmp_path, dut_gain_db=20.0)
     c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})
@@ -318,6 +354,60 @@ def test_a_level_past_the_named_load_s_rating_is_refused_up_front_when_a_step_co
     assert e.value.status == 409 and e.value.code == "step_unfit" and e.value.extra.get("step") == 1
     assert "0.02 W" in e.value.message, e.value.message
     assert c.job is None or c.job.state != "waiting"
+    c.shutdown()
+
+
+def _noise_into(load, name):
+    return {"name": name, "meas": "noise", "load": load, "base": "defaults", "limit": False, "settings": {"noise": {"fft": 8192}}}
+
+
+def _lower_at_the_33_stop(c, job, watts):
+    """See a recipe's job through, typing `watts` as the rating on the Project page at the stop that connects 33 ohm (the
+    page still naming the 330 ohm load then); returns the job."""
+    typed = False
+    for _ in range(40):
+        j = c.wait_job(job["id"], 60)
+        if j["state"] != "waiting":
+            return j
+        if j["prompt"].get("load") == 33 and not typed:
+            typed = True
+            c.patch_settings({"session": {"loadWatts": watts}})
+            assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == watts
+        c.continue_job(j["id"], by="the test")
+    raise AssertionError("the recipe never ended")
+
+
+def test_a_rating_lowered_by_hand_during_a_run_is_the_one_a_step_connecting_that_load_again_takes(tmp_path):
+    """The person's last word on a load's rating stands. Lowered from 0.02 W to 0.01 W at the stop for the 33 ohm load,
+    the 330 ohm load's rating used to come back as the 0.02 W the run began with when a step connected it again: on the
+    page, in that step's record and in the hookup Continue confirmed. Raised during the run, it is still never above the
+    rating the run began with (its plan was checked against that)."""
+    for typed, kept in ((0.01, 0.01), (0.05, 0.02)):
+        c = _amp_into_330(tmp_path / str(typed))
+        rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"},
+                             "steps": [_noise_into(330, "Noise into 330"), _noise_into(33, "Noise into 33"), _noise_into(330, "Noise into 330 again")]})["id"]
+        j = _lower_at_the_33_stop(c, c.run_recipe(rid), typed)
+        assert j["state"] == "done", j
+        recs = [c.run_record(r)["settings"]["session"] for r in j["runIds"]]
+        assert [(r["load"], r["loadWatts"]) for r in recs] == [(330.0, 0.02), (33.0, 0.0), (330.0, kept)]
+        assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == kept
+        c.shutdown()
+
+
+def test_a_rating_changed_by_hand_while_a_playing_recipe_waits_ends_it_before_anything_more_plays(tmp_path):
+    """The rating is part of the hookup: changed at a stop of a recipe that plays, the run ends there (nothing more is
+    played into the 330 ohm load at the rating it began with) and the page keeps the rating typed."""
+    c = _amp_into_330(tmp_path)
+    rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"}, "steps": [
+        _thd_into(330, 0.5), _thd_into(33, 0.2),
+        {"name": "Clipping into 330", "meas": "maxout", "load": 330, "base": "defaults", "limit": None,
+         "settings": {"maxout": {"fft": 16384, "freq": 1000.0, "metric": "THD+N", "mode": "One frequency", "range": "Auto",
+                                 "startLevel": -30.0, "target": 1, "top": {"ceiling": True}}}}]})["id"]
+    j = _lower_at_the_33_stop(c, c.run_recipe(rid), 0.01)
+    assert j["state"] == "failed" and "hookup" in j["error"], j
+    assert [r["measurement"] for r in j["results"]] == ["thd"]                   # the first step only: nothing more played
+    assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == 0.01
+    assert not c.status()["armed"]
     c.shutdown()
 
 
@@ -899,3 +989,89 @@ def test_the_change_summary_against_the_original_states_a_limit_with_its_unit():
     snr = {"noise": {"grade": "S/N against the reference"}}
     assert said({"meas": "noise", "limit": -110}, {"meas": "noise", "limit": 90, "settings": snr}) == ["Limit: was -110 dBV, now 90 dB"]
     assert said({"meas": "thd", "limit": None}, {"meas": "thd", "limit": False}) == ["Limit: was the project’s, now not graded"]
+
+
+def _wired_device(tmp_path):
+    """A 6 dB device with 2 ohm output resistance into its 32 ohm load, wired balanced on both channels, the hookup confirmed."""
+    from qa403.dut import OutputStage
+    stage = OutputStage(r_ohm=2.0, l_h=0.0, load_ohm=32.0)
+    c = controller(tmp_path, dut_gain_db=6.0, dut_out=stage)
+    c.patch_settings({"session": {"dut": "device", "device": "Test device", "load": 32.0}})
+    c._demo_stage = stage
+    confirm(c)
+    return c
+
+
+def _thd_wired(name, path, level=-20.0):
+    return {"name": name, "meas": "thd", "base": "defaults", "limit": False,
+            "settings": {"thd": {"drive": "Generator", "level": level, "fft": 8192}, "path": path}}
+
+
+def test_a_step_that_sets_the_wiring_it_needs_stops_for_it_and_continue_confirms_it(tmp_path):
+    """A recipe whose steps set the wiring they need (path, as docs/api.md offers: both channels, then the left alone)
+    used to fail at every other step, its own path withdrawing the hookup ("confirm the hookup, then run the recipe
+    again", which could never help). It stops before the step whose hookup is another, the outputs off, saying what
+    changes and the new hookup's own lines, and the Continue is the person's word for it: the run goes through."""
+    c = _wired_device(tmp_path)
+    rid = c.save_recipe({"name": "Wiring by step", "session": {"dut": "device"},
+                         "steps": [_thd_wired("Both channels", {"chan": "Both"}), _thd_wired("Left alone", {"chan": "Left"})]})["id"]
+    j, asked = through(c, c.run_recipe(rid, show=False))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    assert [(a["step"], a["recipeStep"]) for a in asked] == [("wiring", 1)], asked
+    text = asked[0]["text"]
+    assert text.startswith("Change the wiring for this step: the channels, from both to left.") and text.endswith(" Then Continue.")
+    assert "OUT L+" in text and "OUT R" not in text, text
+    kept = c.recipe_runs()[-1]
+    assert kept["state"] == "done" and [s["state"] for s in kept["steps"]] == ["done", "done"]
+    assert c.get_settings()["path"]["chan"] == "Left"
+    assert [c.run_record(r)["settings"]["path"]["chan"] for r in j["runIds"]] == ["Both", "Left"]
+    log = [e for e in c.log(everything=True) if e.get("job") == j["id"] and e.get("kind") == "hookup"]
+    assert any(e["text"].startswith("Wiring changed during Wiring by step, for step 2 (the channels, from both to left)") for e in log)
+    assert not c.hookup_info()["confirmed"]                 # as after any stop: withdrawn at the run's end
+    # again, the hookup confirmed for the left channel alone: the first step stops to have both wired, and the run goes through
+    confirm(c)
+    j, asked = through(c, c.run_recipe(rid, show=False))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    assert [(a["step"], a["recipeStep"]) for a in asked] == [("wiring", 0), ("wiring", 1)], asked
+    assert "from left to both" in asked[0]["text"] and "OUT R+" in asked[0]["text"]
+    c.shutdown()
+
+
+def test_a_step_that_fits_an_attenuator_asks_for_it_once_with_its_own_instruction(tmp_path):
+    """A step that sets an attenuator after the outputs (path.pad 20) on a project with none, its own instruction to fit
+    it: one stop, naming the 20 dB attenuator, the instruction with it; the run goes through and the earlier step ran
+    without the pad."""
+    c = _wired_device(tmp_path)
+    st = dict(_thd_wired("Through the pad", {"pad": 20.0}), ask="Fit the 20 dB attenuator after the outputs.")
+    rid = c.save_recipe({"name": "Padded", "session": {"dut": "device"},
+                         "steps": [_thd_wired("As it is", {}), st]})["id"]
+    j, asked = through(c, c.run_recipe(rid, show=False))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    assert len(asked) == 1 and asked[0]["step"] == "wiring" and asked[0]["recipeStep"] == 1, asked
+    assert "An attenuator of 20 dB is between each output that plays and the device" in asked[0]["text"]
+    assert "Fit the 20 dB attenuator after the outputs. Then Continue." in asked[0]["text"]
+    assert [c.run_record(r)["settings"]["path"]["pad"] for r in j["runIds"]] == [0.0, 20.0]
+    c.shutdown()
+
+
+def test_a_series_whose_step_needs_other_wiring_rewires_once_after_the_rounds(tmp_path):
+    """In a run at every level, a step run once on other wiring than the recipe's first step's changes the bench, as a
+    load of its own does: it runs after the last round, so the wiring is changed once, and every round's steps run on the
+    wiring the first round had (the step after it sets both channels again, as the recipe has it)."""
+    c = _wired_device(tmp_path)
+    levels = {"level": {"label": "Measurement level", "side": "output", "default": "e0", "choices": [
+        {"id": "e0", "label": "0.1 V", "short": "0.1 V", "volts": 0.1}, {"id": "e1", "label": "0.3 V", "short": "0.3 V", "volts": 0.3}]}}
+    rid = c.save_recipe({"name": "Series rewired", "levels": levels, "session": {"dut": "device"}, "steps": [
+        {"name": "At {level}", "meas": "thd", "limit": False,
+         "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192}}},
+        _thd_wired("Left alone", {"chan": "Left"}),
+        {"name": "Again at {level}, both channels", "meas": "thd", "limit": False,
+         "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192}, "path": {"chan": "Both"}}}]})["id"]
+    job = c.run_recipe(rid, show=False, every="level")
+    assert c.jobs[job["id"]].plan == [(0, 0), (0, 2), (1, 0), (1, 2), (1, 1)]
+    j, asked = through(c, job)
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    assert [(a["step"], a["recipeStep"]) for a in asked] == [("wiring", 1)], asked
+    assert [(r["pass"], r["step"], c.run_record(r["runId"])["settings"]["path"]["chan"]) for r in j["results"]] == [
+        (0, 0, "Both"), (0, 2, "Both"), (1, 0, "Both"), (1, 2, "Both"), (1, 1, "Left")]
+    c.shutdown()

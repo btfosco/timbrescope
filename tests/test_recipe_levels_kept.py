@@ -89,7 +89,7 @@ def test_a_run_that_names_no_level_runs_at_the_kept_one(app):
     c.edit_project(dut="device", device="A stage", load=10000.0)
     ctl.patch_settings({"analyzer": {"settle": 0.1}})
     c.connect(demo=True)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
     c.set_recipe_levels(mine["id"], {"level": "0.5v"})
     job = c.run_recipe(mine["id"], wait=True, timeout=120, show=False)
     assert job["state"] == "done" and job["recipe"]["levels"] == {"level": "0.5 V"}

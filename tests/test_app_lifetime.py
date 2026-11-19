@@ -77,7 +77,7 @@ def device_project(c, ctl, name="Life"):
     c.edit_project(dut="device", device="A line stage", load=10000.0)
     ctl.patch_settings({"analyzer": {"settle": 0.1}})
     c.connect(demo=True)
-    c.confirm_hookup(by=BY)
+    c.confirm_hookup(key=c.hookup()["key"], by=BY)
 
 
 def nested(n):
@@ -363,7 +363,7 @@ def test_an_analyzer_lost_while_a_job_waits_at_the_bench_ends_the_job_and_is_loo
         c.connect(demo=True)
         c.new_project("Lost", dut="device", device="Power amplifier", load=8)
         c.set(zout={"load2": 4, "pts": "ISO"})
-        c.confirm_hookup(by=BY)
+        c.confirm_hookup(key=c.hookup()["key"], by=BY)
         job = c.run("zout")
         j = c.wait(job["id"], 120)
         assert j["state"] == "waiting" and j["prompt"]
