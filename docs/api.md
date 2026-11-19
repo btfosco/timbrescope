@@ -552,8 +552,13 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   results on either input, a reading over time's highest, and for Frequency response, Square & triangle, Crosstalk
   and IMD the highest RMS over any 0.1 s of the recordings. Level over time with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
-  at the output. A run that ends with an input clipped carries `overloaded` (Crosstalk and IMD too) and, under the
-  limit, a `warn` check that whether it stayed inside can't be told. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
+  at the output. Crosstalk by sweep at the generator's level on an Auto input range first plays a 1 kHz tone of 8192
+  frames on each output alone, read on the +42 dBV range, which it doesn't clip: it fails there, before any sweep plays,
+  where the tone passes the limit, and the range the sweeps start on is the one the tone's peak needs. A recording that
+  clipped reads less than the output put out: past the limit it is said as "at least" what it read, and where the
+  load's rating or a divider's limit is what holds the level, a Crosstalk sweep that clipped fails too (its level can't
+  be told), rather than sweep again or sweep the other output. A run that ends with an input clipped carries
+  `overloaded` (Crosstalk and IMD too) and, under the limit, a `warn` check that whether it stayed inside can't be told. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
 - The analyzer's inputs: a run (or live) whose inputs read more than 40 V peak, DC included, carries a `bad` check
   whether or not a rating is given: "IN L read 70.9 V peak, more than the 40 V peak this app lets the analyzer's inputs

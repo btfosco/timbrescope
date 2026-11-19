@@ -170,19 +170,68 @@ def rated_amp(tmp_path, **pages):
     return c
 
 
-def test_crosstalk_by_sweep_past_the_rating_stops_after_the_first_output_s_sweep(tmp_path):
-    """Crosstalk by sweep at a generator level that drives the load past its rating stops after the first output's
-    sweep, saying why, where it played both, 2.5 W into a load rated for 1 W, and ended done with nothing said."""
+def sweeps_played(monkeypatch):
+    """The input range and whether it clipped, of every recording a run plays through record_waveform (a sweep)."""
+    import qa403.analyzer as A
+    played, orig = [], A.QA403.record_waveform
+
+    def rw(self, n, *a, **k):
+        rec = orig(self, n, *a, **k)
+        played.append((rec.input_range, bool(rec.overloaded)))
+        return rec
+    monkeypatch.setattr(A.QA403, "record_waveform", rw)
+    return played
+
+
+def test_crosstalk_by_sweep_past_the_rating_stops_before_any_sweep(tmp_path, monkeypatch):
+    """Crosstalk by sweep at a generator level that drives the load past its rating, on Auto: a short tone on each output
+    finds the level before any sweep, and the run stops there with the level the device put out. It found its range by
+    sweeping, three full sweeps at 2.5 W into a load rated for 1 W while the input clipped, and stopped saying the
+    clipped recording's level as the output's."""
+    played = sweeps_played(monkeypatch)
     c = rated_amp(tmp_path, xtalk={"method": "Sweep", "level": -6.0})
     j = c.wait_job(c.run("xtalk")["id"], 300)
-    assert j["state"] == "failed" and "The sweep on the left output put" in j["error"], j
-    assert 13.0 < float(re.search(r"V RMS \(\+([0-9.]+) dBV\)", j["error"]).group(1)) < 14.1, j["error"]   # about +14 dBV out
-    assert "more than the 1 W the 8 Ω load is rated for" in j["error"] and "rather than sweep the right output too" in j["error"]
-    # with the rating raised the same sweep runs through, and no check of the rating follows
+    assert j["state"] == "failed" and "The tone at 1 kHz on the left output put" in j["error"], j
+    assert float(re.search(r"V RMS \(\+([0-9.]+) dBV\)", j["error"]).group(1)) == pytest.approx(14.0, abs=0.15), j["error"]   # +14 dBV out
+    assert "more than the 1 W the 8 Ω load is rated for" in j["error"] and "rather than sweep either output" in j["error"]
+    assert played == [], played                                     # no sweep played
+    # with the rating raised the same sweep runs through on the range the tone found, one sweep each way, nothing clipped
     c.patch_settings({"session": {"loadWatts": 5.0}})
     confirm(c)
     j = c.wait_job(c.run("xtalk")["id"], 300)
-    assert j["state"] == "done" and not any("rated for" in k["text"] for k in c.results("xtalk")["results"]["checks"]), j
+    r = c.results("xtalk")["results"]
+    assert j["state"] == "done" and not any("rated for" in k["text"] for k in r["checks"]), j
+    assert played == [(18, False), (18, False)] and r["overloaded"] is False, played
+
+
+def test_crosstalk_by_sweep_that_clipped_stops_where_the_rating_holds_the_level(tmp_path, monkeypatch):
+    """A sweep that clipped read less than the output put out: on a pinned range, where the load's rating holds the
+    level, the run stops after the left sweep saying the level isn't known (it played both, 2.5 W into a load rated for
+    1 W, and ended done with nothing said of the rating); past the limit it says "at least" what it read (it said the
+    clipped reading as what the device put out); on Auto a sweep that clips after the tone is not played again."""
+    played = sweeps_played(monkeypatch)
+    c = rated_amp(tmp_path, xtalk={"method": "Sweep", "level": -6.0, "range": 0})
+    j = c.wait_job(c.run("xtalk")["id"], 300)
+    assert j["state"] == "failed" and "The sweep on the left output clipped the input on its +0 dBV range" in j["error"], j
+    assert "isn't known (at least" in j["error"] and "whether it stayed within the 1 W the 8 Ω load is rated for" in j["error"]
+    assert "can't be told" in j["error"] and "rather than sweep the right output too" in j["error"], j["error"]
+    assert played == [(0, True)], played
+    # past the limit as clipped: a reading of at least that much
+    played.clear()
+    c.patch_settings({"session": {"loadWatts": 0.2}, "xtalk": {"range": 6}})       # 1.26 V RMS; the +6 dBV range reads ~2.7 V
+    confirm(c)
+    j = c.wait_job(c.run("xtalk")["id"], 300)
+    assert j["state"] == "failed" and "The sweep on the left output put at least" in j["error"], j
+    assert "more than the 0.2 W the 8 Ω load is rated for" in j["error"] and played == [(6, True)], (j, played)
+    # Auto, where the sweep clips on the range the tone found (a device with more gain away from 1 kHz): not swept again
+    from app import xtalk as X
+    monkeypatch.setattr(X, "_probe_range", lambda ctx, lv: 0)
+    played.clear()
+    c.patch_settings({"session": {"loadWatts": 5.0}, "xtalk": {"range": "Auto"}})
+    confirm(c)
+    j = c.wait_job(c.run("xtalk")["id"], 300)
+    assert j["state"] == "failed" and "clipped the input on its +0 dBV range" in j["error"], j
+    assert "rather than sweep it again on a higher input range" in j["error"] and played == [(0, True)], (j, played)
 
 
 def test_crosstalk_and_imd_that_clipped_say_the_level_isn_t_known(tmp_path):
