@@ -993,7 +993,7 @@
    "paras": [
     "Some measurements need a change at the bench part way: Output impedance needs the load swapped between its two passes, input impedance a resistor put in series, Common-mode rejection the inputs rewired, Readings over time by hand whatever you are stepping, and a recipe’s step may ask for a load or put a question. The outputs are silent and disarmed while it waits.",
     "Do what the banner says (the page is brought up to it when the wait begins), then click Done: continue. Cancel stops the measurement. Either way the hookup confirmation is withdrawn afterwards, because the bench no longer matches it.",
-    "Done: continue answers the banner you read. If a script carried the measurement on first and it now asks something new, nothing is carried on: the new instruction stays up for you to read."
+    "Done: continue answers the banner you read. If a script carried the measurement on first and it now asks something new, nothing is carried on: the new instruction stays up for you to read. If the analyzer is unplugged while it waits, the measurement ends, cancelled."
    ]
   },
   "plot_zout": {

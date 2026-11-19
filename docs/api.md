@@ -397,9 +397,11 @@ a few seconds.
 ### A lost analyzer
 
 When the analyzer stops answering (unplugged), whatever was running ends, the hookup's confirmation is withdrawn, and
-`status` says `connected: false` with the reason in `error`. With `analyzer.reconnect` `On` (the default; not in demo
+`status` says `connected: false` with the reason in `error`. A job waiting at the bench ends at once, `cancelled`, its
+`cancelReason` saying the analyzer stopped answering; a running one fails at its next call to the analyzer. With `analyzer.reconnect` `On` (the default; not in demo
 mode) the app then tries to connect again every two seconds for a quarter of an hour: `status.reconnecting` is true
-meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never interrupted to reconnect.
+meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never interrupted to reconnect: no try is made
+while one runs, and the quarter of an hour counts from when a try can first be made.
 
 ## Settings
 
@@ -613,7 +615,7 @@ A job:
 with `message`), and, while the analyzer streams a block, `capture {s, of}`: how many seconds of the block's length have
 gone; the state is bumped once a second meanwhile, so a long capture visibly moves. A job also has `cycle` (the passes a repeat has made), `prompt` (`null` unless waiting) and, for a
 recipe, `recipe` (and `progress.recipe`, see [Recipes](#recipes)). A job stopped by something other than a cancel (the
-hookup withdrawn, the app quitting) is `cancelled` with `cancelReason` saying what. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
+hookup withdrawn, the analyzer lost while it waited, the app quitting) is `cancelled` with `cancelReason` saying what. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
 the raw recordings) and goes on show.
 
 **Waiting for a job.** `GET /jobs/{id}/wait` is the way: it answers when the job ends or stops to ask, and also when

@@ -1191,10 +1191,18 @@ class Controller:
         if self.hookup is not None:                    # the bench is no longer as it was confirmed
             self.hookup = None
             self._log("hookup", "Hookup withdrawn: the analyzer was unplugged. Confirm it again before anything plays.")
+        job = self.job
+        if job is not None and job.state == "waiting":
+            # a job waiting at the bench ends here, as revoke_hookup ends one: cancelled, saying why (a running one fails on
+            # its own next call to the analyzer). Else it would wait on, and the looking below would never try.
+            job.cancel_why = job.cancel_why or self.LOST
+            job.cancel.set()
+            job.resume.set()
         self._start_reconnect()
 
     # -- a lost analyzer is looked for again --------------------------------------------------------------------------------
     RECONNECT_EVERY_S, RECONNECT_FOR_S = 2.0, 900.0
+    LOST = "the analyzer stopped answering (unplugged?)"
     LOOKING = ("The QA403 stopped answering: is it unplugged? Plug it back in: the app is looking for it and reconnects by "
                "itself (nothing plays until the hookup is confirmed again).")
 
@@ -1219,6 +1227,7 @@ class Controller:
                 if stop.is_set() or (self.qa is not None and self.qa.connected):
                     return
                 if self.job is not None and self.job.state in ("running", "waiting"):
+                    t0 = time.monotonic()              # the quarter of an hour counts from when a try can first be made
                     continue
                 if time.monotonic() - t0 > self.RECONNECT_FOR_S:
                     self.error = "The QA403 stopped answering and hasn't come back in a quarter of an hour: the app has stopped looking. Plug it in and press Connect."
