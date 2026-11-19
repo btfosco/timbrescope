@@ -1839,7 +1839,7 @@ later one that came back down too) or was held short of the sweep's limit, `capp
 read; a step starts no higher than the gains heard on every input at the step before allow, and a reading found past
 that, a gain risen since, is brought down as soon as it is read, before anything else, whether or not the held input
 heard its tone (one that overloaded the input is
-first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
+first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on the reading that ended a take
 (a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator up, so it was
 left where it was (brought down only where another input heard its tone past the limit) and the step taken again, or
 left out; each step's meta, and each `missing` entry that was
@@ -2529,8 +2529,10 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
 most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out, and each carries `limitsOn`: whether `limits.on` was true when it was
-graded. Only a verdict with `limitsOn` true is shown or counted: the window shows one while `limits.on` is true (the
-graph's head, the tiles' PASS and FAIL), and the runs list, the film strip and reports leave out the others.
+graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
+film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as
+measured keep a verdict graded with limits on after they are turned off, and a recipe run's card, its `passed` and
+`failed` counts and its line in a report count its steps as graded, `limitsOn` or not.
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
 side of the reference, it stays within the limit, each `{hz, beyond}` (`beyond` true when it is still inside at the
 sweep's end, `hz` then the sweep's end); `null` for a channel where no such band can be read (one already outside
@@ -2652,7 +2654,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   with the analysis settings and limits of that time, and not brought up to date. `GET /results/{m}` gives the run on
   show as the page shows it now, analysed and graded with today's; the window's film strip and navigator take the run on
   show's figure and verdict from it, and say no verdict where neither is in force (`changes[m]` has `applied` items or
-  `limits`).
+  `limits`; `changes[m]` doesn't list a change of `userWeighting`, `frCorrection`, `speaker` or `noise.mains`, so after
+  one of those alone the navigator can still give the kept verdict until the page is opened).
 - `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
   (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
   loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is
@@ -2709,7 +2712,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `PUT /fr/curve` and the limit routes: one refused is listed in `ignored` (`"userWeighting: why"`,
   `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays. One that changes what is in
   force works the runs on show it touches out again (their `stamps` go up) and moves `rev`, even when no setting
-  changed. A project file whose curves fail those checks opens without them, and the log says so.
+  changed (a run that takes the user curve through `weightUser` `On`, and not as its weighting, is not worked out again
+  until an analysis setting next changes). A project file whose curves fail those checks opens without them, and the log says so.
   While a recipe runs, a setup that would
   change what its run was checked against (as `PATCH /settings` holds it: the rating, its unit and load, the load,
   `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,
