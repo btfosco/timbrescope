@@ -1137,6 +1137,21 @@ def test_a_difference_tone_nine_to_seventeen_bins_up_is_read():
     assert [p[0] for p in I.products("Custom", 5000.0, 5000.0 + 9 * fs / n, fs, "Difference", 3, n=n)][0] == "d2"
 
 
+def test_an_order_with_a_product_out_of_the_band_says_so():
+    """A product left out for lying near 0 Hz or above 0.45 fs was dropped with no word: 19 + 20 kHz read to the 5th
+    order at 48 kHz has 3 f2 - 2 f1 at 22 kHz, past 21.6 kHz, and d5 was its 17 kHz product alone, 6 dB low where the
+    two are equal; 1 kHz + 1995 Hz has 2 f1 - f2 at 5 Hz. A check names the product and where it lies."""
+    r, _ = run(qa_with(distortion=(1e-3, 1e-3)), std="Custom", f1=19000.0, f2=20000.0, ratio=1.0, kind="Difference",
+               level=-6.0, maxOrder=5)
+    assert [p["name"] for p in r["channels"]["L"]["products"] if p["order"] == 5] == ["d5 low"]
+    warn = [c["text"] for c in r["checks"] if c["text"].startswith("d5 ")]
+    assert len(warn) == 1 and "one product alone (17 kHz)" in warn[0] and "22 kHz (3 f2 − 2 f1)" in warn[0], warn
+    assert "above 21.6 kHz, the top of the band read" in warn[0] and "6.0 dB low" in warn[0], warn
+    how = dict(I.spec("Custom", dict(ST.defaults()["imd"], std="Custom", kind="Difference")), kind="Difference", max_order=3)
+    warn = [c["text"] for c in I.one_product_checks("Custom", 1000.0, 1995.0, 48000, 65536, how) if c["text"].startswith("d3 ")]
+    assert len(warn) == 1 and "5 Hz (2 f1 − f2) lies under 6.23 Hz, too near 0 Hz to be read" in warn[0], warn
+
+
 def _ccif_lines(a, b):
     return [b - a, abs(2 * a - b), 2 * b - a]
 
