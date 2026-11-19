@@ -310,3 +310,17 @@ def test_the_run_records_the_gain_named_before_the_inputs():
     s = ST.validate_patch(ST.defaults(), {"gen": {"duration": 1.0, "fft": 8192, "level": -10.0}, "path": {"extL": -20.0, "extR": -20.0}})
     r = G.analyse(G.acquire(E.Ctx(bench(), s)), s)
     assert r["extDb"] == [-20.0, -20.0]
+
+
+def test_an_output_left_silent_has_no_distortion_snr_or_gain_on_its_input():
+    """A sine on the left output only: the right input read THD+N +31.9 dB and SNR -31.9 dB off a tone it never had."""
+    qa = bench()
+    s = ST.validate_patch(ST.defaults(), {"path": {"chan": "Left"}, "gen": {"duration": 1.0, "fft": 8192, "level": -10.0, "signal": "Sine"}})
+    r = G.analyse(G.acquire(E.Ctx(qa, s)), s)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert r["signal"]["channels"] == "L" and L["thdn"] is not None and L["snr"] is not None
+    for k in ("thd", "thdn", "snr", "sinad", "gain", "fundamental", "volts", "watts"):
+        assert R[k] is None, k
+    assert R["harmonics"] == [] and R["level"] is not None
+    rows = {row[0]: row for row in readings_rows("gen", r)}
+    assert rows["THD+N"][2] == "—" and rows["SNR"][2] == "—" and rows["Level"][2] != "—"
