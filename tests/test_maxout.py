@@ -412,3 +412,71 @@ def test_a_search_that_can_t_read_its_metric_refuses_rather_than_climb(monkeypat
     monkeypatch.setattr(SW, "adaptive_n", lambda f, fs, n: n)            # an FFT that can't grow
     with pytest.raises(E.MeasureError, match=r"at 20 Hz THD\+N reads nothing on an FFT of 8192 points.*larger FFT"):
         go(amp(dut_clip_v=4.0, dut_knee=0.9), freq=20.0, startLevel=-30.0)
+
+
+def _thd_truth(target, gain=10.0, clip=12.0, knee=0.75, n=1 << 14, kk=341):
+    """The output (V RMS) where THD (H2 to H11, the harmonics alone) of the fake's knee clipper reaches `target` (a
+    ratio), computed apart from the app: a bin-centred sine through the same curve."""
+    t = np.arange(n)
+
+    def thd(a):
+        v = gain * a * math.sqrt(2) * np.sin(2 * np.pi * kk * t / n)
+        x = np.abs(v) / clip
+        y = np.sign(v) * clip * np.where(x > knee, knee + (1 - knee) * np.tanh((x - knee) / (1 - knee)), x)
+        Y = np.abs(np.fft.rfft(y)) / n * 2
+        return math.sqrt(sum(Y[kk * m] ** 2 for m in range(2, 12))) / Y[kk], Y[kk] / math.sqrt(2)
+    lo, hi = 0.01, 3.0
+    for _ in range(60):
+        m = math.sqrt(lo * hi)
+        lo, hi = (m, hi) if thd(m)[0] < target else (lo, m)
+    return thd(lo)[1]
+
+
+def test_thd_with_no_harmonic_over_its_floor_is_under_it_not_unresolved():
+    """loads2-25: THD read -inf where no harmonic stood above the noise, and the search took that for 'unresolved, the
+    tone too close to DC' and judged by THD+N: a 20 dB amplifier with 20 mV of its own noise (THD+N never under 0.2 %)
+    read 'at most 52 µW', '2.26 W / 102 mW' or 'at most 49 µW' at 0.1 % THD by the seed, driven to 0 dBV (7 % THD) on
+    the way; true 7.01 V, 6.14 W. -inf is a reading under THD's floor; NaN (harmonics unread) still lets THD+N stand in."""
+    from types import SimpleNamespace
+    v, by = MO._judge(SimpleNamespace(thd_db=-math.inf, thdn_db=-30.0), "THD")
+    assert by == "THD" and v < -60.0
+    assert MO._judge(SimpleNamespace(thd_db=float("nan"), thdn_db=-30.0), "THD") == (-30.0, "THD+N")
+    assert MO._readable(SimpleNamespace(thd_db=-math.inf, thdn_db=float("nan")), "THD")
+    truth = _thd_truth(0.001)
+    assert truth == pytest.approx(7.01, abs=0.01)
+    for seed in (1, 2, 3):
+        raw, r, s = go(amp(dut_knee=0.75, dut_noise=20e-3, seed=seed), metric="THD", target=0.1, fft=16384)
+        L = r["channels"]["L"]
+        assert L["reached"] and 20 * math.log10(L["volts"] / truth) == pytest.approx(0.0, abs=0.2), (seed, L)
+        assert r["judgedByThdn"] == [] and not any("too close to DC" in c["text"] for c in r["checks"])
+        assert "THD+N judged" not in str(r)
+        # never more than one coarse step past the crossing: the ceiling (0 dBV, 7 % THD) isn't visited
+        assert max(st["dbv"] for st in r["steps"]) <= L["genDbv"] + MO.COARSE_DB + 0.01, (seed, [st["dbv"] for st in r["steps"]])
+
+
+def test_thd_on_a_clean_device_names_no_false_cause():
+    """loads2-25 (loads2-9): with 3 mV of noise or none the figure was right, but a check said THD 'couldn't be resolved
+    (the tone sits too close to DC)' with the tone on bin 171, and the Search tile said THD+N judged."""
+    for noise, target in ((0.0, 1), (3e-3, 0.1)):
+        raw, r, s = go(amp(dut_knee=0.75, dut_noise=noise), metric="THD", target=target)
+        L = r["channels"]["L"]
+        assert L["reached"] and 20 * math.log10(L["volts"] / _thd_truth(target / 100)) == pytest.approx(0.0, abs=0.2)
+        assert r["judgedByThdn"] == [] and not any("too close to DC" in c["text"] for c in r["checks"])
+
+
+def test_thd_whose_floor_lies_over_the_target_gives_at_most():
+    """Where THD's floor at the highest level read under the target lies over the target, where THD passed it can't be
+    told: the maximum is at most the next level's output, said so with the floor, never a crossing it didn't measure."""
+    raw, r, s = go(amp(dut_knee=0.75, dut_noise=100e-3), metric="THD", target=0.1)
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["why"] == "THD floor" and L["floorDb"] > -60.0 and L["at"] > -60.0
+    assert L["volts"] >= _thd_truth(0.001)                                   # an upper bound, and true
+    assert r["summary"].startswith("Maximum output at 0.1 % THD: at most ")
+    assert readings_rows("maxout", r)[0][1].startswith("at most ")
+    assert any(c["text"].startswith("IN L: at 1000 Hz THD's floor (") and "at most the figure given" in c["text"] for c in r["checks"])
+    assert not any("didn't reach" in c["text"] for c in r["checks"])
+    # a step under its floor by the analysis' own reading is a bound, an unresolved one is THD+N standing in
+    assert MO._step_value({"thd": None, "thdn": -30.0, "harmonicsUnread": True}, "thd", -60.0) == (-30.0, False)
+    assert MO._step_value({"thd": None, "thdn": -30.0, "thdFloor": -55.0}, "thd", -60.0) == (-55.0, True)
+    assert MO._step_value({"thd": -57.5, "thdn": -30.0, "thdFloor": -51.3}, "thd", -60.0) == (-51.3, True)   # a noise bin, under the floor
+    assert MO._step_value({"thd": -45.0, "thdn": -30.0, "thdFloor": -51.3}, "thd", -60.0) == (-45.0, False)

@@ -584,7 +584,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             # the target at every level found none
             if not x.get("reached") and why.startswith("over"):
                 return "over the target at every level"
-            return v if x.get("reached") else ("at most " if why == "compression" else "more than ") + v
+            return v if x.get("reached") else ("at most " if why in ("compression", "THD floor") else "more than ") + v
         rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {W.ohms(r['loadOhms'])}" if r.get("loadOhms") else ""), out("L"), out("R")])
         both("  as a level", "dbv", 1, "dBV"); both("Input for it", "genDbv", 1, "dBV"); both("Gain there", "gain", 2, "dB")
         if any(pt(c).get("againstRatedDb") is not None for c in "LR"):
@@ -614,7 +614,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             for p in r.get("points") or []:
                 rows.append([f"  at {_hz(p['f'])}"] + [(lambda x: "—" if not x or x.get("dbv") is None else
                                                       (_sig3(x.get("watts"), "W") if r.get("loadOhms") else _sig3(x.get("volts"), "V"))
-                                                      + ("" if x.get("reached") else " (at most)" if x.get("why") == "compression" else " (not reached)"))(p.get(c)) for c in "LR"])
+                                                      + ("" if x.get("reached") else " (at most)" if x.get("why") in ("compression", "THD floor") else " (not reached)"))(p.get(c)) for c in "LR"])
     elif m == "xtalk":
         D = r.get("directions") or {}
 
