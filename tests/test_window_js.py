@@ -738,6 +738,24 @@ def test_imd_orders_under_the_noise_each_say_their_own_bound(app):
     assert "&lt; -125 / &lt; -126" in t and "—/—" not in t.replace(" ", "")        # one < an order, each with its figure
 
 
+def test_the_third_order_tile_names_the_products_read_at_positive_frequencies(app):
+    """imd2-11: 600 Hz + 1.7 kHz read as difference tones: the caption printed 2 f1 - f2 as '-500.2 Hz'. It names the
+    third-order products the run read (500.2 Hz and 2.8 kHz), and says when only one of them is read."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "Custom", "f1": 600.0, "f2": 1700.0, "ratio": 1.0, "kind": "Difference", "fft": 65536})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")
+    d3 = t[t.index("Third order, d3"):]
+    assert "500.2 Hz and 2.8 kHz" in d3 and "−500" not in t and "-500" not in t, d3[:400]
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch["products"] = [p for p in ch["products"] if p["name"] != "d3 low"]
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")
+    assert "2.8 kHz · one product read" in t
+
+
 def test_the_imd_tile_says_am_only_when_read_so_not_all_added_as_powers(app):
     c, ctl, tmp = app
     bench(c, ctl)
