@@ -522,7 +522,8 @@ def test_thd_on_a_clean_device_names_no_false_cause():
 
 def test_thd_whose_floor_lies_over_the_target_gives_at_most():
     """Where THD's floor at the highest level read under the target lies over the target, where THD passed it can't be
-    told: the maximum is at most the next level's output, said so with the floor, never a crossing it didn't measure."""
+    told: the maximum is at most the output of the next level, its THD standing clear of its floor, said so with the
+    floor, never a crossing it didn't measure."""
     raw, r, s = go(amp(dut_knee=0.75, dut_noise=100e-3), metric="THD", target=0.1)
     L = r["channels"]["L"]
     assert not L["reached"] and L["why"] == "THD floor" and L["floorDb"] > -60.0 and L["at"] > -60.0
@@ -536,6 +537,66 @@ def test_thd_whose_floor_lies_over_the_target_gives_at_most():
     assert MO._step_value({"thd": None, "thdn": -30.0, "thdFloor": -55.0}, "thd", -60.0) == (-55.0, True)
     assert MO._step_value({"thd": -57.5, "thdn": -30.0, "thdFloor": -51.3}, "thd", -60.0) == (-51.3, True)   # a noise bin, under the floor
     assert MO._step_value({"thd": -45.0, "thdn": -30.0, "thdFloor": -51.3}, "thd", -60.0) == (-45.0, False)
+
+
+def _floor_rows(*spec):
+    """Rows as analyse builds them for THD: (gen, out, thd or None, floor); a THD under a floor over -60 dB is a bound."""
+    rows = []
+    for gen, out, thd, floor in spec:
+        v, b = MO._step_value({"thd": thd, "thdn": -30.0, "thdFloor": floor}, "thd", -60.0)
+        rows.append({"thd": v, "bound": b, "gen": gen, "out": out, "compressed": None, "overloaded": False, "floor": floor})
+    return rows
+
+
+def test_a_floor_over_the_target_at_the_top_names_no_limit_and_gives_no_more_than():
+    """gate-b4-n1: the highest level read under the target was under a floor over it (0.1 % THD, 30 mV of noise, a 16k
+    FFT) and the levels read over the target lay below it: _crossing gave None, and the point said 'more than 196 mW:
+    the inputs' limit', the output 20 dB under that limit, where the readings say neither."""
+    noisy = _floor_rows((-21.0, -1.0, None, -50.61), (-19.125, 0.85, -58.3, -53.26), (-19.032, 0.94, -54.45, -53.47),
+                        (-18.938, 1.03, -53.36, -54.16), (-18.75, 1.22, -52.49, -53.89), (-18.0, 1.96, -54.73, -54.38))
+    p = MO._point(noisy, "thd", -60.0, 8.0, 0.0, "the inputs' limit", stop="level", recorded=True)
+    assert p["why"] == MO.FLOOR_HID and p["bound"] == "none" and p["dbv"] is None, p
+    assert p["floorGenDbv"] == -18.0 and p["floorDb"] == pytest.approx(-54.38)
+    # a level read clear under the target lower down: more than that, never the top's output
+    p = MO._point(_floor_rows((-30.0, -10.0, -65.0, -70.0)) + noisy, "thd", -60.0, 8.0, 0.0, "the inputs' limit", stop="level", recorded=True)
+    assert p["why"] == MO.FLOOR_HID and p["bound"] == "ge" and p["dbv"] == -10.0 and p["at"] == -65.0, p
+    # a level over the target above the floor, its THD near its own floor (noise adds to THD): no upper bound
+    p = MO._point(_floor_rows((-24.0, -4.0, None, -48.0), (-21.0, -1.0, None, -51.0), (-18.0, 2.0, -53.0, -54.0)), "thd", -60.0, 8.0, 0.0)
+    assert p["why"] == MO.FLOOR_HID and p["dbv"] is None, p
+    # ... one standing clear of its floor is: at most its output
+    p = MO._point(_floor_rows((-24.0, -4.0, None, -48.0), (-21.0, -1.0, None, -51.0), (-18.0, 2.0, -40.0, -54.0)), "thd", -60.0, 8.0, 0.0)
+    assert p["why"] == "THD floor" and p["bound"] == "le" and p["dbv"] == 2.0, p
+
+
+def test_a_noisy_device_under_a_low_thd_target_gets_no_untrue_bound():
+    """gate-b4-n1: THD rising steadily with level (0.1 % at 2 V peak out, so at -17 dBV in: 250 mW into 8 ohms) under
+    30 mV of noise: L said 'more than 196 mW: the inputs' limit' and R 'at most 196 mW', its readings over the target
+    noise near THD's floor. Every figure given is now a true bound, and no limit is named."""
+    truth = (2.0 / math.sqrt(2)) ** 2 / 8.0
+    raw, r, s = go(amp(dut_noise=0.03, seed=1, distortion=(0.001, 0.0)), metric="THD", target=0.1, fft=16384)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert not ch["reached"] and ch["why"] in ("THD floor", MO.FLOOR_HID), (c, ch)
+        if ch["bound"] == "le":
+            assert ch["watts"] >= truth, (c, ch)
+        elif ch["bound"] == "ge":
+            assert ch["watts"] <= truth, (c, ch)
+    assert not any("inputs' limit" in c["text"] for c in r["checks"])
+    assert any(c["text"].startswith("IN L: at 1000 Hz THD's floor (") and "a larger FFT lowers the floor" in c["text"] for c in r["checks"])
+
+
+def test_the_help_says_how_far_a_floor_over_the_target_lets_the_search_go():
+    """gate-b4-n2: the help promised a channel started under the target is never driven more than one 3 dB step past it;
+    where THD's floor lies over the target a level under that floor counts as under, and a noisy device was driven 5 dB
+    past where its THD passed 0.1 %. It says what the search keeps to, and where the floor lets it go further."""
+    import json
+    import os
+    import app as A
+    help_ = json.load(open(os.path.join(A.__path__[0], "ui", "help.json"), encoding="utf-8"))
+    para = help_["topics"]["maxout"]["paras"][0]
+    assert "one 3 dB step past the highest level it read under the target" in para
+    assert "until THD stands over its floor" in para
+    assert "at most the next level’s output" not in help_["topics"]["maxout"]["paras"][1]
 
 
 class _Uneven(FakeAnalyzer):
