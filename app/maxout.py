@@ -52,6 +52,8 @@ AT_MOST = ("compression", "THD floor")    # a point's `why` that makes its figur
 # lower bound ("ge": a limit, the input range or a collapsing output stopped the search), or no figure ("none")
 BOUNDS = ("eq", "le", "ge", "none")
 UNDER_FLOOR = -300.0
+FLOOR_GATE = 10.0               # times THD's floor's power a reading over the target must keep clear of to count where the floor hides the target (_stands_clear)
+FLOOR_HID = "THD's floor hid the target"    # a point's `why` where THD's floor lay over the target at the highest level under it
 NO_SIGNAL = {"reached": False, "dbv": None, "volts": None, "watts": None, "genDbv": None, "gain": None, "why": "no signal", "bound": "none"}           # THD with no harmonic above its floor (-inf as read): under any target, a bound, not an unknown
 
 
@@ -659,10 +661,19 @@ def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
     """Where the metric rises through the target, between the highest level that read under it and the lowest above
     that which read over: {out, gen} in dBV, log-linear between the two. None if it never does. A row marked "bound"
     read under its floor (r[key] the floor): under the target as the search judged it, but where that floor lies over
-    the target the crossing isn't measured, and {floor: the under row, over: the over row} is returned instead."""
+    the target at the highest level read under it (_hidden) the crossing isn't measured, and {floor: that row, over: the
+    lowest level past the last one read clear under the target whose reading stands clear of its floor (_stands_clear),
+    or None} is returned instead, whether the levels read over the target lie above that row or below it."""
     rows = sorted(rows, key=lambda r: r["gen"])
     under = [r for r in rows if r[key] is not None and (r[key] <= target_db or r.get("bound"))]
     over = [r for r in rows if r[key] is not None and r[key] > target_db and not r.get("bound")]
+    if under and _hidden(max(under, key=lambda r: r["gen"]), key, target_db):
+        # the floor hides the target at the highest level under it, whatever was read over it above or below: at most the
+        # lowest level over the target past the last one read clear under it, where its reading stands clear of its floor
+        a = max(under, key=lambda r: r["gen"])
+        clear = [r["gen"] for r in under if not _hidden(r, key, target_db)]
+        sure = [r for r in over if (not clear or r["gen"] > max(clear)) and _stands_clear(r, key, target_db)]
+        return {"floor": a, "over": min(sure, key=lambda r: r["gen"]) if sure else None}
     if not under or not over:
         return None
     a = max(under, key=lambda r: r["gen"])
@@ -670,8 +681,6 @@ def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
     if not above:
         return None
     b = min(above, key=lambda r: r["gen"])
-    if a.get("bound") and a[key] > target_db:
-        return {"floor": a, "over": b}
     if b["out"] < a["out"] - COLLAPSE_DB:
         return None                                  # the output collapsed (muting, protection): its metric is no distortion
     t = (target_db - a[key]) / (b[key] - a[key]) if b[key] != a[key] else 0.0
@@ -680,6 +689,22 @@ def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
     # lower maximum (the device gave that much cleanly)
     out = max(a["out"] + t * (b["out"] - a["out"]), max(r["out"] for r in under))
     return {"out": out, "gen": a["gen"] + t * (b["gen"] - a["gen"])}
+
+
+def _hidden(r: dict, key: str, target_db: float) -> bool:
+    """Whether a row read under THD's floor where that floor lies over the target: neither side of the target known."""
+    return bool(r.get("bound")) and r[key] is not None and r[key] > target_db
+
+
+def _stands_clear(r: dict, key: str, target_db: float) -> bool:
+    """Whether a row read over the target is over it whatever noise its harmonics' bins held: with FLOOR_GATE times its
+    THD floor's power (the row's "floor") taken off, it still reads over the target. The noise only adds to THD: read
+    0.8 dB over its floor, 'over' a 0.1 % target, a device whose THD was 0.08 % there gave 'at most 159 mW' for 250 mW.
+    A row with no floor known (THD+N, a burst) is taken as read."""
+    fl = r.get("floor")
+    if fl is None:
+        return True
+    return 10 ** (r[key] / 10) - FLOOR_GATE * 10 ** (fl / 10) > 10 ** (target_db / 10)
 
 
 def _collapse(rows: List[dict], key: str, target_db: float) -> Optional[Tuple[dict, dict]]:
@@ -710,13 +735,27 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
         rows = [r for r in rows if r["gen"] < fell[1]["gen"]]
     x = _crossing(rows, key, target_db)
     if x is not None and "floor" in x:
-        # THD's floor at the highest level under the target lay over the target: where between that level and the next
-        # (over it) THD passed the target can't be told, only that the maximum is at most the next one's output
-        r = x["over"]
-        v, wt = E.output_power(r["out"], load)
-        return {"reached": False, "dbv": E.num(r["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(r["gen"], 3),
-                "gain": E.num(r["out"] - r["gen"], 3), "at": E.num(r[key], 2), "floorDb": E.num(x["floor"][key], 2),
-                "floorGenDbv": E.num(x["floor"]["gen"], 3), "why": "THD floor", "bound": "le"}
+        # THD under its floor at the highest level read under the target, the floor over the target: whether THD passed
+        # the target there or below isn't known, nor is that level's output a lower bound ('more than 196 mW: the inputs'
+        # limit' where levels under it had read over the target). A level past the last one read clear under the target
+        # whose reading stands clear of its floor over the target bounds it from above (at most that); a reading over the
+        # target near its floor doesn't (_stands_clear), and then the last level read clear under the target is a lower
+        # bound (more than that), and with none the maximum isn't known at all
+        hid = x["floor"]
+        if x.get("over") is not None:
+            r = x["over"]
+            v, wt = E.output_power(r["out"], load)
+            return {"reached": False, "dbv": E.num(r["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(r["gen"], 3),
+                    "gain": E.num(r["out"] - r["gen"], 3), "at": E.num(r[key], 2), "floorDb": E.num(hid[key], 2),
+                    "floorGenDbv": E.num(hid["gen"], 3), "why": "THD floor", "bound": "le"}
+        floor = {"floorDb": E.num(hid[key], 2), "floorGenDbv": E.num(hid["gen"], 3), "why": FLOOR_HID}
+        clear = [r for r in rows if r[key] is not None and r[key] <= target_db]
+        if not clear:
+            return dict(NO_SIGNAL, **floor)
+        a = max(clear, key=lambda r: r["gen"])
+        v, wt = E.output_power(a["out"], load)
+        return dict({"reached": False, "dbv": E.num(a["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(a["gen"], 3),
+                     "gain": E.num(a["out"] - a["gen"], 3), "at": None if a.get("bound") else E.num(a[key], 2), "bound": "ge"}, **floor)
     squashed = [r for r in rows if r.get("compressed")]
     if x is None and squashed:
         r = min(squashed, key=lambda r: r["gen"])
@@ -799,7 +838,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # THD unresolved at a step (harmonicsUnread): its THD+N judged it, as the search was (meta judged_by_thdn
             # says where); THD with no harmonic over its floor: the floor, a bound (_step_value)
             rows = [dict(zip((key, "bound"), _step_value(st[c], key, target_db)), gen=st["dbv"], out=st[c]["level"],
-                         compressed=_compressed(st, c), overloaded=bool(st.get("overloaded")))
+                         compressed=_compressed(st, c), overloaded=bool(st.get("overloaded")),
+                         floor=st[c].get("thdFloor") if key == "thd" else None)
                     for st in grp if st[c] is not None and st[c]["level"] is not None]
             row[c] = _point(rows, key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why, **why_of(stops[k] if stops and k < len(stops) else None, c))
         points.append(row)
@@ -940,6 +980,16 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     f"{target:g} % target at the highest level with no harmonic clear of it: the "
                                                     "harmonics can't be seen down to the target there, so where THD passed it isn't "
                                                     "known. Its maximum output is at most the figure given; a larger FFT lowers the floor."})
+        elif chans[c].get("why") == FLOOR_HID:
+            fl = chans[c].get("floorDb")
+            checks.append({"level": "warn", "text": f"IN {c}: at {chans[c]['hz']:g} Hz THD's floor ({W.pct_of_db(fl)}) lay above the "
+                                                    f"{target:g} % target at the highest level read under it ({chans[c]['floorGenDbv']:.1f} dBV in) "
+                                                    "with no harmonic clear of it, so whether THD passed the target there isn't known, "
+                                                    "nor is a level read over the target near that floor (noise in the harmonics' bins adds to THD). "
+                                                    + ("Its maximum output is more than the figure given, the last level read under the "
+                                                       "target, and how much more isn't known" if chans[c].get("dbv") is not None else
+                                                       "No level read clear under the target, so its maximum output isn't known")
+                                                    + "; a larger FFT lowers the floor."})
         elif chans[c].get("why") == "the output collapsed" and chans[c].get("collapse"):
             cl = chans[c]["collapse"]
             checks.append({"level": "warn", "text": f"IN {c}: above {chans[c]['genDbv']:.1f} dBV in, the output fell from {cl['fromDbv']:.1f} to "

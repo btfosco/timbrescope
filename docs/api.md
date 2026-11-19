@@ -2157,8 +2157,9 @@ that moves `freq` more than 5 % (9 kHz at 48 kHz) fails before anything plays, n
 `{reached, bound, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
 side, never under an output already read under the target), the generator level that gave it (the sensitivity) and the
 gain there. `bound` says what the figure is: `eq` the maximum (`reached` true), `le` at most it (compression, THD
-floor), `ge` more than it (a limit, the input range or a collapsing output stopped the search), `none` no figure (over
-the target at every level tried, no signal). A level whose input overloaded is the analyzer's clipping, not the
+floor), `ge` more than it (a limit, the input range or a collapsing output stopped the search, THD's floor hid the
+target), `none` no figure (over the target at every level tried, no signal, THD's floor hid the target with no level
+read clear under it). A level whose input overloaded is the analyzer's clipping, not the
 device's, and never a side of the crossing; a level whose output fell 3 dB or more under the highest read under the
 target at a lower level (muting, protection, fold-back) is no crossing either, nor are the levels above it. With
 `reached` false the same at the highest level tried (the last clean one), `at` (the metric there, dB) and `why`, as the
@@ -2180,7 +2181,12 @@ see it), and the figures are then that level's, an upper bound. Each channel by 
 figure a step, the larger fall, and reads it for both); or `THD floor` (metric THD), with `floorDb` and
 `floorGenDbv`: at the highest level read under the target THD was under its floor (no harmonic clear of the noise, or
 none further over it than the floor itself) and that floor lay over the target, so where THD passed the target isn't
-known; the figures are the next level's, over the target, an upper bound, and a check says so; or `no signal`, with
+known; the figures are those of the lowest level past the last one read clear under the target whose THD stays over
+the target with ten times its own floor's power taken off (the noise in the harmonics' bins only adds to THD), an upper
+bound, and a check says so; or `THD's floor hid the target`, with `floorDb` and `floorGenDbv`, the same where no level
+read over the target stands that clear of its floor (whatever the stop: the inputs' limit at a level under a floor
+over the target is no lower bound): the figures are the last level's read clear under the target, `bound` `ge`, or
+null with `bound` `none` where none was, and a check says so; or `no signal`, with
 every figure null: the channel read THD+N at or over 0 dB (its fundamental under its own noise) at every level tried
 while another channel read a tone, so it is left out of the search (neither steering it nor its compression check) and
 a check asks whether it is connected and working; `noSignal` lists such channels with the frequencies (as asked for)
