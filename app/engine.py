@@ -1366,7 +1366,9 @@ def raw_top_dbv(raw) -> Optional[float]:
 # Measurements whose inputs don't read the rated load throughout: Output impedance's second pass reads its second load
 # (held to that load's own rating as it runs), its input side the device's input. Their parts check reads the results.
 REACH_LEVEL_EXCEPT = ("zout",)
-INPUT_PEAK_TOL_DB = 0.1            # a peak this much over INPUT_PEAK_LIMIT_V is past it: a level held at the limit is not
+from qa403.analyzer import INPUT_OVER_DB as INPUT_PEAK_TOL_DB  # noqa: E402  a peak this much over INPUT_PEAK_LIMIT_V is past
+# it: a level held at the limit is not. The driver's stop (qa403.analyzer.input_over_of) uses the same figure, so a red
+# check past the limit and the outputs stopping for it agree (to the 3 decimals of a volt reach keeps).
 
 
 def _reach_of(reach) -> Dict[str, dict]:

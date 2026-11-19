@@ -46,7 +46,8 @@ CEILING_TOLERANCE = 1e-6       # a peak this much over the ceiling (relative) is
 OVERLOAD_FRACTION = 0.999       # ADC counts this close to full scale mean the input clipped
 WIRINGS = ("unbalanced", "balanced")
 INPUT_PEAK_LIMIT_V = 40.0       # peak, DC included, on an analyzer input: they take 40 V RMS (56 V at the peak, DC included)
-INPUT_OVER_MARGIN = 1.02        # a block reading this much over it stops the outputs (sweeps and searches aim at it exactly)
+INPUT_OVER_DB = 0.1             # a peak more than this over it is past it (40.5 V): a level held at it (sweeps and searches
+INPUT_OVER_MARGIN = 10 ** (INPUT_OVER_DB / 20)   # aim at it exactly) is not; the stop and every check use this one figure
 RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
 _RATE_CHANGED_AT: Dict[str, float] = {}   # per analyzer serial: when this process last changed its sample rate
 REACH_WINDOW_S = 0.2            # what a run reached (QA403.reach): the highest RMS over a Hann window this long (top_rms)
@@ -109,7 +110,7 @@ def input_peaks(raw_l: np.ndarray, raw_r: np.ndarray, input_range: int, cal: Tup
 
 
 def input_over_of(peaks: Tuple[Tuple[float, bool], ...]) -> Optional[dict]:
-    """{channel, peakV, read, words} when an input read past INPUT_PEAK_LIMIT_V (with INPUT_OVER_MARGIN), the higher
+    """{channel, peakV, read, words} when an input read past INPUT_PEAK_LIMIT_V (by more than INPUT_OVER_DB), the higher
     one named first; None otherwise. peaks: input_peaks'."""
     over = [(v, clip, c) for c, (v, clip) in zip("LR", peaks) if v > INPUT_PEAK_LIMIT_V * INPUT_OVER_MARGIN]
     if not over:
