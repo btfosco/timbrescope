@@ -1980,19 +1980,27 @@ L→R's as before (`drive.gainDb` and `probeOutDbv` carry both channels, each re
 right output short of the level set is said in a check. Runs kept before this have neither. `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
 way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
 bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
-reads the floor, which rises 3 dB an octave. A band counts when it stands clear of the floor by the tail of its power over the floor's (two degrees of freedom per independent reading, the floor mean's scatter in) at one noise-made band in 10,000 (9 dB at least); the bands under 100 Hz are read through a gate four times as long; `method` in the results says which was used; the sweep's settling fit (an input's slow
+reads the floor, which rises 3 dB an octave. A band counts when it stands clear of the floor by the tail of its power over the floor's (two degrees of freedom per independent reading, the floor mean's scatter in) at one noise-made band in 10,000 (9 dB at least) and a neighbouring band stands clear too (crosstalk is smooth across frequency, and noise isn't); a sweep of one band (a span under about a third of an octave) has no neighbour, and its band counts alone at the rate the rule gives two bands together (one in a hundred million). A band that stands clear with no neighbour that does is not counted: it is listed in `lone`, its bound is at least its own reading with the noise's most at that rate added in amplitude ((√reading + √(need × floor))²), and a check says so (the Stepped method reads such a narrow leak tone by tone). The sweep reads only what arrives from 10 ms before the sweep to 40 ms after it (160 ms under 100 Hz): where the driven input's own response peaks outside that gate (a device that delays its output by more than about 40 ms: a DSP stage, a converter loop) the bands it misses are not read, and a check gives the delay and points to the Stepped method; the bands under 100 Hz are read through a gate four times as long; `method` in the results says which was used; the sweep's settling fit (an input's slow
 recovery taken out before the bands are read) runs at the full rate. Stepped tones within three bins of a mains multiple are moved a few
 bins off it (`moved [[from, to]]`, and a check), so the device's own hum isn't read as leak. `directions {LR, RL}`, each `{f, db, floor, bound, driven, at1k, at10k,
-at20k, worst, counted, boundMax, floorBest}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
+at20k, worst, counted, boundMax, floorBest, unheard, lone}`: the listening input's tone against the driven one's, in dB, read as a harmonic is (lobe power
 less the local noise), `null` within 9 dB of its floor (the `floor`, in dB against the driven tone; `bound` is the floor with the detection
-threshold on it, floor × (1 + need): what an uncounted tone is under, and `boundMax` the highest of those); `at…` are read
+threshold on it, floor × (1 + need), never under the band's own reading (a `lone` band's): what an uncounted tone is under, and `boundMax` the highest of those).
+The driven input must hold the tone (or the sweep's response) clear of its own floor by the same gate: a tone or band where it doesn't (a channel that
+gives nothing, a response past the sweep's gate) is listed in `unheard` and has no `db`, `floor` or `bound` (`null`), nor a mark beside it (`at…`
+`null`); nothing is said there, and a check names the input (`bad` where nothing in the direction was heard, or by sweep nothing from 100 Hz up: the
+summary then says `not read`, the direction's `worst` and `boundMax` are `null` (its `f`, `db` and `bound` keep what was read under 100 Hz), and the channel is not graded; `warn` where only some tones were missed); `at…` are read
 between the tones either side (log frequency) as `{hz, db, floor}` (`floor` there is the bound, with `bound: true`, where either tone is uncounted: the larger of the uncounted tone's bound and the other tone's reading, with `mixed: true` where the other tone counted, so the bound may be a reading over the noise; `null` beyond the
 tones played: `ISO`'s two-thirds of an octave stop at 16 kHz), and, tone by tone, `atLo` and `atHi` the same at the series' first and
 last tones, which the result's `ends {lo, hi}` names as set (the readings' and the window's top end is `atHi`, named for it; a sweep has
 neither); `worst {hz, db, bound}` is the worse of the worst
-counted reading and the highest uncounted bound (`bound` says which). Per channel `worst` (L: L→R, R:
-R→L; `worstIsBound`) for the verdict against `limits.xtalk`, and `under` (the highest bound) where nothing counted.
-Tone by tone, each tone proves itself on the input that is driven (see the stepped sweeps): `retaken` and `missing`
+counted reading and the highest uncounted bound (`bound` says which; with nothing counted it is `null`, below the noise, unless a band stood clear
+alone, when it is that highest bound). Per channel `worst` (L: L→R, R:
+R→L; `worstIsBound`) for the verdict against `limits.xtalk`, and `under` (the highest bound) where nothing counted; both `null` for a direction not
+read, which the verdict leaves out. The check that the channels are separated better than the analyzer can read is given only where every tone of
+both directions was heard and nothing counted or stood clear alone. Tone by tone with the level set at the device's output, each tone proves itself on
+the input that is driven (see the stepped sweeps); at the generator's level nothing is expected of a tone's level until one is heard, and the driven input's test
+above is what keeps noise from reading as a figure. The live points as the run goes are drawn only where the driven input holds the tone. `retaken` and `missing`
 are the two directions' together (`retakenDriven`, and each missing entry's `driven`, say which output played), and a
 tone left out one way is missing from that direction's `f` alone.
 
@@ -2588,8 +2596,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   and checked before anything is written; only files named `runs/rNNNN.json|npz` are read from a source.
 - Suspect runs: a run's record and its entry in the runs list carry `flags: [{level: "bad"|"warn", code, text}]` when
   something says its numbers may not be the device's (absent otherwise): every `bad` or `warn` check of its analysis
-  (`clipped`, `unsettled`, `stopped`, `loopback`, `missing` (a stepped sweep's points left out), `check`), and for a tone `no-signal` (a played channel under
-  −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
+  (`clipped`, `unsettled`, `stopped`, `loopback`, `missing` (a stepped sweep's points left out), `no-signal` (crosstalk: a driven input that
+  heard no tone), `check`), and for a tone `no-signal` (a played channel under −80 dBV), `imbalance` (the channels more than 1 dB apart) and `near-clip` (a peak within 1 dB of the input range's
   limit). `GET /api/v1/runs?suspect=1` lists only those. The flags never change a verdict.
 - A run's data: `GET /api/v1/runs/{id}/data.csv` downloads what a report's CSV holds for it: its details, every
   reading, then every point of its graphs (the client's `run_csv`). `?analysis=now` (the default, as a report's) gives
