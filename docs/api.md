@@ -2218,7 +2218,7 @@ n = 1..15 with a 50 Hz low tone, or 1..14 where the FFT size and rate put it a l
 52.73 Hz on the block's bins), against the 7 kHz tone; the result's `maxOrder` says which), DIN (250 Hz + 8 kHz, 4:1, likewise, orders 2 and 3) or CCIF (19 + 20 kHz, 1:1: d2 at 1 kHz, d3 at 18 and 21 kHz, against
 both tones' RMS sum unless `imd.ccifRef` says otherwise). The level is the sine with the composite's peak (the ceiling is a peak). `imd.mode` `Single` (one level:
 `level`, or `outV`/`outW` at the output) or `Sweep` (`from`/`to`, `fromV`/`toV` or `fromW`/`toW`, `step` dB, `stopAt` %,
-and the +29 dBV input stop). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
+and the input stop, +29 dBV, or less where the load's rating or a divider's limit comes first, `stopped` naming which). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
 window and count only where they stand clear of their floor by the gate the result gives as `seenDb` (6 dB at the
 least; it rises with the number of products read, so that noise alone makes a product in about 1 run in 100: about
 6.5 dB for 3-4 products, 7.2 dB for four pairs, 7.9 dB for SMPTE's twelve, 8.1 dB for fifteen); the noise beside a product is the median of the clean bins either side of its

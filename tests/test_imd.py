@@ -31,6 +31,17 @@ def run(qa, **g):
     return I.analyse(I.acquire(E.Ctx(qa, s)), s), s
 
 
+def test_a_level_sweep_stopped_by_the_load_s_rating_names_the_rating():
+    """An SMPTE sweep held to an 8 ohm load's 5 W (+16.0 dBV) said it stopped for the inputs: name what sets the limit."""
+    qa = qa_with(dut_gain_db=20.0)
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=8.0, loadWatts=5.0)
+    s["imd"].update(std="SMPTE", mode="Sweep", step=5.0, fft=32768, **{"from": -30.0, "to": 0.0})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert r["stopped"] and "above the +16.0 dBV" in r["stopped"], r["stopped"]
+    assert "5 W" in r["stopped"] and "8 Ω" in r["stopped"] and "+29.0" not in r["stopped"], r["stopped"]
+
+
 def test_second_order_sidebands_match_theory():
     a2, level = 0.02, -6.0
     qa = qa_with(distortion=(a2, 0.0))

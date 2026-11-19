@@ -894,8 +894,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                      + (f" ({E._out_value(targets[i], drive)} out)" if drive else ""))
         ahead = (lv + gain) if expect is None else expect + (lv - expect_lv)
         if ahead > E.input_limit_dbv(s) + 1e-9:
+            # named by what sets it: the analyzer's inputs, or the load's rating or a divider's limit where it comes first
             stopped = (f"the next step would put about {SW._where_level(qa, ahead, chans)}, above the {E.input_limit_dbv(s):+.1f} dBV "
-                       "this sweep may reach there")
+                       f"this sweep may reach there, set by {E._limit_words(s)}")
             break
         want = E.auto_range(qa, ahead) if g["range"] == "Auto" else int(g["range"])
         if want != rng:
