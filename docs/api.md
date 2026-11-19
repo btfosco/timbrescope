@@ -2108,7 +2108,10 @@ ceiling, which `top` equals by default, nor above what the outputs can give thro
 attenuator after them), then halves the gap to 0.1 dB. `mode` `One frequency` (`freq`), `Across frequency` (`start`, `stop`,
 `pts`: the search at each, its power bandwidth) or `Burst` (the steady search, then again with a burst after CEA-2006:
 the tone 20 dB down with one burst of 20 cycles at full level in the middle of each acquisition, faded in from silence,
-read from 16 whole cycles inside the burst; the standards repeat 20 cycles in every 500). Results:
+read from 16 whole cycles inside the burst, found where it came back in each recording, so a device's own delay doesn't
+misplace it; the standards repeat 20 cycles in every 500). In `Burst` both searches play the burst's frequency, the nearest
+to `freq` with a whole number of frames a cycle, 8 at least (`freq` in the results is it; `askedHz` the one asked); one
+that moves `freq` more than 5 % (9 kHz at 48 kHz) fails before anything plays, naming the nearest it can play. Results:
 `mode`, `metric`, `target`, `targetDb`, `holdS` (`maxout.hold`: how long each level played before it was read; `shortTerm` true at 0, about a block), `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
 `grp`, its frequency's index), `points` (`[{f, played, L, R}]`, one per frequency: as asked for, and as played, bin-centred) and `channels`, each point and channel
 `{reached, bound, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
@@ -2148,7 +2151,9 @@ left out (Across frequency, listed in a check, and in the results' `skipped`); o
 check (`blind_odd`), since symmetrical clipping can't be seen there; `reach_hz` says the reach. The FFT grows with the frequency (as the stepped sweeps' adaptive size) so the tone sits clear of DC, for THD and THD+N alike; where THD still can't be resolved (the tone too few bins up for its harmonics to be told apart: `harmonicsUnread`) the step is judged by THD+N, the frequencies listed in `judgedByThdn` and a check; a step where no harmonic stands clear of the noise is not that case: THD is under its floor there, which counts as under the target (the steps' `thd` is then null and `thdFloor` the floor); and where neither reads anything the job fails, saying why, rather than search blind. With both channels played, once the worse one has crossed the target the search goes on for the other, judged by it alone, so both resolve. Across frequency adds per channel `bandwidth {lo, hi: {hz,
 beyond, over?, unknown?, atMost?}}` (where maximum output is 3 dB under its value at the reference frequency `refHz`, the point nearest 1 kHz, which the list always holds; read outward from it on the frequencies played: `over` places the edge between a frequency over the target at every level and its neighbour, `unknown` ends the walk where a limit stopped the search (a point `bound` "ge") or at a point only at most a figure (`bound` "le": the gain's fall or THD's floor stopped its search) that is less than 3 dB under the reference, since its true maximum may lie either side of the 3 dB; such a point 3 dB or more under settles the edge, which then lies no further out than given (`atMost`: the low edge at or above `hz`, the high at or below it); only a maximum found (`bound` "eq") is a reference; `{lo: null, hi: null, underAtRef, refDbv, atRefDbv}` when the output at the reference frequency is already 3 dB under the reference) and `reachedAt` (the frequencies where a maximum was found, `bound` "eq"); Burst adds `burst {hz, cyclesOn,
 cyclesPeriod, downDb, cyclesBefore, steps, waveform {dt, t0, L, R}}` (`cyclesPeriod` the standards' 500; `cyclesBefore`
-the cycles 20 dB down that played before the burst in each acquisition) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
+the cycles 20 dB down that played before the burst in each acquisition; `hz` the frequency both searches played;
+`deviceDelayMs` how much later than the analyzer's own delay the burst came back, the device's own, null where no burst
+was found; a burst with no 20 dB step to be found in it is not read, and counts as over the target in the search) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
 With a rated output given (`session.rated`, `session.ratedUnit`: watts or milliwatts into the load the Project page
