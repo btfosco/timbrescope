@@ -85,6 +85,22 @@ def _pct_axis(ax):
     ax.set_ylabel("%")
 
 
+def _imd_tops(ax, steps: list, c: str, x_of, color) -> None:
+    """An IMD curve's steps whose products under the noise can add 0.5 dB or more (imdMax, as the readings give a range):
+    the line drawn is the products seen, the least each can be; beside it, faint, the most each can be (imdMax, else the
+    figure). Nothing where no step is such a range."""
+    def ranged(x):
+        return x and x.get("imd") is not None and x.get("imdMax") is not None and x["imdMax"] - x["imd"] >= 0.5
+    if not any(ranged(st.get(c)) for st in steps):
+        return
+    pts = [(x_of(st), st[c]["imdMax"] if st[c].get("imdMax") is not None else st[c]["imd"]) for st in steps
+           if st.get(c) and (st[c].get("imdMax") is not None or st[c].get("imd") is not None)]
+    pts = [p for p in pts if p[0] is not None]
+    if pts:
+        ax.plot([p[0] for p in pts], [p[1] for p in pts], color=color, linestyle="-.", linewidth=0.9, alpha=0.5,
+                label=f"IN {c}, the most with products under the noise")
+
+
 def _style(ax, t):
     ax.set_facecolor(t["bg"])
     for sp in ax.spines.values():
@@ -513,6 +529,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             rows = [st for st in results["steps"] if st[c] is not None and st[c]["imd"] is not None]
             if rows:
                 ax.plot([st["f"] for st in rows], [st[c]["imd"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+                _imd_tops(ax, results["steps"], c, lambda st: st["f"], t[c])
                 if any(st[c].get("floorOff") is not None for st in rows):
                     ax.plot([st["f"] for st in rows], [np.nan if st[c].get("floorOff") is None else st[c]["floorOff"] for st in rows],
                             color=t["muted"], linestyle="dotted", linewidth=1)
@@ -528,6 +545,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             if rows:
                 xs = [st[c][key] for st in rows] if d else [st["dbv"] for st in rows]
                 ax.plot(xs, [st[c]["imd"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+                _imd_tops(ax, results["steps"], c, (lambda st: st[c][key]) if d else (lambda st: st["dbv"]), t[c])
                 if any(st[c].get("floorOff") is not None for st in rows):
                     ax.plot(xs, [np.nan if st[c].get("floorOff") is None else st[c]["floorOff"] for st in rows], color=t["muted"],
                             linestyle="dotted", linewidth=1)

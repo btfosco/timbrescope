@@ -1372,6 +1372,29 @@ def test_the_csv_step_table_gives_beside_each_step_s_imd_the_most_it_can_be(tmp_
     assert (two[at["L IMD dB"]], two[at["L IMD at most dB"]]) == ("", "-111.7")
 
 
+def test_the_report_s_imd_curve_draws_beside_the_products_seen_the_most_each_step_can_be():
+    """imd2-8 (the report's graph): the IMD sweep drawn in a report gave the seen sum alone. Where a step is a range, a
+    faint line beside it gives each step's top; a sweep with none is drawn as it was."""
+    pytest.importorskip("matplotlib")
+    from app import plots
+    import matplotlib.pyplot as plt
+    r = _ranged("Sweep")
+    r["steps"] = [{"dbv": -20.0 + 5 * k, "L": dict(r["channels"]["L"], imd=-117.058 + k, imdMax=-106.53 + k, level=-10.0 + 5 * k),
+                   "R": None} for k in range(3)]
+    for keep in (True, False):
+        if not keep:
+            for st in r["steps"]:
+                st["L"]["imdMax"] = None
+        fig, ax = plt.subplots()
+        plots.draw(ax, "imd", r, ST.defaults())
+        tops = [ln for ln in ax.get_lines() if "products under the noise" in str(ln.get_label())]
+        plt.close(fig)
+        if keep:
+            assert len(tops) == 1 and list(tops[0].get_ydata()) == [-106.53, -105.53, -104.53]
+        else:
+            assert not tops
+
+
 def _swept(qa_kw=None, fake_kw=None, session=None, **g):
     fake = FakeAnalyzer(**(fake_kw or {"wiring": {"IN L": "OUT L±", "IN R": "OUT R±"}, **(qa_kw or {})}))
     qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
