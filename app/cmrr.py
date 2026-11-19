@@ -179,6 +179,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # doesn't stand need x over it is the device's hum as much as the rejected tone, and gives a bound (more than)
         spectra = {k: E.step_spectra(raw.arrays[f"{c}{k}"], fs, WINDOW) for k in [2] + iec_passes}
         steady = {k: E.steady_lobes(spectra[k], [st["f"] for st in meta["steps"]], fs, M._LOBE[WINDOW]) for k in spectra}
+        # and what the mains' own lines put in each tone's lobe through the window's skirt (any number of steps)
+        skirt = {k: E.hum_skirts(spectra[k], [st["f"] for st in meta["steps"]], fs, mains, WINDOW) for k in spectra}
         # the input humming at the other nominal's multiples (Mains set to 60 on a 50 Hz device): the tones beside those
         # lines read that hum, and give a bound (more than, at most their reading) whatever they read
         found = E.other_mains(np.concatenate([spectra[k] for k in spectra]), fs, mains, WINDOW)
@@ -195,7 +197,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             for k in [2] + iec_passes:
                 pk, nk = _tone(raw.arrays[f"{c}{k}"][i].astype(float), st["f"], fs)
                 seen_k = pk > need * nk and pd > 0
-                hum_k = seen_k and gd is not None and E.on_steady(pk, nk, steady[k][i], need)
+                hum_k = seen_k and gd is not None and (E.on_steady(pk, nk, steady[k][i], need) or skirt[k][i] * need > pk)
                 # (the rejection, the bound: the floor x (1 + need) widened for the floor's own scatter, the common
                 # mode's gain, the places the rejection is printed to)
                 reads[k] = (E.num(gd - (M.db_power(pk) - (st["dbv"] + cm_drive)), 2) if seen_k and gd is not None else None,
@@ -284,8 +286,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     hum = sorted({x for c in played if graph.get(c) for x in graph[c]["hum"]})
     if hum:
         checks.append({"level": "warn", "text": (
-            f"{len(hum)} tone{'s' if len(hum) > 1 else ''} of the common-mode pass read no more than the input holds there in every step "
-            f"(hum beside {'them' if len(hum) > 1 else 'it'}): given as 'more than' {'their' if len(hum) > 1 else 'its'} own reading, "
+            f"{len(hum)} tone{'s' if len(hum) > 1 else ''} of the common-mode pass read no more than the hum beside "
+            f"{'them' if len(hum) > 1 else 'it'} puts there: given as 'more than' {'their' if len(hum) > 1 else 'its'} own reading, "
             "not as the rejection: " + ", ".join(E.W.hz(x) for x in hum[:6]) + (", …" if len(hum) > 6 else "") + ".")})
     low = [c for c in played if chans[c] and chans[c]["worst"] and not chans[c]["worst"]["bound"] and chans[c]["worst"]["db"] < 10]
     if low:

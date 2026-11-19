@@ -451,6 +451,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # doesn't stand need x over it is the device's own hum as much as leak, and is given as a bound
             spectra = E.step_spectra(raw.arrays[drv + vic], fs, WINDOW)
             steady = E.steady_lobes(spectra, [st["f"] for st in meta["steps"][drv]], fs, M._LOBE[WINDOW])
+            # and what the mains' own lines put in each tone's lobe through the window's skirt, read from the lines
+            # themselves: a run of fewer steps than the steady test needs still tells the hum from leak
+            skirt = E.hum_skirts(spectra, [st["f"] for st in meta["steps"][drv]], fs, mains, WINDOW)
             # the input humming at the other nominal's multiples (Mains set to 60 on a 50 Hz device): the tones beside
             # those lines read that hum, and are given as bounds whatever they read
             found = E.other_mains(spectra, fs, mains, WINDOW)
@@ -475,7 +478,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # stepped: a tone whose reading the input's steady hum beside it accounts for counts no more (a bound, at least
         # its reading: the hum is in it, so the leak is no more than it)
         hummed = set() if swept else {i for i, (fc, pd, pv, nv, need, nd, _) in enumerate(readings)
-                                      if clear[i] and E.on_steady(pv, nv, steady[i], need)}
+                                      if clear[i] and (E.on_steady(pv, nv, steady[i], need) or skirt[i] * need > pv)}
         off = set() if swept else {i for i in E.other_mains_hits(other.get(drv + vic), [r[0] for r in readings], fs) if heard[i]}
         clear = [ok and i not in hummed and i not in off for i, ok in enumerate(clear)]
         bound = []                                     # what an uncounted reading is under: the floor with the threshold on it
@@ -620,8 +623,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     hum = sorted({x for d in ("LR", "RL") for x in out[d]["hum"]})
     if hum:
         checks.append({"level": "warn", "text": (
-            f"{len(hum)} tone{'s' if len(hum) > 1 else ''} read no more than the listening input holds there in every step (hum beside "
-            f"{'them' if len(hum) > 1 else 'it'}): given as bounds at {'their' if len(hum) > 1 else 'its'} own reading, not as leak: "
+            f"{len(hum)} tone{'s' if len(hum) > 1 else ''} read no more than the hum beside "
+            f"{'them' if len(hum) > 1 else 'it'} puts there: given as bounds at {'their' if len(hum) > 1 else 'its'} own reading, not as leak: "
             + ", ".join(E.W.hz(x) for x in hum[:6]) + (", …" if len(hum) > 6 else "") + ".")})
 
     def fmt(d):

@@ -654,8 +654,36 @@ def test_a_device_s_hum_beside_a_tone_isn_t_read_as_leak():
     for d in ("LR", "RL"):
         D = r["directions"][d]
         assert not [f for f, v in zip(D["f"], D["db"]) if v is not None and 80.0 < f < 120.0], D
-    assert any("6 bins or more from it" in c["text"] for c in r["checks"])
+    assert any("to the nearest bin 6 or more from it" in c["text"] for c in r["checks"])
     assert not any("Mains is set to" in c["text"] for c in r["checks"])     # the setting is right: nothing said of it
+
+
+def _few(hum, xdb=None, start=80.0, stop=125.0):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=hum, crosstalk_db_1k=xdb)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"noise": {"mains": 50}, "xtalk": {"level": 0.0, "pts": "ISO3", "start": start, "stop": stop}})
+    return X.analyse(X.acquire(E.Ctx(qa, s)), s)
+
+
+def test_a_few_steps_still_tell_the_device_s_hum_from_leak():
+    """channels2-3-again (q03): From 80 To 125 Hz, ISO 1/3 octave (3 tones, under the steady test's 4), Mains 50 set
+    right, hum at 100 Hz and no leak: the tone moved to 90.8 Hz (6.27 bins from the hum's bin 68.27) counted -129.9 dB
+    (100 uV) and -110.1 dB (1 mV) of 'leak', and the check said its bin was one the hum can't reach."""
+    for hv in (1e-4, 1e-3):
+        r = _few([(100.0, hv), (50.0, hv / 3)])
+        for d in ("LR", "RL"):
+            D = r["directions"][d]
+            assert len(D["f"]) == 3 and not [f for f, v in zip(D["f"], D["db"]) if v is not None], D
+            assert any(abs(f - 90.82) < 0.01 for f in D["hum"]), D["hum"]
+        assert any(c["level"] == "warn" and "read no more than the hum beside it puts there" in c["text"] for c in r["checks"]), r["checks"]
+        assert not any("can't reach" in c["text"] or "isn't read as leak" in c["text"] for c in r["checks"]), r["checks"]
+    # a real leak over the hum still counts at the tone beside it: -70 dB at 1 kHz, rising 6 dB an octave
+    r = _few([(100.0, 1e-4), (50.0, 3e-5)], xdb=-70.0)
+    D = r["directions"]["LR"]
+    i = min(range(3), key=lambda j: abs(D["f"][j] - 90.82))
+    assert D["db"][i] is not None and abs(D["db"][i] - (-70.0 + 20 * math.log10(D["f"][i] / 1000.0))) < 0.5, D
 
 
 def test_a_mains_setting_the_hum_contradicts_is_said_and_its_tones_are_bounds():
