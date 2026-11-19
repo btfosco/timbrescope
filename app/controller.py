@@ -8251,7 +8251,8 @@ class Controller:
                 tpl = self.store.templates().get(template)
                 if tpl is None:
                     raise ApiError(404, "no_template", f"No template {template!r}.")
-            patch = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name)}
+            # Limits start off in a new project (their figures carry over); a template puts its own back below
+            patch = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name), "limits": {"on": False}}
             if isinstance(fields, dict) and "kind" in fields:
                 self._check_kind(fields["kind"], None)
             try:

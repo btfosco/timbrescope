@@ -2997,7 +2997,8 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   `"jig"`: nothing, a device, or the impedance jig), `kind` (a recipe's id, or empty), `device`, `model`, `serial`,
   `tubes`, `load`, `loadWatts`, `loadTol`, `rated`, `ratedUnit`, `ceiling`, `rs`, `operator`, `notes`, checked as
   `PATCH /settings` checks them (400 `invalid_setting`, its message naming the setting). Those left out start at a
-  new project's values; every other setting carries over from the settings in force. `ratedUnit` is `W`, `mW` or
+  new project's values; every other setting carries over from the settings in force, the limits turned off
+  (`limits.on` false, their figures kept); a `template` then puts its own back. `ratedUnit` is `W`, `mW` or
   `V`: here, unless sent, it follows `kind` (a rating sent without its unit is read in the kind's: `{kind:
   "line-solid", rated: 2}` is 2 V); later, while no rating is given (`rated` 0), it follows `kind` whenever that changes,
   unless sent with it: `W` for a power amplifier's recipe, `mW` for a headphone amplifier's, `V` for a line or phono stage's. `location` is the project's own
