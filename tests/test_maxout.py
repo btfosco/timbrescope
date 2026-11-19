@@ -53,7 +53,7 @@ def test_the_search_finds_where_distortion_reaches_the_target():
 def test_a_device_that_never_gets_there_says_so():
     raw, r, s = go(amp(dut_gain_db=0.0, dut_clip_v=None))
     L = r["channels"]["L"]
-    assert not L["reached"] and L["why"] == "the generator's limit" and L["genDbv"] == pytest.approx(0.0, abs=0.01)
+    assert not L["reached"] and L["why"] == "the project's ceiling" and L["bound"] == "ge" and L["genDbv"] == pytest.approx(0.0, abs=0.01)
     assert any("didn't reach" in c["text"] for c in r["checks"]) and "more than" in r["summary"]
     assert readings_rows("maxout", r)[0][1].startswith("more than")
 
@@ -299,7 +299,7 @@ def test_a_device_over_the_target_at_every_level_gets_no_figure():
 def test_the_rated_margin_is_given_only_for_a_maximum_found():
     raw, r, s = go_session(amp(dut_clip_v=None), {"rated": 50, "ratedUnit": "W"})
     L = r["channels"]["L"]
-    assert not L["reached"] and L["why"] == "the generator's limit" and "againstRatedDb" not in L
+    assert not L["reached"] and L["bound"] == "ge" and "againstRatedDb" not in L
     assert not any(row[0].strip() == "against the rated output" for row in readings_rows("maxout", r))
     raw, r, s = go_session(amp(), {"rated": 1, "ratedUnit": "W"})        # one that clips: reached, so a margin
     assert r["channels"]["L"]["reached"] and r["channels"]["L"]["againstRatedDb"] is not None
@@ -369,7 +369,8 @@ def test_a_pinned_output_range_stops_the_search_at_the_generators_limit(tmp_path
         assert j["state"] == "done", j
         r = c.results("maxout")["results"]
         L = r["channels"]["L"]
-        assert not L["reached"] and L["why"] == "the generator's limit" and L["genDbv"] <= -2.0 - 0.5 + 1e-6
+        assert not L["reached"] and L["why"] == "what the outputs can give" and "the output range pinned at -2 dBV" in L["whyMore"]
+        assert L["genDbv"] <= -2.0 - 0.5 + 1e-6
     finally:
         c.shutdown()
 
@@ -547,3 +548,97 @@ def test_a_channel_with_no_signal_is_left_out_and_named():
     raw, r, s = go(qa, mode="Burst")
     assert r["channels"]["L"]["burst"]["reached"] and r["channels"]["R"]["burst"]["why"] == "no signal"
     assert raw.meta["burst_silent"] == ["R"]
+
+
+def test_the_analyzers_own_clipping_is_no_maximum_output():
+    """loads2-8: input range pinned at 0 dBV under a 20 dB amplifier clipping at 12 V: the step that overloaded the
+    input is the analyzer's clipping, not the device's; the maximum is more than the last clean output, said why."""
+    raw, r, s = go(amp(), range=0)
+    assert any(st["overloaded"] for st in r["steps"])
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["bound"] == "ge" and L["why"] == "the input range"
+    assert L["volts"] == pytest.approx(0.89, abs=0.02) and L["watts"] < 0.1     # the last clean step, not 1.04 V / 135 mW
+    assert r["summary"].startswith("Maximum output at 1 % THD+N: more than 98.7 mW")
+    texts = [c["text"] for c in r["checks"]]
+    assert any(t.startswith("IN L: the analyzer's input clipped above -1.0 dBV out: the maximum is more than 98.7 mW") for t in texts), texts
+    assert any(c["level"] == "bad" and "input clipped" in c["text"] for c in r["checks"])
+    assert readings_rows("maxout", r)[0][1] == "more than 0.0987 W"
+
+
+class _Muting(FakeAnalyzer):
+    """An amplifier whose protection mutes its output above trip_v RMS: resetting when the level drops, or latching."""
+    def __init__(self, *a, trip_v=10.0, latch=False, **kw):
+        super().__init__(*a, **kw)
+        self.trip_v, self.latch, self.tripped, self.gain0 = trip_v, latch, False, self.dut_gain
+
+    def _process(self, out, delay, started, frames_before, rng):
+        from qa403 import protocol as P
+        out_range = P.OUTPUT_RANGES_DBV[self.registers.get(P.REG_OUTPUT_RANGE, 0)]
+        lo, ro = P.deinterleave_out(out)
+        dl, dr = self.cal.dac_db[out_range]
+        peak = max(float(np.abs(P.dac_to_volts(lo, out_range, dr)).max()), float(np.abs(P.dac_to_volts(ro, out_range, dl)).max())) * 2 * self.gain0
+        over = peak / math.sqrt(2) > self.trip_v
+        self.tripped = self.tripped or (over and self.latch)
+        self.dut_gain = 0.0 if (over or self.tripped) else self.gain0
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+@pytest.mark.parametrize("latch,least", [(False, 12.0), (True, 6.0)])
+def test_an_output_that_collapses_is_no_crossing(latch, least):
+    """loads2-3: muted above 10 V, the muted step's THD+N is no distortion: the maximum is more than the last clean output
+    (it read 14 µW, reached, interpolated into the mute)."""
+    fake = _Muting(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=26.0, latch=latch)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa)
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["bound"] == "ge" and L["why"] == "the output collapsed" and L["watts"] >= least, L
+    assert L["gain"] == pytest.approx(26.0, abs=0.1)
+    assert "more than" in r["summary"] and "µW" not in r["summary"]
+    assert any(c["text"].startswith("IN L: above ") and "(muting, protection or fold-back): the maximum is more than" in c["text"]
+               for c in r["checks"]), r["checks"]
+
+
+def test_a_search_stopped_by_at_most_says_so():
+    """loads2-16: At most -20 dBV stopped it, 38 dB under what the generator can give: named, not 'the generator's limit'."""
+    raw, r, s = go(amp(), top=-20.0)
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["bound"] == "ge" and L["why"] == "the At most you set" and L["whyMore"] == "the At most you set, -20.0 dBV"
+    assert raw.meta["stops"] == [{"L": "ceiling", "R": "ceiling"}]
+    assert any("didn't reach 1 % THD+N: the At most you set, -20.0 dBV" in c["text"] for c in r["checks"])
+
+
+def test_a_run_read_again_with_another_band_does_not_blame_the_inputs():
+    """loads2-16: searched with 20-80k at 96 kHz (it crossed), read again 20-20k or A-weighted the levels tried don't
+    cross: said so, with the band the search ran with, never 'the inputs' limit'."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0)
+    qa = QA403(fake, relock_s=0, sample_rate=96000)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["analyzer"]["rate"] = 96000
+    s = ST.validate_patch(s, {"session": {"dut": "device", "device": "Test amp", "load": 8.0},
+                              "maxout": {"fft": 8192, "freq": 8000.0, "band": "20-80k"}})
+    raw = MO.acquire(E.Ctx(qa, s))
+    assert MO.analyse(raw, s)["channels"]["L"]["reached"]
+    for patch in ({"band": "20-20k"}, {"weight": "A"}):
+        r = MO.analyse(raw, ST.validate_patch(s, {"maxout": patch}))
+        L = r["channels"]["L"]
+        assert not L["reached"] and L["bound"] == "ge"
+        assert L["why"] == "not reached as read now" and L["whyMore"] == (
+            "not at the levels tried, read with the band, weighting and window set now; "
+            "the search ran with the 20 Hz to 43.2 kHz band, no weighting, the Hann window"), L
+        assert any(t.startswith("IN L didn't reach 1 % THD+N: not at the levels tried, read with the band") for t in [c["text"] for c in r["checks"]])
+        assert not any("limit" in c["text"] for c in r["checks"]), r["checks"]
+
+
+def test_every_point_carries_its_bound():
+    raw, r, s = go(amp())
+    assert r["channels"]["L"]["bound"] == "eq"
+    assert MO._status({"reached": False, "why": "the output collapsed", "dbv": 1.0, "bound": "ge"}) == "limit"
+    assert MO._status({"reached": False, "why": "compression", "dbv": 1.0, "bound": "le"}) == "reached"
+    assert MO._status({"reached": False, "why": "over the target at every level tried", "dbv": 1.0, "bound": "none"}) == "over"
+    # an interpolated crossing never lies under an output already read under the target
+    x = MO._crossing([{"gen": -10.0, "out": 10.0, "thdn": -60.0}, {"gen": -9.0, "out": 9.0, "thdn": -20.0}], "thdn", -40.0)
+    assert x["out"] == pytest.approx(10.0)

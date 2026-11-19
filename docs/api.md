@@ -2049,10 +2049,25 @@ the tone 20 dB down with one burst of 20 cycles at full level in the middle of e
 read from 16 whole cycles inside the burst; the standards repeat 20 cycles in every 500). Results:
 `mode`, `metric`, `target`, `targetDb`, `holdS` (`maxout.hold`: how long each level played before it was read; `shortTerm` true at 0, about a block), `freq`, `loadOhms`, `steps` (every level tried, as a stepped sweep's, each with
 `grp`, its frequency's index), `points` (`[{f, played, L, R}]`, one per frequency: as asked for, and as played, bin-centred) and `channels`, each point and channel
-`{reached, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
-side), the generator level that gave it (the sensitivity) and the gain there; with `reached` false the same at the
-highest level tried, `at` (the metric there, dB) and `why`: `the generator's limit`, `the inputs' limit`, `the load's
-rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`), `over the target at every level
+`{reached, bound, dbv, volts, watts, genDbv, gain}`: the output at the target (log-interpolated between the levels either
+side, never under an output already read under the target), the generator level that gave it (the sensitivity) and the
+gain there. `bound` says what the figure is: `eq` the maximum (`reached` true), `le` at most it (compression, THD
+floor), `ge` more than it (a limit, the input range or a collapsing output stopped the search), `none` no figure (over
+the target at every level tried, no signal). A level whose input overloaded is the analyzer's clipping, not the
+device's, and never a side of the crossing; a level whose output fell 3 dB or more under the highest read under the
+target at a lower level (muting, protection, fold-back) is no crossing either, nor are the levels above it. With
+`reached` false the same at the highest level tried (the last clean one), `at` (the metric there, dB) and `why`, as the
+search recorded it when it stopped (the run's `stops`, by frequency, per channel; a run kept before that has it guessed
+from the levels, `the generator's limit` at the top): what set the top, `the At most you set`, `the project's
+ceiling` or `what the outputs can give`, with `whyMore` giving it in full for the check (`the At most you set, -20.0
+dBV`; `what the outputs can give, -16.5 dBV at the device (the attenuator after them)`, naming a pinned output range or
+the attenuator that set it); `the inputs' limit`, `the load's
+rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`); `the input range` (the analyzer's
+input overloaded at the next level: a check gives the last clean output and asks for a higher range); `the output
+collapsed`, with `collapse {genDbv, fromDbv, toDbv}` (the level it fell at, from and to what output) and a check; `not
+reached as read now`, with `whyMore` `not at the levels tried, read with the band, weighting and window set now; the
+search ran with …` (the search crossed the target as it read the levels, the run's `read_as` naming its band, weighting
+and window, and the run read again with others doesn't); `over the target at every level
 tried` (the summary then gives no figure), `compression`, with `compressedDb`: the search also stops at the first
 level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
 see it), and the figures are then that level's, an upper bound. Each channel by its own fall: the steps carry
