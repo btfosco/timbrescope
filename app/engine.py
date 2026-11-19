@@ -1239,13 +1239,35 @@ def raw_top_dbv(raw) -> Optional[float]:
     return recorded_top_dbv([arrays.get(k) for k in RAW_LEVEL_KEYS.get(meas, ("L", "R"))], raw.fs)
 
 
-def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None) -> List[dict]:
-    """After a run: did the output go past what the bench's parts are rated for? The highest level read at the device,
-    on any channel and at any step (a reading over time: its highest), or from the recordings where the results give
-    none (raw_top: raw_top_dbv), against parts_limit. IMD's levels (RAW_LEVEL_ONLY) aren't RMS: its recordings alone."""
-    lim, why = parts_limit(s)
-    if lim is None or not isinstance(results, dict):
+# Measurements whose inputs don't read the rated load throughout: Output impedance's second pass reads its second load
+# (held to that load's own rating as it runs), its input side the device's input. Their parts check reads the results.
+REACH_LEVEL_EXCEPT = ("zout",)
+
+
+def _reach_of(reach) -> Dict[str, dict]:
+    """A run's meta 'reach' (QA403.reach_summary: what every block it read reached, per input), only its sound entries."""
+    if not isinstance(reach, dict):
+        return {}
+    return {c: r for c, r in reach.items() if c in ("L", "R") and isinstance(r, dict)}
+
+
+def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None, reach: Optional[dict] = None) -> List[dict]:
+    """After a run: did the output go past what the bench's parts are rated for? reach (the run's meta 'reach': every
+    block it read, probes, retakes and regulating tries included) gives the highest RMS at the device; a run made before it was kept reads the highest level
+    at the device on any channel and at any step (a reading over time: its highest), or from the recordings where the
+    results give none (raw_top: raw_top_dbv), against parts_limit. IMD's levels (RAW_LEVEL_ONLY) aren't RMS: its
+    recordings alone. Output impedance (REACH_LEVEL_EXCEPT) reads its results whatever reach says."""
+    if not isinstance(results, dict):
         return []
+    checks: List[dict] = []
+    lim, why = parts_limit(s)
+    if lim is None:
+        return checks
+    # Frequency response against the right input: IN R reads the device's input, not the load
+    reached = [r.get("rmsDbv") for c, r in _reach_of(reach).items() if c == "L" or results.get("reference") != "Right input"]
+    reached = [v for v in reached if isinstance(v, (int, float)) and math.isfinite(v)]
+    if _reach_of(reach) and results.get("meas") not in REACH_LEVEL_EXCEPT:
+        return checks + _parts_words(results, s, max(reached) if reached else None, lim, why)
     top = raw_top if isinstance(raw_top, (int, float)) and math.isfinite(raw_top) else None
     lt = results.get("levelTop")                       # a stepped sweep's every block, kept or not (qa403.sweep's top_dbv)
     if isinstance(lt, (int, float)) and math.isfinite(lt):
@@ -1262,6 +1284,11 @@ def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None) -> Lis
             v = (st.get(c) or {}).get("level") if isinstance(st, dict) and isinstance(st.get(c), dict) else None
             if isinstance(v, (int, float)) and math.isfinite(v):
                 top = v if top is None else max(top, v)
+    return checks + _parts_words(results, s, top, lim, why)
+
+
+def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: str) -> List[dict]:
+    """The parts check's words for the highest RMS level reached at the device (top, dBV) against lim (parts_limit)."""
     if top is None or top <= lim + 0.1:
         if results.get("overloaded") is True:          # a clipped recording reads less than the output was
             least = f" (at least {10 ** (top / 20):.4g} V RMS was read)" if top is not None else ""
@@ -1366,7 +1393,7 @@ def loopback_check(settings: dict, gain_db: Optional[float], delay_frames: Optio
 # quiet probe tone measures the device's gain first and the generator is set from it. The probe plays PROBE_BELOW_DB
 # under the target, less any gain, so for a device with up to that much gain it never puts more on its output than the
 # target; the generator is never set above the ceiling, and no target may put more than INPUT_PEAK_LIMIT_V on the inputs.
-INPUT_PEAK_LIMIT_V = 40.0          # peak, at the inputs: they take 40 V RMS (56 V at the peak, DC included), so this leaves room for overshoot
+from qa403.analyzer import INPUT_PEAK_LIMIT_V  # noqa: E402  peak, at the inputs (40 V): they take 40 V RMS, 56 V at the peak with DC
 INPUT_LIMIT_DBV = 20 * math.log10(INPUT_PEAK_LIMIT_V / math.sqrt(2))     # the same as a sine's RMS, +29.0 dBV
 PROBE_BELOW_DB = 40.0              # the final probe; it climbs there from PROBE_RUNGS_DB under the target (see probe_gain)
 PROBE_RUNGS_DB = (80.0, 60.0, 40.0)
@@ -5368,7 +5395,7 @@ def _with_parts_checks(fn):
     (step_notes): whichever way a run comes to be analysed."""
     def analyse(raw, s):
         res = fn(raw, s)
-        extra = parts_checks(res, s, raw_top_dbv(raw))
+        extra = parts_checks(res, s, raw_top_dbv(raw), (getattr(raw, "meta", None) or {}).get("reach"))
         notes, tail = step_notes(getattr(raw, "meta", None) or {})
         extra = extra + notes
         if extra:

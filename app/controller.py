@@ -437,6 +437,22 @@ class _HookupLost(E.MeasureError):
     job ends here rather than going on to the next step."""
 
 
+def _reach_reset(qa) -> None:
+    """Start counting what the analyzer's inputs reach (QA403.reach), for a run or live mode starting."""
+    f = getattr(qa, "reach_reset", None)
+    if f is not None:
+        f()
+
+
+def _reach_keep(qa, raw) -> None:
+    """Keep what the run's every block reached (QA403.reach_summary) with its recording, as meta 'reach': the after-run
+    checks (engine.parts_checks) read it, however often the run is analysed again."""
+    f = getattr(qa, "reach_summary", None)
+    reach = f() if f is not None else None
+    if reach:
+        raw.meta["reach"] = reach
+
+
 class LiveBench:
     """Bench mode for Level & distortion or Noise: the analyzer streams, and every block (averaged over the last N, as
     the settings say) is analysed exactly as a single run would be."""
@@ -492,6 +508,7 @@ class LiveBench:
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2], round_to_bin=g.get("round", "On") == "On")   # live honours Round Off
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
         E.set_bench(self.qa, s)
+        _reach_reset(self.qa)                          # what live reaches from here, the probe included (raw(), analyse)
         self.blocks = collections.deque(maxlen=self._keep(g))
         self._cancel = threading.Event()
         if drive:
@@ -822,13 +839,13 @@ class LiveBench:
     def raw(self) -> E.Raw:
         L = np.stack([b[0] for b in self.blocks])
         R = np.stack([b[1] for b in self.blocks])
-        return E.Raw(self.meas, self.qa.sample_rate, {"L": L, "R": R}, dict(self.meta))
+        raw = E.Raw(self.meas, self.qa.sample_rate, {"L": L, "R": R}, dict(self.meta))
+        _reach_keep(self.qa, raw)                      # what every block reached since live started, read or dropped
+        return raw
 
     def analyse(self, settings: dict) -> dict:
-        raw = self.raw()
-        if self.meas == "thd":
-            return E.analyse_thd(raw, settings)
-        return E.analyse_noise(raw, settings)
+        """As a single run is analysed, the after-run checks included (the load's rating, the inputs' peak)."""
+        return E.ANALYSE[self.meas](self.raw(), settings)
 
     def apply(self, old: dict, new: dict) -> Optional[str]:
         """Apply a settings change while live. Returns why live had to stop, if it did."""
@@ -2294,6 +2311,7 @@ class Controller:
                         raise E.MeasureError(f"Above the {E.arm_dbv(m, snap):+.1f} dBV ceiling at the device.")
                     qa.arm(E.arm_dbv(m, snap), output=w["out"])
                 self._demo_jig(qa, snap)
+                _reach_reset(qa)                       # what this pass's every block reaches (the parts checks read it)
                 try:
                     raw = E.ACQUIRE[m](E.Ctx(qa, snap, should_stop=job.cancel.is_set, progress=progress, point=lambda p: self._point(job, p)))
                 except E.Cancelled:
@@ -2305,6 +2323,7 @@ class Controller:
                 finally:
                     qa.disarm()
                 raw.meta["analyzer"] = self.analyzer_record(qa)
+                _reach_keep(qa, raw)
                 results = E.ANALYSE[m](raw, self._paired(m, snap))
                 with self.lock:
                     job.cycle += 1
@@ -5685,6 +5704,7 @@ class Controller:
                             # the second load's rating in Your loads, for the second pass to stop at (0: none listed);
                             # given to the measurement alone, never kept with the run's settings
                             acq = dict(snap, _load2Watts=self._rating_for(float(snap["zout"]["load2"])))
+                        _reach_reset(qa)               # what the run's every block reaches (the parts checks read it)
                         try:
                             raw = E.ACQUIRE[m](E.Ctx(qa, acq, should_stop=job.cancel.is_set, progress=progress, pause=pause,
                                                      point=lambda p: self._point(job, p),
@@ -5703,6 +5723,7 @@ class Controller:
                             due, job.note_due = job.note_due, None
                             self._ask(job, qa, w["out"], due["text"], due["info"], due["note"])
                         raw.meta["analyzer"] = self.analyzer_record(qa)
+                        _reach_keep(qa, raw)
                         if rstep is not None and job.step_meta:
                             # what the step's setup did that the run says (a level held to the ceiling, a top the inputs
                             # set): kept with the recording, so the run says it however often it is analysed again

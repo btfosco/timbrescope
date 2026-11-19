@@ -517,12 +517,24 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   `drive_unmet` (a square or triangle by its RMS: half its peak to peak, or its peak over √3), a sweep or a search
   stops before a step it expects to pass it, or after the first step that does (`stopped` says so; the first step can,
   where the level is set at the generator and the device's gain isn't known yet), and a run whose readings went past
-  it carries a `bad` check saying by how much: the highest level read on either input, a reading over time's highest,
-  and for Frequency response, Square & triangle, Crosstalk and IMD the highest RMS over any 0.1 s of the recordings
-  (IMD's `level` is the level of the sine with the same peak, not an RMS). Level over time with a tone fails after its
+  it carries a `bad` check saying by how much ("The output reached 8.24 V RMS, 8.49 W into the 8 Ω load: more than
+  the 5 W …"), in every measurement and in live mode (`/live/latest`, and the run `live/keep` saves): from the run's
+  `meta.reach` (below), the highest RMS over any 0.1 s that either input read in any block of the run, gain probes,
+  retakes and settling tries included (IMD's `level` is the level of the sine with the same peak, not an RMS; Output
+  impedance reads its first load's level, as its second load has a rating of its own, and a Frequency response
+  against the right input reads IN L alone). A run kept before `meta.reach` was reads the highest level in its
+  results on either input, a reading over time's highest, and for Frequency response, Square & triangle, Crosstalk
+  and IMD the highest RMS over any 0.1 s of the recordings. Level over time with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
   at the output. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
+- `meta.reach`, kept in a run's recording (the project's `runs/rNNNN.npz`): what every block the run read reached,
+  per input: `{"L": {"rmsDbv", "peakV"}, "R": {…}}`. `rmsDbv` is the highest RMS over any 0.1 s at the device (the gain
+  before the inputs taken off; each 0.1 s Hann-weighted and half overlapping, the block's mean taken off; null for
+  silence), `peakV` the largest peak on the analyzer's input itself, volts, DC included; both to 3 decimals. Live mode
+  counts from its start, and afresh when it restarts (a new FFT size, a new target at the output), so its red check
+  stays once the load has been past its rating, though the level is lowered meanwhile. The check above reads it
+  whenever the run is analysed again.
 - `session.ratedLoad`: the load a rated output in watts (or milliwatts) is into (0: the load named, `session.load`;
   −1: none). The app sets it: when a recipe's step connects another load, the rating stays into the one the Project
   page named, so it still reads "50 W into 8 Ω" and the SNR against the rated output is still stated against its
