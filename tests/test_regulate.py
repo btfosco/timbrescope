@@ -165,6 +165,34 @@ def test_a_reading_already_past_the_rating_is_brought_down():
     assert len(r["steps"]) == 3 and "a reading of step 3 that wasn't kept put about" in r["stopped"]
 
 
+@pytest.mark.parametrize("settled", [False, True])
+def test_a_reading_past_the_rating_is_brought_down_though_the_held_input_heard_no_tone(settled):
+    # as above, and the held L hears no tone from 8 kHz up (a muting relay): the reading that heard none used to be
+    # left where it was, played again at 7.14 V (6.4 W into the 5 W load) by settling and by the step's retake; R heard
+    # its tone, so the generator is brought down by R's gain (lowering it is always safe), and only the first is over
+    seen = []
+
+    class Logged(TwoChannels):
+        hl = staticmethod(lambda f: 1e-7 if f > 8000 else 0.25)                   # L 8 dB, held; silent from 8 kHz
+        hr = staticmethod(lambda f: 10 ** (-4 / 20) if f > 8000 else 0.25)        # R 8 dB, then 16 dB from 8 kHz up
+
+        def _process(self, out, delay, started, frames_before, rng):
+            got = self._played(out)
+            if got is not None:
+                f = (int(np.argmax(got[0][1:])) + 1) * got[1]
+                seen.append(10 ** ((got[2] + 20 * math.log10(2) + 20 + 20 * math.log10(self.hr(f))) / 20))   # R's load, V
+            return super()._process(out, delay, started, frames_before, rng)
+
+    fake = Logged(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0)
+    r, _ = held_run(fake, {"loadWatts": 5.0, "ceiling": 12.0}, path={"chan": "Both"}, points="1k, 5k, 10k, 12k",
+                    settle=ST.defaults()["tvf"]["settle"] if settled else None)
+    assert len([v for v in seen if v > 6.33]) == 1                                  # the 10 kHz step's first reading alone
+    assert [round(f, -3) for f in r["regulated"]["lost"]] == [10000.0]
+    assert [round(m["f"], -3) for m in r["missing"]] == [10000.0] and "no tone" in r["missing"][0]["why"]
+    assert any("heard no tone" in c["text"] and "not raised" in c["text"] for c in r["checks"])
+    assert len(r["steps"]) == 2 and "a reading of step 3" in r["stopped"]           # what reached the load still ends it
+
+
 @pytest.mark.parametrize("ceiling", [0.0, 12.0])
 def test_a_reading_at_the_ceiling_past_the_limit_is_brought_down(ceiling):
     # the held input 40 dB low from 2 kHz up (a relay that leaks), R flat and measured: the generator used to go to the
