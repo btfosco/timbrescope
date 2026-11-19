@@ -3150,7 +3150,7 @@
     "Press Run and confirm the hookup"
    ],
    "reading": [
-    "The tiles give |Z| at 1 kHz, the part as R plus L or C there, and the lowest and highest impedance with their frequencies.",
+    "The tiles give |Z| at 1 kHz, the part as R plus L or C there, and the lowest and highest impedance with their frequencies. A reactance within its own noise is named neither L nor C: the tile gives the bound it lies below. A sweep that doesn’t reach 1 kHz reads nothing there.",
     "A loudspeaker’s rated impedance is about its lowest above resonance.",
     "A loudspeaker driver’s resonance gives the Driver tiles: fs, Qts, Re and Zmax, and Vas, Mms and Cms from a second run with a mass on the cone."
    ]

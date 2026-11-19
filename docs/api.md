@@ -2029,11 +2029,16 @@ through a jig (`session.dut = "jig"`, its series resistor `session.rs`; unbalanc
 log sweep on OUT L alone, IN L before the resistor and IN R after it, `Z = rs x V(R) / (V(L) - V(R))`, the analyzer's
 input (`imp.rin`, 100 kΩ) taken off. Refused before anything plays without the jig (`400 imp_setup`); with the jig
 named, every other tone is refused (`409 jig_connected`). Results: `rs`, `part`, `inputOhms`, `channels.Z {z20, z1k,
-phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, x, lH, cF}}`, `graph {f, mag, phase, r, x}` and `ts`. Not in sequences.
+phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, x, lH, cF, xBoundOhm}}`, `graph {f, mag, phase, r, x}` and `ts`. Not in sequences.
 `z20`, `z1k` and `z20k` are read at their frequency, or at the curve's end where it stops up to 5 % short of it, and are
 `null` further out: a sweep that doesn't reach 1 kHz has `z1k`, `phase1k` and `at1k` `null` (its summary says "1 kHz
 not in it"), never the end's value. `at1k` is the part there as a resistance `r` in series with a reactance `x` (ohms),
-given as an inductance `lH` (henries) or a capacitance `cF` (farads) by its sign.
+given as an inductance `lH` (henries) or a capacitance `cF` (farads) by its sign only where it stands clear of its own
+noise: `x` is fitted as `a ω + b / ω` to the finest curve's points within a third of an octave either side, and must be
+more than 4 standard errors of that fit from zero (a resistor names neither in under 0.1 % of runs). Otherwise `lH` and
+`cF` are `null` and `xBoundOhm` is the reactance's bound, those 4 standard errors (the summary: "no reactance
+measurable (|X| < …)"); it is `null` where an L or a C is named. `lH` and `cF` carry three significant figures at most,
+fewer where the fit's 95 % half-width is wider than ten times the last one's step.
 
 `ts` is a loudspeaker driver's Thiele–Small parameters (`app/ts.py`), read on the curve at its finest (1/96-octave bands,
 whatever `imp.smooth` draws), where it shows a driver's resonance: a |Z| peak, climbed to from where the phase crosses

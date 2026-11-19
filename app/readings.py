@@ -478,7 +478,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         one("|Z| at 1 kHz", _sig(Z.get("z1k"), "Ω")); one("  phase", _fmt(Z.get("phase1k"), 1, "°"))
         a = Z.get("at1k") or {}
         one("  as R", _fmt(a.get("r"), 4, "Ω"))
-        one("  and L" if a.get("lH") else "  and C", (f"{a['lH'] * 1e3:.4g} mH" if a.get("lH") else f"{a['cF'] * 1e6:.4g} µF" if a.get("cF") else "—"))
+        if a.get("lH") or a.get("cF"):
+            one("  and L" if a.get("lH") else "  and C", (f"{a['lH'] * 1e3:.4g} mH" if a.get("lH") else f"{a['cF'] * 1e6:.4g} µF"))
+        else:                                                         # a reactance within its own noise is named neither
+            one("  and L or C", f"none measurable (|X| < {W.ohms(a['xBoundOhm'])})" if a.get("xBoundOhm") else "—")
         one("Lowest |Z|", _sig((Z.get("min") or {}).get("ohm"), "Ω") + " at " + _hz((Z.get("min") or {}).get("hz")))
         one("Highest |Z|", _sig((Z.get("max") or {}).get("ohm"), "Ω") + " at " + _hz((Z.get("max") or {}).get("hz")))
         one("|Z| at 20 Hz", _fmt(Z.get("z20"), 4, "Ω")); one("|Z| at 20 kHz", _fmt(Z.get("z20k"), 4, "Ω"))

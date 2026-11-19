@@ -93,3 +93,36 @@ def test_a_sweep_through_1k_still_reads_there():
     Zc = sweep(Jig(100.0, r=6.0, l_h=1e-3), start=10.0, stop=20000.0)["channels"]["Z"]
     assert Zc["z1k"] == pytest.approx(abs(6 + 2j * np.pi * 1000 * 1e-3), rel=0.01)
     assert Zc["at1k"]["lH"] == pytest.approx(1e-3, rel=0.01) and Zc["at1k"]["cF"] is None
+
+
+@pytest.mark.parametrize("rs, part", [(100.0, 8.0), (1000.0, 8.0), (1000.0, 47000.0), (10000.0, 47000.0)])
+def test_a_resistor_s_reactance_noise_is_named_neither_l_nor_c(rs, part):
+    # a plain resistor's reactance is its noise, and was named an L or a C by its sign in 11 runs of 12 ("8 Ω at 1 kHz,
+    # 18.1 F"); under the gate (0.1 % two-sided, with margin) no seed names one, and the bound is given instead
+    from app.readings import readings_rows
+    for seed in range(1, 13):
+        r = sweep(Jig(rs, r=part), "resistor", seed=seed)
+        a = r["channels"]["Z"]["at1k"]
+        assert a["lH"] is None and a["cF"] is None, (seed, a)
+        assert a["xBoundOhm"] and a["xBoundOhm"] < part * 1e-4
+        assert "no reactance measurable (|X| < " in r["summary"].split(" · ")[0]
+        assert ["  and L or C", f"none measurable (|X| < {Z.W.ohms(a['xBoundOhm'])})", ""] in readings_rows("imp", r)
+
+
+def test_a_coil_and_a_capacitor_are_still_named():
+    a = sweep(Jig(100.0, r=6.0, l_h=1e-3))["channels"]["Z"]["at1k"]
+    assert a["lH"] == pytest.approx(1e-3, rel=0.01) and a["cF"] is None and a["xBoundOhm"] is None
+    a = sweep(Jig(1000.0, c_f=1e-6))["channels"]["Z"]["at1k"]
+    assert a["cF"] == pytest.approx(1e-6, rel=0.01) and a["lH"] is None
+
+
+def test_l_or_c_keeps_only_the_figures_the_reading_holds():
+    # three at most, fewer where the last one's step would be finer than a tenth of the 95 % half-width
+    assert Z._figures(1.234e-3, 1e-4) == 3
+    assert Z._figures(1.234e-3, 0.02) == 3                     # a step of 0.8 % against a tenth of 2 %
+    assert Z._figures(1.234e-3, 0.2) == 2                      # 0.8 % is finer than a tenth of 20 %
+    assert Z._figures(1.234e-3, 0.9) == 1
+    a = Z.equivalent(complex(8, 0.0063), 1000.0, (0.0063, 0.0005))  # 1.0 µH within 16 %: two figures
+    assert a["lH"] == 1e-6 and a["cF"] is None
+    a = Z.equivalent(complex(8, 0.0063), 1000.0, (0.0063, 0.002))   # within 4 sigma: none
+    assert a["lH"] is None and a["xBoundOhm"] == 0.008
