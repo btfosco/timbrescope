@@ -734,3 +734,20 @@ def test_how_many_checks_a_hookup_has_as_the_docs_give_them(app):
     words = " ".join(para.split())
     assert "five on a plain hookup" in words and "the impedance jig has five, whatever else is set" in words
     assert "an attenuator after the outputs (`path.pad`)" in words and "unbalanced inputs" in words
+
+
+def test_get_runs_gives_a_verdict_only_for_a_run_kept_with_limits_on(app):
+    """Audit consistency2-1: every run is graded, but the runs list (and the film strip drawn from it) keeps a verdict only
+    for a run kept with limits on; each run says which (limitsOn). The run's record keeps its verdict as graded."""
+    c, ctl, srv, tmp = app
+    c.connect(demo=True)
+    c.confirm_hookup(key=c.hookup()["key"], by="test")
+    c.set(limits={"thd": 0.0})
+    off = c.run("thd", wait=True)["runIds"][0]
+    c.set(limits={"on": True})
+    on = c.run("thd", wait=True)["runIds"][0]
+    runs = {r["id"]: r for r in c.runs()}
+    assert runs[off]["verdict"] is None and runs[off]["limitsOn"] is False
+    assert runs[on]["verdict"] is True and runs[on]["limitsOn"] is True
+    kept = c.run_record(off)["verdict"]
+    assert kept["pass"] is True and kept["limitsOn"] is False
