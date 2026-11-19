@@ -794,35 +794,70 @@ def mains_hit(f: float, mains: float, within: float, orders: int = HUM_ORDERS) -
     return n if 1 <= n <= orders and abs(f - n * mains) <= within else None
 
 
-MAINS_CLEAR_BINS = 3               # a stepped tone within this many bins of a mains multiple is moved off it (the hum would read as the tone)
+MAINS_CLEAR_BINS = 2 * M._LOBE["hann"] + 2   # a stepped tone this many bins or more from every mains multiple's own (fractional) bin is
+                                             # clear of its hum: the tone's Hann lobe (2 bins either side) and the hum's (2 either
+                                             # side of a line that falls between bins) don't meet; nearer, the hum reads as the tone
 
 
-def off_mains(pts: List[float], fs: int, n: int, mains: float, bins: int = MAINS_CLEAR_BINS) -> Tuple[List[float], List[Tuple[float, float]]]:
-    """Bin-centred tones with any that sits within `bins` of a multiple of the mains (to HUM_ORDERS) moved to the nearest
-    clear bin further off (upward first), so the device's own hum isn't read as the tone (crosstalk, common-mode
-    rejection: a 49.8 Hz step read -100 dBV of hum as -100 dB of leak). Returns (the tones, [(from, to)] moved)."""
+def mains_bins(mains: float, fs: int, n: int, orders: int = HUM_ORDERS) -> List[float]:
+    """The bins, fractional, that the mains' first `orders` multiples fall on in an n-point FFT (100 Hz: bin 68.27 at
+    48 kHz on 32768)."""
+    return [m * mains * n / fs for m in range(1, orders + 1)] if mains else []
+
+
+def off_mains(pts: List[float], fs: int, n: int, mains: float, start: Optional[float] = None, stop: Optional[float] = None,
+              bins: int = MAINS_CLEAR_BINS) -> Tuple[List[float], List[Tuple[float, float]], List[float]]:
+    """Stepped tones clear of the mains' multiples (to HUM_ORDERS), so the device's own hum isn't read as the tone
+    (crosstalk, common-mode rejection: a 49.8 Hz step read -100 dBV of hum as -100 dB of leak). A tone is clear when the
+    bin it is played on lies `bins` or more from every multiple's fractional bin. One that isn't goes to the nearest clear
+    bin (upward first on a tie) of a long period (as signals.bin_centred keeps), strictly between the tone kept before it
+    and the next tone asked for, and inside From..To; with none there it is left out. The tones come back rising, each
+    on its own bin. Returns (the tones, [(asked, played)] moved, [asked] left out)."""
+    if not mains:
+        return list(pts), [], []
     hz = fs / n
-    out, moved = [], []
-    for f in pts:
-        if not mains or mains_hit(f, mains, bins * hz) is None:
-            out.append(f)
+    hum = mains_bins(mains, fs, n)
+    top = n // 2 - 1
+    lo = max(1, math.ceil(start / hz - 1e-9)) if start else 1
+    hi = min(top, math.floor(stop / hz + 1e-9)) if stop else top
+    clear = lambda k: k >= 1 and all(abs(k - h) >= bins for h in hum)                                # noqa: E731
+    long_ = lambda k: int(round(signals.bin_centred(k * hz, fs, n) / hz)) == k                      # noqa: E731
+    asked = sorted((int(round(signals.bin_centred(f, fs, n) / hz)), f) for f in pts)
+    out, out_k, moved, dropped = [], [], [], []
+    for i, (k, f) in enumerate(asked):
+        prev = out_k[-1] if out_k else 0
+        nxt = asked[i + 1][0] if i + 1 < len(asked) else top + 1
+        if clear(k):
+            if k > prev:
+                out.append(f)
+                out_k.append(k)
+            continue                                   # a bin already played: once is enough
+        lo_k, hi_k = max(prev + 1, lo), min(nxt - 1, hi)
+        cands = [c for c in range(lo_k, hi_k + 1) if clear(c) and long_(c)]
+        if not cands:
+            dropped.append(f)
             continue
-        k = int(round(f / hz))
-        new = None
-        for d in range(bins + 1, 4 * bins + 2):
-            for cand in (k + d, k - d):
-                fc = cand * hz
-                if cand > 0 and mains_hit(fc, mains, bins * hz) is None and fc not in out:
-                    new = fc
-                    break
-            if new is not None:
-                break
-        if new is None:
-            out.append(f)
-            continue
-        out.append(new)
-        moved.append((f, new))
-    return out, moved
+        c = min(cands, key=lambda c: (abs(c - k), -c))
+        out.append(c * hz)
+        out_k.append(c)
+        moved.append((f, c * hz))
+    return out, moved, dropped
+
+
+def mains_move_checks(meta: dict, what: str) -> List[dict]:
+    """The checks for the tones off_mains moved or left out (`what`: what the hum would be read as)."""
+    out = []
+    mv, dr = meta.get("moved") or [], meta.get("dropped") or []
+    if mv:
+        out.append({"level": "ok", "text": (
+            f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, to the nearest bin its hum can't reach "
+            f"({MAINS_CLEAR_BINS} bins or more from it), so the device's own hum isn't read as {what}: "
+            + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
+    if dr:
+        out.append({"level": "warn", "text": (
+            f"{len(dr)} tone{'s' if len(dr) > 1 else ''} left out: no bin between {'their' if len(dr) > 1 else 'its'} neighbours is clear of the mains' "
+            "multiples at this FFT size (a larger FFT reads them): " + ", ".join(f"{a:.4g} Hz" for a in dr[:6]) + (", …" if len(dr) > 6 else ""))})
+    return out
 
 
 def notch_hz(fs: int, n: int, win: str) -> float:

@@ -101,8 +101,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pts = frequencies(g, fs, n)
     if not pts:
         raise E.MeasureError("no frequencies between From and To")
-    # a tone on a mains multiple would read the device's own hum as the common-mode tone: moved a few bins off it
-    pts, moved = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
+    # a tone whose lobe meets a mains multiple's would read the device's own hum as the common-mode tone: moved to the
+    # nearest bin clear of every multiple (MAINS_CLEAR_BINS), or left out where no bin between its neighbours is
+    pts, moved, dropped = E.off_mains(pts, fs, n, float(s["noise"]["mains"]), float(g["start"]), float(g["stop"]))
+    if not pts:
+        raise E.MeasureError(f"Every tone between From and To lies within {E.MAINS_CLEAR_BINS} bins of a multiple of the mains at this "
+                             "FFT size, where the device's own hum would read as the common-mode tone: choose a larger FFT.")
     iec = g.get("method", "Balanced source").startswith("IEC")
     passes = []
     retaken, missing = [], []
@@ -142,7 +146,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         steps.append({"f": a.freq_hz, "dbv": a.level_dbv, "range1": a.input_range, "range2": b.input_range,
                       "overloaded": bool(any(st.overloaded for st in row))})
     return E.Raw("cmrr", fs, arrays, {"channels": chans, "dbv": gen, "steps": steps, "out_wiring": w["out"], "in_wiring": w["in"],
-                                      "cm_drive_db": -6.0206 if w["out"] == "balanced" else 0.0, "load_ohms": E.load_ohms(s), "moved": moved,
+                                      "cm_drive_db": -6.0206 if w["out"] == "balanced" else 0.0, "load_ohms": E.load_ohms(s), "moved": moved, "dropped": dropped,
                                       "method": "IEC 60268-3, 10 Ω imbalance" if iec else "Balanced source", "passes": len(passes),
                                       "retaken": retaken, "missing": missing})
 
@@ -231,10 +235,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if all(chans[c] is None or chans[c]["counted"] == 0 for c in "LR"):
         checks.append({"level": "ok", "text": "Nothing came through in the common-mode pass clear of the floor: the rejection is "
                                               "better than this level and FFT size can read."})
-    if meta.get("moved"):
-        mv = meta["moved"]
-        checks.append({"level": "ok", "text": (f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, so the device's own hum "
-                                               "isn't read as the common-mode tone: " + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
+    checks += E.mains_move_checks(meta, "the common-mode tone")
     low = [c for c in played if chans[c] and chans[c]["worst"] and not chans[c]["worst"]["bound"] and chans[c]["worst"]["db"] < 10]
     if low:
         checks.append({"level": "warn", "text": "The second pass reads about what the first did: was the input rewired for common "

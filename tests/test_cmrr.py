@@ -118,9 +118,10 @@ def test_the_floor_is_a_bound_with_the_threshold_on_it_and_tones_leave_the_mains
     pc, nc = CM._tone(raw.arrays["L2"][0].astype(float), st["f"], fs)
     plain = (10 * math.log10(pd) - st["dbv"]) - (10 * math.log10(nc) - (st["dbv"] + r["cmDriveDb"]))
     assert r["graph"]["L"]["floor"][0] == pytest.approx(plain - 10 * math.log10(1 + CM.SEEN), abs=0.11)
-    raw2, r2, _, s2 = run(cmrr_db=80.0, start=55.0, stop=70.0, pts="6")      # tones around 60 Hz: the mains multiple is left
-    assert r2["moved"] if "moved" in r2 else raw2.meta["moved"]
-    assert all(E.mains_hit(st["f"], 60.0, 3 * raw2.fs / int(s2["cmrr"]["fft"])) is None for st in raw2.meta["steps"])
+    raw2, r2, _, s2 = run(cmrr_db=80.0, start=40.0, stop=90.0, pts="6")      # tones around 60 Hz: the mains multiple is left
+    assert raw2.meta["moved"] or raw2.meta["dropped"]
+    assert all(abs(st["f"] / (raw2.fs / int(s2["cmrr"]["fft"])) - h) >= E.MAINS_CLEAR_BINS
+               for st in raw2.meta["steps"] for h in E.mains_bins(60.0, raw2.fs, int(s2["cmrr"]["fft"])))
 
 
 def test_at_marks_interpolate_between_tones_and_the_gate_is_nine_db():
@@ -207,3 +208,35 @@ def test_the_help_points_to_the_method_for_the_iec_imbalance():
     help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
     text = " ".join(help_["topics"]["cmrr"]["paras"])
     assert "add the resistor yourself" not in text and "usually credited" not in text and "Method IEC 60268-3, 10 Ω imbalance runs" in text
+
+
+def _hum_run(hum, mains, **g):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=hum)
+    fake.cmrr_db_1k = 110.0
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"noise": {"mains": mains}, "cmrr": dict({"level": -10.0}, **g)})
+
+    def pause(text, info):
+        fake.cm_wired = True
+        qa.arm(ST.CEILING_DBV, output="balanced")
+    return CM.analyse(CM.acquire(E.Ctx(qa, s, pause=pause)), s)
+
+
+def test_moved_tones_stay_in_order_and_the_marks_read_between_their_neighbours():
+    """channels2-13 (p30): at 48 kHz on 8192 points, ISO 1/3 octave, the moved tones left the list out of order and
+    'At 50 Hz' was read between 29.3 and 87.9 Hz."""
+    raw, r, _, s = run(cmrr_db=80.0, pts="ISO3", fft=8192)
+    f = r["graph"]["f"]
+    assert f == sorted(set(f))
+    for st in raw.meta["steps"]:
+        k = st["f"] / (raw.fs / 8192)
+        assert all(abs(k - h) >= E.MAINS_CLEAR_BINS for h in E.mains_bins(60.0, raw.fs, 8192))
+    at = r["channels"]["L"]["at50"]
+    if at is not None:
+        lo, hi = at["tones"]
+        j = [i for i, x in enumerate(f) if x > 50.0][0]
+        assert (lo, hi) == (f[j - 1], f[j])
+    assert raw.meta["dropped"] and any(c["text"].startswith(f"{len(raw.meta['dropped'])} tones left out: no bin between their neighbours")
+                                       for c in r["checks"])

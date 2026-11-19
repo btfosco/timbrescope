@@ -281,8 +281,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pts = E.distinct_bins(E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf"), fs, n)
     if not pts:
         raise E.MeasureError("no frequencies between From and To")
-    # a tone on a mains multiple would read the device's own hum as leak: moved a few bins off it
-    pts, moved = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
+    # a tone whose lobe meets a mains multiple's would read the device's own hum as leak: moved to the nearest bin clear
+    # of every multiple (MAINS_CLEAR_BINS), or left out where no bin between its neighbours is
+    pts, moved, dropped = E.off_mains(pts, fs, n, float(s["noise"]["mains"]), float(g["start"]), float(g["stop"]))
+    if not pts:
+        raise E.MeasureError(f"Every tone between From and To lies within {E.MAINS_CLEAR_BINS} bins of a multiple of the mains at this "
+                             "FFT size, where the device's own hum would read as leak: choose a larger FFT.")
     lv = _levels(ctx)
     drive = lv["L"][0]
     rng = "auto" if g["range"] == "Auto" else int(g["range"])
@@ -316,7 +320,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         arrays[drv + "R"] = np.stack([st.raw[1].astype(np.float32) for st in res.steps])
         meta_steps[drv] = [{"f": st.freq_hz, "input_range": st.input_range, "overloaded": st.overloaded} for st in res.steps]
     return E.Raw("xtalk", fs, arrays, {**_drive_meta(lv), "steps": meta_steps, "load_ohms": E.load_ohms(s),
-                                       "out_wiring": w["out"], "in_wiring": w["in"], "channels": "LR", "moved": moved,
+                                       "out_wiring": w["out"], "in_wiring": w["in"], "channels": "LR", "moved": moved, "dropped": dropped,
                                        "retaken": retaken, "retakenDriven": retaken_by, "missing": missing})
 
 
@@ -469,10 +473,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if all(out[d]["counted"] == 0 and not out[d]["unheard"] for d in ("LR", "RL")) and not lone:
         checks.append({"level": "ok", "text": "No crosstalk clear of the floor either way: the channels are separated better "
                                               "than the analyzer can read at this level."})
-    if meta.get("moved"):
-        mv = meta["moved"]
-        checks.append({"level": "ok", "text": (f"{len(mv)} tone{'s' if len(mv) > 1 else ''} moved off a multiple of the mains, so the device's own hum "
-                                               "isn't read as leak: " + ", ".join(f"{a:.4g} → {b:.4g} Hz" for a, b in mv[:4]) + (", …" if len(mv) > 4 else ""))})
+    checks += E.mains_move_checks(meta, "leak")
 
     def fmt(d):
         w = out[d]["worst"]
@@ -503,7 +504,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # each direction's generator level and, set at the output, its drive record (runs kept before: none)
             "levels": {"LR": (meta.get("dbvs") or {}).get("L", meta["dbv"]), "RL": (meta.get("dbvs") or {}).get("R", meta["dbv"])},
             "drives": {"LR": drives["L"], "RL": drives["R"]} if drives else None,
-            "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [],
+            "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [], "dropped": meta.get("dropped") or [],
             "retaken": list(meta.get("retaken") or []), "retakenDriven": list(meta.get("retakenDriven") or []),
             "missing": list(meta.get("missing") or []),
             "ends": None if swept else E.series_ends(out["LR"]["f"] or out["RL"]["f"], s["xtalk"]),
