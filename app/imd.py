@@ -173,7 +173,8 @@ def _mt_gate(n_tests: int, m: int, q: int) -> float:
     return max(1.0 + SEEN, f_gate(round(MT_FALSE / max(1, n_tests), 15), int(m), int(q)))
 
 
-def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2) -> List[dict]:
+def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2, hum_bins: Optional[np.ndarray] = None,
+             skip: Optional[np.ndarray] = None) -> List[dict]:
     """Multitone distortion against frequency: for each stretch between neighbouring tones, its gap bins read apart.
     Products land on the even bins (multiples of 4: even orders; twice an odd number: odd orders), the noise alone on
     the odd ones; the noise per bin is taken from the odd bins of the stretch and its two neighbours (further ones too, until
@@ -183,9 +184,13 @@ def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2) -> Lis
     scaled to the width they read 3 and 6 dB high before); against the tones' total `sig`, dB: tdn (every gap bin),
     noise, td (null unless the products' mean stands clear of the noise's by the F gate for MT_FALSE across every stretch's
     td, even and odd and the band's, on `channels`: about 18 times for one bin, never under SEEN clear), even and odd (td
-    split by order; null when not clear or with no such bin)."""
+    split by order; null when not clear or with no such bin). `hum_bins`: a mask of the bins a hum line that couldn't be
+    taken out reaches (hum_out); a stretch holding any has td, even and odd null and "hum" true. `skip`: a mask of bins
+    left out of every figure (beside a hum line taken out, where its fit is too unsure to read products or noise)."""
     ks = [int(k) for k in ks]
     gaps = [np.arange(a + 1, b) for a, b in zip(ks[:-1], ks[1:])]
+    if skip is not None:
+        gaps = [g[~skip[g]] for g in gaps]
     quiet = [g[g % 2 == 1] for g in gaps]
     out = []
 
@@ -203,7 +208,9 @@ def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2) -> Lis
         prod = np.concatenate((ev, od))
         row = {"lo": E.num(ks[i] * hz, 4), "hi": E.num(ks[i + 1] * hz, 4), "hz": E.num(math.sqrt(ks[i] * ks[i + 1]) * hz, 4),
                "tdn": db(float(p[g].mean()) * w) if len(g) else None, "noise": db(nq * w), "td": None, "even": None, "odd": None}
-        if len(prod):
+        if hum_bins is not None and len(g) and bool(hum_bins[g].any()):
+            row["hum"] = True                   # a hum line's skirt the fit couldn't take out: no products told from it here
+        elif len(prod):
             mp = float(p[prod].mean())
             if mp > _mt_gate(n_tests, len(prod), len(q)) * nq:
                 row["td"] = db((mp - nq) * len(prod))
@@ -227,6 +234,184 @@ def _peak_as_sine(X: np.ndarray, bins, n: int) -> Optional[float]:
     return M.dbv(peak / math.sqrt(2)) if peak > 0 else None
 
 
+MT_HUM_FALSE = 0.001             # Multitone: a mains multiple is taken for a hum line where noise alone would pass its gate this
+                                 # often, every multiple tested counted together
+MT_HUM_NEAR = 3                  # the usable bins either side of a multiple read to find its line
+MT_HUM_FIT = 64                  # and those either side of a line its fit reads: the rectangular window's skirt reaches far
+MT_HUM_UNSURE = 0.05             # a bin is left out where the fit's variance there is over this fraction of the noise's
+
+
+def _rect_kernel(d: np.ndarray, n: int) -> np.ndarray:
+    """numpy's rfft of exp(i 2 pi nu m / n) over one block, at bin k, d = k - nu: the rectangular window's exact kernel."""
+    d = np.asarray(d, dtype=float)
+    s = np.sin(np.pi * d / n)
+    small = np.abs(s) < 1e-12
+    w = np.sin(np.pi * d) / np.where(small, 1.0, s)
+    w = np.where(small, float(n), w)
+    return np.exp(-1j * np.pi * d * (n - 1) / n) * w
+
+
+def _line_model(nu: float, k: np.ndarray, n: int) -> Tuple[np.ndarray, np.ndarray]:
+    """A real sine at `nu` bins, X[k] = c W(k - nu) + conj(c) W(k + nu), as two real columns: X = a A + b B, c = a + ib."""
+    w1, w2 = _rect_kernel(k - nu, n), _rect_kernel(k + nu, n)
+    return w1 + w2, 1j * (w1 - w2)
+
+
+def _fit_lines(y: np.ndarray, k: np.ndarray, nus: List[float], n: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Least squares of real sines at `nus` (bins) to the values `y` of bins `k`: their complex amplitudes c (c = A/2
+    e^(i phi) for A cos(...)), the residual on those bins, and the covariance of (Re c, Im c, ...) per unit variance of a
+    bin's real or imaginary part."""
+    cols = []
+    for nu in nus:
+        cols.extend(_line_model(nu, k, n))
+    A = np.stack(cols, axis=1)
+    Ar = np.concatenate((A.real, A.imag))
+    sol = np.linalg.lstsq(Ar, np.concatenate((y.real, y.imag)), rcond=None)[0]
+    return sol[0::2] + 1j * sol[1::2], y - A @ sol, np.linalg.pinv(Ar.T @ Ar)
+
+
+def _line_at(c: complex, nu: float, k: np.ndarray, n: int) -> np.ndarray:
+    a, b = _line_model(nu, k, n)
+    return c.real * a + c.imag * b
+
+
+def _line_ratio(P: np.ndarray, k_use: np.ndarray, nu: float) -> Tuple[float, int, int]:
+    """The usable bins within MT_HUM_NEAR of `nu` against those within MT_HUM_FIT (their median, as a mean of exponential
+    powers): the ratio, and how many bins each side of it holds."""
+    near = k_use[np.abs(k_use - nu) <= MT_HUM_NEAR]
+    region = k_use[np.abs(k_use - nu) <= MT_HUM_FIT]
+    if len(near) < 2 or len(region) < 8:
+        return 0.0, len(near), len(region)
+    floor = float(np.median(P[region])) / math.log(2)
+    return (float(P[near].mean()) / floor if floor > 0 else math.inf), len(near), len(region)
+
+
+def hum_out(X: np.ndarray, n: int, fs: int, mains: Optional[float], usable: np.ndarray,
+            top_hz: float = E.HUM_TOP_HZ) -> Tuple[np.ndarray, List[dict], np.ndarray, Optional[float]]:
+    """A periodic signal's block, its rectangular transform `X`, with the device's hum lines taken out. A hum line is not
+    periodic in the block: through the rectangular window its skirt spreads over hundreds of bins, the gaps' among them,
+    and read as products or noise as the FFT size happens to place it. Each multiple of the mains up to `top_hz` is tested
+    on the `usable` bins (those holding neither tone nor product): the bins within MT_HUM_NEAR of it against the median of
+    those within MT_HUM_FIT, by the F gate for MT_HUM_FALSE across the multiples tested. The lines found are fitted by
+    least squares on the usable bins within MT_HUM_FIT of each, with the window's exact kernel for a real sine, each
+    line's frequency searched (golden section) within 0.5 Hz times its multiple of the nominal with the others' fits
+    taken off, then all together (a loud line's skirt still reaches a quiet one's bins far off). Every line's kernel is
+    then taken off X at every bin. Returns (X without them, [{hz, dbv, power, nu, left}], unsure): `left` true where the
+    line still stands over the gate after the fit (the mains further off than the search covers; its hz is then the
+    multiple's nominal, its dbv null); `unsure` a mask of the
+    bins where the fit's own uncertainty is over MT_HUM_UNSURE of the noise per bin (beside a line whose peak falls on a
+    bin the fit can't read, its error there is several times the noise), to be left out; and the standard deviation of the
+    lines' total in dB, from the fit (from the odd bins alone a line's frequency and level go together: 0.5 dB with a
+    -80 dBV line over a device's -130 dBV a bin), or None with no line."""
+    lines: List[dict] = []
+    unsure = np.zeros(len(X), dtype=bool)
+    if not mains or mains <= 0 or not np.any(usable):
+        return X, lines, unsure, None
+    hz = fs / n
+    k_use = np.nonzero(usable)[0]
+    mults = [h for h in range(1, int(top_hz / mains) + 1) if k_use[0] - MT_HUM_NEAR <= h * mains / hz <= k_use[-1] + MT_HUM_NEAR]
+    if not mults:
+        return X, lines, unsure, None
+    p_false = round(MT_HUM_FALSE / len(mults), 15)
+    found: Dict[int, float] = {}
+    amps: Dict[int, complex] = {}
+    R = X
+    kall = np.arange(len(X))
+    g = (math.sqrt(5) - 1) / 2
+
+    def window(nus):
+        return np.unique(np.concatenate([k_use[np.abs(k_use - nu) <= MT_HUM_FIT] for nu in nus]))
+    for _ in range(3):                                   # a quieter line beside a loud one shows once the loud one is out
+        P = np.abs(R) ** 2
+        new = []
+        for h in mults:
+            if h in found:
+                continue
+            ratio, m, q = _line_ratio(P, k_use, h * mains / hz)
+            if m >= 2 and ratio > f_gate(p_false, m, q):
+                new.append(h)
+        if not new:
+            break
+        for h in new:
+            found[h] = h * mains / hz
+        hs = sorted(found)
+        kk = window([found[h] for h in hs])
+        cs = _fit_lines(X[kk], kk, [found[h] for h in hs], n)[0]
+        amps = {h: complex(c) for h, c in zip(hs, cs)}
+        # each line's frequency in turn, the others' fits taken off, by golden section on the residual
+        for _pass in range(2):
+            for h in hs:
+                kw = window([found[h]])
+                if len(kw) < 4:
+                    continue
+                y = X[kw] - sum((_line_at(amps[j], found[j], kw, n) for j in hs if j != h), np.zeros(len(kw), dtype=complex))
+
+                def cost(nu):
+                    return float(np.sum(np.abs(_fit_lines(y, kw, [nu], n)[1]) ** 2))
+                a, b = (h * mains - 0.5 * h) / hz, (h * mains + 0.5 * h) / hz
+                c, d = b - g * (b - a), a + g * (b - a)
+                fc, fd = cost(c), cost(d)
+                for _i in range(48):
+                    if b - a < 1e-7:
+                        break
+                    if fc < fd:
+                        b, d, fd = d, c, fc
+                        c = b - g * (b - a)
+                        fc = cost(c)
+                    else:
+                        a, c, fc = c, d, fd
+                        d = a + g * (b - a)
+                        fd = cost(d)
+                found[h] = (a + b) / 2
+                amps[h] = complex(_fit_lines(y, kw, [found[h]], n)[0][0])
+        # all together, and every line taken off at every bin
+        nus = [found[h] for h in hs]
+        cs = _fit_lines(X[kk], kk, nus, n)[0]
+        amps = {h: complex(c) for h, c in zip(hs, cs)}
+        R = X - sum((_line_at(amps[h], found[h], kall, n) for h in hs), np.zeros(len(X), dtype=complex))
+    if not found:
+        return X, lines, unsure, None
+    # the fit's own uncertainty, its frequencies' with its amplitudes' (they go together: from the odd bins alone a line's
+    # frequency moves its level), from the Jacobian of every line's (Re c, Im c, nu), per unit variance of a bin's real
+    # or imaginary part
+    def jac(k):
+        cols = []
+        for h in hs:
+            a, b = _line_model(found[h], k, n)
+            dn = (_line_at(amps[h], found[h] + 1e-4, k, n) - _line_at(amps[h], found[h] - 1e-4, k, n)) / 2e-4
+            cols += [a, b, dn]
+        return np.stack(cols, axis=1)
+    J = jac(kk)
+    cov = np.linalg.pinv(np.concatenate((J.real, J.imag)).T @ np.concatenate((J.real, J.imag)))
+    # each bin near a line: the fit's variance there against the noise's (half of it in each part)
+    near = np.unique(np.concatenate([np.arange(max(0, int(nu - MT_HUM_FIT)), min(len(X), int(nu + MT_HUM_FIT) + 1)) for nu in nus]))
+    Mk = jac(near)
+    var = (np.einsum("ij,jk,ik->i", Mk.real, cov, Mk.real) + np.einsum("ij,jk,ik->i", Mk.imag, cov, Mk.imag)) / 2
+    unsure[near[var > MT_HUM_UNSURE]] = True
+    # the lines' total power and its standard deviation, the noise per part from the residual on the fit's bins
+    s2 = float(np.mean(np.abs(R[kk]) ** 2)) / 2 * len(kk) / max(1, len(kk) - 1.5 * len(hs))
+    grad = np.zeros(3 * len(hs))
+    for i, h in enumerate(hs):
+        grad[3 * i], grad[3 * i + 1] = 4 * amps[h].real, 4 * amps[h].imag
+    tot = sum(2 * abs(amps[h]) ** 2 for h in hs)
+    sd_db = 10 / math.log(10) * math.sqrt(max(0.0, float(grad @ cov @ grad) * s2)) / tot if tot > 0 else None
+    P = np.abs(R) ** 2
+    for h in hs:
+        ratio, m, q = _line_ratio(P, k_use, found[h])
+        left = bool(m >= 2 and ratio > f_gate(p_false, m, q))
+        pw = 2 * abs(amps[h]) ** 2                       # c = A/2 for a sine A cos(...): its RMS volts squared
+        lines.append({"hz": E.num(h * mains if left else found[h] * hz, 4), "dbv": E.num(M.db_power(pw), 3) if pw > 0 and not left else None,
+                      "power": pw if not left else 0.0, "nu": found[h], "left": left})
+    return R, lines, unsure, sd_db
+
+
+def _reach(ln: dict, segs: List[dict], hz: float) -> dict:
+    """A hum line left in: its frequency and the stretches its skirt reaches, from the lowest to the highest."""
+    lo, hi = (ln["nu"] - MT_HUM_FIT) * hz, (ln["nu"] + MT_HUM_FIT) * hz
+    on = [x for x in segs if x.get("hum") and x["lo"] <= hi and x["hi"] >= lo]
+    return {"hz": ln["hz"], "lo": min((x["lo"] for x in on), default=None), "hi": max((x["hi"] for x in on), default=None)}
+
+
 def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float,
                      mains: Optional[float] = None, channels: int = 2) -> dict:
     """TD+N and the tones' levels (Multitone), or the NPR in each notch, from one block of a signal that repeats once
@@ -235,9 +420,19 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
     n = len(x)
     hz = fs / n
     X = np.fft.rfft(x - x.mean())
-    p = np.abs(X / (n / 2)) ** 2 / 2                                  # volts squared per bin
     ks = np.asarray(plan["bins"])
     k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
+    hum_lines: List[dict] = []
+    if std == "Multitone":
+        # the device's hum lines, fitted on the odd gap bins (no tone or product there) and taken out of every bin: through
+        # the rectangular window a line's skirt reached the gaps and read as even orders, odd orders or noise as the FFT
+        # size placed it (the demo push-pull amp's 120 Hz ripple read as -70 dB of distortion)
+        b0 = np.arange(k0, k1 + 1)
+        g0 = b0[~np.isin(b0, ks)]
+        usable = np.zeros(len(X), dtype=bool)
+        usable[g0[g0 % 2 == 1]] = True
+        X, hum_lines, unsure, hum_sd = hum_out(X, n, fs, mains, usable)
+    p = np.abs(X / (n / 2)) ** 2 / 2                                  # volts squared per bin
     sig = float(p[ks].sum())
     out = {"d2": None, "d3": None, "floor": None, "tone1": None, "tone2": None, "products": [],
            "rms": E.num(M.db_power(sig), 3) if sig > 0 else None,
@@ -245,6 +440,15 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
     if std == "Multitone":
         band = np.arange(k0, k1 + 1)
         gap = band[~np.isin(band, ks)]
+        # a line that couldn't be taken out (the mains further off than the fit searches): the bins its skirt reaches are
+        # left out of the products and the noise beside them, and their stretches say so
+        hum_bins = np.zeros(len(p), dtype=bool)
+        for ln in hum_lines:
+            if ln["left"]:
+                hum_bins[max(0, int(math.floor(ln["nu"] - MT_HUM_FIT))):int(math.ceil(ln["nu"] + MT_HUM_FIT)) + 1] = True
+        gap = gap[~unsure[gap]]
+        gap_all = gap
+        gap = gap[~hum_bins[gap]]
         # second order on multiples of 4, third between the tones (twice an odd number), and the odd bins: noise alone
         even, odd, quiet = gap[gap % 4 == 0], gap[gap % 4 == 2], gap[gap % 2 == 1]
         nb = len(band)
@@ -267,7 +471,15 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         gains = [M.db_power(float(p[k]) / float(r) ** 2) if p[k] > 0 else None for k, r in zip(ks, played_rms)]
         ref = gains[int(np.argmin(np.abs(ks * hz - 1000.0)))]
         rel = [g - ref for g in gains if g is not None and ref is not None]
-        out.update(imd=tdn(gap), even=alone(even), odd=alone(odd), segments=segments(p, ks, sig, hz, channels),
+        # the hum's total, unless a line couldn't be taken out (its level then unknown)
+        hp = sum(ln["power"] for ln in hum_lines) if not any(ln["left"] for ln in hum_lines) else 0.0
+        segs = segments(p, ks, sig, hz, channels, hum_bins if hum_bins.any() else None, unsure if unsure.any() else None)
+        left = [ln for ln in hum_lines if ln["left"]]
+        out.update(hum={"dbv": E.num(M.db_power(hp), 3) if hp > 0 else None, "db": E.num(M.db_power(hp / sig), 3) if hp > 0 and sig > 0 else None,
+                        "pm": E.num(2 * hum_sd, 2) if hp > 0 and hum_sd is not None else None,
+                        "lines": [{"hz": ln["hz"], "dbv": ln["dbv"]} for ln in hum_lines]} if mains else None,
+                   humLeft=[_reach(ln, segs, hz) for ln in left])
+        out.update(imd=tdn(gap_all), even=alone(even), odd=alone(odd), segments=segs,
                    tones=[{"hz": E.num(k * hz, 4), "dbv": E.num(M.db_power(float(p[k])), 3) if p[k] > 0 else None,
                            "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
                    gain1k=E.num(ref, 4), flatMin=E.num(min(rel), 4) if rel else None, flatMax=E.num(max(rel), 4) if rel else None)
@@ -320,23 +532,28 @@ def _bins(x: np.ndarray) -> np.ndarray:
     return np.abs(np.fft.rfft(x - x.mean()) / (len(x) / 2)) ** 2 / 2          # volts squared per bin, rectangular
 
 
-def multitone_extras(raw: E.Raw, plan: dict, played: str) -> dict:
+def multitone_extras(raw: E.Raw, plan: dict, played: str, mains: float = 0.0) -> dict:
     """From the blocks after a multitone at one level: {"crosstalk": {LR, RL: {f, db, floor, worst}}, "snr": {L, R},
-    "noiseOff": {L, R}}. Crosstalk: the listening input's level at each tone against the driven one's, null unless its bin
-    stands clear of the noise round it by the gate for XTALK_FALSE (about 11.5 dB). SNR: the tones' total over the noise in the band with nothing playing."""
+    "noiseOff": {L, R}, "humOff": {L, R}}. Crosstalk: the listening input's level at each tone against the driven one's, null unless its bin
+    stands clear of the noise round it by the gate for XTALK_FALSE (about 11.5 dB). SNR: the tones' total over the noise in the band with
+    nothing playing, the hum (the `mains`' multiples that stand clear, humOff, dBV) taken off as it is from the gaps."""
     fs, out = raw.fs, {}
     ks = np.asarray(plan["bins"])
     n = raw.arrays["L"].shape[-1]
     hz = fs / n
     k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
     if "qL" in raw.arrays:
-        out["snr"], out["noiseOff"], out["snrSine"] = {}, {}, {}
+        out["snr"], out["noiseOff"], out["snrSine"], out["humOff"] = {}, {}, {}, {}
         for c in "LR":
             # the silent block isn't periodic: read through a Hann window, as any noise reading is. Rectangular, the input's
             # slow drift as it settles after the tones stop leaked into the band and read 4 to 8 dB over the analyzer's floor
             q = raw.arrays["q" + c].astype(float)
-            nd = E._band_rms(M.spectrum(q - q.mean(), fs, "hann"), BAND[0], _top(fs), "none")
-            noise = 10 ** (nd / 10) if math.isfinite(nd) else 0.0
+            sp = M.spectrum(q - q.mean(), fs, "hann")
+            nd = E._band_rms(sp, BAND[0], _top(fs), "none")
+            # the hum taken off, as it is from the gaps with the tones playing, so the two noises compare like with like
+            hp = float(E.hum_split(sp, mains, BAND[0], _top(fs), "none")["power"]) if mains else 0.0
+            noise = max(0.0, 10 ** (nd / 10) - hp) if math.isfinite(nd) else 0.0
+            out["humOff"][c] = E.num(M.db_power(hp), 2) if hp > 0 else None
             sig = float(_bins(raw.arrays[c][0])[ks].sum())
             out["noiseOff"][c] = E.num(M.db_power(noise), 2) if noise > 0 else None
             out["snr"][c] = E.num(M.db_power(sig / noise), 2) if c in played and sig > 0 and noise > 0 else None
@@ -1560,7 +1777,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             continue
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
-        extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders", "orderBounds") if k in last}
+        extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "notches", "rms", "orders", "orderBounds", "hum", "humLeft") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "summing": last.get("summing"), "seenDb": last.get("seenDb"), "productsRead": last.get("productsRead"),
                     "imdMax": last.get("imdMax"), "productsSeen": last.get("productsSeen"),
@@ -1639,6 +1856,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     "and the response and the products read coarsely there. A larger FFT "
                                                     "(or a lower rate) spaces them: 1.5 Hz bins or finer, as 32k at 48 kHz gives."})
     mains = float((s.get("noise") or {}).get("mains") or 0.0)
+    if std == "Multitone":
+        said: Dict[str, List[str]] = {}
+        for c in on:
+            for ln in chans[c].get("humLeft") or []:
+                where = (f"the stretches from {W.hz(ln['lo'])} to {W.hz(ln['hi'])} are" if ln["lo"] is not None else "the gaps it reaches are")
+                said.setdefault(f"a hum line near {W.hz(ln['hz'])} couldn't be taken out (the mains further from {mains:g} Hz than the fit "
+                                f"searches): {where} left out of TD, the even and odd orders and the noise, and the hum isn't given.", []).append(c)
+        checks += [{"level": "warn", "text": " and ".join(cs) + ": " + t} for t, cs in said.items()]
     if std == "SMPTE" and mains and abs(float(f1) - mains) < 2.0:
         checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "
                                                 "lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains "
@@ -1664,14 +1889,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             why = E.imd_judged({"mode": "Single" if single else meta["mode"], "channels": chans}, c, float(lims["imd"]))[1]
             if why:
                 checks.append({"level": "warn", "text": why})
-    extras = multitone_extras(raw, meta["plan"], played) if std == "Multitone" and single and meta.get("plan") else {}
+    extras = multitone_extras(raw, meta["plan"], played, mains) if std == "Multitone" and single and meta.get("plan") else {}
     for c in on:
         if "snr" in extras:
             # the SNR of the sine the level tile gives (the output's peak): the SNR plus the output's own crest factor less
             # 3.01 dB, level - rms; the played crest factor where the level can't be had
             snr, lvl, rm = extras["snr"][c], chans[c].get("level"), chans[c].get("rms")
             sine = E.num(snr + lvl - rm, 2) if snr is not None and lvl is not None and rm is not None else (extras.get("snrSine") or {}).get(c)
-            chans[c].update(snr=snr, noiseOff=extras["noiseOff"][c], snrSine=sine)
+            chans[c].update(snr=snr, noiseOff=extras["noiseOff"][c], humOff=extras["humOff"][c], snrSine=sine)
     if std in PERIODIC and meta.get("plan") and meta["plan"].get("bins") and raw.arrays["L"].shape[-1] > 0:
         # the band as played, not as asked: the lowest tone is on the sixth bin at the least (35.2 Hz at 192 kHz on 32k)
         f1, f2 = (k * fs / raw.arrays["L"].shape[-1] for k in (meta["plan"]["bins"][0], meta["plan"]["bins"][-1]))

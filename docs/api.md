@@ -2497,12 +2497,22 @@ Multitone: `imd` is TD+N (the gaps' mean power over the whole band, against the 
 (the even gap bins less the noise, summed over those bins, so td + noise = TD+N; null unless clear of the noise by the gate the stretches use, below), `even` and `odd`
 the same for the gaps on multiples of 4 (even orders) and twice an odd number (odd orders), adding to `td`, `tones [{hz, dbv,
 gain}]` (gain against what was played), `gain1k`, `flatMin`, `flatMax` (against the tone nearest 1 kHz), `rms` (dBV),
-`notches [{hz, npr, densBeside, mainsBinsOut}]` for NPR (per notch, the density played beside it and the bins on a mains multiple left out of its power), `segments [{lo, hi, hz, tdn, td, even, odd, noise}]` (distortion against frequency: each stretch between neighbouring
+`notches [{hz, npr, densBeside, mainsBinsOut}]` for NPR (per notch, the density played beside it and the bins on a mains multiple left out of its power), `segments [{lo, hi, hz, tdn, td, even, odd, noise, hum}]` (distortion against frequency: each stretch between neighbouring
 tones, `hz` its geometric centre; `tdn` all its gap bins, `noise` the noise from its odd bins and its neighbours', `td`
 the products less that noise summed over their bins, null unless their mean stands clear of the noise's where noise alone passes less than once in 1000 measurements, every stretch's td, even and odd and the band's on the channels read together (about 18 times the noise for a stretch with one product bin, never under 4 times; the noise from 16 odd bins at least, further neighbours' taken in as needed), `even` and `odd` td split by order (bins that
 are multiples of 4, and twice an odd number; null when not clear or with no such bin); dB against the tones' total. `tdn` and `noise` are the mean per bin scaled
 to the stretch's width, so the stretches' `tdn` add as powers to about `imd`; `td`, `even` and `odd` are summed over
-the bins they occupy, not scaled, so the stretches' `td` add to about `td`; the graph's view `imd.view`
+the bins they occupy, not scaled, so the stretches' `td` add to about `td`; `hum {dbv, db, pm, lines [{hz, dbv}]}`:
+the device's hum, taken out of every bin before the gaps are read. Each multiple of
+`noise.mains` up to 3 kHz whose odd bins stand clear of those round it (noise alone passes less than once in 1000
+measurements, every multiple counted) is fitted by least squares with the rectangular window's exact kernel, its
+frequency searched within 0.5 Hz times the multiple; `dbv` the lines' total (dBV, null when none stands clear), `db`
+against the tones' total, `pm` the fit's own uncertainty of `dbv` (dB, two standard deviations: from the odd bins alone a
+line's frequency and level go together), `lines` each line's fitted frequency and level. The few bins beside a line
+where the fit's variance is over 5 % of the noise's are left out of every figure. `humLeft [{hz, lo, hi}]`: lines that
+still stand clear after the fit (the mains further off than the search): `hz` the multiple, `lo`, `hi` the stretches its
+skirt reaches (64 bins either side), which are marked `hum: true` with `td`, `even` and `odd` null and are left out of
+the band's `td`, `even`, `odd` and noise; that line's `dbv` and the total are then null, and a check says so. The graph's view `imd.view`
 `Distortion against frequency`, `GET /api/v1/results/imd/plot.png?view=mtdist`);
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
 distortion); `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
@@ -2569,7 +2579,9 @@ noise (figures) and the other tones' bounds; `bound` true where that largest is 
 under, by some decibels near the noise, and `hz` then the tone that sets it, which is not always where the leak leads (where the
 noise is higher there than at the leading tone); `floorWorst` the highest uncounted bound, what every tone is under when none
 counts) and per channel `snrSine` (the SNR the sine of `level`, the output's peak, would have: `snr` plus `level` less `rms`) and `snr` (the tones' total over the noise in
-the band with the generator off, dB) and `noiseOff` (dBV).
+the band with the generator off, dB), `noiseOff` (dBV) and `humOff` (dBV, null with none): the hum in that silent block
+(the multiples of `noise.mains` that stand clear, as the noise measurement finds them), taken out of `noiseOff` and so of
+`snr`, as it is from the gaps with the tones playing.
 
 ### DIM (dynamic intermodulation)
 

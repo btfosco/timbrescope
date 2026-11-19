@@ -713,10 +713,24 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return _fmt(w["td"], 1, "dB") + ", " + _hz(w["lo"]) + " to " + _hz(w["hi"])
             if any((ch.get(c) or {}).get("segments") for c in "LR"):
                 rows.append(["  products, the worst stretch between two tones", worst("L"), worst("R")])
+            if any((ch.get(c) or {}).get("hum") is not None for c in "LR"):
+                def hum(c):
+                    h = (ch.get(c) or {}).get("hum")
+                    if not h:
+                        return "—"
+                    if (ch.get(c) or {}).get("humLeft"):
+                        return "— (a line couldn't be taken out)"
+                    if h.get("dbv") is None:
+                        return "none above the noise"
+                    # within this of the figure 19 times in 20, the fit's own uncertainty (the frequency and level go together)
+                    return _fmt(h["dbv"], 1, "dBV") + (" ± " + _fmt(h["pm"], 1, "dB") if (h.get("pm") or 0) >= 0.1 else "")
+                rows.append(["Hum, the mains' multiples (taken out of the gaps)", hum("L"), hum("R")])
             both("Response, lowest against 1 kHz", "flatMin", 3, "dB"); both("Response, highest", "flatMax", 3, "dB")
             both("RMS level", "rms", 1, "dBV")
             if any((ch.get(c) or {}).get("snr") is not None for c in "LR"):
                 both("SNR, the tones over the noise with nothing playing", "snr", 1, "dB"); both("  that noise", "noiseOff", 1, "dBV")
+                if any((ch.get(c) or {}).get("humOff") is not None for c in "LR"):
+                    both("  hum with nothing playing (taken out of that noise)", "humOff", 1, "dBV")
             if r.get("crosstalk"):
                 def xt(d):
                     x = r["crosstalk"][d]
