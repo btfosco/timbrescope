@@ -4783,6 +4783,12 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             rg, rp = M.riaa_response(p["f"], iec=str(g.get("target", "")).startswith("RIAA + IEC"))
             p.update(gain=(np.asarray(p["gain"], dtype=float) - rg).tolist(),
                      phase=((np.asarray(p["phase"], dtype=float) - rp + 180.0) % 360.0 - 180.0).tolist())
+    # an input read for no reason (its channel didn't play and it isn't the reference) holds crosstalk and noise: no
+    # gain, flatness, delay, coherence or graph of it, as a stepped sweep already keeps no points for it
+    for c in "LR":
+        if c not in reads:
+            per[c] = dict(per[c], f=[], gain=[], phase=[], gainRaw=[], gainAbs=[], fitted=None)
+            per[c].pop("coh", None)
     riaa = str(g.get("target", "")).startswith("RIAA")
     riaa_iec = str(g.get("target", "")).startswith("RIAA + IEC")
     chans = {}
