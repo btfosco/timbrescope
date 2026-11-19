@@ -961,6 +961,59 @@ def test_every_built_in_step_name_is_whole_and_says_what_it_measures():
         assert "10 and 20 kHz need 96 or 192 kHz and a band past 20 kHz, 20-80k for both" in pb["ask"]
 
 
+def test_no_built_in_step_reads_or_grades_by_what_another_built_in_left():
+    """A built-in recipe reads and grades the same whichever built-in ran before it (a new project carries the pages
+    too): Check the analyzer graded its noise as an S/N after a device recipe, the line recipes read their response
+    against the RIAA curve after a phono one, and the device recipes read every range's floor after Check the analyzer.
+    For each built-in X, the pages as X's steps leave them (the session put back: the load a step connects is the
+    project's by design); every step of every other built-in but the quick check (whose steps take each page as it
+    stands) is worked out there and on a fresh page: no run or analysis setting that counts on either side may differ.
+    The mains frequency and the external gains are facts of the bench, which no step should put back."""
+    import copy
+    fresh = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "load": 8.0, "loadWatts": 0.0, "rated": 10.0,
+                                                           "ratedUnit": "W", "ratedLoad": 8.0}})
+    prior = {"gainDb": 20.0, "gainTopDb": 20.0}
+    bench = {("noise", "mains"), ("noise", "extGain"), ("thd", "extGain")}
+
+    def steps(raw):
+        return LV.apply(raw, None)["steps"] if raw.get("levels") else raw["steps"]
+
+    def run(s, st):                                                      # the settings a step runs with, as the job works them out
+        if st.get("load") is not None:
+            s = LV.with_load(s, st["load"])
+        if st.get("base") == "defaults":
+            s = ST.validate_patch(s, RC.defaults_patch(st["meas"]))
+        p = RC.step_patch(st, s, prior)
+        if st.get("limit") not in (None, False):
+            p = dict(p, limits={st["meas"]: st["limit"], "on": True})
+        return ST.validate_patch(s, p)
+
+    raws = {r["id"]: r for r in RC.canned_raw()}
+    left = {}
+    for x, raw in raws.items():
+        s = copy.deepcopy(fresh)
+        for st in steps(raw):
+            s = run(s, st)
+        left[x] = dict(s, session=copy.deepcopy(fresh["session"]))
+    leaks = []
+    for y, raw in raws.items():
+        if y == "quick":
+            continue
+        for i, st in enumerate(steps(raw)):
+            m = st["meas"]
+            own = run(copy.deepcopy(fresh), st)[m]
+            for x, s in left.items():
+                if x == y:
+                    continue
+                after = run(copy.deepcopy(s), st)[m]
+                for k, f in ST.SCHEMA[m].items():
+                    if f.kind not in ("run", "analysis") or (m, k) in bench or own.get(k) == after.get(k):
+                        continue
+                    if f.relevant is None or f.relevant(own) or f.relevant(after):
+                        leaks.append(f"{y} step {i + 1} ({st['name']}) {m}.{k}: {after.get(k)!r} after {x}, {own.get(k)!r} fresh")
+    assert not leaks, "\n".join(leaks)
+
+
 @pytest.mark.parametrize("rate,band,left", [(48000, "20-20k", ["10 kHz", "20 kHz"]), (96000, "20-20k", ["10 kHz", "20 kHz"]),
                                              (96000, "20-80k", []), (192000, "20-80k", [])])
 def test_the_power_bandwidth_step_reaches_its_top_octaves_as_its_ask_says(rate, band, left):

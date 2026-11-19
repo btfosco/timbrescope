@@ -60,6 +60,7 @@
       "level": "V"
      },
      "range": "Auto",
+     "release": "Off",
      "wave": "Sine",
      "weight": "None",
      "xtalk": "Off"
@@ -86,6 +87,7 @@
       "level": "V"
      },
      "range": "Auto",
+     "release": "Off",
      "wave": "Sine",
      "weight": "None",
      "xtalk": "Off"
@@ -112,6 +114,7 @@
       "level": "V"
      },
      "range": "Auto",
+     "release": "Off",
      "wave": "Sine",
      "weight": "None",
      "xtalk": "Off"
@@ -219,7 +222,9 @@
      "start": 10.0,
      "stop": {
       "timesRate": 0.48
-     }
+     },
+     "sweeps": 1,
+     "target": "Flat"
     }
    },
    "preset": "",
@@ -268,6 +273,7 @@
       "param": "level33"
      },
      "range": "Auto",
+     "release": "Off",
      "wave": "Sine",
      "weight": "None",
      "xtalk": "Off"
@@ -295,6 +301,7 @@
       "param": "level33"
      },
      "range": "Auto",
+     "release": "Off",
      "wave": "Sine",
      "weight": "None",
      "xtalk": "Off"
@@ -322,6 +329,7 @@
       "param": "level33"
      },
      "range": "Auto",
+     "release": "Off",
      "wave": "Sine",
      "weight": "None",
      "xtalk": "Off"
@@ -433,7 +441,9 @@
      "start": 10.0,
      "stop": {
       "timesRate": 0.48
-     }
+     },
+     "sweeps": 1,
+     "target": "Flat"
     }
    },
    "preset": "",

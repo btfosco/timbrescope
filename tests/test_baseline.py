@@ -143,6 +143,24 @@ def test_a_device_stands_above_the_baseline_and_a_failed_check_keeps_one_flagged
     assert o and 40 < o["channels"]["L"]["above"] < 60 and not o["close"] and "dB above the analyzer's own (about" in o["text"]
 
 
+def test_check_the_analyzer_grades_its_own_noise_whatever_a_phono_recipe_left_on_the_pages(tmp_path):
+    """A phono recipe leaves the Noise page grading S/N against the output for its level, the input shorted, and the
+    Frequency response page against the RIAA curve with four sweeps (a new project carries them): Check the analyzer
+    read its noise as 'S/N at least -112 dB', which anything passes, said a device's input was shorted on cables only,
+    read a flat loopback against the RIAA curve, and kept a noisy loopback as an unflagged baseline."""
+    c = controller(tmp_path, dut_noise=6e-6)                     # 6 uV on the cables: -104 dBV, over the -112 dBV mark
+    c.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": -46.0, "input": "Shorted"},
+                      "fr": {"target": "RIAA", "sweeps": 4}})
+    j = run(c, "analyzer", recipe=True)
+    rows = {r["measurement"]: r for r in j["results"]}
+    noise, fr = c.run_record(rows["noise"]["runId"]), c.run_record(rows["fr"]["runId"])
+    v = noise["verdict"]
+    assert (v["metric"], v["limit"], v["atLeast"], v["pass"]) == ("Noise", -112.0, False, False), v
+    assert "input shorted" not in noise["results"]["summary"] and "S/N" not in noise["results"]["summary"], noise["results"]["summary"]
+    assert fr["results"]["summary"].startswith("Flat within") and fr["verdict"]["pass"], fr["results"]["summary"]
+    assert c.baseline()["baseline"]["flags"] == ["noise"]
+
+
 def test_the_comparison_allows_for_a_divider_or_preamp_before_the_inputs():
     base = {"floors": {"0": {"L": {"flat": -112.0, "a": -114.0}, "R": {"flat": -111.0, "a": -113.0}}}, "thd": {"L": {"thd": -115.0}, "R": {"thd": -115.0}}}
     noise = {"band": [20.0, 20000.0], "weighting": "None", "inputRange": 0, "channels": {"L": {"unweighted": -72.0}, "R": {"unweighted": -71.0}}}
