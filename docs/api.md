@@ -256,7 +256,13 @@ The app enforces these; a script must also respect them in what it asks for.
    hookup is confirmed afresh.
 4. **The outputs are silent unless something is measuring.** After every job, when live mode stops, on any error, and
    when the app quits, the outputs go silent and are disarmed. The only exception is `analyzer.idle = "Keep playing"`,
-   which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts.
+   which keeps the Level & distortion tone going between runs; leave it `"Off"` in scripts. It starts only after a job
+   whose last run was Level & distortion with its sine, at that run's frequency and level (Level & distortion's page
+   still giving the same tone and hookup), never after other measurements, never with the impedance jig connected,
+   never where Level & distortion itself would be refused now (the hookup, the ceiling, the attenuator, 384 kHz), and
+   never when the run's parts check found the level past the load's rating, a divider's limit or the analyzer's inputs'
+   (a check of the run in red) or couldn't tell, the input having clipped; when it doesn't start the log says why
+   (kind `outputs`: "The tone between runs wasn't started: ...").
 5. **What the outputs drive.** They are 100 Ω a leg, meant for inputs of 200 Ω or more: nothing should short one, and
    a raised ceiling's hookup check asks the person to confirm it.
 6. **Unpublished registers.** The app writes only the QA403 registers QuantAsylum has published or confirmed.
@@ -1457,8 +1463,8 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   noise per output range), settle {range: s} (the inputs' settling after a change to that range), release (s, the
   attenuator's release after the +42 dBV range; null: not within 2.5 s), relock (s, from `POST /api/v1/analyzer/relock`),
   loopbackDelayFrames (the unit's own, fitted from the response's chirp), inputCornerHz, tiltPct, tiltHz (the inputs'
-  low corner from the 50 Hz square), crosstalkCurve {LR|RL: {f, db, bound}}, flags (["noise", "thd"]: the marks that
-  failed; the baseline is kept all the same), marks ([{what, read, spec, unit, pass}] against the QA403 product sheet's
+  low corner from the 50 Hz square), crosstalkCurve {LR|RL: {f, db, bound}}, flags (["noise", "thd"]: what failed,
+  its step's limit or its mark; the baseline is kept all the same), marks ([{what, read, spec, unit, pass}] against the QA403 product sheet's
   figures with 3 dB to spare: noise −115 dBV, THD −115 dB, THD+N −105 dB)}`. `kept` summarises every one kept for this
   analyzer. The state carries the summary as `baseline`. The unit's figures reach the driver and the measurements: the
   waits after a range or rate change (`analyzer.settle`, `analyzer.relock` on `Measured`), the pop listener's wait per
@@ -1536,6 +1542,11 @@ below say, measurement by measurement, what is in it and which settings shape it
 
 `results` for every measurement has `meas`, `fs`, `summary` (one line), `checks` (after-run checks: `[{level:
 ok|warn|bad, text}]`, for example whether a loopback reads like one), `channels` (per channel, below) and `graph`.
+Frequency response's loopback check reads each channel that played on its own: one check where their gains at 1 kHz
+agree within 0.1 dB (and their delays within a frame), else a line for each, `IN L: ` and `IN R: ` before it, never a
+mean of two that differ; an input that reads no signal is said so (`IN R reads no signal (-110 dB against the
+generator at 1 kHz: its own noise) ...`) and left out of the gain and the delay. With the right input as the reference
+the check quotes the device's gain, L over R (`L over R at 1 kHz: +16.41 dB.`).
 
 ### Level & distortion (`thd`)
 
@@ -1729,7 +1740,7 @@ check saying so; null otherwise and for the log sweep and noise),
 graph's gain is against the gain there), `match {at1kDb, bandDevDb, bandMaxDb, bandMaxAt, phase1kDeg, phase10kDeg,
 phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz, `bandDevDb` its largest change from that
 across `flatSpan`, `bandMaxDb` the largest difference itself across `flatSpan`, signed, at `bandMaxAt` Hz; the
-phase between the channels at 1, 10 and 20 kHz (a stepped sweep's read with the delay between the channels found from its tones and taken out first, null between two tones where the phase can't be followed) and its largest across `flatSpan`, with where), `reference` (`Generator`, or `Right input`: then every reading of channel L below, the summary and the verdict are of L over R, the RIAA target when chosen taken out of that ratio, and channel R's are of the reference itself against the generator; each channel's `readOf` says which), and per channel `playing`, `gain1k` (dB against the
+phase between the channels at 1, 10 and 20 kHz (a stepped sweep's read with the delay between the channels found from its tones and taken out first, null between two tones where the phase can't be followed) and its largest across `flatSpan`, with where), `reference` (`Generator`, or `Right input`: then every reading of channel L below, the summary and the verdict are of L over R, the RIAA target when chosen taken out of that ratio, and channel R's are of the reference itself against the generator; each channel's `readOf` says which. IN R is read whichever channels play, a stepped sweep's too, and is first tested for the signal: a log sweep's impulse response must stand 20 dB over its quiet stretch, the noise method's coherence average 0.5 over 20 Hz – 20 kHz, a stepped sweep's tone stand 10 dB over its band's noise at most of the tones. Where it fails, `reference` is `Generator`, L is read against the generator, the summary has no ", L over R", `graph.rel` and `loop` are left out, and `referenceMissing` says why (`IN R reads no signal`, `IN R wasn't read`, or `the two inputs weren't read at the same frequencies`; null otherwise), with a `bad` check saying so first), and per channel `playing`, `gain1k` (dB against the
 generator), `gainRef` (the same at `refHz`), `flatMin` / `flatMax` (dB against the gain at `refHz`, 20 Hz – 20 kHz, the band's ends included where the points reach them: a point within 0.5 % of an end, or the end between two points at most a quarter octave apart, never interpolated across a wider gap such as a stepped sweep's), `flatSpan` (`[lo, hi]` Hz: the part of 20 Hz – 20 kHz the points cover, which the summary and the result's own `flatSpan`, the judged channels' narrowest, name when the sweep doesn't reach the band's ends; the channel match, the phase between the channels and the coherence are read over it too), `at`
 (`[{hz, gain, abs, phase, readHz?, between?}]`: the response at each frequency listed in `fr.marks`, text, twelve at most;
 `readHz` where no point lies at `hz` and the end point up to 5 % beyond was read instead, as a stepped sweep's first tone at 20.5 Hz is, or where `hz` falls between two points more than a quarter octave apart, one of them outside 20 Hz – 20 kHz, and the nearer, up to 5 % away, was read (a straight line across such a gap is no reading: a stepped sweep's 18.3 and 23 kHz tones would put the converters' roll-off at 23 kHz into 20 kHz); `between` (`[lo, hi]`, Hz) where neither is that near, and `gain`, `abs` and `phase` are then null; `gain` against
@@ -1757,11 +1768,11 @@ hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, r
 passband's median gain over a decade centred on it (316 Hz to 3.16 kHz for 1 kHz), or the gain at the reference frequency, `refHz`, with `fr.bwRef` `1 kHz` (the value's name; the window names that entry for the reference frequency); the interpolation held to the pair; `beyond` true: not reached, `hz`
 is the sweep's end), and `gated` (true when the
 chirp was long enough for its harmonic echoes to be gated out of the response: 131072 frames and up at 48 kHz, 262144 at 96 kHz, 524288 at 192 kHz, the lengths being in frames and the gate's need a time; a check says so when it was not).
-`pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels) `graph.rel` (L over R) are `{f, gain, phase, gd, pd}` (`pd`: phase
+`pd20kUs` (phase delay at 20 kHz, µs), `graph.L`, `graph.R` and (both channels, not when the reference is missing) `graph.rel` (L over R) are `{f, gain, phase, gd, pd}` (`pd`: phase
 delay, −phase ÷ 360f, µs, the phase unwrapped and its 2π branch anchored at `refHz` as for `pd20kUs`, so an inverting device reads half a cycle
 late and a high-pass leading by more than a quarter cycle there reads as a lead) with the display settings
 (normalisation, delay) applied. With `fr.loop` On, `loop` holds a feedback loop's stability, keyed `L` (L over R with
-`fr.ref` Right input: an injection) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted
+`fr.ref` Right input: an injection; null when the reference is missing, since L against the generator is then −T/(1 + T), not the loop) or `L` and `R` (each against the generator: a broken loop), each `{label, inverted
 (the measurement was −T, as an injection reads; taken out), peak {hz, db}, loop1k, feedback1k (dB, 20 log |1 + T|),
 above (the loop gain reaches 0 dB), hf, lf, closest {dist, hz, peakingDb}, inversionUnclear}` (`closest` read between the graph's points as well as on them; `inversionUnclear` when the band's phase sits within 20° of ±90°, so whether the inversion is in the measurement can't be told) with `hf` (above the band) and `lf` (below)
 each `{crossHz, crossPhase, pm, gmHz, gm, endHz, endDb}` (the 0 dB crossover and its phase margin in degrees, the
@@ -1880,11 +1891,22 @@ setting `tvl.xAxis` (`As set`, `Generator level`, `Output level`, `Output volts`
 and report plots draw a level sweep against, from the same steps (`dbv`, and per channel `level`, `volts`, `watts`). A `tvl`
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
-extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
-and `worstTopThdn` over every step, short of the one that tripped a THD+N stop (no window: the verdict's metric says
-`short of the stop` after such a stop, `every step` otherwise). A `tvl` set by generator level takes `worstTopThdn` over
+extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does, and `outAtWhy`
+says why per mark: `over` where THD+N is over the mark from the sweep's first step,
+`never` where it never rises through it, null where there is a figure; the summary then says `over 1 % THD+N from the
+first step` instead of the largest output), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
+and `worstTopThdn` over every step, or after a THD+N stop over the steps below the one that tripped it less the
+refining steps whose THD+N (or THD, where it reads higher, as the stop watches them) is over the stop limit: most of
+them are; a refining step under the limit counts, and so does every step of the sweep's own, over the limit or not
+(null when no step is left, and a check says so; no window: the verdict's metric says `short of the stop` after such a stop, `every step`
+otherwise). Its steps are in level order, the refining steps among them: each played to refine a mark has
+`refine: true`, the step that stopped the sweep has `stop: true`, and `stopped` names that step by its row in the
+table. A `tvl` set by generator level takes `worstTopThdn` over
 the steps from −20 to 0 dBV (`worstTopWindow` says so, or `the whole sweep` when none fall there, and the verdict's
-metric names the same); `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). `tvf` has `level`; `tvl` has `freq`, and the run's own plan: `stepDb` (the step, dB; null for a Custom list) and `stopAt` (the THD+N stop, % or `Off`), as the run was made whatever the page's settings are now. `spread` (with settling: how far apart, in dB, the
+metric names the same); `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). Either way a step whose input
+overloaded is left out of `worstTopThdn`, `thdnAt`, `outAt`, `thdnAtOne`, `maxOut` and `gainDeparture` (what it reads is
+the analyzer's input clipping, not the device; a check says which, and the table keeps it), unless every step
+overloaded; and a sweep set at the output that stopped on an overload refines none of its marks. `tvf` has `level`; `tvl` has `freq`, and the run's own plan: `stepDb` (the step, dB; null for a Custom list) and `stopAt` (the THD+N stop, % or `Off`), as the run was made whatever the page's settings are now. `spread` (with settling: how far apart, in dB, the
 step's readings were, the largest on any input; the last try is kept, or with `settleOn` `Keep the median try` the try
 nearest the tries' median)
 
@@ -2118,10 +2140,21 @@ withdraws the hookup when it ends.
 
 `PUT /api/v1/overlays/{measurement} {runIds}` lays up to four earlier runs on the
 window's graph, on every page and in every view that draws lines; each has its own colour and dash pattern, its right
-channel the fainter line. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
-graph), `zoom {x0, x1, y0, y1}` in the axes' own units, `title` and `stamp` (`true`: the date, the run ids and the
+channel the fainter line. The window draws each in the units of the run on show, converting where a view picks its
+unit run by run (V, mV or µV; seconds or minutes; % or ppm); one it can't draw there (another quantity across or up, or
+no lines in that view) keeps its legend entry, which says it is not drawn here and why. `POST /api/v1/export/png` takes `overlays` (run ids, or `true` for the ones on the window's
+graph), `zoom {x0, x1, y0, y1}` in the axes' own units, `title` and `stamp` (`true`: the date, the run ids drawn and the
 project along the bottom; or your own text), besides `width` and `height` in pixels; the window's PNG button sends its
 overlays, its zoom and a stamp.
+
+In a PNG and in a report's runs-together page, each overlay is drawn in the main run's units and against its x
+quantity: a run whose hum was drawn in mV laid on one drawn in µV is converted to µV, minutes to seconds, % of the peak
+to ppm, and a level sweep is drawn against what the main one is drawn against (its watts or volts at the output, or
+dBV). A run that can't be drawn that way (a run of another kind: one IMD level under a sweep, Maximum output's search
+under its sweep across frequency; a level sweep with no load on a watts axis; a view with no lines, such as the pop's
+whole recording, the bands or the spectrogram) is left out: the PNG's legend and stamp don't name it, a line along its
+bottom says `not laid on: <run>, <why>`, and the answer carries `overlays {drawn: [runId], leftOut: [{id, why}]}`. The
+report says `Laid on it:` only of the runs drawn, and `Not laid on it: <run> (<why>)` of the others.
 
 ### The scope, X–Y and a second pane
 
@@ -2301,18 +2334,21 @@ read a dash or was left out is neither the first nor falling, so over the limit 
 stop, +29 dBV peak as a sine, and the load's rating or a divider's limit, held to the RMS of what plays (as measured
 from the step before; a 1:1 pair is 3.01 dB under its level), `stopped` naming which). `outV`/`outW` and their sweep
 ends are peak as a sine too: a 1:1 pair at `outW` 1 puts 0.5 W into the load. Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
-window and count only where they stand clear of their floor by the gate the result gives as `seenDb` (6 dB at the
-least; it rises with the number of products read, so that noise alone makes a product in about 1 run in 100: about
-6.5 dB for 3-4 products, 7.2 dB for four pairs, 7.9 dB for SMPTE's twelve, 8.1 dB for fifteen); the noise beside a product is the median of the clean bins either side of its
+window and count only where they stand clear of their floor by a gate (6 dB at the least) that rises with the tests the
+measurement makes, every product, channel and step of a sweep counted together, set for noise alone to make a product in
+about 1 measurement in 1000 (measured, 1 to 3 in 1000): with 32 clean bins read beside each product, on two channels at
+one level about 8.9 dB for CCIF, 9.6 dB for four pairs and 10.3 dB for SMPTE's twelve, about 12 dB across a 21-step
+SMPTE sweep, less where more clean bins are read
+(each product's `seenDb` is its own gate, a channel's `seenDb` the largest used); the noise beside a product is the median of the clean bins either side of its
 lobe (every tone, product and harmonic left out, the window widened until it holds enough), and a product lying on a
 harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is the tone's own harmonic (against frequency the upper
 tone is moved a few bins off such a collision, or the point left out). With `imd.lowTone` `Off the mains`, SMPTE's low tone is 50 Hz on 60 Hz mains (60 on 50), and a low tone within 2 Hz of the mains is flagged in `checks`; otherwise, read by sidebands, any order whose offset
 from the high tone ((order − 1) × f1) lies within a lobe and a bin of a multiple of the mains is named there (ripple
 or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Results: `std`, `f1`, `f2` (bin-centred; for Multitone and NPR the lowest and highest bin played), `ratio`, `mode`, `level`,
 `drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
-tone2, level, volts, watts, products: [{name, hz, order, dbc, dbv, floorDbc}]}` in dB against the reference tone,
+tone2, level, volts, watts, seenDb, products: [{name, hz, order, dbc, dbv, floorDbc, seenDb}]}` in dB against the reference tone,
 `null` under the floor, with `floor` the noise in the products' lobes summed, read beside them with the signal on, and `bound` what a reading
-of nothing is under: each product's detection threshold (the net power at that gate: its lobe noise × (10^(`seenDb`/10) − 1)) summed as the reading is (the window shows `<` it); in an order with
+of nothing is under: each product's detection threshold (the net power at its own gate: its lobe noise × (10^(its `seenDb`/10) − 1)) summed as the reading is (the window shows `<` it); in an order with
 one product seen the unseen partner adds its net power to the voltage sum; and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
 range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`,
@@ -2684,7 +2720,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   most 40; `view` is the label its page's view setting holds, such as `Gain` or `Spectrum`, `""` on pages with one
   view and on Intermodulation's spectrum (`Distortion against frequency` for a multitone's second view); `x`, `y` in that view's own units). They come back in `GET /results/{m}` as `annotations`, in the run's
   record, on its PNGs and in the report.
-- `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?}` → `{path, bytes}`:
+- `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?, zoom?, title?, stamp?}`
+  → `{path, bytes, overlays?: {drawn, leftOut: [{id, why}]}}` (see [Overlays and exported pictures](#overlays-and-exported-pictures)):
   the graph saved in the project's `reports/graphs/` folder, with its notes; `bw` is black and white with the right
   channel dashed. `view` is a PNG view name or the setting's label.
 - `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,

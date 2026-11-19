@@ -52,9 +52,12 @@
      "avg": 8,
      "band": "20-20k",
      "fft": 32768,
+     "floors": "Off",
      "grade": "S/N against the reference",
      "input": "Shorted",
+     "outputs": "Off",
      "range": "Auto",
+     "settleTime": "Off",
      "snrRef": {
       "else": 9.03,
       "ratedDbv": 0.0
@@ -83,6 +86,7 @@
       "level": "W"
      },
      "range": "Auto",
+     "release": "Off",
      "wave": "Sine",
      "weight": "None",
      "xtalk": "Off"
@@ -110,7 +114,9 @@
      "range": "Auto",
      "smooth": "24",
      "start": 10.0,
-     "stop": 23000.0
+     "stop": 23000.0,
+     "sweeps": 1,
+     "target": "Flat"
     }
    },
    "preset": "",

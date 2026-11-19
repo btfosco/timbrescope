@@ -105,6 +105,12 @@
   // The transients from LTspice that are ticked and loaded: [{r: the reference, t: its first trace}]
   QA.simHarmonics = () => (QA.S.server.references || []).filter((r) => r.shown && r.kind === 'tran')
     .map((r) => ({ r, t: QA.S.refData && QA.S.refData[r.id] && QA.S.refData[r.id].traces[0] })).filter((x) => x.t && x.t.harmonics);
+  // The units a view may choose for each run by itself (by size, by length): a run laid on another is converted into
+  // the unit of the run on show. ratio(from, to): what a value in `from` is multiplied by to read in `to`; null when the
+  // two aren't the same quantity (or aren't known to be), and the overlay is then left off and said so.
+  const UNITS = { V: ['V', 1], mV: ['V', 1e-3], 'µV': ['V', 1e-6], s: ['s', 1], seconds: ['s', 1], ms: ['s', 1e-3], 'µs': ['s', 1e-6], minutes: ['s', 60],
+    '% of the peak': ['peak', 1e-2], 'ppm of the peak': ['peak', 1e-6] };
+  const unitRatio = (from, to) => { if (from === to) return 1; const a = UNITS[from], b = UNITS[to]; return a && b && a[0] === b[0] ? a[1] / b[1] : null; };
   const ovLabel = (o) => (o.name ? o.name + ' · ' + o.id : o.nest && o.nest.label ? o.nest.label + ' · ' + o.id : o.id + ' · ' + (o.created || '').slice(11, 16));
 
   // -- models: what to draw, per measurement and view ----------------------------------------------------------------------
@@ -166,7 +172,21 @@
     if (top - bot < minSpan) bot = top - minSpan;
     if (top - bot > maxSpan) bot = top - maxSpan;
     const M = { kind: 'spectrum', x: sp.lin ? linAxis(sp.fmin, sp.fmax, niceStep(sp.fmax - sp.fmin, 10), hzFmt) : logAxis(sp.fmin, sp.fmax), y: linAxis(bot, top, step), xUnit: 'Hz', yUnit: unit || 'dBV', series: [], markers: [], off };
-    ovs.forEach((o, k) => { const g = o.res.graph && o.res.graph.spectrum; if (g) ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push({ type: 'cols', g, c, maxOnly: true, color: OVC[k % 4], width: 1, off, alpha: c === 'L' ? 1 : 0.5 }); }); });
+    // Runs laid on it: each column's loudest bin; per root hertz, as the run on show is drawn (each column's power mean)
+    // with each run's own bandwidth taken off (its FFT size and window set it). A run without one is left off, said so.
+    const ovOff = (o) => (dens ? off - res.densityOffsetDb + o.res.densityOffsetDb : off), left = [];
+    const ovDens = (o, g) => !dens || (ok(o.res.densityOffsetDb) && !!g.Lav);
+    ovs.forEach((o, k) => {
+      const g = o.res.graph && o.res.graph.spectrum;
+      if (!g || !ovDens(o, g)) { left.push({ id: o.id, why: g ? 'no density in this run' : 'no spectrum in this run' }); return; }
+      const oo = ovOff(o);
+      ['R', 'L'].forEach((c) => {
+        if (!chOn(c)) return;
+        if (dens) { if (g[c + 'av']) M.series.push({ type: 'line', pts: g[c + 'av'].map((v, i) => [colF(g, i), v / 10 + oo]), color: OVC[k % 4], width: c === 'L' ? 1.2 : 1, dash: OVD[k % 4], alpha: c === 'L' ? 1 : 0.5 }); }
+        else M.series.push({ type: 'cols', g, c, maxOnly: true, color: OVC[k % 4], width: 1, off, alpha: c === 'L' ? 1 : 0.5 });
+      });
+    });
+    if (left.length) M.ovLeftOut = left;
     // density mode draws each column's power mean (a floor's density; the loudest bin rises with the bins a column holds)
     ['R', 'L'].forEach((c) => { if (chOn(c)) M.series.push(dens && sp[c + 'av'] ? { type: 'line', pts: sp[c + 'av'].map((v, i) => [fAt(i, sp), v / 10 + off]), color: chColor(c), width: 1 } : { type: 'cols', g: sp, c, color: chColor(c), width: 1, off }); });
     if (S.peak === 'On' && (QA.isThd(page) || page === 'noise')) {
@@ -234,9 +254,9 @@
       ['L', 'R'].forEach((c) => { if (chOn(c)) { vals[c] = (dens && sp[c + 'av'] ? sp[c + 'av'][i] : sp[c + 'mx'][i]) / 10 + off; parts.push({ t: c + ' ' + m(vals[c], 1) + ' ' + unit + (dens ? ' (the column’s mean)' : ''), color: chColor(c) }); } });
       ovs.forEach((o, k) => {
         const g = o.res.graph && o.res.graph.spectrum;
-        if (!g) return;
+        if (!g || !ovDens(o, g)) return;                       // left off the graph: no figure either
         const j = colOf(g, f);
-        if (j >= 0 && j < g.cols) parts.push({ t: o.id + ' ' + m(g.Lmx[j] / 10 + off, 1), color: OVC[k % 4] });
+        if (j >= 0 && j < g.cols) parts.push({ t: o.id + ' ' + m((dens ? g.Lav : g.Lmx)[j] / 10 + ovOff(o), 1), color: OVC[k % 4] });
       });
       return { x: f, parts, vals, unit };
     };
@@ -956,7 +976,7 @@
         if (!chOn(c)) return;
         // the envelope: up the largest samples and back down the smallest, as one outline
         const up = g[c].max.map((v, i) => [i * g.dt, v]), down = g[c].min.map((v, i) => [i * g.dt, v]);
-        M.series.push({ type: 'line', pts: up, color: chColor(c), width: 1.2 }, { type: 'line', pts: down, color: chColor(c), width: 1.2 });
+        M.series.push({ type: 'line', pts: up, color: chColor(c), width: 1.2, data: c }, { type: 'line', pts: down, color: chColor(c), width: 1.2, data: c });
       });
       M.title = 'The whole recording';
       M.hint = 'volts, the largest and smallest sample in each ' + m(g.dt * 1000, 1) + ' ms · ' + m(T, 1) + ' s';
@@ -1119,7 +1139,7 @@
     const M = { kind: 'trend', x: linAxis(H ? x0 - pad : 0, Math.max(x1 + pad, H ? x0 + 1e-6 : 0.1), niceStep(Math.max(x1 - (H ? x0 : 0), 0.1), 8)), y: fitAxis(vals, bal ? 0.02 : { level: 0.02, thdn: 2, thd: 2, hz: 0.001, dc: 0.01 }[key], { fmt: key === 'hz' ? (v, dp) => m(v, dp) : sgFmt }),
       xUnit: H ? (H.numeric ? H.what : 'reading') : mins ? 'minutes' : 'seconds', yUnit: unit, series: [], markers: [] };
     if (bal) M.series.push({ type: 'line', pts: [[M.x.lo, 0], [M.x.hi, 0]], color: '--text-3', width: 1, dash: [3, 4] });
-    series.slice().reverse().forEach((s) => { if (s[0] === 'B' || chOn(s[0])) M.series.push({ type: 'line', pts: order.map((i) => [xs[i], ok(s[1][i]) ? s[1][i] * k : null]), color: s[0] === 'B' ? '--accent' : chColor(s[0]), width: 1.6, dots: g.t.length <= 120 }); });
+    series.slice().reverse().forEach((s) => { if (s[0] === 'B' || chOn(s[0])) M.series.push({ type: 'line', pts: order.map((i) => [xs[i], ok(s[1][i]) ? s[1][i] * k : null]), color: s[0] === 'B' ? '--accent' : chColor(s[0]), width: 1.6, dots: g.t.length <= 120, data: s[0] === 'B' ? 'pair' : s[0] }); });
     M.cursor = (t) => {
       const tx = M.x.inv(t);
       let i = 0;
@@ -1551,21 +1571,35 @@
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
     const M = dispatch(page, res, S, ovs, cvId);
-    // Graphs that don't draw overlays themselves take them here: the same model made from the other run, its channels'
-    // lines laid under this one's in the overlay's colour and dashes (the scales stay this run's).
+    // Graphs that don't draw overlays themselves take them here: the same model made from the other run, its data lines
+    // laid under this one's in the overlay's colour and dashes. The scales stay this run's, and so do the units: a view
+    // that picks its unit by size or length (mV or µV, seconds or minutes) may have picked another for the other run, so
+    // its points are converted; one that can't be (another quantity) is left off, and the legend says so (M.ovLeftOut).
     if (M && ovs.length && !M.ownOverlays && !view) {
-      const under = [];
+      const under = [], left = [];
       ovs.forEach((o, k) => {
         let Mo = null;
         try { Mo = dispatch(page, o.res, S, [], cvId); } catch (e) { Mo = null; }
-        if (!Mo || Mo.kind !== M.kind) return;
+        if (!Mo || Mo.kind !== M.kind) { left.push({ id: o.id, why: 'this view has no lines to lay on' }); return; }
+        const kx = unitRatio(Mo.xUnit, M.xUnit), ky = unitRatio(Mo.yUnit, M.yUnit);
+        if (kx === null || ky === null) { left.push({ id: o.id, why: ky === null ? 'in ' + Mo.yUnit + ', not ' + M.yUnit : 'against ' + Mo.xUnit + ', not ' + M.xUnit }); return; }
+        const scale = (v, k2) => (ok(v) ? v * k2 : v);
+        let found = 0;
         Mo.series.forEach((s) => {
-          const chan = s.color === '--trace-l' ? 'L' : s.color === '--trace-r' ? 'R' : null;
-          if (!chan || !chOn(chan) || (s.type !== 'line' && s.type !== 'cols') || (s.width || 1) < 1.3) return;
-          under.push(Object.assign({}, s, { color: OVC[k % 4], width: chan === 'L' ? 1.2 : 1, dash: OVD[k % 4], alpha: chan === 'L' ? 1 : 0.5, dots: false }));
+          // a data line: a channel's (at the width a channel's line is drawn), or one a model marks as data (s.data:
+          // 'L', 'R' or 'pair', e.g. a balance, or an outline drawn thinner); never a reference, limit or faint extra
+          const chan = s.data || (s.color === '--trace-l' ? 'L' : s.color === '--trace-r' ? 'R' : null);
+          if (!chan || (s.type !== 'line' && s.type !== 'cols') || (!s.data && (s.width || 1) < 1.3)) return;
+          if (s.type === 'cols' && (kx !== 1 || ky !== 1)) return;                 // columns are dB: never converted
+          found++;
+          if (chan !== 'pair' && !chOn(chan)) return;
+          const pts = s.pts && (kx !== 1 || ky !== 1) ? s.pts.map((p) => [scale(p[0], kx), scale(p[1], ky)]) : s.pts;
+          under.push(Object.assign({}, s, { pts, color: OVC[k % 4], width: chan === 'R' ? 1 : 1.2, dash: OVD[k % 4], alpha: chan === 'R' ? 0.5 : 1, dots: false }));
         });
+        if (!found) left.push({ id: o.id, why: 'this view has no lines to lay on' });
       });
       M.series = under.concat(M.series);
+      if (left.length) M.ovLeftOut = left;
     }
     return M;
   }
@@ -1951,7 +1985,7 @@
     const res = r ? r.results : null;
     const played = playedOf(res);
     const legend = [];
-    const rel = page === 'fr' && S.ref === 'Right input';
+    const rel = page === 'fr' && S.ref === 'Right input' && !(res && res.referenceMissing);     // a reference that read nothing: no L over R
     if (rel) legend.push(`<span class="legend on"><span class="swatch" style="border-color: var(--trace-l)"></span>IN L over IN R</span>`);
     else ['L', 'R'].forEach((c) => {
       const on = chOn(c);
@@ -1962,7 +1996,8 @@
     (QA.S.server.overlays[page] || []).forEach((id, k) => {
       const run = QA.runs().find((x) => x.id === id) || { id };
       const loaded = QA.S.overlayData[id] && QA.S.overlayData[id].res;
-      legend.push(`<button type="button" class="legend on" data-act="overlay-remove" data-id="${esc(id)}" title="Remove this overlay"><span class="swatch" style="border-color: var(${OVC[k % 4]})"></span>${esc(ovLabel(run))}${loaded ? '' : ' …'} ✕</button>`);
+      const off = M && M.ovLeftOut ? M.ovLeftOut.find((x) => x.id === id) : null;            // in the legend, not on the graph: said why
+      legend.push(`<button type="button" class="legend on" data-act="overlay-remove" data-id="${esc(id)}" title="Remove this overlay"><span class="swatch" style="border-color: var(${OVC[k % 4]})"></span>${esc(ovLabel(run))}${off ? ' (not drawn here: ' + esc(off.why) + ')' : ''}${loaded ? '' : ' …'} ✕</button>`);
     });
     let views = '';
     const seg = (key, opts) => `<div class="seg" role="group" aria-label="Graph">${opts.map((o) => `<button type="button" data-set="${page}.${key}" data-v="${esc(o)}" class="${S[key] === o ? 'on' : ''}" aria-pressed="${S[key] === o}">${esc(o)}</button>`).join('')}</div>`;

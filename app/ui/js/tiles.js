@@ -375,7 +375,8 @@
         const on = C && pl.indexOf(c) >= 0;
         return row(c, on ? fn(c) : DASH, unit, on && subFn ? subFn(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
       });
-      const rel = S.ref === 'Right input';
+      // what the run read against (a reference that read no signal fell back to the generator, and says so); the setting before a run
+      const rel = res ? res.reference === 'Right input' || !!res.referenceMissing : S.ref === 'Right input';
       const mt = res && res.match;
       const tiles = [];
       const LP = res && res.loop;
@@ -402,7 +403,8 @@
       }
       // the part of 20 Hz – 20 kHz the points cover, which the flatness, the match and the coherence are read over (a run from before it was kept: the band)
       const fb = res && res.flatSpan ? QA.hzShort(res.flatSpan[0]) + ' – ' + QA.hzShort(res.flatSpan[1]) : '20 Hz – 20 kHz';
-      if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt && ok(mt.bandMaxDb) ? 'largest ' + sg(-mt.bandMaxDb, 4) + ' dB, ' + fb : '')], 'Right input as reference'));
+      if (rel && res && res.referenceMissing) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', DASH, '', res.referenceMissing)], 'Right input as reference · the readings are against the generator'));
+      else if (rel) tiles.push(tile('L over R at 1 kHz', 'frmatch', [row('L/R', mt ? sg(-mt.at1kDb, 4) : DASH, 'dB', mt && ok(mt.bandMaxDb) ? 'largest ' + sg(-mt.bandMaxDb, 4) + ' dB, ' + fb : '')], 'Right input as reference'));
       else tiles.push(tile('Gain at 1 kHz', 'gain', lr((c) => sg(C[c].gain1k, 3), 'dB'), res ? 'Against the generator at ' + m(res.level, 1) + ' dBV' : 'Run to measure'));
       tiles.push(retakeTile(res, 'Hz'));                    // stepped: a point retaken or left out, near the top, since it shapes the curve
       const cn = (k) => (!k || k.hz === null || k.hz === undefined ? DASH : (k.beyond ? (k.hz < 1000 ? '<' : '>') : '') + QA.hzShort(k.hz));
@@ -799,14 +801,18 @@
       const p = on ? fn(c) : [DASH, ''];
       return row(c, p[0], p[1], p[2] !== undefined ? p[2] : on && sub ? sub(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
     });
-    const mark = (c, pct) => { const x = C[c].outAt[pct]; return x === null || x === undefined ? [DASH, '', 'not reached in this sweep'] : parts(x); };
+    // a dash says which it is: over the mark from the first step (passed below the sweep), or never reached in it
+    const over = (c, pct) => (C[c].outAtWhy || {})[pct] === 'over';
+    const mark = (c, pct) => { const x = C[c].outAt[pct]; return x === null || x === undefined ? [DASH, '', over(c, pct) ? 'over ' + pct + ' % from the first step' : 'not reached in this sweep'] : parts(x); };
+    const overAt = (c) => ['3', '10'].filter((p) => C[c].outAt[p] == null && over(c, p));
+    const anyOver = C && ['L', 'R'].some((c) => C[c] && pl.indexOf(c) >= 0 && overAt(c).length);
     const steps = res ? res.steps : [];
     const plan = QA.stepPoints(settings.tvl, 'tvl');
     const one = U === 'W' ? '1 W' : '1 V';
     return [
       tile('Output at 1 % THD+N', 'outat', lr((c) => mark(c, '1')), res ? 'Where THD+N first rises through 1 % · ' + QA.hzShort(res.freq) : 'Run to measure', { menus: menus('tvl', S) }),
-      tile('At 3 % and 10 %', 'outat', lr((c) => { const t = (x) => (x === null || x === undefined ? '—' : parts(x).join(' ')); return [t(C[c].outAt['3']) + ' / ' + t(C[c].outAt['10']), '']; },
-        null), res ? 'Where THD+N rises through 3 % / 10 % · —: not reached' : ''),
+      tile('At 3 % and 10 %', 'outat', lr((c) => { const t = (x) => (x === null || x === undefined ? '—' : parts(x).join(' ')); const o = overAt(c); return [t(C[c].outAt['3']) + ' / ' + t(C[c].outAt['10']), '', o.length ? 'over ' + o.join(' % and ') + ' % from the first step' : '']; },
+        null), res ? 'Where THD+N rises through 3 % / 10 % · —: not reached' + (anyOver ? ', or over from the first step where said' : '') : ''),
       tile('THD+N at ' + one, 'thdnone', lr((c) => [m(C[c].thdnAtOne, 1), C[c].thdnAtOne === null ? '' : 'dB'], (c) => (C[c].thdnAtOne === null ? 'outside the sweep' : QA.pct(C[c].thdnAtOne))), U === 'W' ? 'Into ' + (d.loadOhms || d.R) + ' Ω' : 'At the output'),
       tile('Worst THD+N', 'worst', lr((c) => [m(C[c].worstTopThdn, 1), 'dB'], (c) => QA.pct(C[c].worstTopThdn), v), res && res.stopReason === 'thdn' ? 'Short of the step that stopped the sweep' : (C && (C.L || C.R) && (C.L || C.R).worstTopWindow ? 'Over ' + (C.L || C.R).worstTopWindow : 'Every step'), { verdict: v }),
       tile('Largest output', 'maxout', lr((c) => parts(C[c].maxOut)), res && d.gainDb ? 'Gain at the probe ' + Object.keys(d.gainDb).map((c) => sg(d.gainDb[c], 2)).join(' / ') + ' dB' : ''),

@@ -268,9 +268,11 @@ def test_the_quasi_peak_meter_meets_aes6_s_calibration_and_the_imd_gate_follows_
     assert abs(B[10] - 21) <= 3 and abs(B[30] - 62) <= 6 and abs(B[60] - 90) <= 6 and 96 <= B[100] <= 110     # the 100 ms pulse: 8 % high through this weighting
     assert F.peak_stat(weighted(pulses(100)), "qp", fd) == pytest.approx(F.quasi_peak(weighted(pulses(100)), fd))
     assert F.PEAKS["Quasi-peak meter (IEC 60386 Method 2)"] == "qp"
-    # the IMD gate: 6 dB for a few products, about 8 dB for SMPTE's 12 pairs, and about 1 clean run in 100 lets noise through
-    assert 6.5 < 10 * math.log10(1 + I.seen_gate(8)) < 7.8 and 10 * math.log10(1 + I.seen_gate(24)) == pytest.approx(8.0, abs=0.7)   # 1 % of clean runs, whatever the count
-    assert I.seen_gate(24) > I.seen_gate(8)
+    # the IMD gate: about 10.3 dB for SMPTE's 12 pairs on two channels, 12 dB across a 21-step sweep, so that about 1
+    # clean measurement in 1000 lets noise through, whatever the count (32 clean bins beside each product)
+    assert 10 * math.log10(1 + I.seen_gate(48)) == pytest.approx(10.3, abs=0.3)
+    assert 10 * math.log10(1 + I.seen_gate(24 * 42)) == pytest.approx(12.2, abs=0.3)
+    assert I.seen_gate(24) > I.seen_gate(8) and 10 * math.log10(1 + I.seen_gate(3)) > 8.0
 
 
 def test_the_recipes_resolve_the_gain_a_step_before_measured_and_the_phono_recipe_grades_s_n():

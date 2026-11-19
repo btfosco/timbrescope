@@ -398,3 +398,128 @@ def test_a_working_device_at_a_very_low_tone_runs_and_its_trim_counts_the_harmon
     assert d["achievedDbv"] == pytest.approx(0.0, abs=0.05) and d["shortDb"] < E.TRIM_SHORT_DB
     assert d["thdnDb"] == pytest.approx(-58.7, abs=1.0)     # 12 V soft clip at 1 V: H3 -59 dB, at 6 Hz
     assert not any(x["code"] in ("clipping", "short") for x in E.run_flags("thd", r))
+
+
+def bench_bal(gain_db, **kw):
+    """A simulated device wired balanced, both channels, with no settling wait (as the audit's probes run it)."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=gain_db, **kw)
+    qa = QA403(fake, settle_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa, fake
+
+
+def test_a_level_sweeps_overloaded_step_is_left_out_of_its_summaries():
+    """sweeps2-8: a clean device (10 dB, no distortion) on a fixed +6 dBV input range, whose last step clips the
+    analyzer's own input: that step read the worst THD+N -23.6 dB, THD+N at 0 dBV and the verdict, and set at the
+    output the sweep refined its marks with clipped steps after the overload stop and read 1 % at 2.19 V."""
+    qa, fake = bench_bal(10.0)
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"from": -20.0, "to": 0.0, "step": 2.0, "range": 6, "floor": "Off"}})
+    r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
+    over = [st for st in r["steps"] if st["overloaded"]]
+    assert over and r["stopReason"] == "overload"
+    L = r["channels"]["L"]
+    assert L["worstTopThdn"] < -95.0                                        # the device's, not the clipping's -23.6 dB
+    assert L["thdnAt"]["0"]["dbv"] not in [st["dbv"] for st in over]
+    v = E.verdict("tvl", r, {"tvl": -85.0})
+    assert v["pass"] and all(x < -95.0 for x in v["values"].values())
+    assert any("overloaded step" in ch["text"] and "left out" in ch["text"] and "−2.0 dBV" in ch["text"] for ch in r["checks"])
+    qa.close()
+
+    qa, fake = bench_bal(10.0)
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"drive": "Output volts", "fromV": 0.3, "toV": 3.0, "step": 2.0, "range": 6, "floor": "Off"}})
+    raw = E.acquire_tvl(E.Ctx(qa, s))
+    r = E.analyse_tvl(raw, s)
+    L = r["channels"]["L"]
+    assert r["stopReason"] == "overload" and raw.meta["refined"] == 0      # no refining after an overload stop
+    assert [st["overloaded"] for st in r["steps"]].index(True) == len(r["steps"]) - 1
+    assert L["outAt"]["1"] is None and L["outAt"]["3"] is None              # no clipping read from the analyzer's
+    assert L["worstTopThdn"] < -95.0 and "1 % THD+N at" not in r["summary"]
+    assert any("overloaded step, the generator at" in ch["text"] and "the 1, 3 and 10 % marks" in ch["text"] for ch in r["checks"])
+    qa.close()
+
+
+def test_the_worst_short_of_the_stop_leaves_out_the_refining_steps_over_the_stop():
+    """sweeps2-2: set at the output with a 1 % stop, an amplifier clean until it clips: the refining steps played after
+    the stop, between the last clean step and the one that stopped it, are mostly over 1 %, and the loudest of them
+    (3.15 %) was graded as the worst THD+N short of the stop; the stop words named the step by the order played (step 9)
+    where the table shows it as row 17."""
+    import re
+    qa, fake = bench_bal(20.0, dut_clip_v=8.0, dut_knee=0.95)
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"drive": "Output volts", "fromV": 1.0, "toV": 8.0, "step": 2.0, "stopAt": 1, "floor": "Off"}})
+    raw = E.acquire_tvl(E.Ctx(qa, s))
+    r = E.analyse_tvl(raw, s)
+    L = r["channels"]["L"]
+    assert r["stopReason"] == "thdn" and raw.meta["refined"] > 0
+    refining = [st for st in r["steps"] if st.get("refine")]
+    assert refining and any(st["L"]["thdn"] > -40.0 for st in refining)  # refining steps over the stop were played
+    assert L["worstTopThdn"] is not None and L["worstTopThdn"] <= -40.0    # none of them is graded
+    assert L["outAt"]["1"] is not None                                      # the marks still use them
+    stop = [i for i, st in enumerate(r["steps"]) if st.get("stop")]
+    assert len(stop) == 1 and r["steps"][stop[0]]["dbv"] == max(st["dbv"] for st in r["steps"])
+    assert re.search(r"\bstep (\d+)\b", r["stopped"]).group(1) == str(stop[0] + 1)
+    v = E.verdict("tvl", r, {"tvl": -39.0})
+    assert v["metric"] == "Worst THD+N, short of the stop" and v["pass"]
+    qa.close()
+
+
+def test_the_worst_short_of_the_stop_keeps_the_sweep_s_own_steps_over_the_stop_limit():
+    """Only refining steps over the stop limit are left out. The sweep's own steps count, over the limit or not: the
+    stop lets a reading falling through noise pass, and it is the worst the channel read."""
+    row = lambda lv, t, **k: dict({"dbv": lv, "overloaded": False, "L": {"thdn": t, "thd": t - 1}}, **k)   # noqa: E731
+    steps = [row(-10, -20.0), row(-8, -29.0), row(-7, -31.0, refine=True), row(-6.5, -29.5, refine=True), row(-6, -20.0, stop=True)]
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 3)] == [-10, -8, -7]      # 3 % is -30.46 dB
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10, -8, -7, -6.5]
+    steps[2]["L"]["thd"] = -10.0                                            # THD over the limit counts, as the stop watches it
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10, -8, -6.5]
+    assert E._short_of_stop(steps[-1:], "L", -6, 3) == []                   # stopped at its first step: nothing short of it
+
+
+def test_a_run_kept_before_its_steps_were_marked_leaves_out_the_steps_at_the_top_over_the_stop():
+    """With no marks to tell the refining steps by, the run of steps at the top over the stop limit is left out; where
+    that would leave none, every step short of the stop counts."""
+    steps = [{"dbv": lv, "overloaded": False, "L": {"thdn": t, "thd": t - 1}} for lv, t in ((-10, -30.0), (-8, -29.0), (-6, -20.0))]
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 3, marked=False)] == [-10, -8]
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10, marked=False)] == [-10, -8]
+    steps[1]["L"]["thd"] = -10.0                                            # THD over the limit counts, as the stop watches it
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10, marked=False)] == [-10]
+
+
+def test_a_channel_over_the_stop_limit_at_every_step_is_graded_by_its_own_worst():
+    """Hum on the left input keeps its THD+N over the 1 % stop from the first step, falling as the level rises (which
+    the stop lets pass) until the device clips: the left channel's worst short of the stop is what it read, and a limit
+    it is over fails the run. It read no worst at all, and the clean right channel alone passed the run."""
+    from qa403 import protocol as P
+
+    class LeftHum(FakeAnalyzer):
+        def _process(self, out, delay, started, frames_before, rng):
+            d2 = {k: v.copy() for k, v in delay.items()}
+            hum, self.hum = self.hum, []
+            clean = super()._process(out, d2, started, frames_before, rng)
+            self.hum = hum
+            noisy = super()._process(out, delay, started, frames_before, rng)
+            return P.interleave_in(P.deinterleave_in(noisy)[0], P.deinterleave_in(clean)[1])
+    fake = LeftHum(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=8.0, dut_knee=0.95, hum=[(60.0, 0.12)])
+    qa = QA403(fake, settle_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"drive": "Output volts", "fromV": 1.0, "toV": 10.0, "step": 2.0, "stopAt": 1, "floor": "Off"}})
+    r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
+    own = [st for st in r["steps"] if not st.get("refine") and not st.get("stop")]
+    assert r["stopReason"] == "thdn" and len(own) >= 3 and all(st["L"]["thdn"] > -40.0 for st in own)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["worstTopThdn"] == pytest.approx(max(st["L"]["thdn"] for st in own)) and L["worstTopThdn"] > -20.0
+    assert R["worstTopThdn"] <= -40.0
+    v = E.verdict("tvl", r, {"tvl": -30.0})
+    assert v["pass"] is False and v["perChannel"] == {"L": False, "R": True}
+    assert not any("No worst THD+N" in k["text"] for k in r["checks"])
+    qa.close()
+
+
+def test_a_mark_passed_below_the_first_step_is_told_from_one_never_reached():
+    """sweeps2-23: _crossing reads None both ways; _crossing_why tells them apart."""
+    rows = lambda *t: [{"L": {"thdn": x, "level": -10.0 + i}} for i, x in enumerate(t)]   # noqa: E731
+    assert E._crossing_why(rows(-35.0, -33.0, -31.0), "L", -40.0) == "over"
+    assert E._crossing_why(rows(-80.0, -70.0, -60.0), "L", -40.0) == "never"
+    assert E._crossing_why(rows(-30.0, -50.0, -60.0), "L", -40.0) == "never"      # in the noise at first, then under
+    assert E._crossing_why(rows(-50.0, -30.0), "L", -40.0) is None and E._crossing(rows(-50.0, -30.0), "L", -40.0) is not None

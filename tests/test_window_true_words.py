@@ -255,3 +255,30 @@ def test_the_ratio_and_threshold_tile_gives_the_knee_s_output_beside_its_input(a
         r["results"]["channels"][ch]["dynamics"] = {"kind": "compression", "ratio": 4.0, "thresholdIn": -20.0, "thresholdOut": -14.5}
     t = tiles(tmp, c, ctl, "tvl", r)["Ratio and threshold"]
     assert t[0][0] == "L 4.00 : 1 compresses above −20.0 dBV in (−14.5 dBV out)", t
+
+
+def test_a_mark_over_from_the_first_step_says_so_not_that_it_was_not_reached(app):
+    """sweeps2-23: set at the output, 0.5 to 2 V, a device at 1.77 % THD+N on the first step: 'Output at 1 % THD+N —
+    not reached in this sweep', and the summary offered the largest output as if the device stayed under 1 % up to it."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP, distortion=(0.05, 0.0))
+    c.set(tvl={"drive": "Output volts", "fromV": 0.5, "toV": 2.0, "step": 2.0, "floor": "Off"})
+    c.run("tvl", wait=True)
+    r = c.results("tvl")
+    res = r["results"]
+    L = res["channels"]["L"]
+    assert res["steps"][0]["L"]["thdn"] > -40.0 and L["outAt"]["1"] is None
+    assert L["outAtWhy"]["1"] == "over" and L["outAtWhy"]["10"] == "never"
+    assert "over 1 % THD+N from the first step" in res["summary"] and "largest output" not in res["summary"]
+    t = tiles(tmp, c, ctl, "tvl", r)
+    rows, foot = t["Output at 1 % THD+N"]
+    assert all("over 1 % from the first step" in x and "not reached" not in x for x in rows), rows
+    rows, foot = t["At 3 % and 10 %"]
+    assert all("over" not in x for x in rows) and foot.endswith("—: not reached"), (rows, foot)  # 3 % is reached, 10 % never
+    got = {row[0]: row[1:] for row in RD.readings_rows("tvl", res)}
+    assert got["Output at 1 % THD+N"][0] == "— (over from the first step)" and got["Output at 10 % THD+N"][0] == "—"
+    for ch in "LR":                                                        # a device over 3 % from the first step too
+        res["channels"][ch]["outAt"]["3"] = None
+        res["channels"][ch]["outAtWhy"]["3"] = "over"
+    rows, foot = tiles(tmp, c, ctl, "tvl", r)["At 3 % and 10 %"]
+    assert all(x.endswith("— / — over 3 % from the first step") for x in rows) and foot.endswith("or over from the first step where said"), (rows, foot)

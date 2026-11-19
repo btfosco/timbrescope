@@ -548,6 +548,67 @@ def test_a_clean_device_reads_a_noise_made_sideband_no_more_often_than_the_gate_
         assert hits <= 4, (low, hits)                            # 1 % of 300 is 3
         assert abs(float(np.mean(err))) < 0.2 and float(np.std(err)) < 0.82, (low, np.mean(err), np.std(err))
 
+def _wilson(k, n, z=3.2905):
+    """The 99.9 % Wilson interval of k in n."""
+    p, d = k / n, 1 + z * z / n
+    c, h = (p + z * z / (2 * n)) / d, z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return c - h, c + h
+
+
+@pytest.mark.parametrize("fs,n,seeds", [(48000, 65536, 2000), (96000, 32768, 2000)])
+def test_the_products_gate_lets_noise_through_at_the_rate_it_is_set_for(monkeypatch, fs, n, seeds):
+    """imd2-2: the gate's model of noise alone, checked directly: a clean SMPTE pair in white noise, one block and
+    channel (family 1), shows a noise-made product in IMD_FALSE of blocks. With the floor's scatter taken as lognormal it
+    let 1.95 % through for 1 % with the low tone 20 bins wide (96 kHz on 32k), and 2 to 2.5 times the rate asked at
+    the 0.1 % a measurement it is now set for."""
+    f1n, f2n, ratio = I.STANDARDS["SMPTE"]
+    f1, f2 = signals.bin_centred(f1n, fs, n), signals.bin_centred(f2n, fs, n)
+    t = np.arange(n) / fs
+    a1, a2 = I.amplitudes(-6.0, ratio)
+    clean = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
+    noise = [1e-6 * np.random.default_rng(1000 + k).standard_normal(n) for k in range(seeds)]
+    for rate in (0.05, 0.01):
+        monkeypatch.setattr(I, "IMD_FALSE", rate)
+        hits = sum(I.analyse_block(clean + w, fs, "SMPTE", f1, f2, "Sidebands", None, "one", None, "volts")["imd"] is not None
+                   for w in noise)
+        lo, hi = _wilson(hits, seeds)
+        assert lo <= rate <= hi, (fs, n, rate, hits)
+
+
+def test_the_products_gate_holds_across_the_whole_measurement():
+    """imd2-2: the gate is set for IMD_FALSE (0.1 %) a measurement, every product, channel and step counted: it rises
+    with the tests made and with fewer clean bins beside a product, and a sweep's steps are gated harder than one run."""
+    assert I.IMD_FALSE <= 0.001
+    assert I.seen_gate(24 * 42) > I.seen_gate(24 * 2) > I.seen_gate(24)
+    assert I.seen_gate(24, noise_bins=8) > I.seen_gate(24, noise_bins=16) > I.seen_gate(24, noise_bins=32)
+    one, _ = run(qa_with(seed=3), std="SMPTE", level=-6.0, fft=32768)
+    swept, _ = run(qa_with(seed=3), std="SMPTE", mode="Sweep", step=2.0, fft=32768, **{"from": -40.0, "to": 0.0})
+    assert len(swept["steps"]) == 21
+    assert swept["channels"]["L"]["seenDb"] > one["channels"]["L"]["seenDb"] + 1.0
+    for r in (one, swept):                                     # the largest gate used, and each product's own
+        for st in r["steps"]:
+            gates = [p["seenDb"] for p in st["L"]["products"]]
+            assert all(g is not None for g in gates) and st["L"]["seenDb"] == max(gates)
+
+
+def test_a_clean_loopback_shows_no_noise_made_imd_figure():
+    """imd2-2: on the simulated analyzer's clean loopback (no distortion at all), SMPTE runs and default level sweeps
+    showed a noise-made IMD figure in 2 to 3 % of single runs and a third to a half of sweeps (-40 to 0 dBV in 2 dB)."""
+    def qa_with(seed):
+        qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed), relock_s=0, settle_s=0.0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        return qa
+    shown = 0
+    for seed in range(1, 101):
+        r, _ = run(qa_with(seed), std="SMPTE", level=-6.0, fft=32768)
+        shown += any(r["channels"][c]["imd"] is not None for c in "LR")
+    assert shown <= 1, shown                                   # 0.1 % a run: 1 of 100 at the most
+    for seed in range(1, 13):
+        r, _ = run(qa_with(seed), std="SMPTE", mode="Sweep", step=2.0, fft=32768, **{"from": -40.0, "to": 0.0})
+        assert all(r["channels"][c]["worst"] is None for c in "LR"), (seed, r["summary"])
+
+
 def test_the_imd_bound_is_the_detection_threshold_summed_as_the_reading_is():
     """A36: '<' showed the plain noise sum, 4.8 to 7.8 dB under what could hide there; an unseen partner was dropped."""
     fs, n = 48000, 65536
@@ -559,9 +620,17 @@ def test_the_imd_bound_is_the_detection_threshold_summed_as_the_reading_is():
     v = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "volts")
     p = I.analyse_block(x, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "powers")
     assert v["imd"] is None and p["imd"] is None
-    seen_x = 10 ** (v["seenDb"] / 10) - 1                                                      # the gate used for this product count (C5)
-    assert seen_x >= I.SEEN and v["bound"] == pytest.approx(v["floor"] + 10 * math.log10(2 * seen_x), abs=0.3)     # pairs as voltages: gate x, and 2 x for the pair
-    assert p["bound"] == pytest.approx(p["floor"] + 10 * math.log10(10 ** (p["seenDb"] / 10) - 1), abs=0.3)      # powers: the gate used, once
+    # each product's own gate (C5, imd2-2: from the tests the measurement makes and the clean bins beside it) times its
+    # floor: the products' thresholds, net powers against the high tone
+    thr = {}
+    for q in v["products"]:
+        g = 10 ** (q["seenDb"] / 10) - 1
+        assert g >= I.SEEN and q["seenDb"] <= v["seenDb"]
+        thr.setdefault(q["order"], []).append(g * 10 ** (q["floorDbc"] / 10))
+    volts = sum(sum(math.sqrt(a) for a in lst) ** 2 for lst in thr.values())                  # pairs as voltages, orders as powers
+    powers = sum(a for lst in thr.values() for a in lst)
+    assert v["bound"] == pytest.approx(10 * math.log10(volts), abs=0.3)
+    assert p["bound"] == pytest.approx(10 * math.log10(powers), abs=0.3)                       # powers: each gate once
     # one sideband of a pair seen, the other just under the gate: the pair's voltage sum keeps the partner's net power
     y = x + 0.2 * 2 * 10 ** (-60 / 20) * 0.5 * (np.cos(2 * np.pi * (f2 - f1) * t) * 1.0 + np.cos(2 * np.pi * (f2 + f1) * t) * 0.0)
     one = I.analyse_block(y, fs, "SMPTE", f1, f2, "Sidebands", 5, "one", None, "volts")

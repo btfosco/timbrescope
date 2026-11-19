@@ -5451,12 +5451,15 @@ class Controller:
         if base is None:
             return
         # a failed mark no longer loses the baseline (everything that compares with the analyzer's own needs one): it
-        # is kept, flagged with what failed, and the readings against the published figures go with it
-        failed = [m for m in ("noise", "thd") if not (rows[m].get("verdict") or {}).get("pass")]
-        base["flags"] = failed
+        # is kept, flagged with what failed (its step's limit, or a mark against the published figures: a step whose
+        # limit was read otherwise, or loosened, mustn't keep a noisy loopback unflagged), and the marks go with it
         base["marks"] = BL.marks(steps)
+        marked = {"noise": ("noise ",), "thd": ("THD ", "THD+N ")}
+        failed = [m for m in ("noise", "thd") if not (rows[m].get("verdict") or {}).get("pass")
+                  or any(not mk["pass"] for mk in base["marks"] if mk["what"].startswith(marked[m]))]
+        base["flags"] = failed
         if failed:
-            self._log("job", "Baseline kept, flagged: the analyzer's {} failed its limit, so this may not be what a healthy analyzer on "
+            self._log("job", "Baseline kept, flagged: the analyzer's {} failed its limit or its mark, so this may not be what a healthy analyzer on "
                              "good cables reads. Readings set against it will say so.".format(" and ".join({"noise": "noise", "thd": "distortion"}[m] for m in failed)),
                       job=job.id)
         rec = self.analyzer_record(qa)
@@ -6080,7 +6083,7 @@ class Controller:
                     self._driver_from(qa)              # a change made while it ran reaches the driver now
                 job.done.set()
                 if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing" and not job.asked:
-                    self._start_idle()
+                    self._start_idle(job)
                 self._bump()
 
     def _pause(self, job: Job, qa, out_wiring: str, text: str, info: dict, rearm: bool = True) -> None:
@@ -6454,9 +6457,62 @@ class Controller:
         g = s["thd"]
         return (g.get("wave"), g.get("freq"), g.get("level"), g.get("round"), E.drive_key("thd", s), self.hookup_key_of(s))
 
-    def _start_idle(self) -> None:
-        """Generator between runs, Keep playing: the Level & distortion tone carries on."""
-        if self.qa is None or self.settings["thd"]["wave"] != "Sine" or self.hookup is None or self.hookup["key"] != self._hookup_key():
+    def _idle_refusal(self, job: Job) -> Optional[str]:
+        """(the lock held) Why the tone between runs may not follow this finished job, in words, or None: it follows only
+        a Level & distortion run that played its sine, at the tone the page has now, where Level & distortion may play now
+        (_need_tone_ok: the jig, the hookup, 384 kHz, the ceiling, the attenuator, a level set at the output), and only when
+        that run showed nothing past the load's rating, a divider's limit or the analyzer's inputs' (engine.parts_checks)."""
+        if self.settings["session"].get("dut") == "jig":
+            return "the impedance jig is connected"
+        last = job.results[-1] if job.results else None
+        if last is None or last.get("cancelled"):
+            return "the job made no run"
+        if last.get("measurement") != "thd":
+            return f"the run before it was {ST.TITLES.get(last.get('measurement'), last.get('measurement'))}"
+        try:
+            rec = self.session.run_record(last["runId"])
+            snap = rec["settings"]
+        except Exception:
+            return "the Level & distortion run before it can't be read"
+        if not E.needs_tone("thd", snap) or self.settings["thd"]["wave"] != "Sine":
+            return "Level & distortion's signal isn't a sine"
+        if self._idle_tone(snap) != self._idle_tone(self.settings):
+            return ("the Level & distortion run before it played another tone than its page has now, or on another hookup")
+        try:
+            self._need_tone_ok("thd")
+        except ApiError as e:
+            if e.code == "hookup_not_confirmed":
+                return "the hookup isn't confirmed"
+            if e.code == "capture_only":
+                return "384 kHz is capture only"
+            first = (e.message or e.code).split(". ")[0].rstrip(". ")
+            return first[:1].lower() + first[1:]
+        try:
+            raw = self.session.raw(last["runId"])
+            reach = (getattr(raw, "meta", None) or {}).get("reach")
+            res = rec.get("results") or {}
+            inputs = E.input_peak_checks(reach, res.get("overloaded") is True)
+            parts = E.parts_checks(res, snap, E.raw_top_dbv(raw), reach)
+        except Exception:
+            return "the Level & distortion run before it can't be read"
+        if inputs:
+            return "the run's level took the analyzer's inputs past their limit"
+        if any(k.get("level") == "bad" for k in parts):
+            return "the run's level took the output past " + (E.parts_limit(snap)[1] or "what the bench's parts take")
+        if parts:
+            return "whether the run's level stayed within " + (E.parts_limit(snap)[1] or "the bench's parts' ratings") + " can't be told"
+        return None
+
+    def _start_idle(self, job: Job) -> None:
+        """Generator between runs, Keep playing: after a Level & distortion run, its tone carries on (_idle_refusal says
+        when it doesn't, and the log says why)."""
+        if self.qa is None:
+            return
+        why = self._idle_refusal(job)
+        if why:
+            self._log("outputs", f"The tone between runs wasn't started: {why}.", job=job.id)
+            return
+        if self.settings["thd"]["wave"] != "Sine" or self.hookup is None or self.hookup["key"] != self._hookup_key():
             return
         if self.qa.capture_only:                        # 384 kHz: nothing plays, between runs either
             return
@@ -6551,17 +6607,24 @@ class Controller:
                 ovs.append((oid + (" · " + orec["name"] if orec.get("name") else "") + (" · " + orec["nest"]["label"] if orec.get("nest") else ""),
                             self.run_results(oid)["results"]))
             if stamp is True:
-                stamp = (f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}" + ("".join(" + " + o[0] for o in ovs))
-                         + f" · {self.session.name}")
+                # the overlays named are the ones drawn: render_png hands the stamp their labels
+                head, name = f"{rec.get('created', '')[:16].replace('T', ' ')} · {rid}", self.session.name
+                stamp = ((lambda drawn: head + "".join(" + " + d for d in drawn) + f" · {name}") if ovs else f"{head} · {name}")
             elif stamp is False:
                 stamp = None
         out.mkdir(parents=True, exist_ok=True)
+        done = []
         png = render_png(meas, res, settings, view=key, width=width, height=height, theme=theme,
                          annotations=rec.get("annotations"), overlays=ovs, zoom=zoom if isinstance(zoom, dict) else None,
-                         title=title, stamp=stamp)
+                         title=title, stamp=stamp, overlays_out=done)
         p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(i for i in ov_ids if i != rid) if ovs else ''}.png"
         p.write_bytes(png)
-        return {"path": str(p), "bytes": len(png)}
+        ids = [i for i in ov_ids if i != rid]
+        answer = {"path": str(p), "bytes": len(png)}
+        if ovs:
+            answer["overlays"] = {"drawn": [i for i, (_, ok, _w) in zip(ids, done) if ok],
+                                  "leftOut": [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if not ok]}
+        return answer
 
     # -- a run's recording as a WAV file -------------------------------------------------------------------------------
     @staticmethod

@@ -126,6 +126,70 @@ def test_the_tone_between_runs_carries_on_through_other_changes(ctl):
     ctl.outputs_off()
 
 
+# -- the tone between runs follows only a Level & distortion run, never on the jig nor past a rating (safety2-8) ------
+
+@pytest.fixture
+def bench(tmp_path):
+    """A demo controller on a given simulated device, Keep playing set, the hookup confirmed."""
+    made = []
+
+    def make(device, patch=None):
+        c = Controller(Store(tmp_path / str(len(made)), config_dir=tmp_path / f"cfg{len(made)}"), demo=True, fake_realtime=False)
+        made.append(c)
+        c.new_project("Idle")
+        c.patch_settings({"analyzer": {"demoDevice": device, "settle": 0.1, "idle": "Keep playing"}})
+        if patch:
+            c.patch_settings(patch)
+        c.connect()
+        confirm(c)
+        return c
+    yield make
+    for c in made:
+        c.outputs_off()
+        c.shutdown()
+
+
+def silent_after(c, meas, because):
+    j = c.wait_job(c.run(meas)["id"], 180)
+    assert j["state"] == "done", j
+    assert c.idle is None and c.status()["outputOn"] is None and not c.qa.armed
+    said = [x["text"] for x in c.log() if x["kind"] == "outputs" and "tone between runs wasn't started" in x["text"]]
+    assert said and because in said[-1], said
+    return j
+
+
+def test_no_tone_between_runs_after_an_impedance_run_on_the_jig(bench):
+    c = bench("Loudspeaker driver", {"imp": {"level": -20.0, "len": 65536}})
+    assert c.settings["session"]["dut"] == "jig"
+    silent_after(c, "imp", "the impedance jig is connected")
+
+
+def test_no_tone_between_runs_after_a_run_that_played_nothing(bench):
+    c = bench("Push-pull amp", {"session": {"loadWatts": 5.0}, "noise": {"fft": 8192}})
+    silent_after(c, "noise", "the run before it was Noise & hum")
+
+
+def test_no_tone_between_runs_after_a_maximum_output_search(bench):
+    c = bench("Push-pull amp", {"maxout": {"fft": 8192}})
+    silent_after(c, "maxout", "the run before it was Maximum output")
+
+
+def test_the_tone_between_runs_follows_a_level_and_distortion_run_at_its_level(bench):
+    c = bench("Loopback", {"thd": {"fft": 8192, "level": -20.0, "range": "Auto"}})
+    j = c.wait_job(c.run("thd")["id"], 120)
+    assert j["state"] == "done"
+    assert c.idle is not None and c.idle.running and c.qa.armed
+    assert c.idle._tone[1] == pytest.approx(-20.0)
+    assert c.status()["outputOn"]
+
+
+def test_no_tone_between_runs_at_a_level_the_run_showed_too_much_for_the_load(bench):
+    c = bench("Push-pull amp", {"session": {"loadWatts": 1.0}, "thd": {"fft": 8192, "level": 0.0, "range": "Auto"}})
+    assert c.settings["session"]["load"] == 8.0
+    j = silent_after(c, "thd", "the run's level took the output past the 1 W the 8 Ω load is rated for")
+    assert any(k["level"] == "bad" and "rated for" in k["text"] for k in j["results"][-1]["checks"])
+
+
 # -- a sequence: each measurement plays only by the hookup confirmed (safety-4) -------------------------------------
 
 def test_a_sequence_plays_nothing_more_once_the_hookup_lapses(ctl, monkeypatch):
@@ -700,5 +764,92 @@ def test_the_tone_between_runs_isnt_said_to_play_once_the_analyzer_is_lost(tmp_p
             time.sleep(0.05)
         assert c.idle is not None and not c.idle.running            # still there: nothing has stopped it
         assert c.status()["outputOn"] is None and c.quit_question() is None
+    finally:
+        c.shutdown()
+
+
+# -- live: a level change while a range change waits no longer holds it off, and Stop fades out at once (safety2-9) ---
+
+def _plays_dbv(sess):
+    import math
+    g = sess._gen
+    return round(20 * math.log10(max(g.amp, 1e-9) / math.sqrt(2)), 1)
+
+
+def _stop_fades_at_once(c, sess):
+    from qa403 import live as L, protocol as P
+    fake = c.qa.transport
+    fake.stream_out, fake.keep_stream_out = [], True
+    t0 = time.monotonic()
+    c.outputs_off()
+    assert time.monotonic() - t0 < 1.0 and not sess.running and not sess.stats.stop_late
+    fl, fr = P.deinterleave_out(b"".join(fake.stream_out))
+    tail = L.TAIL_CHUNKS * P.CHUNK_FRAMES
+    assert len(fl) > tail and not any(fl[-tail:]) and not any(fr[-tail:])
+
+
+def test_live_a_level_nudge_while_auto_range_waits_lets_the_range_change(tmp_path):
+    # Range on Auto, a 20 dB device: the level is raised until the input clips, live asks for the top range, and the
+    # level is nudged once more while the stream ends for that change. It used to stay on 0 dBV for good, clipping
+    # behind a frozen reading, and Stop took 5 s to silence the tone.
+    from qa403 import protocol as P
+    c = _realtime(tmp_path, lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, dut_gain_db=20.0, realtime=True),
+                  analyzer={"settle": 0.1}, path={"mode": "Unbalanced"}, session={"dut": "device", "device": "Stage"},
+                  thd={"level": -40.0, "fft": 8192, "range": "Auto"})
+    try:
+        confirm(c)
+        c.live_start("thd")
+        assert wait_live(c)
+        lv, fake = c.live, c.qa.transport
+        t = time.monotonic() + 10
+        while time.monotonic() < t and lv.seq < 3:
+            time.sleep(0.02)
+        assert c.qa.input_range == 0 and lv.seq >= 3
+        n0 = len(fake.writes)
+        c.patch_settings({"thd": {"level": -18.0}})            # +2 dBV at the inputs: the 0 dBV range clips
+        t = time.monotonic() + 5
+        while time.monotonic() < t and lv._range_asked is None:
+            time.sleep(0.002)
+        assert lv._range_asked == 42
+        c.patch_settings({"thd": {"level": -17.5}})            # while the stream ends for the range change
+        seq0, t0 = lv.seq, time.monotonic()
+        while time.monotonic() < t0 + 2 and (P.REG_INPUT_RANGE, P.input_range_index(42)) not in fake.writes[n0:]:
+            time.sleep(0.01)
+        assert (P.REG_INPUT_RANGE, P.input_range_index(42)) in fake.writes[n0:]
+        while time.monotonic() < t0 + 4 and lv.seq < seq0 + 3:
+            time.sleep(0.02)
+        assert lv.seq >= seq0 + 3 and c.qa.input_range > 0 and not lv.session._registers      # updates come again
+        assert lv.meta["dbv"] == -17.5 and not lv.meta["overloaded"]
+        assert _plays_dbv(lv.session) == -17.5 and c.status()["outputOn"].startswith("live · 1000 Hz · -17.5 dBV")
+        _stop_fades_at_once(c, lv.session)
+    finally:
+        c.shutdown()
+
+
+def test_live_two_quick_level_changes_play_the_second_as_the_status_says(tmp_path):
+    # the first change needs another output range (the stream restarts), the second fits the range still in use: it
+    # used to go on playing -20 dBV while the status said whatever the page said next
+    c = _realtime(tmp_path, analyzer={"settle": 0.1}, path={"mode": "Unbalanced"}, thd={"level": -30.0, "fft": 8192, "range": 6})
+    try:
+        confirm(c)
+        c.live_start("thd")
+        assert wait_live(c)
+        time.sleep(1.0)
+        sess = c.live.session
+        assert c.qa.output_range == -12
+        c.patch_settings({"thd": {"level": -5.0}})
+        c.patch_settings({"thd": {"level": -20.0}})
+        t = time.monotonic() + 3
+        while time.monotonic() < t and (sess.stats.segments < 2 or sess._ending or _plays_dbv(sess) != -20.0):
+            time.sleep(0.02)
+        assert _plays_dbv(sess) == -20.0 and c.qa.output_range == -12 and not sess._registers
+        assert c.status()["outputOn"].startswith("live · 1000 Hz · -20.0 dBV")
+        c.patch_settings({"thd": {"level": -5.0}})
+        t = time.monotonic() + 3
+        while time.monotonic() < t and (sess._ending or _plays_dbv(sess) != -5.0):
+            time.sleep(0.02)
+        assert _plays_dbv(sess) == -5.0 and c.qa.output_range == -2
+        assert c.status()["outputOn"].startswith("live · 1000 Hz · -5.0 dBV")
+        _stop_fades_at_once(c, sess)
     finally:
         c.shutdown()

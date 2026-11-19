@@ -751,7 +751,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     elif m == "tvl" and d:
         u = d["unit"]
         for pct in ("1", "3", "10"):
-            rows.append([f"Output at {pct} % THD+N"] + [_fmt(((ch.get(c) or {}).get("outAt") or {}).get(pct), 4, u) for c in "LR"])
+            rows.append([f"Output at {pct} % THD+N"] + [_fmt(((ch.get(c) or {}).get("outAt") or {}).get(pct), 4, u)
+                                                         + (" (over from the first step)" if ((ch.get(c) or {}).get("outAtWhy") or {}).get(pct) == "over" else "")
+                                                         for c in "LR"])
         both("Largest output", "maxOut", 4, u); both(f"THD+N at 1 {u}", "thdnAtOne", 1, "dB")
         both("Worst THD+N, short of the stop" if r.get("stopReason") == "thdn" else "Worst THD+N, every step", "worstTopThdn", 1, "dB"); both("Gain, largest change", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
     if m == "tvl" and r.get("noiseMod"):
