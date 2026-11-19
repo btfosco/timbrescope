@@ -135,15 +135,53 @@ def periodic_wave(std: str, plan: dict, n: int, seed: int = 7) -> Tuple[np.ndarr
     return x, rms_bins
 
 
-def segments(p: np.ndarray, ks, sig: float, hz: float) -> List[dict]:
+MT_FALSE = 0.001                 # Multitone: a clean device shows noise-made products (a stretch's or the band's td, even or odd)
+                                 # this often, every test on both channels counted together; at SEEN alone a one-bin stretch
+                                 # passed noise 2 to 8 % of the time, and 19 to 47 % of clean runs showed a stretch with products
+MT_NOISE_BINS = 16               # a stretch's noise is read from this many odd bins at least, its neighbours' taken in as needed
+
+
+def f_tail(x: float, m: int, q: int) -> float:
+    """The chance that the mean of `m` rectangular bins of noise stands `x` times the mean of `q` others or more: each
+    bin's power is exponential (two degrees of freedom) and the bins of one block independent, so the ratio is F(2m, 2q),
+    whose tail is sum over j < m of C(q + j - 1, j) a^q (1 - a)^j, a = q / (q + m x)."""
+    if x <= 0:
+        return 1.0
+    m, q = max(1, int(m)), max(1, int(q))
+    a = q / (q + m * x)
+    la, lb = math.log(a), math.log1p(-a)
+    return float(min(1.0, sum(math.exp(math.lgamma(q + j) - math.lgamma(q) - math.lgamma(j + 1) + q * la + j * lb) for j in range(m))))
+
+
+@functools.lru_cache(maxsize=4096)
+def f_gate(p: float, m: int, q: int) -> float:
+    """The ratio of means (m bins over q bins of noise) that noise alone passes with chance `p`: f_tail's inverse."""
+    lo, hi = 1.0, 2.0
+    while f_tail(hi, m, q) > p and hi < 1e12:
+        lo, hi = hi, hi * 2
+    for _ in range(60):
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if f_tail(mid, m, q) > p else (lo, mid)
+    return hi
+
+
+def _mt_gate(n_tests: int, m: int, q: int) -> float:
+    """How many times the noise per bin the mean of `m` product bins must stand to count, read against `q` noise bins:
+    MT_FALSE across `n_tests`, and never less than SEEN clear as before."""
+    return max(1.0 + SEEN, f_gate(round(MT_FALSE / max(1, n_tests), 15), int(m), int(q)))
+
+
+def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2) -> List[dict]:
     """Multitone distortion against frequency: for each stretch between neighbouring tones, its gap bins read apart.
     Products land on the even bins (multiples of 4: even orders; twice an odd number: odd orders), the noise alone on
-    the odd ones; the noise per bin is taken from the odd bins of the stretch and its two neighbours, and taken off. Each
+    the odd ones; the noise per bin is taken from the odd bins of the stretch and its two neighbours (further ones too, until
+    MT_NOISE_BINS are held), and taken off. Each
     tdn and noise are the mean power per bin scaled to the stretch's whole width (as TD+N is to the band); td, even and
     odd are the products less the noise summed over the bins they can occupy (so td + noise = tdn and even + odd = td;
     scaled to the width they read 3 and 6 dB high before); against the tones' total `sig`, dB: tdn (every gap bin),
-    noise, td (null unless the products stand SEEN times the noise clear of it), even and odd (td split by order; null
-    when not clear or with no such bin)."""
+    noise, td (null unless the products' mean stands clear of the noise's by the F gate for MT_FALSE across every stretch's
+    td, even and odd and the band's, on `channels`: about 18 times for one bin, never under SEEN clear), even and odd (td
+    split by order; null when not clear or with no such bin)."""
     ks = [int(k) for k in ks]
     gaps = [np.arange(a + 1, b) for a, b in zip(ks[:-1], ks[1:])]
     quiet = [g[g % 2 == 1] for g in gaps]
@@ -151,9 +189,13 @@ def segments(p: np.ndarray, ks, sig: float, hz: float) -> List[dict]:
 
     def db(v):
         return E.num(M.db_power(v / sig), 2) if v > 0 and sig > 0 else None
+    n_tests = (len(gaps) * 3 + 3) * max(1, int(channels))      # each stretch's td, even and odd, and the band's
     for i, g in enumerate(gaps):
         w = ks[i + 1] - ks[i]
-        q = np.concatenate(quiet[max(i - 1, 0):i + 2])
+        a, b = max(i - 1, 0), i + 2
+        while sum(len(x) for x in quiet[a:b]) < MT_NOISE_BINS and (a > 0 or b < len(quiet)):
+            a, b = max(a - 1, 0), min(b + 1, len(quiet))
+        q = np.concatenate(quiet[a:b])
         nq = float(p[q].mean()) if len(q) else 0.0
         ev, od = g[g % 4 == 0], g[g % 4 == 2]
         prod = np.concatenate((ev, od))
@@ -161,10 +203,10 @@ def segments(p: np.ndarray, ks, sig: float, hz: float) -> List[dict]:
                "tdn": db(float(p[g].mean()) * w) if len(g) else None, "noise": db(nq * w), "td": None, "even": None, "odd": None}
         if len(prod):
             mp = float(p[prod].mean())
-            if mp - nq > SEEN * nq:
+            if mp > _mt_gate(n_tests, len(prod), len(q)) * nq:
                 row["td"] = db((mp - nq) * len(prod))
             for key, bins in (("even", ev), ("odd", od)):
-                if len(bins) and float(p[bins].mean()) - nq > SEEN * nq:
+                if len(bins) and float(p[bins].mean()) > _mt_gate(n_tests, len(bins), len(q)) * nq:
                     row[key] = db(float(p[bins].sum()) - nq * len(bins))
         out.append(row)
     return out
@@ -184,7 +226,7 @@ def _peak_as_sine(X: np.ndarray, bins, n: int) -> Optional[float]:
 
 
 def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float,
-                     mains: Optional[float] = None) -> dict:
+                     mains: Optional[float] = None, channels: int = 2) -> dict:
     """TD+N and the tones' levels (Multitone), or the NPR in each notch, from one block of a signal that repeats once
     per block: a rectangular window, so each bin holds only what is at its own frequency."""
     x = np.asarray(x, dtype=float)
@@ -212,16 +254,18 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         def alone(bins):
             """The products on `bins` alone, the noise taken off, summed over the bins they can occupy (not scaled to the
             band as the noise is: so TD + N = TD+N and even + odd = TD), against the tones; None unless they stand
-            SEEN times the noise clear of it (pure noise showed 'distortion alone' in 17 of 40 runs before)."""
+            clear of the noise by the gate the stretches use (SEEN at least: pure noise showed 'distortion alone' in 17
+            of 40 runs before there was one)."""
             if not len(bins) or sig <= 0:
                 return None
             mp = float(p[bins].mean())
-            return E.num(M.db_power((mp - nq) * len(bins) / sig), 3) if mp - nq > SEEN * nq else None
+            gate = _mt_gate((len(ks) * 3) * max(1, int(channels)), len(bins), len(quiet))
+            return E.num(M.db_power((mp - nq) * len(bins) / sig), 3) if mp > gate * nq else None
         out.update(noise=tdn(quiet), noiseDbv=E.num(M.db_power(nq * nb), 3) if nq > 0 else None, td=alone(gap[gap % 2 == 0]))
         gains = [M.db_power(float(p[k]) / float(r) ** 2) if p[k] > 0 else None for k, r in zip(ks, played_rms)]
         ref = gains[int(np.argmin(np.abs(ks * hz - 1000.0)))]
         rel = [g - ref for g in gains if g is not None and ref is not None]
-        out.update(imd=tdn(gap), even=alone(even), odd=alone(odd), segments=segments(p, ks, sig, hz),
+        out.update(imd=tdn(gap), even=alone(even), odd=alone(odd), segments=segments(p, ks, sig, hz, channels),
                    tones=[{"hz": E.num(k * hz, 4), "dbv": E.num(M.db_power(float(p[k])), 3) if p[k] > 0 else None,
                            "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
                    gain1k=E.num(ref, 4), flatMin=E.num(min(rel), 4) if rel else None, flatMax=E.num(max(rel), 4) if rel else None)
@@ -864,7 +908,7 @@ def npr_floor_db(x_off: np.ndarray, fs: int, pplan: Optional[dict], notches: Lis
 
 def read_block(x, fs, std, f1, f2, pplan, played_rms, crest, how: Optional[dict] = None) -> dict:
     if std in PERIODIC:
-        return analyse_periodic(x, fs, std, pplan, played_rms, crest, (how or {}).get("mains"))
+        return analyse_periodic(x, fs, std, pplan, played_rms, crest, (how or {}).get("mains"), (how or {}).get("channels", 2))
     how = how or {}
     return analyse_block(x, fs, std, f1, f2, how.get("kind"), how.get("max_order"), how.get("ref", "one"), how.get("peak_db"),
                          how.get("sum", "volts"), how.get("family", 1))
@@ -1286,6 +1330,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     played = meta.get("channels") or "LR"
     # the products' gate holds across the whole measurement: every channel and step read (a step re-read counts the sweep)
     how["family"] = max(1, len(meta["steps"]) * len([c for c in "LR" if c in played]))
+    how["channels"] = max(1, len([c for c in "LR" if c in played]))     # Multitone: its gates hold across the channels read
     load = float(meta.get("load_ohms") or 0.0)
     franges = [int(r) for r in meta.get("floor_ranges") or []]
     off: Dict[tuple, float] = {}                         # the generator off, where a step's products fall: volts squared
