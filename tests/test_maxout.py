@@ -585,6 +585,20 @@ def test_a_noisy_device_under_a_low_thd_target_gets_no_untrue_bound():
     assert any(c["text"].startswith("IN L: at 1000 Hz THD's floor (") and "a larger FFT lowers the floor" in c["text"] for c in r["checks"])
 
 
+def test_the_help_says_how_far_a_floor_over_the_target_lets_the_search_go():
+    """gate-b4-n2: the help promised a channel started under the target is never driven more than one 3 dB step past it;
+    where THD's floor lies over the target a level under that floor counts as under, and a noisy device was driven 5 dB
+    past where its THD passed 0.1 %. It says what the search keeps to, and where the floor lets it go further."""
+    import json
+    import os
+    import app as A
+    help_ = json.load(open(os.path.join(A.__path__[0], "ui", "help.json"), encoding="utf-8"))
+    para = help_["topics"]["maxout"]["paras"][0]
+    assert "one 3 dB step past the highest level it read under the target" in para
+    assert "until THD stands over its floor" in para
+    assert "at most the next level’s output" not in help_["topics"]["maxout"]["paras"][1]
+
+
 class _Uneven(FakeAnalyzer):
     """OUT R reaches the device 6 dB down (a balance control off centre): the right channel needs 6 dB more to clip."""
     def _process(self, out, delay, started, frames_before, rng):
