@@ -1639,7 +1639,7 @@ def test_the_driver_tiles_show_for_a_resonance_name_the_paired_run_and_stay_away
     # none found where a driver was typed: said, with a dash; nothing typed and no resonance: no Driver tiles at all
     res["results"]["ts"] = {"found": False, "why": "No |Z| peak with the phase crossing zero beside it between 10.5 Hz and 21.9 kHz."}
     tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
-    assert ">Driver<" in tiles and "no resonance in this range" in tiles and "No |Z| peak with the phase" in tiles
+    assert ">Driver<" in tiles and "not read" in tiles and "no resonance in this range" not in tiles and "No |Z| peak with the phase" in tiles
     res["results"]["ts"] = None
     tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
     assert "Driver" not in tiles and ">|Z| at 1 kHz<" in tiles

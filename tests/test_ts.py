@@ -331,6 +331,20 @@ def test_a_typed_dc_resistance_the_curve_contradicts_is_refused():
     assert t["found"] and any("well under the curve's lowest |Z|" in c["text"] for c in t["checks"])
 
 
+def test_a_refused_run_s_driver_row_says_not_read_not_no_resonance():
+    """A run refused for a typed Re the curve contradicts, or for a system's several resonances, has a resonance: its
+    Driver row says the parameters weren't read, with the reason, never "no resonance in this range"; the reason's
+    abbreviation keeps its capitals ("DC", not "dC"), and an ordinary first word is lowered after the colon."""
+    from app.readings import _driver_rows
+    z = LoudspeakerDriver().z(FA)
+    sysz = 6.0 + 2j * np.pi * FA * 0.05e-3 + _res(FA, 14.0, 70.0, 1.0) + _res(FA, 24.0, 2500.0, 1.2)
+    for zz, re, word in ((z, 8.0, "not read: DC resistance typed as 8 Ω"), (sysz, 6.0, "not read: the curve has resonances at")):
+        rows = []
+        _driver_rows(rows, TS.readout(*curve(zz, FA), re=re))
+        assert len(rows) == 1 and rows[0][0] == "Driver", rows
+        assert rows[0][1].startswith(word) and "no resonance in this range" not in rows[0][1], rows[0][1]
+
+
 def test_a_large_voice_coil_inductance_is_said_to_move_the_qs_up():
     """The √r0 method departs as Le grows (f1 x f2 / fs² falls under 1, Qes and Qts read 5 to 10 % high): a check says
     so; with no inductance, none."""
