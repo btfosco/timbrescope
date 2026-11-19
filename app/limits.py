@@ -128,23 +128,23 @@ def check_curve(m: str, curve) -> dict:
 
 def parse_curve_text(text: str) -> List[list]:
     """Points from a text file: a line is Hz, lowest, highest (or Hz, highest), separated by spaces, tabs, commas or
-    semicolons; a dash or nothing leaves a side open; lines starting # ; * and headings are skipped."""
+    semicolons; a dash or nothing leaves a side open; lines starting # ; * and headings are skipped. A file written with
+    decimal commas ("20;-0,5;0,5") is read as such (textnums); a line holding more than three numbers raises LimitError
+    rather than be taken as other numbers."""
+    from . import textnums as TN
+    rows = [(n, ln) for n, ln in enumerate(text.splitlines(), 1) if ln.strip() and ln.strip()[0] not in "#;*"]
+    rows = [(n, ln) for n, ln in rows if TN.as_number(TN.fields(ln, False)[0]) is not None or TN.is_data(ln)]
+    dc = TN.decimal_comma([ln for _, ln in rows])
     pts = []
-    for ln in text.splitlines():
-        s = ln.strip()
-        if not s or s[0] in "#;*":
-            continue
-        cells = [c.strip() for c in s.replace(";", ",").replace("\t", ",").split(",")] if ("," in s or ";" in s or "\t" in s) else s.split()
-        try:
-            f = float(cells[0])
-        except (ValueError, IndexError):
+    for n, ln in rows:
+        cells = TN.fields(ln, dc)
+        f = TN.as_number(cells[0]) if cells else None
+        if f is None:
             continue                                              # a heading
-        vals = []
-        for c in cells[1:3]:
-            try:
-                vals.append(float(c.replace("−", "-")))
-            except ValueError:
-                vals.append(None)
+        k = 1 + sum(TN.as_number(c) is not None for c in cells[1:])
+        if k > 3:
+            raise LimitError(TN.too_many(n, k, "Hz, lowest and highest"))
+        vals = [TN.as_number(c) for c in cells[1:3]]
         if len(vals) == 1:
             pts.append([f, vals[0]])
         elif len(vals) == 2:
