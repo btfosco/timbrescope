@@ -120,10 +120,12 @@ def test_the_imd_stop_still_stops_a_clipping_device():
     span = dict(mode="Sweep", step=5.0, fft=32768, **{"from": -40.0, "to": 0.0})
     for std, word in (("Multitone", "TD+N reached"), ("SMPTE", "IMD reached")):
         free, _ = run(qa_with(dut_gain_db=20.0, dut_clip_v=4.0), std=std, stopAt="Off", **span)
-        over = next(i for i, st in enumerate(free["steps"]) if st["L"]["imd"] > -40.0)
+        mine = lambda res: [st for st in res["steps"] if (st["dbv"] + 40.0) % 5.0 == 0]     # the sweep's own steps, not those refining 1 %
+        over = next(i for i, st in enumerate(mine(free)) if st["L"]["imd"] > -40.0)
         r, _ = run(qa_with(dut_gain_db=20.0, dut_clip_v=4.0), std=std, stopAt=1, **span)
         assert r["stopped"] and r["stopped"].startswith(word), (std, r["stopped"])
-        assert over + 1 <= len(r["steps"]) <= over + (2 if std == "Multitone" else 1), (std, over, len(r["steps"]))
+        own = mine(r)
+        assert over + 1 <= len(own) <= over + (2 if std == "Multitone" else 1), (std, over, len(own))
 
 
 def test_a_reading_after_a_dash_is_not_the_imd_stop_s_first_step():
@@ -154,8 +156,10 @@ def test_the_imd_stop_s_step_before_is_the_step_before(monkeypatch):
         s = ST.defaults()
         s["imd"].update(std="SMPTE", mode="Sweep", step=10.0, stopAt=1, fft=32768, **{"from": -60.0, "to": 0.0})
         raw = I.acquire(E.Ctx(qa_with(), s))
-        assert len(raw.meta["steps"]) == at, (script, raw.meta["stopped"])
-        assert raw.meta["stopped"] and raw.meta["stopped"].endswith(f"above the -40.0 dB stop, at step {at}"), (script, raw.meta["stopped"])
+        # the sweep's own steps; any refining where IMD reaches 1 % lie below the stop, and the step it names is its row by level
+        assert len(raw.meta["steps"]) - raw.meta["refined"] == at, (script, raw.meta["stopped"])
+        row = [st["dbv"] for st in raw.meta["steps"]].index(-60.0 + 10.0 * (at - 1)) + 1
+        assert raw.meta["stopped"] and raw.meta["stopped"].endswith(f"above the -40.0 dB stop, at step {row}"), (script, raw.meta["stopped"])
 
 
 def test_second_order_sidebands_match_theory():
@@ -1190,11 +1194,28 @@ def test_where_imd_reaches_1pct_counts_the_steps_below_the_noise(seed):
     assert "—" not in [row for row in readings_rows("imd", r) if row[0] == "Where IMD reaches 1 %"][0][1]
 
 
+def test_where_imd_reaches_1pct_is_refined_by_halving():
+    """CCIF on a push-pull kind of amplifier, the default 2 dB step: read on a chord across the knee it was 7.95 W
+    against 8.51 W from a 0.1 dB-step sweep (7.5 % low). Refined by halving, it agrees; every extra step plays between
+    two levels the sweep played."""
+    from qa403.dut import demo_fake_kwargs
+    kw, _ = demo_fake_kwargs("Push-pull amp")
+    planned = [-30.0 + 2.0 * k for k in range(16)]
+    r, raw = _swept(fake_kw=kw, session={"dut": "device", "device": "amp", "load": 8.0}, std="CCIF",
+                    **{"from": -30.0, "to": 0.0, "step": 2.0})
+    x = r["channels"]["L"]["levelAt1pct"]
+    assert x["refined"] > 0 and raw.meta["refined"] == x["refined"] and x["between"] is None
+    assert x["dbv"] == pytest.approx(18.33, abs=0.1) and x["watts"] == pytest.approx(8.51, rel=0.025)
+    lv = [st["dbv"] for st in r["steps"]]
+    assert lv == sorted(lv) and max(lv) <= max(planned) + 1e-9
+    assert len(lv) == 16 + x["refined"] and all(min(planned) < v < max(planned) for v in lv if v not in planned)
+
+
 def test_where_imd_reaches_1pct_says_never_and_over():
     """A sweep that never passes 1 % says 'not reached'; one over 1 % from its first step says so, not 'not reached'."""
     r, raw = _swept(qa_kw=dict(seed=1), std="SMPTE", **{"from": -30.0, "to": -20.0, "step": 5.0})
     L = r["channels"]["L"]
-    assert L["levelAt1pct"] is None and L["levelAt1pctWhy"] == "never"
+    assert L["levelAt1pct"] is None and L["levelAt1pctWhy"] == "never" and raw.meta["refined"] == 0
     r, raw = _swept(qa_kw=dict(seed=1, dut_gain_db=20.0, dut_clip_v=0.3, dut_knee=0.5), std="SMPTE", **{"from": -20.0, "to": -10.0, "step": 5.0})
     L = r["channels"]["L"]
     assert L["levelAt1pct"] is None and L["levelAt1pctWhy"] == "over", [st["L"]["imd"] for st in r["steps"]]

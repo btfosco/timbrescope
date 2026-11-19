@@ -1126,6 +1126,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     retaken: List[float] = []
     missing: List[dict] = []
     worst_hist: List[Tuple[float, float]] = []     # (level, worst IMD) of each step kept since the last dash or step left out: the IMD stop's trend
+    seen: List[dict] = []                          # each step kept, as read on the fly ({dbv, overloaded, L, R}): where 1 % is bracketed
 
     def take(x, pre):
         """The block, `pre` frames of the signal played ahead of it, the input range moved up while it overloads."""
@@ -1232,6 +1233,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         reads = [read_block(b, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (lv / 20) if pplan else None, crest,
                             dict(how, family=len(levels) * len(chans)))
                  for c, b in (("L", rec.left), ("R", rec.right)) if c in chans]
+        seen.append({"dbv": lv, "overloaded": rec.overloaded, **dict(zip([c for c in "LR" if c in chans], reads))})
         levels_seen = [r["level"] for r in reads if r["level"] is not None]
         # and the block's RMS, which the load's rating is in: a level is the sine's with the same peak, and DIM's square
         # wave puts 0.5 dB more power into the load than that says
@@ -1271,6 +1273,70 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                         f"{'TD+N' if std == 'Multitone' else 'IMD'} reached {worst:.1f} dB ({pct})")
                 stopped = f"{read}, above the {stop:.1f} dB stop, at step {len(steps)}"
                 break
+    refined = 0
+    if g["mode"] == "Sweep" and len(steps) > 1 and not cancelled and not any(st["overloaded"] for st in steps):
+        # The level where IMD reaches 1 % was read on a chord across the step either side (CCIF on the default 2 dB step
+        # 7.5 % low in watts at the knee): it is refined by halving between the two steps that bracket it, to
+        # E.TVL_REFINE_DB, as the level sweep's THD+N marks are. Each extra step plays between two levels already played,
+        # so under every limit the sweep was held to, and is played and proved as a step is.
+        thr = 20 * math.log10(0.01)
+        for c in chans:
+            for _ in range(E.TVL_REFINE_MAX):
+                b = _bracket_1pct(seen, c, thr)
+                if isinstance(b, str) or seen[b[1]]["dbv"] - seen[b[0]]["dbv"] <= E.TVL_REFINE_DB + 1e-9:
+                    break
+                if ctx.should_stop():
+                    cancelled, stopped = True, stopped or "cancelled while refining where IMD reaches 1 %"     # the sweep kept as it was
+                    break
+                lo_lv, hi_lv = seen[b[0]]["dbv"], seen[b[1]]["dbv"]
+                mid = round(0.5 * (lo_lv + hi_lv), 4)
+                ctx.progress(len(steps), len(steps) + 1, f"Refining 1 % IMD: {mid:+.2f} dBV")
+                tops = [r["level"] for k, r in seen[b[1]].items() if k in ("L", "R") and r and r.get("level") is not None]
+                ahead = (max(tops) - (hi_lv - mid)) if tops else mid + gain
+                want = E.auto_range(qa, ahead) if g["range"] == "Auto" else int(g["range"])
+                if want != rng:
+                    E._set_range(ctx, want)
+                    rng = want
+                pre = 0
+                if pplan is not None or dim_db is not None:
+                    own = E.unit_settle_s(qa)
+                    pre_s = max(PERIODIC_SETTLE_S, min(PERIODIC_SETTLE_CAP_S, own)) if own is not None else PERIODIC_SETTLE_S
+                    pre = int(math.ceil(pre_s * fs / n)) * n if pplan is not None else 0
+                    x = np.resize(unit * math.sqrt(2) * 10 ** (mid / 20), len(t) + pre)
+                else:
+                    a1, a2 = amplitudes(mid, ratio)
+                    x = a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.sin(2 * np.pi * f2 * t)
+                rec = take(x, pre)
+                if rec.overloaded:
+                    break                          # not kept: the bracket stays as the sweep's own steps give it
+                if prove is not None:
+                    why, proofs = pair_proof(rec, mid, f1, f2)
+                    if why is not None:
+                        break                      # the pair didn't hold: not kept, the bracket as it was
+                if pre:
+                    pre_rolls.append(round(pre / fs, 2))
+                reads = [read_block(bl, fs, std, f1, f2, pplan, unit_rms * math.sqrt(2) * 10 ** (mid / 20) if pplan else None, crest,
+                                    dict(how, family=len(levels) * len(chans)))
+                         for ch, bl in (("L", rec.left), ("R", rec.right)) if ch in chans]
+                blocks_l.append(rec.left.astype(np.float32))
+                blocks_r.append(rec.right.astype(np.float32))
+                steps.append({"dbv": mid, "target": round(mid + gain, 4) if drive else None, "input_range": qa.input_range, "overloaded": False})
+                seen.append({"dbv": mid, "overloaded": False, **dict(zip([ch for ch in "LR" if ch in chans], reads))})
+                ctx.point(dict({"trace": "", "x": E.num(mid, 4), "unit": "dBV"},
+                               **{ch: {"imd": E.num(r["imd"], 2), "level": E.num(r["level"], 3)} for ch, r in zip([ch for ch in "LR" if ch in chans], reads)}))
+                refined += 1
+            if cancelled:
+                break
+        if refined:
+            # the table and the graph by level, the extra steps among the sweep's own; "at step 9" renumbered to match
+            import re
+            stopper = steps[len(steps) - refined - 1] if stopped and re.search(r"\bat step \d+\b", stopped) else None
+            order = sorted(range(len(steps)), key=lambda i: steps[i]["dbv"])
+            steps = [steps[i] for i in order]
+            blocks_l = [blocks_l[i] for i in order]
+            blocks_r = [blocks_r[i] for i in order]
+            if stopper is not None:
+                stopped = re.sub(r"\bat step \d+\b", f"at step {next(i for i, st in enumerate(steps) if st is stopper) + 1}", stopped)
     if not steps and missing:
         raise E.MeasureError(f"Every step was left out: none held the pair of tones asked for, even taken again (the first: {missing[0]['why']}).")
     if not steps:
@@ -1280,7 +1346,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                  "plan": pplan, "unitRms": [float(v) for v in unit_rms] if pplan else None, "crestDb": crest, "dimPeakDb": dim_db,
                  "preRollS": max(pre_rolls) if pre_rolls else None,
                  "drive": drive, "load_ohms": E.load_ohms(s), "stopped": stopped, "note": note,
-                 "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled, "retaken": retaken, "missing": missing})
+                 "out_wiring": w["out"], "in_wiring": w["in"], "cancelled": cancelled, "retaken": retaken, "missing": missing,
+                 "refined": refined})
     if std == "Multitone" and g["mode"] == "Single" and g.get("mtExtra", "On") == "On" and not cancelled and not stopped:
         # crosstalk at every tone, from the multitone on one output alone, each way; and the noise with nothing playing
         x = np.resize(unit * math.sqrt(2) * 10 ** (levels[-1] / 20), len(t))

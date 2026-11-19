@@ -1269,7 +1269,8 @@
   "imd_ratio": {
    "title": "IMD",
    "paras": [
-    "The products against the reference tone, in dB and per cent: SMPTE and DIN against the high tone, CCIF against both tones (RMS) unless another reference is chosen. An order’s two products add as voltages and the orders as powers, unless Analysis says otherwise; the IMD tile says how a result was read. −40 dB is 1 %, −60 dB 0.1 %. Valve amplifiers often read 1 to 5 % SMPTE near full power; good solid-state well under 0.01 %."
+    "The products against the reference tone, in dB and per cent: SMPTE and DIN against the high tone, CCIF against both tones (RMS) unless another reference is chosen. An order’s two products add as voltages and the orders as powers, unless Analysis says otherwise; the IMD tile says how a result was read. −40 dB is 1 %, −60 dB 0.1 %. Valve amplifiers often read 1 to 5 % SMPTE near full power; good solid-state well under 0.01 %.",
+    "Against level, Where IMD reaches 1 % is the output where IMD first rises through 1 % (−40 dB). It is refined by halving between the two steps either side, to a tenth of a dB, in a few extra steps the sweep adds, as the level sweep’s THD+N marks are: read on a straight line across a 2 dB step it ran several per cent low in watts where the curve bends. The extra steps play only between two levels already played, and sit in the table in level order; none is added after a cancel or an overload. A step read below the noise counts as under 1 % where its bound is; no line is drawn from it, so where the step under 1 % read below the noise the tile gives the two steps’ levels. It says ‘over 1 % from the first step’ where no step was under, and ‘not reached in this sweep’ where none rose through it."
    ]
   },
   "imd_orders": {
