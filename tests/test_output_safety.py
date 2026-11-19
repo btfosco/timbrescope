@@ -904,6 +904,8 @@ def test_live_two_quick_level_changes_play_the_second_as_the_status_says(tmp_pat
 # -- Only the outputs the confirmed hookup names play ---------------------------------------------------------------------
 import numpy as np                                                          # noqa: E402
 from qa403 import NotArmed                                                  # noqa: E402
+from qa403.dut import OutputStage                                           # noqa: E402
+from qa403.dut import Jig                                                   # noqa: E402
 
 
 def _armed_for(channels):
@@ -961,3 +963,72 @@ def test_live_refuses_a_tone_on_an_output_it_wasnt_armed_for_and_fades_out_when_
         for _ in range(3):
             assert sess.next_block(10) is not None
         assert sess._tone is None                                           # what played on OUT R faded out
+
+
+def _armed_log(c):
+    """The outputs the driver was armed for at each stream that carried a signal."""
+    log = []
+    fake = c.qa.transport
+    inner = fake.stream
+
+    def stream(out, *a):
+        if np.any(np.frombuffer(out, dtype=np.uint8)) and c.qa.ceiling_dbv is not None:
+            log.append(c.qa.armed_channels)
+        return inner(out, *a)
+    fake.stream = stream
+    return log
+
+
+@pytest.mark.parametrize("chan", ["Left", "Right"])
+def test_runs_arm_only_the_outputs_the_hookup_names(tmp_path, chan):
+    holder = {}
+
+    def factory():
+        holder["stage"] = OutputStage(r_ohm=1.0, l_h=20e-6, load_ohm=8.0)
+        return FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_out=holder["stage"], realtime=False)
+    c = Controller(Store(tmp_path, config_dir=tmp_path), demo=True, fake_realtime=False, fake_factory=factory)
+    try:
+        c.new_project("Outputs")
+        c.patch_settings(QUICK)
+        c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8}, "path": {"chan": chan},
+                          "thd": {"level": -20.0}, "zout": {"load2": 4, "pts": "1", "fft": 8192}})
+        c.connect()
+        confirm(c)
+        want = {"Left": "L", "Right": "R"}[chan]
+        log = _armed_log(c)
+        assert c.wait_job(c.run("thd")["id"], 60)["state"] == "done"
+        assert log and set(log) == {want}
+        # a stop for the load swap disarms; the job carries on armed for the same output alone
+        del log[:]
+        job = c.run("zout")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and c.job_info(job["id"])["state"] != "waiting":
+            time.sleep(0.05)
+        holder["stage"].load_ohm = 4.0
+        c.continue_job(job["id"], by="test")
+        assert c.wait_job(job["id"], 60)["state"] == "done"
+        assert log and set(log) == {want}
+    finally:
+        c.shutdown()
+
+
+def test_the_impedance_jig_is_armed_for_out_l_alone_whatever_channels_says(tmp_path):
+    # its hookup names OUT L (OUT R stays open), with Channels that play on Both as with any other
+    c = Controller(Store(tmp_path, config_dir=tmp_path), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(jig=Jig(1000.0, r=8.0), realtime=False))
+    try:
+        c.new_project("Jig")
+        c.connect()
+        c.patch_settings({"session": {"dut": "jig", "device": "8 ohm resistor", "rs": 1000}, "imp": {"len": 65536},
+                          "path": {"mode": "Unbalanced", "chan": "Both"}})
+        assert "OUT R stay open" in " ".join(c.hookup_info()["checks"])
+        assert Controller.hookup_outputs(c.settings) == "L"
+        confirm(c)
+        log = _armed_log(c)
+        assert c.wait_job(c.run("imp")["id"], 60)["state"] == "done"
+        assert log and set(log) == {"L"}
+        del log[:]
+        r = c.measure_path("divider", by="test")                            # the path's probe too: OUT L alone
+        assert r["channels"] == "L" and set(r["gainsDb"]) == {"L"} and set(log) == {"L"}
+    finally:
+        c.shutdown()
