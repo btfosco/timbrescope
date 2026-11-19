@@ -111,15 +111,22 @@ def _round_sig(v: float, n: int) -> float:
     return float(f"{v:.{n}g}")
 
 
-def equivalent(z: complex, f: float, fit=None) -> dict:
+def equivalent(z: complex, f: float, fit=None, r_sigma: Optional[float] = None) -> dict:
     """The part at one frequency as a resistance in series with a reactance, the reactance named an inductance or a
     capacitance only where it stands clear of its own noise: fit is (x, sigma) from reactance_fit, and |x| must pass
     X_GATE sigma. Otherwise lH and cF are None and xBoundOhm says how small it is, |x| + X_GATE sigma (the gate alone
     is no bound: a reactance a few sigma out falls under it in some runs); with no fit, nothing is named. L or
-    C to the figures the reading holds (three at most)."""
+    C to the figures the reading holds (three at most). r_sigma, the resistance's standard error, rounds r to the step
+    it holds and gives rFigures, its significant figures (four at most) for the rows and tiles: a capacitor's R is its
+    noise, and four figures of it ("-0.0007500 Ω") were three more than it holds."""
     w = 2 * math.pi * f
     x, sigma = fit if fit else (z.imag, None)
-    out = {"r": E.num(z.real, 5), "x": E.num(x, 5), "lH": None, "cF": None, "xBoundOhm": None}
+    out = {"r": E.num(z.real, 5), "rFigures": None, "x": E.num(x, 5), "lH": None, "cF": None, "xBoundOhm": None}
+    if r_sigma is not None and r_sigma > 0:
+        dp = min(5, math.floor(-math.log10(0.1 * 1.96 * r_sigma)))       # no step finer than a tenth of the 95 % half-width
+        r = round(z.real, dp) + 0.0
+        out["r"] = r
+        out["rFigures"] = int(max(1, min(4, dp + math.floor(math.log10(abs(r))) + 1))) if r else 1
     if sigma is None:
         return out
     if not abs(x) > X_GATE * sigma:       # the gate is no bound on |X|: one a few sigma out falls under it often enough
@@ -186,7 +193,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     chans = {"Z": {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": None if z1k is None else E.num(abs(z1k), 5),
                    "phase1k": None if z1k is None else E.num(math.degrees(math.atan2(z1k.imag, z1k.real)), 3),
                    "z20k": E.num(E._interp(f, mag, 20000.0), 5), "min": {"hz": E.num(f[imin], 4), "ohm": E.num(mag[imin], 5)},
-                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": None if z1k is None else equivalent(z1k, f1k, reactance_fit(ff, zf, f1k))}}
+                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": None if z1k is None else equivalent(z1k, f1k, reactance_fit(ff, zf, f1k), (_local_fit(ff, zf.real, f1k) or (None, None))[1])}}
     checks = []
     if cap_note:
         checks.append({"level": "warn", "text": "The part reads over 5 kΩ at the top of the band and no capacitance is typed for the node (the analyzer's "

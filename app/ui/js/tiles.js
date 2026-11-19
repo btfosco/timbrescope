@@ -508,13 +508,14 @@
     imp(res) {
       const Z = res ? res.channels.Z : null;
       // 4 figures, the prefix by the size (a negative R by its magnitude, the sign kept) and settled after rounding
-      const ohm = (z) => {
+      // n: the figures the value holds, where fewer (at1k.rFigures: a capacitor's R is noise)
+      const ohm = (z, n = 4) => {
         if (z === null || z === undefined || !isFinite(z)) return [DASH, ''];
         const st = [[1e6, 'MΩ'], [1e3, 'kΩ'], [1, 'Ω'], [1e-3, 'mΩ']];
         let i = st.findIndex(([k]) => Math.abs(z) >= k);
         if (i < 0) i = st.length - 1;
-        if (i > 0 && Math.abs(+(z / st[i][0]).toPrecision(4)) >= 1000) i -= 1;
-        return [(z / st[i][0]).toPrecision(4).replace('-', '−'), st[i][1]];
+        if (i > 0 && Math.abs(+(z / st[i][0]).toPrecision(n)) >= 1000) i -= 1;
+        return [(z / st[i][0]).toPrecision(n).replace('-', '−'), st[i][1]];
       };
       const one = (label, p, sub) => row(label, p[0], p[1], sub || '');
       const a = Z ? Z.at1k : null;
@@ -525,7 +526,7 @@
       try {
         return tsTiles(res && res.ts).concat([
         tile('|Z| at 1 kHz', 'imp', [one('Z', Z ? ohm(Z.z1k) : [DASH, ''], off1k || (Z ? sg(Z.phase1k, 1) + '°' : ''))], res ? (res.part || 'The part') + ' through ' + res.rs + ' Ω' : 'Run to measure'),
-        tile('As a series circuit at 1 kHz', 'imp', [one('R', a ? ohm(a.r) : [DASH, ''], off1k), one(a && a.cF ? 'C' : xb ? 'X' : 'L', a ? (a.lH ? [QA.si(a.lH, 'H'), ''] : a.cF ? [QA.si(a.cF, 'F'), ''] : xb ? ['<' + xb[0], xb[1]] : [DASH, '']) : [DASH, ''], off1k || (xb ? 'no reactance measurable' : ''))], 'R plus a reactance as L or C'),
+        tile('As a series circuit at 1 kHz', 'imp', [one('R', a ? ohm(a.r, a.rFigures || 4) : [DASH, ''], off1k), one(a && a.cF ? 'C' : xb ? 'X' : 'L', a ? (a.lH ? [QA.si(a.lH, 'H'), ''] : a.cF ? [QA.si(a.cF, 'F'), ''] : xb ? ['<' + xb[0], xb[1]] : [DASH, '']) : [DASH, ''], off1k || (xb ? 'no reactance measurable' : ''))], 'R plus a reactance as L or C'),
         tile('Lowest and highest', 'imp', [one('min', Z ? ohm(Z.min.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.min.hz) : ''), one('max', Z ? ohm(Z.max.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.max.hz) : '')], 'A loudspeaker’s peak is its resonance'),
         tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
         ]);

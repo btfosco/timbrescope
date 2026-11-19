@@ -172,6 +172,20 @@ def test_the_bound_on_an_unnamed_reactance_holds_the_true_one():
     assert gated
 
 
+def test_r_at_1k_prints_only_the_figures_it_holds():
+    # a capacitor's series R is its noise (about 1e-4 ohm), and the row padded it to four figures, "-0.0007500 Ω": a
+    # step a hundred times finer than a tenth of its 95 % half-width; a resistor's R keeps its four
+    from app.readings import readings_rows
+    for seed in range(1, 5):
+        r = sweep(Jig(1000.0, c_f=1e-6), "capacitor", seed=seed)
+        row = next(x for x in readings_rows("imp", r) if x[0] == "  as R")[1]
+        digits = row.split()[0].lstrip("-").replace(".", "").lstrip("0")
+        assert r["channels"]["Z"]["at1k"]["rFigures"] <= 2 and len(digits) <= 2, (seed, row)
+    r = sweep(Jig(100.0, r=6.0, l_h=1e-3), "coil")
+    assert r["channels"]["Z"]["at1k"]["rFigures"] == 4
+    assert next(x for x in readings_rows("imp", r) if x[0] == "  as R")[1].startswith(("5.99", "6.00"))
+
+
 def test_l_and_c_print_with_the_prefix_settled_after_rounding():
     # imp.si rounded 0.9998 µF to "1e+03 nF"; the rows printed "2e+04 mH" for a 20 H choke and "4.7e-05 µF" for 47 pF
     from app import words as W
