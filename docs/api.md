@@ -2480,7 +2480,9 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 0 dBV (`tvl`; over the whole sweep when no step lies there; set at the output, every step short of one that stopped
 it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
-most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out; the window shows them when `limits.on` is true.
+most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out, and each carries `limitsOn`: whether `limits.on` was true when it was
+graded. Only a verdict with `limitsOn` true is shown or counted: the window shows one while `limits.on` is true (the
+graph's head, the tiles' PASS and FAIL), and the runs list, the film strip and reports leave out the others.
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
 side of the reference, it stays within the limit, each `{hz, beyond}` (`beyond` true when it is still inside at the
 sweep's end, `hz` then the sweep's end); `null` for a channel where no such band can be read (one already outside
@@ -2589,11 +2591,12 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 ## Runs on file, overlays, plots and reports
 
 - `GET /api/v1/runs`: the project's runs, oldest first: `{runs: [{id, meas, created, summary, verdict (true/false/null),
-  wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, recipe?, importedFrom?}]}`
+  limitsOn, wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, recipe?, importedFrom?}]}`
   (`sequence`: the id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load
   a recipe's step had connected; `recipe {id, run, step, pass?, level?, marginal?}`: the recipe, its recipe run and
   step, in a run at every level the pass and its entry in words, and `marginal: false` for a step graded pass or fail
-  only).
+  only; `limitsOn`: whether limits were on when the run was kept, and `verdict` is null when they were off, since a
+  verdict then is neither shown nor counted).
 - `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
   (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
   loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is
