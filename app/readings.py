@@ -451,10 +451,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         if r.get("stepRiseFloorUs") is not None:
             if any((ch.get(c) or {}).get("stepRiseUs") is not None for c in "LR"):
                 both("Step response, rise 10-90 %", "stepRiseUs", 2, "µs")
-                rows.append(["  a flat device's, here", _fmt(r["stepRiseFloorUs"], 2, "µs"), _fmt(r["stepRiseFloorUs"], 2, "µs")])
+                rows.append(["  a flat device's, here"] + [_fmt(r["stepRiseFloorUs"] if ch.get(c) else None, 2, "µs") for c in "LR"])
                 both("Step response, overshoot", "stepOvershootPct", 2, "%")
                 if r.get("stepOvershootFloorPct") is not None:
-                    rows.append(["  a flat device's, here", _fmt(r["stepOvershootFloorPct"], 2, "%"), _fmt(r["stepOvershootFloorPct"], 2, "%")])
+                    rows.append(["  a flat device's, here"] + [_fmt(r["stepOvershootFloorPct"] if ch.get(c) else None, 2, "%") for c in "LR"])
                 both("  the step's sag by 1-3 ms (a low corner)", "stepSagPct", 2, "%")
                 if any((ch.get(c) or {}).get("ringKhz") is not None for c in "LR"):
                     both("Ringing", "ringKhz", 2, "kHz")
@@ -1092,8 +1092,11 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
             if "coh" in g["L"]:
                 w.writerow(["frequency Hz", f"L gain dB{rel}", "L phase deg", "L group delay us", "L coherence", f"R gain dB{rel}", "R phase deg",
                             "R group delay us", "R coherence"])
+            # a channel the generator didn't play into has no response: its columns are left empty (the right input as
+            # the reference is read whether or not it played)
+            shown = (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
             for i, fq in enumerate(g["L"]["f"]):
-                w.writerow([fq] + [g[c][k][i] if i < len(g[c][k]) else "" for c in "LR" for k in keys])
+                w.writerow([fq] + [g[c][k][i] if i < len(g[c][k]) and c in shown else "" for c in "LR" for k in keys])
             for c, d in (g.get("loop") or {}).items():
                 label = (r.get("loop") or {}).get(c, {}).get("label", c)
                 w.writerow([])

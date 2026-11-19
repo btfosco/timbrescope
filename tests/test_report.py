@@ -336,6 +336,46 @@ def test_the_response_s_legend_sits_clear_of_its_limit_lines_and_an_empty_view_s
     plt.close(fig)
 
 
+def test_an_input_the_generator_did_not_play_has_no_response_in_the_readings_the_csv_or_the_graphs(ctl):
+    """Channels that play = Left: the report drew an 'IN R' line on the gain, phase, Bode and delay graphs and the CSV
+    gave R a gain and phase at every frequency, off its own noise; the readings gave R THD+N +35.9 dB and SNR -35.9 dB.
+    With the right input as the reference R is read whatever played, and stays."""
+    import matplotlib.pyplot as plt
+    from app import plots
+    ctl.patch_settings({"path": {"chan": "Left"}})
+    confirm(ctl)
+    th = ctl.run_record(through(ctl, ctl.run("thd"))["runIds"][-1])
+    rows = {r[0]: r for r in readings_rows("thd", th["results"])}
+    for k in ("THD", "THD+N", "SNR", "Gain", "SINAD", "Fundamental"):
+        assert rows[k][2] == "—" and rows[k][1] != "—", rows[k]
+    assert rows["Level"][2] != "—" and "/" not in th["results"]["summary"]
+    rec = ctl.run_record(through(ctl, ctl.run("fr"))["runIds"][-1])
+    rows = {r[0]: r for r in readings_rows("fr", rec["results"])}
+    assert rows["Gain at 1 kHz"][2] == "—" and rows["Gain at 1 kHz"][1] != "—"
+    assert all(r[2] in ("", "—") for r in readings_rows("fr", rec["results"])), [r for r in readings_rows("fr", rec["results"]) if r[2] not in ("", "—")]
+    lines = list(csv.reader(ctl.run_csv(rec["id"]).splitlines()))
+    head = next(i for i, x in enumerate(lines) if x and x[0] == "frequency Hz")
+    assert lines[head][4].startswith("R gain")
+    pts = [x for x in lines[head + 1:] if x and x[0] and x[0][0].isdigit()]
+    assert pts and all(x[1] != "" and x[4:7] == ["", "", ""] for x in pts[:50])
+    for view in ("gain", "phase", "gd", "pd", "bode"):
+        fig = plt.figure()
+        ax = fig.add_axes([0.1, 0.1, 0.8, 0.8])
+        plots.draw(ax, "fr", rec["results"], rec["settings"], view)
+        labels = [ln.get_label() for ln in ax.lines]
+        assert "IN L" in labels and "IN R" not in labels, (view, labels)
+        plt.close(fig)
+    # the right input as the reference, with nothing on IN R (its output silent): no response is made up for it either
+    ctl.patch_settings({"fr": {"ref": "Right input"}})
+    rec2 = ctl.run_record(through(ctl, ctl.run("fr"))["runIds"][-1])
+    assert rec2["results"]["referenceMissing"] == "IN R reads no signal" and rec2["results"]["channels"]["R"]["gain1k"] is None
+    fig = plt.figure()
+    ax = fig.add_axes([0.1, 0.1, 0.8, 0.8])
+    plots.draw(ax, "fr", rec2["results"], rec2["settings"], "gain")
+    assert "IN R" not in [ln.get_label() for ln in ax.lines]
+    plt.close(fig)
+
+
 def test_the_harmonics_page_s_floor_lines_say_what_they_are(ctl, monkeypatch):
     confirm(ctl)
     th = through(ctl, ctl.run("thd"))["runIds"][-1]
