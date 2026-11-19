@@ -2304,8 +2304,8 @@ def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatev
     assert len(mine) == 2 and len(laid) == 4 and all(s["type"] == "line" for s in laid)
     assert all(abs(s["med"] - mine[0]) < 0.5 for s in laid), (mine, laid)
     # the cursor reads each run laid on it the same way: within a dB or two of the run on show's mean there
-    figs = {p.split(" ")[0]: float(p.split(" ")[1].replace("−", "-")) for p in ans["cursor"][1:]}
-    assert all(abs(figs[r["runId"]] - figs["L"]) < 3 for r in (a, b)), figs
+    figs = {k: float(v.replace("−", "-")) for k, v in (re.match(r"(.*?) ([−-]?\d[\d.]*)", p).groups() for p in ans["cursor"][1:])}
+    assert all(abs(figs[r["runId"] + " " + ch] - figs[ch]) < 3 for r in (a, b) for ch in ("L", "R")), figs
     # a run kept without its bandwidth can't be put per root hertz: left off the graph and the cursor, and said so
     old = dict(b["results"])
     old.pop("densityOffsetDb")
@@ -2446,3 +2446,99 @@ def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer
     ans = run(tmp, c, ctl, body % (json.dumps(c.results("thd")), json.dumps(c.results("noise"))))
     assert AT not in ans["thd"] and AT not in ans["noise"]
     assert AT not in run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")
+
+
+def _xtalk_dir(f, db, floor, bound):
+    return {"f": f, "db": db, "floor": floor, "bound": bound, "driven": [0] * len(f), "at1k": None, "at10k": None, "at20k": None,
+            "worst": None, "counted": sum(v is not None for v in db), "boundMax": None, "floorBest": None, "unheard": [], "lone": [], "hum": [], "mainsOther": []}
+
+
+def _xtalk_cursor(tmp, c, ctl, res, hzs):
+    return run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'xtalk';"
+               " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk');"
+               " var M = QA.graph.model(); return " + json.dumps(hzs) + ".map(function (hz) { return M.cursor(M.x.map(hz)).parts.map(function (p) { return p.t; }).join(' | ').replace(/\u2212/g, '-').replace(/\u2009/g, ' '); });")
+
+
+def test_the_crosstalk_cursor_gives_an_uncounted_tone_s_bound_and_reads_each_direction_at_its_own_tones(app):
+    """channels2-10: with nothing counted the cursor said 'below the noise, < -148 dB' (the floor) where the result's
+    bound (and the tiles) is -139 dB, under a -141 dB leak; and with a tone left out of L→R only, it read R→L at L→R's
+    index, one tone early from the gap on. Now each direction is read at its own nearest tone, and a bound is the bound,
+    rounded outward."""
+    c, ctl, tmp = app
+    f = [100.0, 1000.0, 10000.0]
+    flat = _xtalk_dir(f, [None] * 3, [-148.0, -148.0, -145.1], [-139.0, -139.0, -136.0])
+    out = _xtalk_cursor(tmp, c, ctl, {"directions": {"LR": flat, "RL": flat}, "method": "Stepped"}, [1000, 10000])
+    assert out[0] == "1.000 kHz | L→R below the noise, < -139 dB | R→L below the noise, < -139 dB", out
+    assert out[1] == "10.00 kHz | L→R below the noise, < -136 dB | R→L below the noise, < -136 dB", out
+    rl_f = [82.03, 158.2, 339.84, 1259.77, 19998.05]
+    lr = _xtalk_dir([82.03, 339.84, 1259.77, 19998.05], [-91.5, -79.4, -68.0, -58.4], [-140.0] * 4, [-131.0] * 4)
+    rl = _xtalk_dir(rl_f, [-121.54, -115.82, -109.49, -98.04, -88.34], [-140.0] * 5, [-131.0] * 5)
+    out = _xtalk_cursor(tmp, c, ctl, {"directions": {"LR": lr, "RL": rl}, "method": "Stepped"}, [339.84, 1259.77, 19998.05, 158.2])
+    assert out[0] == "339.8 Hz | L→R -79.4 dB | R→L -109.5 dB", out
+    assert out[1] == "1.260 kHz | L→R -68.0 dB | R→L -98.0 dB", out
+    assert out[2] == "20.00 kHz | L→R -58.4 dB | R→L -88.3 dB", out
+    # where the two directions' nearest tones differ, each part names the tone it was read at
+    assert out[3] == "158.2 Hz | L→R -91.5 dB at 82.0 Hz | R→L -115.8 dB at 158.2 Hz", out
+
+
+def _fr_res(L, R):
+    f = [100.0 * 1.25 ** k for k in range(36)]
+    ch = lambda g, ph: {"f": f, "gain": [g(x) for x in f], "phase": [ph(x) for x in f], "gd": [0.0] * len(f), "pd": [0.0] * len(f), "coh": [1.0] * len(f)}
+    return {"graph": {"L": ch(*L), "R": ch(*R)}, "channelsPlayed": "LR", "method": "Log sweep", "level": -10.0, "smoothing": "None",
+            "sweeps": 1, "refHz": 1000, "channels": {}}
+
+
+def test_a_run_laid_on_the_response_with_l_hidden_draws_and_reads_only_its_r_named_by_channel(app):
+    """channels2-20: with L hidden, a frequency response's overlaid run still drew its L curve, and the cursor gave that
+    hidden L (0.000 dB) named only by the run. Now an overlay draws and reads the channels on show, each named."""
+    c, ctl, tmp = app
+    res = _fr_res((lambda x: 0.0, lambda x: 0.0), (lambda x: -6.819 if x > 5000 else 0.0, lambda x: -112.66))
+    body = ("QA.S.results.fr = { runId: 'r0002', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'fr'; QA.S.server.overlays.fr = ['r0001'];"
+            " QA.S.overlayData = { r0001: { key: 'k', page: 'fr', id: 'r0001', res: " + json.dumps(res) + " } };"
+            " QA.S.server.settings.fr.view = 'Gain'; QA.S.server.settings.fr.ref = 'Generator';"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); var M = QA.graph.model();"
+            " return { parts: M.cursor(M.x.map(10000)).parts.map(function (p) { return p.t.replace(/\u2212/g, '-'); }),"
+            " curves: M.series.filter(function (s) { return s.type === 'line' && s.pts.length > 30; }).length };")
+    hid = run(tmp, c, ctl, body, ui={"showL": False, "showR": True})
+    assert hid["curves"] == 2, hid
+    assert hid["parts"][1:] == ["R -6.819 dB", "r0001 R -6.819 dB"], hid
+    both = run(tmp, c, ctl, body, ui={"showL": True, "showR": True})
+    assert both["curves"] == 4 and "r0001 L 0.000 dB" in both["parts"] and "r0001 R -6.819 dB" in both["parts"], both
+
+
+def test_a_spectrum_laid_on_the_graph_is_read_by_channel_and_with_l_hidden_reads_its_r(app):
+    """channels2-20 (the spectrum's cursor): an overlaid run was read from its L column alone, named only by the run,
+    whichever channels were on show."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 8192, "avg": 1})
+    c.run("noise", wait=True)
+    main = c.results("noise")
+    ov = json.loads(json.dumps(main["results"]))
+    sp = ov["graph"]["spectrum"]
+    sp["Lmx"] = [v - 300 for v in sp["Lmx"]]                     # the overlay's L 30 dB under its R: told apart
+    sp["Rmx"] = [v + 0 for v in sp["Rmx"]]
+    body = ("QA.S.results.noise = " + json.dumps(main) + "; QA.S.server.view.page = 'noise'; QA.S.server.overlays.noise = ['r0099'];"
+            " QA.S.overlayData = { r0099: { key: 'k', page: 'noise', id: 'r0099', res: " + json.dumps(ov) + " } }; QA.S.ui.snap = false;"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('noise'); var M = QA.graph.model();"
+            " var cu = M.cursor(M.x.map(3000)); return cu.parts.map(function (p) { return p.t.replace(/\u2212/g, '-'); });")
+    parts = run(tmp, c, ctl, body, ui={"showL": False, "showR": True})
+    mine = [p for p in parts if p.startswith("R ")]
+    laid = [p for p in parts if p.startswith("r0099")]
+    assert len(mine) == 1 and len(laid) == 1 and laid[0].startswith("r0099 R "), parts
+    assert laid[0].split(" ")[2] == mine[0].split(" ")[1], parts         # the same run's R column: the same figure
+
+
+def test_a_stepped_run_laid_on_the_graph_with_l_hidden_draws_only_its_r(app):
+    """channels-07 (the stepped graphs): an overlaid run's L line was drawn with L hidden."""
+    c, ctl, tmp = app
+    steps = [{"f": f, "L": {"thdn": -90.0, "thd": -95.0, "level": -10.0}, "R": {"thdn": -80.0, "thd": -85.0, "level": -10.0}} for f in (100.0, 1000.0, 10000.0)]
+    res = {"steps": steps, "channelsPlayed": "LR", "level": -10.0}
+    body = ("QA.S.results.tvf = { runId: 'r0002', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'tvf'; QA.S.server.overlays.tvf = ['r0001'];"
+            " QA.S.overlayData = { r0001: { key: 'k', page: 'tvf', id: 'r0001', res: " + json.dumps(res) + " } }; QA.S.server.settings.tvf.show = 'THD+N';"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('tvf'); var M = QA.graph.model();"
+            " return M.series.filter(function (s) { return /--ov/.test(s.color); }).map(function (s) { return s.pts.map(function (p) { return p[1]; }); });")
+    hid = run(tmp, c, ctl, body, ui={"showL": False, "showR": True})
+    assert hid == [[-80.0, -80.0, -80.0]], hid
+    both = run(tmp, c, ctl, body, ui={"showL": True, "showR": True})
+    assert sorted(both) == [[-90.0, -90.0, -90.0], [-80.0, -80.0, -80.0]], both
