@@ -24,7 +24,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/settings/redo` | none | Make again the change last undone. |
 | POST | `/api/v1/settings/defaults` | `keys` | Put settings back to a new project's: {keys: ['thd.fft', ...]}. |
 | GET | `/api/v1/hookup` |  | The hookup checks for the current wiring, and whether they're confirmed. |
-| POST | `/api/v1/hookup/confirm` | `checks`, `by` | Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it. |
+| POST | `/api/v1/hookup/confirm` | `checks`, `key`, `by` | Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), key: GET /hookup's key, read with those checks (409 hookup_changed if the hookup has changed since), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it. |
 | POST | `/api/v1/alerts/clear` | `kind` | Clear the sticky warnings: {kind?: clipped/dropped/glitch/ranged} (none: all of them). |
 | POST | `/api/v1/hookup/revoke` | none | Withdraw the hookup confirmation (stops live and the idle tone). |
 | POST | `/api/v1/run` | `measurement`, `show` | Run one measurement: {measurement: thd/fr/noise/tvf/tvl/xtalk/zout/cmrr/wave/imd/maxout/trend/pop/gen/imp/wf, show?: bool}. Returns the job. The window goes to the measurement's page unless show is false (left out: as the preference followRuns has it). |
@@ -60,7 +60,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | PUT | `/api/v1/recipes/{id}/levels` | `levels`, `every` | Keep in the open project the levels a recipe is to run at, as chosen on its card: {levels: {level: choice id or a number in its own unit}, every?: a level's name, true or false}; a level not given is back at its default ({} forgets them); every is the card's tick Run at every level in turn, kept until changed (with every sent, levels may be left out). Kept in the project file per recipe id; a run that names no level, or no every, runs at these. Answers as GET. |
 | POST | `/api/v1/recipes/{id}/run` | `show`, `levels`, `every` | Run a recipe as one job (202). It waits wherever a step asks something: POST /jobs/{id}/continue. {show?: bool, levels?: {level: choice id or a number}, every?: a level's name or true}: with every, the recipe runs at each entry of that level in turn, a round each, kept as a recipe run of its own (a step that doesn't follow the level runs once; an entry that comes to the same level as one before is left out); left out, every is as the project keeps it for the recipe: the window goes to each step's page unless show is false; a level not given runs at the one the project keeps for the recipe (PUT /recipes/{id}/levels), else at its default. |
 | POST | `/api/v1/recipes/{id}/export` | `path` | Write a recipe out as a file of its own, to post or keep: {path} -> {path, bytes}. |
-| POST | `/api/v1/jobs/{jobId}/continue` | `by`, `answer` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by?, answer?}. Only once the person at the bench has done it. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user. |
+| POST | `/api/v1/jobs/{jobId}/continue` | `prompt`, `by`, `answer` | A waiting job (state waiting, its prompt says what to do at the bench): carry on, {prompt, by?, answer?}. Only once the person at the bench has done it. prompt: the number of the prompt answered (the job's prompt.n, as shown to them): one no longer up is 409 prompt_changed and nothing carries on. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user. |
 | POST | `/api/v1/live/start` | `measurement`, `show` | Start live mode, readings that keep updating until stopped: {measurement: thd/noise, show?: bool} (the window goes to its page unless show is false). |
 | POST | `/api/v1/live/peak/reset` | none | Start live mode's peak hold again from the next block. |
 | POST | `/api/v1/live/record` | `seconds` | Record what the inputs hear while live, to a WAV in the project's recordings folder: {seconds}. |
@@ -737,6 +737,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `confirm_name` | 400 | To delete the project and everything in it, send its name as |
 | `demo` | 409 | The simulated analyzer has no clock to relock: nothing to measure. |
 | `empty_sequence` | 400 | measurements is the list to run, in order: …. |
+| `hookup_changed` | 409 | The hookup changed since its checks were read ( |
 | `hookup_incomplete` | 400 | Confirm all … checks (a list of true values, in order). |
 | `hookup_not_confirmed` | 409 | Confirm the hookup before anything plays: GET /api/v1/hookup, then POST /api/v1/hookup/confirm. |
 | `internal` | 500 | …: … |
@@ -783,6 +784,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `nothing_to_import` | 400 | There are no runs in …. |
 | `nothing_to_report` | 409 | The runs of … are no longer in the project (deleted, or in its trash). |
 | `pad_in_the_way` | 400 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
+| `prompt_changed` | 409 | Job …'s prompt changed since it was read: it now asks: |
 | `rate_mismatch` | 409 | The analyzer runs at … kHz but the Analyzer page says |
 | `recipe_exists` | 409 | A recipe of yours is already called “…” (…). Change the name, or overwrite it. |
 | `recording` | 409 | Already recording. |
