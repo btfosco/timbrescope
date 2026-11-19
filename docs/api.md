@@ -216,7 +216,9 @@ The app enforces these; a script must also respect them in what it asks for.
    A script may send that confirmation only after the person has said, in their own words, how the analyzer is wired,
    and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`).
    If the wiring or what's connected changes (an attenuator after the outputs fitted or taken out, `path.pad`,
-   among them), the confirmation lapses by itself and must be given again. What plays by it then stops: live mode
+   among them), the confirmation lapses by itself and must be given again; the log says what changed ("Hookup
+   confirmation lapsed: the attenuator after the outputs, from 40 dB to none"). Putting the setting back, by hand or by
+   Undo, doesn't bring the confirmation back: it has to be given again. What plays by it then stops: live mode
    (`liveStopped` says why), the tone kept between runs, and a sequence, which plays none of its later measurements
    (it ends `failed`, its error saying the hookup changed). A measurement already running (a sequence's current one
    among them) plays on to its end by the hookup it started with: the attenuator, the gain before the inputs and the
@@ -310,7 +312,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `live` | Live mode's state, or `null` |
 | `hookup` | As `GET /hookup` |
 | `runs` | The project's last 60 runs (the film strip) |
-| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) and `ranged` (Noise & hum live raised its input range after a clipped block, its average started again), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all |
+| `alerts` | Sticky warnings until cleared: `clipped` (a run's or a live block's input overloaded), `dropped` (live mode lost blocks or the output ran dry), `glitch` (a crackle or dropout caught in live mode) and `ranged` (Noise & hum live raised its input range after a clipped block, its average started again), each `{count, first, last, where}` when set. `POST /api/v1/alerts/clear` `{kind?}` clears one, or all; opening, making, copying or closing a project clears them all (they name the last project's runs), and `error` with them unless it is about the analyzer not being connected |
 | `error` | The last error worth showing, or `null` |
 | `prefs` | The app's preferences: `{openLastAtStart, followRuns}` |
 | `stamps` | Per measurement, a number that goes up whenever the results on show are replaced or have to be analysed again, whatever the cause (a run, an analysis setting, a correction or weighting curve, a note on the graph, anyone's call): fetch `GET /results/{m}` again when it changes |
@@ -374,11 +376,15 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 - `POST /api/v1/connect` `{demo?: bool, rate?: 48000|96000|192000}`: connects (the app also tries at start). Errors:
   `analyzer_not_found` (unplugged, or a virtual machine has it), `analyzer_busy` (another program has it),
   `analyzer_error`. The first two carry `demoAvailable: true`. A rate that isn't one of the three is `400 invalid_setting`.
+  A `demo` that turns demo mode on or off withdraws the hookup's confirmation (below).
 - `POST /api/v1/disconnect`: leaves the analyzer at rest (input +42 dBV, output −12 dBV, streaming off) and lets go of
-  the USB.
+  the USB. The hookup's confirmation is withdrawn too: the app can't know the cables are as they were when it connects
+  again.
 - `GET /api/v1/calibration`: the corrections read from the analyzer, dB per range and channel.
 
-Changing `analyzer.rate`, `analyzer.demo` or `analyzer.demoDevice` reconnects. `analyzer.demoDevice` (`Loopback`,
+Changing `analyzer.rate`, `analyzer.demo` or `analyzer.demoDevice` reconnects. A rate change keeps the hookup's
+confirmation; turning demo mode on or off withdraws it (a hookup confirmed on the simulated analyzer, where nothing is
+wired, says nothing of the analyzer's own outputs). `analyzer.demoDevice` (`Loopback`,
 `Line stage`, `Push-pull amp`, `Single-ended amp`, `Feedback loop`, `Loudspeaker driver`) chooses what the simulated analyzer's outputs feed:
 it fills the Project page's fields that are empty (or still hold what the demo device before put there) with its own
 device, model, valves, load and jig resistor, and what's connected follows while no device of one's own is named; it never overwrites
@@ -537,7 +543,8 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
 - `GET /api/v1/hookup`: `{key, confirmed, checks: [text, ...], ceilingDbv, confirmedAt, confirmedBy, lead}`. The
   checks are written for the current `path` and `session` settings: what must be connected where. `ceilingDbv` is
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
-  the analyzer's outputs then have to take).
+  the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
+  an unplug, and turning demo mode on or off withdraw it (a rate change keeps it).
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], by: "who confirmed it, and how"}`: one `true` for each
   entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, a gain before the inputs and a
   raised ceiling each add one; the impedance jig has four). The Python client fills `checks` in when it is left out; over HTTP it has to be sent. Only after the
@@ -1708,9 +1715,15 @@ early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn` 
 `window`; `retaken` and `missing` (below); and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
 phaseLast, thdFirst` (the worst and best, the normalised THD and the gains over the steps that didn't overload the
 analyzer's input, which stay in `steps` and are said in a check; over every step only when all overloaded); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
-`regulated {steps, held, capped, missed, tolDb}` (a frequency sweep with `tvf.regulate` On and the level set at the
-output: at how many steps the output was held within `tolDb` of the target; the frequencies where the generator reached
-the ceiling first, or the output wasn't held in four readings; each step's meta carries its own `regulated`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
+`regulated {steps, held, capped, cappedWhy, missed, lost, tolDb}` (a frequency sweep with `tvf.regulate` On and the
+level set at the output: at how many steps the output was held within `tolDb` of the target, the steps left out counted
+among `steps` but never as held; `capped` the frequencies where the generator reached the ceiling on any reading (a
+later one that came back down too) or was held short of the sweep's limit, `cappedWhy` saying which for each
+(`ceiling`, `limit`: another input, not held, would have passed the load's rating or the inputs' limit at the gain it
+read); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
+(a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator, so it was
+left where it was and the step taken again, or left out; each step's meta, and each `missing` entry that was
+regulated, carries its own `regulated {tries, held, capped, why, lost, ceilingTries}`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
 within 3 dB of its lowest, overloaded steps left out; with fewer than three such, over the stretch from 3 dB under the
 loudest step down 20 dB; with fewer again, the middle half of the sweep), `gainDeparture` (the largest departure from it: compression reads below 0), `departureAt` (the level
 where it is largest) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`
@@ -2380,7 +2393,9 @@ pauses the stream for a moment, an analysis setting is applied to the next resul
 The average restarts whenever the tone or the range changes. A change of wiring, channels, what's connected or its load
 stops live, as does any other change the hookup check covers (the attenuator after the outputs, the gain before the
 inputs, a raised ceiling); and live never starts a tone without the hookup confirmed for the settings it restarts with
-(a listen-only Level & distortion turned to a sine, say). `liveStopped` in the PATCH reply says why. State's `live`
+(a listen-only Level & distortion turned to a sine, say). A change that connects the analyzer again (`analyzer.rate`,
+`analyzer.demo`, `analyzer.demoDevice`) stops live too, and it isn't started again at the new rate: start it again.
+`liveStopped` in the PATCH reply says why, and so do the state's `error` (`Live stopped: …`) and the log. State's `live`
 has `blocks`, `dropped` and `underruns`.
 
 Set at the output, live probes first (single acquisitions, a second or two) and then streams at the level it found:
@@ -2404,7 +2419,10 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
 - `analyzer.outRange`: `Auto` (the smallest output range that fits each signal, −12 dBV when silent) or −12, −2, 8, 18
-  to pin one; a signal that doesn't fit a pinned range is refused (`AboveCeiling`).
+  to pin one; a signal that doesn't fit a pinned range is refused (`AboveCeiling`). Like `analyzer.settle` and
+  `analyzer.relock`, it goes to the analyzer at once between measurements (live included, which starts again on it);
+  changed while a job runs or the relock is measured, the measurement plays on as its record says and the change
+  takes effect when it ends (the next measurement of a sequence or recipe, and the next pass of a Repeat, take it up).
 - `path.pad` (dB, 0 to 60): an attenuator between each output and the device, fitted at the device's end of the lead.
   Every level, the ceiling and every reading stay the device's; the analyzer plays that much more (through 40 dB,
   −66 dBV at the device is −26 dBV at the outputs), so what its outputs add of their own, hum and noise, comes down
@@ -2655,7 +2673,11 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
   unless sent with it: `W` for a power amplifier's recipe, `mW` for a headphone amplifier's, `V` for a line or phono stage's. `location` is the project's own
   folder (`.qa403` is added); `folder` is the folder to put it in, named after the project; with neither, the
   projects folder. A place already taken gives 409 `project_exists`. The hookup must be confirmed again.
-- `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`).
+- `POST /api/v1/projects/open` `{path}` → `{project}` (404 `no_such_project`, 409 `session_unreadable`). The project's
+  settings come with it, the `analyzer` group's included: while connected, the analyzer is connected again at the
+  project's `analyzer.rate` (and, in demo mode, its `analyzer.demoDevice`) when that differs from the one in use, and
+  otherwise takes the project's `analyzer.outRange`, `analyzer.settle` and `analyzer.relock` at once. If it can't be
+  opened at that rate the project still opens, the analyzer is left disconnected and `status.error` says why.
 - `PATCH /api/v1/project` `{name?, dut?, device?, load?, ...}` → `{project}`: edit its fields, any of those
   `POST /projects` takes, as `PATCH /settings` `{session: {...}}` would (the folder keeps its name; while a recipe
   runs, its rating, the rating's unit and load, the load and `dut` are held: 409 `busy`, see `PATCH /settings`).
@@ -2886,6 +2908,7 @@ shown to a person.
 | 405 | `method_not_allowed` | |
 | 409 | `hookup_not_confirmed` | a tone needs the hookup confirmed |
 | 409 | `not_connected`, `analyzer_not_found`, `analyzer_busy` | the analyzer isn't there or is held elsewhere |
+| 409 | `rate_mismatch` | a run, recipe or live start while the analyzer runs at a sample rate other than `analyzer.rate`: connect again (`POST /api/v1/connect`) first |
 | 409 | `busy` | a job is running or waiting, or the relock is being measured (while a recipe runs, also a change to the Project page's rating, its unit and load, the load or what's connected); a report being written holds its project open (opening, making, importing, copying or closing a project) |
 | 409 | `not_live` | recording, or resetting the peak hold, with live mode off |
 | 409 | `nothing_live`, `nothing_on_show`, `nothing_to_report` | |

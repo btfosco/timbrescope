@@ -1090,6 +1090,7 @@ class Controller:
                     raise ApiError(400, "invalid_setting", str(e), group=e.group, key=e.key) from None
             self._stop_live_and_idle()
             self._close_qa()
+            self._demo_withdraw(self.settings, new)
             self.settings = new
             a = self.settings["analyzer"]
             try:
@@ -1133,6 +1134,14 @@ class Controller:
             self._bump()
             return self.status()
 
+    def _demo_withdraw(self, old: dict, new: dict) -> None:
+        """(the lock held) Demo mode turned on or off: the analyzer the hookup was confirmed on is let go of, so the
+        confirmation goes with it (one given to the simulation, where nothing is wired, never lets the real outputs play)."""
+        was, now = bool(old["analyzer"].get("demo")), bool(new["analyzer"].get("demo"))
+        if was != now and self.hookup is not None:
+            self.hookup = None
+            self._log("hookup", f"Hookup withdrawn: demo mode turned {'on' if now else 'off'}. Confirm it again before anything plays.")
+
     def disconnect(self) -> dict:
         with self.lock:
             self._need_idle_analyzer("disconnect")
@@ -1142,6 +1151,9 @@ class Controller:
             if self.error == self.LOOKING:
                 self.error = None
             self._log("analyzer", "Disconnected")
+            if self.hookup is not None:                # let go of, the analyzer may be rewired or swapped before Connect
+                self.hookup = None
+                self._log("hookup", "Hookup withdrawn: the analyzer was disconnected. Confirm it again before anything plays.")
             self._bump()
             return self.status()
 
@@ -1461,8 +1473,18 @@ class Controller:
                                                  or (a1["demo"] and device_changed))
             if reconnect or (self.qa is None and a0["demo"] != a1["demo"]):
                 self._need_idle_analyzer("change the analyzer")
+            if (self.qa is not None and not reconnect and not self._acquiring()
+                    and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"] or a0.get("outRange") != a1.get("outRange"))):
+                # the output range pinned or Auto, and the waits (by hand, or "Measured" from the unit's own figures): onto
+                # the driver now, before live starts again on them. While a measurement runs it plays by the settings it is
+                # recorded with: the change reaches the driver when it ends (_job_main, _repeat_main, measure_relock)
+                self._driver_from(self.qa, new)
             stop_reason = None
-            if self.live is not None:
+            if self.live is not None and reconnect:   # live isn't started again on the connection about to be let go of
+                stop_reason = ("the sample rate changed" if a0["rate"] != a1["rate"] else
+                               "the analyzer changed" if a0["demo"] != a1["demo"] else "the demo device changed") + ": start live again"
+                self._stop_live_and_idle()
+            elif self.live is not None:
                 try:
                     stop_reason = self.live.apply(old, new)
                 except (QA403Error, ValueError) as e:
@@ -1474,7 +1496,16 @@ class Controller:
             touched = self._undo_keys(old, new) if record and not by_recipe else []
             if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
                 self._noise_limit_as()
+            self._demo_withdraw(old, new)
             self.settings = new
+            if self.hookup is not None and self.hookup_key_of(new) != self.hookup["key"]:
+                # a confirmation covers one hookup: once the settings need another it is gone, and putting the setting
+                # back (by hand, by Undo) doesn't bring it back; only a new confirmation does. A recipe's load change
+                # confirms its own straight after (by Continue); a running measurement's own check stands as it is
+                self.hookup = None
+                if not by_recipe:
+                    self._log("hookup", f"Hookup confirmation lapsed: {self._hookup_changed_words(old, new)}. "
+                                        "Confirm it again before anything plays.")
             if not by_recipe and isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
                 self._noise_limit_as(retag=True)       # set by hand: as the page now grades
             if touched:                                # one step for Undo: the values these settings had
@@ -1500,12 +1531,11 @@ class Controller:
                 # "Between runs: outputs off" means now, not after the next run; and the tone plays only at the Level &
                 # distortion page's sine, frequency and level, while the hookup stands: a change to either stops it
                 self._stop_live_and_idle()
-            if self.qa is not None and (a0["settle"] != a1["settle"] or a0["relock"] != a1["relock"]):
-                self._apply_unit(self.qa)              # the waits: by hand, or "Measured" from the unit's own figures
-            if self.qa is not None and a0.get("outRange") != a1.get("outRange"):
-                self.qa.output_pin = None if a1["outRange"] == "Auto" else int(a1["outRange"])
             if reconnect:
                 self.connect()
+                if stop_reason:                        # said once connected again (connecting clears the error line)
+                    self.error = "Live stopped: " + stop_reason
+                    self._log("live", self.error)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
                 if self.current[m] and (self._analysis_changed(m, old, new) or old[m].get("fscale") != new[m].get("fscale")):
                     self._reanalyse(m)                 # (the spectrum's columns are made for its frequency axis: log or linear)
@@ -1862,19 +1892,72 @@ class Controller:
         return self.hookup_key_of(self.settings)
 
     @staticmethod
-    def hookup_key_of(settings: dict) -> str:
-        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
-        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs)."""
+    def _hookup_parts(settings: dict) -> Dict[str, Any]:
+        """The parts of the hookup a set of settings needs confirmed, by name: the outputs' and inputs' wiring, the
+        channels, what's connected, the device's name, its load, the jig's series resistor (None but on the jig), the gain
+        before the inputs (None for none), a raised ceiling (None unless raised), the attenuator after the outputs (None
+        for none) and whether it is the simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup
+        shows the key."""
         w = ST.wiring(settings["path"])
         s = settings["session"]
-        jig = f"|rs {float(s.get('rs') or 0):g}" if s["dut"] == "jig" else ""
         ext = E.ext_db(settings)
-        before = f"|ext {ext[0]:g} {ext[1]:g}" if any(ext) else ""
         top = ST.ceiling(settings)
-        raised = f"|ceiling {top:g}" if top > ST.CEILING_DBV else ""
         pad = E.pad_db(settings)
-        padded = f"|pad {pad:g}" if pad else ""          # fitted or taken out, the device gets that much less or more: confirm again
-        return f"{w['out']}|{w['in']}|{w['channels']}|{s['dut']}|{s['device'].strip()}|{E.load_ohms(settings):g}{jig}{before}{raised}{padded}"
+        return {"out": w["out"], "in": w["in"], "channels": w["channels"], "dut": s["dut"], "device": s["device"].strip(),
+                "load": E.load_ohms(settings), "rs": float(s.get("rs") or 0) if s["dut"] == "jig" else None,
+                "ext": ext if any(ext) else None, "ceiling": top if top > ST.CEILING_DBV else None,
+                "pad": pad if pad else None,           # fitted or taken out, the device gets that much less or more: confirm again
+                # given to the simulation, where nothing is wired, it says nothing of the analyzer's own outputs (nor the other way)
+                "demo": bool(settings["analyzer"].get("demo"))}
+
+    @classmethod
+    def hookup_key_of(cls, settings: dict) -> str:
+        """The hookup a set of settings needs confirmed: the wiring, channels, what's connected, its load, and what sits
+        around it (the gain before the inputs, a raised ceiling, the attenuator after the outputs), and whether it is the
+        simulated analyzer (demo mode) or the real one. Never the serial: GET /hookup shows the key."""
+        p = cls._hookup_parts(settings)
+        jig = f"|rs {p['rs']:g}" if p["rs"] is not None else ""
+        before = f"|ext {p['ext'][0]:g} {p['ext'][1]:g}" if p["ext"] is not None else ""
+        raised = f"|ceiling {p['ceiling']:g}" if p["ceiling"] is not None else ""
+        padded = f"|pad {p['pad']:g}" if p["pad"] is not None else ""
+        demo = "|demo" if p["demo"] else ""
+        return f"{p['out']}|{p['in']}|{p['channels']}|{p['dut']}|{p['device']}|{p['load']:g}{jig}{before}{raised}{padded}{demo}"
+
+    _HOOKUP_PART_WORDS = {"out": "the outputs' wiring", "in": "the inputs' wiring", "channels": "the channels",
+                          "dut": "what's connected", "device": "the device's name", "load": "the load",
+                          "rs": "the jig's series resistor", "ext": "the gain before the inputs",
+                          "ceiling": "the raised ceiling", "pad": "the attenuator after the outputs",
+                          "demo": "demo mode"}
+
+    @classmethod
+    def _hookup_changed_words(cls, was: dict, now: dict) -> str:
+        """What changed between the hookups two sets of settings need, in words: "the attenuator after the outputs, from 40 dB
+        to none; the channels, from both to left"."""
+        a, b = cls._hookup_parts(was), cls._hookup_parts(now)
+
+        def say(k: str, v: Any) -> str:
+            if k in ("out", "in"):
+                return str(v)
+            if k == "channels":
+                return {"LR": "both", "L": "left", "R": "right"}.get(v, str(v))
+            if k == "dut":
+                return {"none": "nothing (loopback)", "device": "a device", "jig": "the impedance jig"}.get(v, str(v))
+            if k == "demo":
+                return "on" if v else "off"
+            if k == "device":
+                return f"“{v}”" if v else "none"
+            if k in ("load", "rs"):
+                return W.ohms(v) if v else "none"
+            if v is None:
+                return "none"
+            if k == "ext":
+                return " and ".join(f"{g:+g} dB before IN {c}" if g else f"none before IN {c}" for c, g in zip("LR", v))
+            if k == "ceiling":
+                return f"{v:+g} dBV"
+            return f"{v:g} dB"
+
+        moved = [f"{cls._HOOKUP_PART_WORDS[k]}, from {say(k, a[k])} to {say(k, b[k])}" for k in a if a[k] != b[k]]
+        return "; ".join(moved) if moved else "the hookup these settings need is another"
 
     def hookup_holds(self, settings: Optional[dict] = None) -> bool:
         """(the lock held) Whether the confirmed hookup is the one these settings (the page's, by default) need."""
@@ -2115,6 +2198,8 @@ class Controller:
                 w = ST.wiring(snap["path"])
                 qa.input_wiring = w["in"]
                 E.set_bench(qa, snap)
+                with self.lock:                          # the output range and the waits as this pass is recorded with
+                    self._driver_from(qa, snap)
                 with self.lock:                          # a setting changed between passes may need what a first run needs
                     if E.needs_tone(m, snap) and (self.hookup is None or self.hookup["key"] != self._hookup_key()):
                         raise E.MeasureError("The hookup changed or was withdrawn: confirm it and start Repeat again.")
@@ -2176,6 +2261,8 @@ class Controller:
                 pass
         finally:
             with self.lock:
+                if self.qa is qa and qa is not None and qa.connected:
+                    self._driver_from(qa)              # a change made while it ran reaches the driver now
                 job.finished = _now()
                 job.done.set()
                 self._bump()
@@ -2203,6 +2290,7 @@ class Controller:
                     raise ApiError(400, "bad_measurement", f"No measurement {m!r}: " + ", ".join(ST.MEASUREMENTS) + ".")
             self._need_project("measure")
             self._need_qa()
+            self._need_rate_in_force()
             self._need_idle_analyzer("start another")
             for m in ms:
                 self._need_tone_ok(m)
@@ -3068,6 +3156,7 @@ class Controller:
         with self.lock:
             self._need_project("run a recipe")
             self._need_qa()
+            self._need_rate_in_force()
             self._need_idle_analyzer("start another")
             want = (recipe.get("session") or {}).get("dut")
             have = self.settings["session"]["dut"]
@@ -5147,7 +5236,10 @@ class Controller:
             with self.lock:
                 self._relocking = None
                 qa.disarm()                                # nothing left playing, whatever ended it
-                self._apply_unit(qa)                       # the wait as the settings say, until the figure below is in
+                if self.qa is qa and qa.connected:         # the output range and the waits as the settings now say (a
+                    self._driver_from(qa)                  # change meanwhile included), until the figure below is in
+                else:
+                    self._apply_unit(qa)
                 self._bump()
         with self.lock:
             if stop.is_set():
@@ -5238,25 +5330,47 @@ class Controller:
             self._bump()
             return rec_out
 
-    def _apply_unit(self, qa=None) -> None:
+    def _apply_unit(self, qa=None, s: Optional[dict] = None) -> None:
         """The unit's own figures (from every baseline kept for its serial) onto the driver: its waits after a range
         change and a rate change where the settings say "Measured" (cautious until measured), and the figures the
-        measurements read (qa.unit)."""
+        measurements read (qa.unit). By the settings `s` (a run's own), else those in force."""
         qa = qa or self.qa
         if qa is None:
             return
+        s = s or self.settings
         if getattr(self, "_baselines", None) is None:
             self._baselines = self.store.baselines()
         serial = qa.info.serial if qa.info else ""
-        wiring = ST.wiring(self.settings["path"])["in"]
+        wiring = ST.wiring(s["path"])["in"]
         unit = BL.unit_of(self._baselines.get(serial or "") or {}, qa.sample_rate, wiring)
         qa.unit = unit
-        a = self.settings["analyzer"]
+        a = s["analyzer"]
         qa.settle_s = BL.settle_wait(a.get("settle", "Measured"), unit)
         if not a.get("demo") and getattr(self, "_relocking", None) is None:
             # while the relock is measured its readings time the clock, so no wait is put back on the driver (a settings
             # change meanwhile takes effect when it ends)
             qa.relock_s = BL.relock_wait(a.get("relock", "Measured"), unit)
+
+    def _driver_from(self, qa, s: Optional[dict] = None) -> None:
+        """The Analyzer page's run settings onto the driver (the lock held): the output range pinned or Auto, and the
+        waits after a range and a rate change. By the settings a run is recorded with: between runs those in force, during
+        a run its own snapshot (`s`)."""
+        s = s or self.settings
+        a = s["analyzer"]
+        qa.output_pin = None if a.get("outRange", "Auto") == "Auto" else int(a["outRange"])
+        self._apply_unit(qa, s)
+
+    def _acquiring(self) -> bool:
+        """A measurement holds the analyzer (a job running or waiting at a stop, or the relock being measured): it plays
+        by its own settings, and the driver follows the page's when it ends."""
+        return (self.job is not None and self.job.state in ("running", "waiting")) or self._relocking is not None
+
+    def _need_rate_in_force(self) -> None:
+        """Nothing plays or records at a rate other than the one the settings name (the lock held, the analyzer connected)."""
+        qa, want = self.qa, int(self.settings["analyzer"]["rate"])
+        if qa is not None and qa.sample_rate != want:
+            raise ApiError(409, "rate_mismatch", f"The analyzer runs at {qa.sample_rate / 1000:g} kHz but the Analyzer page says "
+                                                 f"{want / 1000:g} kHz: connect again before anything plays or records.")
 
     def _baseline_of(self, serial: str, rate, wiring: str) -> Optional[dict]:
         if getattr(self, "_baselines", None) is None:
@@ -5444,6 +5558,8 @@ class Controller:
                                                       "and run it again.")
                         qa.input_wiring = w["in"]
                         E.set_bench(qa, snap)
+                        with self.lock:                # the output range and the waits as this run is recorded with
+                            self._driver_from(qa, snap)
                         if E.needs_tone(m, snap):
                             qa.arm(E.arm_dbv(m, snap), output=w["out"])
 
@@ -5640,6 +5756,8 @@ class Controller:
                               "then confirm the hookup again." if job.asked_step == "series" else
                               "Hookup withdrawn: the load was swapped during the run. Put the first load back, "
                               "then confirm the hookup again.", job=job.id)
+                if self.qa is qa and qa is not None and qa.connected:
+                    self._driver_from(qa)              # a change made while it ran reaches the driver now
                 job.done.set()
                 if job.state == "done" and self.settings["analyzer"]["idle"] == "Keep playing" and not job.asked:
                     self._start_idle()
@@ -5814,6 +5932,7 @@ class Controller:
                 raise ApiError(400, "not_live", "Live mode is for Level & distortion (thd) and Noise & hum (noise); run the others with POST /api/v1/run.")
             self._need_project("go live")
             self._need_qa()
+            self._need_rate_in_force()
             self._need_idle_analyzer("go live")
             self._need_tone_ok(meas)
             self._stop_live_and_idle()
@@ -6004,6 +6123,8 @@ class Controller:
         if self.qa is None or self.settings["thd"]["wave"] != "Sine" or self.hookup is None or self.hookup["key"] != self._hookup_key():
             return
         if self.qa.capture_only:                        # 384 kHz: nothing plays, between runs either
+            return
+        if self.qa.sample_rate != int(self.settings["analyzer"]["rate"]):   # nothing plays at a rate the page doesn't name
             return
         g = self.settings["thd"]
         w = ST.wiring(self.settings["path"])
@@ -7100,6 +7221,7 @@ class Controller:
         self._need_no_report("change projects")
         self._stop_live_and_idle()
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
+        a_old = dict(self.settings["analyzer"])
         self.session = sess
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
         if sess is not None:
@@ -7117,7 +7239,28 @@ class Controller:
         self._undo, self._redo = [], []                # another project: its settings have no history here
         self.recipe_set = {}
         self.hookup = None
+        self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
+        if self.qa is not None and self.qa.connected:  # (while it isn't, the error says why, and is so in this project too)
+            self.error = None
+        self._analyzer_follows(a_old)
         self._bump()
+
+    def _analyzer_follows(self, a_old: dict) -> None:
+        """A project opened (the lock held): the connected analyzer follows its Analyzer page. Another sample rate (or
+        demo device) connects again at the project's; failing that it is left disconnected, the error saying why. Else
+        the output range and the waits go to the driver."""
+        qa = self.qa
+        if qa is None or not qa.connected:
+            return
+        a = self.settings["analyzer"]
+        if qa.sample_rate != int(a["rate"]) or (a["demo"] and a_old.get("demoDevice") != a.get("demoDevice")):
+            try:
+                self.connect()
+            except ApiError:                           # connect let go of it and said why in self.error
+                self._log("analyzer", f"The analyzer couldn't be opened at {int(a['rate']) / 1000:g} kHz for this project: "
+                                      "it is disconnected. Connect again.")
+            return
+        self._driver_from(qa)
 
     def projects(self) -> dict:
         return {"folder": str(self.store.root), "projects": self.store.list_projects(), "recent": self.store.recent(),

@@ -172,6 +172,7 @@ def test_every_text_on_the_wavs_scale_says_1_v_at_the_device():
 def test_the_relock_leaves_the_api_free_and_outputs_off_stops_it(ctl, monkeypatch):
     monkeypatch.setattr(ctl, "connect", lambda **kw: None)            # the simulated analyzer stays: never a real one
     ctl.settings["analyzer"]["demo"] = False
+    confirm(ctl)                                                       # a confirmation is the analyzer's it was given on
     ctl.RELOCK_STEADY_N, ctl.RELOCK_READ_S, ctl.RELOCK_MAX_S = 10_000, 0.05, 20.0      # never steady: it reads until stopped
     reading = threading.Event()
     rec = ctl.qa.record
@@ -216,6 +217,7 @@ def test_the_relock_leaves_the_api_free_and_outputs_off_stops_it(ctl, monkeypatc
 def _relock_reading(ctl, monkeypatch, steady_n=10_000, gate=None):
     monkeypatch.setattr(ctl, "connect", lambda **kw: None)            # the simulated analyzer stays: never a real one
     ctl.settings["analyzer"]["demo"] = False
+    confirm(ctl)                                                       # a confirmation is the analyzer's it was given on
     ctl.RELOCK_STEADY_N, ctl.RELOCK_READ_S, ctl.RELOCK_MAX_S = steady_n, 0.05, 20.0
     reading = threading.Event()
     rec = ctl.qa.record
@@ -394,7 +396,9 @@ def test_measuring_the_path_says_not_connected_and_stops_live_first(tmp_path):
             time.sleep(0.05)
         out = ctl.measure_path("pad", by=BY)            # live stops first, as for a run
         assert ctl.live is None and "gainsDb" in out
-        ctl.disconnect()
+        ctl.disconnect()                                 # withdraws the hookup: confirmed again, the bench as it is
+        assert refused(ctl.measure_path, "pad", by=BY) == (409, "hookup_not_confirmed")
+        confirm(ctl)
         assert refused(ctl.measure_path, "pad", by=BY) == (409, "not_connected")
     finally:
         ctl.shutdown()

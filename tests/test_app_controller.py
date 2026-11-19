@@ -64,7 +64,10 @@ def test_no_tone_without_the_hookup_and_the_confirmation_follows_the_wiring(ctl)
     with pytest.raises(ApiError):
         ctl.run("thd")
     ctl.patch_settings({"path": {"chan": "Both"}})
-    assert ctl.hookup_info()["confirmed"]                              # the confirmed hookup again
+    assert not ctl.hookup_info()["confirmed"]                          # put back: the lapsed confirmation stays lapsed
+    with pytest.raises(ApiError):
+        ctl.run("thd")
+    assert confirm(ctl)["confirmed"]                                   # only a new confirmation brings it back
     finish(ctl, ctl.run("noise"))                                      # no tone: no hookup needed either way
 
 
@@ -3562,5 +3565,219 @@ def test_a_two_load_headphone_recipe_copied_with_more_entries_asks_for_a_load_le
                     "the device to its limit: make sure it is rated for that"),
             (1, 7, "Connect the 330 Ω load across each measured output, rated for the most power this step reaches (it drives "
                    "the device to its limit), in place of the 33 Ω one.")]
+    finally:
+        c.shutdown()
+
+
+# -- the analyzer plays and records by the settings a run is recorded with (state2-9, state2-11, state2-13, state2-14) ----
+def _until(pred, timeout=60.0):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout:
+        if pred():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def _on_loopback(tmp_path, realtime=False, factory=None, name="P"):
+    from qa403.fake import FakeAnalyzer
+    if factory is None:
+        factory = lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=realtime)      # noqa: E731
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=realtime, fake_factory=factory)
+    c.new_project(name)
+    c.patch_settings({"analyzer": {"settle": 0.1}, "path": {"mode": "Unbalanced"}})
+    c.connect(demo=True)
+    confirm(c)
+    return c
+
+
+@pytest.mark.parametrize("pin", [-12, 18])
+def test_the_output_range_set_while_a_sweep_runs_waits_for_it_to_end(tmp_path, pin):
+    """state2-9: Output range pinned mid-sweep went to the driver at once: on -12 dBV the sweep failed and its steps were
+    lost; on +18 dBV the rest played there while its record said Auto. It applies when the run ends."""
+    c = _on_loopback(tmp_path, realtime=4)
+    try:
+        job = c.run("tvl")
+        assert _until(lambda: len(c.job.points) >= 6)
+        c.patch_settings({"analyzer": {"outRange": pin}})
+        assert c.qa.output_pin is None                                   # the run plays by what it is recorded with
+        j = c.wait_job(job["id"], 120)
+        assert j["state"] == "done", j
+        rec = c.run_record(j["runIds"][-1])
+        assert rec["settings"]["analyzer"]["outRange"] == "Auto"
+        if pin == 18:                                                    # no step on a range its record denies
+            assert 18 not in {s.get("outputRange") for s in c.results("tvl")["results"]["steps"]}
+        assert c.qa.output_pin == pin                                    # and the change is in force once it ended
+    finally:
+        c.shutdown()
+
+
+def test_the_output_range_set_during_a_floor_pass_is_not_lost(tmp_path):
+    """state2-9: set while the sweep read its noise floor, the pin was put back to the one saved: the page said +18 and
+    the next run played on -12."""
+    c = _on_loopback(tmp_path, realtime=4)
+    try:
+        job = c.run("tvl")
+        assert _until(lambda: "Noise floor" in (c.job.step.get("message") or "") or c.job.state != "running", 120)
+        assert c.job.state == "running"
+        c.patch_settings({"analyzer": {"outRange": 18}})
+        assert c.wait_job(job["id"], 120)["state"] == "done"
+        assert c.qa.output_pin == 18
+        confirm(c)
+        c.patch_settings({"thd": {"level": -30.0, "fft": 8192}})
+        j = finish(c, c.run("thd"))
+        assert c.run_record(j["runIds"][0])["settings"]["analyzer"]["outRange"] == 18
+        assert c.results("thd")["results"]["outputRange"] == 18
+    finally:
+        c.shutdown()
+
+
+def test_the_wait_after_a_range_change_set_while_a_run_runs_applies_when_it_ends(tmp_path):
+    from app import baseline as BL
+    c = _on_loopback(tmp_path, realtime=4)
+    try:
+        before = c.qa.settle_s
+        job = c.run("tvl")
+        assert _until(lambda: len(c.job.points) >= 3)
+        c.patch_settings({"analyzer": {"settle": 1.0}})
+        assert c.qa.settle_s == before
+        assert c.wait_job(job["id"], 120)["state"] == "done"
+        assert c.qa.settle_s == BL.settle_wait(1.0, c.qa.unit) != before
+    finally:
+        c.shutdown()
+
+
+def test_opening_a_project_puts_the_analyzer_on_its_rate_output_range_and_wait(tmp_path):
+    """state2-11: a project opened while connected left the analyzer at the last project's 96 kHz, +18 dBV pinned and
+    1.0 s, while the page and the run's record said 48 kHz, Auto and 0.1 s."""
+    from app import baseline as BL
+    c = _on_loopback(tmp_path, name="A at 48k")
+    try:
+        a_path = c.project_info()["path"]
+        c.new_project("B at 96k")
+        c.patch_settings({"analyzer": {"rate": 96000, "outRange": 18, "settle": 1.0}})
+        assert (c.qa.sample_rate, c.qa.output_pin, c.qa.settle_s) == (96000, 18, 1.0)
+        c.open_project(a_path)
+        assert c.status()["rate"] == 48000 and c.qa.sample_rate == 48000
+        assert c.qa.output_pin is None and c.qa.settle_s == BL.settle_wait(0.1, c.qa.unit)
+        confirm(c)
+        j = finish(c, c.run("thd"))
+        rec = c.run_record(j["runIds"][0])
+        assert rec["settings"]["analyzer"]["rate"] == rec["analyzer"]["rate"] == c.results("thd")["results"]["fs"] == 48000
+        with pytest.raises(ApiError) as e:                               # A's Nyquist, and the analyzer really is at 48 kHz
+            c.patch_settings({"thd": {"freq": 40000.0}})
+        assert e.value.code == "invalid_setting" and c.qa.sample_rate == 48000
+    finally:
+        c.shutdown()
+
+
+def test_opening_a_project_at_a_higher_rate_plays_its_tone_not_an_alias(tmp_path):
+    """state2-11, the converse: a 96 kHz project with a 30 kHz tone opened on an analyzer at 48 kHz played the 18 kHz
+    alias while the pill said 30000 Hz, and its run failed."""
+    c = _on_loopback(tmp_path, name="B at 96k")
+    try:
+        c.patch_settings({"analyzer": {"rate": 96000}})
+        c.patch_settings({"thd": {"freq": 30000.0, "level": -10.0, "fft": 32768, "band": "20-20k"}})
+        b_path = c.project_info()["path"]
+        c.new_project("A at 48k")
+        c.patch_settings({"thd": {"freq": 1000.0}})
+        c.patch_settings({"analyzer": {"rate": 48000}})
+        assert c.qa.sample_rate == 48000
+        c.open_project(b_path)
+        assert c.status()["rate"] == 96000
+        confirm(c)
+        j = finish(c, c.run("thd"))
+        assert c.results("thd")["results"]["tone"]["hz"] == pytest.approx(30000.0, abs=5)
+        assert c.run_record(j["runIds"][0])["analyzer"]["rate"] == 96000
+        c.live_start("thd")
+        assert c.status()["outputOn"].startswith("live · 30000 Hz") and c.qa.sample_rate == 96000
+        c.live_stop()
+    finally:
+        c.shutdown()
+
+
+def test_a_project_whose_rate_cant_be_opened_leaves_the_analyzer_disconnected_and_says_why(tmp_path):
+    from qa403.errors import AnalyzerNotFound
+    from qa403.fake import FakeAnalyzer
+    away = [False]
+
+    def factory():
+        if away[0]:
+            raise AnalyzerNotFound("No QA403 found: is it plugged in?")
+        return FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=False)
+    c = _on_loopback(tmp_path, factory=factory, name="A at 48k")
+    try:
+        a_path = c.project_info()["path"]
+        c.new_project("B at 96k")
+        c.patch_settings({"analyzer": {"rate": 96000}})
+        away[0] = True
+        c.open_project(a_path)                                           # the project opens all the same
+        st = c.status()
+        assert c.project_info()["name"] == "A at 48k" and not st["connected"] and st["error"]
+        confirm(c)
+        with pytest.raises(ApiError) as e:
+            c.run("thd")
+        assert e.value.status == 409 and e.value.code == "not_connected"
+    finally:
+        c.shutdown()
+
+
+def test_nothing_plays_or_records_at_a_rate_the_settings_do_not_name(tmp_path):
+    c = _on_loopback(tmp_path)
+    try:
+        c.qa.sample_rate = 96000                                         # as if the analyzer were left at another rate
+        for start in (lambda: c.run("thd"), lambda: c.live_start("thd")):
+            with pytest.raises(ApiError) as e:
+                start()
+            assert e.value.status == 409 and e.value.code == "rate_mismatch"
+            assert "96 kHz" in e.value.message and "48 kHz" in e.value.message
+        assert c.live is None and not c.status()["armed"]
+    finally:
+        c.qa.sample_rate = 48000
+        c.shutdown()
+
+
+def test_a_new_project_starts_without_the_last_project_s_alerts_and_error(tmp_path):
+    """state2-13: 'The input clipped once, last in Level & distortion, run r0001' showed in a new project with no runs,
+    and the last project's error line with it. One about the analyzer itself (lost, not connected) stays: it is true."""
+    from qa403.fake import FakeAnalyzer
+    c = _on_loopback(tmp_path, name="A", factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"},
+                                                                      dut_gain_db=20.0, realtime=False))
+    try:
+        c.patch_settings({"thd": {"level": 0.0, "range": 0, "fft": 8192}})
+        confirm(c)
+        finish(c, c.run("thd"))                                          # 20 dB of gain into the 0 dBV range: clips
+        assert "clipped" in c.state()["alerts"]
+        with c.lock:
+            c.error = "Level & distortion failed: as a run of A's might"
+        c.new_project("B")
+        st = c.state()
+        assert st["alerts"] == {} and st["error"] is None and c.status()["connected"]
+        c.patch_settings({"session": {"dut": "none"}})
+        confirm(c)
+        c.qa.transport.unplug_during_next_stream()
+        assert c.wait_job(c.run("fr")["id"], 60)["state"] == "failed"
+        lost = c.state()["error"]
+        assert "stopped answering" in lost and not c.status()["connected"]
+        c.new_project("C")
+        assert c.state()["error"] == lost                                # about the analyzer: still so
+    finally:
+        c.shutdown()
+
+
+def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
+    """state2-14: live ended without a word (liveStopped null): it was started again on the old connection, which
+    connecting at the new rate then closed."""
+    c = _on_loopback(tmp_path, realtime=8)
+    try:
+        c.patch_settings({"thd": {"fft": 8192}})
+        c.live_start("thd")
+        assert _until(lambda: c.live is not None and c.live.seq > 2, 30)
+        out = c.patch_settings({"analyzer": {"rate": 96000}})
+        st = c.state()
+        assert out["liveStopped"] and "sample rate" in out["liveStopped"]
+        assert st["live"] is None and st["error"].startswith("Live stopped:") and "sample rate" in st["error"]
+        assert c.status()["rate"] == 96000 and c.status()["outputOn"] is None
+        assert any(e["text"].startswith("Live stopped:") for e in c.log())
     finally:
         c.shutdown()

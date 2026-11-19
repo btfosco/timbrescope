@@ -79,7 +79,7 @@
    "title": "Why the hookup check",
    "paras": [
     "The analyzer can’t see what its connectors are wired to. A tone into the wrong place (a device’s output, a powered circuit, the high-voltage side of a valve stage, a bridged amplifier’s live terminal) can damage the device or the analyzer. So the outputs stay off until you’ve ticked every line.",
-    "The list follows Signal path and the Project page: change the wiring or what’s connected and the check comes up again before the next tone.",
+    "The list follows Signal path and the Project page: change the wiring or what’s connected and the check comes up again before the next tone. Putting the setting back, by hand or with Undo, doesn’t bring the confirmation back: tick the lines again.",
     "One line is about the inputs that carry no signal: wired unbalanced, IN L− and IN R− each want a 50 Ω terminator (or the device’s ground), or they pick up hum and noise that is read as the device’s. The drawing shows them."
    ]
   },
@@ -95,7 +95,8 @@
    "title": "The project",
    "paras": [
     "This page describes the open project: its name, who is measuring and notes, and what’s connected between the analyzer’s outputs and inputs, which goes on every run and into the report. It also saves a copy, closes the project, deletes it, and opens another.",
-    "A project is a folder (Name.qa403) holding everything about one device: settings, runs with their raw recordings, reports and the log. Everything is saved as it happens."
+    "A project is a folder (Name.qa403) holding everything about one device: settings, runs with their raw recordings, reports and the log. Everything is saved as it happens.",
+    "Opening a project brings its settings with it, the Analyzer page’s included: a connected analyzer is put on the project’s output range and waits, and is connected again at the project’s sample rate when that differs. If it can’t be opened at that rate it is left disconnected, the line at the top saying why: press Connect."
    ]
   },
   "session_name": {
@@ -543,7 +544,7 @@
    "paras": [
     "48, 96 or 192 kHz. The analyzer captures up to half the rate: 24, 48 or 96 kHz.",
     "48 kHz covers the audio band and the second harmonic of a 10 kHz tone, with the most resolution per second. 96 kHz shows the harmonics of high tones, and ultrasonic junk from class-D amps and switching supplies. 192 kHz is for wide-band checks, such as an amplifier’s response to 80 kHz. If unsure, 48 kHz is right for nearly everything in the audio band.",
-    "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. 384 kHz is greyed out: see 384 kHz capture."
+    "Changing it resets the converters: a click on the outputs, and the inputs’ DC takes a few seconds to settle. The app writes it only when it changes. Changed while live mode runs, live stops and says so: start it again at the new rate. 384 kHz is greyed out: see 384 kHz capture."
    ]
   },
   "idle": {
@@ -569,7 +570,8 @@
   "demo": {
    "title": "Demo mode",
    "paras": [
-    "Runs everything against a simulated QA403, with its calibration, latency, noise floors and the burst rule: for trying the app, or showing it to someone, without the hardware."
+    "Runs everything against a simulated QA403, with its calibration, latency, noise floors and the burst rule: for trying the app, or showing it to someone, without the hardware.",
+    "A hookup confirmed in demo mode doesn’t carry over to the analyzer: turning demo mode on or off withdraws the confirmation, so nothing plays on the real outputs until you confirm the hookup as it is wired."
    ]
   },
   "front": {
@@ -1470,7 +1472,7 @@
   "alerts": {
    "title": "Clipped and lost-data warnings",
    "paras": [
-    "These warnings stay up until you clear them, so a problem that came and went while you were at the bench isn’t missed.",
+    "These warnings stay up until you clear them, so a problem that came and went while you were at the bench isn’t missed. Another project opened clears them: they name that project’s runs.",
     "The input clipped: a run’s block (or a step it kept), or a live block, went past the input range’s limit. Everything read from it is wrong: harmonics and noise that the clipping made, a level too low. The run’s own checks say so too. Choose a higher input range, or Auto, and measure again. A device that oscillates or a level set too high are the usual causes.",
     "Live mode lost data: the Mac didn’t collect a block in time, or the output queue ran dry for a moment (a busy Mac, the lid closing, a sleep). After an underrun (the output gapped) the average and the peak hold start again, so the readings stay right; a dropped block (the Mac lagging) is simply missing from the average, which carries on; single runs move their data in one transfer and aren’t affected.",
     "Live mode caught a glitch: a sharp step that didn’t repeat (see the glitch catcher). The warning says where and how big.",
@@ -1614,7 +1616,8 @@
    "title": "Output range",
    "paras": [
     "The analyzer’s outputs have four ranges: −12, −2, +8 and +18 dBV full scale. Auto picks the smallest that fits each signal, which gives the lowest output noise, and goes back to −12 when nothing plays. Each change of range clicks a relay, and the outputs’ own noise changes with it (about −112 dBV on −12, −98 dBV on +18).",
-    "Pin a range to keep it where it is: no relay clicks during a level sweep, and the same output noise at every step, so a curve doesn’t step where the range would have changed. A signal that doesn’t fit the pinned range is refused, with a note saying so. With the ceiling at 0 dBV, +8 covers every unbalanced level and −2 every balanced one; a project with a raised ceiling can need +18."
+    "Pin a range to keep it where it is: no relay clicks during a level sweep, and the same output noise at every step, so a curve doesn’t step where the range would have changed. A signal that doesn’t fit the pinned range is refused, with a note saying so. With the ceiling at 0 dBV, +8 covers every unbalanced level and −2 every balanced one; a project with a raised ceiling can need +18.",
+    "Changed while a measurement runs, it takes effect when that measurement ends: the run plays on the range its record says. The same holds for the waits after a range or a rate change."
    ]
   },
   "snr_measured": {
@@ -2616,7 +2619,8 @@
    "paras": [
     "When the analyzer stops answering (a cable pulled, a hub switched off, the Mac asleep) whatever was running ends, the banner at the top says why, and the hookup’s confirmation is withdrawn: the app can’t know the cables are as they were.",
     "Look for it (as it comes): the app tries to connect again every two seconds for a quarter of an hour, and connects by itself when the analyzer is back; Stop looking, in the banner, ends that. Only say so: it stays disconnected until you press Connect.",
-    "Either way nothing plays again until you confirm the hookup and press Run. The simulated analyzer of demo mode is never lost."
+    "Either way nothing plays again until you confirm the hookup and press Run. The simulated analyzer of demo mode is never lost.",
+    "Disconnect withdraws the confirmation too, for the same reason: the cables may be changed before you connect again."
    ]
   },
   "fr_emph": {
@@ -2717,7 +2721,8 @@
    "title": "Hold the output at every step",
    "paras": [
     "With the level set at the output, the probe at 1 kHz finds the device’s gain and sets the generator once; across the band the output then follows the device’s response, so a tone control turned up gives 10 dB more output at 100 Hz than the target. Hold the output at every step moves the generator at each frequency until the output is back within 0.1 dB of the target, as an analyzer “adjusts its generator output level so as to maintain constant the measured input level on one channel” (Metzler, Audio Measurement Handbook, p.139). The left input (or the only one) is the one held.",
-    "Then distortion across the band is read at one output level throughout: the right way to sweep an equaliser, a tone control, a transformer or anything whose gain changes with frequency. Each step takes up to four readings; the gain view shows the response, since the generator’s level is what moved. The generator never goes past the project’s ceiling: where the device’s gain is too low to reach the target, the result says at which steps."
+    "Then distortion across the band is read at one output level throughout: the right way to sweep an equaliser, a tone control, a transformer or anything whose gain changes with frequency. Each step takes up to four readings; the gain view shows the response, since the generator’s level is what moved. The generator never goes past the project’s ceiling: where the device’s gain is too low to reach the target, the result says at which steps, and a step whose generator reached the ceiling on any reading is said even if a later reading came back down.",
+    "Only a reading that holds its tone moves the generator: one in which the held input hears no tone (a block dropped, a relay muting, a sense lead off) leaves the generator where it was, and the step is taken again, or left out of the curve, and said. Within a step, the generator is not moved up to a level at which a channel not held would pass what its load is rated for or what the analyzer’s inputs take, going by the gain just read: the step is held short of its target there, and the result says so. A step’s first reading is not bounded this way: where a channel not held has more gain than the held one, it can pass the load’s rating, and the result flags it in red."
    ]
   },
   "wf": {

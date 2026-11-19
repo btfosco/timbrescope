@@ -159,3 +159,30 @@ def test_measuring_the_path_reads_the_part_itself_whatever_figure_is_set(tmp_pat
     assert abs(r["gainsDb"]["L"]) < 0.05 and abs(r["gainsDb"]["R"]) < 0.05
     assert abs(c.settings["path"]["extL"]) < 0.05 and abs(c.settings["path"]["extR"]) < 0.05
     assert c.qa.ext_db == (0.0, 0.0)                               # the driver left bare until a run sets its own
+
+
+@pytest.mark.parametrize("back", ["by hand", "by undo"])
+def test_the_pad_put_back_doesnt_bring_the_confirmation_back(tmp_path, back):
+    # a confirmation covers one hookup: the attenuator taken out withdraws it, and typing the figure back (or Undo)
+    # brings back the settings, never the word of the person who confirmed the attenuator was in the lead
+    c = controller(tmp_path, session={"dut": "device", "device": "Phono stage"}, path={"pad": 40},
+                   thd={"level": -40.0, "fft": 8192})
+    try:
+        confirm(c)
+        assert c.hookup_info()["confirmed"]
+        c.patch_settings({"path": {"pad": 0}})                     # taken out
+        if back == "by hand":
+            c.patch_settings({"path": {"pad": 40}})
+        else:
+            c.undo()
+        assert c.settings["path"]["pad"] == 40.0
+        h = c.hookup_info()
+        assert h["confirmed"] is False and h["confirmedBy"] is None and h["confirmedAt"] is None
+        with pytest.raises(ApiError) as e:
+            c.run("thd")
+        assert e.value.code == "hookup_not_confirmed"
+        lapsed = [e["text"] for e in c.log() if e["kind"] == "hookup" and "Hookup confirmation lapsed" in e["text"]]
+        assert len(lapsed) == 1, lapsed                             # said once, when it lapsed: not again as the figure returns
+        assert "the attenuator after the outputs, from 40 dB to none" in lapsed[0] and "Confirm it again" in lapsed[0]
+    finally:
+        c.shutdown()

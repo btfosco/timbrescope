@@ -783,6 +783,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `nothing_to_import` | 400 | There are no runs in …. |
 | `nothing_to_report` | 409 | The runs of … are no longer in the project (deleted, or in its trash). |
 | `pad_in_the_way` | 400 | The input's impedance is read through the series resistor from the analyzer's own outputs: |
+| `rate_mismatch` | 409 | The analyzer runs at … kHz but the Analyzer page says |
 | `recipe_exists` | 409 | A recipe of yours is already called “…” (…). Change the name, or overwrite it. |
 | `recording` | 409 | Already recording. |
 | `relock_stopped` | 409 | The relock measurement was stopped (the outputs turned off, or the hookup |

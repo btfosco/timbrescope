@@ -57,6 +57,31 @@ def test_live_stops_when_the_hookup_lapses(ctl, patch):
     assert ctl.live is None and not ctl.qa.armed
 
 
+@pytest.mark.parametrize("group,key,away", [("session", "device", "Another amplifier"), ("path", "chan", "Left"),
+                                             ("path", "mode", "Unbalanced"), ("session", "load", 8.0)])
+@pytest.mark.parametrize("back", ["by hand", "by undo"])
+def test_a_setting_put_back_doesnt_bring_the_confirmation_back(ctl, group, key, away, back):
+    # the confirmation covers the hookup it was given for: once the settings need another it is gone, and putting the
+    # setting back, by hand or by Undo, needs a new one before anything plays
+    ctl.patch_settings({"session": {"dut": "device", "device": "Phono stage"}})
+    confirm(ctl)
+    was = ctl.settings[group][key]
+    ctl.patch_settings({group: {key: away}})
+    assert not ctl.hookup_info()["confirmed"]
+    if back == "by hand":
+        ctl.patch_settings({group: {key: was}})
+    else:
+        ctl.undo()
+    assert ctl.settings[group][key] == was
+    h = ctl.hookup_info()
+    assert h["confirmed"] is False and h["confirmedBy"] is None
+    with pytest.raises(Exception) as e:
+        ctl.run("thd")
+    assert getattr(e.value, "code", None) == "hookup_not_confirmed"
+    lapsed = [x["text"] for x in ctl.log() if x["kind"] == "hookup" and "Hookup confirmation lapsed" in x["text"]]
+    assert len(lapsed) == 1, lapsed
+
+
 def test_live_listening_never_starts_a_tone_without_the_hookup(ctl):
     ctl.patch_settings({"thd": {"wave": "Off: listen only"}})
     ctl.live_start("thd")                                          # listening needs no hookup
@@ -289,3 +314,70 @@ def test_the_help_states_what_stop_and_the_ceiling_keep_to():
     assert "a few seconds at most" not in docs and "one recording of 87 s" in docs
     safety = " ".join(topics["hb_safety"]["paras"])
     assert "1 V RMS at most" not in safety and "1.41 V peak" in safety
+
+
+# -- a hookup confirmation belongs to the analyzer it was given on (safety2-2) ----------------------------------------
+
+class _StandIn(FakeAnalyzer):
+    """Stands in for the analyzer itself: the controller's non-demo branch gets this, never USB."""
+
+
+def _real_on_a_stand_in(monkeypatch):
+    import app.controller as C
+    real = C.QA403
+
+    def driver(transport=None, **kw):
+        return real(transport if transport is not None else _StandIn(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=False), **kw)
+    monkeypatch.setattr(C, "QA403", driver)
+
+
+def _hookup_log(c):
+    return [e["text"] for e in c.log(0) if e["kind"] == "hookup"]
+
+
+def test_a_hookup_confirmed_in_demo_mode_never_lets_the_real_outputs_play(ctl, monkeypatch):
+    from app.controller import ApiError
+    _real_on_a_stand_in(monkeypatch)
+    confirm(ctl)
+    assert ctl.hookup_info()["confirmed"]
+    ctl.patch_settings({"analyzer": {"demo": False}})
+    assert type(ctl.qa.transport) is _StandIn and not ctl.settings["analyzer"]["demo"]
+    assert not ctl.hookup_info()["confirmed"]
+    assert any("demo mode turned off" in t for t in _hookup_log(ctl))
+    played = []
+    inner = ctl.qa.transport._stream
+    ctl.qa.transport._stream = lambda out: (played.append(1), inner(out))[1]
+    with pytest.raises(ApiError) as e:
+        ctl.run("thd")
+    assert e.value.status == 409 and e.value.code == "hookup_not_confirmed"
+    assert not played and not ctl.qa.armed
+    confirm(ctl)                                                    # one confirmed on the analyzer itself
+    ctl.patch_settings({"analyzer": {"demo": True}})                # doesn't hold for the simulation either, nor coming back
+    assert not ctl.hookup_info()["confirmed"]
+    ctl.patch_settings({"analyzer": {"demo": False}})
+    assert not ctl.hookup_info()["confirmed"]
+
+
+def test_connect_with_demo_changed_withdraws_the_hookup(ctl, monkeypatch):
+    _real_on_a_stand_in(monkeypatch)
+    confirm(ctl)
+    ctl.connect(demo=False)
+    assert not ctl.hookup_info()["confirmed"]
+    assert any("demo mode turned off" in t for t in _hookup_log(ctl))
+
+
+def test_disconnect_withdraws_the_hookup(ctl):
+    confirm(ctl)
+    ctl.disconnect()
+    assert any(t.startswith("Hookup withdrawn: the analyzer was disconnected") for t in _hookup_log(ctl))
+    ctl.connect()
+    assert not ctl.hookup_info()["confirmed"]
+
+
+def test_a_rate_change_keeps_the_hookup(ctl):
+    confirm(ctl)
+    ctl.patch_settings({"analyzer": {"rate": 96000}})
+    assert ctl.qa.sample_rate == 96000
+    assert ctl.hookup_info()["confirmed"]
+    ctl.connect(rate=48000)
+    assert ctl.hookup_info()["confirmed"]
