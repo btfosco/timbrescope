@@ -2441,7 +2441,9 @@ one product seen the unseen partner adds its net power to the voltage sum. `imd`
 can be; `imdMax` the most: every product under the noise at its detection threshold, summed as the reading is (AM only:
 an order not counted at its own bound), `null` when every product was seen, the `bound` when none was; `productsSeen` of
 `productsRead` counted. Where `imdMax` stands 0.5 dB or more over `imd`, the reading is a range: the window, the readings
-and the summary give both ends (`-117.1 to -111.5 dB`, `0.0014 to 0.0027 %`) with how many products were under the noise;
+and the summary give both ends (`-117.1 to -111.5 dB`, `0.0014 to 0.0027 %`) with how many products were under the noise,
+a swept run's graph (in the window and a report) a faint line through each step's top beside the products seen, and the CSV's
+step table `IMD at most dB` beside `IMD dB` (`imdMax`, else `imd`);
 and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
 range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst` (the largest `imd` read),
