@@ -46,9 +46,16 @@ SWEEP_REST_S = 1.0             # silence before each sweep, for an input just dr
 SWEEP_REST_CAP_S = 8.0         # ... at least; the unit's own settling on the range where known, up to this
 
 
+def _both_play(s: dict) -> None:
+    """Crosstalk plays each output in turn: refused, before anything plays, where the hookup confirmed names one."""
+    if wiring(s["path"])["channels"] != "LR":
+        raise E.MeasureError(E.XTALK_ONE_CHANNEL)
+
+
 def acquire_sweep(ctx: E.Ctx) -> E.Raw:
     """One log sweep on each output alone, both inputs recorded."""
     s, qa = ctx.settings, ctx.qa
+    _both_play(s)
     g, w = s["xtalk"], wiring(s["path"])
     fs, n = qa.sample_rate, int(g["len"])
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
@@ -201,6 +208,7 @@ def _sweep_directions(raw: E.Raw) -> Dict[str, tuple]:
 
 def acquire(ctx: E.Ctx) -> E.Raw:
     s, qa = ctx.settings, ctx.qa
+    _both_play(s)
     g, w = s["xtalk"], wiring(s["path"])
     if g.get("method") == "Sweep":
         return acquire_sweep(ctx)

@@ -5193,6 +5193,7 @@ class Controller:
             rate0 = int(a["rate"])
             other = 96000 if rate0 != 96000 else 48000
             wiring = ST.wiring(self.settings["path"])["in"]
+            chans = ST.wiring(self.settings["path"])["channels"]     # only the outputs the hookup confirmed names play
             self._log("analyzer", f"Measuring the relock at {rate0 // 1000} kHz: the rate changed to {other // 1000} kHz and back, then THD+N read until steady.")
             self.connect(rate=other)
             self.connect(rate=rate0)
@@ -5215,14 +5216,14 @@ class Controller:
                         stop.set()
                         break
                 try:
-                    rec = qa.record(32768, tone_hz=1000.0, tone_dbv=-10.0, channels="LR")
+                    rec = qa.record(32768, tone_hz=1000.0, tone_dbv=-10.0, channels=chans)
                 except Exception:
                     if stop.is_set():                      # disarmed by Outputs off as it began: stopped, not failed
                         break
                     raise
                 if stop.is_set():
                     break
-                r = M.analyse_tone(rec.left.astype(float), qa.sample_rate, rec.tone_hz or 1000.0, 20.0, 20000.0)
+                r = M.analyse_tone((rec.left if "L" in chans else rec.right).astype(float), qa.sample_rate, rec.tone_hz or 1000.0, 20.0, 20000.0)
                 v = float(r.thdn_db) if r.thdn_db is not None and math.isfinite(r.thdn_db) else None
                 reads.append({"t": round(time.monotonic() - t0, 2), "thdn": None if v is None else round(v, 2)})
                 last = [x["thdn"] for x in reads[-self.RELOCK_STEADY_N:] if x["thdn"] is not None]
@@ -5284,10 +5285,12 @@ class Controller:
 
     def measure_path(self, what: str, by: Optional[str] = None) -> dict:
         """Measure the attenuator after the outputs ("pad") or the gain before the inputs ("divider") instead of typing
-        it (E4): with that part alone in the loop (the device out), a 1 kHz tone at PATH_PROBE_DBV plays on both outputs
-        and each input's level against the generator is its gain. The figure goes into the path settings (pad: the mean
-        of the channels, as attenuation; divider: Gain before IN L and IN R, one each) and is kept with the project
-        (session pathMeasured) with the time and the readings. The hookup must be confirmed with the part in the loop."""
+        it (E4): with that part alone in the loop (the device out), a 1 kHz tone at PATH_PROBE_DBV plays on the outputs
+        Channels that play names (those the hookup confirmed wires, and no other) and each of those channels' input
+        level against the generator is its gain. The figure goes into the path settings (pad: the mean of the channels
+        played, as attenuation; divider: Gain before IN L and/or IN R, one each for the channels played, the other left
+        as typed) and is kept with the project (session pathMeasured) with the time, the channels and the readings. The
+        hookup must be confirmed with the part in the loop."""
         if what not in ("pad", "divider"):
             raise ApiError(400, "bad_part", "what is 'pad' (the attenuator after the outputs) or 'divider' (the gain before the inputs).")
         with self.lock:
@@ -5301,11 +5304,13 @@ class Controller:
             qa.arm(self.PATH_PROBE_DBV, output=w["out"])
             try:
                 qa.set_input_range(6)
-                rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels="LR")
+                rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels=w["channels"])
             finally:
                 qa.disarm()
             gains = {}
             for c, x in (("L", rec.left), ("R", rec.right)):
+                if c not in w["channels"]:             # its output silent: nothing to read there
+                    continue
                 r = M.analyse_tone(x.astype(float), qa.sample_rate, rec.tone_hz or self.PATH_PROBE_HZ, 20.0, 20000.0)
                 if r.fundamental_dbv is None or not math.isfinite(r.fundamental_dbv):
                     raise ApiError(409, "no_tone", f"No tone came back on IN {c}: is the loop closed through the {what}?")
@@ -5319,14 +5324,15 @@ class Controller:
                     raise ApiError(409, "not_a_pad", f"The loop reads {-pad:+.2f} dB of gain, not attenuation: is the attenuator in it?")
                 patch = {"path": {"pad": round(max(0.0, pad), 3)}}
             else:
-                patch = {"path": {"extL": round(gains["L"], 3), "extR": round(gains["R"], 3)}}
+                patch = {"path": {"ext" + c: round(g, 3) for c, g in gains.items()}}
             self.patch_settings(patch)
-            rec_out = {"what": what, "at": _now(), "gainsDb": {c: round(g, 3) for c, g in gains.items()}, "probeDbv": self.PATH_PROBE_DBV,
-                       "hz": self.PATH_PROBE_HZ, "applied": patch["path"], "by": by}
+            rec_out = {"what": what, "at": _now(), "channels": w["channels"], "gainsDb": {c: round(g, 3) for c, g in gains.items()},
+                       "probeDbv": self.PATH_PROBE_DBV, "hz": self.PATH_PROBE_HZ, "applied": patch["path"], "by": by}
             if self.session is not None:
                 self.session.data.setdefault("pathMeasured", {})[what] = rec_out
                 self.session.save()
-            self._log("hookup", f"The {what} measured: " + ", ".join(f"IN {c} {g:+.3f} dB" for c, g in gains.items()) + f"; set {patch['path']}.")
+            self._log("hookup", f"The {what} measured" + ("" if len(gains) == 2 else f", the {'left' if 'L' in gains else 'right'} channel only")
+                      + ": " + ", ".join(f"IN {c} {g:+.3f} dB" for c, g in gains.items()) + f"; set {patch['path']}.")
             self._bump()
             return rec_out
 

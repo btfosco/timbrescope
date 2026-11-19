@@ -1491,8 +1491,15 @@ def drive_of(meas: str, s: dict) -> Optional[dict]:
             "text": out_text(hi, by, load), "key": drive_key(meas, s)}
 
 
+XTALK_ONE_CHANNEL = ("Crosstalk plays each output alone while the other output stays on the listening channel's input: set "
+                     "Channels that play to Both, and confirm the hookup with both outputs wired.")
+
+
 def drive_problem(meas: str, s: dict) -> Optional[str]:
-    """Why a drive can't be met, found before anything plays; None if it can (or the level is the generator's)."""
+    """Why a drive can't be met, found before anything plays; None if it can (or the level is the generator's). Also
+    crosstalk with one channel playing: it plays both outputs, and the hookup confirmed names only the one."""
+    if meas == "xtalk" and wiring(s["path"])["channels"] != "LR":
+        return XTALK_ONE_CHANNEL
     if meas == "wave":                                 # a square or triangle set at the output: its RMS against the parts
         return _wave.parts_problem(s)
     try:

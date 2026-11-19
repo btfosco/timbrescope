@@ -281,7 +281,9 @@ The app enforces these; a script must also respect them in what it asks for.
 - A reading that doesn't exist is `null` (THD with no harmonic in the band, phase where no delay is known, a channel
   that didn't play).
 - Channels are always both: `L` and `R`. `channelsPlayed` (or `tone.channels`) says which outputs played; the other
-  input then reads crosstalk.
+  input then reads crosstalk. Nothing plays on an output `path.chan` leaves out (the hookup confirmed doesn't name it):
+  Crosstalk, which plays each output in turn, is refused with one channel playing (`400 drive_unmet`; a recipe's step
+  `409 step_unfit`).
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
   frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output & input impedance), `cmrr` (Common-
   mode rejection), `wave` (Square & triangle), `imd` (Intermodulation), `maxout` (Maximum output), `trend` (Readings
@@ -1382,15 +1384,18 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 - `DELETE /api/v1/baseline` forgets it (404 `no_baseline` when there is none).
 - `POST /api/v1/path/measure` `{what: "pad" | "divider", by?}` measures the attenuator after the outputs or the divider
   before the inputs instead of typing it: with that part alone in the loop (the device out, the hookup confirmed so), a
-  1 kHz tone at −20 dBV plays on both outputs and each input's level against the generator is its gain (the wiring's own
+  1 kHz tone at −20 dBV plays on the outputs `path.chan` names (both, or the one) and each of those channels' input
+  level against the generator is its gain (the wiring's own
   6 dB for balanced outputs into unbalanced inputs taken out; the `path.pad`, `extL` and `extR` already set are not
-  applied to the probe, so it reads the part itself). `pad` becomes `path.pad` (the channels' mean, as
-  attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and `extR`. Returns `{what, at,
-  gainsDb, probeDbv, hz, applied}`, kept in the project as `pathMeasured`. Live mode and the tone between runs stop
+  applied to the probe, so it reads the part itself). `pad` becomes `path.pad` (the mean of the channels played, as
+  attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and/or `extR`, of the channels
+  played (the other left as typed). Returns `{what, at, channels, gainsDb, probeDbv, hz, applied}` (`channels` `LR`,
+  `L` or `R`: the ones measured; `gainsDb` has those alone), kept in the project as `pathMeasured`. Live mode and the tone between runs stop
   first, as for a run; with no analyzer connected it is 409 `not_connected`. `session.loadTol` (%) is the typed load's
   tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
 - `POST /api/v1/analyzer/relock` `{by?}` times this unit's clock relock at the rate in use: the rate is changed away and
-  back (the driver's wait skipped), then a 1 kHz tone at -10 dBV is read about once a second until THD+N has held
+  back (the driver's wait skipped), then a 1 kHz tone at -10 dBV, on the outputs `path.chan` names, is read about once
+  a second (on IN L, or IN R where only the right plays) until THD+N has held
   within 1 dB for five readings; the time to the first of those is the relock. `{rate, relockS, steady, readings
   [{t, thdn}], waitS}`; `relockS` null (and `steady` false) when it hadn't settled in 120 s. It is kept with the
   analyzer's baseline for this rate and wiring (`relock`, `relockReadings`, `relockAt`; a stub with `relockOnly` where
@@ -1886,7 +1891,8 @@ them; `imp.mass` (g) is a run setting.
 ### Crosstalk sweep (`xtalk`)
 
 stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at the output),
-first on the left output alone, then on the right. `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
+first on the left output alone, then on the right. Both outputs play in turn, so `path.chan` must be `Both`: with one
+channel playing it is refused before anything plays (`400 drive_unmet`, a recipe's step `409 step_unfit`). `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
 way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
 bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
 reads the floor, which rises 3 dB an octave. A band counts when it stands clear of the floor by the tail of its power over the floor's (two degrees of freedom per independent reading, the floor mean's scatter in) at one noise-made band in 10,000 (9 dB at least); the bands under 100 Hz are read through a gate four times as long; `method` in the results says which was used; the sweep's settling fit (an input's slow
@@ -2891,7 +2897,7 @@ shown to a person.
 | 400 | `above_ceiling` | the measurement would play above the ceiling at the device (0 dBV for a level given at the generator) |
 | 400 | `above_output` | with an attenuator after the outputs (`path.pad`), the level asks more of the analyzer's outputs than they give; the message says the most the device can be given |
 | 400 | `pad_in_the_way` | the input's impedance (`zout.side` `Input`) is read from the analyzer's own outputs: not through an attenuator |
-| 400 | `drive_unmet` | a level set at the output can't be: watts with no load named, or more than 40 V peak on the inputs |
+| 400 | `drive_unmet` | a level set at the output can't be: watts with no load named, or more than 40 V peak on the inputs; or Crosstalk with one channel playing |
 | 400 | `imp_setup` | impedance needs the jig named on the Project page, its resistor, and unbalanced wiring |
 | 409 | `jig_connected` | the Project page says the impedance jig is connected: only Impedance plays into it |
 | 400 | `zout_setup` | output impedance can't run as set: no device, the same load twice, or no load without `zout.openOk` |

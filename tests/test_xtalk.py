@@ -332,3 +332,80 @@ def test_the_help_says_the_live_points_have_no_threshold():
     help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
     text = " ".join(help_["topics"]["xtalk"]["paras"])
     assert "looser 6 dB" not in text and "have no threshold" in text
+
+
+# -- Channels that play, and each direction at the level set ---------------------------------------------------------------
+from qa403 import protocol as P                                             # noqa: E402
+
+
+class _Outputs(FakeAnalyzer):
+    """The stock simulation, noting each output's peak (volts at the connector) as it plays, with the right channel's
+    device optionally `right_db` quieter (its stimulus scaled before the device: less gain on that channel alone)."""
+
+    def __init__(self, right_db=0.0, **kw):
+        super().__init__(**kw)
+        self.right_k, self.peaks = 10 ** (right_db / 20), {"L": 0.0, "R": 0.0}
+
+    def _process(self, out, delay, started, frames_before, rng):
+        rng_out = P.OUTPUT_RANGES_DBV[self.registers.get(P.REG_OUTPUT_RANGE, 0)]
+        l, r = P.deinterleave_out(out)
+        d0, d1 = self.cal.dac_db[rng_out]
+        self.peaks["L"] = max(self.peaks["L"], float(np.max(np.abs(P.dac_to_volts(l, rng_out, d1)), initial=0.0)))
+        self.peaks["R"] = max(self.peaks["R"], float(np.max(np.abs(P.dac_to_volts(r, rng_out, d0)), initial=0.0)))
+        if self.right_k != 1.0:
+            out = P.interleave_out(l, r * self.right_k)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def _controller(tmp_path, fake, **settings):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "projects", config_dir=tmp_path / "config"), demo=True, fake_realtime=False, fake_factory=lambda: fake)
+    c.new_project("Crosstalk")
+    c.patch_settings({"analyzer": {"settle": 0.1}})
+    c.patch_settings(settings)
+    c.connect()
+    return c
+
+
+def _confirm(c):
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+
+
+@pytest.mark.parametrize("method", ["Stepped", "Sweep"])
+def test_with_one_channel_playing_crosstalk_is_refused_and_nothing_plays(tmp_path, method):
+    # Channels that play = Left: the hookup confirmed names OUT L alone, and crosstalk plays OUT R as well (it read an
+    # R→L figure for an output nobody wired, playing it at the full level)
+    from app.controller import ApiError
+    fake = _Outputs(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    c = _controller(tmp_path, fake, path={"chan": "Left"}, xtalk={"method": method, "pts": "1", "fft": 8192, "len": 65536})
+    try:
+        _confirm(c)
+        assert "OUT R" not in " ".join(c.hookup_info()["checks"])
+        with pytest.raises(ApiError) as e:
+            c.run("xtalk")
+        assert (e.value.status, e.value.code) == (400, "drive_unmet") and "set Channels that play to Both" in e.value.message
+        assert fake.peaks == {"L": 0.0, "R": 0.0}
+        # a recipe's crosstalk step on a one-channel project: refused before the recipe starts
+        rc = c.save_recipe({"name": "One way", "steps": [{"meas": "noise"}, {"meas": "xtalk"}]})
+        _confirm(c)
+        with pytest.raises(ApiError) as e:
+            c.run_recipe(rc["id"])
+        assert (e.value.status, e.value.code) == (409, "step_unfit") and "Channels that play to Both" in e.value.message
+        assert fake.peaks == {"L": 0.0, "R": 0.0}
+    finally:
+        c.shutdown()
+
+
+@pytest.mark.parametrize("method", ["Stepped", "Sweep"])
+def test_crosstalk_reached_another_way_with_one_channel_raises_before_playing(method):
+    fake = _Outputs(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"path": {"chan": "Right"}, "xtalk": {"method": method, "pts": "1", "fft": 8192, "len": 65536}})
+    with pytest.raises(E.MeasureError, match="set Channels that play to Both"):
+        X.acquire(E.Ctx(qa, s))
+    assert fake.peaks == {"L": 0.0, "R": 0.0}
+    assert E.drive_problem("xtalk", s) == E.XTALK_ONE_CHANNEL
+    assert E.drive_problem("xtalk", ST.defaults()) is None
