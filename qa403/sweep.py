@@ -43,6 +43,8 @@ RETAKE_DWELL_S = 0.5             # a step that fails is taken once more, its ton
                                  # again, if that is longer)
 REGULATE_LIMIT_MARGIN_DB = 0.1   # a regulated step stops this far under the sweep's stop level, where another input's gain
                                  # would take it there (so the readings' scatter doesn't carry it over)
+SIGHT_DB = 20.0                  # a sweep with a level limit plays a first step whose gain wasn't read near its frequency
+SIGHT_OCT = 1.0 / 3.0            # (more than this many octaves away) once this far under its level first, to read the gain there
 
 
 def points(start: float, stop: float, n: Optional[int] = None, per_octave: Optional[float] = None,
@@ -120,6 +122,9 @@ class SweepResult:
     retaken: List[float] = field(default_factory=list)   # the steps taken twice, the second block held the tone: Hz, or a
                                                           # level sweep's dBV at the device
     missing: List[dict] = field(default_factory=list)    # [{f, dbv, why}]: steps left out, neither block held the tone
+    top_dbv: Optional[float] = None  # the highest RMS level any block the sweep played read on a measured input (each block's
+                                     # mean taken off), dBV at the device: kept or not (a step's first block, regulating,
+                                     # settling, an overload's retry, a retake, a first step's sighting); None if none read
 
     def series(self, channel: str, name: str) -> np.ndarray:
         """One reading across the steps, e.g. series("L", "thdn_db"); NaN where a value is missing."""
@@ -339,6 +344,17 @@ def _fundamentals(rec, channels: str) -> List[float]:
     return [analyse_tone(rec.left if c == "L" else rec.right, rec.fs, rec.tone_hz).fundamental_dbv for c in channels]
 
 
+def _block_top_dbv(rec, channels: str) -> Optional[float]:
+    """The RMS level of a recording on its highest measured input, its mean taken off, dBV (volts at the device); None
+    for silence."""
+    top = 0.0
+    for c in channels:
+        x = np.asarray(rec.left if c == "L" else rec.right, dtype=float)
+        if x.size:
+            top = max(top, float(np.sqrt(np.mean((x - x.mean()) ** 2))))
+    return 20 * math.log10(top) if top > 0 else None
+
+
 def _check_plan(qa, levels: Iterable[float]) -> None:
     if qa.ceiling_dbv is None:
         raise NotArmed("arm the output after the hookup check before a sweep")
@@ -416,7 +432,20 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     before = float(prove["gainHz"]) if prove is not None and prove.get("gainHz") else None   # the tone played last
     held_gain = float(gain_guess_db)                 # regulate: the held input's gain at the last step kept that heard its tone
     heard_gain: Dict[str, float] = {}                # regulate: per input, its gain at the last step kept that heard its tone
+    gain_hz = float(prove["gainHz"]) if prove is not None and prove.get("gainHz") else None
+    # the highest level any block read on a measured input, dBV at the device, the sweep's and this step's: every block
+    # played reached the device's load, kept or not
+    seen: Dict[str, Optional[float]] = {"all": None, "step": None}
+
+    def count(rec):
+        v = _block_top_dbv(rec, channels)
+        if v is not None:
+            for key in seen:
+                seen[key] = v if seen[key] is None else max(seen[key], v)
+        return rec
+
     for k, (set_value, freq, lvl) in enumerate(plan):
+        seen["step"] = None
         if should_stop is not None and should_stop():
             stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
             break
@@ -434,8 +463,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     known = [ref[c][0] if c in ref else heard_gain[c] for c in channels if c in ref or c in heard_gain]
                     lvl = min(lvl, stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - max(known + [g_ref]))
         if stop_level_dbv is not None:
-            # The level at the inputs this step should reach, from the step before (the first: the gain guess); a
-            # regulated step's from where it starts, not the plan's level
+            # The level at the inputs this step should reach, from the step before (the first: the gain guess), at the
+            # level it will start at (a regulated step's: where the step before was held, not the plan's)
             ahead = lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
             if ahead > stop_level_dbv + 1e-9:
                 stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, expected_ch)}, above the "
@@ -444,20 +473,26 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         if progress is not None:
             progress(k, len(plan), set_value)
         nk = int(ns[k]) if ns is not None else n
+        sighted = None                               # a first step's level at the inputs as its sighting read it
+
+        def play(lv, dwell):
+            """One block of the step's tone at lv, counted towards the highest level the sweep put out."""
+            if averages == 1:
+                return count(qa.record(nk, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell))
+            return count(qa.record(nk * averages, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell, centre_n=nk))
 
         def take(lvl, dwell):
             """One acquisition of the step, the tone dwelling `dwell` first: (recording, level played, retried, regulated,
             tries, settled, spread)."""
             if auto:
-                want = regulate["target"] if regulate is not None else lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv)
+                want = (regulate["target"] if regulate is not None else sighted if sighted is not None else
+                        lvl + gain_guess_db if expected is None else expected + (lvl - steps[-1].level_dbv))
                 r = auto_range(want + max(getattr(qa, "ext_db", (0.0, 0.0))))   # at the analyzer, after anything before it
                 if r != qa.input_range:
                     qa.set_input_range(r)
 
             def record(lv):
-                if averages == 1:
-                    return qa.record(nk, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell)
-                return qa.record(nk * averages, tone_hz=freq, tone_dbv=lv, channels=channels, dwell_s=dwell, centre_n=nk)
+                return play(lv, dwell)
             rec = record(lvl)
             retried = False
             while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
@@ -598,6 +633,52 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                        floor=floor.get(c), before=before)
             return readings, proofs
 
+        if (stop_level_dbv is not None and expected is None and gain_hz is not None
+                and abs(math.log2(freq / gain_hz)) > SIGHT_OCT):
+            # A first step whose gain wasn't read near its frequency (the probe's is at 1 kHz; a tone control's bass may
+            # be 15 dB up at 20 Hz): one block SIGHT_DB under its level first, not kept, reads each input's gain there.
+            # The step starts from that gain (held: where it brings the held input to its target), and isn't played
+            # where it would pass the limit.
+            sl = lvl - SIGHT_DB
+            try:
+                if should_stop is not None and should_stop():
+                    raise _StopNow()
+                if auto:
+                    r = auto_range((regulate["target"] if regulate is not None else lvl + gain_guess_db) - SIGHT_DB
+                                   + max(getattr(qa, "ext_db", (0.0, 0.0))))
+                    if r != qa.input_range:
+                        qa.set_input_range(r)
+                srec = play(sl, dwell_s)
+                while srec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                    if should_stop is not None and should_stop():
+                        raise _StopNow()
+                    qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
+                    srec = play(sl, dwell_s)
+            except (_StopNow, NotArmed):
+                if should_stop is None or not should_stop():
+                    raise
+                stopped, reason = f"cancelled during step {k + 1} of {len(plan)}", "cancelled"
+                break
+            if srec.overloaded:
+                # a clipped reading reads less than the device put out: the gain there isn't known, so nothing louder plays
+                stopped, reason = (f"the input overloaded on its +{qa.input_range} dBV range at step {k + 1}, played "
+                                   f"{SIGHT_DB:g} dB under its level first to read the gain there"), "overload"
+                break
+            gains = {c: o - sl for c, o in zip(channels, _fundamentals(srec, channels))}
+            start = lvl
+            if regulate is not None and _held_tones(srec, sl)[channels[0]]:
+                # held: down to where the gain read there brings the held input to its target, never up past the plan's
+                # level (a gate or an expander shut 20 dB down reads a gain too low; the moves that follow go up on
+                # readings at the level played, each bounded by the limit). A reading that heard no tone leaves the plan's.
+                start = min(regulate["target"] - gains[channels[0]], qa.ceiling_dbv, lvl)
+            top_c = max(gains, key=lambda c: gains[c])
+            ahead = start + gains[top_c]
+            if ahead > stop_level_dbv + 1e-9:
+                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, top_c)}, above the "
+                                   f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
+                break
+            lvl = start
+            sighted = ahead
         lvl0 = lvl
         try:
             rec, lvl, retried, reg, tries, settled, spread = take(lvl0, dwell_s)
@@ -637,6 +718,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 missing.append({"f": float(rec.tone_hz), "dbv": float(lvl), "why": why,
                                 **({"regulated": reg or first_reg} if (reg or first_reg) else {})})
                 before = float(rec.tone_hz)
+                if stop_level_dbv is not None and seen["step"] is not None and seen["step"] > stop_level_dbv + 1e-9:
+                    # left out of the curve, but what it played reached the load
+                    stopped, reason = (f"a reading of step {k + 1}, left out of the curve, put about "
+                                       f"{_where_level(qa, seen['step'], channels)}, above the {stop_level_dbv:+.1f} dBV "
+                                       "this sweep may reach there"), "level"
+                    break
                 continue                           # left out: not in the curve, nor the ranges and stops that follow it
             retaken.append(float(rec.tone_hz) if variable == "frequency" else float(lvl))
         for c, p in proofs.items():
@@ -724,7 +811,16 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             stopped, reason = (f"step {len(steps)} put {_where_level(qa, expected, expected_ch)}, above the "
                                f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
             break
-    return SweepResult(variable, steps, stopped, reason, retaken, missing)
+        if stop_level_dbv is not None and seen["step"] is not None and seen["step"] > stop_level_dbv + 1e-9:
+            # a block the step played and didn't keep (its first, before the output was held; a settling try; a retake)
+            # put more out than the kept one: the step is kept as it read, and nothing louder plays
+            kept_top = _block_top_dbv(rec, channels)
+            which = (f"step {len(steps)} put about" if kept_top is not None and kept_top >= seen["step"] - 1e-9 else
+                     f"a reading of step {len(steps)} that wasn't kept put about")
+            stopped, reason = (f"{which} {_where_level(qa, seen['step'], channels)}, above the "
+                               f"{stop_level_dbv:+.1f} dBV this sweep may reach there"), "level"
+            break
+    return SweepResult(variable, steps, stopped, reason, retaken, missing, seen["all"])
 
 
 def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32768, channels: str = "L",
