@@ -76,7 +76,8 @@ def test_a_level_sweep_stops_short_of_the_load_s_rating(tmp_path):
     r = c.results("tvl")["results"]
     top = max(st["L"]["level"] for st in r["steps"] if st.get("L"))
     assert top <= 10 * math.log10(2.0 * 8.0) + 0.05 and r["stopped"] and len(r["steps"]) < 13      # 2 W into 8 ohms: 4 V, +12.04 dBV
-    assert not any("rated for" in k["text"] for k in r["checks"])                                    # it never went past it
+    assert "set by the 2 W the 8 Ω load is rated for" in r["stopped"], r["stopped"]                 # the stop names its limit
+    assert not any("rated for" in k["text"] and r["stopped"] not in k["text"] for k in r["checks"])  # it never went past it
     # with no rating the same sweep runs to its end, 14 dB of output higher
     c.patch_settings({"session": {"loadWatts": 0.0}})
     confirm(c)

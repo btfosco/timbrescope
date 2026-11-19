@@ -394,7 +394,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                        drv: {"xtalk": E.num(M.db_power(max(pv, nv) / pd), 2), "level": E.num(M.db_power(pd), 3)}})
     for k, drv in enumerate("LR"):
         res = SW.frequency_sweep(qa, pts, lv[drv][1], n=n, channels=drv, input_range=rng, gain_guess_db=lv[drv][2], dwell_s=float(g["dwell"]),
-                                 keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s),
+                                 keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=E.input_limit_dbv(s), stop_level_why=E.limit_words(s)[1],
                                  on_step=lambda st, drv=drv: feed(st, drv),
                                  progress=lambda i, m, v, k=k, drv=drv: ctx.progress(i + k * m, 2 * m, f"{drv} driven: {v:g} Hz"),
                                  prove=E.prove_of(s, E.PROBE_HZ if drive is not None else None))    # the driven input proves the tone
