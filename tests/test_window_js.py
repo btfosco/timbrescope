@@ -893,11 +893,30 @@ def test_a_sweep_s_worst_imd_tile_gives_the_bound_of_its_steps_below_the_noise(a
     got = c.results("imd")
     res = got["results"]
     res["mode"] = "Sweep"
-    res["channels"]["L"].update(worst=None, best=None, unseenBound=-66.0)
-    res["channels"]["R"].update(worst=-93.4, best=-93.4, unseenBound=-66.0)
+    res["channels"]["L"].update(worst=None, best=None, unseenBound=-66.0, worstMax=-66.0)
+    res["channels"]["R"].update(worst=-93.4, best=-93.4, unseenBound=-66.0, worstMax=-66.0)
     t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
     assert "&lt; -66.0" in t                                         # nothing seen: under the largest step's bound
-    assert "below the noise: &lt; 0.05" in t                         # seen: a step below the noise could be higher
+    assert "with what is under the noise: &lt; 0.05" in t            # seen: a step below the noise could be higher
+
+
+def test_imd_tiles_give_a_range_and_a_best_under_a_bound(app):
+    """imd2-8, imd2-9: a reading with products under the noise is a range with how many were under it; a sweep's best
+    with steps under the noise is '<' the least any step can be."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    res = got["results"]
+    res["channels"]["L"].update(imd=-117.06, imdMax=-111.44, productsRead=24, productsSeen=12)
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
+    assert "-117.1 to -111.4" in t and "12 of 24 products under the noise" in t
+    res["mode"] = "Sweep"
+    res["channels"]["L"].update(worst=-80.0, worstMax=-76.04, best=None, bestUnder=-100.04, unseenBound=None)
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
+    assert "&lt; -100.0" in t and "some products under the noise" in t
+    assert "with what is under the noise: &lt; 0.0158" in t
 
 
 def test_the_standard_s_order_count_is_the_one_read(app):

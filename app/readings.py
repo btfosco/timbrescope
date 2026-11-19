@@ -649,10 +649,31 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         rows.append(["  worst at", _cell(((D.get("LR") or {}).get("worst") or {}).get("hz"), 0, "Hz"),
                      _cell(((D.get("RL") or {}).get("worst") or {}).get("hz"), 0, "Hz")])
     elif m == "imd":
+        def worst_imd():
+            # the worst read, and beside it the most the steps can be (worstMax: products under the noise at their
+            # gates, a step below the noise at its bound) where that stands 0.5 dB or more over it
+            cells = []
+            for c in "LR":
+                x = ch.get(c) or {}
+                v, top = x.get("worst"), x.get("worstMax") if x.get("worstMax") is not None else x.get("unseenBound")
+                _keep(rows, "Worst IMD", c, v)
+                cells.append(_fmt(v, 1, "dB") + (f" (< {_fmt(_outward(top, 1, True), 1, 'dB')} with what is under the noise)" if top is not None and top - v >= 0.5 else "")
+                             if v is not None else ("< " + _fmt(_outward(top, 1, True), 1, "dB") + ", below the noise") if top is not None else "—")
+            rows.append(["Worst IMD"] + cells)
+
+        def best_imd():
+            # a figure only where every step read one with nothing that matters under the noise; else under bestUnder
+            cells = []
+            for c in "LR":
+                x = ch.get(c) or {}
+                _keep(rows, "Best IMD", c, x.get("best"))
+                cells.append(_fmt(x["best"], 1, "dB") if x.get("best") is not None else
+                             ("< " + _fmt(_outward(x["bestUnder"], 1, True), 1, "dB") + ", some products under the noise") if x.get("bestUnder") is not None else "—")
+            rows.append(["Best IMD"] + cells)
         if r.get("mode") == "Frequency":
-            both("Worst IMD", "worst", 1, "dB"); both("  at", "worstAt", 0, "Hz"); both("Best IMD", "best", 1, "dB")
+            worst_imd(); both("  at", "worstAt", 0, "Hz"); best_imd()
         if r.get("mode") == "Sweep":
-            both("Worst IMD", "worst", 1, "dB"); both("Best IMD", "best", 1, "dB")
+            worst_imd(); best_imd()
             rows.append(["Where IMD reaches 1 %"] + [_fmt((((ch.get(c) or {}).get("levelAt1pct")) or {}).get("dbv"), 1, "dBV") for c in "LR"])
         std = r.get("std")
         if std == "Multitone":
@@ -691,15 +712,23 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         else:
             # a reading below the noise is "<" the bound it is under, as the tiles show it: the IMD under its bound, and
             # each order under its own (one "<" an order), never a bare dash
-            def under(label, v, bound, dp):
+            def under(label, v, bound, dp, top=None):
                 rows_c = []
                 for c in "LR":
                     x = ch.get(c) or {}
+                    if top is not None and top(x):
+                        # products under the noise can add 0.5 dB or more: the seen sum to the most they can make,
+                        # kept as no single figure for rules
+                        rows_c.append(f"{_fmt(v(x), dp)} to {_fmt(_outward(x['imdMax'], dp, True), dp, 'dB')} ({x['productsRead'] - x['productsSeen']} of {x['productsRead']} products under the noise)")
+                        continue
                     _keep(rows, label, c, v(x))
                     rows_c.append(_fmt(v(x), dp, "dB") if v(x) is not None else ("< " + _fmt(bound(x), 1, "dB")) if bound(x) is not None else "—")
                 rows.append([label] + rows_c)
+            # to 1 decimal: a product near its gate scatters by about 1.5 dB either way
             under("IMD" + (" at the last step" if r.get("mode") in ("Sweep", "Frequency") else ""), lambda x: x.get("imd"),
-                  lambda x: x.get("bound") if x.get("bound") is not None else x.get("floor"), 2)
+                  lambda x: x.get("bound") if x.get("bound") is not None else x.get("floor"), 1,
+                  lambda x: x.get("imd") is not None and x.get("imdMax") is not None and x.get("productsRead") is not None
+                  and x.get("productsSeen") is not None and x["imdMax"] - x["imd"] >= 0.5)
             both("  the noise in the products' lobes", "floor", 1, "dB")
             both("  below this when nothing is seen (a bound)", "bound", 1, "dB")
             # every order read (the tile's Higher orders too); DIM's are its nine products, which the tile lists instead

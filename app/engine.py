@@ -5990,6 +5990,21 @@ def graded_channels(meas: str, results: dict) -> str:
     return (results or {}).get("channelsPlayed") or ((results or {}).get("tone") or {}).get("channels") or "LR"
 
 
+def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Optional[str]]:
+    """(the figure an IMD channel is graded by, or None; the words when it can't be graded). A reading with products
+    under the noise lies between the seen sum (imd, a sweep's worst) and the most those products can add (imdMax,
+    worstMax): graded by the top where that is under the limit, by the seen sum where that is over it, and left
+    ungraded where the limit lies between, with words saying so. A sweep read all below the noise stays ungraded."""
+    r = ((results or {}).get("channels") or {}).get(c) or {}
+    single = results.get("mode") == "Single"
+    lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
+    if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
+        return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
+    up = math.ceil(hi * 10 - 1e-9) / 10
+    return None, (f"{c}: {'IMD' if single else 'the worst IMD'} lies between {lo:.1f} and {up:.1f} dB (products under the noise "
+                  f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not graded.")
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -6001,6 +6016,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     rel_ref = meas == "fr" and results.get("reference") == "Right input"
     played = graded_channels(meas, results)
     vals = {}
+    unsure: Dict[str, str] = {}                       # IMD: channels whose range straddles the limit, with the words
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -6019,7 +6035,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         elif meas == "wave":
             v = r.get("overshootPct") if results.get("shape") == "Square" else None
         elif meas == "imd":
-            v = r.get("imd") if results.get("mode") == "Single" else r.get("worst")
+            v, why = imd_judged(results, c, float(lim))
+            if why:
+                unsure[c] = why
         elif meas == "xtalk":
             v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
         elif meas == "pop":
@@ -6046,6 +6064,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         metric = "S/N against " + snr_ref_words(float(results.get("snrRef") or 0.0), results.get("ratedDbv"), results.get("rated"))
     passes = {c: (v >= lim if floor_rule else v <= lim) for c, v in vals.items()}
     out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes, "atLeast": floor_rule}
+    if unsure:
+        out["unsure"] = unsure
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
     # averaging, and switching any of them flipped PASS/FAIL with no note
     under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}
