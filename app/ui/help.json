@@ -211,7 +211,7 @@
   "channels": {
    "title": "Channels that play",
    "paras": [
-    "Which outputs play: left, right or both. Both inputs are always measured, so with one channel playing, the other input shows crosstalk. Crosstalk needs both: it is refused with one channel playing."
+    "Which outputs play: left, right or both. Both inputs are always measured, so with one channel playing, the other input shows crosstalk. Crosstalk needs both: it is refused with one channel playing. The hookup names the outputs that play, and the outputs are armed for those alone: a signal on any other is refused, whatever the measurement (with the impedance jig that is OUT L, as its hookup says)."
    ]
   },
   "legs": {

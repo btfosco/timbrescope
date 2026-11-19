@@ -225,6 +225,9 @@ The app enforces these; a script must also respect them in what it asks for.
    among them) plays on to its end by the hookup it started with: the attenuator, the gain before the inputs and the
    ceiling it was confirmed with, whatever the settings now say. If the bench itself changed under it, stop it
    (`POST /api/v1/outputs/off`).
+   Only the outputs the confirmed hookup names play: those `path.chan` gives (OUT L alone with the impedance jig, as
+   its hookup says). The outputs are armed for those and no other, so a signal on another output is refused before it
+   plays, whatever the measurement.
 2. **The ceiling.** Nothing plays above 0.0 dBV at the device, counted at the peak: no signal's peak goes past a
    sine's at that level (1.41 V peak, 1.00 V RMS; on balanced outputs, half on each leg). A signal with less crest
    factor than a sine carries more RMS at the same peak: a square at the ceiling is up to 3 dB above it (1.41 V RMS).
@@ -1504,7 +1507,8 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 - `DELETE /api/v1/baseline` forgets it (404 `no_baseline` when there is none).
 - `POST /api/v1/path/measure` `{what: "pad" | "divider", by?}` measures the attenuator after the outputs or the divider
   before the inputs instead of typing it: with that part alone in the loop (the device out, the hookup confirmed so), a
-  1 kHz tone at −20 dBV plays on the outputs `path.chan` names (both, or the one) and each of those channels' input
+  1 kHz tone at −20 dBV plays on the outputs `path.chan` names (both, or the one; OUT L alone with the impedance jig, as its
+  hookup says) and each of those channels' input
   level against the generator is its gain (the wiring's own
   6 dB for balanced outputs into unbalanced inputs taken out; the `path.pad`, `extL` and `extR` already set are not
   applied to the probe, so it reads the part itself). `pad` becomes `path.pad` (the mean of the channels played, as
@@ -1514,7 +1518,7 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   first, as for a run; with no analyzer connected it is 409 `not_connected`. `session.loadTol` (%) is the typed load's
   tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
 - `POST /api/v1/analyzer/relock` `{by?}` times this unit's clock relock at the rate in use: the rate is changed away and
-  back (the driver's wait skipped), then a 1 kHz tone at -10 dBV, on the outputs `path.chan` names, is read about once
+  back (the driver's wait skipped), then a 1 kHz tone at -10 dBV, on the outputs `path.chan` names (OUT L alone with the impedance jig), is read about once
   a second (on IN L, or IN R where only the right plays) until THD+N has held
   within 1 dB for five readings; the time to the first of those is the relock. `{rate, relockS, steady, readings
   [{t, thdn}], waitS}`; `relockS` null (and `steady` false) when it hadn't settled in 120 s. It is kept with the

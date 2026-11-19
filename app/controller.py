@@ -508,7 +508,7 @@ class LiveBench:
         drive = E.drive_of(self.meas, s) if tone else None       # raises MeasureError before anything plays
         kw = {}
         if tone:
-            self.qa.arm(E.arm_dbv(self.meas, s), output=ST.wiring(s["path"])["out"])
+            self.qa.arm(E.arm_dbv(self.meas, s), output=ST.wiring(s["path"])["out"], channels=self.ctl.hookup_outputs(s))
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2], round_to_bin=g.get("round", "On") == "On")   # live honours Round Off
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
         E.set_bench(self.qa, s)
@@ -2099,6 +2099,12 @@ class Controller:
         return self.hookup is not None and self.hookup["key"] == self.hookup_key_of(self.settings if settings is None else settings)
 
     @staticmethod
+    def hookup_outputs(s: dict) -> str:
+        """The outputs the hookup a set of settings needs names, as hookup_lines_of words them ("L", "R" or "LR"): those
+        Channels that play gives, and OUT L alone on the impedance jig. The driver is armed for these and no other."""
+        return "L" if s["session"]["dut"] == "jig" else ST.wiring(s["path"])["channels"]
+
+    @staticmethod
     def hookup_lines_of(s: dict) -> List[str]:
         """The checks of the hookup a set of settings (`s`) needs, in words and in order, as GET /hookup gives them: what's
         connected, the outputs' and the inputs' wiring, the attenuator after the outputs, the gain before the inputs, the
@@ -2432,7 +2438,7 @@ class Controller:
                 if E.needs_tone(m, snap):
                     if E.peak_level(m, snap) > E.arm_dbv(m, snap):
                         raise E.MeasureError(f"Above the {E.arm_dbv(m, snap):+.1f} dBV ceiling at the device.")
-                    qa.arm(E.arm_dbv(m, snap), output=w["out"])
+                    qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
                 self._demo_jig(qa, snap)
                 _reach_reset(qa)                       # what this pass's every block reaches (the parts checks read it)
                 try:
@@ -5537,7 +5543,7 @@ class Controller:
             other = 96000 if rate0 != 96000 else 48000
             self._stop_live_and_idle(None)             # a measurement: live stops and a view held from it goes, as for a run
             wiring = ST.wiring(self.settings["path"])["in"]
-            chans = ST.wiring(self.settings["path"])["channels"]     # only the outputs the hookup confirmed names play
+            chans = self.hookup_outputs(self.settings)               # only the outputs the hookup confirmed names play
             self._log("analyzer", f"Measuring the relock at {rate0 // 1000} kHz: the rate changed to {other // 1000} kHz and back, then THD+N read until steady.")
             self.connect(rate=other)
             self.connect(rate=rate0)
@@ -5546,7 +5552,7 @@ class Controller:
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "The hookup confirmation didn't survive the rate change: confirm it and try again.")
             self._bench_bare(qa)                           # the loopback: -10 dBV played as asked, read as heard
-            qa.arm(-10.0, output=ST.wiring(self.settings["path"])["out"])     # the tone: -10 dBV, as the hookup allows
+            qa.arm(-10.0, output=ST.wiring(self.settings["path"])["out"], channels=chans)     # the tone: -10 dBV, as the hookup allows
             stop = self._relocking = threading.Event()     # the analyzer busy; Outputs off and the hookup withdrawn set it
             self._bump()
         t0 = time.monotonic()                              # the readings without the lock: the rest of the app answers meanwhile
@@ -5643,9 +5649,9 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
             qa = self._need_qa()                       # 409 not_connected with none, as a run says
             self._stop_live_and_idle(None)             # live and the tone between runs stop first, as for a run
-            w = ST.wiring(self.settings["path"])
+            w = dict(ST.wiring(self.settings["path"]), channels=self.hookup_outputs(self.settings))    # the outputs the hookup names
             self._bench_bare(qa)                       # the part is what is measured: the probe plays as asked, read as heard
-            qa.arm(self.PATH_PROBE_DBV, output=w["out"])
+            qa.arm(self.PATH_PROBE_DBV, output=w["out"], channels=w["channels"])
             try:
                 qa.set_input_range(6)
                 rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels=w["channels"])
@@ -5921,7 +5927,7 @@ class Controller:
                         with self.lock:                # the output range and the waits as this run is recorded with
                             self._driver_from(qa, snap)
                         if E.needs_tone(m, snap):
-                            qa.arm(E.arm_dbv(m, snap), output=w["out"])
+                            qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
 
                         def pause(text, info, w=w, snap=snap):
                             job.answer = None
@@ -6136,6 +6142,7 @@ class Controller:
         """Silence the outputs and wait for the person at the bench (POST /jobs/{id}/continue), or a cancel. `rearm`:
         the outputs are allowed again afterwards (a pause inside a measurement; between measurements each arms itself)."""
         armed_to = qa.ceiling_dbv if qa.ceiling_dbv is not None else ST.CEILING_DBV
+        armed_on = getattr(qa, "armed_channels", "LR")          # and the outputs it was armed for, the same again after
         qa.disarm()
         with self.lock:
             job.prompt_n += 1
@@ -6158,7 +6165,7 @@ class Controller:
                 raise _HookupLost("The hookup was withdrawn or changed while the measurement waited: nothing more "
                                   "was played. Confirm the hookup and run it again.")
         if rearm:
-            qa.arm(armed_to, output=out_wiring)
+            qa.arm(armed_to, output=out_wiring, channels=armed_on)
 
     def continue_job(self, jid: str, by: Any = None, answer: Optional[str] = None, prompt: Any = None) -> dict:
         """The person at the bench did what the waiting job asked (only they can say so). by: who said so, and how; without
@@ -6643,7 +6650,7 @@ class Controller:
             level = float(d["generatorDbv"])
         try:
             E.set_bench(self.qa, self.settings)
-            self.qa.arm(E.arm_dbv("thd", self.settings), output=w["out"])
+            self.qa.arm(E.arm_dbv("thd", self.settings), output=w["out"], channels=self.hookup_outputs(self.settings))
             self.idle = self.qa.live(block=8192, tone_hz=float(g["freq"]), tone_dbv=level, channels=w["channels"], queue_blocks=1)
         except (QA403Error, ValueError):
             self.idle = None

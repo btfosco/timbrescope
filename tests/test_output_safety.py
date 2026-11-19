@@ -899,3 +899,136 @@ def test_live_two_quick_level_changes_play_the_second_as_the_status_says(tmp_pat
         _stop_fades_at_once(c, sess)
     finally:
         c.shutdown()
+
+
+# -- Only the outputs the confirmed hookup names play ---------------------------------------------------------------------
+import numpy as np                                                          # noqa: E402
+from qa403 import NotArmed                                                  # noqa: E402
+from qa403.dut import OutputStage                                           # noqa: E402
+from qa403.dut import Jig                                                   # noqa: E402
+
+
+def _armed_for(channels):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=False)
+    qa = QA403(fake, settle_s=0.0, via6_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(0.0, channels=channels)
+    streams = []
+    inner = fake.stream
+    fake.stream = lambda out, *a: streams.append(out) or inner(out, *a)
+    return qa, fake, streams
+
+
+def test_the_driver_refuses_a_signal_on_an_output_it_wasnt_armed_for():
+    # armed for the hookup's outputs (OUT L alone): a tone or a waveform on OUT R is refused before anything streams
+    qa, fake, streams = _armed_for("L")
+    assert qa.armed_channels == "L"
+    with pytest.raises(NotArmed, match="OUT R is not among the outputs the confirmed hookup names"):
+        qa.record(8192, tone_hz=1000.0, tone_dbv=-20.0, channels="LR")
+    with pytest.raises(NotArmed, match="OUT R"):
+        qa.record(8192, tone_hz=1000.0, tone_dbv=-20.0, channels="R")
+    x = 0.1 * np.sin(2 * np.pi * 1000 * np.arange(8192 + 2 * qa_lead(qa)) / qa.sample_rate)
+    with pytest.raises(NotArmed, match="OUT R"):
+        qa.record_waveform(8192, left=x, right=x)
+    assert streams == []
+    qa.record(8192, tone_hz=1000.0, tone_dbv=-20.0, channels="L")         # the output it was armed for plays
+    qa.record_waveform(8192, left=x, right=np.zeros_like(x))                # and silence on the other is no signal
+    qa.record(8192)                                                         # nothing playing needs no arming at all
+    assert len(streams) == 3
+    with pytest.raises(ValueError):
+        qa.arm(0.0, channels="B")
+    qa.arm(0.0)                                                             # by default both, as before
+    qa.record(8192, tone_hz=1000.0, tone_dbv=-20.0, channels="LR")
+
+
+def qa_lead(qa):
+    from qa403 import signals
+    return signals.lead_frames(qa.sample_rate)
+
+
+def test_live_refuses_a_tone_on_an_output_it_wasnt_armed_for_and_fades_out_when_re_armed_without_it():
+    qa, fake, _ = _armed_for("R")
+    with pytest.raises(NotArmed, match="OUT L"):
+        qa.live(block=8192, tone_hz=1000.0, tone_dbv=-20.0, channels="L")
+    z = np.zeros(4800)
+    with pytest.raises(NotArmed, match="OUT L"):
+        qa.live(block=8192, waveform=(0.1 * np.sin(2 * np.pi * 1000 * np.arange(4800) / 48000), z))
+    with qa.live(block=8192, tone_hz=1000.0, tone_dbv=-20.0, channels="R", queue_blocks=2, wait_when_full=True) as sess:
+        with pytest.raises(NotArmed, match="OUT L"):
+            sess.set_tone(1000.0, -20.0, "LR")
+        for _ in range(3):
+            assert sess.next_block(10) is not None
+        assert sess._tone is not None
+        qa.arm(0.0, channels="L")                                           # armed again, for the other output alone
+        for _ in range(3):
+            assert sess.next_block(10) is not None
+        assert sess._tone is None                                           # what played on OUT R faded out
+
+
+def _armed_log(c):
+    """The outputs the driver was armed for at each stream that carried a signal."""
+    log = []
+    fake = c.qa.transport
+    inner = fake.stream
+
+    def stream(out, *a):
+        if np.any(np.frombuffer(out, dtype=np.uint8)) and c.qa.ceiling_dbv is not None:
+            log.append(c.qa.armed_channels)
+        return inner(out, *a)
+    fake.stream = stream
+    return log
+
+
+@pytest.mark.parametrize("chan", ["Left", "Right"])
+def test_runs_arm_only_the_outputs_the_hookup_names(tmp_path, chan):
+    holder = {}
+
+    def factory():
+        holder["stage"] = OutputStage(r_ohm=1.0, l_h=20e-6, load_ohm=8.0)
+        return FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_out=holder["stage"], realtime=False)
+    c = Controller(Store(tmp_path, config_dir=tmp_path), demo=True, fake_realtime=False, fake_factory=factory)
+    try:
+        c.new_project("Outputs")
+        c.patch_settings(QUICK)
+        c.patch_settings({"session": {"dut": "device", "device": "Amp", "load": 8}, "path": {"chan": chan},
+                          "thd": {"level": -20.0}, "zout": {"load2": 4, "pts": "1", "fft": 8192}})
+        c.connect()
+        confirm(c)
+        want = {"Left": "L", "Right": "R"}[chan]
+        log = _armed_log(c)
+        assert c.wait_job(c.run("thd")["id"], 60)["state"] == "done"
+        assert log and set(log) == {want}
+        # a stop for the load swap disarms; the job carries on armed for the same output alone
+        del log[:]
+        job = c.run("zout")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and c.job_info(job["id"])["state"] != "waiting":
+            time.sleep(0.05)
+        holder["stage"].load_ohm = 4.0
+        c.continue_job(job["id"], by="test")
+        assert c.wait_job(job["id"], 60)["state"] == "done"
+        assert log and set(log) == {want}
+    finally:
+        c.shutdown()
+
+
+def test_the_impedance_jig_is_armed_for_out_l_alone_whatever_channels_says(tmp_path):
+    # its hookup names OUT L (OUT R stays open), with Channels that play on Both as with any other
+    c = Controller(Store(tmp_path, config_dir=tmp_path), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(jig=Jig(1000.0, r=8.0), realtime=False))
+    try:
+        c.new_project("Jig")
+        c.connect()
+        c.patch_settings({"session": {"dut": "jig", "device": "8 ohm resistor", "rs": 1000}, "imp": {"len": 65536},
+                          "path": {"mode": "Unbalanced", "chan": "Both"}})
+        assert "OUT R stay open" in " ".join(c.hookup_info()["checks"])
+        assert Controller.hookup_outputs(c.settings) == "L"
+        confirm(c)
+        log = _armed_log(c)
+        assert c.wait_job(c.run("imp")["id"], 60)["state"] == "done"
+        assert log and set(log) == {"L"}
+        del log[:]
+        r = c.measure_path("divider", by="test")                            # the path's probe too: OUT L alone
+        assert r["channels"] == "L" and set(r["gainsDb"]) == {"L"} and set(log) == {"L"}
+    finally:
+        c.shutdown()
