@@ -2394,16 +2394,27 @@ harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is t
 tone is moved a few bins off such a collision, or the point left out). With `imd.lowTone` `Off the mains`, SMPTE's low tone is 50 Hz on 60 Hz mains (60 on 50), and a low tone within 2 Hz of the mains is flagged in `checks`; otherwise, read by sidebands, any order whose offset
 from the high tone ((order − 1) × f1) lies within a lobe and a bin of a multiple of the mains is named there (ripple
 or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Results: `std`, `f1`, `f2` (bin-centred; for Multitone and NPR the lowest and highest bin played), `ratio`, `mode`, `level`,
-`drive`, `loadOhms`, `overloaded` (any step's input clipped), `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
+`drive`, `loadOhms`, `overloaded` (any step's input clipped), `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, imdMax, productsRead, productsSeen, d2, d3, floor, bound, tone1,
 tone2, level, volts, watts, seenDb, products: [{name, hz, order, dbc, dbv, floorDbc, seenDb}]}` in dB against the reference tone,
 `null` under the floor, with `floor` the noise in the products' lobes summed, read beside them with the signal on, and `bound` what a reading
 of nothing is under: each product's detection threshold (the net power at its own gate: its lobe noise × (10^(its `seenDb`/10) − 1)) summed as the reading is (the window shows `<` it); in an order with
-one product seen the unseen partner adds its net power to the voltage sum; and, swept with
+one product seen the unseen partner adds its net power to the voltage sum. `imd` is the products seen, the least the IMD
+can be; `imdMax` the most: every product under the noise at its detection threshold, summed as the reading is (AM only:
+an order not counted at its own bound), `null` when every product was seen, the `bound` when none was; `productsSeen` of
+`productsRead` counted. Where `imdMax` stands 0.5 dB or more over `imd`, the reading is a range: the window, the readings
+and the summary give both ends (`-117.1 to -111.5 dB`, `0.0014 to 0.0027 %`) with how many products were under the noise;
+and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
-range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst`, `best`,
+range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst` (the largest `imd` read),
+`worstMax` (the most any step can be: its `imdMax`, its `imd` where every product was seen, its `bound` where nothing
+was; null where a step has none of them; the summary gives it beside the worst where it stands 0.5 dB or more over it),
+`best` (the smallest `imd`, only where every step read one that is no range; else null), `bestUnder` (then the
+smallest of the steps' tops as in `worstMax`: the best lies under it; null when `best` is a figure),
 `unseenBound` (the largest `bound` among the steps read below the noise, null when none: every such step is under
-it, and the summary gives it beside the worst, or as the worst when nothing was seen) and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
-(swept) against `limits.imd`.
+it; kept beside `worstMax`, which takes it in) and, swept, `levelAt1pct {dbv, volts, watts}`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
+(swept) against `limits.imd`: graded by `imdMax` (`worstMax`) where that is under the limit, by `imd` (`worst`) where
+that is over it; where the limit lies between the two, that channel is not graded, the verdict's `unsure {L, R}` gives
+the words, and with limits on a check says so. A sweep read all below the noise is not graded.
 `Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on a bin twice an odd number, Newman phases, crest factor
 10 to 14 dB with the FFT size and rate) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
 block and are read with a rectangular window; results add `preRollS` (how long the signal played before the block read: 2.5 s, or the unit's own settling up to 8 s), `crestDb` (the crest factor as played) and, for Multitone, `tonesN`. Per channel, `level` is the sine with the

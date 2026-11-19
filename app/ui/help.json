@@ -1269,7 +1269,9 @@
   "imd_ratio": {
    "title": "IMD",
    "paras": [
-    "The products against the reference tone, in dB and per cent: SMPTE and DIN against the high tone, CCIF against both tones (RMS) unless another reference is chosen. An order’s two products add as voltages and the orders as powers, unless Analysis says otherwise; the IMD tile says how a result was read. −40 dB is 1 %, −60 dB 0.1 %. Valve amplifiers often read 1 to 5 % SMPTE near full power; good solid-state well under 0.01 %."
+    "The products against the reference tone, in dB and per cent: SMPTE and DIN against the high tone, CCIF against both tones (RMS) unless another reference is chosen. An order’s two products add as voltages and the orders as powers, unless Analysis says otherwise; the IMD tile says how a result was read. −40 dB is 1 %, −60 dB 0.1 %. Valve amplifiers often read 1 to 5 % SMPTE near full power; good solid-state well under 0.01 %.",
+    "Where some products are under the noise, the products seen add up to the least the IMD can be, and those under it can add up to their detection thresholds at most: when that is 0.5 dB or more, the IMD is given as a range (−117.1 to −111.5 dB), with how many products were under the noise. A figure is to one decimal: a product near its gate scatters by about 1.5 dB either way. Against a limit between the two ends, the channel is not graded, and a check says so.",
+    "Across a sweep, Worst IMD is the largest read, and beside it the most any step can be with what is under the noise, where that is higher. Best IMD is a figure only where every step read one with nothing that matters under the noise; otherwise it is ‘<’ the least any step can be: a step read below the noise, or one with products under it, could be lower than every figure read."
    ]
   },
   "imd_orders": {
