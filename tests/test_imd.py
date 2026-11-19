@@ -1123,6 +1123,20 @@ def test_an_order_read_from_one_product_says_so():
     assert "fourth harmonic" in warn[0] and "6.0 dB low" in warn[0], warn
 
 
+def test_a_difference_tone_nine_to_seventeen_bins_up_is_read():
+    """A pair 12 to 17 bins apart on a 32k FFT (5 kHz + 5041 Hz at 96 kHz) through a square and cube law: d2 lay under
+    18 bins from 0 Hz and was left out with no word, IMD read 6.6 dB low (-77.5 dB, not -70.9) and d2's tile 'below the
+    noise'. 0 Hz is held off by 9 bins, as a tone is, and d2 reads in full there."""
+    fs, n = 96000, 32768
+    for b in (9, 12, 14, 17):
+        r, _ = run(qa_at(fs, distortion=(1e-3, 1e-3)), std="Custom", f1=5000.0, f2=5000.0 + b * fs / n, ratio=1.0,
+                   kind="Difference", level=-6.0, fft=n)
+        L = r["channels"]["L"]
+        assert [p["name"] for p in L["products"]] == ["d2", "d3 low", "d3 high"], (b, L["products"])
+        assert L["d2"] == pytest.approx(-72.0, abs=0.1) and L["imd"] == pytest.approx(-70.9, abs=0.1), (b, L["d2"], L["imd"])
+    assert [p[0] for p in I.products("Custom", 5000.0, 5000.0 + 9 * fs / n, fs, "Difference", 3, n=n)][0] == "d2"
+
+
 def _ccif_lines(a, b):
     return [b - a, abs(2 * a - b), 2 * b - a]
 

@@ -917,7 +917,9 @@ def _screened(std: str, f1: float, f2: float, fs: int, kind: Optional[str], max_
     hz = fs / (n or OLD_N)
     clear = (CLEAR_BINS - 0.5) * hz
     allp = _all_products(std, f1, f2, kind, max_order)
-    inband = [p for p in allp if (2 * CLEAR_BINS - 0.5) * hz <= p[1] < 0.45 * fs]
+    # 0 Hz is held off as a tone is, CLEAR_BINS bins: twice that before, carried over from 2 x 12 x fs / 65536 Hz, put d2
+    # 13 to 17 bins up on a 32k FFT out of the band, where it reads in full (the pair's spacing is refused under CLEAR_BINS)
+    inband = [p for p in allp if (CLEAR_BINS - 0.5) * hz <= p[1] < 0.45 * fs]
     out = []
     for p in allp:
         name, f = p[0], p[1]
@@ -942,7 +944,7 @@ def _screened(std: str, f1: float, f2: float, fs: int, kind: Optional[str], max_
 
 def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None, max_order: Optional[int] = None,
              avoid_harmonics: bool = True, n: Optional[int] = None) -> List[Tuple[str, float, int]]:
-    """(name, Hz, order) of the products read, up to max_order: within the band (2 x CLEAR_BINS bins clear of DC, under
+    """(name, Hz, order) of the products read, up to max_order: within the band (CLEAR_BINS bins clear of 0 Hz, under
     0.45 fs), CLEAR_BINS bins of the n-point FFT used clear of both tones and of every other product, and
     (avoid_harmonics) of the tones' own harmonics, which are not intermodulation. A difference below zero is read at
     its positive frequency. n: the FFT the block is read with (65536 when not given: old callers and tests only)."""
