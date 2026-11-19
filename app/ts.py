@@ -31,6 +31,8 @@ NEAR = 3                           # climbing from the phase's zero crossing to 
 MIN_QES = 0.05                     # a resonance giving a Qes below this is no driver's (theirs are about 0.15 and up): a winding and its capacitance
 RE_PHASE = 30.0                    # the lowest |Z| is the coil's DC resistance only where the phase is within this many degrees of 0
 MIN_SHIFT = 0.02                   # (fs / fs')^2 - 1 below this: the mass moved the resonance too little to read
+RE_UNDER = 0.8                     # a typed Re under this times the lowest |Z|: a driver's lowest |Z| is seldom so far above its Re
+RE_OVER = 1.02                     # a typed Re more than this times the curve's lowest |Z| is contradicted by the curve
 NO_RESONANCE = "no resonance in this range"
 
 
@@ -72,7 +74,8 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
     {"found": False, "why", "driver"}. A resonance is a |Z| peak (climbed to from where the phase crosses zero from
     positive to negative) at least MIN_R0 times Re, with that crossing inside its own width (between f1 and f2), whose
     sides fall to sqrt(r0) x Re inside the curve. Re: the one typed, else the lowest |Z| on the curve (|Z| is never below
-    Re: the motional part only adds a resistance). More than one resonance is a loudspeaker in a box or a
+    Re: the motional part only adds a resistance, so a typed Re more than RE_OVER times the lowest |Z| is refused: the
+    nominal impedance typed for the measured resistance, say). More than one resonance is a loudspeaker in a box or a
     system (a vented box's two peaks, a crossover's), not a driver in free air: refused, with the frequencies.
 
     A resonance no driver could have is refused: a Qes under MIN_QES (a transformer's or a choke's winding with its own
@@ -89,6 +92,11 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
     typed = re is not None and re > 0
     imin = int(np.argmin(mag))
     rdc = float(re) if typed else float(mag[imin])
+    if typed and re > RE_OVER * mag[imin]:
+        return {"found": False, "driver": False,
+                "why": f"DC resistance typed as {W.ohms(re)} is above the curve's lowest |Z|, {W.ohms(mag[imin])} at "
+                       f"{W.hz(f[imin])}: a driver's |Z| never falls below its Re. The nominal impedance may have been "
+                       "typed: type the ohmmeter's reading, or leave it empty."}
     resistive = typed or abs(ph[imin]) <= RE_PHASE
     span = f"between {W.hz(f[0])} and {W.hz(f[-1])}"
     # each peak climbed to from a + to - crossing of the phase, with the crossing nearest it
@@ -148,7 +156,7 @@ def find(f, mag, phase_deg, re: Optional[float] = None) -> dict:
             continue
         cand = {"found": True, "re": rdc, "reTyped": typed, "reAt": None if typed else float(f[imin]),
                 "fs": math.exp(xf), "fsHow": "phase" if on else "peak", "vertex": math.exp(xv), "zmax": zmax, "r0": r0,
-                "f1": math.exp(x1), "f2": math.exp(x2), "level": level}
+                "f1": math.exp(x1), "f2": math.exp(x2), "level": level, "lowest": float(mag[imin])}
         if best is None or cand["zmax"] > best["zmax"]:
             best = cand
     if len(resonances) > 1:
@@ -175,7 +183,10 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
     None when the curve shows no driver's resonance and nothing about a driver was typed (a resistor, a capacitor, a
     transformer's winding: nothing to say); {"found": False, "why"} when something was typed and there is none, or when
     a driver's resonance runs off the end of the sweep (sweeping wider reads it); else the figures, each with how it was
-    found in `how`. Mms (g), Cms (mm/N) and, given Sd, Vas (litres) come with a mass and a free-air run."""
+    found in `how`. Mms (g), Cms (mm/N) and, given Sd, Vas (litres) come with a mass and a free-air run.
+
+    `checks` [{level, text}]: where the figures depart from what they measure (a typed Re far under the lowest |Z|),
+    for the run's checks."""
     typed = bool((re or 0) > 0 or (sd_cm2 or 0) > 0 or (mass_g or 0) > 0)
     r = find(f, mag, phase_deg, re if (re or 0) > 0 else None)
     if not r["found"]:
@@ -184,6 +195,12 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
     qms = fs * math.sqrt(r0) / (f2 - f1)
     qes = qms / (r0 - 1)
     qts = qms * qes / (qms + qes)
+    checks = []
+    if r["reTyped"] and r.get("lowest") and rdc < RE_UNDER * r["lowest"]:
+        checks.append({"level": "warn", "text": f"The DC resistance typed, {W.ohms(rdc)}, is well under the curve's lowest "
+                                                f"|Z|, {W.ohms(r['lowest'])}: a driver's lowest |Z| is seldom more than "
+                                                "a few % above its Re. Check the ohmmeter's reading, its leads' own "
+                                                "resistance taken off: a low Re makes Qes and Qts read low."})
     mass = float(mass_g or 0.0)
     with_mass = f" with the {W.sig(mass)} g mass on the cone" if mass > 0 else ""
     how = {
@@ -205,7 +222,7 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
             how[k] += f",{with_mass} (the driver's own are the free-air run's)"
     out = {"found": True, "re": _r(rdc, 4), "reTyped": r["reTyped"], "fs": _r(fs, 3), "zmax": _r(r["zmax"], 4),
            "r0": _r(r0, 4), "f1": _r(f1, 3), "f2": _r(f2, 3), "qms": _r(qms, 4), "qes": _r(qes, 4), "qts": _r(qts, 4),
-           "how": how}
+           "how": how, "checks": checks}
     if mass > 0:
         out["massG"] = mass
         out["pairedWith"] = None

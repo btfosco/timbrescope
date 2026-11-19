@@ -190,6 +190,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     part = meta.get("part") or "the part"
     a1 = chans["Z"]["at1k"]
     ts = driver(raw, s, ff, zf)
+    if ts and ts.get("found"):
+        checks.extend(ts.get("checks") or [])
     if a1 is None:
         head = f"{part}: swept {W.hz_span([f[0], f[-1]])}, 1 kHz not in it"
     else:

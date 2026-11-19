@@ -314,3 +314,18 @@ def test_a_curve_with_several_resonances_is_a_system_not_a_driver():
         assert t == {"found": False, "why": r["why"]}, name
     t = TS.readout(*curve(5.6 + 2j * np.pi * FA * 0.45e-3 + _res(FA, 56.0, 42.0, 4.2), FA))
     assert t["found"] and t["fs"] == pytest.approx(42.0, rel=0.01)
+
+
+def test_a_typed_dc_resistance_the_curve_contradicts_is_refused():
+    """A driver's |Z| never falls below its Re: a typed Re above the curve's lowest |Z| (the nominal 8 typed for a 5.6 Ω
+    coil) is refused with the lowest |Z| named, not applied (Qts 49 % high); one at or just under it is used."""
+    z = LoudspeakerDriver().z(FA)
+    assert np.abs(z).min() == pytest.approx(5.627, abs=0.005)
+    for re in (8.0, 7.0):
+        t = TS.readout(*curve(z, FA), re=re)
+        assert not t["found"] and "5.63 Ω at 468 Hz" in t["why"] and "never falls below its Re" in t["why"], t
+    t = TS.readout(*curve(z, FA), re=5.6)
+    assert t["found"] and t["reTyped"] and t["qts"] == pytest.approx(0.382, rel=0.02) and not t["checks"]
+    # far under it: used, with a check that the reading looks low
+    t = TS.readout(*curve(z, FA), re=4.0)
+    assert t["found"] and any("well under the curve's lowest |Z|" in c["text"] for c in t["checks"])
