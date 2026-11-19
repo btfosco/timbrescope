@@ -73,8 +73,8 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | GET | `/api/v1/results/{measurement}` |  | The run on show for a measurement, analysed with the current settings (?graph=0: readings only). |
 | GET | `/api/v1/results/{measurement}/spectrum` |  | The spectrum of the run on show between ?fmin= and ?fmax= Hz, at the graph's full number of columns: every bin of a narrow stretch (thd, noise, gen, imd at one level). ?run= for another run. |
 | GET | `/api/v1/results/{measurement}/readings` |  | The run on show's readings as rows of [reading, L, R] text, as the report prints them. |
-| GET | `/api/v1/compare/{measurement}` |  | Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?format=csv). |
-| POST | `/api/v1/compare/{measurement}/save` | `runs` | Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?}. |
+| GET | `/api/v1/compare/{measurement}` |  | Runs of one measurement side by side: every reading, a column per run, and their difference (?runs=r0001,r0002; left out: the runs laid over the graph and the run on show; ?analysis=now/measured: each run analysed as the page is set now, the default, or as it was made; ?format=csv). |
+| POST | `/api/v1/compare/{measurement}/save` | `runs`, `analysis` | Write the side-by-side table of runs as a CSV into the project's reports folder: {runs?, analysis?: now/measured}. |
 | GET | `/api/v1/results/{measurement}/plot.png` |  | A PNG of the run on show: ?view=&width=&height=&theme=. |
 | GET | `/api/v1/runs` |  | The open project's runs, oldest first: {runs: [...]}; ?suspect=1: only those marked suspect (flags). |
 | GET | `/api/v1/runs/{runId}/audio.wav` |  | A run's recording as a WAV file (2 channels, 32-bit float, 1.0 = 1 V at the device, any gain before the inputs taken out): ?part= (main, or another pair the run kept), ?normalise=1. |
