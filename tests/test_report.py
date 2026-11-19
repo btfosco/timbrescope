@@ -932,8 +932,8 @@ def test_with_limits_off_a_report_neither_grades_nor_counts_a_run_and_a_run_kept
 
 
 def test_with_limits_off_a_recipe_step_taking_the_project_s_limit_is_neither_counted_nor_stops_the_run(ctl, monkeypatch):
-    """Audit consistency-01-b6-1/-2: limits off, a recipe step taking the project's limit (limit None) fails it all the
-    same, but that verdict is not in force: the step reads no verdict, the recipe run counts it neither passed nor failed
+    """Audit consistency-01-b6-1/-2: limits off as the run starts, a recipe step taking the project's limit (limit None)
+    isn't graded against it (recipes2-8): the step reads no verdict, the recipe run counts it neither passed nor failed
     (so the report's tally and its recipe line agree), and its onFail stop doesn't stop the run. A step with a limit of
     its own is graded and counted."""
     confirm(ctl)
@@ -945,8 +945,7 @@ def test_with_limits_off_a_recipe_step_taking_the_project_s_limit_is_neither_cou
                                      dict(step, name="Its own limit", limit=-40.0, onFail="continue")]}, None, "replace")["id"]
     j = through(ctl, ctl.run_recipe(rid, show=False))
     assert len(j["runIds"]) == 2                                             # the first step's stop didn't stop it
-    v0 = j["results"][0]["verdict"]
-    assert v0["pass"] is False and v0["limitsOn"] is False                   # graded all the same, not in force
+    assert j["results"][0]["verdict"] is None                                # not graded: the limits weren't shown as it started
     e = ctl.session.data["recipeRuns"][-1]
     assert [s["pass"] for s in e["steps"]] == [None, True] and (e["passed"], e["failed"]) == (1, 0)
     res, got = pages(monkeypatch, ctl, "pdf", recipe_run=e["id"])

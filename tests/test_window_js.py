@@ -224,14 +224,14 @@ def test_the_recipe_card_says_a_marginal_pass_a_step_s_warnings_and_a_fail_at_an
 
 
 def test_with_limits_off_the_recipe_card_neither_shows_nor_counts_a_step_graded_against_the_project_s_limit(app):
-    """Audit consistency-01-b6-2: limits off, a step taking the project's limit is graded all the same (limitsOn false),
-    but that verdict is not in force: the card, kept or live, reads No limit for it and counts it neither way."""
+    """Audit consistency-01-b6-2: limits off as the run starts, a step taking the project's limit isn't graded (recipes2-8:
+    no verdict): the card, kept or live, reads No limit for it and counts it neither way."""
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(limits={"on": False, "thd": -150.0})
     rid = c.save_recipe(dict(TWO, steps=[dict(TWO["steps"][0], limit=None)]))["id"]
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
-    assert job["results"][0]["verdict"]["pass"] is False and job["results"][0]["verdict"]["limitsOn"] is False
+    assert job["results"][0]["verdict"] is None
     kept = c.recipe_runs()[-1]
     assert kept["steps"][0]["pass"] is None and (kept["passed"], kept["failed"]) == (0, 0)
     ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
