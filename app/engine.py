@@ -6108,6 +6108,18 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
                   f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not graded.")
 
 
+def imd_shown(results: dict, c: str) -> list:
+    """An IMD channel's reading as the readings and the tiles show it: [the seen sum, the top] where products under the
+    noise can add imd.RANGE_DB or more (imdMax, a sweep's worstMax), else [the figure]. A verdict's value is the figure
+    it grades by (imd_judged: the top of such a range where that is under the limit), which is no reading to print
+    bare: a range's top as "the IMD" disagreed with the window and claimed a figure nothing read."""
+    from . import imd as I
+    r = ((results or {}).get("channels") or {}).get(c) or {}
+    single = results.get("mode") == "Single"
+    lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
+    return [lo, hi] if lo is not None and hi is not None and hi - lo >= I.RANGE_DB else [lo]
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -6120,6 +6132,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     played = graded_channels(meas, results)
     vals = {}
     unsure: Dict[str, str] = {}                       # IMD: channels whose range straddles the limit, with the words
+    shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -6141,6 +6154,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             v, why = imd_judged(results, c, float(lim))
             if why:
                 unsure[c] = why
+            if v is not None:
+                shown[c] = imd_shown(results, c)
         elif meas == "xtalk":
             v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
         elif meas == "pop":
@@ -6169,6 +6184,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes, "atLeast": floor_rule}
     if unsure:
         out["unsure"] = unsure
+    if any(len(x) > 1 or x[0] != vals.get(c) for c, x in shown.items()):
+        out["shown"] = shown                          # where a channel's reading isn't its value, bare
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
     # averaging, and switching any of them flipped PASS/FAIL with no note
     under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}

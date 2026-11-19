@@ -1317,6 +1317,43 @@ def test_the_cli_verdict_line_names_the_unit_of_an_imd_read_as_a_range():
         assert lines[1].startswith(f"{metric}, limit -100 dB: pass (") and lines[1].endswith(" dB)"), lines
 
 
+def test_a_graded_imd_read_as_a_range_is_said_as_that_range_never_its_top_alone():
+    """The tile and the readings say 'L -113.9 to -110.5 dB'; the verdict grades by the top, and the report's grade line
+    said 'IMD L -110.6 / R -110.8 dB', the series table '-110.6 dB' (graded or not) and the readings command
+    '(L -111, R -111 dB)': the top as a bare figure nothing read, and rounded inward. Each says the range, the top
+    rounded up as the readings round it; where the products under the noise add less than 0.5 dB, the figure read."""
+    from app import client as CL
+    from app import report as RP
+    r = _ranged()
+    v = E.verdict("imd", r, {"imd": -100.0})
+    assert v["values"] == {"L": -110.585, "R": -110.826} and v["pass"]          # graded by the top, as it was
+    g = dict(RP.grade("imd", v), measurement="imd", runId="r0001")
+    line = RP._grade_line(g)
+    assert "IMD L −113.9 to −110.5 / R −114.4 to −110.8 dB, limit −100 dB" in line and "−110.6" not in line, line
+    assert RP._figure({"meas": "imd", "results": r, "verdict": v}) == ("IMD", "−113.9 to −110.5 dB")
+    assert RP._figure({"meas": "imd", "results": r, "verdict": None}) == ("IMD", "−113.9 to −110.5 dB")
+    lines = CL._verdict_lines(v, readings_rows("imd", r))
+    assert lines[1] == "IMD, limit -100 dB: pass (L -114 to -110, R -114 to -110 dB)", lines
+    # a sweep: the worst read to the most the steps can be
+    w = _ranged("Sweep")
+    w["channels"]["L"].update(worst=-78.5, worstMax=-76.7)
+    v = E.verdict("imd", w, {"imd": -100.0})
+    assert not v["pass"] and v["values"]["L"] == -78.5
+    assert "Worst IMD L −78.5 to −76.7 / R" in RP._grade_line(dict(RP.grade("imd", v), measurement="imd", runId="r0002"))
+    # products under the noise that add under 0.5 dB: the figure the readings show, not the top it is graded by
+    t = _ranged()
+    t["channels"]["L"]["imdMax"] = t["channels"]["R"]["imdMax"] = -113.7
+    v = E.verdict("imd", t, {"imd": -100.0})
+    assert v["values"]["L"] == -113.7 and next(x for x in readings_rows("imd", t) if x[0] == "IMD")[1] == "-113.9 dB"
+    assert RP._figure({"meas": "imd", "results": t, "verdict": v}) == ("IMD", "−113.9 dB")
+    # a reading with nothing under the noise: the verdict as it always was, no `shown`
+    n = _ranged()
+    for c in "LR":
+        n["channels"][c].update(imdMax=None, productsSeen=24)
+    v = E.verdict("imd", n, {"imd": -100.0})
+    assert "shown" not in v and RP._figure({"meas": "imd", "results": n, "verdict": v}) == ("IMD", "−113.9 dB")
+
+
 def _swept(qa_kw=None, fake_kw=None, session=None, **g):
     fake = FakeAnalyzer(**(fake_kw or {"wiring": {"IN L": "OUT L±", "IN R": "OUT R±"}, **(qa_kw or {})}))
     qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
