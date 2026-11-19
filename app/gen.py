@@ -159,6 +159,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                                      "load_ohms": E.load_ohms(s), "input_range": qa.input_range, "output_range": blocks[-1].output_range,
                                      "overloaded": over, "block_starts": [int(b.frame_start) for b in blocks],
                                      "signal": g["signal"], "text": text, "played_s": round(played, 2), "cancelled": cancelled,
+                                     "ext_db": list(E.ext_db(s)),          # the gain before IN L, IN R the readings were divided by
                                      # the loop's own RMS, dBV: the level setting is the RMS of the sine with the same peak
                                      "rms_dbv": _rms_dbv(left if "L" in chans else right),
                                      "mod_hz": played_mod_hz(g, fs, n) if g["signal"] in ("AM", "FM") else None,

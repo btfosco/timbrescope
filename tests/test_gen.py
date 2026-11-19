@@ -303,3 +303,10 @@ def test_two_tones_name_the_second_tone_they_play():
     raw, r, s = play(qa, signal="Two tones", freq=1000.0, f2=7000.0, fft=32768)
     assert not any("second tone" in c["text"] for c in r["checks"])
 
+
+def test_the_run_records_the_gain_named_before_the_inputs():
+    """Same rule as Level & distortion: the readings are divided by path.extL / extR, and the run says by how much (it
+    recorded [0, 0] with -20 dB named before both inputs)."""
+    s = ST.validate_patch(ST.defaults(), {"gen": {"duration": 1.0, "fft": 8192, "level": -10.0}, "path": {"extL": -20.0, "extR": -20.0}})
+    r = G.analyse(G.acquire(E.Ctx(bench(), s)), s)
+    assert r["extDb"] == [-20.0, -20.0]
