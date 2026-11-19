@@ -1223,7 +1223,8 @@
   // failed if any run failed, marginal where it passed and a run passed inside its margin, each level's result in turn,
   // and the warnings its runs carry, each once
   const rowsOutcome = (rs) => {
-    const vs = rs.filter((y) => y.verdict).map((y) => y.verdict), r = rs[rs.length - 1];
+    // only a verdict in force counts: one graded with limits off (limitsOn false) is no verdict here
+    const vs = rs.filter((y) => y.verdict && y.verdict.limitsOn !== false).map((y) => y.verdict), r = rs[rs.length - 1];
     const pass = vs.length ? vs.every((v) => !!v.pass) : null, checks = [];
     rs.forEach((y) => (y.checks || []).forEach((c) => {
       if (c && (c.level === 'warn' || c.level === 'bad') && c.text && !checks.some((z) => z.level === c.level && z.text === c.text)) checks.push({ level: c.level, text: c.text });

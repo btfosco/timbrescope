@@ -931,6 +931,29 @@ def test_with_limits_off_a_report_neither_grades_nor_counts_a_run_and_a_run_kept
     assert res["grades"] == [] and "Against the limits" not in text and "FAIL" not in text
 
 
+def test_with_limits_off_a_recipe_step_taking_the_project_s_limit_is_neither_counted_nor_stops_the_run(ctl, monkeypatch):
+    """Audit consistency-01-b6-1/-2: limits off, a recipe step taking the project's limit (limit None) fails it all the
+    same, but that verdict is not in force: the step reads no verdict, the recipe run counts it neither passed nor failed
+    (so the report's tally and its recipe line agree), and its onFail stop doesn't stop the run. A step with a limit of
+    its own is graded and counted."""
+    confirm(ctl)
+    ctl.patch_settings({"limits": {"thd": -150.0}})
+    assert ctl.settings["limits"]["on"] is False
+    step = {"meas": "thd", "base": "defaults", "settings": {"thd": {"fft": 8192, "xtalk": "Off", "level": -30.0}}}
+    rid = ctl.save_recipe({"name": "Project limit steps", "session": {"dut": "device"}, "about": "Twice.", "needs": "Nothing.",
+                           "steps": [dict(step, name="At the project limit", limit=None, onFail="stop"),
+                                     dict(step, name="Its own limit", limit=-40.0, onFail="continue")]}, None, "replace")["id"]
+    j = through(ctl, ctl.run_recipe(rid, show=False))
+    assert len(j["runIds"]) == 2                                             # the first step's stop didn't stop it
+    v0 = j["results"][0]["verdict"]
+    assert v0["pass"] is False and v0["limitsOn"] is False                   # graded all the same, not in force
+    e = ctl.session.data["recipeRuns"][-1]
+    assert [s["pass"] for s in e["steps"]] == [None, True] and (e["passed"], e["failed"]) == (1, 0)
+    res, got = pages(monkeypatch, ctl, "pdf", recipe_run=e["id"])
+    text = " ".join(t[2] for p in got for t in p[0])
+    assert "Runs: 2 · 1 pass, 0 fail" in text and "ran through, 1 passed, 0 failed" in text and "FAIL" not in text
+
+
 def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_too_and_says_which_readings_have_them(ctl, monkeypatch):
     """Audit reports-2: with External gain 34 dB and units dBu the window's Noise tile shows the noise less the gain, in
     dBu, input-referred. The report and the CSV give that figure too, on a row that says so, beside the readings at the

@@ -5435,7 +5435,8 @@ class Controller:
         run failed its limit, true if every graded run passed, None with no verdict; marginal: true where it passed and a
         run passed inside its margin; summary: its run's, or each level's in turn, "; " between; runs: every run id where
         there is more than one; checks: its runs' warnings ({level: warn or bad, text}, each once)}."""
-        vs = [r["verdict"] for r in rows if r.get("verdict") is not None]
+        # only a verdict in force counts (graded with limits on: LM.in_force); one graded with limits off is no verdict here
+        vs = [r["verdict"] for r in rows if LM.in_force(r.get("verdict"))]
         ok = None if not vs else all(bool(v.get("pass")) for v in vs)
         summary = "; ".join(r["summary"] for r in rows if r.get("summary")) if len(rows) > 1 else (rows[0].get("summary") if rows else None)
         checks: List[dict] = []
@@ -5856,7 +5857,7 @@ class Controller:
                     if rstep is not None and i in job.refer and pi != job.once_in.get(i):
                         # recorded once, in another round: that recording referred to this round's level (R3's second pass, (a))
                         verdict = self._refer_step(job, pi, i, rstep)
-                        if rstep["onFail"] == "stop" and verdict is not None and not verdict["pass"]:
+                        if rstep["onFail"] == "stop" and LM.in_force(verdict) and not verdict["pass"]:
                             with self.lock:
                                 self._stop_round(job, pi, i, rstep)
                         continue
@@ -5979,7 +5980,8 @@ class Controller:
                         # a step marked marginal false is graded pass or fail only
                         verdict = None if cut else LM.grade(m, results, snap["limits"], snap.get("moreLimits"),
                                                             marginal=rstep is None or rstep.get("marginal") is not False)
-                        failed_any = failed_any or (verdict is not None and not verdict["pass"])
+                        # a failed verdict in force (graded with limits on) only: a stop is at a step that failed its limit
+                        failed_any = failed_any or (LM.in_force(verdict) and not verdict["pass"])
                         with self.lock:
                             extra = {"analyzer": raw.meta["analyzer"]}
                             if job.kind == "sequence":

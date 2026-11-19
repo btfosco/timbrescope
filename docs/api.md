@@ -921,7 +921,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   marginal as anywhere else. Anything but `true`, `false` or nothing is refused. The step's run record and its entry in
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
   rule's `state` `pass` where it would have read `marginal`, its `marginal` per channel false), wherever it is graded
-  again (the page, a re-analysis) too. `onFail`: `continue` (default) or `stop`.
+  again (the page, a re-analysis) too. `onFail`: `continue` (default) or `stop` (at a step that fails a limit in force:
+  one taking the project's limit while limits are off never stops the run).
 
 - `POST /api/v1/recipes/{id}/run` `{show?, levels?, every?}`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run,
   note, steps}` (and, for a recipe with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
@@ -2582,8 +2583,9 @@ has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest p
 most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out, and each carries `limitsOn`: whether `limits.on` was true when it was
 graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
 film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as
-measured keep a verdict graded with limits on after they are turned off, and a recipe run's card, its `passed` and
-`failed` counts and its line in a report count its steps as graded, `limitsOn` or not.
+measured keep a verdict graded with limits on after they are turned off. A recipe step graded with `limitsOn` false (one
+taking the project's limit while limits are off) has no verdict in its recipe run: its `pass` is `null`, its run's
+`passed` and `failed`, its card and its line in a report count it neither way, and its `onFail: stop` doesn't stop there.
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
 side of the reference, it stays within the limit, each `{hz, beyond}` (`beyond` true when it is still inside at the
 sweep's end, `hz` then the sweep's end); `null` for a channel where no such band can be read (one already outside
