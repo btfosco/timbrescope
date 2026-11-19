@@ -515,3 +515,33 @@ def test_the_l_over_r_phase_is_wrapped_to_half_a_cycle():
     inb = (f >= 20) & (f <= 20000)
     assert np.max(np.abs((ph - truth + 180) % 360 - 180)[inb]) < 1.0 and np.max(np.abs(ph - truth)[inb]) < 1.0
     assert abs(r["match"]["phaseDevDeg"]) >= abs(r["match"]["phase20kDeg"]) - 1e-9
+
+
+@pytest.mark.parametrize("method", ["Chirp", "Noise"])
+def test_the_largest_phase_between_the_channels_reaches_the_bands_end(method):
+    """R 20 us later than L: the phase between them, R-L, is -144 degrees at 20 kHz, the largest across the band.
+    Before, the search took band centres alone and read -140 at 19.4 kHz under a 20 kHz figure of -144."""
+    one = lambda f: np.ones_like(f, dtype=complex)
+    qa = analyzer(Filter(one), Filter(one, delay_s=20e-6))
+    raw, s, r = measure(qa, method=method, range=6)
+    mt = r["match"]
+    assert mt["phaseDevAt"] == pytest.approx(20000.0) and mt["phaseDevDeg"] == pytest.approx(-144.0, abs=1.5)
+    assert abs(mt["phaseDevDeg"]) >= abs(mt["phase20kDeg"]) - 1e-9
+    assert mt["bandMaxAt"] in (20.0, 20000.0) or 20 <= mt["bandMaxAt"] <= 20000
+
+
+def test_the_lowest_coherence_is_searched_to_the_bands_end():
+    """The noise method's lowest coherence takes in 20 kHz itself where it is read between two near bands, as flatness
+    does: a notch just above the band, at 20.05 kHz, is least coherent at the band's end (about 0.956), where the last
+    centre inside, 19.4 kHz, reads 1.000. Before, the search took the centres inside alone."""
+    def notch(f):
+        x = 1j * np.asarray(f, float) / 20050.0
+        return (1 + x * x) / (1 + x / 5.0 + x * x)
+    raw, s, r = measure(analyzer(Filter(notch)), method="Noise", range=6)
+    ch = r["channels"]["L"]
+    cf, coh = r["graph"]["L"]["f"], r["graph"]["L"]["coh"]
+    inside = min(v for f, v in zip(cf, coh) if 20 <= f <= 20000)
+    edge = E._edge_values(cf, coh)[20000.0]
+    assert edge < inside - 0.01
+    assert ch["cohMinAt"] == pytest.approx(20000.0) and ch["cohMin"] == pytest.approx(edge, abs=1e-4)
+    assert ch["cohMean"] == pytest.approx(float(np.mean([v for f, v in zip(cf, coh) if 20 <= f <= 20000])), abs=1e-4)

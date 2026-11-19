@@ -1777,7 +1777,7 @@ column's loudest in any one block (tenths of a dB, as `Lmx`); in live mode it ru
 `method` (`Chirp`, `Stepped` or `Noise`), `level`, `channelsPlayed`, `inputRange`, `smoothing`, `retaken` and
 `missing` (`Stepped`: the points taken twice, and left out, as the stepped sweeps' are; empty for the other methods),
 for `Noise` `noise` (`Pink`, `White`), `nfft` (the block) and `periodic` with per channel `cohMean`, `cohMin`, `cohMinAt` (the
-coherence, 0 to 1, mean and lowest from 20 Hz to 20 kHz) and `graph.{L,R}.coh` per band (from repeated chirps, the repeatability R of M sweeps converted to the coherence it estimates, (M·R − 1)/(M − 1)). `fr.periodic` `Random`:
+coherence, 0 to 1, mean over the bands from 20 Hz to 20 kHz, lowest searched to the band's ends too where they are read between two near points) and `graph.{L,R}.coh` per band (from repeated chirps, the repeatability R of M sweeps converted to the coherence it estimates, (M·R − 1)/(M − 1)). `fr.periodic` `Random`:
 noise that never repeats, Hann blocks overlapping by half (Welch), H1 = Gxy / Gxx against the noise played; its peaks
 are held to a sine's at `level`, its RMS about 10 dB lower. `Periodic` (the default): periodic random noise, `navg`
 noises of `nfft` frames, each with every FFT bin from `start` to `stop` at the same level (white) or falling 3 dB an

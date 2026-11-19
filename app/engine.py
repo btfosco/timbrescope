@@ -4869,8 +4869,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         if p.get("coh") is not None:                   # noise: how much of the output the input explains, in the band
             band = [(f, v, k) for k, (f, v) in enumerate(zip(p["f"], p["coh"])) if 20 <= f <= 20000]
             if band:
-                worst = min(band, key=lambda b: b[1])
-                chans[c].update(cohMean=num(float(np.mean([b[1] for b in band])), 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
+                mean = float(np.mean([b[1] for b in band]))
+                # the lowest searched to the band's ends too, where the gap rule allows (_edge_values), as flatness is
+                worst = min(band + [(e, v, None) for e, v in _edge_values(p["f"], p["coh"]).items()], key=lambda b: b[1])
+                chans[c].update(cohMean=num(mean, 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
     rel = None
     # the pair's match and the phase between them only where both channels played (or R is the reference): with one
     # channel the other input holds crosstalk and noise, and a 'match' against it is no figure of the device
