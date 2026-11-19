@@ -463,13 +463,57 @@ def test_the_worst_short_of_the_stop_leaves_out_the_refining_steps_over_the_stop
     qa.close()
 
 
-def test_the_worst_short_of_the_stop_reads_nothing_when_every_step_is_over():
-    """Every step under the one that stopped the sweep over the stop limit: no worst figure short of it, and said."""
+def test_the_worst_short_of_the_stop_keeps_the_sweep_s_own_steps_over_the_stop_limit():
+    """Only refining steps over the stop limit are left out. The sweep's own steps count, over the limit or not: the
+    stop lets a reading falling through noise pass, and it is the worst the channel read."""
+    row = lambda lv, t, **k: dict({"dbv": lv, "overloaded": False, "L": {"thdn": t, "thd": t - 1}}, **k)   # noqa: E731
+    steps = [row(-10, -20.0), row(-8, -29.0), row(-7, -31.0, refine=True), row(-6.5, -29.5, refine=True), row(-6, -20.0, stop=True)]
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 3)] == [-10, -8, -7]      # 3 % is -30.46 dB
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10, -8, -7, -6.5]
+    steps[2]["L"]["thd"] = -10.0                                            # THD over the limit counts, as the stop watches it
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10, -8, -6.5]
+    assert E._short_of_stop(steps[-1:], "L", -6, 3) == []                   # stopped at its first step: nothing short of it
+
+
+def test_a_run_kept_before_its_steps_were_marked_leaves_out_the_steps_at_the_top_over_the_stop():
+    """With no marks to tell the refining steps by, the run of steps at the top over the stop limit is left out; where
+    that would leave none, every step short of the stop counts."""
     steps = [{"dbv": lv, "overloaded": False, "L": {"thdn": t, "thd": t - 1}} for lv, t in ((-10, -30.0), (-8, -29.0), (-6, -20.0))]
-    assert E._short_of_stop(steps, "L", -6, 3) == []
-    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10, -8]
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 3, marked=False)] == [-10, -8]
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10, marked=False)] == [-10, -8]
     steps[1]["L"]["thd"] = -10.0                                            # THD over the limit counts, as the stop watches it
-    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10]
+    assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10, marked=False)] == [-10]
+
+
+def test_a_channel_over_the_stop_limit_at_every_step_is_graded_by_its_own_worst():
+    """Hum on the left input keeps its THD+N over the 1 % stop from the first step, falling as the level rises (which
+    the stop lets pass) until the device clips: the left channel's worst short of the stop is what it read, and a limit
+    it is over fails the run. It read no worst at all, and the clean right channel alone passed the run."""
+    from qa403 import protocol as P
+
+    class LeftHum(FakeAnalyzer):
+        def _process(self, out, delay, started, frames_before, rng):
+            d2 = {k: v.copy() for k, v in delay.items()}
+            hum, self.hum = self.hum, []
+            clean = super()._process(out, d2, started, frames_before, rng)
+            self.hum = hum
+            noisy = super()._process(out, delay, started, frames_before, rng)
+            return P.interleave_in(P.deinterleave_in(noisy)[0], P.deinterleave_in(clean)[1])
+    fake = LeftHum(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=8.0, dut_knee=0.95, hum=[(60.0, 0.12)])
+    qa = QA403(fake, settle_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"drive": "Output volts", "fromV": 1.0, "toV": 10.0, "step": 2.0, "stopAt": 1, "floor": "Off"}})
+    r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
+    own = [st for st in r["steps"] if not st.get("refine") and not st.get("stop")]
+    assert r["stopReason"] == "thdn" and len(own) >= 3 and all(st["L"]["thdn"] > -40.0 for st in own)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["worstTopThdn"] == pytest.approx(max(st["L"]["thdn"] for st in own)) and L["worstTopThdn"] > -20.0
+    assert R["worstTopThdn"] <= -40.0
+    v = E.verdict("tvl", r, {"tvl": -30.0})
+    assert v["pass"] is False and v["perChannel"] == {"L": False, "R": True}
+    assert not any("No worst THD+N" in k["text"] for k in r["checks"])
+    qa.close()
 
 
 def test_a_mark_passed_below_the_first_step_is_told_from_one_never_reached():

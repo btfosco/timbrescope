@@ -5390,25 +5390,32 @@ def _tvl_overload_left_out(steps: List[dict], unit: Optional[str]) -> List[dict]
                                       "clipping, not the device. The table keeps it."}]
 
 
-def _short_of_stop(rows: List[dict], c: str, stop_dbv: float, stop_at: Any) -> List[dict]:
+def _short_of_stop(rows: List[dict], c: str, stop_dbv: float, stop_at: Any, marked: bool = True) -> List[dict]:
     """The steps a level sweep's worst THD+N short of a THD+N stop is taken over: those under the step that stopped it
-    (stop_dbv, its generator level), less the run of steps at the top whose watched figure (THD+N, or THD where that
-    reads higher, as the stop watches them) is over the stop limit: the refining steps played between the last step
-    under the stop and the one that stopped it are mostly over the limit, and the loudest of them was taken for the
-    device's worst. A refining step under the limit stays: it is short of the stop."""
+    (stop_dbv, its generator level), less the refining steps whose watched figure (THD+N, or THD where that reads
+    higher, as the stop watches them) is over the stop limit: played between the last step under the stop and the one
+    that stopped it, they are mostly over the limit, and the loudest of them was taken for the device's worst. A
+    refining step under the limit stays: it is short of the stop. So does every step of the sweep's own, over the limit
+    or not: the stop lets a reading falling through noise or hum pass, and a channel over the limit all the way up is
+    the one the worst figure is there to show. A run kept before its steps were marked (marked False) can't tell its
+    refining steps: the run of steps at the top over the limit is left out instead, unless that leaves none."""
     try:
         lim = 20 * math.log10(float(stop_at) / 100)
     except (TypeError, ValueError):
         lim = None
     order = sorted((st for st in rows if st["dbv"] < stop_dbv - 1e-9), key=lambda st: st["dbv"])
+    if lim is None:
+        return order
+
+    def over(st):
+        v = [x for x in (st[c].get("thdn"), st[c].get("thd")) if x is not None]
+        return bool(v) and max(v) > lim
+    if marked:
+        return [st for st in order if not (st.get("refine") and over(st))]
     k = len(order)
-    if lim is not None:
-        def watched(st):
-            v = [x for x in (st[c].get("thdn"), st[c].get("thd")) if x is not None]
-            return max(v) if v else None
-        while k and watched(order[k - 1]) is not None and watched(order[k - 1]) > lim:
-            k -= 1
-    return order[:k]
+    while k and over(order[k - 1]):
+        k -= 1
+    return order[:k] or order
 
 
 def analyse_tvl(raw: Raw, s: dict) -> dict:
@@ -5421,6 +5428,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             st["stop"] = True                      # the step that stopped the sweep
     # the step that stopped the sweep, by its generator level (runs kept before it was marked: the loudest, as it was)
     stop_dbv = next((st["dbv"] for st in steps if st.get("stop")), max((st["dbv"] for st in steps), default=None))
+    marked = any(st.get("stop") or st.get("refine") for st in steps)      # a run kept before the steps carried these: not
     played = raw.meta.get("channels") or "LR"
     drive = raw.meta.get("drive")
     load = float(raw.meta.get("load_ohms") or 0.0)
@@ -5445,9 +5453,9 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         if drive:
             # Set at the output: the readings are by output level. The step that tripped the THD+N stop is over the
             # stop by definition, and so are most of the refining steps played after it below it, so the worst THD+N
-            # (and the limit) stops short of them all (_short_of_stop).
+            # (and the limit) stops short of it and leaves those out (_short_of_stop).
             unit = drive["unit"]
-            body = _short_of_stop(sound, c, stop_dbv, g.get("stopAt")) if raw.meta.get("stop_reason") == "thdn" and stop_dbv is not None else sound
+            body = _short_of_stop(sound, c, stop_dbv, g.get("stopAt"), marked) if raw.meta.get("stop_reason") == "thdn" and stop_dbv is not None else sound
             one = 0.0 if unit == "V" else 10 * math.log10(load)              # 1 V, or 1 W into the load
             marks, why = {}, {}
             for pct in THDN_MARKS:
@@ -5494,8 +5502,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     checks += _tvl_overload_left_out(steps, drive["unit"] if drive else None)
     bare = [c for c in played if drive and chans.get(c) and chans[c]["worstTopThdn"] is None]
     if bare:
-        checks.append({"level": "warn", "text": "No worst THD+N short of the stop on " + " and ".join(bare) + ": every step below "
-                       "the one that stopped the sweep was over the stop limit too."})
+        checks.append({"level": "warn", "text": "No worst THD+N short of the stop on " + " and ".join(bare) + ": nothing was read below "
+                       "the step that stopped the sweep, the refining steps over the stop limit aside."})
     nm = noise_modulation(raw, steps, g, played)
     if nm and len(nm["ranges"]) > 1:
         checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])

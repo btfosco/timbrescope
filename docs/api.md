@@ -1892,13 +1892,13 @@ and report plots draw a level sweep against, from the same steps (`dbv`, and per
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
 extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does, and `outAtWhy`
-says why per mark: `over` where THD+N is over the mark from the sweep's first step, so it was passed below the sweep,
+says why per mark: `over` where THD+N is over the mark from the sweep's first step,
 `never` where it never rises through it, null where there is a figure; the summary then says `over 1 % THD+N from the
 first step` instead of the largest output), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
-and `worstTopThdn` over every step, or after a THD+N stop over the steps below the one that tripped it less the run of
-them at the top whose THD+N (or THD, where it reads higher, as the stop watches them) is over the stop limit: the
-refining steps played after the stop mostly are, and a refining step under the limit counts (null when no step is
-left, and a check says so; no window: the verdict's metric says `short of the stop` after such a stop, `every step`
+and `worstTopThdn` over every step, or after a THD+N stop over the steps below the one that tripped it less the
+refining steps whose THD+N (or THD, where it reads higher, as the stop watches them) is over the stop limit: most of
+them are; a refining step under the limit counts, and so does every step of the sweep's own, over the limit or not
+(null when no step is left, and a check says so; no window: the verdict's metric says `short of the stop` after such a stop, `every step`
 otherwise). Its steps are in level order, the refining steps among them: each played to refine a mark has
 `refine: true`, the step that stopped the sweep has `stop: true`, and `stopped` names that step by its row in the
 table. A `tvl` set by generator level takes `worstTopThdn` over
@@ -2335,9 +2335,10 @@ stop, +29 dBV peak as a sine, and the load's rating or a divider's limit, held t
 from the step before; a 1:1 pair is 3.01 dB under its level), `stopped` naming which). `outV`/`outW` and their sweep
 ends are peak as a sine too: a 1:1 pair at `outW` 1 puts 0.5 W into the load. Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
 window and count only where they stand clear of their floor by a gate (6 dB at the least) that rises with the tests the
-measurement makes, every product, channel and step of a sweep counted together, so that noise alone makes a product in
-about 1 measurement in 1000: on two channels at one level about 8.9 dB for CCIF, 9.6 dB for four pairs and 10.3 dB for
-SMPTE's twelve, about 12 dB across a 21-step SMPTE sweep, a little more where few clean bins lie beside a product
+measurement makes, every product, channel and step of a sweep counted together, set for noise alone to make a product in
+about 1 measurement in 1000 (measured, 1 to 3 in 1000): with 32 clean bins read beside each product, on two channels at
+one level about 8.9 dB for CCIF, 9.6 dB for four pairs and 10.3 dB for SMPTE's twelve, about 12 dB across a 21-step
+SMPTE sweep, less where more clean bins are read
 (each product's `seenDb` is its own gate, a channel's `seenDb` the largest used); the noise beside a product is the median of the clean bins either side of its
 lobe (every tone, product and harmonic left out, the window widened until it holds enough), and a product lying on a
 harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is the tone's own harmonic (against frequency the upper
