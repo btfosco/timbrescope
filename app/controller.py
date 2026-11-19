@@ -2885,7 +2885,7 @@ class Controller:
             except (ValueError, ArithmeticError, TypeError):   # RecipeError, or an original of any shape: compared as sent
                 pass
         try:
-            out["changes"] = RC.changes(work, orig)
+            out["changes"] = RC.changes(work, orig, self.store.presets())
         except Exception:                                # noqa: BLE001
             out["changes"] = None
         bound, unbound = None, ""
@@ -3548,7 +3548,10 @@ class Controller:
             if i in refer and r != once_in.get(i):
                 # recorded in another round and referred to this one's level: nothing plays, its analysis settings follow
                 try:
-                    own = (RC.step_patch(dict(st, settings=given), s, None).get(m) or {})
+                    if st.get("preset") and presets is None:
+                        presets = self.store.presets()
+                    kept = ((presets or {}).get(m) or {}).get(st["preset"]) if st.get("preset") else None
+                    own = (RC.step_patch(dict(st, settings=given), s, None, set((kept or {}).get("settings") or {})).get(m) or {})
                     own = {k: v for k, v in own.items() if k in ST.SCHEMA[m] and ST.SCHEMA[m][k].kind == "analysis"}
                     s = ST.validate_patch(s, {m: own}) if own else s
                 except (RC.RecipeError, ST.SettingsError):
@@ -4750,7 +4753,10 @@ class Controller:
         where = f"Step {i + 1}, {rstep['name']}"
         with self.lock:
             try:
-                patch = RC.step_patch(rstep, self.settings, self._recipe_prior(job, upto))
+                # as the step's own setup works it out: what its saved setup sets stays the saved setup's (the grade a
+                # noise step's own limit grades by among them, as in the round that recorded it)
+                keep = ((self.store.presets().get(m) or {}).get(rstep["preset"]) or {}).get("settings") or {} if rstep.get("preset") else {}
+                patch = RC.step_patch(rstep, self.settings, self._recipe_prior(job, upto), set(keep))
             except RC.RecipeError as e:
                 raise E.MeasureError(f"{where}: {e}") from None
         own = {k: v for k, v in (patch.get(m) or {}).items() if k in ST.SCHEMA[m] and ST.SCHEMA[m][k].kind in ("analysis", "view")}
