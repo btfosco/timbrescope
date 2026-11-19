@@ -1026,7 +1026,7 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   3 rounds went on past steps that couldn't run: Round 2 of 3, at 20 W: 1 of 2 steps couldn't run: …"), then those
   where not one step could ("1 of 3 rounds couldn't run through: Round 3 of 3, at 40 W: 2 of 2 steps couldn't run:
   …"; for a series that failed, `error` says the same), while each round's own note stays on its kept run. The hookup lapsing
-  mid-run (the wiring or what's connected changed) ends the job `failed`: nothing more may play. Withdrawing it
+  mid-run (the wiring, what's connected, the load or its rating changed) ends the job `failed`: nothing more may play. Withdrawing it
   (`POST /hookup/revoke`) disarms the outputs and stops the job at once, kept `cancelled` with `cancelReason` "the
   hookup was withdrawn" (the recipe run's note says so); a series tries no further round.
   An entry that can't be worked out from the project is refused before anything plays, as a level asked for is.
@@ -1050,8 +1050,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   the page as the steps before it leave it (within a round, and from the round before in a run at every level: a step
   that leaves its drive to the page finds the drive an earlier step set), each as it will be set up (its load
   connected, a load it changes taking its power rating from the parts list, or, for the load the Project page named
-  with its rating when the run began, that rating (the smaller where both give one), its saved setup or the app's
-  defaults first, then its settings): a value the project doesn't give is
+  with its rating when the run began, that rating (the smaller where both give one; a rating the page gave a load as a
+  step took it off, typed by hand during the run among them, counts too, never loosening the others), its saved setup
+  or the app's defaults first, then its settings): a value the project doesn't give is
   refused with 409 `level_unmet` (a level that needs the load or the rated output, `timesLoad` or watts with no load
   named, and with nothing connected there is no load whatever load was named for a device before; `rated` or
   `ratedDbv` without `else` and no rated output, which a rating in watts with no load named on the Project page is
