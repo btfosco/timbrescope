@@ -1434,4 +1434,5 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,
             "stopped": meta.get("stopped"), "graph": graph, "summary": summary, "checks": checks,
+            "overloaded": any(st["overloaded"] for st in steps),    # an input clipped: its level reads less than the output was
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or [])}

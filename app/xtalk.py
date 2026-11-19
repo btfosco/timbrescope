@@ -423,7 +423,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                           # stood clear of their floor with no neighbour that did (given as bounds, at their own reading)
                           "unheard": unheard, "lone": lone_f}
     checks = []
-    if meta.get("overloaded") if swept else any(st["overloaded"] for drv in "LR" for st in meta["steps"][drv]):
+    clipped = bool(meta.get("overloaded")) if swept else any(st["overloaded"] for drv in "LR" for st in meta["steps"][drv])
+    if clipped:
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     arrival = (swept or {}).get("arrival") or {}
     unread, late = {}, {}                              # a direction with nothing said of it, or (sweep) nothing above 100 Hz
@@ -504,6 +505,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "levels": {"LR": (meta.get("dbvs") or {}).get("L", meta["dbv"]), "RL": (meta.get("dbvs") or {}).get("R", meta["dbv"])},
             "drives": {"LR": drives["L"], "RL": drives["R"]} if drives else None,
             "channelsPlayed": "LR", "directions": out, "summary": summary, "checks": checks, "moved": meta.get("moved") or [],
+            "overloaded": clipped,                     # an input clipped: what it read of the level is less than the output was
             "retaken": list(meta.get("retaken") or []), "retakenDriven": list(meta.get("retakenDriven") or []),
             "missing": list(meta.get("missing") or []),
             "ends": None if swept else E.series_ends(out["LR"]["f"] or out["RL"]["f"], s["xtalk"]),

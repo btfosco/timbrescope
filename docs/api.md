@@ -552,7 +552,8 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   results on either input, a reading over time's highest, and for Frequency response, Square & triangle, Crosstalk
   and IMD the highest RMS over any 0.1 s of the recordings. Level over time with a tone fails after its
   first reading instead, Crosstalk by sweep after the first output's sweep, and Output impedance after its first look
-  at the output. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
+  at the output. A run that ends with an input clipped carries `overloaded` (Crosstalk and IMD too) and, under the
+  limit, a `warn` check that whether it stayed inside can't be told. A stepped Frequency response stopped short gives `stopped` and a `warn` check saying why. The
   hookup's check of the load names the rating.
 - The analyzer's inputs: a run (or live) whose inputs read more than 40 V peak, DC included, carries a `bad` check
   whether or not a rating is given: "IN L read 70.9 V peak, more than the 40 V peak this app lets the analyzer's inputs
@@ -2034,7 +2035,8 @@ both directions was heard and nothing counted or stood clear alone. Tone by tone
 the input that is driven (see the stepped sweeps); at the generator's level nothing is expected of a tone's level until one is heard, and the driven input's test
 above is what keeps noise from reading as a figure. The live points as the run goes are drawn only where the driven input holds the tone. `retaken` and `missing`
 are the two directions' together (`retakenDriven`, and each missing entry's `driven`, say which output played), and a
-tone left out one way is missing from that direction's `f` alone.
+tone left out one way is missing from that direction's `f` alone. `overloaded`: an input clipped, in either direction's
+sweep or any tone (a `bad` check says so).
 
 ### Maximum output (`maxout`)
 
@@ -2345,7 +2347,7 @@ harmonic of either tone (m × f1 or m × f2, m to 10) is not read, since it is t
 tone is moved a few bins off such a collision, or the point left out). With `imd.lowTone` `Off the mains`, SMPTE's low tone is 50 Hz on 60 Hz mains (60 on 50), and a low tone within 2 Hz of the mains is flagged in `checks`; otherwise, read by sidebands, any order whose offset
 from the high tone ((order − 1) × f1) lies within a lobe and a bin of a multiple of the mains is named there (ripple
 or hum on the high tone reads as IMD at it: on 50 Hz mains SMPTE's 6th and 11th orders, 300 and 600 Hz). Results: `std`, `f1`, `f2` (bin-centred; for Multitone and NPR the lowest and highest bin played), `ratio`, `mode`, `level`,
-`drive`, `loadOhms`, `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
+`drive`, `loadOhms`, `overloaded` (any step's input clipped), `steps` (`{dbv, target, inputRange, overloaded, L, R}`, each channel `{imd, d2, d3, floor, bound, tone1,
 tone2, level, volts, watts, seenDb, products: [{name, hz, order, dbc, dbv, floorDbc, seenDb}]}` in dB against the reference tone,
 `null` under the floor, with `floor` the noise in the products' lobes summed, read beside them with the signal on, and `bound` what a reading
 of nothing is under: each product's detection threshold (the net power at its own gate: its lobe noise × (10^(its `seenDb`/10) − 1)) summed as the reading is (the window shows `<` it); in an order with

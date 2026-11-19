@@ -185,6 +185,23 @@ def test_crosstalk_by_sweep_past_the_rating_stops_after_the_first_output_s_sweep
     assert j["state"] == "done" and not any("rated for" in k["text"] for k in c.results("xtalk")["results"]["checks"]), j
 
 
+def test_crosstalk_and_imd_that_clipped_say_the_level_isn_t_known(tmp_path):
+    """Crosstalk and IMD gave no `overloaded`, so a run whose input clipped said nothing of the load's rating: IMD on a
+    pinned 0 dBV range put about 1.2 W into a load rated for 1 W and said only that the input clipped."""
+    c = rated_amp(tmp_path, imd={"mode": "Single", "std": "CCIF", "level": -6.0, "range": 0})
+    j = c.wait_job(c.run("imd")["id"], 300)
+    r = c.results("imd")["results"]
+    assert j["state"] == "done" and r["overloaded"] is True, j
+    assert any(k["level"] == "warn" and "isn't known" in k["text"] and "1 W the 8 Ω load is rated for" in k["text"]
+               and "can't be told" in k["text"] for k in r["checks"]), r["checks"]
+    # crosstalk with no rating: both sweeps are read on the pinned range, and the result says the input clipped
+    c.patch_settings({"session": {"loadWatts": 0.0}, "xtalk": {"method": "Sweep", "level": -6.0, "range": 0}})
+    confirm(c)
+    j = c.wait_job(c.run("xtalk")["id"], 300)
+    r = c.results("xtalk")["results"]
+    assert j["state"] == "done" and r["overloaded"] is True and any("clipped" in k["text"] for k in r["checks"]), j
+
+
 def test_an_imd_sweep_stopped_by_the_rating_names_the_rating_s_level(tmp_path):
     """IMD against frequency stopped by the load's rating (+9.0 dBV) said "above the +29.0 dBV this sweep may reach"."""
     c = rated_amp(tmp_path, imd={"mode": "Frequency", "std": "CCIF", "level": -6.0, "range": 18})
