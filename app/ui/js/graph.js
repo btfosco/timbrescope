@@ -1951,7 +1951,7 @@
     const res = r ? r.results : null;
     const played = playedOf(res);
     const legend = [];
-    const rel = page === 'fr' && S.ref === 'Right input';
+    const rel = page === 'fr' && S.ref === 'Right input' && !(res && res.referenceMissing);     // a reference that read nothing: no L over R
     if (rel) legend.push(`<span class="legend on"><span class="swatch" style="border-color: var(--trace-l)"></span>IN L over IN R</span>`);
     else ['L', 'R'].forEach((c) => {
       const on = chOn(c);

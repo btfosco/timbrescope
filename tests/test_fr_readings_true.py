@@ -368,3 +368,103 @@ def test_the_help_names_what_a_2nd_harmonic_does_to_the_group_delay_at_the_botto
     text = help_["topics"]["fr_view"]["paras"][0]
     assert "A response flat to the bottom reads true throughout." not in text
     assert "2nd harmonic" in text and "−13 µs" in text and "0.22 %" in text
+
+
+# -- the right input as the reference: read whatever plays, tested for a signal, never dropped without a word ------------
+def _wired(left, right, wiring, noise=True, settings=None):
+    """A simulated analyzer with its inputs wired as given (an input on None hears nothing) and a device on each input."""
+    fake = FakeAnalyzer(wiring=wiring, noise=noise)
+    fake.dut_out = PerChannel(left, right)
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), settings)
+    raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+    return raw, s, E.ANALYSE["fr"](raw, s)
+
+
+def _loop_run(**fr):
+    """The demo's feedback loop by injection, only the left output playing: IN R hears the signal going into the loop,
+    IN L what comes back (L over R is -T; truth: 16.4 dB at 1 kHz, phase margin 17 degrees, gain margin 4.8 dB)."""
+    from qa403.dut import FeedbackLoop
+    qa = QA403(FakeAnalyzer(jig=FeedbackLoop()), relock_s=0)
+    qa.connect()
+    qa.arm(0.0, output="unbalanced")
+    s = ST.validate_patch(ST.defaults(), {"path": {"mode": "Unbalanced", "chan": "Left"},
+                                          "fr": dict({"level": -20.0, "range": 6, "loop": "On", "ref": "Right input"}, **fr)})
+    raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+    return E.ANALYSE["fr"](raw, s)
+
+
+def test_a_stepped_sweep_with_only_the_left_channel_playing_still_reads_l_over_r():
+    """The help's hookup: the left output drives a source (a 1 kHz roll-off) into the device (5 kHz); IN R listens at
+    the device's input, IN L at its output. Before, the stepped sweep left IN R unread because its output didn't play,
+    dropped the reference without a word and read L against the generator: 1725 Hz for a 5 kHz device."""
+    src, dev = lowpass(1000.0), lowpass(5000.0)
+    raw, s, r = _wired(Filter(lambda f: src(f) * dev(f)), Filter(src), {"IN L": "OUT L±", "IN R": "OUT L±"},
+                       settings={"path": {"chan": "Left"}, "fr": {"method": "Stepped", "ppo": "3", "level": -10.0, "range": 6, "ref": "Right input"}})
+    assert r["reference"] == "Right input" and r["referenceMissing"] is None and r["channels"]["L"]["readOf"] == "L over R"
+    assert abs(r["channels"]["L"]["corners"]["hi3"]["hz"] / 5000.0 - 1) < 0.05
+    assert r["summary"].endswith(", L over R")
+    assert not any(c["level"] == "bad" for c in r["checks"])
+
+
+def test_a_stepped_injection_with_only_the_left_channel_playing_reads_the_loop_not_l_against_the_generator():
+    """Before: loop gain -0.65 dB at 1 kHz and a phase margin of 172 degrees, the margins of -T/(1+T)."""
+    r = _loop_run(method="Stepped", ppo="12")
+    lp = r["loop"]["L"]
+    assert lp["label"] == "L over R" and r["reference"] == "Right input"
+    assert abs(lp["loop1k"] - 16.4) <= 0.2 and abs(lp["hf"]["pm"] - 17.0) <= 1.0 and abs(lp["hf"]["gm"] - 4.8) <= 0.3
+    # the device's gain the check quotes is L over R, as the help says it is
+    text = " ".join(c["text"] for c in r["checks"])
+    assert "L over R reads +16.4" in text and "-0.65" not in text
+
+
+def test_a_reference_that_reads_no_signal_is_said_and_never_divided_by():
+    """Right input as the reference with nothing on IN R: before, every reading was L over the right input's noise
+    ('L over R at 1 kHz' 110 dB, flat within +/-30 dB, L over R) and no check said so."""
+    for method in ("Chirp", "Noise", "Stepped"):
+        raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
+                           {"IN L": "OUT L±"}, settings={"fr": {"method": method, "ppo": "3", "level": -10.0, "range": 6, "ref": "Right input"}})
+        bad = [c["text"] for c in r["checks"] if c["level"] == "bad"]
+        assert bad and "IN R" in bad[0] and "reads no signal" in bad[0], (method, r["checks"])
+        assert r["reference"] == "Generator" and r["referenceMissing"] == "IN R reads no signal", method
+        assert r["channels"]["L"]["readOf"] == "against the generator" and abs(r["channels"]["L"]["gain1k"]) < 0.01, method
+        assert ", L over R" not in r["summary"] and "rel" not in r["graph"], method
+        assert sum("IN R reads no signal" in c["text"] for c in r["checks"]) == 1, method          # said once
+    # with loop gain on, no margins are worked out on L against the generator (which is -T/(1+T), not the loop)
+    raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
+                       {"IN L": "OUT L±"}, settings={"fr": {"level": -10.0, "range": 6, "ref": "Right input", "loop": "On"}})
+    assert not r["loop"] and "loop" not in r["graph"]
+    assert any(c["level"] == "bad" and "loop's margins aren't given" in c["text"] for c in r["checks"])
+
+
+def test_a_reference_60_db_under_the_generator_is_still_heard():
+    """The test of the reference passes a quiet one by far, by every method: the reference stays the right input."""
+    for method in ("Chirp", "Noise", "Stepped"):
+        raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: 1e-3 * np.ones_like(f, dtype=complex)),
+                           {"IN L": "OUT L±", "IN R": "OUT R±"}, settings={"fr": {"method": method, "ppo": "3", "level": -10.0, "range": 6, "ref": "Right input"}})
+        assert r["reference"] == "Right input" and r["referenceMissing"] is None, (method, r["checks"])
+        assert abs(r["channels"]["L"]["gain1k"] - 60.0) < 0.1, method
+
+
+def test_the_loopback_check_never_quotes_a_mean_no_channel_has():
+    """Before: L at +20 dB and R at 0 dB read 'The device's gain at 1 kHz: +10.00 dB'; one input dead read -55.00 dB and
+    a delay of 32416.7 frames, half of L's 46 and half of a delay fitted to noise."""
+    raw, s, r = _wired(Filter(lambda f: 10 * np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
+                       {"IN L": "OUT L±", "IN R": "OUT R±"}, settings={"fr": {"level": -20.0, "range": 18}, "session": {"dut": "device"}})
+    texts = [c["text"] for c in r["checks"]]
+    assert not any("+10.00" in t for t in texts)
+    assert any(t.startswith("IN L: ") and "+20.00 dB" in t for t in texts) and any(t.startswith("IN R: ") for t in texts)
+    for dut in ("none", "device"):
+        raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
+                           {"IN L": "OUT L±"}, settings={"fr": {"level": -10.0, "range": 6}, "session": {"dut": dut}})
+        texts = [c["text"] for c in r["checks"]]
+        assert not any("-55.00" in t or "32416" in t for t in texts), texts
+        assert any(t.startswith("IN R reads no signal") for t in texts), texts
+        if dut == "none":
+            assert any(t.startswith("Reads like a straight loopback") for t in texts), texts
+    # two channels that agree: one check, as before
+    raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
+                       {"IN L": "OUT L±", "IN R": "OUT R±"}, settings={"fr": {"level": -10.0, "range": 6}})
+    assert [c["text"][:30] for c in r["checks"] if "loopback" in c["text"]] == ["Reads like a straight loopback"]

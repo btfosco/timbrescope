@@ -66,3 +66,25 @@ def test_the_response_tiles_name_what_they_read(app):  # noqa: F811
     from app.readings import readings_rows
     row = [x for x in readings_rows("fr", g["results"]) if x[0] == "Group delay at 20 Hz"][0]
     assert row[1].replace("\u2009", " ").startswith("3979 ")
+
+
+def test_a_reference_that_read_no_signal_gives_no_l_over_r_figure_or_legend(app):  # noqa: F811
+    """Right input as the reference with nothing on IN R: the analysis reads L against the generator and says why
+    (referenceMissing); the L over R tile shows a dash with the reason, and the graph's legend doesn't name L over R.
+    The tile follows what the run read against, not the setting alone."""
+    c, ctl, tmp = app
+    fr = _fr(c, ctl)
+    a = copy.deepcopy(fr)
+    a["results"].update(reference="Generator", referenceMissing="IN R reads no signal")
+    t = _tiles(tmp, c, ctl, a, {"ref": "Right input"})["tiles"]
+    i = t.index("L over R at 1 kHz")
+    assert "IN R reads no signal" in t[i:i + 600] and "against the generator" in t[i:i + 600]
+    head = lambda r: run(tmp, c, ctl, "QA.S.results.fr = " + json.dumps(r) + "; Object.assign(QA.S.server.settings.fr, {ref: 'Right input'});"  # noqa: E731
+                         " QA.S.server.view.page = 'fr'; document.getElementById('plot').clientWidth = 0;"
+                         " QA.graph.render('fr'); return document.getElementById('graphHead').innerHTML;")
+    assert "IN L over IN R" not in head(a)
+    # a run read against the right input shows the L over R tile, whatever the setting says now, and the legend names it
+    b = copy.deepcopy(fr)
+    b["results"]["reference"] = "Right input"
+    assert "L over R at 1 kHz" in _tiles(tmp, c, ctl, b, {"ref": "Generator"})["tiles"]
+    assert "IN L over IN R" in head(b)
