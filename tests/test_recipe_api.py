@@ -424,6 +424,7 @@ def test_a_recipe_runs_at_every_level_in_turn_each_pass_kept_as_its_own_run(app,
         return f"2026-11-16T{n // 3600:02d}:{n // 60 % 60:02d}:{n % 60:02d}"
     monkeypatch.setattr(AC, "_now", clock)
     device_project(c, ctl, rated=6.0)                      # a third of 6 W is 2 W: within the simulated amplifier's ceiling
+    ctl.patch_settings({"limits": {"on": True}})           # shown: step 2 is graded against the project's limit, step 1's
     mine = c.save_recipe(MINE)
     e = refused(c.run_recipe, mine["id"], every="nope")
     assert (e.status, e.code) == (400, "bad_level") and "level (Measurement level), level4 (Into 4 Ω)" in e.message

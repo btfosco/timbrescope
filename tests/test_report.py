@@ -931,6 +931,28 @@ def test_with_limits_off_a_report_neither_grades_nor_counts_a_run_and_a_run_kept
     assert res["grades"] == [] and "Against the limits" not in text and "FAIL" not in text
 
 
+def test_with_limits_off_a_recipe_step_taking_the_project_s_limit_is_neither_counted_nor_stops_the_run(ctl, monkeypatch):
+    """Audit consistency-01-b6-1/-2: limits off as the run starts, a recipe step taking the project's limit (limit None)
+    isn't graded against it (recipes2-8): the step reads no verdict, the recipe run counts it neither passed nor failed
+    (so the report's tally and its recipe line agree), and its onFail stop doesn't stop the run. A step with a limit of
+    its own is graded and counted."""
+    confirm(ctl)
+    ctl.patch_settings({"limits": {"thd": -150.0}})
+    assert ctl.settings["limits"]["on"] is False
+    step = {"meas": "thd", "base": "defaults", "settings": {"thd": {"fft": 8192, "xtalk": "Off", "level": -30.0}}}
+    rid = ctl.save_recipe({"name": "Project limit steps", "session": {"dut": "device"}, "about": "Twice.", "needs": "Nothing.",
+                           "steps": [dict(step, name="At the project limit", limit=None, onFail="stop"),
+                                     dict(step, name="Its own limit", limit=-40.0, onFail="continue")]}, None, "replace")["id"]
+    j = through(ctl, ctl.run_recipe(rid, show=False))
+    assert len(j["runIds"]) == 2                                             # the first step's stop didn't stop it
+    assert j["results"][0]["verdict"] is None                                # not graded: the limits weren't shown as it started
+    e = ctl.session.data["recipeRuns"][-1]
+    assert [s["pass"] for s in e["steps"]] == [None, True] and (e["passed"], e["failed"]) == (1, 0)
+    res, got = pages(monkeypatch, ctl, "pdf", recipe_run=e["id"])
+    text = " ".join(t[2] for p in got for t in p[0])
+    assert "Runs: 2 · 1 pass, 0 fail" in text and "ran through, 1 passed, 0 failed" in text and "FAIL" not in text
+
+
 def test_with_external_gain_or_other_units_the_report_gives_the_window_s_level_too_and_says_which_readings_have_them(ctl, monkeypatch):
     """Audit reports-2: with External gain 34 dB and units dBu the window's Noise tile shows the noise less the gain, in
     dBu, input-referred. The report and the CSV give that figure too, on a row that says so, beside the readings at the
@@ -1142,3 +1164,28 @@ def test_latest_is_the_newest_by_date_and_the_runs_together_list_every_run_they_
     RP._together_page(book, "thd", recs, "light")
     listed = {m for p in book.pages for t in p for m in re.findall(r"\br\d{4}\b", t)}
     assert listed == {r["id"] for r in recs} and book.pages[0][0] == "Level & distortion: 20 runs together"
+
+
+def test_the_cover_run_pages_and_csv_name_each_run_s_own_device_not_the_project_page_s_today(ctl, monkeypatch):
+    """Audit consistency2-6: a run keeps the device it was measured on; after the Project page's device is changed, a
+    report of the run names the run's device on its cover, its page and its CSV, never today's; runs of two devices
+    are both named."""
+    ctl.patch_settings({"session": {"device": "A device"}})
+    confirm(ctl)
+    rid = ctl.wait_job(ctl.run("thd")["id"], 120)["runIds"][-1]
+    ctl.patch_settings({"session": {"device": "Another amplifier", "model": "Mk II"}})
+    for how in ("now", "measured"):
+        res, got = pages(monkeypatch, ctl, "both", [rid], analysis=how)
+        words = [t[2] for texts, _ in got for t in texts]
+        lines = [ln for w in words for ln in w.splitlines()]
+        assert "Device under test: A device" in lines[:8], lines[:8]                           # the cover
+        assert not any("Another amplifier" in w for w in words)
+        assert sum(ln == "Device under test: A device" for ln in lines) == 2                    # and the run's page
+        rows = list(csv.reader(open([f for f in res["files"] if f.endswith(".csv")][0], encoding="utf-8")))
+        assert ["device under test", "A device"] in rows
+    assert ["device under test", "A device"] in list(csv.reader(ctl.run_csv(rid).splitlines()))
+    confirm(ctl)                                       # the hookup is asked again for the new device
+    other = ctl.wait_job(ctl.run("thd")["id"], 120)["runIds"][-1]
+    _, got = pages(monkeypatch, ctl, "pdf", [rid, other])
+    lines = [ln for texts, _ in got for t in texts for ln in t[2].splitlines()]
+    assert "Device under test: several: A device; Another amplifier, Mk II" in lines

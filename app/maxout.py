@@ -44,6 +44,7 @@ BURST_STEP_DB = 6.0            # the burst found stands at least this far over t
 # criterion for maximum output.
 CONFIRM_DROP_DB = 0.5           # ... and says so when the output had fallen this much
 CONFIRM_HOLD_S = 5.0            # the confirmation pass holds the level found at least this long before reading it again (C6)
+CONFIRM_METRIC_DB = 1.0         # ... and the metric held, read again, may stand this far over the target before the level found isn't confirmed
 COMPRESS_DB = 1.0
 COLLAPSE_DB = E.COLLAPSE_DB     # an output that falls this far while the level rises has collapsed (muting, protection): no crossing
 AT_MOST = ("compression", "THD floor")    # a point's `why` that makes its figure an upper bound on the maximum
@@ -806,6 +807,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         else min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / 1000.0)))
     chans: Dict[str, Optional[dict]] = {}
     rated = E.rated_dbv(s)
+    # a rating in watts into another load than the one connected: every comparison with it is of the rating's voltage
+    # (50 W into 8 Ω is 20 V), so the words name that voltage and the rating (81 W into 4 Ω is −0.9 dB on the rated 20 V)
+    rated_load = E.rated_load(s) if rated is not None and (s.get("session") or {}).get("ratedUnit", "W") in ("W", "mW") else None
+    rated_by_volts = bool(rated_load) and abs(rated_load - load) > 1e-6
+    rated_v = 10 ** (rated / 20) if rated is not None else None
+    rated_ref = f"the rated {W.volts(rated_v)}" if rated_by_volts else None
     for c in "LR":
         if c not in played:
             chans[c] = None
@@ -890,7 +897,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         summary += f" (the gain fell {' / '.join(drops)} dB before {target:g} %)"
     if rated is not None and all(chans[c].get("againstRatedDb") is not None and chans[c]["reached"] for c in played):
         margins = " / ".join(W.fixed(chans[c]["againstRatedDb"], 1, signed=True) for c in played)
-        summary += f" · {margins} dB against rated"
+        summary += f" · {margins} dB against " + (f"{rated_ref} ({E.rated_text(s)})" if rated_by_volts else "rated")
     if burst and all(chans[c]["burst"].get("headroomDb") is not None for c in played):
         summary += " · headroom " + " / ".join(W.fixed(chans[c]["burst"]["headroomDb"], 1, signed=True) for c in played) + " dB"
     if across:
@@ -901,7 +908,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             if not bw:
                 return None
             if bw.get("underAtRef"):
-                return f"under half the rated power at {W.hz(ref_hz)} already"
+                return (f"more than 3 dB under {rated_ref} at {W.hz(ref_hz)} already" if rated_by_volts else
+                        f"under half the rated power at {W.hz(ref_hz)} already")
             lo, hi = bw.get("lo"), bw.get("hi")
             if not lo or not hi:
                 return None
@@ -914,7 +922,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         bands = [band(chans[c].get(key_bw), points[main]["f"]) for c in played]
         if all(bands):
             summary += (" · power bandwidth " + (bands[0] if len(set(bands)) == 1 else " / ".join(bands))
-                        + (" (−3 dB against the rated output)" if rated is not None else f" (−3 dB against its maximum at {W.hz(points[main]['f'])})"))
+                        + ((f" (−3 dB against {rated_ref})" if rated_by_volts else " (−3 dB against the rated output)") if rated is not None else f" (−3 dB against its maximum at {W.hz(points[main]['f'])})"))
         if meta.get("skipped"):
             summary += f" · left out: {W.where(meta['skipped'], most=8)} (beyond the reach of {metric})"
     checks = []
@@ -983,12 +991,22 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         confirms.append({"f": E.num(cf["f"], 4), "level": E.num(cf["level"], 2), "holdS": cf["holdS"],
                          "dropDb": drops, "metricAgain": {c: E.num(v["metric"], 2) for c, v in cf["again"].items()}})
         worst_drop = max(drops.values(), default=0.0)
+        # what the measurement is about is the distortion at the level found: a clipped tone's fundamental moves far
+        # less than its clip level (1 dB of sag moves it about 0.2 dB), so the held metric is judged too
+        held = {c: float(v["metric"]) for c, v in cf["again"].items() if v.get("metric") is not None}
+        worst_held = max(held.values()) if held else None
+        at = f"{cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz)"
         if worst_drop is not None and worst_drop >= CONFIRM_DROP_DB:
-            checks.append({"level": "warn", "text": f"Held {cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz) the output had fallen {worst_drop:.2f} dB: "
+            checks.append({"level": "warn", "text": f"Held {at} the output had fallen {worst_drop:.2f} dB: "
                                                     "a supply sagging or a stage heating. The maximum found is a short-term figure; hold longer to rate it."})
-        elif confirms:
-            checks.append({"level": "ok", "text": f"Confirmed: held {cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz) the output read within "
-                                                  f"{max(abs(v) for v in drops.values()) if drops else 0:.2f} dB of the search's reading."})
+        if worst_held is not None and worst_held > target_db + CONFIRM_METRIC_DB:
+            checks.append({"level": "warn", "text": f"Held {at} {metric} read {W.pct_of_db(worst_held)} against the {target:g} % found: the held "
+                                                    "maximum is lower than the short-term figure (a supply sagging or a stage heating). Hold each "
+                                                    "level for longer to rate it."})
+        elif worst_drop is not None and worst_drop < CONFIRM_DROP_DB:
+            checks.append({"level": "ok", "text": f"Confirmed: held {at} the output read within "
+                                                  f"{max(abs(v) for v in drops.values()) if drops else 0:.2f} dB of the search's reading"
+                                                  + (f" and {metric} {W.pct_of_db(worst_held)}." if worst_held is not None else ".")})
     if hold_s <= 0:
         lead = 2 * signals.lead_frames(fs)
         ns = sorted({int(b) for b in (meta.get("blocks") or [int(g["fft"])])})
@@ -1001,7 +1019,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "maxout", "fs": fs, "mode": meta["mode"], "metric": metric, "target": target, "targetDb": E.num(target_db, 3),
             "holdS": hold_s, "shortTerm": hold_s <= 0, "confirms": confirms,
             "judgedByThdn": meta.get("judged_by_thdn") or [], "noSignal": no_signal,
-            "channelsPlayed": played, "loadOhms": load or None, "freq": points[main]["f"], "askedHz": asked, "points": points, "steps": steps,
+            "channelsPlayed": played, "loadOhms": load or None,
+            # the rating's voltage and the load it is into; ratedByVolts where that load isn't the one connected, so the
+            # comparisons with it are of voltage and name it
+            "ratedVolts": E.num(rated_v, 4) if rated_v is not None else None, "ratedVoltsText": W.volts(rated_v) if rated_v is not None else None,
+            "ratedLoad": rated_load or None, "ratedByVolts": rated_by_volts, "freq": points[main]["f"], "askedHz": asked, "points": points, "steps": steps,
             "channels": chans, "burst": burst, "window": g["win"], "band": list(E.band_of(g, fs)), "weighting": g["weight"],
             "summary": summary, "checks": checks}
 

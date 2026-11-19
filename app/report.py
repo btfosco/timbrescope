@@ -224,7 +224,7 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
         near = _close(used, tight, by, curve_used, margin_db) or bool(verdict.get("marginal"))
         grade_ = "marginal" if near and not off else "pass"
     return {"grade": grade_, "byDb": None if by is None else round(by, 2), "metric": verdict.get("metric"),
-            "limit": lim, "unit": unit, "values": dict(verdict.get("values") or {}), "failed": failed,
+            "limit": lim, "unit": unit, "values": dict(verdict.get("values") or {}), "shown": dict(verdict.get("shown") or {}), "failed": failed,
             "atLeast": bool(verdict.get("atLeast")), "used": None if used is None else round(used, 3),
             "curveUsed": None if curve_used is None else round(curve_used, 3), "tight": tight, "marginalOff": off,
             "inMargin": [] if off or not passed else inside,
@@ -371,7 +371,7 @@ def _live(ctl) -> Optional[dict]:
     s = p.get("series") if isinstance(p.get("series"), dict) else None
     k = int(s.get("index") or 0) if s else 0
     rows = [r for r in p.get("results") or [] if r.get("step") is not None and int(r.get("pass") or 0) == k]   # this round's
-    verdicts = [(r.get("verdict") or {}).get("pass") for r in rows]
+    verdicts = [r["verdict"].get("pass") for r in rows if LM.in_force(r.get("verdict"))]     # only a verdict in force counts
     prog = p.get("progress") or {}
     e = {"id": ref["run"], "recipe": ref.get("id"), "name": ref.get("name") or ref.get("id"), "job": p.get("id"),
          "state": p.get("state"), "live": True, "started": getattr(job, "pass_started", None) or p.get("created"),
@@ -576,9 +576,12 @@ def _figure(rec: dict) -> tuple:
                 text = f"±{W.fixed(x, 3)} dB"
             elif m == "xtalk" and (((r.get("channels") or {}).get(c) or {}).get("worst") is None
                                    or ((r.get("channels") or {}).get(c) or {}).get("worstIsBound")):
-                text = "< " + _num(x, unit)                # under the noise there, or an uncounted tone's bound: a bound
+                # under the noise there, or an uncounted tone's bound: a bound, in whole dB rounded up (outward)
+                text = f"< {W.fixed(math.ceil(x - 1e-9), 0)} {unit}"
+            elif m == "xtalk" and (((r.get("directions") or {}).get({"L": "LR", "R": "RL"}.get(c)) or {}).get("worst") or {}).get("dp") == 0:
+                text = f"{W.fixed(x, 0)} {unit}"           # a reading near its floor, whole dB as the summary prints it
             else:
-                text = _num(x, unit)
+                text = _shown_num(x, unit, False, (v.get("shown") or {}).get(c))
             what = str(v.get("metric") or "") + (f", {v['qualifier']}" if v.get("qualifier") else "")     # its band, weighting, detector
             return what, W.minus(text)
     lead = W.minus(str(r.get("summary") or "").split(" · ")[0].strip())
@@ -956,7 +959,8 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
         labels = {b["group"]: _level_label(ctl, b["rounds"][0]) for b in blocks if b["kind"] == "series"}
         records = _series_records(ctl, blocks, recs)
         entry_of = {e.get("id"): e for e in rr}
-        session = dict(ctl.settings["session"])
+        session = dict(ctl.settings["session"])        # the project's name and notes: the devices are the runs' own
+        session["devices"] = _devices(recs)
         analyzer_line = _analyzer_line(recs, ctl)
         log = list(ctl.session.data.get("log", []))[-120:]
         base = ctl.session.reports_dir() / _dt.datetime.now().strftime("%Y-%m-%d_%H%M%S")
@@ -978,6 +982,24 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
             ctl.reports_writing -= 1
     return {"dir": str(out_dir), "files": files, "runs": [r["id"] for r in recs], "recipeRuns": _recipe_runs_in(blocks),
             "pages": pages, "grades": grades, "views": run_views, "analysis": how}
+
+
+from .readings import device_words as _device_words   # noqa: E402  (a run's device under test, in words)
+
+_DEVICE_KEYS = ("dut", "device", "model", "serial", "tubes", "operator")
+
+
+def _devices(recs: List[dict]) -> List[dict]:
+    """The reported runs' own devices (each run's settings.session), in run order, each once."""
+    out, seen = [], set()
+    for rec in recs:
+        sess = (rec.get("settings") or {}).get("session") or {}
+        d = {k: sess.get(k) for k in _DEVICE_KEYS}
+        key = (_device_words(d), str(d.get("operator") or ""))
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
 
 
 def _write_report(fmt, out_dir, recs, blocks, records, labels, entry_of, margin, sec, theme, title, session, analyzer_line,
@@ -1073,6 +1095,17 @@ def _num(v: float, unit: str, tolerance: bool = False) -> str:
     return f"{W.sig(v)} {unit}".rstrip()
 
 
+def _shown_num(v: float, unit: str, tolerance: bool = False, shown: Optional[list] = None) -> str:
+    """A verdict's value as _num says it, or, where the verdict gives the reading as shown (an IMD with products under
+    the noise: engine.imd_shown), that: one figure, or the seen sum to the top, the top rounded up as the readings
+    round it ("−113.9 to −110.5 dB"), never the top alone as a bare figure."""
+    if not shown or shown[0] is None:
+        return _num(v, unit, tolerance)
+    if len(shown) == 1:
+        return _num(shown[0], unit, tolerance)
+    return f"{W.fixed(shown[0], 1)} to {_num(math.ceil(float(shown[1]) * 10 - 1e-9) / 10, unit)}"
+
+
 def _limit_num(lim: float, unit: str) -> str:
     """A limit as typed, with its unit: −40 dB, 0.5 dB, 95 dB, 10 %, 0.1 V."""
     return f"{W.sig(float(lim), 4)} {unit}".rstrip()
@@ -1102,7 +1135,7 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     else:
         tol = g["measurement"] in TOLERANCE
         unit = g["unit"]
-        vals = " / ".join(f"{c} {_num(v, unit, tol).rsplit(' ', 1)[0]}" for c, v in sorted(g["values"].items()))
+        vals = " / ".join(f"{c} {_shown_num(v, unit, tol, (g.get('shown') or {}).get(c)).rsplit(' ', 1)[0]}" for c, v in sorted(g["values"].items()))
         lim = _limit_num(g["limit"], unit)
         own = f"{g['metric']} {vals} {unit}, limit " + ("±" if tol else "") + lim + (", at least" if g.get("atLeast") else "")
         if g.get("used") is not None and g["grade"] != "fail":
@@ -1155,10 +1188,14 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
     recs, sec, theme, title, session = job["recs"], job["sec"], job["theme"], job["title"], job["session"]
     toc, lines = [], []
     if sec["cover"]:
+        devs = session.get("devices")
+        if devs is None:                               # no runs' own: the project's, as it stands
+            devs = [{k: session.get(k) for k in _DEVICE_KEYS}]
+        kinds = list(dict.fromkeys(_device_words(d) or "—" for d in devs))
+        ops = list(dict.fromkeys(str(d.get("operator") or "").strip() for d in devs if str(d.get("operator") or "").strip()))
         lines += [f"**Session: {session.get('name', '')}",
-                  "Device under test: " + ("none (loopback check)" if session.get("dut") == "none" else
-                                           ", ".join(x for x in (session.get("device"), session.get("model"), session.get("serial"), session.get("tubes")) if x)),
-                  f"Operator: {session.get('operator') or '—'}", f"Notes: {session.get('notes') or '—'}", None,
+                  "Device under test: " + (kinds[0] if len(kinds) == 1 else "several: " + "; ".join(kinds)),
+                  "Operator: " + ("; ".join(ops) or "—"), f"Notes: {session.get('notes') or '—'}", None,
                   job["analyzer"],
                   f"Report made {_dt.datetime.now().strftime('%d %b %Y %H:%M')} by Timbrescope {APP_VERSION}", job["analysis"], None]
     elif sec["summary"] or sec["grades"]:              # what the figures and verdicts are, with them
@@ -1565,6 +1602,7 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
         y = _put(fig, LEFT, y, _wrap("Typed at the step: " + answers, width, 8.5), 8.5) + _line_h(8.5) - 0.018
     if drive_line(r):
         y = _put(fig, LEFT, y, _wrap(drive_line(r), width, 8), 8) + _line_h(8) - 0.018
+    y = _put(fig, LEFT, y, _wrap("Device under test: " + (_device_words(s.get("session") or {}) or "—"), width, 8), 8) + _line_h(8) - 0.018
     if sec["notes"] and rec.get("note"):
         y = _put(fig, LEFT, y, _wrap("Note: " + str(rec["note"]), width, 8.5, style="italic"), 8.5, style="italic") + _line_h(8.5) - 0.016
     notes = rec.get("annotations") if sec["notes"] else None

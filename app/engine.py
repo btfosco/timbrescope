@@ -1340,34 +1340,31 @@ RAW_LEVEL_KEYS = {"xtalk": ("LL", "LR", "RL", "RR")}
 # IMD's level is the level of the sine with the same peak (what an input range is rated in), not an RMS: a multitone's
 # read 9 dB over the power the load took, and DIM's square 0.5 dB under it. Its parts check reads the recordings alone.
 RAW_LEVEL_ONLY = ("imd",)
-RAW_LEVEL_WINDOW_S = 0.1
+from qa403.analyzer import top_rms as _top_rms  # noqa: E402  how a run's meta 'reach' reads a block
 
 
 def recorded_top_dbv(blocks, fs: int) -> Optional[float]:
-    """The highest RMS level in any tenth of a second of the recordings `blocks` (each one a recording, or rows of
-    them), dBV; each recording's mean taken off: the analyzer's own offset is not the device's. None for silence."""
-    win = max(1, int(RAW_LEVEL_WINDOW_S * int(fs)))
+    """The highest RMS level of the recordings `blocks` (each one a recording, or rows of them), dBV, read as a run's
+    meta 'reach' reads every block (qa403.analyzer.top_rms: any fifth of a second, Hann-weighted; a recording no longer
+    than that, the whole of it), so a stop during a run and the parts check after it read one figure; each recording's
+    mean taken off: the analyzer's own offset is not the device's. None for silence."""
     top = 0.0
     for x in blocks:
         if x is None:
             continue
         for y in np.atleast_2d(np.asarray(x, dtype=float)):
-            if y.size == 0:
-                continue
-            y = y - y.mean()
-            k = y.size // win
-            seg = y[:k * win].reshape(k, win) if k else y.reshape(1, -1)
-            top = max(top, float(np.sqrt(np.mean(seg * seg, axis=1)).max()))
+            if y.size:
+                top = max(top, _top_rms(y, int(fs)))
     return 20 * math.log10(top) if top > 0 else None
 
 
 def stop_past_or_clipped(s: dict, rec, fs: int, what: str, then: str, reread: bool = False) -> None:
     """Called before anything more plays at the level `rec` was played at (`then` says what would: "sweep the right
     output too"): raises where `rec` (`what` played it: "The sweep on the left output") put more at the device's output
-    than input_limit_dbv allows (the highest RMS over any tenth of a second, either input, as the parts check after a run
-    reads it), or clipped. A clipped recording read less than the output put out, so its level isn't known: past the
-    limit it is said as "at least" what it read; under it, whether it stayed within can't be told, and that stops the
-    run too, as the analyzer's inputs could have taken more than INPUT_PEAK_LIMIT_V. `reread`: what plays next is the
+    than input_limit_dbv allows (recorded_top_dbv: the highest RMS over any fifth of a second, Hann-weighted, either input,
+    as the parts check after a run reads it), or clipped. A clipped recording read less than the output put out, so its
+    level isn't known: past the limit it is said as "at least" what it read; under it, whether it stayed within can't
+    be told, and that stops the run too, as the analyzer's inputs could have taken more than INPUT_PEAK_LIMIT_V. `reread`: what plays next is the
     same once more on the top input range (reread_on_top), which reads its level: a clip is left to that, except where
     a part's rating (the load's, a divider's) is what holds the level, which stops at the clip as it always has."""
     top = recorded_top_dbv((rec.left, rec.right), fs)
@@ -1406,7 +1403,7 @@ def reread_on_top(ctx: "Ctx", play: Callable[[], Any], rng: int, what: str) -> i
 
 
 def raw_top_dbv(raw) -> Optional[float]:
-    """The highest RMS level at the device in any tenth of a second of a run's recordings, either input, dBV, for a
+    """The highest RMS level at the device of a run's recordings (recorded_top_dbv), either input, dBV, for a
     measurement whose results give no RMS level (RAW_LEVEL_MEAS: a frequency response's sweep, noise or steps, a
     square or triangle, crosstalk's sweeps or tones, IMD's blocks); None for the others."""
     meas = getattr(raw, "meas", None)
@@ -1486,9 +1483,11 @@ def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None, reach:
     return checks + _parts_words(results, s, top, lim, why)
 
 
-# What reach's RMS is over (qa403.analyzer.top_rms: Hann windows of REACH_WINDOW_S, 0.2 s): a multitone's or NPR's
-# loudest window reads up to half a dB over its RMS over the whole run, so the check says which it gives.
-REACH_SPAN = " over its loudest fifth of a second"
+# What reach's RMS is (qa403.analyzer.top_rms): the loudest of Hann windows of REACH_WINDOW_S, 0.2 s, or the whole of a
+# block no longer than one (a Level & distortion block of 4096 or 8192 frames at 48 kHz). A multitone's loudest window
+# reads up to 0.3 dB over its RMS over the whole run, NPR's 0.6 dB, so the check says it is the loudest, and no span: a
+# run of short blocks never read a fifth of a second.
+REACH_SPAN = " at its loudest"
 
 
 def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: str, span: str = "") -> List[dict]:
@@ -2608,17 +2607,24 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     xtalk = None
     if "xLL" in raw.arrays:
         # the listening input's tone as the Crosstalk page reads it: its lobe less the noise beside it, counted only
-        # XTALK_SEEN times that noise over it (a ratio of single bins printed the noise bin as crosstalk when nothing leaked)
+        # where it stands the Crosstalk page's gate over that noise (xtalk.need, for the two readings: noise alone
+        # counts one in at most a thousand measurements; a ratio of single bins printed the noise bin as crosstalk when
+        # nothing leaked), the bound widened for the floor's own scatter, a reading near the floor to whole dB
         def ratio(drv, other):
+            x = raw.arrays["x" + drv + other]
             pd, _ = _tone_power(raw.arrays["x" + drv + drv].astype(float), f0, fs)
-            pv, nv = _tone_power(raw.arrays["x" + drv + other].astype(float), f0, fs)
+            pv, nv = _tone_power(x.astype(float), f0, fs)
             if pd <= 0:
-                return None, None
-            floor = num(10 * math.log10(nv * (1.0 + XTALK_SEEN) / pd), 1) if nv > 0 else None
-            return (num(10 * math.log10(pv / pd), 2) if pv > XTALK_SEEN * nv and pv > 0 else None), floor
-        lr, lr_f = ratio("L", "R")
-        rl, rl_f = ratio("R", "L")
-        xtalk = {"LR": lr, "RL": rl, "floorLR": lr_f, "floorRL": rl_f}
+                return None, None, None
+            n = x.shape[-1]
+            need = _xtalk.need(f0, fs, n, 2)
+            floor = num(10 * math.log10(nv * (1.0 + need) * _xtalk.allowance(f0, fs, n) / pd), 1) if nv > 0 else None
+            seen = pv > need * nv and pv > 0
+            return (num(10 * math.log10(pv / pd), 2) if seen else None), floor, (_xtalk.places(pv, nv) if seen else None)
+        lr, lr_f, lr_p = ratio("L", "R")
+        rl, rl_f, rl_p = ratio("R", "L")
+        # dpLR, dpRL: the places each reading is printed to (whole dB under xtalk.PRECISE_DB over its floor)
+        xtalk = {"LR": lr, "RL": rl, "floorLR": lr_f, "floorRL": rl_f, "dpLR": lr_p, "dpRL": rl_p}
     gains = [chans[c]["gain"] for c in meta.get("channels") or "" if chans[c]["gain"] is not None]
     checks = loopback_check(s, float(np.mean(gains)) if gains else None, at_hz=round(float(f0), 1) if gains and f0 else None)
     if meta.get("overloaded"):
@@ -3409,10 +3415,6 @@ def _fold(x: np.ndarray, fs: int, f: float, phi: float) -> Tuple[np.ndarray, np.
     return np.bincount(idx, weights=x, minlength=HUM_FOLD_POINTS), np.bincount(idx, minlength=HUM_FOLD_POINTS)
 
 
-XTALK_SEEN = 7.0                   # Level & distortion's crosstalk: the listening input's tone counts 9 dB clear of its floor (as xtalk.py's
-                                   # SEEN): at 6 dB noise alone printed a crosstalk figure about once in 250 readings
-
-
 def _tone_power(x: np.ndarray, f: float, fs: int) -> Tuple[float, float]:
     """(the tone's lobe power less the noise beside it, that noise) at f in x, volts squared, through Hann."""
     x = np.asarray(x, dtype=float)
@@ -3748,8 +3750,8 @@ def acquire_fr(ctx: Ctx) -> Raw:
     if g["range"] == "Auto" and drive is None:
         # at the generator's level the device's gain isn't known: a short piece of the stimulus on the top range finds
         # the range, rather than the whole of it played a range at a time up from the generator's level, each at a
-        # level not known while the input clipped
-        rng = _fr_probe_range(ctx, g, dbv, f1, f2, n, chans)
+        # level not known while the input clipped, and stops the run there where the whole would pass the limit
+        rng = _fr_probe_range(ctx, g, dbv, f1, f2, n, chans, full, period if periodic else None)
     else:
         rng = _range_for(qa, g["range"], dbv + gain)
     while True:
@@ -3796,18 +3798,36 @@ def acquire_fr(ctx: Ctx) -> Raw:
 FR_PROBE_FRAMES = 32768         # the piece of a sweep or noise played on the top range to find an Auto range, at 48 kHz
 
 
-def _fr_probe_range(ctx: Ctx, g: dict, dbv: float, f1: float, f2: float, n: int, chans: str) -> int:
-    """Auto, a Chirp or Noise response at the generator's level: a short sweep over the same band at the same level and
-    shape (a short noise of the same colour and peaks, for Noise) read on the top input range, which it doesn't clip;
-    stopped there where it puts more at the device's output than input_limit_dbv, else the range its peak needs. A
-    sweep or noise whose level comes out higher after all is read again on the top range (reread_on_top). The piece's
-    RMS is not the whole's: plain noise is played even for Periodic noise (about 3 dB more RMS at the same peaks), and
-    a short shaped sweep reads under the whole's loudest tenth of a second, so the whole can pass a limit this let by."""
+def _fr_probe_range(ctx: Ctx, g: dict, dbv: float, f1: float, f2: float, n: int, chans: str, full: np.ndarray,
+                    noises: Optional[np.ndarray] = None) -> int:
+    """Auto, a Chirp or Noise response at the generator's level: a short piece read on the top input range, which it
+    doesn't clip, gives the range its peak needs, and stops the run there, before the whole plays, where the whole
+    would put more at the device's output than input_limit_dbv (read as the parts check after the run reads it), or
+    where the piece itself does or clipped. Chirp: a short sweep over the same band at the same level and shape.
+    Noise: a piece of `full`, the very noise the run plays, that holds its loudest fifth of a second; for Periodic
+    noise (`noises`, count x period) it starts where one of its noises plays the second time, so its first period
+    read is that noise round once more. A short sweep crosses each frequency too quickly to read what the whole will
+    (an inverse-RIAA one 4 dB under, a sharp peak in the device's response rung up less), and through such a peak
+    other stretches of a noise read louder than the piece: for a Chirp and Periodic noise the device's response read
+    from the piece gives what the whole will put out (_whole_top). Plain noise has no response read from its piece:
+    its piece alone is read. A sweep or noise whose level comes out higher after all is read again on the top range
+    (reread_on_top)."""
     qa = ctx.qa
+    s = ctx.settings
     fs = qa.sample_rate
+    lead = signals.lead_frames(fs)
     m = min(n, FR_PROBE_FRAMES * max(1, fs // 48000))
+    at = None
     if g["method"] == "Noise":
-        x, _ = signals.noise(g["noise"], dbv, fs, m, f1, f2)
+        if noises is not None:
+            per = int(noises.shape[1])
+            m = max(m, per)                            # a whole period read, after the lead-in settles the device
+            starts = [lead + (2 * k + 1) * per for k in range(len(noises))]      # each noise's second time through
+        else:
+            starts = list(range(lead, lead + n - m + 1, SW.P.CHUNK_FRAMES))
+        starts = [a for a in starts if a + m + lead <= len(full)] or [lead]
+        at = _loudest_piece(full, fs, m, starts)
+        x = np.array(full[at - lead:at + m + lead], dtype=float)
         what = "A short piece of the noise"
     else:
         x, _ = signals.log_sweep(f1, f2, dbv, fs, m, fade_s=float(g["fade"]) / 1000.0,
@@ -3817,8 +3837,104 @@ def _fr_probe_range(ctx: Ctx, g: dict, dbv: float, f1: float, f2: float, n: int,
     ctx.progress(0, 1, f"Setting the input range: {what[0].lower() + what[1:]} on {SW.P.INPUT_RANGES_DBV[-1]:+d} dBV")
     _set_range(ctx, SW.P.INPUT_RANGES_DBV[-1])
     rec = qa.record_waveform(m, left=x if "L" in chans else None, right=x if "R" in chans else None)
-    stop_past_or_clipped(ctx.settings, rec, fs, what, "play the whole of it")
+    stop_past_or_clipped(s, rec, fs, what, "play the whole of it")
+    # what the whole would reach, from the inputs that read the load (against the right input, IN R reads the device's)
+    ins = [rec.left] + ([rec.right] if g.get("ref") != "Right input" else [])
+    lim = input_limit_dbv(s)
+    part, why = parts_limit(s)
+    limit = why if part is not None and part <= lim + 1e-9 else f"the {lim:+.1f} dBV there that the analyzer's inputs allow"
+    if g["method"] == "Chirp":
+        # the short sweep crosses each frequency too quickly for its own RMS to stand for the whole, which dwells on
+        # each: an inverse-RIAA one read 4 dB under the whole, and a sharp peak in the device's response (a resonance,
+        # Q 8 at 60 Hz) rings up less in it, 3 dB less in its peak. The response the short sweep gives tells both
+        top = _whole_top(full, x[lead:lead + m], ins, fs, n, m // 64, m - m // 4)
+        noun = "sweep"
+    elif noises is not None:
+        per = int(noises.shape[1])
+        j = (at - lead) // (2 * per)                    # the noise whose second time through the block starts with
+        top = _whole_top(full, noises[j], [y[:per] for y in ins], fs, n, per // 2)
+        noun = "noise"
+    else:
+        top = 0.0
+    if top > 0 and 20 * math.log10(top) > lim + 0.1:
+        v = recorded_top_dbv(ins, fs)
+        raise MeasureError(W.minus(f"{what} put {W.volts(10 ** (v / 20), 4)} RMS at the device's output; the whole {noun}, worked "
+                                   f"out from what the device made of it, would put {W.volts(top, 4)} RMS "
+                                   f"({20 * math.log10(top):+.1f} dBV) there, more than {limit}: the run stopped there "
+                                   f"rather than play the whole of it. Lower the level."))
     return auto_range(qa, _peak_as_sine_dbv(rec))
+
+
+def _whole_top(full: np.ndarray, stim: np.ndarray, ys, fs: int, n: int, pre: int, keep: Optional[int] = None) -> float:
+    """The highest RMS (top_rms, volts) that playing `full` (lead-in + n + tail frames) would put on any of the inputs
+    `ys`, worked out from a piece of it: `stim`, and what each input read of it, as long. The device's response is
+    their ratio at every frequency `stim` holds, taken as at the band's edges outside it (the steps from one noise to
+    the next play there too, and a device that lifts the lows, a phono stage, lifts them). `pre`: how much of the
+    response comes before its delay (a periodic stimulus's response is round and round; a sweep's starts at once).
+    `keep`: frames of it kept from there, the rest taken off: a log sweep's harmonics come out of it as responses of
+    their own ahead of the device's, which round the end would add the distortion again (a clipping amplifier's whole
+    sweep was worked out 1.3 dB over what it read)."""
+    X = np.fft.rfft(np.asarray(stim, dtype=float))
+    held = np.flatnonzero(np.abs(X) > 1e-3 * float(np.abs(X).max()))
+    if not len(held):
+        return 0.0
+    edge = np.clip(np.arange(len(X)), held[0], held[-1])
+    L = len(stim)
+    lead = (len(full) - n) // 2
+    played = signals.fade_ends(full, fs)
+    top = 0.0
+    for y in ys:
+        Y = np.fft.rfft(np.asarray(y, dtype=float)[:L], L)
+        R = Y[held] / X[held]
+        H = np.interp(edge, held, R.real) + 1j * np.interp(edge, held, R.imag)
+        H[0] = 0.0
+        h = np.roll(np.fft.irfft(H, L), pre)          # the response's own delay, and the analyzer's, inside it
+        if keep is not None:
+            h[keep:] = 0.0
+        top = max(top, _top_rms(_convolved(played, h)[pre + lead:pre + lead + n], fs))
+    return top
+
+
+def _loudest_piece(x: np.ndarray, fs: int, m: int, starts) -> int:
+    """Of the m-frame pieces of x starting at `starts`, the start of the one holding x's loudest fifth of a second, read
+    as top_rms reads (Hann windows a quarter of one apart)."""
+    from qa403.analyzer import REACH_WINDOW_S
+    sq = np.asarray(x, dtype=float) ** 2
+    win = max(16, int(REACH_WINDOW_S * fs))
+    if len(starts) == 1 or sq.size < win or m < win:
+        return int(starts[0])
+    w = np.hanning(win + 2)[1:-1]
+    pos, energy = [], []
+    for off in range(0, win, max(1, win // 4)):
+        k = (sq.size - off) // win
+        if k:
+            pos.append(off + win * np.arange(k))
+            energy.append(sq[off:off + k * win].reshape(k, win) @ w)
+    pos, energy = np.concatenate(pos), np.concatenate(energy)
+    order = np.argsort(pos)
+    pos, energy = pos[order], energy[order]
+    best, at = -1.0, int(starts[0])
+    for a in starts:
+        i0, i1 = np.searchsorted(pos, a), np.searchsorted(pos, a + m - win, side="right")
+        if i1 > i0:
+            e = float(energy[i0:i1].max())
+            if e > best:
+                best, at = e, int(a)
+    return at
+
+
+def _convolved(x: np.ndarray, h: np.ndarray) -> np.ndarray:
+    """x convolved with h (len(x) + len(h) - 1 frames), a few hundred thousand frames at a time."""
+    L = len(h)
+    B = max(1 << 18, 4 * L)
+    N = 1 << int(math.ceil(math.log2(B + L - 1)))
+    Hf = np.fft.rfft(h, N)
+    out = np.zeros(len(x) + L - 1)
+    for i in range(0, len(x), B):
+        seg = x[i:i + B]
+        y = np.fft.irfft(np.fft.rfft(seg, N) * Hf, N)[:len(seg) + L - 1]
+        out[i:i + len(y)] += y
+    return out
 
 
 def _interp_phase(f, phase_deg, at, reach: float = 1.05):
@@ -6108,6 +6224,18 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
                   f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not graded.")
 
 
+def imd_shown(results: dict, c: str) -> list:
+    """An IMD channel's reading as the readings and the tiles show it: [the seen sum, the top] where products under the
+    noise can add imd.RANGE_DB or more (imdMax, a sweep's worstMax), else [the figure]. A verdict's value is the figure
+    it grades by (imd_judged: the top of such a range where that is under the limit), which is no reading to print
+    bare: a range's top as "the IMD" disagreed with the window and claimed a figure nothing read."""
+    from . import imd as I
+    r = ((results or {}).get("channels") or {}).get(c) or {}
+    single = results.get("mode") == "Single"
+    lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
+    return [lo, hi] if lo is not None and hi is not None and hi - lo >= I.RANGE_DB else [lo]
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -6120,6 +6248,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     played = graded_channels(meas, results)
     vals = {}
     unsure: Dict[str, str] = {}                       # IMD: channels whose range straddles the limit, with the words
+    shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -6141,6 +6270,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             v, why = imd_judged(results, c, float(lim))
             if why:
                 unsure[c] = why
+            if v is not None:
+                shown[c] = imd_shown(results, c)
         elif meas == "xtalk":
             v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
         elif meas == "pop":
@@ -6169,6 +6300,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     out = {"metric": metric, "limit": lim, "values": vals, "pass": all(passes.values()), "perChannel": passes, "atLeast": floor_rule}
     if unsure:
         out["unsure"] = unsure
+    if any(len(x) > 1 or x[0] != vals.get(c) for c, x in shown.items()):
+        out["shown"] = shown                          # where a channel's reading isn't its value, bare
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
     # averaging, and switching any of them flipped PASS/FAIL with no note
     under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}

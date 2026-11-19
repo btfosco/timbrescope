@@ -256,7 +256,7 @@
         const g = o.res.graph && o.res.graph.spectrum;
         if (!g || !ovDens(o, g)) return;                       // left off the graph: no figure either
         const j = colOf(g, f);
-        if (j >= 0 && j < g.cols) parts.push({ t: o.id + ' ' + m((dens ? g.Lav : g.Lmx)[j] / 10 + ovOff(o), 1), color: OVC[k % 4] });
+        if (j >= 0 && j < g.cols) ['L', 'R'].forEach((c) => { const col = dens ? g[c + 'av'] : g[c + 'mx']; if (chOn(c) && col) parts.push({ t: o.id + ' ' + c + ' ' + m(col[j] / 10 + ovOff(o), 1), color: OVC[k % 4] }); });
       });
       return { x: f, parts, vals, unit };
     };
@@ -561,7 +561,7 @@
     ovs.forEach((o, k) => {
       const og = o.res.graph;
       const d = rel ? og && og.rel : og && og.L;
-      if (d && d[key]) M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, d[key][i]]), color: OVC[k % 4], width: 1.2, dash: OVD[k % 4] });
+      if (d && d[key] && (rel || chOn('L'))) M.series.push({ type: 'line', pts: d.f.map((f, i) => [f, d[key][i]]), color: OVC[k % 4], width: 1.2, dash: OVD[k % 4] });
       if (!rel && og && og.R && og.R[key] && chOn('R')) M.series.push({ type: 'line', pts: og.R.f.map((f, i) => [f, og.R[key][i]]), color: OVC[k % 4], width: 1, dash: OVD[k % 4], alpha: 0.5 });
     });
     lines.slice().reverse().forEach((l) => { if (chOn(l.c) || rel) M.series.push({ type: 'line', pts: l.d.f.map((f, i) => [f, l.d[key][i]]), color: chColor(l.c), width: 1.8, dots: stepped }); });
@@ -590,7 +590,15 @@
       const f = M.x.inv(t);
       const parts = [{ t: QA.hz(f), head: true }];
       lines.forEach((l) => { const v = interp(l.d.f, l.d[key], f, true); if (v !== null && (chOn(l.c) || rel)) parts.push({ t: l.label + ' ' + fmtV(v), color: chColor(l.c) }); });
-      ovs.forEach((o, k) => { const d = rel ? o.res.graph.rel : o.res.graph.L; if (d) { const v = interp(d.f, d[key], f, true); if (v !== null) parts.push({ t: o.id + ' ' + fmtV(v), color: OVC[k % 4] }); } });
+      // each overlay channel drawn, named with its channel (the right-input reference: one series, L/R)
+      ovs.forEach((o, k) => {
+        const og = o.res.graph || {};
+        (rel ? [['L/R', og.rel]] : [['L', chOn('L') && og.L], ['R', chOn('R') && og.R]]).forEach(([lbl, d]) => {
+          if (!d || !d[key]) return;
+          const v = interp(d.f, d[key], f, true);
+          if (v !== null) parts.push({ t: o.id + ' ' + lbl + ' ' + fmtV(v), color: OVC[k % 4] });
+        });
+      });
       if (key === 'gain' || key === 'phase') refs.forEach((rl) => { const v = interp(rl.t.f, key === 'gain' ? rl.t.gain : rl.t.phase, f, true); if (v !== null) parts.push({ t: rl.label + ' ' + fmtV(key === 'gain' ? v - rl.off : v), color: rl.color }); });
       return parts.length > 1 ? { x: f, parts } : null;
     };
@@ -816,7 +824,7 @@
       if (!ovOk(o)) return;
       const orows = o.res.steps || [];
       if (chOn('R')) M.series.push({ type: 'line', pts: orows.filter((r) => r.R && ok(xOf(r, 'R'))).map((r) => [xOf(r, 'R'), sh.key(r, 'R')]), color: OVC[k % 4], width: 1, dash: OVD[k % 4], alpha: 0.5 });
-      M.series.push({ type: 'line', pts: orows.filter((r) => r.L && ok(xOf(r, 'L'))).map((r) => [xOf(r, 'L'), sh.key(r, 'L')]), color: OVC[k % 4], width: 1.2, dots: true, dash: OVD[k % 4] });
+      if (chOn('L')) M.series.push({ type: 'line', pts: orows.filter((r) => r.L && ok(xOf(r, 'L'))).map((r) => [xOf(r, 'L'), sh.key(r, 'L')]), color: OVC[k % 4], width: 1.2, dots: true, dash: OVD[k % 4] });
     });
     if (S.show === 'Output level' && rows.length) {                    // the static curve's two lines, where it has a knee
       chans.forEach((c) => {
@@ -1262,13 +1270,29 @@
       M.series.push({ type: 'line', pts: D[d].f.map((f, i) => [f, D[d].db[i]]), color, width: 1.9, dots: true });
     });
     M.cursor = (t) => {
-      const fx = M.x.inv(t), f = D.LR.f;
-      if (!f.length) return null;
-      let i = 0;
-      f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
-      const parts = [{ t: QA.hz(f[i]), head: true }];
-      lines.forEach(([d, color, lbl]) => parts.push({ t: lbl + ' ' + (ok(D[d].db[i]) ? m(D[d].db[i], 1) + ' dB' : ok(D[d].floor[i]) ? 'below the noise, <\u2009' + m(D[d].floor[i], 0) + ' dB' : 'not read: no tone on the driven input'), color }));
-      return { x: f[i], parts };
+      // each direction read at the nearest of its own tones (a tone left out one way is missing from that direction's
+      // f alone); an uncounted tone gives its bound (the floor with the threshold on it, as the tiles do), rounded outward
+      const fx = M.x.inv(t);
+      const near = (f) => { let i = 0; f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; }); return i; };
+      const at = lines.filter(([d]) => D[d].f.length).map(([d, color, lbl]) => ({ d, color, lbl, i: near(D[d].f) }));
+      if (!at.length) return null;
+      const hzs = at.map((a) => D[a.d].f[a.i]);
+      const one = hzs.every((h) => h === hzs[0]);
+      const head = hzs.reduce((b, h) => (Math.abs(Math.log(h / fx)) < Math.abs(Math.log(b / fx)) ? h : b), hzs[0]);
+      const parts = [{ t: QA.hz(head), head: true }];
+      at.forEach(({ d, color, lbl, i }) => {
+        const X = D[d], hz = X.f[i], b = ok((X.bound || [])[i]) ? X.bound[i] : null;
+        const has = (k) => (X[k] || []).indexOf(hz) >= 0;
+        const lt = (v) => '<\u2009' + m(Math.ceil(v - 1e-9), 0) + ' dB';
+        const v = ok(X.db[i]) ? m(X.db[i], 1) + ' dB'
+          : has('unheard') || !ok((X.floor || [])[i]) ? 'not read: no tone on the driven input'
+          : !ok(b) ? 'below the noise'                       // a result kept before bounds were given: no figure
+          : has('hum') || has('mainsOther') ? 'a bound (the hum there), ' + lt(b)
+          : has('lone') ? 'a bound (no neighbour stood clear), ' + lt(b)
+          : 'below the noise, ' + lt(b);
+        parts.push({ t: lbl + ' ' + v + (one ? '' : ' at ' + QA.hz(hz)), color });
+      });
+      return { x: head, parts };
     };
     M.title = 'Crosstalk against frequency';
     M.hint = 'dB, the listening channel against the driven one · log frequency';
@@ -1321,9 +1345,14 @@
       : d ? logAxis(Math.min.apply(null, xs) / 1.3, Math.max.apply(null, xs) * 1.3, (v) => (v >= 1 ? String(v) : v >= 0.001 ? +(v * 1000).toPrecision(3) + 'm' : +(v * 1e6).toPrecision(3) + 'µ'))
         : fitAxis(xs, 4, { fmt: sgFmt });
     const vals = [];
-    rows.forEach((r) => chans.forEach((c) => { if (r[c]) ['imd', 'd2', 'd3', 'floorOff'].forEach((k) => { if (ok(r[c][k])) vals.push(r[c][k]); }); }));
+    rows.forEach((r) => chans.forEach((c) => { if (r[c]) ['imd', 'imdMax', 'd2', 'd3', 'floorOff'].forEach((k) => { if (ok(r[c][k])) vals.push(r[c][k]); }); }));
     const pct = (QA.settings().imd || {}).dist === '%';
     const dv = (v, dp) => (pct ? QA.pct(v) : m(v, dp));
+    // a step whose products under the noise can add 0.5 dB or more is a range, the seen sum to imdMax, as the tiles and
+    // readings give it: the line is the seen sum, the faint one the most each step can be, and the cursor says the range
+    const isRange = (o) => o && ok(o.imd) && ok(o.imdMax) && o.imdMax - o.imd >= 0.5;
+    const ranged = rows.some((r) => chans.some((c) => isRange(r[c])));
+    const up = (v) => (pct ? v : Math.ceil(v * 10 - 1e-9) / 10);          // a top rounded up, as the readings round it
     const M = { kind: 'imdsweep', x, y: pct ? pctFit(vals) : fitAxis(vals, 20), xUnit: across ? 'Hz' : d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device', yUnit: pct ? '%' : 'dB', series: [], markers: [] };
     chans.slice().reverse().forEach((c) => {
       if (!chOn(c)) return;
@@ -1331,6 +1360,7 @@
       M.series.push({ type: 'line', pts: pts('floorOff'), color: '--text-3', width: 1.2, dash: [1, 3], alpha: 0.8 });
       M.series.push({ type: 'line', pts: pts('d3'), color: chColor(c), width: 1, dash: [2, 3] });
       M.series.push({ type: 'line', pts: pts('d2'), color: chColor(c), width: 1.2, dash: [5, 4] });
+      if (ranged) M.series.push({ type: 'line', pts: rows.filter((r) => r[c] && (ok(r[c].imdMax) || ok(r[c].imd)) && ok(xOf(r, c))).map((r) => [xOf(r, c), ok(r[c].imdMax) ? r[c].imdMax : r[c].imd]), color: chColor(c), width: 1, alpha: 0.45, dash: [6, 2, 1, 2] });
       M.series.push({ type: 'line', pts: pts('imd'), color: chColor(c), width: 1.9, dots: true });
     });
     M.cursor = (t) => {
@@ -1339,12 +1369,12 @@
       let best = rows[0];
       rows.forEach((r) => { const v = xOf(r, c0), b = xOf(best, c0); if (ok(v) && (!ok(b) || Math.abs((d || across ? Math.log(v / xv) : v - xv)) < Math.abs((d || across ? Math.log(b / xv) : b - xv)))) best = r; });
       const parts = [{ t: across ? QA.hzShort(best.f1) + ' and ' + QA.hzShort(best.f2) : (d ? (d.unit === 'W' ? QA.wParts(best[c0].watts).join(' ') : QA.vParts(best[c0].volts).join(' ')) + ' out · ' : '') + sg(best.dbv, 1) + ' dBV in', head: true }];
-      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (ok(o.imd) ? dv(o.imd, 1) : 'below the noise') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
+      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (isRange(o) ? dv(o.imd, 1) + ' to ' + dv(up(o.imdMax), 1) : ok(o.imd) ? dv(o.imd, 1) : 'below the noise') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
       return { x: xOf(best, c0), parts };
     };
     M.title = res.std + ' IMD against ' + (across ? 'frequency' : d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');
     M.hint = (pct ? 'percent of the reference tone, log' : 'dB against the reference tone') + (across ? ' · ' + (res.kind === 'Difference' ? 'the pair ' + QA.hzShort(res.f2 - res.f1) + ' apart, drawn at its centre' : 'the upper tone stepped, over ' + QA.hzShort(res.f1)) + ' · ' + m(res.level, 1) + ' dBV' : '') + (d ? ' · log ' + (d.unit === 'W' ? 'watts' : 'volts') : '');
-    M.chip = 'Solid: IMD · dashed: d2 · dotted: d3 · ' + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise in the products’ lobes, generator off · ' : '') + rows.length + (across ? ' frequencies' : ' levels') + (res.stopped ? ' · stopped: ' + res.stopped : '');
+    M.chip = 'Solid: IMD' + (ranged ? ', of the products seen · faint dash-dot: the most it can be with those under the noise' : '') + ' · dashed: d2 · dotted: d3 · ' + (rows.some((r) => chans.some((c) => r[c] && ok(r[c].floorOff))) ? 'grey dots: the noise in the products’ lobes, generator off · ' : '') + rows.length + (across ? ' frequencies' : ' levels') + (res.stopped ? ' · stopped: ' + res.stopped : '');
     return M;
   }
 

@@ -622,7 +622,8 @@
   // -- the film strip ----------------------------------------------------------------------------------------------------------
   // The verdict of the run on show of a measurement, as its page grades it now (true, false, or null for none to show):
   // the page's when its results are those of that run and fresh; else the runs list's verdict, graded when the run was
-  // kept, while nothing of its analysis and none of its limits has moved since; else null (C2).
+  // kept, while nothing of its analysis (its page's settings, or what analysis takes beside them: changes[m].extras) and
+  // none of its limits has moved since; else null (C2).
   QA.shownVerdict = (m) => {
     const st = QA.S.server, S = st.settings, rid = st.current[m];
     if (!rid || !S.limits.on) return null;
@@ -632,7 +633,7 @@
       return v && v.limitsOn !== false && typeof v.pass === 'boolean' ? v.pass : null;
     }
     const ch = (st.changes || {})[m];
-    if (!ch || (ch.applied || []).length || ch.limits) return null;
+    if (!ch || (ch.applied || []).length || ch.limits || ch.extras) return null;
     const r = (st.runs || []).find((x) => x.id === rid);
     return r && typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null;
   };
@@ -1223,7 +1224,8 @@
   // failed if any run failed, marginal where it passed and a run passed inside its margin, each level's result in turn,
   // and the warnings its runs carry, each once
   const rowsOutcome = (rs) => {
-    const vs = rs.filter((y) => y.verdict).map((y) => y.verdict), r = rs[rs.length - 1];
+    // only a verdict in force counts: one graded with limits off (limitsOn false) is no verdict here
+    const vs = rs.filter((y) => y.verdict && y.verdict.limitsOn !== false).map((y) => y.verdict), r = rs[rs.length - 1];
     const pass = vs.length ? vs.every((v) => !!v.pass) : null, checks = [];
     rs.forEach((y) => (y.checks || []).forEach((c) => {
       if (c && (c.level === 'warn' || c.level === 'bad') && c.text && !checks.some((z) => z.level === c.level && z.text === c.text)) checks.push({ level: c.level, text: c.text });

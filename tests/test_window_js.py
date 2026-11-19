@@ -146,6 +146,7 @@ def bench(c, ctl):
 def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_couldn_t_run_through(app):
     c, ctl, tmp = app
     bench(c, ctl)
+    c.set(limits={"on": True})                       # the project's limits shown: its steps are graded against them
     rid = c.save_recipe(TWO)["id"]
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
     # step 2 is refused at the ceiling: nothing louder played. Kept "couldn't run" while the rest goes on, the run ending
@@ -220,6 +221,23 @@ def test_the_recipe_card_says_a_marginal_pass_a_step_s_warnings_and_a_fail_at_an
       return QA.recipeRunCard(st);""")
     assert "✕ Fail" in live and "Marginal<" not in live and "+0 dBV: worst THD+N -30.9 dB; -20 dBV: worst THD+N -74.9 dB" in live.replace("\u00a0", " ")
     assert 'var(--danger)" title="The input clipped.">1 warning</span>' in live
+
+
+def test_with_limits_off_the_recipe_card_neither_shows_nor_counts_a_step_graded_against_the_project_s_limit(app):
+    """Audit consistency-01-b6-2: limits off as the run starts, a step taking the project's limit isn't graded (recipes2-8:
+    no verdict): the card, kept or live, reads No limit for it and counts it neither way."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(limits={"on": False, "thd": -150.0})
+    rid = c.save_recipe(dict(TWO, steps=[dict(TWO["steps"][0], limit=None)]))["id"]
+    job = c.run_recipe(rid, wait=True, timeout=120, show=False)
+    assert job["results"][0]["verdict"] is None
+    kept = c.recipe_runs()[-1]
+    assert kept["steps"][0]["pass"] is None and (kept["passed"], kept["failed"]) == (0, 0)
+    ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
+    assert "✕ Fail" not in ans["card"] and "No limit" in ans["card"] and " failed" not in ans["card"] and " failed" not in ans["line"]
+    live = run(tmp, c, ctl, "var st = QA.S.server; st.recipeRuns = []; return QA.recipeRunCard(st);")
+    assert "✕ Fail" not in live and "No limit" in live and " failed" not in live
 
 
 # a number and its unit kept together; a word that only starts like a unit, or a lone number, left as it is
@@ -652,6 +670,7 @@ SERIES = {"name": "Every level", "session": {"dut": "device"}, "every": "level",
 def test_a_series_shows_every_round_by_a_pulldown_under_a_heading_that_sums_it_up(app):
     c, ctl, tmp = app
     bench(c, ctl)
+    c.set(limits={"on": True})                       # the project's limits shown: its steps are graded against them
     rid = c.save_recipe(SERIES)["id"]
     job = c.run_recipe(rid, wait=True, timeout=180, show=False)
     assert job["state"] == "done"
@@ -818,18 +837,23 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
     """channels-r1-2, r1-3: a mark between a counted tone and an uncounted one carries the counted reading as its bound,
     yet the tile said '< -127 dB below the noise · too small to tell from the noise there' (crosstalk) and '>110 dB the
     leak is below the noise' (CMRR), and rounded the bound to the nearer whole dB, tighter than it is. Now the note says
-    a tone beside the mark is under the noise, and the bound is rounded outward to 0.1 dB."""
+    a tone beside the mark is under the noise, and the bound is rounded outward, to whole dB as every bound is
+    (channels2-15); a counted reading near its floor (dp 0) is whole dB too."""
     c, ctl, tmp = app
     c.new_project("Marks")
     d = {"f": [632.8, 1259.8, 10000], "db": [None, -126.55, -110.0], "floor": [-140, -140, -140], "bound": [-131.0, -131.3, -131.0],
          "driven": [0, 0, 0], "at1k": {"hz": 1000, "db": None, "floor": -126.55, "bound": True, "mixed": True},
-         "at10k": {"hz": 10000, "db": -110.0, "floor": None}, "at20k": None, "worst": {"hz": 10000, "db": -110.0, "bound": False},
+         "at10k": {"hz": 10000, "db": -110.37, "floor": None, "dp": 0}, "at20k": None, "worst": {"hz": 10000, "db": -110.37, "bound": False, "dp": 0},
          "counted": 2, "boundMax": -131.0, "floorBest": -140}
     q = dict(d, at1k={"hz": 1000, "db": None, "floor": -130.6, "bound": True, "mixed": False})
     t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": q}, "level": -10}) + " }; return QA.tiles('xtalk');")
     t = t.replace("\u2212", "-").replace("\u00A0", " ").replace("\u00a0", " ")
     one = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[t.find("At 1 kHz"):t.find("At 10 kHz")]))
-    assert "&lt; -126.5 dB the leak at one tone beside it is below the noise" in one, one
+    assert "&lt; -126 dB the leak at one tone beside it is below the noise" in one, one
+    ten = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[t.find("At 10 kHz"):]))
+    assert "L→R -110 dB" in ten and "-110.4" not in ten, ten                        # near its floor: whole dB
+    worst = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[t.find("Worst"):t.find("At 1 kHz")]))
+    assert "L→R -110 dB" in worst, worst
     assert "&lt; -130 dB below the noise" in one, one                                  # a noise bound, rounded up to whole dB
     assert "too small to tell" not in one and "a bound, read from the tones either side" in one
     cm = {"channelsPlayed": "L", "channels": {"L": {"worst": {"db": 110.0, "hz": 1259.8, "bound": False}, "floorWorst": 121.0, "counted": 2,
@@ -839,7 +863,7 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
                                               "R": None}}
     t = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');")
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-")))
-    assert "At 1 kHz L &gt;110.5 dB the leak at one tone beside it is below the noise" in t, t
+    assert "At 1 kHz L &gt;110 dB the leak at one tone beside it is below the noise" in t, t
     assert "At 10 kHz L &gt;121 dB the leak is below the noise" in t, t
 
 
@@ -918,6 +942,33 @@ def test_imd_tiles_give_a_range_and_a_best_under_a_bound(app):
     t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
     assert "&lt; -100.0" in t and "some products under the noise" in t
     assert "with what is under the noise: &lt; 0.0158" in t
+
+
+def test_the_imd_sweep_graph_says_a_step_read_as_a_range_as_that_range(app):
+    """imd2-8 (the graph): the sweep's points and its cursor gave the seen sum alone ('L IMD -117.1') where the products
+    under the noise put the step's IMD up to -106.5 dB. The cursor says the range, the top rounded up; a faint line
+    draws the most each step can be; a sweep with no range draws as it did."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"fft": 32768, "mode": "Sweep", "from": -30.0, "to": -20.0, "step": 10.0, "floor": "Off"})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    res = got["results"]
+    assert res["mode"] == "Sweep" and len(res["steps"]) == 2
+    body = """QA.S.results.imd = %s; QA.S.server.view.page = 'imd'; QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('imd'); var M = QA.graph.model();
+      return { kind: M.kind, n: M.series.length, chip: M.chip, ylo: M.y.lo, yhi: M.y.hi,
+               cur: M.cursor(0).parts.map(function (p) { return p.t; }) };"""
+    plain = run(tmp, c, ctl, body % json.dumps(got))
+    for st in res["steps"]:
+        for ch in "LR":
+            st[ch].update(imd=-117.058, imdMax=-106.53, d2=-120.0, d3=-125.0)
+    ans = run(tmp, c, ctl, body % json.dumps(got))
+    assert ans["kind"] == "imdsweep" and ans["n"] == plain["n"] + 2, (ans, plain)      # a faint top for each channel
+    cur = [t.replace("−", "-") for t in ans["cur"]]
+    assert any(t.startswith("L IMD -117.1 to -106.5 · d2") for t in cur), cur
+    assert "the most it can be with those under the noise" in ans["chip"] and "under the noise" not in plain["chip"]
+    assert ans["yhi"] >= -106.53
 
 
 def test_the_standard_s_order_count_is_the_one_read(app):
@@ -1915,6 +1966,28 @@ def test_the_maximum_against_frequency_graph_words_each_point_by_its_bound(app):
     assert ans["faint"] == [2, 2]                                       # the over-at-every-level point isn't drawn
 
 
+def test_the_maximum_output_tile_names_the_rated_voltage_into_another_load(app):
+    """loads2-12: rated 50 W into 8 Ω with 4 Ω connected, the tile read '81.020 W · −0.9 dB on rated' (by power +2.1 dB)
+    and the power bandwidth's foot 'half the rated power': the comparison is of the rating's 20 V, now named."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ch = {"reached": True, "dbv": 25.11, "volts": 18.0, "watts": 81.02, "genDbv": -4.6, "gain": 29.7, "hz": 1000.0, "refHz": 1000.0,
+          "bound": "eq", "againstRatedDb": -0.91, "bandwidth": {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 5000.0, "beyond": True}},
+          "ratedBandwidth": {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 5000.0, "beyond": True}}}
+
+    def tiles(by_volts):
+        res = {"target": 1, "metric": "THD+N", "freq": 1000.0, "loadOhms": 4.0 if by_volts else 8.0, "channelsPlayed": "LR",
+               "channels": {"L": dict(ch), "R": dict(ch)}, "steps": [], "points": [], "checks": [], "mode": "Across frequency",
+               "ratedVolts": 20.0, "ratedVoltsText": "20 V", "ratedLoad": 8.0, "ratedByVolts": by_volts}
+        t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)).replace("&#39;", "'")
+    t = tiles(True)
+    assert "−0.9 dB on the rated 20 V" in t and "dB on rated " not in t, t
+    assert "falls 3 dB under the rated output's voltage (20 V)" in t and "half the rated power" not in t, t
+    t = tiles(False)
+    assert "−0.9 dB on rated" in t and "on the rated 20 V" not in t and "half the rated power" in t, t
+
+
 def test_the_dynamic_headroom_tile_gives_the_bursts_own_length(app):
     """The foot said 'what the supply gives for 20 ms' at any frequency: the burst lasts 20 cycles, 200 ms at 100 Hz."""
     c, ctl, tmp = app
@@ -2277,8 +2350,8 @@ def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatev
     assert len(mine) == 2 and len(laid) == 4 and all(s["type"] == "line" for s in laid)
     assert all(abs(s["med"] - mine[0]) < 0.5 for s in laid), (mine, laid)
     # the cursor reads each run laid on it the same way: within a dB or two of the run on show's mean there
-    figs = {p.split(" ")[0]: float(p.split(" ")[1].replace("−", "-")) for p in ans["cursor"][1:]}
-    assert all(abs(figs[r["runId"]] - figs["L"]) < 3 for r in (a, b)), figs
+    figs = {k: float(v.replace("−", "-")) for k, v in (re.match(r"(.*?) ([−-]?\d[\d.]*)", p).groups() for p in ans["cursor"][1:])}
+    assert all(abs(figs[r["runId"] + " " + ch] - figs[ch]) < 3 for r in (a, b) for ch in ("L", "R")), figs
     # a run kept without its bandwidth can't be put per root hertz: left off the graph and the cursor, and said so
     old = dict(b["results"])
     old.pop("densityOffsetDb")
@@ -2360,6 +2433,26 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     assert 'title="As measured: ' in old[1] and 'title="As the page shows it now' not in old[1]
 
 
+def test_the_navigator_gives_no_verdict_kept_with_a_run_after_a_change_to_what_its_page_analyses_with(app):
+    """Audit consistency-02-b6-1: Noise & hum kept passing at -40 dBV with the user weighting curve flat; the curve raised
+    80 dB fails it on its page. With another page on view the navigator gave the kept Pass; it says neither now."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(analyzer={"demoDevice": "Line stage"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set_weighting(points=[[10, 0.0], [100000, 0.0]], name="Flat")
+    c.set(noise={"weight": "User", "fft": 8192}, limits={"on": True, "noise": -40.0})
+    c.run("noise", wait=True)
+    _, nav = _film_nav(tmp, c, ctl, {})
+    assert nav["noise"].endswith("Pass"), nav["noise"]
+    c.set_weighting(points=[[10, 80.0], [100000, 80.0]], name="Flat +80")
+    assert c.results("noise")["verdict"]["pass"] is False and [r for r in c.runs() if r["meas"] == "noise"][-1]["verdict"] is True
+    _, nav = _film_nav(tmp, c, ctl, {})
+    assert not re.search(r"\b(Pass|Fail)$", nav["noise"]), nav["noise"]
+    _, nav = _film_nav(tmp, c, ctl, {"noise": c.results("noise")})     # its page graded it again: the page's own
+    assert nav["noise"].endswith("Fail"), nav["noise"]
+
+
 def test_runs_side_by_side_say_each_is_analysed_as_the_page_is_set_and_a_run_given_as_measured_says_so(app):
     """consistency2-3: the table head said nothing of how its columns were analysed while they were taken as measured."""
     c, ctl, tmp = app
@@ -2419,3 +2512,117 @@ def test_with_an_external_gain_every_other_level_tile_says_it_is_at_the_analyzer
     ans = run(tmp, c, ctl, body % (json.dumps(c.results("thd")), json.dumps(c.results("noise"))))
     assert AT not in ans["thd"] and AT not in ans["noise"]
     assert AT not in run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(c.results("thd")) + "; return QA.pages.harmonics('thd');")
+
+
+def _xtalk_dir(f, db, floor, bound):
+    return {"f": f, "db": db, "floor": floor, "bound": bound, "driven": [0] * len(f), "at1k": None, "at10k": None, "at20k": None,
+            "worst": None, "counted": sum(v is not None for v in db), "boundMax": None, "floorBest": None, "unheard": [], "lone": [], "hum": [], "mainsOther": []}
+
+
+def _xtalk_cursor(tmp, c, ctl, res, hzs):
+    return run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'xtalk';"
+               " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk');"
+               " var M = QA.graph.model(); return " + json.dumps(hzs) + ".map(function (hz) { return M.cursor(M.x.map(hz)).parts.map(function (p) { return p.t; }).join(' | ').replace(/\u2212/g, '-').replace(/\u2009/g, ' '); });")
+
+
+def test_the_crosstalk_cursor_gives_an_uncounted_tone_s_bound_and_reads_each_direction_at_its_own_tones(app):
+    """channels2-10: with nothing counted the cursor said 'below the noise, < -148 dB' (the floor) where the result's
+    bound (and the tiles) is -139 dB, under a -141 dB leak; and with a tone left out of L→R only, it read R→L at L→R's
+    index, one tone early from the gap on. Now each direction is read at its own nearest tone, and a bound is the bound,
+    rounded outward."""
+    c, ctl, tmp = app
+    f = [100.0, 1000.0, 10000.0]
+    flat = _xtalk_dir(f, [None] * 3, [-148.0, -148.0, -145.1], [-139.0, -139.0, -136.0])
+    out = _xtalk_cursor(tmp, c, ctl, {"directions": {"LR": flat, "RL": flat}, "method": "Stepped"}, [1000, 10000])
+    assert out[0] == "1.000 kHz | L→R below the noise, < -139 dB | R→L below the noise, < -139 dB", out
+    assert out[1] == "10.00 kHz | L→R below the noise, < -136 dB | R→L below the noise, < -136 dB", out
+    rl_f = [82.03, 158.2, 339.84, 1259.77, 19998.05]
+    lr = _xtalk_dir([82.03, 339.84, 1259.77, 19998.05], [-91.5, -79.4, -68.0, -58.4], [-140.0] * 4, [-131.0] * 4)
+    rl = _xtalk_dir(rl_f, [-121.54, -115.82, -109.49, -98.04, -88.34], [-140.0] * 5, [-131.0] * 5)
+    out = _xtalk_cursor(tmp, c, ctl, {"directions": {"LR": lr, "RL": rl}, "method": "Stepped"}, [339.84, 1259.77, 19998.05, 158.2])
+    assert out[0] == "339.8 Hz | L→R -79.4 dB | R→L -109.5 dB", out
+    assert out[1] == "1.260 kHz | L→R -68.0 dB | R→L -98.0 dB", out
+    assert out[2] == "20.00 kHz | L→R -58.4 dB | R→L -88.3 dB", out
+    # where the two directions' nearest tones differ, each part names the tone it was read at
+    assert out[3] == "158.2 Hz | L→R -91.5 dB at 82.0 Hz | R→L -115.8 dB at 158.2 Hz", out
+
+
+def _fr_res(L, R):
+    f = [100.0 * 1.25 ** k for k in range(36)]
+    ch = lambda g, ph: {"f": f, "gain": [g(x) for x in f], "phase": [ph(x) for x in f], "gd": [0.0] * len(f), "pd": [0.0] * len(f), "coh": [1.0] * len(f)}
+    return {"graph": {"L": ch(*L), "R": ch(*R)}, "channelsPlayed": "LR", "method": "Log sweep", "level": -10.0, "smoothing": "None",
+            "sweeps": 1, "refHz": 1000, "channels": {}}
+
+
+def test_a_run_laid_on_the_response_with_l_hidden_draws_and_reads_only_its_r_named_by_channel(app):
+    """channels2-20: with L hidden, a frequency response's overlaid run still drew its L curve, and the cursor gave that
+    hidden L (0.000 dB) named only by the run. Now an overlay draws and reads the channels on show, each named."""
+    c, ctl, tmp = app
+    res = _fr_res((lambda x: 0.0, lambda x: 0.0), (lambda x: -6.819 if x > 5000 else 0.0, lambda x: -112.66))
+    body = ("QA.S.results.fr = { runId: 'r0002', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'fr'; QA.S.server.overlays.fr = ['r0001'];"
+            " QA.S.overlayData = { r0001: { key: 'k', page: 'fr', id: 'r0001', res: " + json.dumps(res) + " } };"
+            " QA.S.server.settings.fr.view = 'Gain'; QA.S.server.settings.fr.ref = 'Generator';"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); var M = QA.graph.model();"
+            " return { parts: M.cursor(M.x.map(10000)).parts.map(function (p) { return p.t.replace(/\u2212/g, '-'); }),"
+            " curves: M.series.filter(function (s) { return s.type === 'line' && s.pts.length > 30; }).length };")
+    hid = run(tmp, c, ctl, body, ui={"showL": False, "showR": True})
+    assert hid["curves"] == 2, hid
+    assert hid["parts"][1:] == ["R -6.819 dB", "r0001 R -6.819 dB"], hid
+    both = run(tmp, c, ctl, body, ui={"showL": True, "showR": True})
+    assert both["curves"] == 4 and "r0001 L 0.000 dB" in both["parts"] and "r0001 R -6.819 dB" in both["parts"], both
+
+
+def test_a_spectrum_laid_on_the_graph_is_read_by_channel_and_with_l_hidden_reads_its_r(app):
+    """channels2-20 (the spectrum's cursor): an overlaid run was read from its L column alone, named only by the run,
+    whichever channels were on show."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 8192, "avg": 1})
+    c.run("noise", wait=True)
+    main = c.results("noise")
+    ov = json.loads(json.dumps(main["results"]))
+    sp = ov["graph"]["spectrum"]
+    sp["Lmx"] = [v - 300 for v in sp["Lmx"]]                     # the overlay's L 30 dB under its R: told apart
+    sp["Rmx"] = [v + 0 for v in sp["Rmx"]]
+    body = ("QA.S.results.noise = " + json.dumps(main) + "; QA.S.server.view.page = 'noise'; QA.S.server.overlays.noise = ['r0099'];"
+            " QA.S.overlayData = { r0099: { key: 'k', page: 'noise', id: 'r0099', res: " + json.dumps(ov) + " } }; QA.S.ui.snap = false;"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('noise'); var M = QA.graph.model();"
+            " var cu = M.cursor(M.x.map(3000)); return cu.parts.map(function (p) { return p.t.replace(/\u2212/g, '-'); });")
+    parts = run(tmp, c, ctl, body, ui={"showL": False, "showR": True})
+    mine = [p for p in parts if p.startswith("R ")]
+    laid = [p for p in parts if p.startswith("r0099")]
+    assert len(mine) == 1 and len(laid) == 1 and laid[0].startswith("r0099 R "), parts
+    assert laid[0].split(" ")[2] == mine[0].split(" ")[1], parts         # the same run's R column: the same figure
+
+
+def test_a_stepped_run_laid_on_the_graph_with_l_hidden_draws_only_its_r(app):
+    """channels-07 (the stepped graphs): an overlaid run's L line was drawn with L hidden."""
+    c, ctl, tmp = app
+    steps = [{"f": f, "L": {"thdn": -90.0, "thd": -95.0, "level": -10.0}, "R": {"thdn": -80.0, "thd": -85.0, "level": -10.0}} for f in (100.0, 1000.0, 10000.0)]
+    res = {"steps": steps, "channelsPlayed": "LR", "level": -10.0}
+    body = ("QA.S.results.tvf = { runId: 'r0002', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'tvf'; QA.S.server.overlays.tvf = ['r0001'];"
+            " QA.S.overlayData = { r0001: { key: 'k', page: 'tvf', id: 'r0001', res: " + json.dumps(res) + " } }; QA.S.server.settings.tvf.show = 'THD+N';"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('tvf'); var M = QA.graph.model();"
+            " return M.series.filter(function (s) { return /--ov/.test(s.color); }).map(function (s) { return s.pts.map(function (p) { return p[1]; }); });")
+    hid = run(tmp, c, ctl, body, ui={"showL": False, "showR": True})
+    assert hid == [[-80.0, -80.0, -80.0]], hid
+    both = run(tmp, c, ctl, body, ui={"showL": True, "showR": True})
+    assert sorted(both) == [[-90.0, -90.0, -90.0], [-80.0, -80.0, -80.0]], both
+
+
+def test_impedance_tiles_print_a_negative_r_in_ohms_and_l_or_c_without_exponents(app):
+    # a negative R went to the milliohm branch ("-1.894e+4 mΩ"); QA.si rounded 0.9998 µF to "1e+03 nF"
+    c, ctl, tmp = app
+    Zc = {"z20": 30.0, "z1k": 18.95, "phase1k": -90.0, "z20k": 2.0, "min": {"hz": 20000.0, "ohm": 2.0}, "max": {"hz": 20.0, "ohm": 30.0},
+          "at1k": {"r": -18.94, "x": -159.2, "lH": None, "cF": 9.998e-07, "xBoundOhm": None}}
+    res = {"meas": "imp", "rs": 1000.0, "part": "cap", "channels": {"Z": Zc}, "ts": None}
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
+    assert "−18.94 Ω" in t and "1 µF" in t and "mΩ" not in t and not re.search(r"\de[+-]?\d", t), t
+    # a reactance within its noise: "<" and its bound, named neither L nor C; a sweep that missed 1 kHz: dashes, and why
+    Zc["at1k"] = {"r": 8.0, "x": 0.0, "lH": None, "cF": None, "xBoundOhm": 1.6e-05}
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
+    assert "&lt;0.01600 mΩ no reactance measurable" in t or "<0.01600 mΩ no reactance measurable" in t, t
+    Zc.update(z1k=None, phase1k=None, at1k=None)
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imp = { results: " + json.dumps(res) + " }; return QA.tiles('imp');")))
+    assert t.count("1 kHz not in the sweep") == 3 and "—°" not in t, t
+    assert run(tmp, c, ctl, "return [QA.si(9.998e-07, 'F'), QA.si(0.9996, 'H'), QA.si(-4.7e-11, 'F'), QA.si(0, 'J')];") == ["1 µF", "1 H", "−47 pF", "0 J"]

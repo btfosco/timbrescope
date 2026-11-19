@@ -242,8 +242,10 @@ class LiveSession:
             if len(wl) != len(wr) or len(wl) < 16:
                 raise ValueError("a looped waveform is the same length on both channels, 16 frames or more")
             qa._check_ceiling(wl, wr, periodic=True)                 # the loop's peak between its samples too
+            plays = ("L" if np.any(wl) else "") + ("R" if np.any(wr) else "")
+            qa._need_outputs(plays)                                  # only the outputs the hookup names (NotArmed)
             peak = float(max(signals.true_peak_of(wl), signals.true_peak_of(wr)))      # the loop's true peak
-            self._wave = (wl, wr, waveform_hz, tone_dbv, ("L" if np.any(wl) else "") + ("R" if np.any(wr) else ""))
+            self._wave = (wl, wr, waveform_hz, tone_dbv, plays)
             self._tone = (waveform_hz or 0.0, tone_dbv if tone_dbv is not None else 0.0, self._wave[4] or "L")   # "something plays"
             self._out_range = qa.output_range_for(peak * qa.out_scale)
         elif tone_hz is not None:
@@ -262,6 +264,7 @@ class LiveSession:
             raise ValueError("channels is 'L', 'R' or 'LR'")
         peak = np.sqrt(2) * 10 ** (tone_dbv / 20)
         self.qa._check_ceiling(np.array([peak, -peak]))   # NotArmed or AboveCeiling, before anything changes
+        self.qa._need_outputs(channels)                   # NotArmed on an output the hookup doesn't name
         # Round to the FFT Off: the exact frequency (tuning a notch wants it; the analysis reads a tone between bins)
         f = signals.bin_centred(tone_hz, self.fs, self.block) if self.round_to_bin else float(tone_hz)
         return f, float(tone_dbv), channels
@@ -414,13 +417,18 @@ class LiveSession:
             elif c[0] == "range":
                 if c[1] != self.qa.input_range:
                     self._end_for(("range", c[1]))
-        if self._tone is not None and not self.qa.armed and not g.silent:
-            self._tone = None                            # disarmed from outside: fade out at once
+        if self._tone is not None and not self._may_play() and not g.silent:
+            self._tone = None                            # disarmed from outside (or re-armed for other outputs): fade out at once
             g.quiet()
         if stopping:                                     # whatever was ending already: stopping always fades out
             self._ending = True
             if not g.silent:
                 g.quiet()
+
+    def _may_play(self) -> bool:
+        """Armed, and for every output what should play is on (the outputs arm() was given: the hookup's)."""
+        plays = self._wave[4] if self._wave is not None else self._tone[2] if self._tone is not None else ""
+        return bool(self.qa.armed) and all(c in getattr(self.qa, "armed_channels", "LR") for c in plays)
 
     def _end_for(self, what) -> None:
         with self._lock:
@@ -443,9 +451,9 @@ class LiveSession:
         g = self._gen
         g.new_segment()
         self._ending = False
-        if self._wave is not None and qa.armed:
+        if self._wave is not None and self._may_play():
             g.play_loop(*self._wave)                     # a looped waveform, faded in
-        elif self._tone is not None and qa.armed:
+        elif self._tone is not None and self._may_play():
             g.tone(*self._tone)                          # fade in from silence
         depth = stream_depth(fs)
         st = qa.transport.open_stream(depth)

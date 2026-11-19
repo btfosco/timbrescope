@@ -777,6 +777,14 @@ def test_the_command_line_s_readings_say_what_passed_what_failed_and_a_marginal_
     c.confirm_hookup(by="the test")
     c.run("thd", wait=True)
     c.set(limits={"thd": -60})
+    # limits off (the default): the run's verdict isn't in force, so no grade is printed, as the window shows none
+    # (api-06-b7-1)
+    assert c.readings("thd")["verdict"]["limitsOn"] is False
+    code, out = cli("readings", "thd")
+    lines = [x.strip() for x in out.splitlines()]
+    assert code == 0 and not {"PASS", "FAIL", "MARGINAL"} & set(lines), out
+    assert not [x for x in lines if x.startswith("THD+N, limit ")], out
+    c.set(limits={"on": True})
     # the own limit passes and a limit on Gain fails: the Gain rule is named as failed, THD+N's own limit as passed
     c.set_limit_rules([{"meas": "thd", "reading": "Gain", "min": 3}])
     code, out = cli("readings", "thd")

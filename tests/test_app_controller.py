@@ -77,7 +77,7 @@ def test_a_run_its_results_and_both_kinds_of_change(ctl):
     rid = j["runIds"][0]
     r = ctl.results("thd")
     assert r["runId"] == rid and r["results"]["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
-    assert r["verdict"]["metric"] == "THD+N" and r["changes"] == {"run": [], "applied": [], "limits": False}
+    assert r["verdict"]["metric"] == "THD+N" and r["changes"] == {"run": [], "applied": [], "limits": False, "extras": False}
     assert not ctl.status()["armed"]                                    # disarmed after the run
     out = ctl.patch_settings({"thd": {"win": "Flat top", "fft": 8192}})
     ch = out["changes"]["thd"]
@@ -86,7 +86,7 @@ def test_a_run_its_results_and_both_kinds_of_change(ctl):
     ctl.revert("thd", "applied")
     assert ctl.settings["thd"]["win"] == "Hann" and ctl.results("thd")["results"]["window"] == "Hann"
     ctl.revert("thd", "run")
-    assert ctl.settings["thd"]["fft"] == 16384 and ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False}
+    assert ctl.settings["thd"]["fft"] == 16384 and ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False, "extras": False}
     with pytest.raises(ApiError) as e:
         ctl.patch_settings({"thd": {"level": 3}})
     assert e.value.code == "invalid_setting"
@@ -106,6 +106,25 @@ def test_changes_say_when_the_limits_moved_since_the_run_on_show(ctl):
     ctl.patch_settings({"limits": {"on": not ctl.settings["limits"]["on"]}})
     assert ctl.all_changes()["thd"]["limits"] is True
     assert ctl.all_changes()["noise"]["limits"] is False                # nothing on show: nothing to compare with
+
+def test_changes_say_when_what_analysis_takes_beside_the_page_s_settings_moved_since_the_run_on_show(ctl):
+    # audit consistency-02-b6-1: the user weighting curve and the bench's mains frequency aren't the page's own settings,
+    # yet the page analyses its run on show with today's: `extras` says when they differ from the run's kept ones, so
+    # the window gives the runs list's verdict for it only while it is still the page's
+    confirm(ctl)
+    finish(ctl, ctl.run("thd"))
+    assert ctl.all_changes()["thd"]["extras"] is False
+    ctl.set_user_weighting("Raised", [[10.0, 80.0], [100000.0, 80.0]])
+    ch = ctl.all_changes()["thd"]
+    assert ch["extras"] is True and ch["applied"] == [] and ch["limits"] is False
+    assert ctl.results("thd")["changes"]["extras"] is True
+    finish(ctl, ctl.run("thd"))                                        # a run made with it: nothing moved since
+    assert ctl.all_changes()["thd"]["extras"] is False
+    mains = ctl.settings["noise"]["mains"]
+    ctl.patch_settings({"noise": {"mains": 60.0 if float(mains) == 50.0 else 50.0}})
+    assert ctl.all_changes()["thd"]["extras"] is True
+    assert ctl.all_changes()["noise"]["extras"] is False               # nothing on show: nothing to compare with
+
 
 def test_a_sequence_with_verdicts(ctl):
     confirm(ctl)
@@ -147,7 +166,7 @@ def test_live_mode(ctl):
             break
         time.sleep(0.02)
     assert got["channels"]["L"]["fundamental"] == pytest.approx(-12.0, abs=0.05)
-    assert ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False}       # live applies every change at once
+    assert ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False, "extras": False}       # live applies every change at once
     kept = ctl.live_keep()
     assert kept["id"].startswith("r") and ctl.results("thd")["runId"] == kept["id"]
     ctl.patch_settings({"path": {"chan": "Left"}})                      # a new hookup: live stops
@@ -1429,7 +1448,9 @@ def test_a_step_recorded_after_the_last_round_keeps_its_marginal_grade_in_each_e
     last: a run that passes inside its margin reads marginal in every round, and each round counts it."""
     c = _amp_series(tmp_path)
     try:
-        # a limit on the noise run's DC that every run passes inside its margin: each noise run is marginal
+        # a limit on the noise run's DC that every run passes inside its margin: each noise run is marginal (limits on:
+        # a step graded with them off has no verdict in force, and counts neither way)
+        c.patch_settings({"limits": {"on": True}})
         c.set_limit_rules([{"meas": "noise", "reading": "DC", "min": -1000, "max": 1000, "margin": 5000}])
         levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
             {"id": "a", "label": "0.5 V", "short": "0.5 V", "volts": 0.5}, {"id": "b", "label": "1 V", "short": "1 V", "volts": 1.0}]}}
@@ -3848,12 +3869,65 @@ def test_a_project_s_limit_that_fails_its_check_is_left_out_alone_and_the_window
     err = ctl.state()["error"]
     assert "Limit 2" in err and "Level & distortion" in err and "THD+N" not in err
     assert any("Limit 2" in e["text"] for e in ctl.log())
-    # a setup the same: the limit that fails is listed, the others are applied
+    # a setup: the limit that fails is listed, and the list in force stays (api-f02-b7-1)
     su = ctl.setup()
     su["moreLimits"] = {"rules": [{"meas": "nothing"}, dict(good, max=-70)], "curves": {}}
     r = ctl.apply_setup(su)
     assert any(x.startswith("limits on readings: Limit 1") for x in r["ignored"])
-    assert [r["max"] for r in ctl.settings["moreLimits"]["rules"]] == [-70]
+    assert [r["max"] for r in ctl.settings["moreLimits"]["rules"]] == [-60]
+
+
+def test_a_project_at_another_rate_still_says_in_the_window_what_was_left_out(ctl):
+    """api-f02-b7-2, api-f02-b7-3: a project opened at another sample rate connected the analyzer again, and that cleared
+    the error saying which limits were left out (only the log said it); the line also ended '..' and joined '.;'."""
+    import json as _json
+    good = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -60}
+    bad = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": 5, "max": 1}
+    path = ctl.session.path
+    ctl.close_project()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["moreLimits"] = {"rules": [good, bad], "curves": {"fr": {"points": [[20, 1, -1], [30, 0, 0]]}}}
+    data["settings"]["analyzer"]["rate"] = 96000
+    f.write_text(_json.dumps(data))
+    ctl.new_project("Other")
+    assert ctl.qa.connected and ctl.qa.sample_rate == 48000
+    ctl.open_project(str(path))
+    assert ctl.qa.connected and ctl.qa.sample_rate == 96000
+    err = ctl.state()["error"]
+    assert err and err.startswith("Left out of this project's settings, as they couldn't be used: ")
+    assert "Limit 2" in err and "limit curve of Frequency response" in err
+    assert ".." not in err and ".;" not in err and err.endswith(".")
+
+
+def test_a_setup_s_refused_limit_or_limit_curve_leaves_the_one_in_force(ctl):
+    """api-f02-b7-1: a setup whose limit curve, or one of its limits on readings, failed its check took the one in force
+    with it: frequency response runs were then graded against no curve, and a setup whose only limit was refused left
+    none."""
+    good1 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -200.0}
+    good2 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": -400.0}
+    bad = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": 5, "max": 1}
+    curve = {"name": "c", "points": [[20, -1, 1], [20000, -1, 1]]}
+    ctl.set_limit_rules([good1, good2])
+    ctl.set_limit_curve("fr", curve)
+    su = ctl.setup()
+    su["moreLimits"] = {"rules": [bad], "curves": {}}
+    r = ctl.apply_setup(su)
+    assert any("Limit 1" in x for x in r["ignored"]) and any("in force stay" in x for x in r["ignored"])
+    ml = ctl.settings["moreLimits"]
+    assert [(x["min"], x["max"]) for x in ml["rules"]] == [(None, -200.0), (-400.0, None)]
+    assert ml["curves"] == {}                          # the setup says no curve, and that one is applied
+    ctl.set_limit_curve("fr", curve)
+    su["moreLimits"] = {"rules": [good1, bad], "curves": {"fr": {"points": [[20, 1, -1], [30, 0, 0]]}}}
+    r = ctl.apply_setup(su)
+    assert any("limit curve of Frequency response" in x for x in r["ignored"])
+    ml = ctl.settings["moreLimits"]
+    assert [(x["min"], x["max"]) for x in ml["rules"]] == [(None, -200.0), (-400.0, None)]
+    assert [p[:3] for p in ml["curves"]["fr"]["points"]] == curve["points"]
+    # one with nothing refused is applied as it is
+    su["moreLimits"] = {"rules": [good1], "curves": {}}
+    assert ctl.apply_setup(su)["ignored"] == []
+    assert len(ctl.settings["moreLimits"]["rules"]) == 1 and ctl.settings["moreLimits"]["curves"] == {}
 
 
 def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
@@ -3969,3 +4043,20 @@ def test_what_a_setup_carries_beside_the_settings_is_checked_and_a_damaged_proje
     finally:
         c.shutdown()
         srv.stop()
+
+
+def test_a_new_project_starts_with_limits_off_their_figures_kept(tmp_path):
+    """Limits start off in each new project (the help's word), their figures carried over; a template keeps its own."""
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("first")
+        c.patch_settings({"limits": {"on": True, "noise": -112.0}})
+        c.new_project("x")
+        assert c.settings["limits"]["on"] is False and c.settings["limits"]["noise"] == -112.0
+        c.patch_settings({"limits": {"on": True, "thd": -90.0}})
+        c.save_template("graded")
+        c.patch_settings({"limits": {"on": False}})
+        c.new_project("from the template", template="graded")
+        assert c.settings["limits"]["on"] is True and c.settings["limits"]["thd"] == -90.0
+    finally:
+        c.shutdown()

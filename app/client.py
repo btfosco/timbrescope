@@ -851,12 +851,31 @@ def _num(x) -> str:
     return f"{x:.{max(0, 2 - math.floor(math.log10(abs(x))))}f}"
 
 
+def _num_up(x) -> str:
+    """A top as _num says it, rounded up, as a bound is: -110.585 is -110, not -111."""
+    x = float(x)
+    if x == 0 or not math.isfinite(x):
+        return _num(x)
+    dp = max(0, 2 - math.floor(math.log10(abs(x))))
+    return _num(math.ceil(x * 10 ** dp - 1e-9) / 10 ** dp)
+
+
+def _shown(x, value):
+    """A verdict's value for its line: the reading as shown where the verdict gives it (one figure, or "lo to hi"), else
+    the value."""
+    if not x or x[0] is None:
+        return value
+    return f"{_num(x[0])} to {_num_up(x[1])}" if len(x) > 1 else x[0]
+
+
 def _row_unit(rows, name: str) -> str:
-    """The unit at the end of a reading's row (its left channel, else its right): 'dB' of '-103.0 dB'."""
+    """The unit at the end of a reading's figure (its left channel, else its right): 'dB' of '-103.0 dB', of
+    '-113.9 to -110.5 dB (17 of 24 products under the noise)' and of '-78.5 dB (< -76.7 dB with what is under the
+    noise)': the words after a comma or in brackets are not the figure's."""
     for row in rows or []:
         if row and row[0] == name:
             for cell in row[1:3]:
-                words = str(cell).split(",")[0].split()
+                words = str(cell).split(",")[0].split(" (")[0].split()
                 if len(words) >= 2:
                     try:
                         float(words[-1].replace("−", "-"))
@@ -867,16 +886,20 @@ def _row_unit(rows, name: str) -> str:
 
 def _verdict_lines(v, rows) -> List[str]:
     """The readings command's verdict: the grade (PASS, MARGINAL or FAIL), then what decided it: the measurement's own
-    limit, each rule read with its state, the limit curve, and each rule not read. No verdict: nothing."""
-    if not v:
+    limit, each rule read with its state, the limit curve, and each rule not read. No verdict, or one graded with the
+    limits off (limitsOn false: the window, the runs list and the report show no grade for it): nothing."""
+    if not v or v.get("limitsOn") is False:
         return []
     out = ["FAIL" if not v.get("pass") else "MARGINAL" if v.get("marginal") else "PASS"]
-    chans = lambda vals, unit: " (" + ", ".join(f"{c} {_num(vals[c])}" for c in ("L", "R") if c in vals) + (f" {unit}" if unit else "") + ")" if vals else ""
+    chans = lambda vals, unit: " (" + ", ".join(f"{c} {vals[c] if isinstance(vals[c], str) else _num(vals[c])}" for c in ("L", "R") if c in vals) + (f" {unit}" if unit else "") + ")" if vals else ""
     own = v["own"] if "own" in v else v.get("pass")        # with rules or a curve beside it, the verdict keeps its own apart
     if own is not None and v.get("limit") is not None:
         unit = _row_unit(rows, v.get("metric"))
+        # an IMD read as a range (products under the noise) is said as one: its top alone is no reading (engine.imd_shown)
+        shown = v.get("shown") or {}
+        vals = {c: _shown(shown.get(c), y) for c, y in (v.get("values") or {}).items()}
         out.append(f"{v.get('metric')}, limit {_num(v['limit'])}{' ' + unit if unit else ''}: {'pass' if own else 'fail'}"
-                   + chans(v.get("values") or {}, unit))
+                   + chans(vals, unit))
     names = {row[0] for row in rows or [] if row}
     unread = []
     for x in v.get("more") or []:

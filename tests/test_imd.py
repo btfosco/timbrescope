@@ -1293,6 +1293,108 @@ def test_the_imd_reading_row_gives_a_range_with_the_products_under_the_noise():
     assert row[1:] == ["-117.1 to -111.4 dB (12 of 24 products under the noise)", "-117.1 dB"]
 
 
+def _ranged(mode="Single"):
+    """An SMPTE result whose products are partly under the noise: L -113.93 to -110.585 dB, R -114.401 to -110.826."""
+    chans = {}
+    for c, lo, hi in (("L", -113.93, -110.585), ("R", -114.401, -110.826)):
+        chans[c] = {"imd": lo, "imdMax": hi, "productsRead": 24, "productsSeen": 7, "bound": -111.7, "floor": -124.5,
+                    "worst": lo, "worstMax": hi, "best": None, "bestUnder": hi}
+    return {"meas": "imd", "std": "SMPTE", "mode": mode, "kind": "Sidebands", "channels": chans,
+            "steps": [{"dbv": -15.0, "L": chans["L"], "R": chans["R"]}] * (1 if mode == "Single" else 2)}
+
+
+def test_the_cli_verdict_line_names_the_unit_of_an_imd_read_as_a_range():
+    """The readings command's verdict took the last word of the IMD row as its unit: 'IMD, limit -100 noise): pass (L
+    -111, R -111 noise))' and 'Worst IMD, limit -100 noise): fail (...)' since the rows grew a bracket."""
+    from app import client as CL
+    for mode, metric in (("Single", "IMD"), ("Sweep", "Worst IMD")):
+        r = _ranged(mode)
+        if mode == "Sweep":
+            r["channels"]["L"].update(worst=-78.5, worstMax=-76.7)
+        rows = readings_rows("imd", r)
+        assert "(" in next(x for x in rows if x[0] == metric)[1]
+        lines = CL._verdict_lines({"metric": metric, "limit": -100.0, "values": {"L": -110.0, "R": -110.0}, "pass": True}, rows)
+        assert lines[1].startswith(f"{metric}, limit -100 dB: pass (") and lines[1].endswith(" dB)"), lines
+
+
+def test_a_graded_imd_read_as_a_range_is_said_as_that_range_never_its_top_alone():
+    """The tile and the readings say 'L -113.9 to -110.5 dB'; the verdict grades by the top, and the report's grade line
+    said 'IMD L -110.6 / R -110.8 dB', the series table '-110.6 dB' (graded or not) and the readings command
+    '(L -111, R -111 dB)': the top as a bare figure nothing read, and rounded inward. Each says the range, the top
+    rounded up as the readings round it; where the products under the noise add less than 0.5 dB, the figure read."""
+    from app import client as CL
+    from app import report as RP
+    r = _ranged()
+    v = E.verdict("imd", r, {"imd": -100.0})
+    assert v["values"] == {"L": -110.585, "R": -110.826} and v["pass"]          # graded by the top, as it was
+    g = dict(RP.grade("imd", v), measurement="imd", runId="r0001")
+    line = RP._grade_line(g)
+    assert "IMD L −113.9 to −110.5 / R −114.4 to −110.8 dB, limit −100 dB" in line and "−110.6" not in line, line
+    assert RP._figure({"meas": "imd", "results": r, "verdict": v}) == ("IMD", "−113.9 to −110.5 dB")
+    assert RP._figure({"meas": "imd", "results": r, "verdict": None}) == ("IMD", "−113.9 to −110.5 dB")
+    lines = CL._verdict_lines(v, readings_rows("imd", r))
+    assert lines[1] == "IMD, limit -100 dB: pass (L -114 to -110, R -114 to -110 dB)", lines
+    # a sweep: the worst read to the most the steps can be
+    w = _ranged("Sweep")
+    w["channels"]["L"].update(worst=-78.5, worstMax=-76.7)
+    v = E.verdict("imd", w, {"imd": -100.0})
+    assert not v["pass"] and v["values"]["L"] == -78.5
+    assert "Worst IMD L −78.5 to −76.7 / R" in RP._grade_line(dict(RP.grade("imd", v), measurement="imd", runId="r0002"))
+    # products under the noise that add under 0.5 dB: the figure the readings show, not the top it is graded by
+    t = _ranged()
+    t["channels"]["L"]["imdMax"] = t["channels"]["R"]["imdMax"] = -113.7
+    v = E.verdict("imd", t, {"imd": -100.0})
+    assert v["values"]["L"] == -113.7 and next(x for x in readings_rows("imd", t) if x[0] == "IMD")[1] == "-113.9 dB"
+    assert RP._figure({"meas": "imd", "results": t, "verdict": v}) == ("IMD", "−113.9 dB")
+    # a reading with nothing under the noise: the verdict as it always was, no `shown`
+    n = _ranged()
+    for c in "LR":
+        n["channels"][c].update(imdMax=None, productsSeen=24)
+    v = E.verdict("imd", n, {"imd": -100.0})
+    assert "shown" not in v and RP._figure({"meas": "imd", "results": n, "verdict": v}) == ("IMD", "−113.9 dB")
+
+
+def test_the_csv_step_table_gives_beside_each_step_s_imd_the_most_it_can_be(tmp_path):
+    """imd2-8 (the CSV): the step table's 'L IMD dB' held the seen sum alone, -117.058 from 2 of 24 products where the
+    step's IMD was -113.4 and its top -106.5. Beside it, 'IMD at most dB': imdMax; the figure where nothing was left
+    under the noise; the bound where nothing was seen."""
+    r = _ranged("Sweep")
+    r["steps"] = [{"dbv": -20.0, "L": dict(r["channels"]["L"], imd=-117.058, imdMax=-106.53), "R": dict(r["channels"]["R"], imdMax=None)},
+                  {"dbv": -15.0, "L": dict(r["channels"]["L"], imd=None, imdMax=-111.7), "R": None}]
+    write_csv(tmp_path / "imd.csv", "imd", {"id": "r0001", "created": "now", "results": r, "settings": ST.defaults()})
+    table = list(csv.reader(open(tmp_path / "imd.csv", encoding="utf-8")))
+    k = next(i for i, row in enumerate(table) if row and row[0] == "step")
+    head, one, two = table[k], table[k + 1], table[k + 2]
+    at = {name: head.index(name) for name in ("L IMD dB", "L IMD at most dB", "R IMD dB", "R IMD at most dB")}
+    assert at["L IMD at most dB"] == at["L IMD dB"] + 1
+    assert (one[at["L IMD dB"]], one[at["L IMD at most dB"]]) == ("-117.058", "-106.53")
+    assert (one[at["R IMD dB"]], one[at["R IMD at most dB"]]) == ("-114.401", "-114.401")
+    assert (two[at["L IMD dB"]], two[at["L IMD at most dB"]]) == ("", "-111.7")
+
+
+def test_the_report_s_imd_curve_draws_beside_the_products_seen_the_most_each_step_can_be():
+    """imd2-8 (the report's graph): the IMD sweep drawn in a report gave the seen sum alone. Where a step is a range, a
+    faint line beside it gives each step's top; a sweep with none is drawn as it was."""
+    pytest.importorskip("matplotlib")
+    from app import plots
+    import matplotlib.pyplot as plt
+    r = _ranged("Sweep")
+    r["steps"] = [{"dbv": -20.0 + 5 * k, "L": dict(r["channels"]["L"], imd=-117.058 + k, imdMax=-106.53 + k, level=-10.0 + 5 * k),
+                   "R": None} for k in range(3)]
+    for keep in (True, False):
+        if not keep:
+            for st in r["steps"]:
+                st["L"]["imdMax"] = None
+        fig, ax = plt.subplots()
+        plots.draw(ax, "imd", r, ST.defaults())
+        tops = [ln for ln in ax.get_lines() if "products under the noise" in str(ln.get_label())]
+        plt.close(fig)
+        if keep:
+            assert len(tops) == 1 and list(tops[0].get_ydata()) == [-106.53, -105.53, -104.53]
+        else:
+            assert not tops
+
+
 def _swept(qa_kw=None, fake_kw=None, session=None, **g):
     fake = FakeAnalyzer(**(fake_kw or {"wiring": {"IN L": "OUT L±", "IN R": "OUT R±"}, **(qa_kw or {})}))
     qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
@@ -1337,6 +1439,35 @@ def test_where_imd_reaches_1pct_is_refined_by_halving():
     lv = [st["dbv"] for st in r["steps"]]
     assert lv == sorted(lv) and max(lv) <= max(planned) + 1e-9
     assert len(lv) == 16 + x["refined"] and all(min(planned) < v < max(planned) for v in lv if v not in planned)
+
+
+def test_no_step_refining_1pct_plays_past_the_load_s_rating():
+    """A device whose gain rises 3 dB at the sweep's last step put that step past the load's 0.6 W rating (the sweep
+    stopped after it), and the steps refining where IMD reaches 1 % played between it and the step before: four more
+    blocks past the rating before the check after the run. None plays past it after the first, and the crossing is
+    the two steps' levels."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.98)
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=8.0, loadWatts=0.6)
+    s["imd"].update(std="SMPTE", mode="Sweep", fft=32768, floor="Off", **{"from": -30.0, "to": -6.0, "step": 2.0})
+    part, _ = E.parts_limit(s)
+    tops, play = [], qa.record_waveform
+
+    def expanding(n, left=None, right=None, **kw):
+        x = left if left is not None else right
+        fake.dut_gain = 10 ** ((23.0 if float(np.max(np.abs(x))) > 0.30 else 20.0) / 20)
+        rec = play(n, left=left, right=right, **kw)
+        tops.append(E.recorded_top_dbv([rec.left, rec.right], qa.sample_rate))
+        return rec
+    qa.record_waveform = expanding
+    raw = I.acquire(E.Ctx(qa, s))
+    past = [k for k, t in enumerate(tops) if t is not None and t > part + 0.1]
+    assert past == [len(tops) - 1] and raw.meta["refined"] == 0, (tops, raw.meta["refined"])
+    x = I.analyse(raw, s)["channels"]["L"]["levelAt1pct"]
+    assert x["between"] is not None and x["refined"] == 0, x
 
 
 def test_where_imd_reaches_1pct_says_never_and_over():

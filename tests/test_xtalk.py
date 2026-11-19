@@ -11,6 +11,7 @@ from app import engine as E
 from app import settings as ST
 from app import xtalk as X
 from qa403 import QA403
+from qa403 import measure as M
 from qa403.fake import FakeAnalyzer
 
 
@@ -143,8 +144,11 @@ def test_stepped_tones_are_moved_off_the_mains_and_bounds_carry_the_threshold():
     for d in ("LR", "RL"):
         D = r["directions"][d]
         assert D["counted"] == 0 and D["worst"] is None and D["boundMax"] is not None
-        for fl, b, need in zip(D["floor"], D["bound"], [X.SEEN] * len(D["floor"])):
-            assert b == pytest.approx(fl + 10 * math.log10(1 + need), abs=0.11)
+        tests = len(r["directions"]["LR"]["f"]) + len(r["directions"]["RL"]["f"])
+        for hz, fl, b in zip(D["f"], D["floor"], D["bound"]):
+            # the threshold on the floor, widened for the floor's own scatter
+            need, widen = X.need(hz, 48000, 16384, tests), X.allowance(hz, 48000, 16384)
+            assert b == pytest.approx(fl + 10 * math.log10((1 + need) * widen), abs=0.11)
         assert D["boundMax"] >= max(x for x in D["floor"] if x is not None) + 5.9
     assert r["channels"]["L"]["under"] == r["directions"]["LR"]["boundMax"]
     # one direction leaking at a few tones: the worst is the worse of the counted leak and the highest uncounted bound
@@ -223,11 +227,19 @@ def test_the_schema_hands_out_the_iso_series_the_server_plays(tmp_path):
         ctl.shutdown()
 
 
+SYN_N = 32768                                                                    # the synthetic records' length (the gate's floor bins)
+
+
+def _syn_bound(hz, floor, tests=8):
+    """An uncounted synthetic tone's bound against a driven 1: its floor with the threshold and the scatter allowance on."""
+    return floor * (1 + X.need(hz, 48000, SYN_N, tests)) * X.allowance(hz, 48000, SYN_N)
+
+
 def _synthetic(monkeypatch, table, f=(316.4, 632.8, 1259.8, 2519.5), lr=None):
     """A stepped result from a table of (power less floor, floor) per (array, tone), so the readings are exact: the
     driven arrays (LL, RR) hold 1, the listening ones (LR, RL) 2."""
     monkeypatch.setattr(X, "_tone", lambda x, hz, fs: table[(int(round(float(x[0]))), hz)])
-    arr = lambda k, n: np.full((n, 16), float(k), dtype=np.float32)
+    arr = lambda k, n: np.full((n, SYN_N), float(k), dtype=np.float32)
     fl = {"L": list(lr if lr is not None else f), "R": list(f)}
     raw = E.Raw("xtalk", 48000, {"LL": arr(1, len(fl["L"])), "LR": arr(2, len(fl["L"])), "RR": arr(1, len(fl["R"])), "RL": arr(2, len(fl["R"]))},
                 {"dbv": 0.0, "drive": None, "steps": {c: [{"f": hz, "input_range": 0, "overloaded": False} for hz in fl[c]] for c in "LR"},
@@ -248,7 +260,7 @@ def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_re
     r = _synthetic(monkeypatch, table)
     D = r["directions"]["LR"]
     assert D["db"][1] is None and D["db"][2] == pytest.approx(-126.55, abs=0.01)
-    assert D["bound"][1] == pytest.approx(-131.0, abs=0.1)
+    assert D["bound"][1] == pytest.approx(10 * math.log10(_syn_bound(632.8, fl)), abs=0.1)
     at = D["at1k"]
     assert at["db"] is None and at["bound"] and at["floor"] == pytest.approx(-126.55, abs=0.01)
     from app.readings import readings_rows
@@ -256,7 +268,7 @@ def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_re
     # channels-r1-2, r1-3: the bound is the counted reading, over the noise, so the words don't say the leak is under it;
     # and it is rounded up (outward), never to the tighter -127
     assert at["mixed"]
-    assert by["At 1 kHz, L→R / R→L"][0] == "< -126.5 dB (a bound: the leak at one tone beside it is below the noise)"
+    assert by["At 1 kHz, L→R / R→L"][0] == "< -126 dB (a bound: the leak at one tone beside it is below the noise)"
 
 
 def test_a_mark_between_two_uncounted_tones_says_below_the_noise_rounded_outward(monkeypatch):
@@ -265,7 +277,7 @@ def test_a_mark_between_two_uncounted_tones_says_below_the_noise_rounded_outward
     noise, and the mark is not flagged mixed."""
     fl = 10 ** (-140.0 / 10)
     table = {(1, hz): (1.0, 1e-20) for hz in (316.4, 632.8, 1259.8, 2519.5)}
-    b = 10 ** (-130.6 / 10) / (1 + X.SEEN)                                       # the floor whose bound (threshold on) is -130.6 dB
+    b = 10 ** (-130.6 / 10) / _syn_bound(632.8, 1.0)                              # the floor whose bound (threshold on) is -130.6 dB
     table.update({(2, 316.4): (1e-16, b), (2, 632.8): (1e-16, b), (2, 1259.8): (1e-16, b), (2, 2519.5): (10 ** (-110 / 10), fl)})
     r = _synthetic(monkeypatch, table)
     D = r["directions"]["LR"]
@@ -330,9 +342,11 @@ def test_a_worst_that_is_a_bound_keeps_its_less_than_in_the_reports_figure(monke
     table.update({(2, 316.4): (10 ** -10.3, 1e-14), (2, 632.8): (1e-9, 1e-9),           # the second under a high floor
                   (2, 1259.8): (10 ** -10.3, 1e-14), (2, 2519.5): (10 ** -10.3, 1e-14)})
     r = _synthetic(monkeypatch, table, F)
-    assert r["directions"]["LR"]["worst"] == {"hz": 632.8, "db": -81.0, "bound": True} and r["channels"]["L"]["worstIsBound"]
+    top = 10 * math.log10(_syn_bound(632.8, 1e-9))
+    assert r["directions"]["LR"]["worst"] == {"hz": 632.8, "db": round(top, 1), "bound": True} and r["channels"]["L"]["worstIsBound"]
     from app import report as RP
-    assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"}) == ("Worst crosstalk", "< −81.0 dB")
+    # a bound in whole dB, rounded up (outward)
+    assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"}) == ("Worst crosstalk", f"< −{-math.ceil(round(top, 1)):d} dB")
 
 
 def test_the_help_says_the_live_points_have_no_threshold():
@@ -687,3 +701,118 @@ def test_the_demo_push_pull_amp_s_hum_is_no_leak(tmp_path):
             assert D["worst"] is None or D["worst"]["bound"]
     finally:
         c.shutdown()
+
+
+# -- The stepped gate, the bound and the places (channels2-11, channels2-15) -------------------------------------------------
+
+def _tones_on_noise(rng, k, blocks, n=512, over_db=None):
+    """X._tone's (power less floor, floor) for `blocks` records of white noise at bin k, vectorised (the odds depend on
+    k, not the record's length), with a tone `over_db` over the lobe's noise at a random phase where given; and the
+    tone's own lobe power (the truth), in the same units."""
+    w = M.window("hann", n)
+    t = np.arange(n)
+    x = rng.normal(0.0, 1.0, (blocks, n))
+    truth = 0.0
+    if over_db is not None:
+        unit = np.abs(np.fft.rfft(np.cos(2 * np.pi * 100 * t / n) * w)) ** 2
+        truth = 5 * n * float(np.mean(w ** 2)) * 10 ** (over_db / 10)        # the lobe's noise, times over
+        a = math.sqrt(truth / unit[98:103].sum())
+        x = x + a * np.cos(2 * np.pi * k * t / n + rng.uniform(0, 2 * np.pi, (blocks, 1)))
+    x = x - x.mean(axis=1, keepdims=True)
+    pwr = np.abs(np.fft.rfft(x * w, axis=1)) ** 2
+    raw = pwr[:, max(k - 2, 1):k + 3].sum(axis=1)
+    beside = np.concatenate([pwr[:, max(1, k - 19):max(1, k - 3)], pwr[:, k + 4:k + 20]], axis=1)
+    noise = 5 * np.median(beside, axis=1) / math.log(2.0)
+    return np.maximum(raw - noise, 0.0), noise, truth
+
+
+def test_the_vectorised_tone_is_xtalks_own_and_the_gate_meets_its_rate():
+    """channels2-11: noise alone passed the fixed 9 dB gate once in 1,300 tones at bins 3-5 and once in 10,000 above
+    bin 22, whatever the tones a run read. The gate is set for its rate from the floor's bins at the tone: built for
+    1e-3 a tone, 100,000 blocks of noise pass it no more often than that (99.9 % binomial), at bins 3, 10 and 100."""
+    rng = np.random.default_rng(20261119)
+    n, fs = 512, 48000
+    w = M.window("hann", n)
+    for k in (3, 10, 100):
+        for _ in range(300):
+            x = rng.normal(0.0, 1e-6, n)
+            pv, nv = X._tone(x, k * fs / n, fs)
+            scale = (n / 2) ** 2 * 2 * np.mean(w ** 2)                        # M.spectrum's scaling of |rfft|^2
+            xx = x - x.mean()
+            pwr = np.abs(np.fft.rfft(xx * w)) ** 2 / scale
+            raw = pwr[max(k - 2, 1):k + 3].sum()
+            beside = np.concatenate([pwr[max(1, k - 19):max(1, k - 3)], pwr[k + 4:k + 20]])
+            noise = 5 * np.median(beside) / math.log(2.0)
+            assert nv == pytest.approx(noise, rel=1e-9) and pv == pytest.approx(max(raw - noise, 0.0), rel=1e-9, abs=1e-30)
+        need = X._need(X.floor_bins(k * fs / n, fs, n), 1)                    # one tone tested: TONE_FALSE, 1e-3
+        hits = 0
+        for _ in range(5):
+            pv, nv, _ = _tones_on_noise(rng, k, 20000, n)
+            hits += int((pv > need * nv).sum())
+        expect = 1e-3 * 100000
+        assert hits <= expect + 3.29 * math.sqrt(expect), (k, hits)
+        if k == 100:                                                          # 32 bins: the model is exact there
+            assert hits >= expect - 3.29 * math.sqrt(expect), (k, hits)
+
+
+def test_noise_alone_counts_a_tone_in_at_most_one_stepped_run_in_a_thousand():
+    """channels2-11: FFT 8192, noise alone at the listening input: 0.8 % of runs printed a crosstalk figure with the
+    third-octave list (20 tones each way, from bin 3), 2.4 % with 6 an octave before the mains rule thinned it (ruling
+    4 asks 0.1 %). 1,000 seeded runs expect 1 now and 8 before; at most 3 are allowed."""
+    fs, n = 48000, 8192
+    s = ST.validate_patch(ST.defaults(), {"xtalk": {"fft": n, "pts": "ISO3", "level": 0.0}})
+    g = s["xtalk"]
+    pts = E.distinct_bins(E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf"), fs, n)
+    pts, moved, _ = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
+    from qa403 import signals
+    tones = [signals.bin_centred(f, fs, n) for f in pts]
+    t = np.arange(n) / fs
+    driven = np.stack([np.sqrt(2) * np.sin(2 * np.pi * f * t) for f in tones]).astype(np.float32)
+    sigma = 10 ** (-113.0 / 20) * math.sqrt((fs / 2) / 19980.0)
+    meta = {"dbv": 0.0, "drive": None, "steps": {d: [{"f": f, "input_range": 6, "overloaded": False} for f in tones] for d in "LR"},
+            "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR", "moved": moved,
+            "retaken": [], "retakenDriven": [], "missing": []}
+    rng = np.random.default_rng(7)
+    hit = 0
+    for _ in range(1000):
+        arrays = {"LL": driven, "RR": driven, "LR": rng.normal(0, sigma, driven.shape).astype(np.float32),
+                  "RL": rng.normal(0, sigma, driven.shape).astype(np.float32)}
+        r = X.analyse(E.Raw("xtalk", fs, arrays, meta), s)
+        hit += any(r["directions"][d]["counted"] for d in ("LR", "RL"))
+    assert hit <= 3, hit
+
+
+def test_a_leak_near_the_gate_stays_under_its_printed_bound():
+    """channels2-15: a leak 9-11 dB over the lobe's noise stood over the printed '<' in 7.7 to 9.1 % of blocks (the bound
+    was the floor x 8, the floor's own scatter left out). Widened for it, the truth stands over it in at most 0.1 %."""
+    rng = np.random.default_rng(5)
+    n, fs, k, blocks = 512, 48000, 100, 20000
+    f = k * fs / n
+    need, widen = X.need(f, fs, n, 30), X.allowance(f, fs, n)                # the defaults: 15 tones each way
+    slack = 3.29 * math.sqrt(1e-3 * blocks)
+    for over in (9.0, 10.0, 11.0):
+        pv, nv, truth = _tones_on_noise(rng, k, blocks, n, over)
+        broken = int(((pv <= need * nv) & (truth > nv * (1 + need) * widen)).sum())
+        assert broken <= 1e-3 * blocks + slack, (over, broken)
+
+
+def test_a_reading_near_its_floor_prints_to_whole_db(monkeypatch):
+    """channels2-15: a reading 10 dB over its floor scatters +/-2 dB (95 %) and was printed to 0.1 dB; one 20 dB over
+    keeps its decimal."""
+    F = (316.4, 632.8, 1259.8, 2519.5)
+    fl = 1e-13                                                                  # -130 dB against the driven tone
+    table = {(1, hz): (1.0, 1e-20) for hz in F}
+    table.update({(2, 316.4): (1e-16, 1e-15), (2, 632.8): (1e-16, 1e-15), (2, 1259.8): (10 ** (-111.37 / 10), fl), (2, 2519.5): (10 ** (-119.64 / 10), fl)})
+    r = _synthetic(monkeypatch, table, F)
+    D = r["directions"]["LR"]
+    assert D["db"][3] == pytest.approx(-119.64, abs=0.01) and D["dp"][3] == 0     # 10.4 dB over its floor: whole dB
+    assert D["db"][2] == pytest.approx(-111.37, abs=0.01) and D["dp"][2] == 1     # 18.6 dB over: 0.1 dB
+    table[(2, 1259.8)] = (1e-16, 1e-15)                                         # now the near one is the worst
+    r = _synthetic(monkeypatch, table, F)
+    D = r["directions"]["LR"]
+    assert D["worst"]["dp"] == 0 and "L→R -120 dB at 2.52 kHz" in r["summary"], r["summary"]
+    from app.readings import readings_rows
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
+    assert by["Worst, L→R / R→L"][0] == "-120 dB"
+    from app import report as RP
+    assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"})[1] == "−120 dB"

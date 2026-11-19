@@ -182,6 +182,9 @@ class Job:
         # the step now running leaves its limit to the project, whose noise limit is the other quantity: a level in dBV
         # where the step grades the S/N, or an S/N floor where it grades the level (_recipe_step_setup): not graded
         self.limit_unfit = False
+        # Show limits (limits.on) as it was when the run started: a step that leaves its limit to the project is graded
+        # against the project's limits only while they were shown
+        self.limits_on0 = False
         # the device's gain as the job's steps read it, in the order they read it: {load, hz, gain} (ohms, 0 for none; the
         # frequency read at; dB, the channel with more), a probe's reading kept whether or not its level could be reached
         # (_gain_so_far)
@@ -508,7 +511,7 @@ class LiveBench:
         drive = E.drive_of(self.meas, s) if tone else None       # raises MeasureError before anything plays
         kw = {}
         if tone:
-            self.qa.arm(E.arm_dbv(self.meas, s), output=ST.wiring(s["path"])["out"])
+            self.qa.arm(E.arm_dbv(self.meas, s), output=ST.wiring(s["path"])["out"], channels=self.ctl.hookup_outputs(s))
             kw = dict(tone_hz=tone[0], tone_dbv=tone[1], channels=tone[2], round_to_bin=g.get("round", "On") == "On")   # live honours Round Off
         self.qa.input_wiring = ST.wiring(s["path"])["in"]
         E.set_bench(self.qa, s)
@@ -1971,25 +1974,37 @@ class Controller:
         curve = lambda x: (x.get("curves") or {}).get(m) if isinstance(x.get("curves"), dict) else None       # noqa: E731
         return rules(mn) != rules(mt) or curve(mn) != curve(mt)
 
+    def _extras_moved(self, snap: Optional[dict]) -> bool:
+        """Whether what analysis takes beside the page's own settings (ANALYSIS_EXTRAS: the user weighting curve, the
+        response correction, the loudspeaker; and the bench's mains frequency) differs now from what was kept with the
+        run on show (`snap`, its settings). The runs list's figure and verdict were worked out with the kept ones."""
+        if not snap:
+            return False
+        if any(self.settings.get(k) != snap.get(k) for k in ANALYSIS_EXTRAS):
+            return True
+        return (self.settings.get("noise") or {}).get("mains") != (snap.get("noise") or {}).get("mains")
+
     def all_changes(self) -> dict:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
         so in `recipe` ("Set by the recipe “Line stage”, step 2"), and offers no Undo in the window. `limits`: true when
         the limits it is graded against have moved since that run was kept (_limits_moved), so the runs list's verdict
-        for it is not the page's."""
+        for it is not the page's. `extras`: true when what analysis takes beside the page's settings has (_extras_moved),
+        so neither are its figure and verdict."""
         out = {}
         fz = self.frozen
         for m in ST.MEASUREMENTS:
             if self.live is not None and self.live.meas == m:
-                out[m] = {"run": [], "applied": [], "limits": False}     # live applies every change at once
+                out[m] = {"run": [], "applied": [], "limits": False, "extras": False}     # live applies every change at once
             elif fz is not None and fz["meas"] == m:
                 # live's view held after a stop is on show: it isn't analysed again, so every change since it stopped
                 # is for the next run (and for Keep, which keeps it with the settings it stopped with)
                 ch = ST.changes(m, self.settings, fz["settings"])
-                out[m] = {"run": ch["run"] + ch["applied"], "applied": [], "limits": False}
+                out[m] = {"run": ch["run"] + ch["applied"], "applied": [], "limits": False, "extras": False}
             else:
                 snap = self._snapshot(m)
                 out[m] = ST.changes(m, self.settings, snap)
                 out[m]["limits"] = self._limits_moved(m, snap)
+                out[m]["extras"] = self._extras_moved(snap)
                 if self.recipe_set:
                     for item in out[m]["run"] + out[m]["applied"]:
                         by = self.recipe_set.get((item["group"], item["key"]))
@@ -2097,6 +2112,12 @@ class Controller:
     def hookup_holds(self, settings: Optional[dict] = None) -> bool:
         """(the lock held) Whether the confirmed hookup is the one these settings (the page's, by default) need."""
         return self.hookup is not None and self.hookup["key"] == self.hookup_key_of(self.settings if settings is None else settings)
+
+    @staticmethod
+    def hookup_outputs(s: dict) -> str:
+        """The outputs the hookup a set of settings needs names, as hookup_lines_of words them ("L", "R" or "LR"): those
+        Channels that play gives, and OUT L alone on the impedance jig. The driver is armed for these and no other."""
+        return "L" if s["session"]["dut"] == "jig" else ST.wiring(s["path"])["channels"]
 
     @staticmethod
     def hookup_lines_of(s: dict) -> List[str]:
@@ -2432,7 +2453,7 @@ class Controller:
                 if E.needs_tone(m, snap):
                     if E.peak_level(m, snap) > E.arm_dbv(m, snap):
                         raise E.MeasureError(f"Above the {E.arm_dbv(m, snap):+.1f} dBV ceiling at the device.")
-                    qa.arm(E.arm_dbv(m, snap), output=w["out"])
+                    qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
                 self._demo_jig(qa, snap)
                 _reach_reset(qa)                       # what this pass's every block reaches (the parts checks read it)
                 try:
@@ -3445,6 +3466,7 @@ class Controller:
             # the load on the bench as the hookup confirmed it: the job keeps its own record from here (L2)
             job.bench_load = float(self.settings["session"].get("load") or 0.0) if self.settings["session"]["dut"] == "device" else 0.0
             job.checked = (clean, copy.deepcopy(self.settings))     # what the check above worked from: again for another order
+            job.limits_on0 = bool(self.settings["limits"]["on"])
             job.expect, job.expect_key, job.presets_seen = expect, tuple(plan), seen
             n = int(self.session.data.get("recipeRunCount", 0)) + 1
             self.session.data["recipeRunCount"] = n
@@ -5435,7 +5457,8 @@ class Controller:
         run failed its limit, true if every graded run passed, None with no verdict; marginal: true where it passed and a
         run passed inside its margin; summary: its run's, or each level's in turn, "; " between; runs: every run id where
         there is more than one; checks: its runs' warnings ({level: warn or bad, text}, each once)}."""
-        vs = [r["verdict"] for r in rows if r.get("verdict") is not None]
+        # only a verdict in force counts (graded with limits on: LM.in_force); one graded with limits off is no verdict here
+        vs = [r["verdict"] for r in rows if LM.in_force(r.get("verdict"))]
         ok = None if not vs else all(bool(v.get("pass")) for v in vs)
         summary = "; ".join(r["summary"] for r in rows if r.get("summary")) if len(rows) > 1 else (rows[0].get("summary") if rows else None)
         checks: List[dict] = []
@@ -5537,7 +5560,7 @@ class Controller:
             other = 96000 if rate0 != 96000 else 48000
             self._stop_live_and_idle(None)             # a measurement: live stops and a view held from it goes, as for a run
             wiring = ST.wiring(self.settings["path"])["in"]
-            chans = ST.wiring(self.settings["path"])["channels"]     # only the outputs the hookup confirmed names play
+            chans = self.hookup_outputs(self.settings)               # only the outputs the hookup confirmed names play
             self._log("analyzer", f"Measuring the relock at {rate0 // 1000} kHz: the rate changed to {other // 1000} kHz and back, then THD+N read until steady.")
             self.connect(rate=other)
             self.connect(rate=rate0)
@@ -5546,7 +5569,7 @@ class Controller:
             if not self.hookup_info()["confirmed"]:
                 raise ApiError(409, "hookup_not_confirmed", "The hookup confirmation didn't survive the rate change: confirm it and try again.")
             self._bench_bare(qa)                           # the loopback: -10 dBV played as asked, read as heard
-            qa.arm(-10.0, output=ST.wiring(self.settings["path"])["out"])     # the tone: -10 dBV, as the hookup allows
+            qa.arm(-10.0, output=ST.wiring(self.settings["path"])["out"], channels=chans)     # the tone: -10 dBV, as the hookup allows
             stop = self._relocking = threading.Event()     # the analyzer busy; Outputs off and the hookup withdrawn set it
             self._bump()
         t0 = time.monotonic()                              # the readings without the lock: the rest of the app answers meanwhile
@@ -5643,9 +5666,9 @@ class Controller:
                 raise ApiError(409, "hookup_not_confirmed", "Confirm the hookup first, with the attenuator or divider alone in the loop and the device out.")
             qa = self._need_qa()                       # 409 not_connected with none, as a run says
             self._stop_live_and_idle(None)             # live and the tone between runs stop first, as for a run
-            w = ST.wiring(self.settings["path"])
+            w = dict(ST.wiring(self.settings["path"]), channels=self.hookup_outputs(self.settings))    # the outputs the hookup names
             self._bench_bare(qa)                       # the part is what is measured: the probe plays as asked, read as heard
-            qa.arm(self.PATH_PROBE_DBV, output=w["out"])
+            qa.arm(self.PATH_PROBE_DBV, output=w["out"], channels=w["channels"])
             try:
                 qa.set_input_range(6)
                 rec = qa.record(32768, tone_hz=self.PATH_PROBE_HZ, tone_dbv=self.PATH_PROBE_DBV, channels=w["channels"])
@@ -5856,7 +5879,7 @@ class Controller:
                     if rstep is not None and i in job.refer and pi != job.once_in.get(i):
                         # recorded once, in another round: that recording referred to this round's level (R3's second pass, (a))
                         verdict = self._refer_step(job, pi, i, rstep)
-                        if rstep["onFail"] == "stop" and verdict is not None and not verdict["pass"]:
+                        if rstep["onFail"] == "stop" and LM.in_force(verdict) and not verdict["pass"]:
                             with self.lock:
                                 self._stop_round(job, pi, i, rstep)
                         continue
@@ -5879,6 +5902,9 @@ class Controller:
                             snap.pop("moreLimits", None)
                         elif rstep is not None and job.limit_unfit:
                             snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
+                        elif rstep is not None and rstep["limit"] is None and not job.limits_on0:
+                            snap["limits"][m] = None       # the project's limits weren't shown when the run started: not graded
+                            snap.pop("moreLimits", None)
 
                     def progress(k, n, msg, m=m, i=i, of=of):
                         with self.lock:
@@ -5921,7 +5947,7 @@ class Controller:
                         with self.lock:                # the output range and the waits as this run is recorded with
                             self._driver_from(qa, snap)
                         if E.needs_tone(m, snap):
-                            qa.arm(E.arm_dbv(m, snap), output=w["out"])
+                            qa.arm(E.arm_dbv(m, snap), output=w["out"], channels=self.hookup_outputs(snap))
 
                         def pause(text, info, w=w, snap=snap):
                             job.answer = None
@@ -5979,7 +6005,8 @@ class Controller:
                         # a step marked marginal false is graded pass or fail only
                         verdict = None if cut else LM.grade(m, results, snap["limits"], snap.get("moreLimits"),
                                                             marginal=rstep is None or rstep.get("marginal") is not False)
-                        failed_any = failed_any or (verdict is not None and not verdict["pass"])
+                        # a failed verdict in force (graded with limits on) only: a stop is at a step that failed its limit
+                        failed_any = failed_any or (LM.in_force(verdict) and not verdict["pass"])
                         with self.lock:
                             extra = {"analyzer": raw.meta["analyzer"]}
                             if job.kind == "sequence":
@@ -6136,6 +6163,7 @@ class Controller:
         """Silence the outputs and wait for the person at the bench (POST /jobs/{id}/continue), or a cancel. `rearm`:
         the outputs are allowed again afterwards (a pause inside a measurement; between measurements each arms itself)."""
         armed_to = qa.ceiling_dbv if qa.ceiling_dbv is not None else ST.CEILING_DBV
+        armed_on = getattr(qa, "armed_channels", "LR")          # and the outputs it was armed for, the same again after
         qa.disarm()
         with self.lock:
             job.prompt_n += 1
@@ -6158,7 +6186,7 @@ class Controller:
                 raise _HookupLost("The hookup was withdrawn or changed while the measurement waited: nothing more "
                                   "was played. Confirm the hookup and run it again.")
         if rearm:
-            qa.arm(armed_to, output=out_wiring)
+            qa.arm(armed_to, output=out_wiring, channels=armed_on)
 
     def continue_job(self, jid: str, by: Any = None, answer: Optional[str] = None, prompt: Any = None) -> dict:
         """The person at the bench did what the waiting job asked (only they can say so). by: who said so, and how; without
@@ -6643,7 +6671,7 @@ class Controller:
             level = float(d["generatorDbv"])
         try:
             E.set_bench(self.qa, self.settings)
-            self.qa.arm(E.arm_dbv("thd", self.settings), output=w["out"])
+            self.qa.arm(E.arm_dbv("thd", self.settings), output=w["out"], channels=self.hookup_outputs(self.settings))
             self.idle = self.qa.live(block=8192, tone_hz=float(g["freq"]), tone_dbv=level, channels=w["channels"], queue_blocks=1)
         except (QA403Error, ValueError):
             self.idle = None
@@ -7967,10 +7995,10 @@ class Controller:
         self.alerts.clear()                            # the last project's clipping and drops: its runs, not this one's
         if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
+        self._analyzer_follows(a_old)                  # first: connecting again at the project's rate clears the error
         if left and self.error is None:                # said in the window too, not only in the log
             self.error = (f"Left out of this project's settings, as {'it' if len(left) == 1 else 'they'} couldn't be used: "
-                          + "; ".join(left) + ".")
-        self._analyzer_follows(a_old)
+                          + "; ".join(x.rstrip(".") for x in left) + ".")
         self._bump()
 
     def _error_is_analyzers(self) -> bool:
@@ -8054,6 +8082,19 @@ class Controller:
             # is listed, not applied, and what was in force stays
             checked, refused = self._checked_extras(setup)
             ignored += refused
+            ml_in, ml_new = setup.get("moreLimits"), checked.get("moreLimits")
+            if ml_new is not None:
+                # a limit curve refused leaves the one in force for that page; the limits on readings go as one list, so
+                # one of them refused leaves the list in force as it is (applying the rest would grade by a list nobody
+                # wrote, losing the one in force with the refused one)
+                was = self.settings.get("moreLimits") or {}
+                for k in (ml_in.get("curves") or {}):
+                    if k not in ml_new["curves"] and k in (was.get("curves") or {}):
+                        ml_new["curves"][k] = copy.deepcopy(was["curves"][k])
+                if len(ml_new["rules"]) != len(ml_in.get("rules") or []):
+                    ml_new["rules"] = copy.deepcopy(was.get("rules") or [])
+                    ignored.append("limits on readings: the setup's limits on readings were not applied, as one couldn't "
+                                   "be used: the ones in force stay")
             for k, v in checked.items():
                 self.settings[k] = v
             moved = {k for k in checked if checked[k] != extras.get(k)}
@@ -8251,7 +8292,8 @@ class Controller:
                 tpl = self.store.templates().get(template)
                 if tpl is None:
                     raise ApiError(404, "no_template", f"No template {template!r}.")
-            patch = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name)}
+            # Limits start off in a new project (their figures carry over); a template puts its own back below
+            patch = {"session": dict(ST.defaults()["session"], **(fields or {}), name=name), "limits": {"on": False}}
             if isinstance(fields, dict) and "kind" in fields:
                 self._check_kind(fields["kind"], None)
             try:

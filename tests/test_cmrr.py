@@ -117,7 +117,10 @@ def test_the_floor_is_a_bound_with_the_threshold_on_it_and_tones_leave_the_mains
     pd, _ = CM._tone(raw.arrays["L1"][0].astype(float), st["f"], fs)
     pc, nc = CM._tone(raw.arrays["L2"][0].astype(float), st["f"], fs)
     plain = (10 * math.log10(pd) - st["dbv"]) - (10 * math.log10(nc) - (st["dbv"] + r["cmDriveDb"]))
-    assert r["graph"]["L"]["floor"][0] == pytest.approx(plain - 10 * math.log10(1 + CM.SEEN), abs=0.11)
+    tests = len(raw.meta["steps"]) * len(raw.meta.get("channels") or "LR")
+    from app import xtalk as XT
+    widen = (1 + XT.need(st["f"], fs, n, tests)) * XT.allowance(st["f"], fs, n)   # the threshold and the floor's scatter
+    assert r["graph"]["L"]["floor"][0] == pytest.approx(plain - 10 * math.log10(widen), abs=0.11)
     raw2, r2, _, s2 = run(cmrr_db=80.0, start=40.0, stop=90.0, pts="6")      # tones around 60 Hz: the mains multiple is left
     assert raw2.meta["moved"] or raw2.meta["dropped"]
     assert all(abs(st["f"] / (raw2.fs / int(s2["cmrr"]["fft"])) - h) >= E.MAINS_CLEAR_BINS
@@ -125,8 +128,9 @@ def test_the_floor_is_a_bound_with_the_threshold_on_it_and_tones_leave_the_mains
 
 
 def test_at_marks_interpolate_between_tones_and_the_gate_is_nine_db():
-    """A96: 'At 1 kHz' was the 1.25 kHz tone; A95: a tone counts 9 dB clear of its floor."""
-    assert CM.SEEN == 7.0
+    """A96: 'At 1 kHz' was the 1.25 kHz tone; A95, channels2-11: a tone counts clear of its floor by Crosstalk's gate."""
+    from app import xtalk as XT
+    assert XT.TONE_FALSE == 1e-3                                                # the gate: one noise-made tone in a thousand runs
     raw, r, asked, s = run(cmrr_db=80.0)                                        # one tone an octave: no tone at 1 kHz itself
     L = r["channels"]["L"]
     at = L["at1k"]
@@ -145,19 +149,21 @@ def test_a_mark_between_a_counted_tone_and_an_uncounted_one_holds_the_counted_re
     table = {(1, f): (1.0, 1e-14) for f in F}
     table.update({(2, 316.4): (5e-13, 1e-13), (2, 632.8): (5e-13, 1e-13), (2, 1259.8): (1e-11, 1e-13), (2, 2519.5): (4e-11, 1e-13)})
     monkeypatch.setattr(CM, "_tone", lambda x, f, fs: table[(int(round(float(x[0]))), f)])
-    arr = lambda k: np.full((len(F), 16), float(k), dtype=np.float32)
+    arr = lambda k: np.full((len(F), 32768), float(k), dtype=np.float32)
     raw = E.Raw("cmrr", 48000, {"L1": arr(1), "L2": arr(2)},
                 {"channels": "L", "dbv": 0.0, "steps": [{"f": f, "dbv": 0.0, "range1": 0, "range2": 0, "overloaded": False} for f in F],
                  "out_wiring": "unbalanced", "in_wiring": "balanced", "cm_drive_db": 0.0, "load_ohms": 0.0, "moved": [],
                  "method": "Balanced source", "passes": 2, "retaken": [], "missing": []})
     r = CM.analyse(raw, ST.defaults())
-    assert r["graph"]["L"]["cmrr"][:3] == [None, None, 110.0] and r["graph"]["L"]["floor"][1] == 121.0
+    from app import xtalk as XT
+    b = 130.0 - 10 * math.log10((1 + XT.need(632.8, 48000, 32768, 4)) * XT.allowance(632.8, 48000, 32768))
+    assert r["graph"]["L"]["cmrr"][:3] == [None, None, 110.0] and r["graph"]["L"]["floor"][1] == pytest.approx(b, abs=0.06)
     at = r["channels"]["L"]["at1k"]
     assert at["db"] is None and at["floor"] == 110.0
     # channels-r1-2: the bound is the counted reading, so the words don't say the leak at 1 kHz is under the noise
     assert at["mixed"]
     assert [row for row in readings_rows("cmrr", r) if row[0] == "At 1 kHz"] == [
-        ["At 1 kHz", "more than 110.0 dB (a bound: the leak at one tone beside it is below the noise)", "—"]]
+        ["At 1 kHz", "more than 110 dB (a bound: the leak at one tone beside it is below the noise)", "—"]]
 
 
 def test_a_mark_bound_from_a_counted_reading_is_rounded_down(monkeypatch):
@@ -168,7 +174,7 @@ def test_a_mark_bound_from_a_counted_reading_is_rounded_down(monkeypatch):
     table.update({(2, 2519.5): (5e-13, 1e-13), (2, 5021.5): (5e-13, 1e-13), (2, 10025.4): (10 ** (-110.59 / 10), 1e-13),
                   (2, 19998.0): (4e-12, 1e-13)})
     monkeypatch.setattr(CM, "_tone", lambda x, f, fs: table[(int(round(float(x[0]))), f)])
-    arr = lambda k: np.full((len(F), 16), float(k), dtype=np.float32)
+    arr = lambda k: np.full((len(F), 32768), float(k), dtype=np.float32)
     raw = E.Raw("cmrr", 48000, {"L1": arr(1), "L2": arr(2)},
                 {"channels": "L", "dbv": 0.0, "steps": [{"f": f, "dbv": 0.0, "range1": 0, "range2": 0, "overloaded": False} for f in F],
                  "out_wiring": "unbalanced", "in_wiring": "balanced", "cm_drive_db": 0.0, "load_ohms": 0.0, "moved": [],
@@ -177,7 +183,7 @@ def test_a_mark_bound_from_a_counted_reading_is_rounded_down(monkeypatch):
     at = r["channels"]["L"]["at10k"]
     assert at["db"] is None and at["mixed"] and at["floor"] == pytest.approx(110.59, abs=0.001)
     row = [x for x in readings_rows("cmrr", r) if x[0] == "At 10 kHz"][0]
-    assert row[1].startswith("more than 110.5 dB (a bound")
+    assert row[1].startswith("more than 110 dB (a bound")                         # whole dB, rounded down (outward)
 
 
 def test_the_summary_names_each_input():

@@ -846,6 +846,7 @@ def test_a_noise_step_graded_on_its_s_n_never_takes_the_project_s_noise_level_fo
     device), and reads no limit. Where the page grades the S/N too, the project's limit is an S/N floor, and is taken."""
     c = _demo(tmp_path, dut="none")
     confirm(c)
+    c.patch_settings({"limits": {"on": True}})                            # the project's limits shown: taken where they fit
     snr = {"name": "Noise as S/N", "meas": "noise", "settings": {"noise": {"grade": "S/N against the reference", "snrRef": 0.0}}}
     r = c.save_recipe({"name": "S/N, the project's limit", "steps": [snr]})
     j, _ = through(c, c.run_recipe(r["id"], show=False))
@@ -1128,3 +1129,74 @@ def test_a_series_whose_step_needs_other_wiring_rewires_once_after_the_rounds(tm
     assert [(r["pass"], r["step"], c.run_record(r["runId"])["settings"]["path"]["chan"]) for r in j["results"]] == [
         (0, 0, "Both"), (0, 2, "Both"), (1, 0, "Both"), (1, 2, "Both"), (1, 1, "Left")]
     c.shutdown()
+
+
+def test_a_quick_check_with_limits_off_grades_nothing(tmp_path):
+    """A step that leaves its limit to the project is graded only while the project's limits are shown: Quick check on a
+    fresh project (Show limits off, the analyzer-class figures) gives no verdict, counts nothing passed or failed, and its
+    card reads No limit, as every page shows the same runs."""
+    c = _demo(tmp_path, "Line stage")
+    c.patch_settings({"session": {"load": 10000.0}})
+    assert c.settings["limits"]["on"] is False
+    confirm(c)
+    j, _ = through(c, c.run_recipe("quick", show=False))
+    assert j["state"] == "done" and j["results"]
+    assert all(r["verdict"] is None for r in j["results"]), [r["verdict"] for r in j["results"]]
+    kept = c.recipe_runs()[-1]
+    assert kept["passed"] == 0 and kept["failed"] == 0 and all(s["pass"] is None for s in kept["steps"])
+    assert c.settings["limits"]["on"] is False
+    c.shutdown()
+
+
+def test_a_step_without_its_own_limit_is_graded_while_limits_were_on_at_the_start(tmp_path):
+    """With Show limits on as the run starts, a step that leaves its limit to the project is graded against it (the
+    simulated line stage fails THD+N -100 dB); with it off, step 2 has no verdict although step 1's own limit turned
+    Show limits on."""
+    c = _demo(tmp_path, "Line stage")
+    c.patch_settings({"session": {"load": 10000.0}})
+    confirm(c)
+    thd = {"thd": {"drive": "Generator", "level": -10.0}}
+    r = c.save_recipe({"name": "Own then project's", "session": {"dut": "device"}, "steps": [
+        {"name": "Own limit", "meas": "thd", "limit": -20, "settings": thd},
+        {"name": "Project's limit", "meas": "thd", "settings": thd}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    assert j["results"][0]["verdict"]["pass"] is True and j["results"][1]["verdict"] is None
+    assert c.settings["limits"]["on"] is True                              # step 1's own limit turned them on
+    c.patch_settings({"limits": {"thd": -100.0}})
+    one = c.save_recipe({"name": "Project's only", "session": {"dut": "device"}, "steps": [
+        {"name": "Project's limit", "meas": "thd", "settings": thd}]})
+    j, _ = through(c, c.run_recipe(one["id"], show=False))
+    v = j["results"][0]["verdict"]
+    assert v["pass"] is False and v["metric"] == "THD+N" and v["limit"] == -100.0
+    c.shutdown()
+
+
+def test_a_noise_step_s_own_limit_is_a_level_unless_its_settings_grade_the_s_n(tmp_path):
+    """A noise step's own limit is a level in dBV (as the creator shows it), whatever grade the page was left at; with
+    The limit grades set to the S/N in its settings it is an S/N floor in dB."""
+    assert RC.step_patch({"meas": "noise", "limit": -100}, ST.defaults())["noise"]["grade"] == "Level"
+    assert "noise" not in RC.step_patch({"meas": "noise", "limit": -100}, ST.defaults(), keep={"grade"})
+    assert "noise" not in RC.step_patch({"meas": "noise"}, ST.defaults())
+    c = _demo(tmp_path, dut="none")
+    confirm(c)
+    c.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": -46.0}})
+    r = c.save_recipe({"name": "Noise level", "steps": [{"name": "Noise", "meas": "noise", "limit": -100}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    v = j["results"][0]["verdict"]
+    assert v["metric"] == "Noise" and v["atLeast"] is False and v["limit"] == -100.0
+    assert c.settings["noise"]["grade"] == "Level"
+    r = c.save_recipe({"name": "Noise S/N", "steps": [{"name": "S/N", "meas": "noise", "limit": 85,
+                                                         "settings": {"noise": {"grade": "S/N against the reference"}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    v = j["results"][0]["verdict"]
+    assert v["metric"].startswith("S/N") and v["atLeast"] is True and v["limit"] == 85.0
+    c.shutdown()
+
+
+def test_the_help_names_wow_and_flutter_among_the_graded_measurements():
+    import json
+    from pathlib import Path
+    import app
+    h = json.loads((Path(app.__file__).resolve().parent / "ui" / "help.json").read_text(encoding="utf-8"))
+    topics = h.get("topics", h)
+    assert "Wow & flutter" in " ".join(topics["recipe_step"]["paras"])

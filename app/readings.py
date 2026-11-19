@@ -309,7 +309,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             pair(rows, "Phase between the channels, R−L", r["match"].get("deg"), 1, "°")
         if r.get("crosstalk"):
             xt = r["crosstalk"]
-            rows.append(["Crosstalk L→R / R→L"] + [(_fmt(xt[d], 1, "dB") if xt.get(d) is not None else ("< " + _fmt(xt.get("floor" + d), 0, "dB") + ", below the listening input's noise") if xt.get("floor" + d) is not None else "—") for d in ("LR", "RL")])
+            # a reading to the places it carries (whole dB near its floor), a bound in whole dB rounded up
+            rows.append(["Crosstalk L→R / R→L"] + [(_fmt(xt[d], xt.get("dp" + d, 1), "dB") if xt.get(d) is not None else ("< " + _fmt(_outward(xt.get("floor" + d), 0, True), 0, "dB") + ", below the listening input's noise") if xt.get("floor" + d) is not None else "—") for d in ("LR", "RL")])
     elif m == "noise":
         if r.get("inputCondition"):
             rows.append(["Read with"] + [r["inputCondition"]] * 2)
@@ -477,11 +478,14 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         one = lambda label, v: rows.append([label, v, ""])            # noqa: E731
         one("|Z| at 1 kHz", _sig(Z.get("z1k"), "Ω")); one("  phase", _fmt(Z.get("phase1k"), 1, "°"))
         a = Z.get("at1k") or {}
-        one("  as R", _fmt(a.get("r"), 4, "Ω"))
-        one("  and L" if a.get("lH") else "  and C", (f"{a['lH'] * 1e3:.4g} mH" if a.get("lH") else f"{a['cF'] * 1e6:.4g} µF" if a.get("cF") else "—"))
+        one("  as R", _sig(a.get("r"), "Ω"))
+        if a.get("lH") or a.get("cF"):                                # to the figures the reading holds, its prefix after rounding
+            one("  and L" if a.get("lH") else "  and C", W.si(a["lH"], "H") if a.get("lH") else W.si(a["cF"], "F"))
+        else:                                                         # a reactance within its own noise is named neither
+            one("  and L or C", f"none measurable (|X| < {W.ohms(a['xBoundOhm'])})" if a.get("xBoundOhm") else "—")
         one("Lowest |Z|", _sig((Z.get("min") or {}).get("ohm"), "Ω") + " at " + _hz((Z.get("min") or {}).get("hz")))
         one("Highest |Z|", _sig((Z.get("max") or {}).get("ohm"), "Ω") + " at " + _hz((Z.get("max") or {}).get("hz")))
-        one("|Z| at 20 Hz", _fmt(Z.get("z20"), 4, "Ω")); one("|Z| at 20 kHz", _fmt(Z.get("z20k"), 4, "Ω"))
+        one("|Z| at 20 Hz", _sig(Z.get("z20"), "Ω")); one("|Z| at 20 kHz", _sig(Z.get("z20k"), "Ω"))
         one("Series resistor", _fmt(r.get("rs"), 1, "Ω"))
         if r.get("ts"):
             _driver_rows(rows, r["ts"])
@@ -532,13 +536,14 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if not x:
                 return "—"
             if x.get("db") is not None:
-                return _fmt(x.get("db"), 1, "dB")
+                return _fmt(x.get("db"), x.get("dp", 1), "dB")
             if x.get("mixed"):
-                return "more than " + _fmt(_outward(x.get("floor"), 1, False), 1, "dB") + " " + MIXED
+                return "more than " + _fmt(_outward(x.get("floor"), 0, False), 0, "dB") + " " + MIXED
             return "more than " + _fmt(_outward(x.get("floor"), 0, False) if key != "worst" else None, 0, "dB")
-        rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else "more than " + _fmt(x.get("floorWorst"), 0, "dB") if not x.get("worst") else
-                                         ("more than " + _fmt(x["worst"]["db"], 0, "dB") + " at " + _hz3(x["worst"]["hz"]) + " (a bound)") if x["worst"].get("bound")
-                                         else (_fmt(x["worst"]["db"], 1, "dB") + " at " + _hz3(x["worst"]["hz"])))(ch.get(c)) for c in "LR"])
+        # a rejection to the places it carries (whole dB near the floor); every bound in whole dB, rounded down
+        rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else "more than " + _fmt(_outward(x.get("floorWorst"), 0, False), 0, "dB") if not x.get("worst") else
+                                         ("more than " + _fmt(_outward(x["worst"]["db"], 0, False), 0, "dB") + " at " + _hz3(x["worst"]["hz"]) + " (a bound)") if x["worst"].get("bound")
+                                         else (_fmt(x["worst"]["db"], x["worst"].get("dp", 1), "dB") + " at " + _hz3(x["worst"]["hz"])))(ch.get(c)) for c in "LR"])
         for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
             if any((ch.get(c) or {}).get(key) for c in "LR"):
                 rows.append([label, cm("L", key), cm("R", key)])
@@ -596,15 +601,17 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             return {"eq": "", "le": "at most ", "ge": "more than "}.get(bound, "more than ") + v
         rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {W.ohms(r['loadOhms'])}" if r.get("loadOhms") else ""), out("L"), out("R")])
         both("  as a level", "dbv", 1, "dBV"); both("Input for it", "genDbv", 1, "dBV"); both("Gain there", "gain", 2, "dB")
+        # a rating into another load than the one connected: the comparison is of its voltage, named
+        against = f"  against the rated output's voltage ({r['ratedVoltsText']})" if r.get("ratedByVolts") and r.get("ratedVoltsText") else "  against the rated output"
         if any(pt(c).get("againstRatedDb") is not None for c in "LR"):
-            both("  against the rated output", "againstRatedDb", 2, "dB")
+            both(against, "againstRatedDb", 2, "dB")
         if r.get("burst"):
             b = r["burst"]
             rows.append([f"Burst output ({b['cyclesOn']} cycles" + (f" at {_hz(b['hz'])}" if b.get("hz") else "") + (f" after {b['cyclesBefore']} at −{b['downDb']:g} dB)" if b.get("cyclesBefore") else
                                                                     ", one an acquisition)"), out("L", "burst"), out("R", "burst")])
             rows.append(["Dynamic headroom"] + [_fmt(pt(c, "burst").get("headroomDb"), 2, "dB") for c in "LR"])
             if any(pt(c, "burst").get("headroomRatedDb") is not None for c in "LR"):
-                rows.append(["  against the rated output"] + [_fmt(pt(c, "burst").get("headroomRatedDb"), 2, "dB") for c in "LR"])
+                rows.append([against] + [_fmt(pt(c, "burst").get("headroomRatedDb"), 2, "dB") for c in "LR"])
         if r.get("mode") == "Across frequency":
             def bw(c, k, which="bandwidth"):
                 # an edge by what is known of it: beyond the sweep; unknown beyond where a limit (or a point only at most
@@ -625,7 +632,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if any(pt(c).get("ratedBandwidth") for c in "LR"):
                 def rbw(c, k):
                     return bw(c, k, "ratedBandwidth")
-                rows.append(["Power bandwidth (half the rated power), low"] + [rbw(c, "lo") for c in "LR"])
+                rows.append([(f"Power bandwidth (3 dB under the rated output's voltage, {r['ratedVoltsText']}), low"
+                              if r.get("ratedByVolts") and r.get("ratedVoltsText") else "Power bandwidth (half the rated power), low")]
+                            + [rbw(c, "lo") for c in "LR"])
                 rows.append(["Power bandwidth, high"] + [rbw(c, "hi") for c in "LR"])
             for p in r.get("points") or []:
                 rows.append([f"  at {_hz(p['f'])}"] + [(lambda x: "—" if not x or x.get("dbv") is None else
@@ -638,13 +647,16 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             v = (D.get(d) or {}).get(key) or {}
             if not v and key == "worst" and (D.get(d) or {}).get("boundMax") is not None:
                 # nothing counted anywhere: below the highest bound, as the summary says
-                return "< " + _fmt(D[d]["boundMax"], 0, "dB") + ", below the noise (a bound)"
+                return "< " + _fmt(_outward(D[d]["boundMax"], 0, True), 0, "dB") + ", below the noise (a bound)"
             if not v:
                 return "—"
+            # a reading to the places it carries (whole dB near its floor); every bound in whole dB, rounded up
+            if v.get("db") is not None and v.get("bound"):
+                return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (a bound: nothing counted stands over it)"
             if v.get("db") is not None:
-                return ("< " if v.get("bound") else "") + _fmt(v["db"], 1, "dB") + (" (a bound: nothing counted stands over it)" if v.get("bound") else "")
+                return _fmt(v["db"], v.get("dp", 1), "dB")
             if v.get("mixed"):
-                return "< " + _fmt(_outward(v.get("floor"), 1, True), 1, "dB") + " " + MIXED
+                return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + " " + MIXED
             return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + ", below the noise (a bound)"
         ends = r.get("ends")
         # the top: the series' last tone, named for what it was (16 kHz for ISO's 2/3 octaves), else 20 kHz as read
@@ -708,10 +720,24 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 return _fmt(w["td"], 1, "dB") + ", " + _hz(w["lo"]) + " to " + _hz(w["hi"])
             if any((ch.get(c) or {}).get("segments") for c in "LR"):
                 rows.append(["  products, the worst stretch between two tones", worst("L"), worst("R")])
+            if any((ch.get(c) or {}).get("hum") is not None for c in "LR"):
+                def hum(c):
+                    h = (ch.get(c) or {}).get("hum")
+                    if not h:
+                        return "—"
+                    if (ch.get(c) or {}).get("humLeft"):
+                        return "— (a line couldn't be taken out)"
+                    if h.get("dbv") is None:
+                        return "none above the noise"
+                    # within this of the figure 19 times in 20, the fit's own uncertainty (the frequency and level go together)
+                    return _fmt(h["dbv"], 1, "dBV") + (" ± " + _fmt(h["pm"], 1, "dB") if (h.get("pm") or 0) >= 0.1 else "")
+                rows.append(["Hum, the mains' multiples (taken out of the gaps)", hum("L"), hum("R")])
             both("Response, lowest against 1 kHz", "flatMin", 3, "dB"); both("Response, highest", "flatMax", 3, "dB")
             both("RMS level", "rms", 1, "dBV")
             if any((ch.get(c) or {}).get("snr") is not None for c in "LR"):
                 both("SNR, the tones over the noise with nothing playing", "snr", 1, "dB"); both("  that noise", "noiseOff", 1, "dBV")
+                if any((ch.get(c) or {}).get("humOff") is not None for c in "LR"):
+                    both("  hum with nothing playing (taken out of that noise)", "humOff", 1, "dBV")
             if r.get("crosstalk"):
                 def xt(d):
                     x = r["crosstalk"][d]
@@ -916,6 +942,14 @@ def _fr_rows(g: dict, r: Optional[dict] = None) -> list:
     return rows + [("analyzer delay", "included in the phase and the delays" if g.get("delay") == "Included" else "removed from the phase and the delays")]
 
 
+def device_words(sess: dict) -> str:
+    """A run's device under test in words, from its own settings.session: device, model, serial and tubes, or none for
+    a loopback check."""
+    if (sess or {}).get("dut") == "none":
+        return "none (loopback check)"
+    return ", ".join(str(x) for x in ((sess or {}).get(k) for k in ("device", "model", "serial", "tubes")) if x)
+
+
 def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) -> None:
     """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step), every
     reading, then every point of its graphs at full precision."""
@@ -933,6 +967,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                                       + "; every other reading at the analyzer's inputs, in its own unit")
         for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
                            ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
+                           ("device under test", device_words((rec.get("settings") or {}).get("session") or {})),
                            ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")),
@@ -1008,12 +1043,16 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                 w.writerow(row)
         elif m == "imd":
             w.writerow(["step", "level at its input dBV", "target at output dBV", "drawn at Hz", "tone 1 Hz", "tone 2 Hz"] + [f"{c} {k}" for c in "LR" for k in
-                       ("level dBV", "volts", "watts", "IMD dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV", "floor, generator off dB")])
+                       ("level dBV", "volts", "watts", "IMD dB", "IMD at most dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV",
+                        "floor, generator off dB")])
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["dbv"], st.get("target"), st.get("f"), st.get("f1", r.get("f1")), st.get("f2", r.get("f2"))]
                 for c in "LR":
                     x = st[c] or {}
-                    row += [x.get(k) for k in ("level", "volts", "watts", "imd", "d2", "d3", "tone1", "tone2", "floorOff")]
+                    # the IMD is the products seen: with some under the noise it is the least the step's IMD can be, and
+                    # beside it the most (imdMax: those under the noise at their gates; nothing seen, the bound)
+                    top = x.get("imdMax") if x.get("imdMax") is not None else x.get("imd")
+                    row += [x.get(k) for k in ("level", "volts", "watts", "imd")] + [top] + [x.get(k) for k in ("d2", "d3", "tone1", "tone2", "floorOff")]
                 w.writerow(row)
             last = r["steps"][-1] if r["steps"] else {}
             segs = {c: ((r.get("channels") or {}).get(c) or {}).get("segments") for c in "LR"}
