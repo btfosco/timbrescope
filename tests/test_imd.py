@@ -1581,3 +1581,19 @@ def test_npr_a_notch_wholly_near_mains_multiples_says_hum_can_t_be_told():
         assert nt["hz"] == 250.0 and nt["humUnknown"] and nt["mainsBinsOut"] == 0 and nt["bins"] == 5
     assert any(ch["level"] == "warn" and "the 250 Hz notch is 5 bins, every one within 4 of a 50 Hz multiple" in ch["text"]
                and "131072 points or more" in ch["text"] for ch in r["checks"])
+
+
+@pytest.mark.parametrize("std", ["Multitone", "NPR"])
+def test_the_floor_line_with_ac_coupled_inputs_lies_under_the_readings(std):
+    """imd2-16: the generator-off block isn't periodic; read with no window, the AC-coupled inputs' drift after the
+    signal stops leaked across the band and the grey line lay 22 to 26 dB over the readings. Through Hann it lies on
+    them, as with DC-coupled inputs."""
+    sweep = {"std": std, "mode": "Sweep", "from": -40.0, "to": 0.0, "step": 10.0, "fft": 65536, "range": 6}
+    ac, _ = run(qa_with(input_coupling_hz=0.4), **sweep)
+    dc, _ = run(qa_with(), **sweep)
+    assert len(ac["steps"]) == 5
+    for a, d in zip(ac["steps"], dc["steps"]):
+        x, y = a["L"], d["L"]
+        assert x["floorOff"] is not None and x["imd"] is not None
+        assert x["floorOff"] <= x["imd"] + 1.0, (std, a["dbv"], x["imd"], x["floorOff"])
+        assert abs(x["floorOff"] - y["floorOff"]) <= 1.0, (std, a["dbv"], x["floorOff"], y["floorOff"])
