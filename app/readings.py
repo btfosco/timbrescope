@@ -287,7 +287,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         made = {c: (ch.get(c) or {}).get("made") for c in "LR"}
         if any(made.values()):
             # bins too coarse to read the mains' multiples apart: hum and noise only together (humCoarse), the two apart a dash
-            coarse = any(made[c] and made[c].get("humCoarse") for c in "LR")
+            # (and so where the mains reads at the other nominal: humOther)
+            coarse = any(made[c] and (made[c].get("humCoarse") or made[c].get("humOther")) for c in "LR")
             for key, label in (("thd", "distortion"), ("hum", "hum"), ("noise", "noise")) + ((("humNoise", "hum and noise, not told apart"),) if coarse else ()):
                 rows.append([f"THD+N is made of: {label}"] + [
                     "—" if not made[c] or made[c]["share"].get(key) is None else f"{100 * made[c]['share'][key]:.0f} %" + (f" ({made[c][key]:.1f} dB)" if made[c].get(key) is not None else "")
@@ -342,7 +343,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             both("Hum (the mains and its multiples)", "hum", 1, "dBV"); both("Hiss (the rest)", "hiss", 1, "dBV")
             rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])
             rows.append(["Hum, peak to peak (unweighted, 10 Hz – 3 kHz)"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
-            rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name") or ("bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "—")) for c in "LR"])
+            rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name")
+                                              or (f"not read: the mains reads {round(ch[c]['humOther']):g} Hz, not the project’s {float(r.get('mains') or 0):g}" if (ch.get(c) or {}).get("humOther")
+                                                  else "bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "—")) for c in "LR"])
             if r.get("mainsHz"):
                 rows.append(["Mains frequency, as found", f"{r['mainsHz']:.3f} Hz", ""])
         for rng, v in (r.get("floors") or {}).items():

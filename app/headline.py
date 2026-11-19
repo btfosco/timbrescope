@@ -67,7 +67,9 @@ def _thd(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     made = worst.get("made")
     if made:
         share = made["share"][made["most"]]
-        what = {"thd": "distortion", "hum": "hum", "noise": "noise", "humNoise": "hum and noise (the bins too coarse to tell them apart)"}[made["most"]]
+        why = (f"the mains reads {round(made['humOther']):g} Hz, not the project’s {made['mains']:g}" if made.get("humOther") and made.get("mains")
+               else "the bins too coarse to tell them apart")
+        what = {"thd": "distortion", "hum": "hum", "noise": "noise", "humNoise": f"hum and noise ({why})"}[made["most"]]
         text += f": {'nearly all' if share > 0.9 else 'mostly' if share > 0.6 else 'the largest part'} {what}"
         if made["most"] == "thd":
             hs = [h for h in (worst.get("harmonics") or []) if h.get("dbc") is not None]
@@ -107,7 +109,11 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
             + (f", {det.lower()}" + (", highest" if r.get("qpRead") == "Highest" else "") if det and det != "RMS" else "")
             + (f", input-referred (less the {W.sig(ext_db, 4)} dB external gain)" if ext_db else ""))
     share = worst.get("humShare")
-    if share is not None:
+    other = next((c.get("humOther") for c in ch if c.get("humOther")), None)
+    if other:
+        # the mains read at the other nominal: the hum at the project's isn't the hum, and no share of it is given
+        text += f": the mains lines stand at {round(other):g} Hz, not the project’s {float(r.get('mains') or 0):g} (see the check)"
+    elif share is not None:
         if share > 0.5:
             text += f": {'nearly all' if share > 0.9 else 'mostly'} hum" + (f" ({worst['humKind']['name']})" if worst.get("humKind") else "")
         elif share > 0.05:
