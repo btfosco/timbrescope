@@ -388,7 +388,13 @@ class LiveSession:
             if c[0] == "tone":
                 _, t, rng = c
                 self._tone = t
-                if rng != self.qa.output_range:
+                if self._ending:
+                    # the segment is ending for a register change: the next one fades this tone in. Played now, it kept
+                    # the generator from going silent, so the segment never ended and the change never came. Its output
+                    # range goes with it, written even when it is the one in use, so the stream starts again.
+                    with self._lock:
+                        self._registers = [r for r in self._registers if r[0] != "out"] + [("out", rng)]
+                elif rng != self.qa.output_range:
                     self._end_for(("out", rng))
                 else:
                     g.tone(*t)
