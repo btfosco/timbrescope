@@ -1328,20 +1328,37 @@ class Controller:
         out["reconnecting"] = self.reconnecting()
         return out
 
+    @staticmethod
+    def _sounding(session) -> bool:
+        """A live session (live mode's, or the tone kept between runs) that is still streaming: one that has failed or
+        lost the analyzer has ended its thread and silenced the outputs, whether or not anyone has stopped it yet."""
+        return session is not None and bool(getattr(session, "running", False)) and getattr(session, "error", None) is None
+
     def _output_on(self) -> Optional[str]:
-        lv = self.live
-        if lv is not None and lv.probing and self.qa is not None and self.qa.armed:
+        """What the outputs are playing, in a few words, or None when they are silent. Read from what plays it: a
+        live session only while it streams, and a single acquisition while the driver has its block in flight (a block
+        already handed to the analyzer plays to its end after a Stop or a withdrawal, armed or not)."""
+        lv, qa = self.live, self.qa
+        if lv is not None and lv.probing and qa is not None and (qa.armed or getattr(qa, "playing", False)):
             return f"live · {lv.probing}"
-        if lv is not None and lv.session is not None and lv._tone(lv.settings):
+        if lv is not None and lv.error is None and self._sounding(lv.session) and lv._tone(lv.settings):
             f, dbv, ch = lv._tone(lv.settings)
             if lv.drive:
                 dbv = lv.drive["generatorDbv"]
             return f"live · {f:g} Hz · {dbv:+.1f} dBV · {ch}"
-        if self.idle is not None:
+        if self._sounding(self.idle):
             return "idle tone"
-        if self.job is not None and self.job.state in ("running", "waiting") and self.qa is not None and self.qa.armed:
-            return f"measuring · {ST.TITLES.get(self.job.step.get('measurement') or '', '')}"
-        if self._relocking is not None and self.qa is not None and self.qa.armed:
+        job = self.job
+        running = job is not None and job.state in ("running", "waiting")
+        if qa is not None and getattr(qa, "playing", False):
+            if running:
+                return f"measuring · {ST.TITLES.get(job.step.get('measurement') or '', '')}"
+            if self._relocking is not None:
+                return "relock · 1000 Hz · -10.0 dBV"     # the tone measure_relock plays
+            return "playing"
+        if running and qa is not None and qa.armed:     # between the blocks of a running job
+            return f"measuring · {ST.TITLES.get(job.step.get('measurement') or '', '')}"
+        if self._relocking is not None and qa is not None and qa.armed:
             return "relock · 1000 Hz · -10.0 dBV"         # the tone measure_relock plays
         return None
 
@@ -1797,13 +1814,13 @@ class Controller:
 
     def quit_question(self) -> Optional[str]:
         """What a person who closes the window or quits is asked first: while a job runs or waits at the bench, the
-        measurement's question; while live mode or the tone kept between runs plays, the tone's; None when quitting
-        would stop nothing. Read without the app's lock (the window's close asks on the main thread, which must never
+        measurement's question; while live mode or the tone kept between runs is still streaming, or a block still plays
+        out, the tone's (as status outputOn says); None when quitting would stop nothing. Read without the app's lock (the window's close asks on the main thread, which must never
         wait on a long call): a value a moment old is good enough to decide whether to ask."""
         job = self.job
         if job is not None and job.state in ("running", "waiting"):
             return self.QUIT_JOB_QUESTION
-        if self.live is not None or self.idle is not None:
+        if self._output_on() is not None:              # live or the tone between runs still streaming, or a block in flight
             return self.QUIT_TONE_QUESTION
         return None
 

@@ -361,7 +361,10 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 ## The analyzer
 
 - `GET /api/v1/status`: always `connected`, `demo`, `error` (the last error worth showing, or `null`), `outputOn` (what
-  is playing, in words, or `null`) and `reconnecting` (see [A lost analyzer](#a-lost-analyzer)). Before the analyzer
+  is playing, in words, or `null`: live mode or the tone kept between runs only while its stream runs, not once it has
+  failed or the analyzer is lost; a measurement's recording from when it is handed to the analyzer to its end, after a
+  Stop or a withdrawal of the hookup too, whatever `armed` says; between a running job's recordings, while its outputs
+  are armed) and `reconnecting` (see [A lost analyzer](#a-lost-analyzer)). Before the analyzer
   is connected, and once it is lost or let go, that is all: `{"connected": false, "demo": true, "error": null,
   "outputOn": null, "reconnecting": false}`. While connected it also has `serial`, `rate`, `inputRange` /
   `outputRange` (dBV), `armed`, `outputWiring` (`balanced` or `unbalanced` while the outputs are armed, else `null`),
@@ -602,7 +605,8 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   never refused without it.)
 - `POST /api/v1/hookup/revoke`: withdraw it (stops live mode and the idle tone). A job running or waiting is stopped at
   once: the outputs are disarmed, so nothing more plays (a block already streaming runs to its end, the analyzer can't
-  stop one part-way), and the job ends there, `cancelled`, with `cancelReason` "the hookup was withdrawn" (a repeat keeps
+  stop one part-way, and `outputOn` says so until it has; one still waiting for the inputs to settle is refused before
+  it starts), and the job ends there, `cancelled`, with `cancelReason` "the hookup was withdrawn" (a repeat keeps
   its last full pass as before; a run at every level tries no further round).
 
 The confirmation belongs to a `key` made of the wiring out and in, the channels that play, what's connected, the device,
@@ -1477,7 +1481,7 @@ the project): the noise on every input range (its noise step runs with `noise.fl
   two and holds the analyzer only: the rest of the API answers meanwhile, other calls that use the analyzer (a run,
   live, connecting, another project) are refused 409 `busy`, and `POST /outputs/off` or withdrawing the hookup (or a
   path setting that unconfirms it) stops it, the call then answering 409 `relock_stopped` with nothing kept. While its
-  tone plays, `outputOn` says `relock · 1000 Hz · -10.0 dBV`. A settings change meanwhile (to
+  tone plays (a reading under way when it is stopped plays to its end), `outputOn` says `relock · 1000 Hz · -10.0 dBV`. A settings change meanwhile (to
   `analyzer.relock` or anything else) never puts a wait after the rate change back while it reads: the readings time
   the clock with none, and the wait the settings ask for takes effect when it ends.
 - `GET /api/v1/results/noise`, `/results/thd` and `/results/xtalk` then carry `own`: `{what, unit, channels {L|R: {own, above, alone}},
@@ -2491,7 +2495,7 @@ continuously, and every block is analysed as a run would be, averaged over the l
   Frequency response by noise up to about three minutes; the job ends `cancelled` when it has, a
   Repeat `done`), live stops, and so does the tone kept between runs (`analyzer.idle` `Keep playing`). That tone also
   stops when `analyzer.idle` goes back to `Off`, when Level & distortion's signal, frequency or level changes, and when
-  the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, relock, outputOn}`: what it stopped (`relock` true when it stopped the relock's tone) and what still plays. Safe to call when nothing
+  the hookup lapses or is withdrawn. A relock being measured (`POST /analyzer/relock`) stops too, that call answering 409 `relock_stopped`. Returns `{job, live, idle, relock, outputOn}`: what it stopped (`relock` true when it stopped the relock's tone) and what still plays: a recording under way plays out, and `outputOn` names it (`measuring · <title>`) until it has ended. Safe to call when nothing
   plays.
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
@@ -2973,7 +2977,8 @@ analyzer: it drives the app over HTTP and reads the window's own page after each
   open is acted on when the dialog closes.
 - Asking before quitting: `GET /api/v1/quit/ask`, `POST /api/v1/quit/answer` `{answer}`. With the window, the red
   button, Cmd-W and Quit (the menu, Cmd-Q, the Dock) ask first while a job runs or waits at the bench, live mode plays,
-  or the tone kept between runs plays. The close is called off, the window comes to the front and the state's
+  or the tone kept between runs plays (as `outputOn` says: not once live or the tone has ended by itself, on an error
+  or a lost analyzer). The close is called off, the window comes to the front and the state's
   `quitAsk` becomes `{n, question}`, the question being "A measurement is running. Quit anyway? The outputs go silent
   and the run is kept as cancelled." (for a job) or "A tone is playing. Quit anyway? The outputs go silent." (live
   mode or the tone). The window puts it with two buttons, Quit and Keep running, and sends the answer: `{answer:

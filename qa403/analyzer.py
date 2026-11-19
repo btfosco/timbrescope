@@ -145,6 +145,9 @@ class QA403:
         # disarmed then, and stays refused (armed False, NotArmed with the words) until the caller sets it back to None,
         # which it does only once the hookup has been confirmed again: arm() alone doesn't clear it.
         self.input_over: Optional[dict] = None
+        # While a block with a signal is in flight (handed to the analyzer and not yet back): when it ends, on
+        # time.monotonic(); None otherwise. Disarming doesn't stop a block in flight: it plays to its end (see playing).
+        self._playing_until: Optional[float] = None
         self.output_wiring = "unbalanced"     # set by arm()
         if input_wiring not in WIRINGS:
             raise ValueError(f"input wiring {input_wiring!r}: choose one of {WIRINGS}")
@@ -501,6 +504,13 @@ class QA403:
     def armed(self) -> bool:
         return self.ceiling_dbv is not None and self.input_over is None
 
+    @property
+    def playing(self) -> bool:
+        """True while a block with a signal is in flight: handed to the analyzer and still playing. Disarming refuses
+        the next block but doesn't end this one, so only this says whether a single acquisition's signal is sounding
+        (a live session's is its own: LiveSession.running)."""
+        return getattr(self, "_playing_until", None) is not None
+
     def _inputs_read(self, peaks: Tuple[float, float]) -> bool:
         """After a block that played: an input past INPUT_PEAK_LIMIT_V disarms the output there and then (input_over).
         True when it did."""
@@ -608,10 +618,12 @@ class QA403:
         fs = self.sample_rate
         lead = signals.lead_frames(fs)
         freq = tone_hz
+        at_device = (out_l, out_r)
+        scale = self.out_scale
         if playing:
             self._no_playing()
             self._check_ceiling(out_l, out_r)
-            out_l, out_r = out_l * self.out_scale, out_r * self.out_scale       # volts on each leg, ahead of any attenuator
+            out_l, out_r = out_l * scale, out_r * scale                         # volts on each leg, ahead of any attenuator
             # the range from the waveform's true peak: a stimulus held to the ceiling on its samples still runs higher
             # between them, and the margin was set against samples
             self._set_output_range(self.output_range_for(float(max(signals.true_peak_of(out_l, periodic=False),
@@ -624,6 +636,16 @@ class QA403:
         self._sleep(self.settle_s - (self.clock() - self._input_changed_at))
         self.wait_for_clock()
         self.keepalive_if_due()
+        if playing:
+            # Again, right before it plays: the waits above can be seconds, and the output may have been disarmed (Outputs
+            # off, the hookup withdrawn), stopped by an input past its limit, or re-armed for something else meanwhile.
+            if self.input_over is not None:
+                raise NotArmed(self.input_over["words"])
+            if self.ceiling_dbv is None:
+                raise NotArmed("The output was disarmed while the analyzer waited to play: nothing played.")
+            if self.out_scale != scale:
+                raise NotArmed("The output's wiring or attenuator changed while the analyzer waited to play: nothing played.")
+            self._check_ceiling(*at_device)
         cal = self.calibration
         dac_r_db, dac_l_db = cal.dac_db[self.output_range]          # slot 0 (OUT R) takes the 'left' factor
         if self.capture_only:                          # zeros, whatever the calibration would make of silence
@@ -636,6 +658,8 @@ class QA403:
         told = self.on_capture
         if told is not None:
             told(len(out_l) / fs)                      # the block plays and records in real time: this long, near enough
+        if playing:
+            self._playing_until = time.monotonic() + len(out_l) / fs / self.pace
         try:
             data_in = self.transport.stream(data_out, stream_depth(fs)) if self.capture_only else self.transport.stream(data_out)
         except QA403Error:
@@ -643,6 +667,7 @@ class QA403:
                 self._after_failed_tone()
             raise
         finally:
+            self._playing_until = None
             if told is not None:
                 told(None)
         seconds = time.monotonic() - t0

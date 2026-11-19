@@ -559,3 +559,119 @@ def test_the_words_say_what_the_inputs_limit_keeps_to():
     pages = (root / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")
     assert 'data-kind="inputLimit"' in pages and "al.inputLimit.where" in pages
     assert Controller.ALERT_TEXT["inputLimit"].startswith("The analyzer's inputs read more than they take")
+
+
+# -- what the output pill says is what the driver plays (safety2-7, safety2-16) ----------------------------------------
+
+def _realtime(tmp_path, fake_factory=None, **settings):
+    c = Controller(Store(tmp_path, config_dir=tmp_path), demo=True, fake_realtime=True, fake_factory=fake_factory)
+    c.new_project("Safety")
+    c.patch_settings(settings)
+    c.connect()
+    return c
+
+
+def _tones_logged(c):
+    """Each stream with a signal handed to the simulated analyzer: {t0, end} on time.monotonic()."""
+    import numpy as np
+    from qa403 import protocol as P
+    fake, log = c.qa.transport, []
+    inner = fake._stream
+
+    def _stream(out):
+        fl, fr = P.deinterleave_out(out)
+        if np.any(fl) or np.any(fr):
+            t0 = time.monotonic()
+            log.append({"t0": t0, "end": t0 + len(fl) / c.qa.sample_rate})
+        return inner(out)
+    fake._stream = _stream
+    return log
+
+
+def test_a_tone_withdrawn_while_the_analyzer_waits_to_play_never_starts(tmp_path):
+    # the run's range change starts a 2 s wait before its tone; the hookup is withdrawn half a second in
+    c = _realtime(tmp_path, analyzer={"settle": 2.0}, thd={"level": -10.0, "fft": 16384, "avg": 1, "range": 6, "xtalk": "Off"})
+    try:
+        confirm(c)
+        log = _tones_logged(c)
+        c.qa.set_input_range(42)
+        j = c.run("thd")
+        time.sleep(0.5)
+        c.revoke_hookup()
+        j = c.wait_job(j["id"], 30)
+        time.sleep(0.2)
+        assert log == [] and j["state"] == "cancelled"
+        assert c.status()["outputOn"] is None and not c.qa.playing
+    finally:
+        c.shutdown()
+
+
+@pytest.mark.parametrize("how", ["outputs_off", "revoke_hookup"])
+def test_a_block_that_plays_out_after_a_stop_is_said_until_it_ends(tmp_path, how):
+    # Stop and the withdrawal disarm at once, but the block already handed to the analyzer plays to its end: the pill
+    # says so until then, and not a moment after the job has ended
+    c = _realtime(tmp_path, analyzer={"settle": 0.1}, thd={"level": -10.0, "fft": 32768, "avg": 2, "range": 6, "xtalk": "Off"})
+    try:
+        confirm(c)
+        log = _tones_logged(c)
+        j = c.run("thd")
+        t = time.monotonic() + 20
+        while not log and time.monotonic() < t:
+            time.sleep(0.005)
+        assert log
+        time.sleep(0.3)
+        getattr(c, how)()
+        assert not c.qa.armed
+        said = []
+        while c.job_info(j["id"])["state"] in ("running", "waiting"):
+            said.append((time.monotonic(), c.status()["outputOn"], c.quit_question()))
+            time.sleep(0.05)
+        end = log[0]["end"]
+        assert len(log) == 1 and said and end - said[0][0] > 0.3
+        assert all(on and on.startswith("measuring · Level & distortion") for t, on, _ in said if t < end - 0.1)
+        assert all(q == c.QUIT_JOB_QUESTION for _, _, q in said)
+        assert c.status()["outputOn"] is None and c.quit_question() is None and not c.qa.playing
+    finally:
+        c.shutdown()
+
+
+@pytest.mark.parametrize("fault", ["unplugged", "the stream stalls"])
+def test_live_that_has_ended_by_itself_isnt_said_to_play(tmp_path, fault):
+    from qa403.errors import TransferError
+    c = _realtime(tmp_path, lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=True),
+                  analyzer={"settle": 0.1, "reconnect": "Off"}, path={"mode": "Unbalanced"}, thd={"level": -20.0, "fft": 8192})
+    try:
+        confirm(c)
+        c.live_start("thd")
+        assert wait_live(c)
+        assert c.status()["outputOn"].startswith("live · 1000 Hz · -20.0 dBV") and c.quit_question() == c.QUIT_TONE_QUESTION
+        fake = c.qa.transport
+        if fault == "unplugged":
+            fake.unplug_after_chunks = fake.stream_chunks + 3
+        else:
+            def stalled(*a, **k):
+                raise TransferError("the stream stalled (simulated)")
+            fake._process = stalled
+        t = time.monotonic() + 3
+        while time.monotonic() < t and (c.status()["outputOn"] is not None or c.quit_question() is not None):
+            time.sleep(0.05)
+        assert c.live is not None and c.live.error                  # still there, saying why, until Stop
+        assert c.status()["outputOn"] is None and c.quit_question() is None
+    finally:
+        c.shutdown()
+
+
+def test_the_tone_between_runs_isnt_said_to_play_once_the_analyzer_is_lost(tmp_path):
+    c = _realtime(tmp_path, analyzer={"settle": 0.1, "reconnect": "Off"}, thd={"fft": 8192, "level": -30.0, "range": 6})
+    try:
+        idle_after_a_run(c)
+        assert c.status()["outputOn"] == "idle tone" and c.quit_question() == c.QUIT_TONE_QUESTION
+        fake = c.qa.transport
+        fake.unplug_after_chunks = fake.stream_chunks + 3
+        t = time.monotonic() + 3
+        while time.monotonic() < t and c.idle.running:
+            time.sleep(0.05)
+        assert c.idle is not None and not c.idle.running            # still there: nothing has stopped it
+        assert c.status()["outputOn"] is None and c.quit_question() is None
+    finally:
+        c.shutdown()
