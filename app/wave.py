@@ -420,14 +420,21 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         rng = E.auto_range(qa, 20 * math.log10(max(flat_peak, 1e-6) * (1 + OVERSHOOT_BUDGET) / math.sqrt(2)))
     else:
         rng = int(g["range"])
+    def play():
+        return qa.record_waveform(avg * n, left=full if "L" in chans else None, right=full if "R" in chans else None)
     while True:
         E._set_range(ctx, rng)
         ctx.check()
         ctx.progress(1, 2, f"{g['shape']} at {f:g} Hz, {vpp:.3g} V peak to peak")
-        rec = qa.record_waveform(avg * n, left=full if "L" in chans else None, right=full if "R" in chans else None)
-        if not (rec.overloaded and g["range"] == "Auto" and rng < 42):
+        rec = play()
+        if not (rec.overloaded and g["range"] == "Auto" and rng < SW.P.INPUT_RANGES_DBV[-1]):
             break
-        rng = SW.P.INPUT_RANGES_DBV[SW.P.INPUT_RANGES_DBV.index(rng) + 1]
+        # its peak passed what the probe or the gain led to expect, by how much isn't known: played once more on the top
+        # range, which reads it (stopped there past the limit), then on the range it needs, rather than a range at a
+        # time up at a level not known; stopped at the clip where a part's rating holds the level
+        what = f"The {g['shape'].lower()} wave"
+        E.stop_past_or_clipped(s, rec, fs, what, "play it again on a higher input range", reread=True)
+        rng = E.reread_on_top(ctx, play, rng, what)
     arrays = {"L": rec.left.astype(np.float32).reshape(avg, n), "R": rec.right.astype(np.float32).reshape(avg, n),
               "stim": block.astype(np.float32)}
     return E.Raw("wave", fs, arrays, {"shape": g["shape"], "f": f, "k": k, "vpp": vpp, "channels": chans, "drive": drive,
