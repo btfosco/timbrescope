@@ -77,7 +77,7 @@ def test_a_run_its_results_and_both_kinds_of_change(ctl):
     rid = j["runIds"][0]
     r = ctl.results("thd")
     assert r["runId"] == rid and r["results"]["channels"]["L"]["fundamental"] == pytest.approx(-6.0, abs=0.02)
-    assert r["verdict"]["metric"] == "THD+N" and r["changes"] == {"run": [], "applied": [], "limits": False}
+    assert r["verdict"]["metric"] == "THD+N" and r["changes"] == {"run": [], "applied": [], "limits": False, "extras": False}
     assert not ctl.status()["armed"]                                    # disarmed after the run
     out = ctl.patch_settings({"thd": {"win": "Flat top", "fft": 8192}})
     ch = out["changes"]["thd"]
@@ -86,7 +86,7 @@ def test_a_run_its_results_and_both_kinds_of_change(ctl):
     ctl.revert("thd", "applied")
     assert ctl.settings["thd"]["win"] == "Hann" and ctl.results("thd")["results"]["window"] == "Hann"
     ctl.revert("thd", "run")
-    assert ctl.settings["thd"]["fft"] == 16384 and ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False}
+    assert ctl.settings["thd"]["fft"] == 16384 and ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False, "extras": False}
     with pytest.raises(ApiError) as e:
         ctl.patch_settings({"thd": {"level": 3}})
     assert e.value.code == "invalid_setting"
@@ -106,6 +106,25 @@ def test_changes_say_when_the_limits_moved_since_the_run_on_show(ctl):
     ctl.patch_settings({"limits": {"on": not ctl.settings["limits"]["on"]}})
     assert ctl.all_changes()["thd"]["limits"] is True
     assert ctl.all_changes()["noise"]["limits"] is False                # nothing on show: nothing to compare with
+
+def test_changes_say_when_what_analysis_takes_beside_the_page_s_settings_moved_since_the_run_on_show(ctl):
+    # audit consistency-02-b6-1: the user weighting curve and the bench's mains frequency aren't the page's own settings,
+    # yet the page analyses its run on show with today's: `extras` says when they differ from the run's kept ones, so
+    # the window gives the runs list's verdict for it only while it is still the page's
+    confirm(ctl)
+    finish(ctl, ctl.run("thd"))
+    assert ctl.all_changes()["thd"]["extras"] is False
+    ctl.set_user_weighting("Raised", [[10.0, 80.0], [100000.0, 80.0]])
+    ch = ctl.all_changes()["thd"]
+    assert ch["extras"] is True and ch["applied"] == [] and ch["limits"] is False
+    assert ctl.results("thd")["changes"]["extras"] is True
+    finish(ctl, ctl.run("thd"))                                        # a run made with it: nothing moved since
+    assert ctl.all_changes()["thd"]["extras"] is False
+    mains = ctl.settings["noise"]["mains"]
+    ctl.patch_settings({"noise": {"mains": 60.0 if float(mains) == 50.0 else 50.0}})
+    assert ctl.all_changes()["thd"]["extras"] is True
+    assert ctl.all_changes()["noise"]["extras"] is False               # nothing on show: nothing to compare with
+
 
 def test_a_sequence_with_verdicts(ctl):
     confirm(ctl)
@@ -147,7 +166,7 @@ def test_live_mode(ctl):
             break
         time.sleep(0.02)
     assert got["channels"]["L"]["fundamental"] == pytest.approx(-12.0, abs=0.05)
-    assert ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False}       # live applies every change at once
+    assert ctl.all_changes()["thd"] == {"run": [], "applied": [], "limits": False, "extras": False}       # live applies every change at once
     kept = ctl.live_keep()
     assert kept["id"].startswith("r") and ctl.results("thd")["runId"] == kept["id"]
     ctl.patch_settings({"path": {"chan": "Left"}})                      # a new hookup: live stops
@@ -1429,7 +1448,9 @@ def test_a_step_recorded_after_the_last_round_keeps_its_marginal_grade_in_each_e
     last: a run that passes inside its margin reads marginal in every round, and each round counts it."""
     c = _amp_series(tmp_path)
     try:
-        # a limit on the noise run's DC that every run passes inside its margin: each noise run is marginal
+        # a limit on the noise run's DC that every run passes inside its margin: each noise run is marginal (limits on:
+        # a step graded with them off has no verdict in force, and counts neither way)
+        c.patch_settings({"limits": {"on": True}})
         c.set_limit_rules([{"meas": "noise", "reading": "DC", "min": -1000, "max": 1000, "margin": 5000}])
         levels = {"level": {"label": "Measurement level", "side": "output", "default": "a", "choices": [
             {"id": "a", "label": "0.5 V", "short": "0.5 V", "volts": 0.5}, {"id": "b", "label": "1 V", "short": "1 V", "volts": 1.0}]}}

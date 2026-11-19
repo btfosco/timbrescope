@@ -146,7 +146,9 @@ def bench(c, ctl):
 def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_couldn_t_run_through(app):
     c, ctl, tmp = app
     bench(c, ctl)
-    rid = c.save_recipe(TWO)["id"]
+    # step 1 with a limit of its own (the analyzer-class figure): a step taking the project's limit while limits are off
+    # has no verdict in force, and would count neither way
+    rid = c.save_recipe(dict(TWO, steps=[dict(TWO["steps"][0], limit=-100.0), TWO["steps"][1]]))["id"]
     job = c.run_recipe(rid, wait=True, timeout=120, show=False)
     # step 2 is refused at the ceiling: nothing louder played. Kept "couldn't run" while the rest goes on, the run ending
     # done (16 Nov decisions, W-07); before that the run itself ended failed. The card says the step couldn't run either way.
@@ -220,6 +222,23 @@ def test_the_recipe_card_says_a_marginal_pass_a_step_s_warnings_and_a_fail_at_an
       return QA.recipeRunCard(st);""")
     assert "✕ Fail" in live and "Marginal<" not in live and "+0 dBV: worst THD+N -30.9 dB; -20 dBV: worst THD+N -74.9 dB" in live.replace("\u00a0", " ")
     assert 'var(--danger)" title="The input clipped.">1 warning</span>' in live
+
+
+def test_with_limits_off_the_recipe_card_neither_shows_nor_counts_a_step_graded_against_the_project_s_limit(app):
+    """Audit consistency-01-b6-2: limits off, a step taking the project's limit is graded all the same (limitsOn false),
+    but that verdict is not in force: the card, kept or live, reads No limit for it and counts it neither way."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(limits={"on": False, "thd": -150.0})
+    rid = c.save_recipe(dict(TWO, steps=[dict(TWO["steps"][0], limit=None)]))["id"]
+    job = c.run_recipe(rid, wait=True, timeout=120, show=False)
+    assert job["results"][0]["verdict"]["pass"] is False and job["results"][0]["verdict"]["limitsOn"] is False
+    kept = c.recipe_runs()[-1]
+    assert kept["steps"][0]["pass"] is None and (kept["passed"], kept["failed"]) == (0, 0)
+    ans = run(tmp, c, ctl, "var st = QA.S.server; return { card: QA.recipeRunCard(st), line: QA.recipeLine(st) };")
+    assert "✕ Fail" not in ans["card"] and "No limit" in ans["card"] and " failed" not in ans["card"] and " failed" not in ans["line"]
+    live = run(tmp, c, ctl, "var st = QA.S.server; st.recipeRuns = []; return QA.recipeRunCard(st);")
+    assert "✕ Fail" not in live and "No limit" in live and " failed" not in live
 
 
 # a number and its unit kept together; a word that only starts like a unit, or a lone number, left as it is
@@ -652,7 +671,8 @@ SERIES = {"name": "Every level", "session": {"dut": "device"}, "every": "level",
 def test_a_series_shows_every_round_by_a_pulldown_under_a_heading_that_sums_it_up(app):
     c, ctl, tmp = app
     bench(c, ctl)
-    rid = c.save_recipe(SERIES)["id"]
+    # a limit of its own (the analyzer-class figure), in force with the project's limits off
+    rid = c.save_recipe(dict(SERIES, steps=[dict(SERIES["steps"][0], limit=-100.0)]))["id"]
     job = c.run_recipe(rid, wait=True, timeout=180, show=False)
     assert job["state"] == "done"
     rounds = [x for x in c.recipe_runs() if x.get("job") == job["id"]]
@@ -2390,6 +2410,26 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     cards, _ = _film_nav(tmp, c, ctl, {"thd": c.results("thd")})
     old = [x for x in cards if first in x[0]][0]
     assert 'title="As measured: ' in old[1] and 'title="As the page shows it now' not in old[1]
+
+
+def test_the_navigator_gives_no_verdict_kept_with_a_run_after_a_change_to_what_its_page_analyses_with(app):
+    """Audit consistency-02-b6-1: Noise & hum kept passing at -40 dBV with the user weighting curve flat; the curve raised
+    80 dB fails it on its page. With another page on view the navigator gave the kept Pass; it says neither now."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(analyzer={"demoDevice": "Line stage"})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set_weighting(points=[[10, 0.0], [100000, 0.0]], name="Flat")
+    c.set(noise={"weight": "User", "fft": 8192}, limits={"on": True, "noise": -40.0})
+    c.run("noise", wait=True)
+    _, nav = _film_nav(tmp, c, ctl, {})
+    assert nav["noise"].endswith("Pass"), nav["noise"]
+    c.set_weighting(points=[[10, 80.0], [100000, 80.0]], name="Flat +80")
+    assert c.results("noise")["verdict"]["pass"] is False and [r for r in c.runs() if r["meas"] == "noise"][-1]["verdict"] is True
+    _, nav = _film_nav(tmp, c, ctl, {})
+    assert not re.search(r"\b(Pass|Fail)$", nav["noise"]), nav["noise"]
+    _, nav = _film_nav(tmp, c, ctl, {"noise": c.results("noise")})     # its page graded it again: the page's own
+    assert nav["noise"].endswith("Fail"), nav["noise"]
 
 
 def test_runs_side_by_side_say_each_is_analysed_as_the_page_is_set_and_a_run_given_as_measured_says_so(app):

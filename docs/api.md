@@ -331,7 +331,7 @@ The app enforces these; a script must also respect them in what it asks for.
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
-| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's |
+| `changes` | Per measurement, the settings changed since the run on show: `{run: [...], applied: [...], limits, extras}`, each item `{group, key, label}`; `limits` is true when the limits that run is graded against have moved since it was kept (Limits on or off, the measurement's own limit, its limits on readings or its limit curve), so its `verdict` in `GET /runs` is no longer the page's; `extras` is true when what analysis takes beside the page's settings differs from what was kept with that run (`userWeighting`, `frCorrection`, `speaker` or `noise.mains`), so neither are its `summary` and `verdict` there |
 | `current` | Per measurement, the run on show (`null` before the first) |
 | `overlays` | Per measurement, the runs drawn on its graph |
 | `view` | `{page}`: the page the window shows |
@@ -934,7 +934,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   marginal as anywhere else. Anything but `true`, `false` or nothing is refused. The step's run record and its entry in
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
   rule's `state` `pass` where it would have read `marginal`, its `marginal` per channel false), wherever it is graded
-  again (the page, a re-analysis) too. `onFail`: `continue` (default) or `stop`.
+  again (the page, a re-analysis) too. `onFail`: `continue` (default) or `stop` (at a step that fails a limit in force:
+  one taking the project's limit while limits are off never stops the run).
 
 - `POST /api/v1/recipes/{id}/run` `{show?, levels?, every?}`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run,
   note, steps}` (and, for a recipe with levels, `levels`: the levels it runs at, in words). `levels` chooses them:
@@ -2614,8 +2615,9 @@ has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest p
 most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out, and each carries `limitsOn`: whether `limits.on` was true when it was
 graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
 film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as
-measured keep a verdict graded with limits on after they are turned off, and a recipe run's card, its `passed` and
-`failed` counts and its line in a report count its steps as graded, `limitsOn` or not.
+measured keep a verdict graded with limits on after they are turned off. A recipe step graded with `limitsOn` false (one
+taking the project's limit while limits are off) has no verdict in its recipe run: its `pass` is `null`, its run's
+`passed` and `failed`, its card and its line in a report count it neither way, and its `onFail: stop` doesn't stop there.
 A response's verdict (`fr`) also has `within {L, R}`: each channel's `{lo, hi}`, the frequencies out to which, either
 side of the reference, it stays within the limit, each `{hz, beyond}` (`beyond` true when it is still inside at the
 sweep's end, `hz` then the sweep's end); `null` for a channel where no such band can be read (one already outside
@@ -2755,9 +2757,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   verdict then is neither shown nor counted). `summary` and `verdict` are as measured: written when the run was kept,
   with the analysis settings and limits of that time, and not brought up to date. `GET /results/{m}` gives the run on
   show as the page shows it now, analysed and graded with today's; the window's film strip and navigator take the run on
-  show's figure and verdict from it, and say no verdict where neither is in force (`changes[m]` has `applied` items or
-  `limits`; `changes[m]` doesn't list a change of `userWeighting`, `frCorrection`, `speaker` or `noise.mains`, so after
-  one of those alone the navigator can still give the kept verdict until the page is opened).
+  show's figure and verdict from it, and say no verdict where neither is in force (`changes[m]` has `applied` items,
+  `limits` or `extras`).
 - `GET /api/v1/runs/{id}`: the run's record: the settings it was taken with, its results then, its verdict, `created`
   (local time) and `createdUtc`, and `analyzer {serial, firmware, demo, rate, calibrated, telemetry,
   loopbackDelayFrames}` as it was when the run was measured (re-analysis and reports use these, not whatever is

@@ -371,7 +371,7 @@ def _live(ctl) -> Optional[dict]:
     s = p.get("series") if isinstance(p.get("series"), dict) else None
     k = int(s.get("index") or 0) if s else 0
     rows = [r for r in p.get("results") or [] if r.get("step") is not None and int(r.get("pass") or 0) == k]   # this round's
-    verdicts = [(r.get("verdict") or {}).get("pass") for r in rows]
+    verdicts = [r["verdict"].get("pass") for r in rows if LM.in_force(r.get("verdict"))]     # only a verdict in force counts
     prog = p.get("progress") or {}
     e = {"id": ref["run"], "recipe": ref.get("id"), "name": ref.get("name") or ref.get("id"), "job": p.get("id"),
          "state": p.get("state"), "live": True, "started": getattr(job, "pass_started", None) or p.get("created"),

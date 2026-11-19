@@ -4,7 +4,7 @@
    "title": "The navigator",
    "paras": [
     "Down the left: the project and its recipes, the hardware (the analyzer and how it’s wired to the device), the measurements, the stepped sweeps and the other tests. Click any of them to open its page.",
-    "Each measurement shows the essentials of how it is set, and, when limits are on, a Pass or Fail for the run on its page, as the page grades it. Where the page’s analysis settings or limits are known to have changed since that run and the page hasn’t been opened to grade it again, it says neither. Not every change is noticed there (a new weighting curve isn’t): the page itself always grades with what is in force. Under Recipes are the ones that fit what the Project page says is connected, and your own."
+    "Each measurement shows the essentials of how it is set, and, when limits are on, a Pass or Fail for the run on its page, as the page grades it. Where the page’s analysis settings, what its analysis takes beside them (the weighting curve, the response correction, the loudspeaker, the mains frequency) or its limits have changed since that run and the page hasn’t been opened to grade it again, it says neither. The page itself always grades with what is in force. Under Recipes are the ones that fit what the Project page says is connected, and your own."
    ]
   },
   "conn": {
@@ -70,7 +70,7 @@
   "limits": {
    "title": "Limits",
    "paras": [
-    "Limits start off. The figures given are the analyzer’s own class (noise −110 dBV, THD+N −100 dB): turn them on and set them to what the device under test should meet, or use a recipe, whose limits suit its kind of device. A run kept while Limits were off shows no Pass or Fail on the graph, the tiles or its card in the film strip, and a report’s tally of runs leaves it out. With Limits off, the graph, the tiles and the navigator show no Pass or Fail; an earlier run’s card, and a report as measured, keep the Pass or Fail it was given with Limits on. A recipe’s card, and its line in a report, count its steps as the recipe run graded them.",
+    "Limits start off. The figures given are the analyzer’s own class (noise −110 dBV, THD+N −100 dB): turn them on and set them to what the device under test should meet, or use a recipe, whose limits suit its kind of device. A run kept while Limits were off shows no Pass or Fail on the graph, the tiles or its card in the film strip, and a report’s tally of runs leaves it out. With Limits off, the graph, the tiles and the navigator show no Pass or Fail; an earlier run’s card, and a report as measured, keep the Pass or Fail it was given with Limits on. A recipe step that takes the project’s limit while Limits are off has no Pass or Fail either: its card says No limit, the recipe run counts it neither way, and a stop at a failed step doesn’t stop there.",
     "A limit is the line a result must stay on the right side of, on both channels. With Limits on, type it in the Limits card under the graph, or drag its handle on the graph: PASS turns to FAIL the moment either channel crosses it.",
     "Switching transients pass when the largest peak, either way, is no more than the limit in volts.",
     "Rules on readings are graded on the readings’ own values, not on the rounded text shown (−79.96 dB printed as −80.0 used to pass ‘at most −80’), and a reading shown as a bound (‘< −95 dB, below the noise’) passes an ‘at most’ rule when the bound itself is under the limit."
