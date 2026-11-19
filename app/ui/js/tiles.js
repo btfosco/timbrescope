@@ -660,10 +660,23 @@
       const sumWords = () => { const k = C && (C.L || C.R) ? (C.L || C.R).summing : null; return k === 'am' ? 'AM only, each pair as a demodulator reads it' : k === 'power' ? 'all added as powers' : k === 'volts' || /voltages/.test(res.summing) ? 'pairs added as voltages' : 'all added as powers'; };
       if (sweep) {
         const d = res && res.drive, U = d ? d.unit : null;
+        // where IMD reaches 1 %: refined by halving to 0.1 dB, so three figures in W or V (not four), one decimal in dBV;
+        // where the steps either side can't be joined by a line (one read below the noise), the two levels
+        const sig3 = (x, u) => (x >= 1 ? [QA.plain(x, 3), u] : x >= 0.001 ? [QA.plain(x * 1000, 3), 'm' + u] : [QA.plain(x * 1e6, 3), 'µ' + u]);
+        const lvl = (x, dp) => (U === 'W' && ok(x.watts) ? sig3(x.watts, 'W') : U === 'V' && ok(x.volts) ? sig3(x.volts, 'V') : [m(x.dbv, dp), 'dBV']);
+        const at1pct = (c) => {
+          const x = C[c].levelAt1pct;
+          if (!x) return [DASH, '', C[c].levelAt1pctWhy === 'over' ? 'over 1 % from the first step' : 'not reached in this sweep'];
+          if (x.between) {
+            const dp = m(x.between[0].dbv, 1) === m(x.between[1].dbv, 1) ? 2 : 1, a = lvl(x.between[0], dp), b = lvl(x.between[1], dp);
+            return [(a[1] === b[1] ? a[0] : a.join(' ') + ' ') + '–' + b[0], b[1], 'between these two steps'];
+          }
+          return lvl(x, 1).concat([x.refined ? 'refined to 0.1 dB' : '']);
+        };
         return [
           tile('Worst IMD', 'imd_ratio', lr((c) => val(C[c].worst, C[c].unseenBound), (c) => pctOf(C[c].worst) + (across && C[c].worstAt ? ' at ' + QA.hzShort(C[c].worstAt) : '') + (ok(C[c].unseenBound) && C[c].unseenBound > C[c].worst ? ' · below the noise: < ' + QA.pct(C[c].unseenBound) : ''), v), res ? res.std + ' · across ' + res.steps.length + (across ? ' frequencies' : ' levels') : 'Run to measure', { verdict: v }),
           tile('Best IMD', 'imd_ratio', lr((c) => val(C[c].best), (c) => pctOf(C[c].best))),
-          ...(across ? [] : [tile('Where IMD reaches 1 %', 'imd_ratio', lr((c) => { const x = C[c].levelAt1pct; return !x ? [DASH, '', 'not reached in this sweep'] : U === 'W' && x.watts !== null ? QA.wParts(x.watts) : U === 'V' ? QA.vParts(x.volts) : [m(x.dbv, 1), 'dBV']; }))]),
+          ...(across ? [] : [tile('Where IMD reaches 1 %', 'imd_ratio', lr(at1pct))]),
           tile('At the last step', 'imd_ratio', lr((c) => val(C[c].imd, ok(C[c].bound) ? C[c].bound : C[c].floor), (c) => 'd2 ' + order(c, '2', C[c].d2, 1) + ' · d3 ' + order(c, '3', C[c].d3, 1)), res && res.stopped ? 'Stopped early' : ''),
           retakeTile(res, across ? 'Hz' : 'dBV'),
         ];

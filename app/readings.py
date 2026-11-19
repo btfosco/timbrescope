@@ -653,7 +653,17 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             both("Worst IMD", "worst", 1, "dB"); both("  at", "worstAt", 0, "Hz"); both("Best IMD", "best", 1, "dB")
         if r.get("mode") == "Sweep":
             both("Worst IMD", "worst", 1, "dB"); both("Best IMD", "best", 1, "dB")
-            rows.append(["Where IMD reaches 1 %"] + [_fmt((((ch.get(c) or {}).get("levelAt1pct")) or {}).get("dbv"), 1, "dBV") for c in "LR"])
+            def at1pct(c):
+                # a point refined to 0.1 dB: one decimal; the two steps either side where no line joins them
+                x, why = (ch.get(c) or {}).get("levelAt1pct"), (ch.get(c) or {}).get("levelAt1pctWhy")
+                if not x:
+                    return "— (over 1 % from the first step)" if why == "over" else "—"
+                if x.get("between"):
+                    a, b = (e["dbv"] for e in x["between"])
+                    dp = 1 if _fmt(a, 1) != _fmt(b, 1) else 2
+                    return f"between {_fmt(a, dp)} and {_fmt(b, dp, 'dBV')}"
+                return _fmt(x.get("dbv"), 1, "dBV")
+            rows.append(["Where IMD reaches 1 %"] + [at1pct(c) for c in "LR"])
         std = r.get("std")
         if std == "Multitone":
             both("TD+N" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB")

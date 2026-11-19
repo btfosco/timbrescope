@@ -1159,3 +1159,59 @@ def test_the_standards_and_the_recipes_pairs_are_not_refused():
                         I._refuse_unreadable_pair(g["std"], s["imd"], f1, f2, how, fs, n, mains)
                     assert I.product_clashes(g["std"], f1, f2, fs, n, how["kind"], how["max_order"]) == [] or g["std"] == "Custom", (g, fs, n)
                     assert I.products(g["std"], f1, f2, fs, how["kind"], how["max_order"], n=n), (g, fs, n)
+
+
+def _swept(qa_kw=None, fake_kw=None, session=None, **g):
+    fake = FakeAnalyzer(**(fake_kw or {"wiring": {"IN L": "OUT L±", "IN R": "OUT R±"}, **(qa_kw or {})}))
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["session"].update(session or {})
+    s["imd"].update(dict(mode="Sweep", fft=32768, floor="Off"), **g)
+    raw = I.acquire(E.Ctx(qa, s))
+    return I.analyse(raw, s), raw
+
+
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_where_imd_reaches_1pct_counts_the_steps_below_the_noise(seed):
+    """A clean 20 dB amplifier that clips at 4 V reads below the noise at every step up to +8.00 dBV out, then 10 % at
+    +9.85 dBV: 'Where IMD reaches 1 %' said 'not reached in this sweep' (and where a noise-made product gave an early
+    step a figure, drew the line from it, under steps that read clean). The crossing is between those two steps."""
+    r, raw = _swept(qa_kw=dict(seed=seed, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.98), std="SMPTE",
+                    **{"from": -40.0, "to": -6.0, "step": 2.0})
+    L = r["channels"]["L"]
+    x = L["levelAt1pct"]
+    assert x is not None and L["levelAt1pctWhy"] is None
+    ends = [x["dbv"]] if x["between"] is None else [e["dbv"] for e in x["between"]]
+    assert all(7.99 <= e <= 9.86 for e in ends), x
+    quiet = [st["L"]["level"] for st in r["steps"] if st["L"]["imd"] is None]
+    assert all(min(ends) >= q - 1e-6 for q in quiet), (x, quiet)
+    assert "—" not in [row for row in readings_rows("imd", r) if row[0] == "Where IMD reaches 1 %"][0][1]
+
+
+def test_where_imd_reaches_1pct_says_never_and_over():
+    """A sweep that never passes 1 % says 'not reached'; one over 1 % from its first step says so, not 'not reached'."""
+    r, raw = _swept(qa_kw=dict(seed=1), std="SMPTE", **{"from": -30.0, "to": -20.0, "step": 5.0})
+    L = r["channels"]["L"]
+    assert L["levelAt1pct"] is None and L["levelAt1pctWhy"] == "never"
+    r, raw = _swept(qa_kw=dict(seed=1, dut_gain_db=20.0, dut_clip_v=0.3, dut_knee=0.5), std="SMPTE", **{"from": -20.0, "to": -10.0, "step": 5.0})
+    L = r["channels"]["L"]
+    assert L["levelAt1pct"] is None and L["levelAt1pctWhy"] == "over", [st["L"]["imd"] for st in r["steps"]]
+    assert "over 1 % from the first step" in [row for row in readings_rows("imd", r) if row[0] == "Where IMD reaches 1 %"][0][1]
+
+
+def test_the_1pct_crossing_is_never_drawn_from_a_step_below_the_noise():
+    """With no figure on the step under 1 %, the crossing is the two steps' levels, not a point; a noise-made figure far
+    below doesn't draw the line under steps that read clean."""
+    def st(dbv, level, imd, bound=-90.0):
+        return {"dbv": dbv, "overloaded": False, "L": {"level": level, "imd": imd, "bound": bound, "floor": -100.0}}
+    steps = [st(-30, -10.0, -85.0), st(-20, 0.0, None), st(-12, 8.0, None), st(-10, 9.85, -19.5), st(-8, 10.9, -4.6)]
+    x, why = I._crossing_1pct(steps, "L", -40.0, 8.0)
+    assert why is None and x["dbv"] is None and [e["dbv"] for e in x["between"]] == [8.0, 9.85]
+    assert x["between"][0]["watts"] == pytest.approx(10 ** 0.8 / 8, rel=1e-3)
+    steps[2]["L"]["bound"] = -30.0         # its bound over 1 %: it says nothing, and the bracket reaches back past it
+    x, _ = I._crossing_1pct(steps, "L", -40.0)
+    assert [e["dbv"] for e in x["between"]] == [0.0, 9.85]
+    x, _ = I._crossing_1pct([st(-12, 8.0, -60.0), st(-10, 10.0, -20.0)], "L", -40.0)
+    assert x["between"] is None and x["dbv"] == pytest.approx(9.0)

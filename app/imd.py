@@ -1330,6 +1330,55 @@ def one_product_checks(std: str, f1: float, f2: float, fs: int, n: int, how: dic
 
 
 
+def _bracket_1pct(steps: List[dict], c: str, thr: float = -40.0):
+    """Where IMD on channel c first rises through thr (dB) in a sweep's steps (each {dbv, overloaded, c: a block's read}):
+    (lo, hi) indices into steps, the last step under thr and the first over it that follows; or "never" (no step over
+    after one under) or "over" (no step under: over from the first step). A step read below the noise is under where
+    its bound (else its floor) is; one whose bound is over thr, or with no level, or whose input overloaded, is neither:
+    the crossing may lie anywhere across it."""
+    order = sorted(range(len(steps)), key=lambda i: steps[i]["dbv"])
+    lo, under_seen = None, False
+    for i in order:
+        st, r = steps[i], steps[i].get(c)
+        if r is None or r.get("level") is None or st.get("overloaded"):
+            continue
+        if r.get("imd") is not None:
+            if r["imd"] > thr:
+                if lo is not None:
+                    return lo, i
+                continue
+            lo, under_seen = i, True
+        else:
+            b = r.get("bound") if r.get("bound") is not None else r.get("floor")
+            if b is not None and b <= thr:
+                lo, under_seen = i, True
+    return "never" if under_seen else "over"
+
+
+def _crossing_1pct(steps: List[dict], c: str, thr: float = -40.0, load: float = 0.0) -> Tuple[Optional[dict], Optional[str]]:
+    """The output level where IMD first rises through thr: ({dbv, volts, watts, between}, None), or (None, "never" or
+    "over"). Read log-linear between the two steps either side when both have a figure and nothing lies between them;
+    else the two steps' levels, `between` ([{dbv, volts, watts}, ...], the point null): never a line drawn across a step
+    that read below the noise, nor from a noise-made figure far below."""
+    b = _bracket_1pct(steps, c, thr)
+    if isinstance(b, str):
+        return None, b
+    a, z = steps[b[0]][c], steps[b[1]][c]
+    xa, xb = a["level"], z["level"]
+    if xb < xa - E.COLLAPSE_DB:                  # the output fell away: a muted output's IMD is no distortion
+        return None, "never"
+    gap = [st for st in steps if steps[b[0]]["dbv"] < st["dbv"] < steps[b[1]]["dbv"]]
+    if a["imd"] is not None and not gap:
+        x = xa + (thr - a["imd"]) * (xb - xa) / (z["imd"] - a["imd"])
+        v, wt = E.output_power(x, load)
+        return {"dbv": E.num(x, 3), "volts": v, "watts": wt, "between": None}, None
+    ends = []
+    for x in (xa, xb):
+        v, wt = E.output_power(x, load)
+        ends.append({"dbv": E.num(x, 3), "volts": v, "watts": wt})
+    return {"dbv": None, "volts": None, "watts": None, "between": ends}, None
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta, fs = raw.meta, raw.fs
     std, f1, f2 = meta["std"], meta["f1"], meta["f2"]
@@ -1407,11 +1456,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if meta["mode"] == "Frequency" and rows:
             wst = max(rows, key=lambda st: st[c]["imd"])
             chans[c]["worstAt"] = wst.get("f")
-        if len(rows) > 1 and meta["mode"] != "Frequency":
-            x = E._crossing([{c: {"thdn": st[c]["imd"], "level": st[c]["level"]}} for st in rows], c, 20 * math.log10(0.01))
-            if x is not None:
-                v, wt = E.output_power(x, load)
-                chans[c]["levelAt1pct"] = {"dbv": E.num(x, 3), "volts": v, "watts": wt}
+        if len(every) > 1 and meta["mode"] != "Frequency":
+            # every step, those read below the noise among them (under 1 % where their bound is): a sweep from below the
+            # noise to 10 % one step later read 'not reached', and a noise-made figure far below drew the line from it
+            x, why = _crossing_1pct(every, c, 20 * math.log10(0.01), load)
+            chans[c]["levelAt1pct"] = dict(x, refined=int(meta.get("refined") or 0)) if x else None
+            chans[c]["levelAt1pctWhy"] = why
     f1, f2 = f1_set, f2_set
     single = meta["mode"] == "Single" or len(steps) == 1
     graph = {}
