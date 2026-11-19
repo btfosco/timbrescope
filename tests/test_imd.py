@@ -42,6 +42,27 @@ def test_a_level_sweep_stopped_by_the_load_s_rating_names_the_rating():
     assert "5 W" in r["stopped"] and "8 Ω" in r["stopped"] and "+29.0" not in r["stopped"], r["stopped"]
 
 
+def test_a_quiet_start_s_falling_noise_passes_the_imd_stop():
+    """A Multitone or NPR sweep from -80 dBV read the analyzer's noise at its first step (4 %) and stopped there, though
+    the reading fell 10 dB a step: a falling reading passes the stop, as it does the level sweep's."""
+    for std in ("Multitone", "NPR"):
+        r, _ = run(qa_with(), std=std, mode="Sweep", step=10.0, stopAt=1, fft=32768, **{"from": -80.0, "to": 0.0})
+        assert len(r["steps"]) == 9 and r["stopped"] is None, (std, r["stopped"])
+        assert r["steps"][0]["L"]["imd"] > -40.0                    # over the stop at the first step, and passed
+
+
+def test_the_imd_stop_still_stops_a_clipping_device():
+    """Distortion rising over the limit stops the sweep: a multitone at the first step whose TD+N passes 1 % (one step
+    later at the latest), and a pair of tones at the step whose IMD passes it; each named by what was read."""
+    span = dict(mode="Sweep", step=5.0, fft=32768, **{"from": -40.0, "to": 0.0})
+    for std, word in (("Multitone", "TD+N reached"), ("SMPTE", "IMD reached")):
+        free, _ = run(qa_with(dut_gain_db=20.0, dut_clip_v=4.0), std=std, stopAt="Off", **span)
+        over = next(i for i, st in enumerate(free["steps"]) if st["L"]["imd"] > -40.0)
+        r, _ = run(qa_with(dut_gain_db=20.0, dut_clip_v=4.0), std=std, stopAt=1, **span)
+        assert r["stopped"] and r["stopped"].startswith(word), (std, r["stopped"])
+        assert over + 1 <= len(r["steps"]) <= over + (2 if std == "Multitone" else 1), (std, over, len(r["steps"]))
+
+
 def test_second_order_sidebands_match_theory():
     a2, level = 0.02, -6.0
     qa = qa_with(distortion=(a2, 0.0))
