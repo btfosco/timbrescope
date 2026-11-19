@@ -815,6 +815,19 @@
       }
     });
     if (loads.length) out.push('It stops to ask for ' + (loads.length === 1 ? loads[0] : loads.slice(0, -1).join(', ') + ' and ' + loads[loads.length - 1]) + '.');
+    // the wiring it stops to have changed: a step's own (path) where the hookup it needs is another, as the app works it out
+    // (the outputs' and inputs' wiring, the channels, the attenuator after the outputs, the gain before the inputs)
+    const hookOf = (p) => { const mixed = p.mode === 'Mixed'; return [mixed ? p.out : p.mode, mixed ? p.in : p.mode, p.chan, Math.max(0, +p.pad || 0), +p.extL || 0, +p.extR || 0].join('|'); };
+    let wp = Object.assign({}, (S0 || {}).path || {});
+    const rewired = [];
+    steps.forEach((st, i) => {
+      const own = (st.settings || {}).path;
+      if (!own || typeof own !== 'object') return;
+      const next = Object.assign({}, wp, own);
+      if (hookOf(next) !== hookOf(wp)) rewired.push(i + 1);
+      wp = next;
+    });
+    if (rewired.length) out.push('It stops for the wiring to be changed, as the step sets it, before step' + (rewired.length === 1 ? ' ' + rewired[0] : 's ' + rewired.slice(0, -1).join(', ') + ' and ' + rewired[rewired.length - 1]) + '.');
     const first = steps.findIndex(tone);
     if (first > 0) out.push('Step 1' + (first > 1 ? ' to ' + first : '') + ' play' + (first > 1 ? '' : 's') + ' nothing (' + (first > 1 ? 'they listen' : 'it listens') + '): the first tone is step ' + (first + 1) + '’s.');
     else if (first < 0) out.push('No step plays a tone: every one listens.');

@@ -1983,68 +1983,79 @@ class Controller:
         """(the lock held) Whether the confirmed hookup is the one these settings (the page's, by default) need."""
         return self.hookup is not None and self.hookup["key"] == self.hookup_key_of(self.settings if settings is None else settings)
 
+    @staticmethod
+    def hookup_lines_of(s: dict) -> List[str]:
+        """The checks of the hookup a set of settings (`s`) needs, in words and in order, as GET /hookup gives them: what's
+        connected, the outputs' and the inputs' wiring, the attenuator after the outputs, the gain before the inputs, the
+        load, the terminators, the jig, a raised ceiling. Two sets of settings compared line by line give what a change
+        between them changes at the bench (a recipe's step that sets the wiring it needs: _rewire_words)."""
+        w = ST.wiring(s["path"])
+        outs = list(w["channels"])
+        bal_out, bal_in = w["out"] == "balanced", w["in"] == "balanced"
+        dut = s["session"]["dut"]
+        dev = s["session"]["device"].strip() or "The device"
+        checks = [
+            "Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device."
+            if dut == "none" else f"{dev} is the only thing between the outputs and the inputs, and it is powered and warmed up.",
+            ("; ".join(f"OUT {c}+ and OUT {c}-" for c in outs) + " go to the device's balanced input" + ("s, left and right" if len(outs) == 2 else "")
+             + " (XLR: + to pin 2, - to pin 3, the shells to pin 1).") if bal_out else
+            ("; ".join(f"OUT {c}+" for c in outs) + (" go to the device's inputs, left and right" if len(outs) == 2 else " goes to the device's input") + "; OUT- stays open."),
+            # said of any output, an XLR's pins or a speaker terminal's two posts alike: which side goes where
+            "The device's outputs go across IN L+ and IN L-, and IN R+ and IN R-: each output's hot (+) side to IN+, its "
+            "common (-) side to IN-, with no terminators." if bal_in
+            else "The device's outputs go to IN L+ and IN R+: each output's hot side to the centre pin, its common side to the shell.",
+            "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
+            "Nothing connected to the analyzer is above +/-50 V.",
+        ]
+        if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
+            checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
+                             "them, and left open they pick up hum and noise that is read as the device's.")
+        pad = E.pad_db(s)
+        if pad:
+            checks.insert(2, f"An attenuator of {pad:g} dB is between each output that plays and the device, at the device's end of the "
+                             f"lead. The analyzer plays {pad:g} dB more than the device is to get ({10 ** (pad / 20):.3g} times the voltage): "
+                             "without the attenuator in place the device would get all of it.")
+        ext = E.ext_db(s)
+        if any(ext):
+            def what(g):
+                return "nothing" if not g else f"a {'divider, probe or attenuator' if g < 0 else 'preamp'} of {g:+g} dB"
+            checks.insert(3, f"Between the device and IN L there is {what(ext[0])}, and before IN R {what(ext[1])}: "
+                             "readings are given at the device.")
+        load = E.load_ohms(s)
+        if load > 0:
+            watts = float(s["session"].get("loadWatts") or 0.0)
+            checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, "
+                             + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: a level set at the output "
+                                "beyond that is refused, a sweep or a search stops before a step that would pass it or once one "
+                                "has, and a level set at the generator that passes it is shown in red after the run), "
+                                if watts > 0 else "rated for the power these tests reach, ")
+                             + "and the analyzer's inputs are across the load.")
+        if dut == "jig":
+            part = s["session"]["device"].strip() or "The part"
+            rs = float(s["session"].get("rs") or 0)
+            checks = [
+                f"{part} is connected from the jig's node to ground, with nothing else connected to it, and it holds no "
+                "charge: a transformer's amplifier unplugged and its capacitors discharged, a capacitor discharged.",
+                f"OUT L+ drives the {rs:g} ohm series resistor; its other end is the node. OUT L- and OUT R stay open.",
+                "IN L+ is at OUT L+, before the resistor, and IN R+ at the node.",
+                "IN L- and IN R- each carry a 50 ohm terminator (or go to ground).",
+                "Nothing connected to the analyzer is above +/-50 V.",
+            ]
+        top = ST.ceiling(s)
+        if top > ST.CEILING_DBV:
+            volts = 10 ** (top / 20)
+            checks.append(f"This project's ceiling is raised to {top:+g} dBV: {dev if dut != 'none' else 'whatever the outputs drive'} "
+                          f"takes {volts * math.sqrt(2):.2f} V peak at its input without harm (a sine of {volts:.2f} V RMS, a "
+                          f"square of {volts * math.sqrt(2):.2f} V RMS), each output sees 200 ohms or more, and no "
+                          "terminator or shorting cap is on an output.")
+        return checks
+
     def hookup_info(self) -> dict:
         with self.lock:
             s = self.settings
-            w = ST.wiring(s["path"])
-            outs = list(w["channels"])
-            bal_out, bal_in = w["out"] == "balanced", w["in"] == "balanced"
-            dut = s["session"]["dut"]
-            dev = s["session"]["device"].strip() or "The device"
-            checks = [
-                "Nothing but cables between the analyzer's outputs and its inputs: this session is a loopback check, no device."
-                if dut == "none" else f"{dev} is the only thing between the outputs and the inputs, and it is powered and warmed up.",
-                ("; ".join(f"OUT {c}+ and OUT {c}-" for c in outs) + " go to the device's balanced input" + ("s, left and right" if len(outs) == 2 else "")
-                 + " (XLR: + to pin 2, - to pin 3, the shells to pin 1).") if bal_out else
-                ("; ".join(f"OUT {c}+" for c in outs) + (" go to the device's inputs, left and right" if len(outs) == 2 else " goes to the device's input") + "; OUT- stays open."),
-                # said of any output, an XLR's pins or a speaker terminal's two posts alike: which side goes where
-                "The device's outputs go across IN L+ and IN L-, and IN R+ and IN R-: each output's hot (+) side to IN+, its "
-                "common (-) side to IN-, with no terminators." if bal_in
-                else "The device's outputs go to IN L+ and IN R+: each output's hot side to the centre pin, its common side to the shell.",
-                "An input pair with nothing on it is terminated; nothing but the device is connected to an output.",
-                "Nothing connected to the analyzer is above +/-50 V.",
-            ]
-            if not bal_in:                                # the unused half of each input pair: its own box to tick, and drawn
-                checks.insert(3, "A 50 ohm terminator is on IN L- and another on IN R-: unbalanced, those two inputs have nothing else on "
-                                 "them, and left open they pick up hum and noise that is read as the device's.")
-            pad = E.pad_db(s)
-            if pad:
-                checks.insert(2, f"An attenuator of {pad:g} dB is between each output that plays and the device, at the device's end of the "
-                                 f"lead. The analyzer plays {pad:g} dB more than the device is to get ({10 ** (pad / 20):.3g} times the voltage): "
-                                 "without the attenuator in place the device would get all of it.")
-            ext = E.ext_db(s)
-            if any(ext):
-                def what(g):
-                    return "nothing" if not g else f"a {'divider, probe or attenuator' if g < 0 else 'preamp'} of {g:+g} dB"
-                checks.insert(3, f"Between the device and IN L there is {what(ext[0])}, and before IN R {what(ext[1])}: "
-                                 "readings are given at the device.")
-            load = E.load_ohms(s)
-            if load > 0:
-                watts = float(s["session"].get("loadWatts") or 0.0)
-                checks.insert(3, f"Each output of {dev} that is measured has its {load:g} ohm load across it, "
-                                 + (f"rated for {watts:g} W ({math.sqrt(watts * load):.4g} V RMS across it: a level set at the output "
-                                    "beyond that is refused, a sweep or a search stops before a step that would pass it or once one "
-                                    "has, and a level set at the generator that passes it is shown in red after the run), "
-                                    if watts > 0 else "rated for the power these tests reach, ")
-                                 + "and the analyzer's inputs are across the load.")
-            if dut == "jig":
-                part = s["session"]["device"].strip() or "The part"
-                rs = float(s["session"].get("rs") or 0)
-                checks = [
-                    f"{part} is connected from the jig's node to ground, with nothing else connected to it, and it holds no "
-                    "charge: a transformer's amplifier unplugged and its capacitors discharged, a capacitor discharged.",
-                    f"OUT L+ drives the {rs:g} ohm series resistor; its other end is the node. OUT L- and OUT R stay open.",
-                    "IN L+ is at OUT L+, before the resistor, and IN R+ at the node.",
-                    "IN L- and IN R- each carry a 50 ohm terminator (or go to ground).",
-                    "Nothing connected to the analyzer is above +/-50 V.",
-                ]
+            checks = self.hookup_lines_of(s)
+            bal_out = ST.wiring(s["path"])["out"] == "balanced"
             top = ST.ceiling(s)
-            if top > ST.CEILING_DBV:
-                volts = 10 ** (top / 20)
-                checks.append(f"This project's ceiling is raised to {top:+g} dBV: {dev if dut != 'none' else 'whatever the outputs drive'} "
-                              f"takes {volts * math.sqrt(2):.2f} V peak at its input without harm (a sine of {volts:.2f} V RMS, a "
-                              f"square of {volts * math.sqrt(2):.2f} V RMS), each output sees 200 ohms or more, and no "
-                              "terminator or shorting cap is on an output.")
             ok = self.hookup is not None and self.hookup["key"] == self._hookup_key()
             return {"key": self._hookup_key(), "confirmed": ok, "checks": checks, "ceilingDbv": top,
                     "confirmedAt": self.hookup["at"] if ok else None, "confirmedBy": self.hookup["by"] if ok else None,
@@ -3831,8 +3842,8 @@ class Controller:
         first, else right after the recording. A step whose settings come out the same in every round doesn't follow
         the level and runs once: in the first round, in the
         recipe's order; or once after the last round where it changes the bench (it measures into another load than the
-        one the recipe's first step runs into, or stops to swap one or to rewire: Output impedance, Common-mode
-        rejection), so the swap is made once, or where it drives the device to its limits (_to_the_limits: a maximum
+        one the recipe's first step runs into, or on wiring whose hookup is another than that step's, or stops to swap one
+        or to rewire: Output impedance, Common-mode rejection), so the swap or the rewiring is made once, or where it drives the device to its limits (_to_the_limits: a maximum
         output search, a level sweep to a distortion stop or to the inputs' limit or the ceiling), so no clean round
         follows a clipping run. One of those with an ask of its own (not marked askAfterPrevious) that comes right after
         a step with an ask run once in the first round stays there, right after it (`kept`): its ask may put back what
@@ -3846,7 +3857,10 @@ class Controller:
         round, in order. Every step then names the load it measures into (the one an earlier step of the recipe
         connected, or the Project page's), so a round that finds another on the bench asks for it first; with no load on
         the Project page, a step before any step of the recipe connects one measures into none (`noLoad`), so a round
-        that finds one left connected from the round before asks for it to be taken off first. A round that stops at a
+        that finds one left connected from the round before asks for it to be taken off first. Where a step sets the
+        wiring it needs (`path`), every step names the wiring it runs on (the settings of path any step sets: its own, or
+        as the steps before it leave them, or the Project page's), so a round that finds other wiring stops to have it
+        changed first. A round that stops at a
         failed step before a step it was to run once hands that step on (see _stopped_before)."""
         n = len(passes[0]["steps"])
         if every is None:
@@ -3866,7 +3880,23 @@ class Controller:
             if st.get("load") is not None:
                 cur = float(st["load"])
             eff.append(cur)
-        changes = [abs((eff[i] or 0.0) - load0) > 1e-9 or passes[0]["steps"][i]["meas"] in self.BENCH_MEAS for i in range(n)]
+        # the wiring each step runs on, carried as the load is (its own path, else the one a step before it set, else the
+        # Project page's), and the hookup it needs: a step on another hookup than the recipe's first step's changes the
+        # bench (it stops to have it rewired)
+        wired: List[dict] = []
+        cur_p: dict = {}
+        for st in passes[0]["steps"]:
+            own = (st.get("settings") or {}).get("path")
+            cur_p = dict(cur_p, **own) if isinstance(own, dict) else cur_p
+            wired.append(cur_p)
+        hooks = []
+        for pp in wired:
+            try:
+                hooks.append(self.hookup_key_of(ST.validate_patch(s, {"path": pp})) if pp else self.hookup_key_of(s))
+            except ST.SettingsError:
+                hooks.append(None)                     # (the check before the run says why)
+        changes = [abs((eff[i] or 0.0) - load0) > 1e-9 or passes[0]["steps"][i]["meas"] in self.BENCH_MEAS
+                   or (hooks[i] != hooks[0]) for i in range(n)]
         hard = self._to_the_limits(passes[0]["steps"], s)
         steps = passes[0]["steps"]
         after: List[int] = []
@@ -3886,12 +3916,17 @@ class Controller:
                     kept.append(i)
                 else:
                     after.append(i)
+        named = sorted({k for pp in wired for k in pp})                # the wiring any step sets
         for p in passes:                               # each step names its load: a round finding another on the bench asks for it
             for i, st in enumerate(p["steps"]):
                 if eff[i]:
                     st["load"] = eff[i]
                 elif rounds > 1:                       # no load on the Project page, none connected yet: into none
                     st["noLoad"] = True
+                if named and rounds > 1:               # and its wiring: a round finding another stops to have it rewired
+                    own = (st.get("settings") or {}).get("path")
+                    st["settings"] = dict(st.get("settings") or {}, path=dict(
+                        {k: wired[i].get(k, s["path"][k]) for k in named}, **(own if isinstance(own, dict) else {})))
         steps_of = {0: [i for i in range(n) if i not in after]}
         for r in range(1, rounds):                     # a step recorded once in the first round is referred to in each
             steps_of[r] = [i for i in range(n) if follows[i] or (i in refer and i not in after)]
@@ -4105,6 +4140,11 @@ class Controller:
         unless it connects a load of its own or measures into none: then its own stop names the load actually on (the
         job's own record, job.bench_load, never the Project page's when they differ: L2) as the one it replaces.
 
+        A step whose settings set the wiring it needs (`path`) where the hookup that wiring needs is another than the one
+        in force stops first, the outputs off, saying what changes and each check of the new hookup the old one didn't
+        have (_rewire_words), its own instruction in the same stop; the person's Continue is their word that it is so, as
+        for a load swap: the wiring is set, and the confirmed hookup carried over to it (never one that wasn't confirmed).
+
         A step whose ask undoes what the step before it changed on the bench (`askAfterPrevious`: "connect the analyzer
         again" after "short the inputs") has it shown right after that step, and nowhere else: by itself, when it is the
         step taken up next; otherwise (a run at every level that runs the step before elsewhere than right before it) the
@@ -4147,8 +4187,10 @@ class Controller:
         early = setup is not None and not job.setup_shown and i != 0
         # a note, the only thing to ask for the step in a round after the first, waits until the step has found its
         # level (its probe, and the level set: Ctx.ready), so nothing is asked for a step that can't reach it, (c)
+        # the wiring the step sets (its path), where the hookup it needs is another than the one in force: it stops first
+        rewire = self._rewire_patch(job, st)
         hold = bool(job.in_series() and job.pass_index > 0 and st["note"] and not ask and job.restore_due is None
-                    and not (carried or swap or off or early))
+                    and not (carried or swap or off or early or rewire))
         # the step as its setup will leave the page: the page as the steps before it left it (and anything changed by
         # hand since), its saved setup as it stands now, then its own settings
         page, bad = self._step_page(job, st)
@@ -4178,7 +4220,7 @@ class Controller:
             back = job.restore_due if (job.restore_due or {}).get("kind") == "load" else None
             again = None if (swap or off) else self._load_unnamed(job, i, st, page, float(back.get("load") or 0.0) if back else on)
         if (job.in_series() and job.pass_index > 0
-                and (job.restore_due is not None or carried or swap or off or ask or st["note"] or early or again)):
+                and (job.restore_due is not None or carried or swap or off or ask or st["note"] or early or again or rewire)):
             why = self._wont_run(job, i, st)
             if why:                                    # nothing asked for a step that can't run (the owed ask waits)
                 raise E.MeasureError(f"{where}: {why.rstrip('.')}. Nothing was asked for it, and nothing played.")
@@ -4226,6 +4268,41 @@ class Controller:
             self._pause(job, qa, out, owed["ask"], {"measurement": m, "step": "prompt", "note": None, "recipeStep": i,
                                                     "undoes": owed["after"]}, rearm=False)
             owed = None
+        ask_shown = False
+        if rewire:
+            rewire = self._rewire_patch(job, st)       # as the page stands now, after the stops before
+        if rewire:
+            # the step sets the wiring it needs: the outputs off, what changes said, and its own instruction with it;
+            # Continue is the person's word that it is wired so (as for a load swap), and the wiring is set only then
+            with self.lock:
+                was_s = copy.deepcopy(self.settings)
+                now_s = ST.validate_patch(was_s, {"path": rewire})
+            text = self._rewire_words(was_s, now_s) + (f" {ask}" if ask else "") + " Then Continue."
+            if i == 0 and ask:
+                job.setup_shown = True
+            self._pause(job, qa, out, text, {"measurement": m, "step": "wiring", "recipeStep": i}, rearm=False)
+            ask_shown = bool(ask)
+            with self.lock:
+                held = self.hookup is not None and self.hookup["key"] == self._hookup_key()
+                try:
+                    with self._set_by(job, i, st):
+                        self.patch_settings({"path": rewire})
+                except ApiError as e:
+                    raise E.MeasureError(f"{where}: {e}") from None
+                out = ST.wiring(self.settings["path"])["out"]
+                by = getattr(job, "continued_by", "the window")
+                changed = self._hookup_changed_words(was_s, self.settings)
+                if held:
+                    # Continue was the person's word that it is wired so: the hookup they confirmed, with that changed
+                    self.hookup = {"key": self._hookup_key(), "at": _now(), "by": f"{by} (the wiring changed for step {i + 1}, "
+                                                                                  f"in {job.recipe['name']})"}
+                    job.hookup_key = self.hookup["key"]
+                    self._log("hookup", f"Wiring changed during {job.recipe['name']}, for step {i + 1} ({changed}): confirmed by "
+                                        f"Continue ({by})", job=job.id)
+                else:                                  # nothing confirmed to carry over: none is made up
+                    self._log("job", f"Wiring changed during {job.recipe['name']}, for step {i + 1} ({changed}), with no "
+                                     "hookup confirmed.", job=job.id)
+                self._save_settings()
         if off:
             # no load on the Project page, and the round before left one connected: this step measures into none (the one
             # actually on taken off: Output impedance's second load, where it left that, L2)
@@ -4307,10 +4384,10 @@ class Controller:
         if setup_again:
             with self.lock:
                 self._log("job", f"{where}: its instruction (“{st['ask']}”) is the recipe's setup, shown in the first round only.", job=job.id)
-        if (ask or st["note"]) and not hold:
+        if ((ask and not ask_shown) or st["note"]) and not hold:
             if i == 0 and ask:
                 job.setup_shown = True
-            text = ask
+            text = "" if ask_shown else ask             # (shown with the wiring it changes)
             if st["note"]:
                 text = (text + " " if text else "") + self._note_words(st["note"])
             self._ask(job, qa, out, text, {"measurement": m, "step": "prompt", "note": st["note"] or None, "recipeStep": i}, st["note"])
@@ -4387,6 +4464,31 @@ class Controller:
         first, comes after its settings are set) and with no change through the API able to land between (the follow-up
         pass, N1)."""
         return self._tokens_idle(job, i, self.settings) or self._plays_otherwise(job, i, st, self.settings)
+
+    def _rewire_patch(self, job: Job, st: dict) -> Optional[dict]:
+        """The wiring a recipe's step sets (its settings' path, worked out against the page as it stands) where the
+        hookup it needs is another than the one the page needs now, or None: none set, the same hookup, or a path that
+        doesn't fit (the step's own setup says why)."""
+        own = (st.get("settings") or {}).get("path")
+        if not isinstance(own, dict) or not own:
+            return None
+        with self.lock:
+            try:
+                pp = RC.step_patch({"meas": st["meas"], "settings": {"path": own}}, self.settings, self._recipe_prior(job)).get("path")
+                now = ST.validate_patch(self.settings, {"path": pp}) if pp else None
+            except (RC.RecipeError, ST.SettingsError):
+                return None
+            return pp if now is not None and self.hookup_key_of(now) != self._hookup_key() else None
+
+    @classmethod
+    def _rewire_words(cls, was: dict, now: dict) -> str:
+        """What the stop before a recipe's step that sets the wiring it needs says: what changes between the hookups the
+        page needs as it stands (`was`) and as the step sets it (`now`), then each check of the new hookup the old one
+        doesn't have (hookup_lines_of): "Change the wiring for this step: the channels, from both to left. OUT L+ and OUT
+        L- go to the device's balanced input (…)." The stop adds the step's own instruction and "Then Continue."."""
+        old = cls.hookup_lines_of(was)
+        return " ".join([f"Change the wiring for this step: {cls._hookup_changed_words(was, now)}."]
+                        + [x for x in cls.hookup_lines_of(now) if x not in old])
 
     @staticmethod
     def _note_words(note: str) -> str:

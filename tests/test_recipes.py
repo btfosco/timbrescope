@@ -899,3 +899,89 @@ def test_the_change_summary_against_the_original_states_a_limit_with_its_unit():
     snr = {"noise": {"grade": "S/N against the reference"}}
     assert said({"meas": "noise", "limit": -110}, {"meas": "noise", "limit": 90, "settings": snr}) == ["Limit: was -110 dBV, now 90 dB"]
     assert said({"meas": "thd", "limit": None}, {"meas": "thd", "limit": False}) == ["Limit: was the project’s, now not graded"]
+
+
+def _wired_device(tmp_path):
+    """A 6 dB device with 2 ohm output resistance into its 32 ohm load, wired balanced on both channels, the hookup confirmed."""
+    from qa403.dut import OutputStage
+    stage = OutputStage(r_ohm=2.0, l_h=0.0, load_ohm=32.0)
+    c = controller(tmp_path, dut_gain_db=6.0, dut_out=stage)
+    c.patch_settings({"session": {"dut": "device", "device": "Test device", "load": 32.0}})
+    c._demo_stage = stage
+    confirm(c)
+    return c
+
+
+def _thd_wired(name, path, level=-20.0):
+    return {"name": name, "meas": "thd", "base": "defaults", "limit": False,
+            "settings": {"thd": {"drive": "Generator", "level": level, "fft": 8192}, "path": path}}
+
+
+def test_a_step_that_sets_the_wiring_it_needs_stops_for_it_and_continue_confirms_it(tmp_path):
+    """A recipe whose steps set the wiring they need (path, as docs/api.md offers: both channels, then the left alone)
+    used to fail at every other step, its own path withdrawing the hookup ("confirm the hookup, then run the recipe
+    again", which could never help). It stops before the step whose hookup is another, the outputs off, saying what
+    changes and the new hookup's own lines, and the Continue is the person's word for it: the run goes through."""
+    c = _wired_device(tmp_path)
+    rid = c.save_recipe({"name": "Wiring by step", "session": {"dut": "device"},
+                         "steps": [_thd_wired("Both channels", {"chan": "Both"}), _thd_wired("Left alone", {"chan": "Left"})]})["id"]
+    j, asked = through(c, c.run_recipe(rid, show=False))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    assert [(a["step"], a["recipeStep"]) for a in asked] == [("wiring", 1)], asked
+    text = asked[0]["text"]
+    assert text.startswith("Change the wiring for this step: the channels, from both to left.") and text.endswith(" Then Continue.")
+    assert "OUT L+" in text and "OUT R" not in text, text
+    kept = c.recipe_runs()[-1]
+    assert kept["state"] == "done" and [s["state"] for s in kept["steps"]] == ["done", "done"]
+    assert c.get_settings()["path"]["chan"] == "Left"
+    assert [c.run_record(r)["settings"]["path"]["chan"] for r in j["runIds"]] == ["Both", "Left"]
+    log = [e for e in c.log(everything=True) if e.get("job") == j["id"] and e.get("kind") == "hookup"]
+    assert any(e["text"].startswith("Wiring changed during Wiring by step, for step 2 (the channels, from both to left)") for e in log)
+    assert not c.hookup_info()["confirmed"]                 # as after any stop: withdrawn at the run's end
+    # again, the hookup confirmed for the left channel alone: the first step stops to have both wired, and the run goes through
+    confirm(c)
+    j, asked = through(c, c.run_recipe(rid, show=False))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    assert [(a["step"], a["recipeStep"]) for a in asked] == [("wiring", 0), ("wiring", 1)], asked
+    assert "from left to both" in asked[0]["text"] and "OUT R+" in asked[0]["text"]
+    c.shutdown()
+
+
+def test_a_step_that_fits_an_attenuator_asks_for_it_once_with_its_own_instruction(tmp_path):
+    """A step that sets an attenuator after the outputs (path.pad 20) on a project with none, its own instruction to fit
+    it: one stop, naming the 20 dB attenuator, the instruction with it; the run goes through and the earlier step ran
+    without the pad."""
+    c = _wired_device(tmp_path)
+    st = dict(_thd_wired("Through the pad", {"pad": 20.0}), ask="Fit the 20 dB attenuator after the outputs.")
+    rid = c.save_recipe({"name": "Padded", "session": {"dut": "device"},
+                         "steps": [_thd_wired("As it is", {}), st]})["id"]
+    j, asked = through(c, c.run_recipe(rid, show=False))
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    assert len(asked) == 1 and asked[0]["step"] == "wiring" and asked[0]["recipeStep"] == 1, asked
+    assert "An attenuator of 20 dB is between each output that plays and the device" in asked[0]["text"]
+    assert "Fit the 20 dB attenuator after the outputs. Then Continue." in asked[0]["text"]
+    assert [c.run_record(r)["settings"]["path"]["pad"] for r in j["runIds"]] == [0.0, 20.0]
+    c.shutdown()
+
+
+def test_a_series_whose_step_needs_other_wiring_rewires_once_after_the_rounds(tmp_path):
+    """In a run at every level, a step run once on other wiring than the recipe's first step's changes the bench, as a
+    load of its own does: it runs after the last round, so the wiring is changed once, and every round's steps run on the
+    wiring the first round had (the step after it sets both channels again, as the recipe has it)."""
+    c = _wired_device(tmp_path)
+    levels = {"level": {"label": "Measurement level", "side": "output", "default": "e0", "choices": [
+        {"id": "e0", "label": "0.1 V", "short": "0.1 V", "volts": 0.1}, {"id": "e1", "label": "0.3 V", "short": "0.3 V", "volts": 0.3}]}}
+    rid = c.save_recipe({"name": "Series rewired", "levels": levels, "session": {"dut": "device"}, "steps": [
+        {"name": "At {level}", "meas": "thd", "limit": False,
+         "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192}}},
+        _thd_wired("Left alone", {"chan": "Left"}),
+        {"name": "Again at {level}, both channels", "meas": "thd", "limit": False,
+         "settings": {"thd": {"drive": "Output volts", "outV": {"level": "V"}, "fft": 8192}, "path": {"chan": "Both"}}}]})["id"]
+    job = c.run_recipe(rid, show=False, every="level")
+    assert c.jobs[job["id"]].plan == [(0, 0), (0, 2), (1, 0), (1, 2), (1, 1)]
+    j, asked = through(c, job)
+    assert j["state"] == "done", (j.get("error"), j["recipe"].get("note"))
+    assert [(a["step"], a["recipeStep"]) for a in asked] == [("wiring", 1)], asked
+    assert [(r["pass"], r["step"], c.run_record(r["runId"])["settings"]["path"]["chan"]) for r in j["results"]] == [
+        (0, 0, "Both"), (0, 2, "Both"), (1, 0, "Both"), (1, 2, "Both"), (1, 1, "Left")]
+    c.shutdown()
