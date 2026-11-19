@@ -911,7 +911,7 @@
    "title": "Output at 1, 3 and 10 % THD+N",
    "paras": [
     "Where THD+N first rises through 1 %, 3 % and 10 % as the level climbs, read between the two steps either side. The app takes a rated output (Project page) as the power at 1 % THD+N, the usual point; a valve amplifier’s maker may quote a higher one, and the 3 % and 10 % figures are there for that. 10 % is roughly where it clips hard.",
-    "“Not reached” means the sweep ended first: at its last step, at the ceiling, or at its own stop. Smaller steps near the top read it closer."
+    "“Not reached” means the sweep ended first: at its last step, at the ceiling, or at its own stop. Smaller steps near the top read it closer. “Over from the first step” means THD+N was already over that mark at the sweep’s first step, so it was passed somewhere below where the sweep began: start the sweep lower to read it. Neither has a figure."
    ]
   },
   "thdnone": {

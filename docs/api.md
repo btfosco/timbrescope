@@ -1880,7 +1880,10 @@ setting `tvl.xAxis` (`As set`, `Generator level`, `Output level`, `Output volts`
 and report plots draw a level sweep against, from the same steps (`dbv`, and per channel `level`, `volts`, `watts`). A `tvl`
 set at the output has instead `outAt {"1", "3", "10"}` (the output, in W or V, where THD+N first rises through that
 percentage, read between the steps either side, after each mark has been refined by halving between them to 0.1 dB in
-extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
+extra steps the sweep adds (`outAtRefined`; the run's `refined` counts them); null if it never does, and `outAtWhy`
+says why per mark: `over` where THD+N is over the mark from the sweep's first step, so it was passed below the sweep,
+`never` where it never rises through it, null where there is a figure; the summary then says `over 1 % THD+N from the
+first step` instead of the largest output), `thdnAtOne` (THD+N at 1 W or 1 V), `maxOut`,
 and `worstTopThdn` over every step, or after a THD+N stop over the steps below the one that tripped it less the run of
 them at the top whose THD+N (or THD, where it reads higher, as the stop watches them) is over the stop limit: the
 refining steps played after the stop mostly are, and a refining step under the limit counts (null when no step is

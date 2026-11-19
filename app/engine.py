@@ -5225,6 +5225,14 @@ def _crossing(rows: List[dict], c: str, thr_db: float) -> Optional[float]:
     return None
 
 
+def _crossing_why(rows: List[dict], c: str, thr_db: float) -> Optional[str]:
+    """Why _crossing found no level: "over" when every step is already over thr_db (it was passed below the sweep's
+    first step), "never" when THD+N never rises through it; None when it does."""
+    if not rows or _crossing(rows, c, thr_db) is not None:
+        return None
+    return "over" if all(st[c]["thdn"] > thr_db for st in rows) else "never"
+
+
 def _at_output(rows: List[dict], c: str, x_dbv: float) -> Optional[float]:
     """THD+N where the output is x_dbv, between the two steps either side of it; None outside the sweep."""
     for a, b in zip(rows, rows[1:]):
@@ -5354,12 +5362,13 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             unit = drive["unit"]
             body = _short_of_stop(sound, c, stop_dbv, g.get("stopAt")) if raw.meta.get("stop_reason") == "thdn" and stop_dbv is not None else sound
             one = 0.0 if unit == "V" else 10 * math.log10(load)              # 1 V, or 1 W into the load
-            marks = {}
+            marks, why = {}, {}
             for pct in THDN_MARKS:
                 x = _crossing(sound, c, 20 * math.log10(pct / 100))
                 marks[str(pct)] = None if x is None else output_power(x, load)[0 if unit == "V" else 1]
+                why[str(pct)] = _crossing_why(sound, c, 20 * math.log10(pct / 100))   # a dash: over from the first step, or never reached
             outs = [_out_of(st, c, unit) for st in sound if _out_of(st, c, unit) is not None]
-            chans[c] = {"outAt": marks, "outAtRefined": bool(raw.meta.get("refined")), "thdnAtOne": _at_output(sound, c, one), "maxOut": max(outs) if outs else None,
+            chans[c] = {"outAt": marks, "outAtWhy": why, "outAtRefined": bool(raw.meta.get("refined")), "thdnAtOne": _at_output(sound, c, one), "maxOut": max(outs) if outs else None,
                         "worstTopThdn": max(st[c]["thdn"] for st in body) if body else None, "gainDeparture": departure, "gainFirst": g0,
                         "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}
             continue
@@ -5377,9 +5386,14 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         fmt = W.power if unit == "W" else W.volts
         # what the run is graded on first (the worst THD+N short of the stop), then where it reached 1 %
         over = "short of the stop" if raw.meta.get("stop_reason") == "thdn" else "over every step"
+        # over 1 % from the first step: the largest output would read as if the device had stayed under 1 % up to it
+        live = [c for c in played if chans.get(c)]
+        past = [c for c in live if chans[c]["outAtWhy"]["1"] == "over"]
         summary = (f"{len(steps)} levels · " + (W.minus(f"worst THD+N {max(worst):.1f} dB {over} · ") if worst else "")
                    + ("1 % THD+N at " + " / ".join("—" if v is None else fmt(v) for v in at1)
                       if any(v is not None for v in at1) else
+                      "over 1 % THD+N from the first step" + ("" if len(past) == len(live) else " on " + " and ".join(past))
+                      if past else
                       "largest output " + " / ".join("—" if chans[c]["maxOut"] is None else fmt(chans[c]["maxOut"]) for c in played if chans.get(c))))
     else:
         # the worst figure first, then the window it is taken over: "worst THD+N −102.7 dB (−20 to 0 dBV)"

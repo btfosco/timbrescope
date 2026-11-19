@@ -470,3 +470,12 @@ def test_the_worst_short_of_the_stop_reads_nothing_when_every_step_is_over():
     assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10, -8]
     steps[1]["L"]["thd"] = -10.0                                            # THD over the limit counts, as the stop watches it
     assert [st["dbv"] for st in E._short_of_stop(steps, "L", -6, 10)] == [-10]
+
+
+def test_a_mark_passed_below_the_first_step_is_told_from_one_never_reached():
+    """sweeps2-23: _crossing reads None both ways; _crossing_why tells them apart."""
+    rows = lambda *t: [{"L": {"thdn": x, "level": -10.0 + i}} for i, x in enumerate(t)]   # noqa: E731
+    assert E._crossing_why(rows(-35.0, -33.0, -31.0), "L", -40.0) == "over"
+    assert E._crossing_why(rows(-80.0, -70.0, -60.0), "L", -40.0) == "never"
+    assert E._crossing_why(rows(-30.0, -50.0, -60.0), "L", -40.0) == "never"      # in the noise at first, then under
+    assert E._crossing_why(rows(-50.0, -30.0), "L", -40.0) is None and E._crossing(rows(-50.0, -30.0), "L", -40.0) is not None
