@@ -765,3 +765,65 @@ def test_the_rated_power_bandwidth_says_where_an_edge_is_unknown_and_its_referen
     assert get("Power bandwidth (half the rated power), low")[1] == "unknown beyond 39.6 Hz"
     assert get("Power bandwidth, high")[1] == "at most 5 kHz"
     assert get("Half power, low")[1] == "already 1.2 dB under at 633 Hz"
+
+
+class _Sagging(FakeAnalyzer):
+    """A supply that sags when the tone is held: an acquisition longer than hold_s plays into a clip level sag_db lower."""
+    def __init__(self, *a, sag_db=1.0, hold_s=2.0, **kw):
+        super().__init__(*a, **kw)
+        self.sag_db, self.hold_s, self.full = sag_db, hold_s, self.dut_clip_v
+
+    def _stream(self, out):
+        from qa403 import protocol as P
+        fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        long = len(out) / P.FRAME_BYTES / fs > self.hold_s
+        self.dut_clip_v = self.full * (10 ** (-self.sag_db / 20) if long else 1.0)
+        return super()._stream(out)
+
+
+@pytest.mark.parametrize("sag", [0.0, 1.0])
+def test_the_confirmation_is_judged_by_the_distortion_held(sag):
+    """loads2-7: a supply sagging 1 dB once the tone is held moves a clipped tone's fundamental only about 0.2 dB, so
+    'Confirmed ... within 0.23 dB' was given while THD+N held read 3 % against the 1 % found."""
+    fake = _Sagging(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.75, sag_db=sag)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, confirm="On")
+    texts = [(c["level"], c["text"]) for c in r["checks"]]
+    held = max(r["confirms"][0]["metricAgain"].values())
+    if sag == 0:
+        assert held <= -40.0 + MO.CONFIRM_METRIC_DB
+        assert any(lv == "ok" and t.startswith("Confirmed") and "THD+N" in t for lv, t in texts), texts
+    else:
+        assert held > -40.0 + MO.CONFIRM_METRIC_DB                       # about 3.1 %
+        assert not any(t.startswith("Confirmed") for _, t in texts), texts
+        warn = [t for lv, t in texts if lv == "warn" and "THD+N read" in t]
+        assert warn and "against the 1 % found" in warn[0] and "held maximum is lower" in warn[0], texts
+        assert re.search(r"THD\+N read (2\.[5-9]|3\.[0-6])\d* %", warn[0]), warn[0]
+
+
+@pytest.mark.parametrize("connected", [4.0, 8.0])
+def test_a_rating_into_another_load_is_compared_by_its_voltage_and_named(connected):
+    """loads2-12: rated 50 W into 8 Ω, 4 Ω connected: '81 W ... −0.9 dB against rated' (by power it is +2.1 dB) and
+    'half the rated power' for a bandwidth read against the rating's 20 V; nothing named the 20 V or the 8 Ω."""
+    sess = {"load": connected, "rated": 50.0, "ratedUnit": "W", "ratedLoad": 8.0}
+    for mode in ("One frequency", "Across frequency"):
+        extra = {} if mode == "One frequency" else {"start": 200.0, "stop": 5000.0, "pts": "1"}
+        raw, r, s = go_session(amp(dut_gain_db=30.0, dut_clip_v=74.6), sess, mode=mode, **extra)
+        rows = readings_rows("maxout", r)
+        names = [row[0] for row in rows]
+        assert r["channels"]["L"]["reached"] and r["channels"]["L"]["againstRatedDb"] is not None
+        assert r["ratedVolts"] == pytest.approx(20.0) and r["ratedLoad"] == 8.0
+        if connected == 4.0:
+            assert r["ratedByVolts"] and "dB against the rated 20 V (50 W into 8 Ω)" in r["summary"], r["summary"]
+            assert "  against the rated output's voltage (20 V)" in names, names
+            assert not any("half the rated power" in n for n in names) and "half the rated power" not in r["summary"]
+            if mode == "Across frequency":
+                assert "Power bandwidth (3 dB under the rated output's voltage, 20 V), low" in names, names
+                assert "power bandwidth" not in r["summary"] or "(−3 dB against the rated 20 V)" in r["summary"], r["summary"]
+        else:
+            assert not r["ratedByVolts"] and re.search(r"dB against rated( ·|$)", r["summary"]), r["summary"]
+            assert "  against the rated output" in names and "20 V" not in r["summary"]
+            if mode == "Across frequency":
+                assert "Power bandwidth (half the rated power), low" in names, names

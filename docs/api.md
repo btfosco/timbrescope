@@ -2183,13 +2183,25 @@ the cycles 20 dB down that played before the burst in each acquisition; `hz` the
 was found; a burst with no 20 dB step to be found in it is not read, and counts as over the target in the search) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
 headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
 
+With `maxout.confirm` "On", the level found at each frequency is played again, held (`maxout.hold`, 5 s at least),
+and read: `confirms` lists `{f, level, holdS, dropDb {L, R}, metricAgain {L, R}}` (the fall in the fundamental, dB, and
+the metric held, dB). The check says "Confirmed" only where the fundamental fell less than 0.5 dB and the metric held
+stands within 1 dB of the target; a held metric further over (3.1 % against the 1 % found) warns that the held maximum
+is lower than the short-term figure, since a clipped tone's fundamental moves far less than its clip level (a supply
+sagging 1 dB moves it about 0.2 dB); a fall of 0.5 dB or more warns too.
+
 With a rated output given (`session.rated`, `session.ratedUnit`: watts or milliwatts into the load the Project page
 names, never one a recipe's step connected with none named, or volts), each channel also has
 `againstRatedDb` (how far the maximum output is over it; only where the maximum was reached, `reached` true), across frequency `ratedBandwidth {lo, hi}` (the power
-bandwidth: where the maximum output falls to half the rated power; its edges as `bandwidth`'s), and the burst `headroomRatedDb` (dynamic headroom
+bandwidth: where the maximum output falls to half the rated power, 3 dB under the rated output's voltage; its edges as `bandwidth`'s), and the burst `headroomRatedDb` (dynamic headroom
 against rated, as the standards set it). All three are against the rating's own voltage, into the load the Project page
 named with it (`session.ratedLoad`), whatever load a recipe's step has connected: with a rating of 50 W into 8 Ω, a
-maximum of 60 W into a 4 Ω step (15.5 V) reads −2.2 dB against the rating's 20 V.
+maximum of 60 W into a 4 Ω step (15.5 V) reads −2.2 dB against the rating's 20 V. The result carries `ratedVolts`
+(the rating's voltage), `ratedVoltsText` ("20 V"), `ratedLoad` (the load a rating in watts or milliwatts is into; null
+for one in volts) and `ratedByVolts` (true where that load isn't the one connected, `loadOhms`): then the summary, the
+readings and the tiles name the voltage ("−2.2 dB against the rated 20 V (50 W into 8 Ω)", "against the rated output's
+voltage (20 V)", "Power bandwidth (3 dB under the rated output's voltage, 20 V)"), since by power the comparison would
+differ (60 W is +0.8 dB on 50 W) and the power bandwidth's edge is not half the rated power there.
 
 ### Common-mode rejection (`cmrr`)
 

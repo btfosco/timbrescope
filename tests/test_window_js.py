@@ -1967,6 +1967,28 @@ def test_the_maximum_against_frequency_graph_words_each_point_by_its_bound(app):
     assert ans["faint"] == [2, 2]                                       # the over-at-every-level point isn't drawn
 
 
+def test_the_maximum_output_tile_names_the_rated_voltage_into_another_load(app):
+    """loads2-12: rated 50 W into 8 Ω with 4 Ω connected, the tile read '81.020 W · −0.9 dB on rated' (by power +2.1 dB)
+    and the power bandwidth's foot 'half the rated power': the comparison is of the rating's 20 V, now named."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ch = {"reached": True, "dbv": 25.11, "volts": 18.0, "watts": 81.02, "genDbv": -4.6, "gain": 29.7, "hz": 1000.0, "refHz": 1000.0,
+          "bound": "eq", "againstRatedDb": -0.91, "bandwidth": {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 5000.0, "beyond": True}},
+          "ratedBandwidth": {"lo": {"hz": 20.0, "beyond": True}, "hi": {"hz": 5000.0, "beyond": True}}}
+
+    def tiles(by_volts):
+        res = {"target": 1, "metric": "THD+N", "freq": 1000.0, "loadOhms": 4.0 if by_volts else 8.0, "channelsPlayed": "LR",
+               "channels": {"L": dict(ch), "R": dict(ch)}, "steps": [], "points": [], "checks": [], "mode": "Across frequency",
+               "ratedVolts": 20.0, "ratedVoltsText": "20 V", "ratedLoad": 8.0, "ratedByVolts": by_volts}
+        t = run(tmp, c, ctl, "QA.S.results.maxout = { results: " + json.dumps(res) + " }; return QA.tiles('maxout');")
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)).replace("&#39;", "'")
+    t = tiles(True)
+    assert "−0.9 dB on the rated 20 V" in t and "dB on rated " not in t, t
+    assert "falls 3 dB under the rated output's voltage (20 V)" in t and "half the rated power" not in t, t
+    t = tiles(False)
+    assert "−0.9 dB on rated" in t and "on the rated 20 V" not in t and "half the rated power" in t, t
+
+
 def test_the_dynamic_headroom_tile_gives_the_bursts_own_length(app):
     """The foot said 'what the supply gives for 20 ms' at any frequency: the burst lasts 20 cycles, 200 ms at 100 Hz."""
     c, ctl, tmp = app

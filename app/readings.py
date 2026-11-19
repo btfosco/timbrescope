@@ -598,15 +598,17 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             return {"eq": "", "le": "at most ", "ge": "more than "}.get(bound, "more than ") + v
         rows.append([f"Maximum output at {tgt}, {_hz(r['freq'])}" + (f", into {W.ohms(r['loadOhms'])}" if r.get("loadOhms") else ""), out("L"), out("R")])
         both("  as a level", "dbv", 1, "dBV"); both("Input for it", "genDbv", 1, "dBV"); both("Gain there", "gain", 2, "dB")
+        # a rating into another load than the one connected: the comparison is of its voltage, named
+        against = f"  against the rated output's voltage ({r['ratedVoltsText']})" if r.get("ratedByVolts") and r.get("ratedVoltsText") else "  against the rated output"
         if any(pt(c).get("againstRatedDb") is not None for c in "LR"):
-            both("  against the rated output", "againstRatedDb", 2, "dB")
+            both(against, "againstRatedDb", 2, "dB")
         if r.get("burst"):
             b = r["burst"]
             rows.append([f"Burst output ({b['cyclesOn']} cycles" + (f" at {_hz(b['hz'])}" if b.get("hz") else "") + (f" after {b['cyclesBefore']} at −{b['downDb']:g} dB)" if b.get("cyclesBefore") else
                                                                     ", one an acquisition)"), out("L", "burst"), out("R", "burst")])
             rows.append(["Dynamic headroom"] + [_fmt(pt(c, "burst").get("headroomDb"), 2, "dB") for c in "LR"])
             if any(pt(c, "burst").get("headroomRatedDb") is not None for c in "LR"):
-                rows.append(["  against the rated output"] + [_fmt(pt(c, "burst").get("headroomRatedDb"), 2, "dB") for c in "LR"])
+                rows.append([against] + [_fmt(pt(c, "burst").get("headroomRatedDb"), 2, "dB") for c in "LR"])
         if r.get("mode") == "Across frequency":
             def bw(c, k, which="bandwidth"):
                 # an edge by what is known of it: beyond the sweep; unknown beyond where a limit (or a point only at most
@@ -627,7 +629,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if any(pt(c).get("ratedBandwidth") for c in "LR"):
                 def rbw(c, k):
                     return bw(c, k, "ratedBandwidth")
-                rows.append(["Power bandwidth (half the rated power), low"] + [rbw(c, "lo") for c in "LR"])
+                rows.append([(f"Power bandwidth (3 dB under the rated output's voltage, {r['ratedVoltsText']}), low"
+                              if r.get("ratedByVolts") and r.get("ratedVoltsText") else "Power bandwidth (half the rated power), low")]
+                            + [rbw(c, "lo") for c in "LR"])
                 rows.append(["Power bandwidth, high"] + [rbw(c, "hi") for c in "LR"])
             for p in r.get("points") or []:
                 rows.append([f"  at {_hz(p['f'])}"] + [(lambda x: "—" if not x or x.get("dbv") is None else
