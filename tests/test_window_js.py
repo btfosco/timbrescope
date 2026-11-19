@@ -2098,3 +2098,51 @@ def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatev
     ans = _laid(tmp, c, ctl, "noise", main, {b["runId"]: old})
     assert _ov(ans) == [] and ans["left"] == [{"id": b["runId"], "why": "no density in this run"}]
     assert "(not drawn here: no density in this run)" in ans["head"]
+
+
+def _film_nav(tmp, c, ctl, loaded):
+    """The film strip of Level & distortion and the navigator, with the results in `loaded` ({page: GET /results}) as the
+    window fetched them for today's settings; each card's text and the navigator's items, tags stripped."""
+    body = "QA.S.server.view.page = 'thd';" + "".join(
+        f"QA.S.results.{m} = {json.dumps(r)}; QA.S.resultsKey.{m} = QA.resultsKey(QA.S.server, '{m}');" for m, r in loaded.items())
+    ans = run(tmp, c, ctl, body + " return { film: QA.pages.film('thd'), nav: QA.pages.nav() };")
+    strip = lambda h: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).replace("&amp;", "&").strip()      # noqa: E731
+    cards = re.findall(r'<div class="fcard.*?</div></div>', ans["film"], re.S)
+    items = {m.group(1): strip(m.group(2)) for m in re.finditer(r'<button type="button" class="nav-item[^>]*data-page="(\w+)"[^>]*>(.*?)</button>', ans["nav"], re.S)}
+    return [(strip(x), x) for x in cards], items
+
+
+def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app):
+    # C2: the card marked Shown and the navigator's Pass or Fail follow the page (today's analysis and limits); the other
+    # cards say they are as measured; a verdict that can't be the page's is not said
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(analyzer={"demoDevice": "Line stage"}, thd={"fft": 16384, "level": 0.0})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("noise", wait=True)
+    c.run("thd", wait=True)
+    first = ctl.current["thd"]
+    # (i) Limits on, the THD+N limit moved to -50 dB: the run kept FAIL against -100, the page passes it
+    c.set(limits={"on": True, "thd": -50.0})
+    res = c.results("thd")
+    assert res["verdict"]["pass"] is True and [r for r in c.runs() if r["id"] == first][0]["verdict"] is False
+    cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
+    assert "Shown" in cards[0][0] and "PASS" in cards[0][0] and "FAIL" not in cards[0][0], cards[0][0]
+    assert nav["thd"].endswith("Pass"), nav["thd"]
+    # (iv) noise's limit moved since its run on show, its results not loaded: no Pass or Fail for it
+    c.set(limits={"noise": -40.0})
+    _, nav = _film_nav(tmp, c, ctl, {"thd": res})
+    assert not re.search(r"\b(Pass|Fail)$", nav["noise"]), nav["noise"]
+    # (ii) A-weighting and a 400 Hz to 20 kHz band: the card holds the page's summary, not the one kept with the run
+    c.set(thd={"weight": "A", "band": "Custom", "lo": 400.0, "hi": 20000.0})
+    res = c.results("thd")
+    kept = [r for r in c.runs() if r["id"] == first][0]["summary"]
+    assert res["results"]["summary"] != kept
+    cards, _ = _film_nav(tmp, c, ctl, {"thd": res})
+    assert res["results"]["summary"] in cards[0][0] and kept not in cards[0][0]
+    assert 'title="As the page shows it now' in cards[0][1]
+    # (iii) after a second run, the first run's card is as measured, and says so
+    c.run("thd", wait=True)
+    cards, _ = _film_nav(tmp, c, ctl, {"thd": c.results("thd")})
+    old = [x for x in cards if first in x[0]][0]
+    assert 'title="As measured: ' in old[1] and 'title="As the page shows it now' not in old[1]
