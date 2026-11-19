@@ -253,6 +253,74 @@ def test_a_load_a_step_has_connected_takes_its_rating_from_the_parts_list_not_th
     assert [(r["load"], r["loadWatts"]) for r in recs] == [(4.0, 10.0), (16.0, 0.0), (8.0, 100.0)]
 
 
+def _amp_into_330(tmp_path, parts=None):
+    """A 20 dB amplifier with 2 ohm output resistance, clipping at 9 V, its 330 ohm load rated 0.02 W on the Project page
+    (2.57 V RMS); the demo's stage swaps its load as the steps do."""
+    from qa403.dut import OutputStage
+    stage = OutputStage(r_ohm=2.0, l_h=0.0, load_ohm=330.0)
+    c = controller(tmp_path, dut_gain_db=20.0, dut_clip_v=9.0, dut_knee=0.9, distortion=(1e-3, 0.0), dut_noise=4e-6, dut_out=stage)
+    if parts:
+        c.set_parts({"loads": parts, "dividers": []})
+    c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 330.0, "loadWatts": 0.02}})
+    c._demo_stage = stage
+    confirm(c)
+    return c
+
+
+def _thd_into(load, volts, name=None):
+    return {"name": name or f"1 kHz into {load}", "meas": "thd", "load": load, "base": "defaults", "limit": False,
+            "settings": {"thd": {"drive": "Output volts", "outV": volts, "fft": 8192}}}
+
+
+def test_the_load_the_project_page_named_keeps_its_rating_when_a_step_connects_it_again(tmp_path):
+    """A load's rating belongs to the load. A recipe going 330 ohm, 33 ohm, then 330 ohm again used to take the 330 ohm
+    load's rating from Your loads only (none listed: none), forgetting the 0.02 W typed on the Project page that the
+    confirmed hookup promised to keep: its clipping search drove the load to 120 mW (6.29 V RMS)."""
+    c = _amp_into_330(tmp_path)
+    rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"}, "steps": [
+        _thd_into(330, 0.5), _thd_into(33, 0.2),
+        {"name": "Clipping into 330", "meas": "maxout", "load": 330, "base": "defaults", "limit": None,
+         "settings": {"maxout": {"fft": 16384, "freq": 1000.0, "metric": "THD+N", "mode": "One frequency", "range": "Auto",
+                                 "startLevel": -30.0, "target": 1, "top": {"ceiling": True}}}}]})["id"]
+    j, _ = through(c, c.run_recipe(rid))
+    assert j["state"] == "done", j
+    rec = c.run_record([r for r in j["results"] if r["measurement"] == "maxout"][0]["runId"])
+    assert rec["settings"]["session"]["loadWatts"] == 0.02
+    ch = rec["results"]["channels"]["L"]
+    assert not ch["reached"] and ch["why"] == "the load's rating"
+    assert 10 ** (ch["dbv"] / 20) <= 2.57                                          # never past the 20 mW (2.569 V RMS)
+    assert c.get_settings()["session"]["load"] == 330.0 and c.get_settings()["session"]["loadWatts"] == 0.02
+    c.shutdown()
+
+
+def test_the_load_the_project_page_named_takes_the_smaller_of_its_rating_and_your_loads(tmp_path):
+    """Your loads rating 330 ohm at 0.75 W does not loosen the 0.02 W typed for the load named on the Project page: the
+    smaller is the one kept, whenever a step connects it again."""
+    c = _amp_into_330(tmp_path, parts=[{"ohms": 330, "watts": 0.75}, {"ohms": 33, "watts": 5}])
+    rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"},
+                         "steps": [_thd_into(330, 0.5), _thd_into(33, 0.2), _thd_into(330, 0.5, "1 kHz into 330 again")]})["id"]
+    j, _ = through(c, c.run_recipe(rid))
+    assert j["state"] == "done", j
+    recs = [c.run_record(r)["settings"]["session"] for r in j["runIds"]]
+    assert [(r["load"], r["loadWatts"]) for r in recs] == [(330.0, 0.02), (33.0, 5.0), (330.0, 0.02)]
+    assert c.get_settings()["session"]["loadWatts"] == 0.02
+    c.shutdown()
+
+
+def test_a_level_past_the_named_load_s_rating_is_refused_up_front_when_a_step_connects_it_again(tmp_path):
+    """The check before a run takes the rating as the run will: 3 V into the 330 ohm load rated 0.02 W (27.3 mW) after a
+    step into 33 ohm is refused before anything is asked at the bench."""
+    c = _amp_into_330(tmp_path)
+    rid = c.save_recipe({"name": "Load and back", "session": {"dut": "device"},
+                         "steps": [_thd_into(33, 0.2), _thd_into(330, 3.0)]})["id"]
+    with pytest.raises(ApiError) as e:
+        c.run_recipe(rid)
+    assert e.value.status == 409 and e.value.code == "step_unfit" and e.value.extra.get("step") == 1
+    assert "0.02 W" in e.value.message, e.value.message
+    assert c.job is None or c.job.state != "waiting"
+    c.shutdown()
+
+
 def test_a_project_s_kind_is_any_recipe_s_id(tmp_path):
     """What it is (session.kind) takes the built-in recipes' ids and the user's own, and refuses an id that is no recipe."""
     c = Controller(Store(tmp_path), demo=True, fake_realtime=False)

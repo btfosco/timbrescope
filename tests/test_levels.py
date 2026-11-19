@@ -1160,8 +1160,8 @@ def test_a_level_output_impedance_follows_says_the_power_its_second_load_takes()
     s = device(rated=10.0, load=8.0)
     assert words([zout(load2={"timesLoad": 0.5})], s) == {"t": "3.33 W (Output impedance’s second load: 6.67 W into 4 Ω)",
                                                          "w": "1 W (Output impedance’s second load: 2 W into 4 Ω)"}
-    assert words([zout(load2=16.0)], s) == {"t": "3.33 W (Output impedance’s second load: 1.67 W into 16 Ω)",
-                                            "w": "1 W (Output impedance’s second load: 500 mW into 16 Ω)"}
+    assert words([zout(load2=16.0)], s) == {"t": "3.33 W (Output impedance’s second load: at least 1.67 W into 16 Ω, up to 6.67 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)",
+                                            "w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"}
     page = ST.validate_patch(s, {"zout": {"load2": 2.0}})                                    # the step leaves it to the page
     assert words([zout()], page)["w"] == "1 W (Output impedance’s second load: 4 W into 2 Ω)"
     assert words([dict(zout(), base="defaults")], page)["w"] == "1 W (Output impedance’s second load: 2 W into 4 Ω)"   # the default 4 Ω

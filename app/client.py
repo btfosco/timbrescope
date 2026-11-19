@@ -126,11 +126,16 @@ class Client:
         """The hookup checks for the current wiring, and whether they're confirmed."""
         return self.get("/api/v1/hookup")
 
-    def confirm_hookup(self, by: str, checks: Optional[List[bool]] = None):
-        """Confirm every check of the current hookup. Only after the person at the bench has confirmed the hookup."""
-        if checks is None:
-            checks = [True] * len(self.hookup()["checks"])
-        return self.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "by": by})
+    def confirm_hookup(self, by: str, checks: Optional[List[bool]] = None, key: Optional[str] = None):
+        """Confirm the hookup's checks. Only after the person at the bench has confirmed the hookup. A script that reads
+        the checks out to a person passes the `key` it read with them (GET /hookup's), so what is recorded is what the
+        person was told: if the hookup has changed since, it is refused 409 hookup_changed. Left out, `checks` and `key`
+        are filled in from one read of GET /hookup made now (every check true, and that read's key)."""
+        if checks is None or key is None:
+            h = self.hookup()
+            checks = [True] * len(h["checks"]) if checks is None else checks
+            key = h["key"] if key is None else key
+        return self.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "key": key, "by": by})
 
     def revoke_hookup(self):
         """Withdraw the hookup confirmation (stops live and the idle tone)."""
@@ -335,11 +340,19 @@ class Client:
         {rate, relockS, steady, readings, waitS}. A minute or two; the analyzer is busy throughout."""
         return self.request("POST", "/api/v1/analyzer/relock", {"by": by} if by else {}, timeout=timeout)
 
-    def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None):
+    def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None, prompt: Optional[int] = None):
         """A waiting job: carry on, only once the person at the bench has done what its prompt asks. by: who said so, and
         how; left out, the app records the project's operator, else this computer's user. answer: what they typed, where
-        the prompt asks for something to note down."""
-        body = {"by": by} if by is not None else {}
+        the prompt asks for something to note down. prompt: the number of the prompt answered (the job's prompt["n"]): a
+        script that showed a prompt to a person passes the n it showed, so a Continue meant for a stop already answered
+        never answers the next one (ClientError 409 prompt_changed, nothing carried on). Left out, the prompt up now is
+        read and answered."""
+        if prompt is None:
+            # 0 is no prompt's number: a job that isn't waiting answers not_waiting
+            prompt = (self.job(jid).get("prompt") or {}).get("n", 0)
+        body = {"prompt": prompt}
+        if by is not None:
+            body["by"] = by
         if answer is not None:
             body["answer"] = answer
         return self.request("POST", f"/api/v1/jobs/{jid}/continue", body)
@@ -836,6 +849,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("hookup", help="what the next run plays, and the checks to be true of the bench before it does")
     p = sub.add_parser("confirm", help="confirm the hookup (only after the person at the bench has said it is so)")
     p.add_argument("--by", required=True, help="who confirmed it, and how: kept in the project's log")
+    p.add_argument("--key", help="the key the hookup command gave with the checks that were read out: refused if the hookup "
+                                 "has changed since (left out: the hookup as it is now)")
     sub.add_parser("revoke", help="withdraw the hookup's confirmation: nothing plays until it is confirmed again")
     sub.add_parser("outputs-off", help="silence the outputs now, whatever is playing")
     p = sub.add_parser("run", help="run a measurement once, as its page is set")
@@ -874,6 +889,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("id", help="the job's id")
     p.add_argument("--by", help="who did it, and how they said so (left out: the project's operator, else this computer's user)")
     p.add_argument("--answer", help="what the job asked to have typed (a recipe's note, a reading taken by hand)")
+    p.add_argument("--prompt", type=int, help="the number of the prompt answered (the job's prompt.n, as shown); left out: the one up now")
     p = sub.add_parser("live", help="live mode on Level & distortion or Noise & hum: live start thd, live latest, live keep, live stop")
     p.add_argument("action", choices=["start", "stop", "latest", "keep"], help="start it, stop it, the latest block's readings, keep what is on show as a run")
     p.add_argument("measurement", nargs="?", choices=["thd", "noise"], help="with start: which")
@@ -934,7 +950,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "connect":
             out = c.connect(demo=True if a.demo else None, rate=a.rate)
         elif a.cmd == "confirm":
-            out = c.confirm_hookup(a.by)
+            out = c.confirm_hookup(a.by, key=a.key)
         elif a.cmd == "run":
             out = c.run(a.measurement, wait=a.wait, show=False if a.no_show else None)
         elif a.cmd == "repeat":
@@ -954,7 +970,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "recipe-export":
             out = c.export_recipe(a.id, a.path)
         elif a.cmd == "continue":
-            out = c.continue_job(a.id, a.by, a.answer)
+            out = c.continue_job(a.id, a.by, a.answer, a.prompt)
         elif a.cmd == "points":
             out = c.job_points(a.id, after=a.after)
         elif a.cmd in ("job", "wait", "cancel"):

@@ -62,14 +62,14 @@ class TwoChannels(FakeAnalyzer):
         return super()._process(out, delay, started, frames_before, rng)
 
 
-def held_run(fake, session, path=None, spoil=None, points="100, 1k, 5k, 10k"):
+def held_run(fake, session, path=None, spoil=None, points="100, 1k, 5k, 10k", settle=None):
     """A regulated sweep of a 20 dB amplifier asked for 1 W into 8 ohm; every stream's level at the device, dBV, logged."""
     qa = QA403(fake, relock_s=0)
     qa.connect()
     s = ST.validate_patch(ST.defaults(), {"session": dict({"dut": "device", "device": "Amp", "load": 8.0}, **session),
                                           **({"path": path} if path else {}),
                                           "tvf": {"drive": "Output watts", "outW": 1.0, "regulate": "On", "pts": "Custom",
-                                                  "list": points, "fft": 8192, "settle": None, "floor": "Off", "range": "Auto"}})
+                                                  "list": points, "fft": 8192, "settle": settle, "floor": "Off", "range": "Auto"}})
     qa.arm(E.arm_dbv("tvf", s), output="balanced")
     if spoil:
         fake.spoil = spoil
@@ -116,3 +116,181 @@ def test_a_channel_not_held_is_kept_within_the_loads_rating():
     g = r["regulated"]
     assert [round(f, -3) for f in g["capped"]] == [10000.0] and g["cappedWhy"] == ["limit"]
     assert any("held short of its target" in c["text"] and "5 W the 8 Ω load is rated for" in c["text"] for c in r["checks"])
+
+
+def _load_volts(log):
+    """The streams' RMS volts at a flat 20 dB channel's load (silent streams left out)."""
+    return [10 ** ((d + 20.0) / 20) for d in log if d > -150]
+
+
+@pytest.mark.parametrize("chan", ["Both", "Both, settled"])
+def test_the_step_after_one_held_short_starts_within_the_loads_rating(chan):
+    # the step after a limited one starts from the held input's gain alone, so the flat channel's first reading used to
+    # play 10 V (12.5 W into the 5 W load), at the default settling three times, before the sweep stopped after the step
+    fake = TwoChannels(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0)
+    fake.hl = staticmethod(lambda f: 10 ** (-12 / 20) if f > 8000 else 1.0)       # L 12 dB down from 8 kHz, R flat
+    settle = ST.defaults()["tvf"]["settle"] if chan.endswith("settled") else None
+    r, log = held_run(fake, {"loadWatts": 5.0}, points="100, 1k, 5k, 10k, 12k, 15k", settle=settle)
+    assert max(_load_volts(log)) <= 6.33                                            # 5 W into 8 ohm is 6.325 V
+    g = r["regulated"]
+    assert [round(f, -3) for f in g["capped"]] == [10000.0, 12000.0, 15000.0] and g["cappedWhy"] == ["limit"] * 3
+    assert not r.get("stopped") and len(r["steps"]) == 6
+    assert not any(c["level"] == "bad" for c in r["checks"])
+
+
+def test_a_reading_already_past_the_rating_is_brought_down():
+    # R's gain rises 8 dB from 8 kHz while the held L's stays as it was: the 10 kHz step's first reading (set from the
+    # gains at 5 kHz) can't know it, but it is brought down at once, though the held input is within its tolerance there,
+    # rather than kept, and settled, at 7.14 V (6.4 W into the 5 W load); a reading past the rating, kept or not, still
+    # ends the sweep after its step
+    seen = []
+
+    class Logged(TwoChannels):
+        hl = staticmethod(lambda f: 0.25)                                         # L 8 dB throughout, held
+        hr = staticmethod(lambda f: 10 ** (-4 / 20) if f > 8000 else 0.25)        # R 8 dB, then 16 dB from 8 kHz up
+
+        def _process(self, out, delay, started, frames_before, rng):
+            got = self._played(out)
+            if got is not None:
+                f = (int(np.argmax(got[0][1:])) + 1) * got[1]
+                seen.append(10 ** ((got[2] + 20 * math.log10(2) + 20 + 20 * math.log10(self.hr(f))) / 20))   # R's load, V
+            return super()._process(out, delay, started, frames_before, rng)
+
+    fake = Logged(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0)
+    r, _ = held_run(fake, {"loadWatts": 5.0, "ceiling": 12.0}, points="1k, 5k, 10k, 12k", settle=ST.defaults()["tvf"]["settle"])
+    assert len([v for v in seen if v > 6.33]) == 1                                  # the 10 kHz step's first reading alone
+    g = r["regulated"]
+    assert [round(f, -3) for f in g["capped"]] == [10000.0] and g["cappedWhy"] == ["limit"]
+    assert max(st["R"]["fundamental"] for st in r["steps"]) <= 16.0                 # every step kept within the limit
+    assert len(r["steps"]) == 3 and "a reading of step 3 that wasn't kept put about" in r["stopped"]
+
+
+@pytest.mark.parametrize("ceiling", [0.0, 12.0])
+def test_a_reading_at_the_ceiling_past_the_limit_is_brought_down(ceiling):
+    # the held input 40 dB low from 2 kHz up (a relay that leaks), R flat and measured: the generator used to go to the
+    # ceiling and stay there, 198 W at +12 dBV (+32 dBV on IN R, past the inputs' 40 V peak)
+    fake = TwoChannels(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0)
+    fake.hl = staticmethod(lambda f: 1e-2 if f > 1500 else 1.0)
+    r, log = held_run(fake, {"ceiling": ceiling, "loadWatts": 5.0}, points="500, 1k, 2k, 5k, 10k")
+    assert max(_load_volts(log)) <= 6.33
+    assert r["regulated"]["cappedWhy"] == ["limit"] * 3 and not r.get("stopped")
+
+
+def test_a_step_that_ended_at_the_ceiling_is_not_said_to_have_come_back():
+    # a step started at the ceiling and held there within the tolerance played at the ceiling, but did end there
+    reg = lambda held: {"tries": 1, "held": held, "capped": False, "why": None, "lost": False, "ceilingTries": 1}  # noqa: E731
+    meta = {"drive": {"ceilingDbv": 0.0}, "channels": "L",
+            "steps": [{"f": 5000.0, "dbv": 0.0, "regulated": reg(True)}, {"f": 8000.0, "dbv": -1.5, "regulated": reg(True)}]}
+    texts = [c["text"] for c in E.regulated_checks(meta)]
+    assert "At 5 kHz the generator played at the ceiling for 1 reading, and the step ended there." in texts
+    assert "At 8 kHz the generator played at the ceiling for 1 reading, though the step did not end there." in texts
+
+
+# A held sweep's limit is the level each step will really play. A step starts where the one before was held, so a gain
+# that rises across the band is no reason to stop; a first step away from where the gain was read is approached from
+# below; and every block a step plays, kept or not, counts against the load's rating.
+
+class Shelf:
+    """A first-order shelf as the device's output stage: `boost_db` below `corner` Hz (low) or above it (high), 0 dB on
+    the other side (bilinear, carried across the stream's chunks)."""
+    def __init__(self, boost_db, corner, low):
+        self.g, self.f0, self.low = 10 ** (boost_db / 20), corner, low
+
+    def apply(self, v, fs, carry=None, key=""):
+        w = 2 * fs * math.tan(math.pi * self.f0 / fs)
+        k = 2.0 * fs
+        if self.low:                                   # (s + w) / (s + w/g)
+            wp = w / self.g
+            b0, b1, a1 = (k + w) / (k + wp), (w - k) / (k + wp), (wp - k) / (k + wp)
+        else:                                          # (g s + w) / (s + w)
+            b0, b1, a1 = (self.g * k + w) / (k + w), (w - self.g * k) / (k + w), (w - k) / (k + w)
+        xp, yp = (carry.get(key) if carry is not None else None) or (0.0, 0.0)
+        v = np.asarray(v, dtype=float)
+        y = np.empty_like(v)
+        for i in range(len(v)):
+            yp = b0 * v[i] + b1 * xp - a1 * yp
+            xp = v[i]
+            y[i] = yp
+        if carry is not None and len(v):
+            carry[key] = (float(xp), float(yp))
+        return y
+
+
+def shelf_run(shelf, regulate, tvf):
+    """A frequency sweep set at 1 V at the output of a device with a shelf, into 8 ohm rated 0.5 W (2 V RMS); the RMS
+    of every block recorded at the device, volts, logged."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_out=shelf)
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "A tone control", "load": 8.0, "loadWatts": 0.5,
+                                                      "ceiling": 0.0},
+                                          "tvf": dict({"drive": "Output volts", "outV": 1.0, "regulate": regulate, "settle": None,
+                                                       "floor": "Off", "fft": 8192}, **tvf)})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    log = []
+    inner = qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        rec = inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+        if tone_hz is not None:
+            log.append(float(np.sqrt(np.mean((rec.left - rec.left.mean()) ** 2))))
+        return rec
+    qa.record = record
+    return E.Ctx(qa, s), s, log
+
+
+def test_a_held_sweep_isnt_stopped_by_a_gain_that_rises_across_the_band():
+    ctx, s, log = shelf_run(Shelf(9.0, 3000.0, low=False), "On", {"pts": "3", "start": 1000.0})
+    r = E.analyse_tvf(E.acquire_tvf(ctx), s)
+    assert not r["stopped"] and r["steps"][-1]["f"] > 19000
+    assert max(log) < 1.2                               # every block near the 1 V target: the 2 V limit never in sight
+    assert r["regulated"]["held"] == len(r["steps"])
+
+
+LIMIT_V = 2.0 * 10 ** (0.1 / 20)                         # 0.5 W into 8 ohm, and the parts check's 0.1 dB
+
+
+def test_a_first_step_far_from_the_probe_is_approached_from_below():
+    # 15 dB of bass boost (the help's own tone-control example): the probe reads the gain at 1 kHz, and 20 Hz played at
+    # the generator level it gives put 5 V into the 0.5 W load before the output was held
+    ctx, s, log = shelf_run(Shelf(15.0, 450.0, low=True), "On", {"pts": "1"})
+    r = E.analyse_tvf(E.acquire_tvf(ctx), s)
+    assert max(log) <= LIMIT_V
+    assert r["regulated"]["held"] == len(r["steps"]) and r["steps"][0]["f"] < 25
+    assert r["levelTop"] is not None and 10 ** (r["levelTop"] / 20) <= LIMIT_V
+    assert not any(c["level"] == "bad" for c in r["checks"])
+
+
+def test_a_first_step_far_from_the_probe_that_would_pass_the_limit_isnt_played():
+    ctx, s, log = shelf_run(Shelf(15.0, 450.0, low=True), "Off", {"pts": "1"})
+    with pytest.raises(E.MeasureError, match="step 1 would put about"):
+        E.acquire_tvf(ctx)
+    assert log and max(log) <= LIMIT_V                   # the probe's blocks and one block 20 dB under the step: nothing more
+
+
+class BassGate(FakeAnalyzer):
+    """A device whose bass (under 500 Hz) is shut 40 dB down while its level is low (a gate, an expander)."""
+    def _process(self, out, delay, started, frames_before, rng):
+        got = self._played(out)
+        if got is not None:
+            mag, bin_hz, dbv = got
+            f = (int(np.argmax(mag[1:])) + 1) * bin_hz
+            if f < 500 and dbv < -26.0:                  # each leg of the balanced output: -20 dBV from the generator
+                l, r = P.deinterleave_out(out)
+                out = P.interleave_out(l * 0.01, r * 0.01)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def test_a_first_step_read_low_under_its_level_starts_no_higher_than_the_plan():
+    # the block 20 dB under the step reads the gate shut (40 dB less gain): starting from that would put the generator at
+    # the ceiling and 3.16 V into the 0.5 W load once the gate opened; the step starts at the plan's level instead
+    fake = BassGate(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=10.0)
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 0.0},
+                                          "tvf": {"drive": "Output volts", "outV": 1.0, "regulate": "On", "pts": "Custom",
+                                                  "list": "100, 1k", "fft": 8192, "settle": None, "floor": "Off"}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    r = E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s)
+    assert 10 ** (r["levelTop"] / 20) <= LIMIT_V and not r["stopped"]
+    assert r["regulated"]["held"] == len(r["steps"]) == 2

@@ -1468,7 +1468,7 @@
       await QA.set('thd', 'drive', 'Output watts');
       await QA.set('thd', 'outW', 4);
       let refused = null;
-      try { await QA.post('/api/v1/hookup/confirm', { checks: QA.S.server.hookup.checks.map(() => true), by: 'the self-test' }); await QA.post('/api/v1/run', { measurement: 'thd' }); } catch (e) { refused = e; }
+      try { const h = await QA.get('/api/v1/hookup'); await QA.post('/api/v1/hookup/confirm', { checks: h.checks.map(() => true), key: h.key, by: 'the self-test' }); await QA.post('/api/v1/run', { measurement: 'thd' }); } catch (e) { refused = e; }
       if (!refused || !/rated for/.test(refused.message || '')) throw new Error('4 W into a load rated for 2 W wasn’t refused: ' + (refused && refused.message));
       await QA.set('thd', 'drive', 'Generator');
       await until('Remove offered for the chosen one', () => $('[data-act="part-remove"][data-kind="loads"]:not([disabled])'));
@@ -1895,7 +1895,7 @@
   // The hookup confirmed, every check ticked, as the person at the bench would after looking
   async function confirmHookup() {
     const h = await QA.get('/api/v1/hookup');
-    await QA.post('/api/v1/hookup/confirm', { checks: h.checks.map(() => true), by: 'the self-test' });
+    await QA.post('/api/v1/hookup/confirm', { checks: h.checks.map(() => true), key: h.key, by: 'the self-test' });
     await until('the hookup confirmed', () => QA.S.server.hookup.confirmed);
   }
   // A project of its own on the demo analyzer, the hookup confirmed, limits on: as the sequence's first steps leave it
@@ -1913,7 +1913,7 @@
   async function finished(j, answer) {
     for (;;) {
       j = await QA.get('/api/v1/jobs/' + j.id + '/wait', { timeout: 30 });
-      if (j.state === 'waiting') await QA.post('/api/v1/jobs/' + j.id + '/continue', { by: 'the self-test', answer: j.prompt && j.prompt.note ? answer : undefined });
+      if (j.state === 'waiting') await QA.post('/api/v1/jobs/' + j.id + '/continue', { prompt: j.prompt.n, by: 'the self-test', answer: j.prompt && j.prompt.note ? answer : undefined });
       else if (j.state !== 'running') break;
     }
     if (j.state !== 'done') throw new Error('job ' + j.id + ' ' + j.state + ': ' + (j.error || ''));

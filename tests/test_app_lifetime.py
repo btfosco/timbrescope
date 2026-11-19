@@ -351,6 +351,62 @@ def test_the_search_for_a_lost_analyzer_survives_an_error_it_does_not_know(tmp_p
         ctl.shutdown()
 
 
+def test_an_analyzer_lost_while_a_job_waits_at_the_bench_ends_the_job_and_is_looked_for(tmp_path):
+    """The USB lead goes while Output impedance waits for its load swap: the job ends at once, cancelled, saying the
+    analyzer was lost (not later, blaming the hookup), and the app looks for the analyzer and finds it again."""
+    ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, reconnect_demo=True)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    assert srv.port != 8403
+    ctl.RECONNECT_EVERY_S = 0.2
+    try:
+        c = Client(api_file=tmp_path / "api.json")
+        c.connect(demo=True)
+        c.new_project("Lost", dut="device", device="Power amplifier", load=8)
+        c.set(zout={"load2": 4, "pts": "ISO"})
+        c.confirm_hookup(by=BY)
+        job = c.run("zout")
+        j = c.wait(job["id"], 120)
+        assert j["state"] == "waiting" and j["prompt"]
+        ctl.qa.transport.is_open = False             # the lead is pulled while the person swaps the load
+        t0 = time.monotonic()
+        while c.job(job["id"])["state"] == "waiting" and time.monotonic() - t0 < 5:
+            time.sleep(0.05)
+        j = c.job(job["id"])
+        assert j["state"] == "cancelled" and "analyzer" in j["cancelReason"] and not j["prompt"], j
+        assert not j["error"]
+        e = refused(c.continue_job, job["id"], by="Sam: the 4 ohm load is on")
+        assert (e.status, e.code) == (409, "not_waiting")
+        assert any(x["text"] == "Cancelled: " + ctl.LOST for x in c.log() if x.get("job") == job["id"])
+        while not c.status()["connected"] and time.monotonic() - t0 < 6:
+            time.sleep(0.05)
+        assert c.status()["connected"] and any("reconnected by itself" in x["text"] for x in c.log())
+    finally:
+        ctl.shutdown()
+        srv.stop()
+
+
+def test_the_quarter_hour_of_looking_counts_from_when_a_try_can_first_be_made(tmp_path):
+    """While a job runs or waits the looking makes no try; the quarter of an hour starts when it can."""
+    ctl = Controller(Store(tmp_path / "d", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, reconnect_demo=True)
+    ctl.RECONNECT_EVERY_S, ctl.RECONNECT_FOR_S = 0.05, 0.3
+    try:
+        ctl.connect()
+        busy = CT.Job("j9999", "run", ["thd"])       # running: the loss leaves it to fail on its own next call
+        with ctl.lock:
+            ctl.job = busy
+            ctl._lost(ctl.qa)
+        time.sleep(0.6)                              # longer than the whole looking, all of it while the job runs
+        assert not ctl.status()["connected"] and ctl.status()["reconnecting"]
+        busy.state = "done"
+        busy.done.set()
+        t0 = time.monotonic()
+        while not ctl.status()["connected"] and time.monotonic() - t0 < 5:
+            time.sleep(0.02)
+        assert ctl.status()["connected"] and not any(x["text"] == "Stopped looking for the analyzer" for x in ctl.log())
+    finally:
+        ctl.shutdown()
+
+
 def fake_usb1(fail_at, error):
     """A stand-in for the libusb1 package: `error` (a class name) raised at `fail_at`."""
     m = types.ModuleType("usb1")

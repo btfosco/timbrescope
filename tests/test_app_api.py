@@ -541,3 +541,92 @@ def test_every_body_the_client_sends_is_one_its_route_takes():
                 assert sent <= set(S.BODY.get(r, ())), f"Client.{fn.name} sends {sorted(sent - set(S.BODY.get(r, ())))}, which {method} {r} doesn't take"
             checked += 1
     assert checked > 70
+
+
+def _raw_confirm(srv, body):
+    """POST /hookup/confirm as sent over HTTP: (status, error code or the answer)."""
+    req = urllib.request.Request(srv.url + "/api/v1/hookup/confirm", data=json.dumps(body).encode(), method="POST",
+                                 headers={"Authorization": "Bearer " + srv.token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())["error"]
+
+
+def test_a_confirmation_names_the_hookup_it_confirms_and_one_read_for_another_is_refused(app):
+    """api2-2: the confirmation took only a list of trues and by, and was recorded for whatever the hookup was when it
+    arrived; the client counted the checks itself, so even a change in their number went through. It now carries the key
+    read with the checks: another hookup by then is refused 409 hookup_changed, nothing recorded or logged."""
+    c, ctl, srv, tmp = app
+    c.connect(demo=True)
+    c.set(session={"dut": "device", "device": "Amp", "load": 8}, path={"pad": 20})
+    h = c.hookup()
+    assert len(h["checks"]) == 7 and not h["confirmed"]
+    c.set(path={"pad": 40})                                          # the page changed after the checks were read out
+    assert len(c.hookup()["checks"]) == 7 and c.hookup()["key"] != h["key"]
+    st, e = _raw_confirm(srv, {"checks": [True] * 7, "key": h["key"], "by": "Sam, in chat: as you read it out"})
+    assert st == 409 and e["code"] == "hookup_changed", (st, e)
+    assert "the attenuator after the outputs, from 20 dB to 40 dB" in e["message"] and "GET /hookup" in e["message"]
+    assert c.hookup()["confirmed"] is False and ctl.hookup is None
+    assert not any(x["text"].startswith("Hookup confirmed") for x in c.log())
+    # without a key it is refused too: over HTTP the key is required
+    st, e = _raw_confirm(srv, {"checks": [True] * 7, "by": "Sam, in chat: as you read it out"})
+    assert st == 400 and e["code"] == "bad_request" and "key" in e["message"]
+    assert c.hookup()["confirmed"] is False
+    # the client fills the key with the checks from one read, and a stale key it is given is refused
+    c.set(path={"pad": 20})
+    stale = c.hookup()["key"]
+    c.set(session={"load": 4, "ceiling": 12}, path={"pad": 0, "extL": -20, "mode": "Unbalanced"})
+    with pytest.raises(ClientError) as x:
+        c.confirm_hookup(by="Sam, in chat: as you read it out", key=stale)
+    assert x.value.status == 409 and x.value.code == "hookup_changed" and "the load, from 8 Ω to 4 Ω" in x.value.message
+    assert c.hookup()["confirmed"] is False
+    done = c.confirm_hookup(by="Sam, at the bench")
+    assert done["confirmed"] and done["key"] == c.hookup()["key"] and len(done["checks"]) == len(c.hookup()["checks"])
+    # a key read for this very hookup is taken over HTTP
+    c.revoke_hookup()
+    now = c.hookup()
+    st, ok = _raw_confirm(srv, {"checks": [True] * len(now["checks"]), "key": now["key"], "by": "Sam, at the bench"})
+    assert st == 200 and ok["confirmed"] and ok["key"] == now["key"]
+
+
+def test_the_command_line_confirms_with_the_key_it_was_given(app, capsys, monkeypatch):
+    c, ctl, srv, tmp = app
+    from app import client as C
+    monkeypatch.setattr(C.Client.__init__, "__defaults__", (None, None, tmp / "api.json", 30.0))
+    c.connect(demo=True)
+    key = c.hookup()["key"]
+    c.set(path={"chan": "Left"})
+    capsys.readouterr()
+    assert C.main(["confirm", "--by", "Sam, at the bench", "--key", key]) == 1
+    assert json.loads(capsys.readouterr().out)["error"]["code"] == "hookup_changed" and not c.hookup()["confirmed"]
+    assert C.main(["confirm", "--by", "Sam, at the bench", "--key", c.hookup()["key"]]) == 0
+    assert json.loads(capsys.readouterr().out)["confirmed"]
+
+
+def test_how_many_checks_a_hookup_has_as_the_docs_give_them(app):
+    """api2-20: the docs gave the jig four checks and left out the pad and unbalanced wiring."""
+    c, ctl, srv, tmp = app
+    c.connect(demo=True)
+
+    def n(**patch):
+        c.set(**patch)
+        return len(c.hookup()["checks"])
+    plain = dict(session={"dut": "none", "load": 0, "ceiling": 0}, path={"pad": 0, "extL": 0, "extR": 0, "mode": "Balanced"})
+    assert n(**plain) == 5
+    assert n(path={"pad": 20}) == 6
+    assert n(path={"pad": 0, "extL": -20, "extR": -20}) == 6
+    assert n(path={"extL": 0, "extR": 0}, session={"ceiling": 10}) == 6
+    assert n(session={"ceiling": 0, "dut": "device", "device": "Amp", "load": 8}) == 6
+    assert n(path={"pad": 20}) == 7
+    assert n(path={"pad": 0}, session={"load": 0}) == 5
+    assert n(path={"mode": "Unbalanced"}) == 6                         # unbalanced inputs: a terminator on each IN-
+    assert n(session={"dut": "jig", "rs": 100}) == 5
+    assert n(session={"ceiling": 10}) == 5 and n(path={"pad": 20}) == 5      # the jig's ceiling is never raised; no attenuator
+    docs = (Path(__file__).resolve().parents[1] / "docs" / "api.md").read_text()
+    para = docs[docs.index("- `POST /api/v1/hookup/confirm`"):]
+    para = para[:para.index("\n- `POST /api/v1/hookup/revoke`")]
+    words = " ".join(para.split())
+    assert "five on a plain hookup" in words and "the impedance jig has five, whatever else is set" in words
+    assert "an attenuator after the outputs (`path.pad`)" in words and "unbalanced inputs" in words

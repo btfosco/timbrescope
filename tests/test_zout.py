@@ -272,8 +272,8 @@ def test_the_swap_prompt_is_worded_for_the_kind_of_device_in_plain_figures():
     assert "the 8 Ω load for the 4 Ω load (rated for at least 1 W: it takes at most 500 mW at this level" in amp_text and "speaker-cable" in amp_text
     # a line stage into kilohms: its output connector and the load resistor, figures with SI prefixes, no exponents
     line = Z.swap_text(10000.0, 100000.0, 5e-6)
-    assert ("the 10 kΩ load for the 100 kΩ load (rated for at least 10 µW: it takes 5 µW at this level, or more where the output "
-            "impedance is a sizeable part of the loads" in line)
+    assert ("the 10 kΩ load for the 100 kΩ load (rated for at least 10 µW: it takes at least 5 µW at this level, more with the "
+            "output’s own impedance, up to 500 µW, and a load is best run at half its rating)" in line)
     assert "output connector" in line and "load resistor" in line
     assert not any(w in line for w in ("speaker", "amplifier", "e-0", "10000", "Ω typed as"))
     # a headphone stage (32 Ω, a second load a tenth of it) is worded as a stage too
@@ -355,8 +355,10 @@ def test_the_swap_asks_for_twice_what_the_second_load_takes_and_says_what_it_tak
     takes = v8 * v8 / 16.0
     assert r["channels"]["L"]["watts2"] >= takes
     import re
-    m = re.search(r"it takes ([0-9.]+) mW at this level, or more where the output impedance is a sizeable part of the loads", prompts[0][0])
+    m = re.search(r"it takes at least ([0-9.]+) mW at this level, more with the output’s own impedance, up to ([0-9.]+) mW", prompts[0][0])
     assert m and float(m.group(1)) == pytest.approx(1000 * takes, rel=0.01), prompts[0][0]
+    # loads2-4: the most is what an output impedance far above both loads gives, R2 ÷ R1 times the voltage
+    assert float(m.group(2)) == pytest.approx(4000 * takes, rel=0.01) and r["channels"]["L"]["watts2"] <= 4 * takes
 
 
 def test_the_swap_prompt_names_each_loads_error_as_it_carries_into_the_figure():
@@ -450,3 +452,52 @@ def test_the_swap_s_load_error_words_are_plain_figures():
         text = Z.swap_text(r1, r2, 0.01, "amp" if r1 <= 16 else "line")
         assert want in text, text
         assert not re.search(r"\de[+-]?\d", text), text
+
+
+def _second_into_larger(z_out, rated):
+    """2 W set into 8 Ω at the output, then the same generator level into 16 Ω, Your loads rating the 16 Ω load for
+    `rated` W (0: none listed, as the controller hands it on in `_load2Watts`): (result or the error, the second pass's
+    points as they were measured, the prompt)."""
+    stage = OutputStage(r_ohm=z_out, l_h=0.0, load_ohm=8.0, input_ohm=200e3)
+    qa, fake = amp(stage)
+    s = ST.defaults()
+    s["session"].update(dut="device", device="Test amp", load=8.0, ceiling=10.0)
+    s = ST.validate_patch(s, {"zout": {"load2": 16.0, "pts": "1", "fft": 16384, "drive": "Output watts", "outW": 2.0, "rin": 200000}})
+    s["_load2Watts"] = rated
+    points, prompts = [], []
+
+    def pause(text, info):
+        prompts.append(text)
+        stage.load_ohm = 16.0
+    try:
+        raw = Z.acquire(E.Ctx(qa, s, pause=pause, point=points.append))
+        out = Z.analyse(raw, s)
+    except E.MeasureError as e:
+        out = e
+    return out, [p for p in points if p["trace"] == "Load 2"], prompts
+
+
+def test_the_second_pass_stops_at_a_larger_second_loads_rating():
+    """loads2-4: into a larger second load the output's own impedance raises the voltage the first pass set: a 3 Ω
+    output at 2 W into 8 Ω put 1.34 W into the 16 Ω second load, rated 1.2 W in Your loads, where V² ÷ R2 said 1 W and
+    nothing stopped it. The second pass now stops at the rating, at most one tone past it, and fails saying so."""
+    out, pts, prompts = _second_into_larger(3.0, 1.2)
+    assert isinstance(out, E.MeasureError), out
+    text = str(out)
+    assert "Into the 16 Ω second load the output reached" in text and "more than the 1.2 W Your loads rates it for: stopped" in text
+    assert "Into a larger load the output's own impedance raises the voltage" in text
+    over = [p for p in pts if max(10 ** (p[c]["level"] / 10) for c in "LR") / 16.0 > 1.2]
+    assert len(over) == 1 and over[0] is pts[-1], pts                   # one tone past it, the last played
+    # the pause says the least it takes, the most the output's impedance can raise it to, and the stop
+    assert "it takes at least 1 W at this level, more with the output’s own impedance, up to 4 W" in prompts[0], prompts[0]
+    assert "the run stops if it passes the 1.2 W Your loads rates it for" in prompts[0]
+
+
+def test_the_second_pass_into_a_larger_load_within_its_rating_runs_through():
+    out, pts, prompts = _second_into_larger(0.1, 1.2)                  # 0.1 Ω: 1.01 W into the 16 Ω load
+    assert isinstance(out, dict), out
+    assert out["channels"]["L"]["watts2"] == pytest.approx(1.01, rel=0.01)
+    out, pts, prompts = _second_into_larger(3.0, 0.0)                  # no rating listed: nothing to stop at, as before
+    assert isinstance(out, dict), out
+    assert out["channels"]["L"]["watts2"] == pytest.approx(1.34, rel=0.02)
+    assert "the run stops" not in prompts[0]

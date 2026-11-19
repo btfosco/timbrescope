@@ -347,10 +347,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_hookup(self):
         self._json(200, self.ctl.hookup_info())
 
-    @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it.")
+    @route("POST", r"/api/v1/hookup/confirm", "Confirm the hookup: {checks: [true, ...] (one for each check of GET /hookup, in order), key: GET /hookup's key, read with those checks (409 hookup_changed if the hookup has changed since), by: 'who confirmed it, and how'}. Only after the person at the bench has confirmed it.")
     def post_hookup_confirm(self):
         b = self._body()
-        self._json(200, self.ctl.confirm_hookup(b.get("checks"), b.get("by")))
+        self._json(200, self.ctl.confirm_hookup(b.get("checks"), b.get("by"), key=b.get("key")))
 
     @route("POST", r"/api/v1/alerts/clear", "Clear the sticky warnings: {kind?: clipped|dropped|glitch|ranged} (none: all of them).")
     def post_alerts_clear(self):
@@ -513,10 +513,13 @@ class Handler(BaseHTTPRequestHandler):
     def post_recipe_export(self, rid):
         self._json(200, self.ctl.export_recipe(rid, self._body().get("path")))
 
-    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {by?, answer?}. Only once the person at the bench has done it. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user.")
+    @route("POST", r"/api/v1/jobs/([A-Za-z0-9]+)/continue", "A waiting job (state waiting, its prompt says what to do at the bench): carry on, {prompt, by?, answer?}. Only once the person at the bench has done it. prompt: the number of the prompt answered (the job's prompt.n, as shown to them): one no longer up is 409 prompt_changed and nothing carries on. by: who said so, and how; without a usable one it is recorded as the project's operator, else this computer's user.")
     def post_job_continue(self, jid):
         body = self._body()
-        self._json(200, self.ctl.continue_job(jid, body.get("by"), body.get("answer")))
+        if body.get("prompt") is None:                 # which prompt it answers: a Continue for a stop already answered never answers the next
+            raise ApiError(400, "bad_request", "prompt: the number of the prompt answered (prompt.n of the job) is needed: "
+                                               "a Continue says which prompt it answers.")
+        self._json(200, self.ctl.continue_job(jid, body.get("by"), body.get("answer"), body.get("prompt")))
 
     @route("POST", r"/api/v1/live/start", "Start live mode, readings that keep updating until stopped: {measurement: thd|noise, show?: bool} (the window goes to its page unless show is false).")
     def post_live_start(self):
@@ -1055,7 +1058,7 @@ BODY: Dict[str, tuple] = {
     "patch_settings": Family(ST.SCHEMA, "a settings group, {group: {key: value}} (see Settings)"),
     "post_revert": ("measurement", "kind"),
     "post_settings_defaults": ("keys",),
-    "post_hookup_confirm": ("checks", "by"),
+    "post_hookup_confirm": ("checks", "key", "by"),
     "post_alerts_clear": ("kind",),
     "post_run": ("measurement", "show"),
     "post_repeat": ("measurement", "show"),
@@ -1074,7 +1077,7 @@ BODY: Dict[str, tuple] = {
     "put_recipe_levels": ("levels", "every"),
     "post_recipe_run": ("show", "levels", "every"),
     "post_recipe_export": ("path",),
-    "post_job_continue": ("by", "answer"),
+    "post_job_continue": ("prompt", "by", "answer"),
     "post_live_start": ("measurement", "show"),
     "post_live_record": ("seconds",),
     "post_compare_save": ("runs",),

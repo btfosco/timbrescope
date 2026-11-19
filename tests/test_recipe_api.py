@@ -1279,6 +1279,44 @@ def test_output_impedance_at_a_level_in_watts_says_and_checks_what_its_second_lo
     assert kept["results"]["channels"]["L"]["watts2"] == pytest.approx(2.0, rel=0.05)
 
 
+def test_output_impedance_into_a_larger_second_load_says_the_least_it_takes_and_stops_at_its_rating(tmp_path):
+    """loads2-4: into a larger second load the output's own impedance raises the voltage the first pass set. The demo's
+    single-ended amplifier (a 3 Ω output) at 2 W into 8 Ω, then a second load twice that: the card said "1 W into 16 Ω",
+    the check before the run passed a 16 Ω load rated 1.2 W in Your loads, and the second pass put 1.34 W into it. The
+    card now says that is the least, with the most the output's impedance can raise it to; the check still refuses
+    where the least is over the rating; and the second pass stops at the rating as it plays."""
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        ctl.new_project("Second load")
+        ctl.patch_settings({"analyzer": {"demoDevice": "Single-ended amp", "settle": 0.1}})
+        ctl.connect()
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by=BY)
+        lv = {"level": {"label": "Measurement level", "default": "w2", "choices": [
+            {"id": "w2", "label": "2 W", "short": "2 W", "watts": 2.0}, {"id": "w25", "label": "2.5 W", "short": "2.5 W", "watts": 2.5}]}}
+
+        def recipe(times):
+            return {"name": f"Output impedance, second load {times:g} times", "device": "amp", "levels": lv, "steps": [
+                {"meas": "zout", "name": "Output impedance at {level}", "settings": {"zout": {
+                    "drive": "Output watts", "outW": {"level": "W"}, "load2": {"timesLoad": times}, "fft": 8192, "pts": "1",
+                    "range": "Auto", "side": "Output", "start": 20.0, "stop": 20000.0}}}]}
+        assert ctl.check_recipe(recipe(2.0))["worked"]["level"]["w2"] == (
+            "2 W (Output impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; "
+            "the run stops if it passes the rating Your loads gives it)")
+        assert ctl.check_recipe(recipe(0.5))["worked"]["level"]["w2"] == "2 W (Output impedance’s second load: 4 W into 4 Ω)"
+        r = ctl.save_recipe(recipe(2.0))
+        ctl.set_parts({"loads": [{"name": "16 Ω, 1.2 W", "ohms": 16.0, "watts": 1.2}, {"name": "8 Ω, 50 W", "ohms": 8.0, "watts": 50.0}]})
+        with pytest.raises(ApiError) as e:                                   # the least, 1.25 W, is over: refused up front
+            ctl.run_recipe(r["id"], show=False, levels={"level": "w25"})
+        assert e.value.code == "step_unfit" and "16 Ω second load, 1.25 W, more than the 1.2 W" in e.value.message
+        j = through(ctl, ctl.run_recipe(r["id"], show=False, levels={"level": "w2"}))
+        assert j["state"] == "failed", j
+        assert ("Into the 16 Ω second load the output reached" in j["error"]
+                and "more than the 1.2 W Your loads rates it for: stopped" in j["error"]), j["error"]
+        assert ctl.recipe_runs()[-1]["steps"][0].get("runId") is None              # nothing kept of a run stopped there
+    finally:
+        ctl.shutdown()
+
+
 def test_output_impedance_with_no_first_load_checks_its_second_load_too(app):
     """The follow-up pass, N2: Output impedance with its first pass into no load ("Allow a pass with no load", a line
     stage, no load on the Project page) never had its second load checked against Your loads, though a level in volts
@@ -1443,8 +1481,8 @@ def test_the_card_s_second_load_words_come_from_each_step_s_own_second_load(app)
     rec = {"name": "Two second loads", "device": "amp", "levels": lv, "steps": [
         {"meas": "zout", "name": "Then a quarter of the load at {level}", "settings": {"zout": dict(zout, load2={"timesLoad": 0.25})}},
         {"meas": "zout", "name": "Then 16 Ω at {level}", "settings": {"zout": dict(zout, load2=16.0)}}]}
-    words = {"level": {"t": "4 W (Output impedance’s second load: 16 W into 2 Ω, 2 W into 16 Ω)",
-                       "w": "1 W (Output impedance’s second load: 4 W into 2 Ω, 500 mW into 16 Ω)"}}
+    words = {"level": {"t": "4 W (Output impedance’s second load: 16 W into 2 Ω; at least 2 W into 16 Ω, up to 8 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)",
+                       "w": "1 W (Output impedance’s second load: 4 W into 2 Ω; at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"}}
     assert c.check_recipe(rec)["worked"] == words
     r = c.save_recipe(rec)
     assert c.state()["recipeWorked"][r["id"]] == words == c.recipe_levels(r["id"])["worked"]
@@ -1494,7 +1532,8 @@ def test_the_card_s_second_load_words_use_the_second_load_the_step_will_set(app)
         {"meas": "zout", "name": "Z at {level}", "settings": {"zout": tok}}]}
     rid = c.save_recipe(left)["id"]
     c.set_recipe_levels(rid, every=False)
-    assert said(left, rid) == {"w": "1 W (Output impedance’s second load: 500 mW into 16 Ω)", "w2": "2 W (Output impedance’s second load: 1 W into 16 Ω)"}
+    assert said(left, rid) == {"w": "1 W (Output impedance’s second load: at least 500 mW into 16 Ω, up to 2 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)",
+                               "w2": "2 W (Output impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes the rating Your loads gives it)"}
     c.confirm_hookup(by=BY)
     j = through(ctl, c.run_recipe(rid, show=False))
     assert j["state"] == "done", j.get("error")
@@ -1786,15 +1825,16 @@ def test_a_confirmation_without_a_usable_by_is_refused_and_a_continue_is_recorde
         e = refused(c.request, "POST", "/api/v1/hookup/confirm", body)
         assert (e.status, e.code) == (400, "bad_request") and "who at the bench" in e.message, by
     c.revoke_hookup()
-    assert c.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "by": "  Sam  "})["confirmedBy"] == "Sam"
+    assert c.request("POST", "/api/v1/hookup/confirm", {"checks": checks, "key": c.hookup()["key"], "by": "  Sam  "})["confirmedBy"] == "Sam"
     mine = c.save_recipe(MINE)
     # no operator on the Project page: this computer's user, at the question and at the load swap alike
     job = c.run_recipe(mine["id"], every=False)
     assert ctl.wait_job(job["id"], 60)["state"] == "waiting"
-    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"answer": "230 V"})
+    n = lambda: c.job(job["id"])["prompt"]["n"]       # noqa: E731  the prompt answered
+    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"answer": "230 V", "prompt": n()})
     j = ctl.wait_job(job["id"], 60)
     assert j["state"] == "waiting" and j["prompt"]["step"] == "load"
-    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"by": "x"})                # too short to say who: the same
+    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"by": "x", "prompt": n()})                # too short to say who: the same
     j = ctl.wait_job(job["id"], 60)
     assert j["state"] == "done", j.get("error")
     said = [e for e in c.log() if e.get("job") == job["id"] and e["text"].startswith("Continued by")]
@@ -1811,7 +1851,7 @@ def test_a_confirmation_without_a_usable_by_is_refused_and_a_continue_is_recorde
     job = c.run_recipe(mine["id"], every=False)
     assert ctl.wait_job(job["id"], 60)["state"] == "waiting"
     for body in ({"by": None, "answer": "230 V"}, {"by": 12}):
-        c.request("POST", f"/api/v1/jobs/{job['id']}/continue", body)
+        c.request("POST", f"/api/v1/jobs/{job['id']}/continue", dict(body, prompt=n()))
         ctl.wait_job(job["id"], 60)
     said = [e for e in c.log() if e.get("job") == job["id"] and e["text"].startswith("Continued by")]
     assert [e["by"] for e in said] == ["A. Tester"] * 2 and "(the project's operator: the Continue named no one)" in said[0]["text"]
@@ -1820,7 +1860,7 @@ def test_a_confirmation_without_a_usable_by_is_refused_and_a_continue_is_recorde
     c.confirm_hookup(by=BY)
     job = c.run_recipe(mine["id"], every=False)
     assert ctl.wait_job(job["id"], 60)["state"] == "waiting"
-    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"by": "Sam, at the bench", "answer": "230 V"})
+    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"by": "Sam, at the bench", "answer": "230 V", "prompt": n()})
     assert any(e["text"].startswith("Continued by Sam, at the bench: Connect the amplifier.") for e in c.log())
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 60)
@@ -2032,3 +2072,48 @@ def test_the_state_and_the_level_answers_say_which_entries_a_run_at_every_level_
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 60)
     assert c.recipe_levels("analyzer")["series"] is None
+
+
+# -- a Continue names the prompt it answers ---------------------------------------------------------------------------------
+def test_a_second_continue_for_a_stop_already_answered_never_answers_the_next_prompt(app):
+    """Two callers answer one stop a moment apart (the window and a script): the first carries the job on, and the job at
+    once stops again with the step's own instruction. The second, sent for the load swap, names that stop's prompt: it is
+    refused (409 prompt_changed), the new instruction stays up unread, and nothing is logged as confirming it."""
+    c, ctl, tmp = app
+    device_project(c, ctl, device="Power amplifier", load=4.0)
+    rec = c.save_recipe({"name": "Two stops", "session": {"dut": "device"},
+                         "steps": [{"meas": "thd", "name": "Gain into 8 ohms", "load": 8, "base": "defaults",
+                                    "ask": "Turn the amplifier's volume control to its lowest setting.",
+                                    "settings": {"thd": {"level": -20, "fft": 8192}}}]})
+    job = c.run_recipe(rec["id"], every=False)
+    j = c.wait(job["id"], 60)
+    assert j["state"] == "waiting" and j["prompt"]["step"] == "load" and j["prompt"]["n"] == 1
+    first = j["prompt"]["n"]
+    url = f"/api/v1/jobs/{job['id']}/continue"
+    assert c.request("POST", url, {"by": "the window: the 8 ohm load is on", "prompt": first})["state"] == "running"
+    j = c.wait(job["id"], 60)
+    ask = "Turn the amplifier's volume control to its lowest setting."
+    assert j["state"] == "waiting" and j["prompt"]["text"] == ask and j["prompt"]["n"] == 2
+    e = refused(c.request, "POST", url, {"by": "the script: the 8 ohm load is on", "answer": "x", "prompt": first})
+    assert (e.status, e.code) == (409, "prompt_changed") and ask in e.message and "Nothing was carried on" in e.message
+    j = c.job(job["id"])
+    assert j["state"] == "waiting" and j["prompt"]["text"] == ask and j["prompt"]["n"] == 2
+    assert not any(x["text"].startswith("Continued") and "volume control" in x["text"] for x in c.log())
+    assert ctl.jobs[job["id"]].answer is None                           # nothing typed was kept for the wrong question
+    # a Continue over HTTP says which prompt it answers; a prompt that isn't a number is refused the same way
+    for body in ({"by": "the script"}, {"by": "the script", "prompt": None}, {"by": "the script", "prompt": "2"},
+                 {"by": "the script", "prompt": True}):
+        e = refused(c.request, "POST", url, body)
+        assert (e.status, e.code) == (400, "bad_request") and "prompt" in e.message, body
+    assert c.job(job["id"])["state"] == "waiting"
+    # the client without a prompt answers the one up now; with the new number, it carries on
+    assert c.continue_job(job["id"], by="the script, having read it: volume at its lowest")["state"] == "running"
+    j = c.wait(job["id"], 120)
+    assert j["state"] == "done", j.get("error")
+    said = [x["text"] for x in c.log() if x.get("job") == job["id"] and x["text"].startswith("Continued")]
+    assert len(said) == 2 and said[1].startswith("Continued by the script, having read it: volume at its lowest: " + ask)
+    # a job no longer waiting answers not_waiting, prompt or none
+    e = refused(c.continue_job, job["id"], by="late")
+    assert (e.status, e.code) == (409, "not_waiting")
+    e = refused(c.continue_job, job["id"], by="late", prompt=2)
+    assert (e.status, e.code) == (409, "not_waiting")

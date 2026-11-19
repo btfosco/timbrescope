@@ -207,3 +207,106 @@ def test_the_level_says_peak_as_a_sine_and_gives_the_signals_own_rms():
         assert said in r["summary"] and said in readings_rows("gen", r)[0][1]
     raw, r, s = play(qa, signal="Sine", freq=1000.0)
     assert "at -10.0 dBV for" in r["summary"] and "peak as a sine" not in r["summary"]
+
+
+def _mono_wav(path, x, fs=48000):
+    d = (np.clip(x, -1, 1) * 32767).astype("<i2").tobytes()
+    path.write_bytes(b"RIFF" + struct.pack("<I", 36 + len(d)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, fs, fs * 2, 2, 16)
+                     + b"data" + struct.pack("<I", len(d)) + d)
+    return str(path)
+
+
+def _outputs_volts(fake):
+    """What the simulated outputs played, volts at the device (balanced: both legs), the whole session."""
+    from qa403 import protocol as P
+    out_range = P.OUTPUT_RANGES_DBV[fake.registers.get(P.REG_OUTPUT_RANGE, 0)]
+    left = np.concatenate([P.deinterleave_out(ch)[0] for ch in fake.stream_out])
+    return P.dac_to_volts(left, out_range, fake.cal.dac_db[out_range][1]) * 2
+
+
+def test_a_looped_file_is_scaled_by_the_loops_own_peak_flat_tops_and_seam_included(tmp_path):
+    """time2-14: at 0 dBV (1.414 V peak, the ceiling) a 100 Hz square file played 1.808 V and a hard-limited programme
+    1.995 V, and a sine cut a quarter cycle short overshot at its seam: a flat top's samples all tie, so the overshoot at
+    its ends was never looked at. A loop over 2^21 frames was read as if it didn't repeat, the same way: 1.000 for a
+    square whose loop peaks at 1.28, so it played 2 dB over the level and passed the driver's ceiling check."""
+    fs, top = 48000, math.sqrt(2)
+    t = np.arange(fs)
+    rng = np.random.default_rng(3)
+    nz = rng.standard_normal(fs)
+    nz /= np.abs(nz).max()
+    files = {"square.wav": np.sign(np.sin(2 * np.pi * 100 * t / fs + 1e-9)), "limited.wav": np.clip(nz, -0.3, 0.3) / 0.3,
+             "cut.wav": np.sin(2 * np.pi * 1000 * np.arange(fs - 12) / fs)}
+    for name, x in files.items():
+        left, right, hz, text = G.build(dict(ST.defaults()["gen"], signal="File", level=0.0, file=_mono_wav(tmp_path / name, x)), fs, 8192, "LR")
+        assert top * 0.99 < exact_loop_peak(left) <= top * 1.001, name
+    # a file over 2^21 frames: 45 s of the square, whole cycles, so one period read exactly is the loop's peak
+    long_sq = np.where((np.arange(45 * fs) // 240) % 2 == 0, 1.0, -1.0)
+    path = _mono_wav(tmp_path / "long.wav", long_sq)
+    left, right, hz, text = G.build(dict(ST.defaults()["gen"], signal="File", level=0.0, file=path), fs, 8192, "LR")
+    assert len(left) > (1 << 21) and top * 0.99 < exact_loop_peak(left[:4800]) <= top * 1.001
+    # through the simulated analyzer, at the ceiling and 6 dB under: it plays, and the outputs stay at the level's peak
+    for level in (0.0, -6.0):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+        fake.keep_stream_out = True
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        raw, r, s = play(qa, signal="File", file=path, level=level, duration=1.0, fft=8192, range="12")
+        v = _outputs_volts(fake)
+        steady = v[len(v) // 2 // 480 * 480:][:4800]                    # ten whole cycles: the loop's own peak, read exactly
+        assert np.max(np.abs(steady)) > 0.5 * top * 10 ** (level / 20)
+        assert signals.true_peak_of(steady) <= top * 10 ** (level / 20) * 1.001, level
+
+
+def test_the_driver_refuses_a_long_loop_over_the_ceiling_between_its_samples():
+    """The live session's ceiling check read a loop over 2^21 frames as a record that doesn't repeat, its flat tops at
+    their samples: a square at 1.40 V passed a 1.414 V ceiling, and played 1.79 V."""
+    from qa403.errors import AboveCeiling
+    qa = bench()
+    qa.arm(0.0, output="balanced")
+    sq = 1.40 * np.where((np.arange((1 << 21) + 4800) // 240) % 2 == 0, 1.0, -1.0)
+    with pytest.raises(AboveCeiling):
+        qa.live(block=8192, waveform=(sq, sq))
+    ok = sq * (math.sqrt(2) / 1.40) / signals.true_peak_of(sq / 1.40)
+    with qa.live(block=8192, waveform=(ok, ok)) as sess:
+        assert sess.next_block() is not None
+
+
+def test_play_for_plays_whole_blocks_and_the_result_says_how_long_the_outputs_carried_it():
+    """time2-15: Play for 3 s with a 131072 block played 5.86 s (two whole blocks, the lead-in, the output queued ahead
+    of the inputs) and the result said 'for 5.46 s', the blocks alone."""
+    from qa403 import protocol as P
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, realtime=8)
+    fake.keep_stream_out = True
+    qa = QA403(fake, relock_s=0, settle_s=0.1)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = play(qa, signal="Sine", freq=1000.0, level=-10.0, duration=3.0, fft=131072, avg=1, range="6")
+    left = np.concatenate([P.deinterleave_out(ch)[0] for ch in fake.stream_out]).astype(float)
+    carried = np.count_nonzero(np.abs(left) > 1e-7) / 48000
+    assert carried == pytest.approx(5.86, abs=0.1)
+    assert r["signal"]["playedS"] == pytest.approx(carried, abs=0.1) and f"for {r['signal']['playedS']:.3g} s" in readings_rows("gen", r)[0][1]
+
+
+def test_two_tones_name_the_second_tone_they_play():
+    """time2-16: 'Played 984.375 Hz and 7000 Hz' at 192 kHz on a 4096 block while 6984.375 Hz played: both tones go to
+    bins, only the first was named there."""
+    g = dict(ST.defaults()["gen"], signal="Two tones", freq=1000.0, f2=7000.0, ratio=1.0)
+    left, right, hz, text = G.build(g, 192000, 4096, "LR")
+    assert "984.375 Hz and 6984.38 Hz" in text and "7000 Hz" not in text
+    X = np.abs(np.fft.rfft(left))
+    assert sorted(np.argsort(-X)[:2] * 192000 / 4096) == pytest.approx([hz, 6984.375])
+    qa = bench()
+    raw, r, s = play(qa, signal="Two tones", freq=100.0, f2=150.0, ratio=1.0, fft=4096)
+    assert r["signal"]["hz2"] == pytest.approx(signals.bin_centred(150.0, 48000, 4096)) and "152.344 Hz" in r["signal"]["text"]
+    assert any(c["text"].startswith("The second tone plays at 152.3 Hz, +1.6 % from the 150 Hz asked") for c in r["checks"])
+    raw, r, s = play(qa, signal="Two tones", freq=1000.0, f2=7000.0, fft=32768)
+    assert not any("second tone" in c["text"] for c in r["checks"])
+
+
+def test_the_run_records_the_gain_named_before_the_inputs():
+    """Same rule as Level & distortion: the readings are divided by path.extL / extR, and the run says by how much (it
+    recorded [0, 0] with -20 dB named before both inputs)."""
+    s = ST.validate_patch(ST.defaults(), {"gen": {"duration": 1.0, "fft": 8192, "level": -10.0}, "path": {"extL": -20.0, "extR": -20.0}})
+    r = G.analyse(G.acquire(E.Ctx(bench(), s)), s)
+    assert r["extDb"] == [-20.0, -20.0]

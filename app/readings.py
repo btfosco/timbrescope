@@ -52,6 +52,19 @@ def drive_line(r: dict) -> str:
     if not d:
         return ""
     gains = " / ".join(f"{c} {v:+.2f} dB" for c, v in (d.get("gainDb") or {}).items())
+    ds = r.get("drives") or {}
+    if r.get("meas") == "xtalk" and ds.get("LR") and ds.get("RL") and any(
+            ds["LR"].get(k) != ds["RL"].get(k) for k in ("generatorDbv", "probeDbv")):
+        # each output probed and set alone: each direction's own level, as its output played it
+        def way(name, x):
+            c = name[0]
+            got = f"generator {x.get('generatorDbv', 0):+.2f} dBV"
+            if x.get("achievedDbv") is not None:
+                got += f", reached {x['achievedDbv']:+.2f} dBV" + (f", {x['shortDb']:.2f} dB short" if (x.get("shortDb") or 0) > 0.25 else "")
+            g = (x.get("gainDb") or {}).get(c)
+            return (f"{name}: " + (f"gain {g:+.2f} dB at the {x['probeDbv']:+.1f} dBV probe, " if g is not None else "") + got)
+        return (f"Set at the device's output: {d['text']}, each output alone, probed at {d['probeHz']:.0f} Hz; "
+                + "; ".join(way(n, ds[k]) for n, k in (("L→R", "LR"), ("R→L", "RL"))))
     if r.get("meas") == "tvl":
         what = f"from {d['from']:.4g} to {d['text']}"
         gen = f"generator {d.get('generatorFrom', 0):+.2f} to {d.get('generatorDbv', 0):+.2f} dBV"

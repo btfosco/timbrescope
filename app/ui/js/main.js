@@ -418,7 +418,7 @@
     const page = QA.page(), S = QA.settings();
     const needs = QA.needsTone(page);
     if (needs && !QA.S.server.hookup.confirmed) {
-      QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false };
+      QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key };
       QA.render();
       return;
     }
@@ -434,7 +434,7 @@
       else if (action === 'repeat') await QA.post('/api/v1/repeat', { measurement: page });
       else await QA.post('/api/v1/run', { measurement: page });
     } catch (e) {
-      if (e.code === 'hookup_not_confirmed') { QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false }; QA.render(); } else QA.fail(e);
+      if (e.code === 'hookup_not_confirmed') { QA.S.ui.sheet = { action, meas: page, checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key }; QA.render(); } else QA.fail(e);
     }
   }
   // Run: the page on show; continuously where the page can (Level & distortion, Noise & hum), with Once beside it
@@ -465,7 +465,18 @@
   QA.on('hookup-confirm', async () => {
     const sh = QA.S.ui.sheet;
     if (!sh || !sh.checks.every(Boolean)) return;
-    const r = await call(() => QA.post('/api/v1/hookup/confirm', { checks: sh.checks, by: 'the window' }));
+    // the key of the checks the sheet showed: if the hookup changed since (another caller, another page), the app refuses
+    // it and the sheet asks again, unticked, with the checks as they now are
+    let r = null;
+    try { r = await QA.post('/api/v1/hookup/confirm', { checks: sh.checks, key: sh.key, by: 'the window' }); } catch (e) {
+      if (e.code !== 'hookup_changed') { QA.fail(e); return; }
+      const hk = await call(() => QA.get('/api/v1/hookup'));
+      if (hk && QA.S.server) QA.S.server.hookup = hk;
+      if (QA.S.ui.sheet === sh) { sh.checks = QA.S.server.hookup.checks.map(() => false); sh.key = QA.S.server.hookup.key; }
+      QA.toast('The hookup changed since these checks were shown: tick them again as they are now.', 7000);
+      QA.render();
+      return;
+    }
     if (!r) return;
     QA.S.server.hookup = r;
     QA.S.ui.sheet = null;
@@ -488,7 +499,9 @@
     const j = QA.S.server.job;
     if (!j || j.state !== 'waiting') return;
     const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
-    const el = $('jobAnswer'), body = {};
+    // the prompt on show is the one answered: if a script carried the job on meanwhile and it now asks something new,
+    // the app answers prompt_changed and the new prompt stays up for the person to read
+    const el = $('jobAnswer'), body = { prompt: j.prompt ? j.prompt.n : 0 };
     if (op) body.by = op;
     if (el) { body.answer = el.value; el.blur(); }
     QA.S.ui.jobAnswer = '';
@@ -502,7 +515,7 @@
     QA.S.ui.pendingLevels = ask;                                    // every level's pick, as the card shows it
     const hk = await call(() => QA.get('/api/v1/hookup'));        // the checks follow the latest settings
     if (hk && QA.S.server) QA.S.server.hookup = hk;
-    if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false }; QA.render(); return; }
+    if (!QA.S.server.hookup.confirmed) { QA.S.ui.sheet = { action: 'recipe', meas: QA.page(), checks: QA.S.server.hookup.checks.map(() => false), why: false, key: QA.S.server.hookup.key }; QA.render(); return; }
     go('recipe', QA.page());
   });
   // The recipe creator (creator.js): open it new, on a copy of any recipe (nothing saved until Save), or on one of yours

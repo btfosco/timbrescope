@@ -227,7 +227,8 @@ def test_every_point_left_out_fails_the_run_with_the_reason():
     # set at the output: the probe's gain (at 1 kHz) is what the first point is expected by
     qa, fake = bench()
     s = cfg(tvf={"settle": None, "pts": "Custom", "list": "2k, 4k", "floor": "Off", "drive": "Output volts", "outV": 0.5})
-    fake.spoil = [{"hz": 2000.0, "faults": ["silent"] * 2}, {"hz": 4000.0, "faults": ["silent"] * 2}]
+    # the steps' own blocks, at the 0.5 V asked for (the block 20 dB under it that first reads the gain away from 1 kHz plays)
+    fake.spoil = [{"hz": 2000.0, "dbv": -6.0, "faults": ["silent"] * 2}, {"hz": 4000.0, "dbv": -6.0, "faults": ["silent"] * 2}]
     with pytest.raises(E.MeasureError, match="Every point was left out.*no tone at 2 kHz"):
         E.ACQUIRE["tvf"](E.Ctx(qa, s))
 
@@ -342,11 +343,12 @@ def test_a_silent_first_point_five_octaves_from_the_probe_is_still_caught():
     qa, fake = bench()
     s = cfg(tvf={"settle": None, "floor": "Off", "drive": "Output volts", "outV": 0.5})
     pts = E.step_points(s["tvf"], "tvf")
-    fake.spoil = [{"hz": pts[0], "faults": ["silent", "silent"]}]
+    # the step's own blocks, at the 0.5 V asked for (the block 20 dB under it that first reads the gain there plays)
+    fake.spoil = [{"hz": pts[0], "dbv": -6.0, "faults": ["silent", "silent"]}]
     r = E.ANALYSE["tvf"](E.ACQUIRE["tvf"](E.Ctx(qa, s)), s)
     assert [m["f"] for m in r["missing"]] == [pytest.approx(pts[0], rel=0.05)] and "no tone at 20" in r["missing"][0]["why"]
     assert len(r["steps"]) == len(pts) - 1 and min(st["L"]["gain"] for st in r["steps"]) > -0.05     # no notch at 20 Hz
-    fake.spoil = [{"hz": pts[0], "faults": ["silent"]}]
+    fake.spoil = [{"hz": pts[0], "dbv": -6.0, "faults": ["silent"]}]
     r = E.ANALYSE["tvf"](E.ACQUIRE["tvf"](E.Ctx(qa, s)), s)
     assert r["retaken"] == [pytest.approx(pts[0], rel=0.05)] and r["missing"] == []
 

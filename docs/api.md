@@ -214,7 +214,8 @@ The app enforces these; a script must also respect them in what it asks for.
 1. **The hookup is confirmed by the person at the bench, never by the script on its own.** Nothing plays until the
    hookup checks for the current wiring, channels and device have been confirmed (`POST /api/v1/hookup/confirm`).
    A script may send that confirmation only after the person has said, in their own words, how the analyzer is wired,
-   and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`).
+   and it records who said so and how in `by` (for example `"Sam, in chat 10 Nov: balanced stereo loopback"`),
+   sending the `key` it read with the checks, so that a hookup changed in between is refused, not confirmed.
    If the wiring or what's connected changes (an attenuator after the outputs fitted or taken out, `path.pad`,
    among them), the confirmation lapses by itself and must be given again; the log says what changed ("Hookup
    confirmation lapsed: the attenuator after the outputs, from 40 dB to none"). Putting the setting back, by hand or by
@@ -281,7 +282,9 @@ The app enforces these; a script must also respect them in what it asks for.
 - A reading that doesn't exist is `null` (THD with no harmonic in the band, phase where no delay is known, a channel
   that didn't play).
 - Channels are always both: `L` and `R`. `channelsPlayed` (or `tone.channels`) says which outputs played; the other
-  input then reads crosstalk.
+  input then reads crosstalk. Nothing plays on an output `path.chan` leaves out (the hookup confirmed doesn't name it):
+  Crosstalk, which plays each output in turn, is refused with one channel playing (`400 drive_unmet`; a recipe's step
+  `409 step_unfit`).
 - Measurements are `thd` (Level & distortion), `fr` (Frequency response), `noise` (Noise & hum), `tvf` (Stepped
   frequency sweep), `tvl` (Stepped level sweep), `xtalk` (Crosstalk sweep), `zout` (Output & input impedance), `cmrr` (Common-
   mode rejection), `wave` (Square & triangle), `imd` (Intermodulation), `maxout` (Maximum output), `trend` (Readings
@@ -300,7 +303,7 @@ The app enforces these; a script must also respect them in what it asks for.
 |---|---|
 | `rev` | A number that goes up at every change |
 | `app` | `{version, dataDir, projectsFolder}` |
-| `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError` |
+| `analyzer` | As `GET /status`: `connected, demo, error, outputOn, reconnecting`, and while connected `serial, rate, inputRange, outputRange, armed, outputWiring, firmware, telemetry, clockSettling, linkError, settleS` |
 | `project` (also as `session`) | `{id, name, path, created, fields, runs}`, or `null` on the welcome screen |
 | `recent` | The recent projects, as in `GET /projects` |
 | `settings` | Every setting, by group |
@@ -359,6 +362,8 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
     `POST /api/v1/analyzer/relock` timed it, half again over and never under 45 s, or 45 s until it is timed; 0 in demo
     mode). `analyzer.settle` likewise: `Measured` takes the unit's attenuator release as Check the analyzer timed it (half
     again over, never under 0.3 s), 1.5 s until it has;
+  - `settleS`: that wait after an input-range change as the driver now keeps it, seconds (the setting's figure, or the
+    one `Measured` comes to); the window adds it to the time the signal generator plays;
   - `linkError`: set if the link check (the scratch register written and read back four times a second, which also
     keeps the LINK LED lit) failed, else `null`. If the analyzer has gone, `connected` turns false and `error` says so
     within a second or two, even when nothing is measuring.
@@ -397,9 +402,11 @@ a few seconds.
 ### A lost analyzer
 
 When the analyzer stops answering (unplugged), whatever was running ends, the hookup's confirmation is withdrawn, and
-`status` says `connected: false` with the reason in `error`. With `analyzer.reconnect` `On` (the default; not in demo
+`status` says `connected: false` with the reason in `error`. A job waiting at the bench ends at once, `cancelled`, its
+`cancelReason` saying the analyzer stopped answering; a running one fails at its next call to the analyzer. With `analyzer.reconnect` `On` (the default; not in demo
 mode) the app then tries to connect again every two seconds for a quarter of an hour: `status.reconnecting` is true
-meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never interrupted to reconnect.
+meanwhile, and `POST /api/v1/disconnect` stops the looking. A job is never interrupted to reconnect: no try is made
+while one runs, and the quarter of an hour counts from when a try can first be made.
 
 ## Settings
 
@@ -545,9 +552,18 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   the project's ceiling (0 unless `session.ceiling` raises it, which adds a check about what the device's input and
   the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
   an unplug, and turning demo mode on or off withdraw it (a rate change keeps it).
-- `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], by: "who confirmed it, and how"}`: one `true` for each
-  entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, a gain before the inputs and a
-  raised ceiling each add one; the impedance jig has four). The Python client fills `checks` in when it is left out; over HTTP it has to be sent. Only after the
+- `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], key: "…", by: "who confirmed it, and how"}`: one `true`
+  for each entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, an attenuator after the
+  outputs (`path.pad`), a gain before the inputs, unbalanced inputs and a raised ceiling each add one; the impedance jig
+  has five, whatever else is set, since its ceiling is never raised and it takes no attenuator: send one per entry
+  rather than counting). `key` is the `key` `GET /hookup` gave
+  with the checks that were read out to the person: if the hookup has changed since (another caller, or the window,
+  changed the wiring, channels, device, load, attenuator or ceiling), the confirmation is refused, 409
+  `hookup_changed`, its message saying what differs, and nothing is recorded: read the checks out again and confirm
+  those. Over HTTP `key` is required (400 `bad_request` without one). The Python client's `confirm_hookup(by, checks,
+  key)` fills `checks` (every one true) and `key` in from one read of `GET /hookup` when they are left out, which
+  confirms the hookup as it is at that moment: a script that reads the checks out passes the `key` it read with them
+  (on the command line, `confirm --key`). Only after the
   person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)). `by` is required: a
   text of at least 3 characters saying who at the bench said the hookup is as described, and how (kept, at most 200
   characters, as `confirmedBy` and in the log); without one the confirmation is refused, 400 `bad_request`: it is the
@@ -576,16 +592,20 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   loads and questions of their own, kept under a name, are a [recipe](#recipes).
 - `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes or stops to wait for the bench (`state` `waiting`: its `prompt` says for what; default 120 s,
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
-- `POST /api/v1/jobs/{id}/continue` `{by?}`: a job in state `waiting` carries on. Its `prompt` `{text, ...}` says what the
-  person at the bench must do first (swap a load); a script sends this **only after they have said they did it**, and
-  `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
+- `POST /api/v1/jobs/{id}/continue` `{prompt, by?}`: a job in state `waiting` carries on. Its `prompt` `{text, n, ...}` says what the
+  person at the bench must do first (swap a load); a script sends this **only after they have said they did it**.
+  `prompt` is the number of the prompt answered, the `prompt.n` that was shown to them (each stop of a job has the next
+  number, from 1): a Continue for a prompt no longer up (a second Continue for a stop already answered, from the window
+  and a script both) is `409 prompt_changed`, its message quoting the prompt now up, and nothing is carried on, logged or
+  kept from its `answer`; without `prompt` it is `400 bad_request`. The Python client's `continue_job` reads the prompt
+  up now when it is given none: a script that showed a prompt to a person passes the `n` it showed. `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
   kept, at most 200 characters, in the log line "Continued by …" and its `by`). A Continue without a usable one is never
   refused: it is recorded as the project's operator
   (`session.operator`, the Project page's Operator) when one is typed, else as the name this computer's user signs in
   under, and the log line says which, and why ("Continued by Sam (the project's operator: the Continue named no one):
   …"; "the name the Continue sent (“x”) is too short to say who" for one under 3 characters). The window's
-  Continue sends the project's operator as `by` when one is typed, else no `by`, so the app records this computer's
-  user. The hookup's confirmation, above, still needs its `by`. The outputs are silent and disarmed while a job waits. `wait`
+  Continue sends the `prompt.n` of the banner on show, and the project's operator as `by` when one is typed, else no
+  `by`, so the app records this computer's user. The hookup's confirmation, above, still needs its `by`. The outputs are silent and disarmed while a job waits. `wait`
   returns when the job starts waiting: call it again after `continue`. Afterwards (done, failed or cancelled) the hookup
   confirmation is withdrawn, because the bench no longer matches it.
 
@@ -609,7 +629,7 @@ A job:
 with `message`), and, while the analyzer streams a block, `capture {s, of}`: how many seconds of the block's length have
 gone; the state is bumped once a second meanwhile, so a long capture visibly moves. A job also has `cycle` (the passes a repeat has made), `prompt` (`null` unless waiting) and, for a
 recipe, `recipe` (and `progress.recipe`, see [Recipes](#recipes)). A job stopped by something other than a cancel (the
-hookup withdrawn, the app quitting) is `cancelled` with `cancelReason` saying what. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
+hookup withdrawn, the analyzer lost while it waited, the app quitting) is `cancelled` with `cancelReason` saying what. Each finished measurement becomes a run, is saved with the project (settings, results, verdict and
 the raw recordings) and goes on show.
 
 **Waiting for a job.** `GET /jobs/{id}/wait` is the way: it answers when the job ends or stops to ask, and also when
@@ -982,8 +1002,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   is worked out against the project before anything is asked at the bench, in the order the run takes them, each from
   the page as the steps before it leave it (within a round, and from the round before in a run at every level: a step
   that leaves its drive to the page finds the drive an earlier step set), each as it will be set up (its load
-  connected, a load it changes taking its power rating from the parts list, its saved setup or the app's defaults
-  first, then its settings): a value the project doesn't give is
+  connected, a load it changes taking its power rating from the parts list, or, for the load the Project page named
+  with its rating when the run began, that rating (the smaller where both give one), its saved setup or the app's
+  defaults first, then its settings): a value the project doesn't give is
   refused with 409 `level_unmet` (a level that needs the load or the rated output, `timesLoad` or watts with no load
   named, and with nothing connected there is no load whatever load was named for a device before; `rated` or
   `ratedDbv` without `else` and no rated output, which a rating in watts with no load named on the Project page is
@@ -996,7 +1017,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   output impedance's loads, its second load taking more than the parts list
   rates a load of its ohms for (its second pass plays the level the first set: a level set at the output puts V² ÷ R2
   into it, twice the power into half the load; whatever the first pass runs into, a first pass with no load included,
-  where a level in volts is that voltage across the second load), the generator shaped (`fr.emph`, `tvf.emph`) on a
+  where a level in volts is that voltage across the second load; into a larger second load that is the least it takes,
+  the output's own impedance raising the voltage, up to R2 ÷ R1 times, which isn't known before the run: the second
+  pass stops at the load's rating as it plays, see Output impedance), the generator shaped (`fr.emph`, `tvf.emph`) on a
   level set at the device's output but for a phono stage, or on the recipe's level at the generator where the device
   isn't one (see `base`, above), a saved setup that isn't there, or a level token
   whose setting does nothing as the page then stands, the drive in force being another, naming the step that leaves
@@ -1073,7 +1096,10 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   power (from a rating in watts, held at the same power, or stated in watts) of a level an Output impedance step's
   output level follows says besides what its second load takes, the level the first pass set being played into it:
   "3.33 W (Output impedance’s second load: 6.67 W into 4 Ω)", "1 W (Output impedance’s second load: 2 W into 4 Ω)"
-  (a voltage is that voltage there too, as it says). The second load and the side are the ones the step will actually
+  (a voltage is that voltage there too, as it says); into a second load larger than the first that is the least it
+  takes, the output's own impedance raising the voltage up to R2 ÷ R1 times, so it says both and the stop: "2 W (Output
+  impedance’s second load: at least 1 W into 16 Ω, up to 4 W with the output’s own impedance; the run stops if it passes
+  the rating Your loads gives it)" (several second loads are then parted by "; "). The second load and the side are the ones the step will actually
   set: its own, else its saved setup's, else the app's defaults where it starts from them (`base` `"defaults"`), else
   the page's as the steps before it leave it (an Output impedance step with no settings of its own moves it too, by its
   saved setup or its defaults), taken in the order the run takes them, as the check before a run walks
@@ -1103,7 +1129,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   starts at its defaults there (a project that wasn't open keeps its entry: in it, a new recipe given the id starts at
   the kept pick where its levels offer it). A run that names no level runs at these; the run records say the levels
   either way.
-- `POST /api/v1/jobs/{id}/continue` `{by?, answer?}` carries a waiting recipe on, as any waiting job (without a usable
+- `POST /api/v1/jobs/{id}/continue` `{prompt, by?, answer?}` carries a waiting recipe on (`prompt`: the `prompt.n`
+  answered), as any waiting job (without a usable
   `by`, recorded as the project's operator, else this computer's user). A load the step connects is confirmed by that
   Continue, under the same name.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
@@ -1382,15 +1409,18 @@ the project): the noise on every input range (its noise step runs with `noise.fl
 - `DELETE /api/v1/baseline` forgets it (404 `no_baseline` when there is none).
 - `POST /api/v1/path/measure` `{what: "pad" | "divider", by?}` measures the attenuator after the outputs or the divider
   before the inputs instead of typing it: with that part alone in the loop (the device out, the hookup confirmed so), a
-  1 kHz tone at −20 dBV plays on both outputs and each input's level against the generator is its gain (the wiring's own
+  1 kHz tone at −20 dBV plays on the outputs `path.chan` names (both, or the one) and each of those channels' input
+  level against the generator is its gain (the wiring's own
   6 dB for balanced outputs into unbalanced inputs taken out; the `path.pad`, `extL` and `extR` already set are not
-  applied to the probe, so it reads the part itself). `pad` becomes `path.pad` (the channels' mean, as
-  attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and `extR`. Returns `{what, at,
-  gainsDb, probeDbv, hz, applied}`, kept in the project as `pathMeasured`. Live mode and the tone between runs stop
+  applied to the probe, so it reads the part itself). `pad` becomes `path.pad` (the mean of the channels played, as
+  attenuation; 409 `not_a_pad` when the loop shows gain), `divider` becomes `path.extL` and/or `extR`, of the channels
+  played (the other left as typed). Returns `{what, at, channels, gainsDb, probeDbv, hz, applied}` (`channels` `LR`,
+  `L` or `R`: the ones measured; `gainsDb` has those alone), kept in the project as `pathMeasured`. Live mode and the tone between runs stop
   first, as for a run; with no analyzer connected it is 409 `not_connected`. `session.loadTol` (%) is the typed load's
   tolerance; results carry `loadTolPct` and the readings give the watts' ± dB.
 - `POST /api/v1/analyzer/relock` `{by?}` times this unit's clock relock at the rate in use: the rate is changed away and
-  back (the driver's wait skipped), then a 1 kHz tone at -10 dBV is read about once a second until THD+N has held
+  back (the driver's wait skipped), then a 1 kHz tone at -10 dBV, on the outputs `path.chan` names, is read about once
+  a second (on IN L, or IN R where only the right plays) until THD+N has held
   within 1 dB for five readings; the time to the first of those is the relock. `{rate, relockS, steady, readings
   [{t, thdn}], waitS}`; `relockS` null (and `steady` false) when it hadn't settled in 120 s. It is kept with the
   analyzer's baseline for this rate and wiring (`relock`, `relockReadings`, `relockAt`; a stub with `relockOnly` where
@@ -1711,7 +1741,7 @@ calibration taken out where one is stored for this rate and wiring, `calibrated`
 `{runId, created, rate, wiring, inputRange}` saying which; `gainRaw`, `phaseRaw` are the readings as made) and, for `tvf`, `hNorm` (H2..H5 each corrected as `thdNorm` is) and `thdNorm` (THD with each harmonic corrected for the device's gain at its frequency, from the sweep's own gain
 curve; harmonics above the sweep's top aren't counted) (`target`: the output level the step aimed at, dBV, set at the output; else null); `stopped` (why a sweep ended
 early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn` (THD+N in the run's band and weighting, or THD (H2 to H10, unweighted, whatever the band) where it reads higher, over the stop limit; `stopped` says which),
-`level`, or `unread`: a step's THD+N read nothing, a dash, so the THD+N stop couldn't be watched and the sweep went no higher); `floors` (`[{range, outputRange, L, R}]`, the generator-off noise in dBV on each (input range, output range) the steps used, the output range pinned while silent so the generator's own noise on that range is in the floor; null with `floor` Off); `band`, `weighting`,
+`level`, or `unread`: a step's THD+N read nothing, a dash, so the THD+N stop couldn't be watched and the sweep went no higher); `floors` (`[{range, outputRange, L, R}]`, the generator-off noise in dBV on each (input range, output range) the steps used, the output range pinned while silent so the generator's own noise on that range is in the floor; null with `floor` Off); `levelTop` (the highest RMS level any block the sweep played read on a measured input, each block's mean taken off, dBV at the device: kept or not, a held step's first block, its regulating and settling tries, an overload's retry, a retake, a first step's sighting; the check of the load's rating reads it besides the kept steps, and one past the sweep's limit ends the sweep after its step, `stopped` saying "a reading of step 3 that wasn't kept put about ..."; null where nothing was read, and for a run from an outside source. A sweep set at the output whose first step lies more than a third of an octave from the probe's 1 kHz plays that step once 20 dB under its level first, a block not kept, to read the gain there: a held sweep starts from it (never higher than the probe's gain would put the generator), and a step it shows would pass the limit isn't played, "step 1 would put about ..."); `band`, `weighting`,
 `window`; `retaken` and `missing` (below); and per channel summaries: for `tvf` `worstThdn, worstAt, bestThdn, bestAt, worstThdNorm, worstThdNormAt, gainMin, gainMax, phaseFirst,
 phaseLast, thdFirst` (the worst and best, the normalised THD and the gains over the steps that didn't overload the
 analyzer's input, which stay in `steps` and are said in a check; over every step only when all overloaded); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
@@ -1720,7 +1750,9 @@ level set at the output: at how many steps the output was held within `tolDb` of
 among `steps` but never as held; `capped` the frequencies where the generator reached the ceiling on any reading (a
 later one that came back down too) or was held short of the sweep's limit, `cappedWhy` saying which for each
 (`ceiling`, `limit`: another input, not held, would have passed the load's rating or the inputs' limit at the gain it
-read); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
+read; a step starts no higher than the gains heard on every input at the step before allow, and a reading found past
+that, a gain risen since, is brought down as soon as it is read, before anything else (one that overloaded the input is
+first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
 (a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator, so it was
 left where it was and the step taken again, or left out; each step's meta, and each `missing` entry that was
 regulated, carries its own `regulated {tries, held, capped, why, lost, ceilingTries}`), `gainRef` (the gain a linear device would have: the median gain over the steps where the sweep is cleanest, THD+N
@@ -1811,8 +1843,14 @@ sweeps; where it passes what the bench's parts allow (the load's rating `session
 `path.extMaxV`) the run fails there, saying so. The pause before the second pass says what the second load takes at
 the highest level the first pass read, at any of its tones (V² ÷ R2: the recipe card has it at 1 kHz, but a response that
 rises away from 1 kHz puts more into the load there; into a smaller second load, or after no load, the level falls by the
-output impedance's share at every tone, so it says "at most"; into a larger one it rises, so it says "or more") and asks
-for one rated for twice that. It says too how far each load's error carries into the figure, each load named, in plain
+output impedance's share at every tone, so it says "at most"; into a larger one it rises, up to R2 ÷ R1 times the
+voltage where the output impedance is far above both loads, so it says "at least" and "up to" V² × R2 ÷ R1²) and asks
+for one rated for twice that. Where the parts list (Your loads) rates a load of the second one's ohms, the pause says so
+and the second pass stops at the level that puts that rating into it: after the first tone that passes it (or before
+its first, expected there from the first pass's level at 1 kHz), the run fails (the outputs off, nothing kept) with
+"Into the 16 Ω second load the output reached 4.56 V RMS (1.3 W) at 82 Hz, more than the 1.2 W Your loads rates it
+for: stopped. Into a larger load the output's own impedance raises the voltage the first pass set. Fit a load rated
+for more, or lower the level." With no rating listed nothing stops it. It says too how far each load's error carries into the figure, each load named, in plain
 figures (8 and 4 Ω: about once for the 8 Ω, 2 times for the 4 Ω; 8 and 7.99 Ω: about 800 times each; a share under a
 hundredth is "next to nothing"; more where the output impedance is a sizeable part of the loads). From the complex level at each tone, `Z = (V2 − V1) / (V1/R1' − V2/R2')`, where each
 load is taken in parallel with the analyzer's input (`inputOhms`: 100 kΩ unbalanced, 200 kΩ balanced) and, where `zout.cin` is typed (pF, 0 unless typed: the analyzer's sheet gives none and cables differ), the input's and cable's capacitance, as an admittance per frequency; a check asks for it where the output impedance reads over 5 kΩ at the top of the band (200 pF reads 38 kΩ 10 % low at 10 kHz, 28 % at 20 kHz). The impedance jig takes `imp.cin` at its node the same way. Results:
@@ -1886,7 +1924,13 @@ them; `imp.mass` (g) is a run setting.
 ### Crosstalk sweep (`xtalk`)
 
 stepped tones (`xtalk.start`, `stop`, `pts`) at one level (`level`, or set at the output),
-first on the left output alone, then on the right. `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
+first on the left output alone, then on the right. Both outputs play in turn, so `path.chan` must be `Both`: with one
+channel playing it is refused before anything plays (`400 drive_unmet`, a recipe's step `409 step_unfit`). Set at the
+output, each output is probed and its level set alone, as it then plays, both before anything is recorded, so each
+driven output gets the level set whatever the two channels' gains: `levels {LR, RL}` gives each direction's generator
+level in dBV and `drives {LR, RL}` each one's drive record (null at the generator's level); `level` and `drive` are
+L→R's as before (`drive.gainDb` and `probeOutDbv` carry both channels, each read with its own output alone), and a
+right output short of the level set is said in a check. Runs kept before this have neither. `xtalk.method` `Sweep` plays one log sweep (`xtalk.len` frames) each
 way instead: each input's share of the sweep is read from the 50 ms of its impulse response around the sweep's own, in
 bands of a sixth of an octave, and the same gate moved away from the response (16 places across the record, averaged)
 reads the floor, which rises 3 dB an octave. A band counts when it stands clear of the floor by the tail of its power over the floor's (two degrees of freedom per independent reading, the floor mean's scatter in) at one noise-made band in 10,000 (9 dB at least); the bands under 100 Hz are read through a gate four times as long; `method` in the results says which was used; the sweep's settling fit (an input's slow
@@ -1944,7 +1988,7 @@ maximum of 60 W into a 4 Ω step (15.5 V) reads −2.2 dB against the rating's 2
 two passes of stepped tones (`cmrr.start`, `stop`, `pts`, `level`), with a wait
 between them, as Output impedance has: after the first (the hookup as confirmed: differential) the job is `waiting`
 with `prompt.text` asking for both legs of the device's input to be tied together and fed from one generator leg;
-`POST /api/v1/jobs/{id}/continue {by}` when the person at the bench has done it. Results: `level`, `cmDriveDb` (the
+`POST /api/v1/jobs/{id}/continue {prompt, by}` when the person at the bench has done it. Results: `level`, `cmDriveDb` (the
 common-mode pass's drive against the first's: −6.02 with balanced outputs, where one leg carries half), `graph {f, L, R:
 {cmrr, floor, gainDiff, gainCm}}` (per tone: the rejection in dB, null within 9 dB of the floor; `floor`, the most the
 noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
@@ -2043,15 +2087,24 @@ blockMs}`; the window draws it under the graph (Spectrum of this stretch, on the
 
 ### Signal generator (`gen`): what it plays
 
-plays one loop of `gen.signal` round and round for `gen.duration` seconds without a break
-(`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio`; `White noise`, `Pink noise` (to `noiseTop`: 20 kHz, the band's top, or 0.45 × the rate);
+plays one loop of `gen.signal` round and round without a break
+(`Sine`, `Square`, `Triangle`, `Sawtooth`: `freq`; `Two tones`: `freq`, `f2`, `ratio` (each tone moved onto a bin of
+the `fft` block as a tone's frequency is placed: 7000 Hz plays 6984.38 Hz at 192 kHz on 4096; `signal.hz2` gives the
+second as played, and a check says when it is more than 1 % from `gen.f2`); `White noise`, `Pink noise` (to `noiseTop`: 20 kHz, the band's top, or 0.45 × the rate);
 `Burst`: `freq`, `on` cycles in every `period`, `down` between; `AM`: `freq`, `modHz`, `depth`; `FM`: `freq`, `modHz`,
-`deviation` (the loop is one `fft` block, so the modulation plays at a whole number of cycles in it: `modHz` moved to a multiple of the rate over `fft`: the nearest, or the one beside it when the nearest would repeat within 256 frames, as a tone's frequency is placed (375 Hz on 131072 at 48 kHz plays 374.634 Hz); `signal.modHz` gives the rate played); `File`: `file`, a WAVE at the analyzer's rate, looped). `level` is the RMS of the sine with the signal's
+`deviation` (the loop is one `fft` block, so the modulation plays at a whole number of cycles in it: `modHz` moved to a multiple of the rate over `fft`: the nearest, or the one beside it when the nearest would repeat within 256 frames, as a tone's frequency is placed (375 Hz on 131072 at 48 kHz plays 374.634 Hz); `signal.modHz` gives the rate played); `File`: `file`, a WAVE at the analyzer's rate, looped, scaled by the true peak of the loop as it repeats (between the
+samples, the step from its end back to its start and the overshoot at the ends of flat tops included), so it plays at
+`level`'s peak and never over it). `level` is the RMS of the sine with the signal's
 peak; `phaseR` leads the right channel by that many degrees of the fundamental (exactly) and `polR`
-inverts it. The last `avg` blocks of `fft` frames that came back are kept and analysed as Level & distortion analyses a
+inverts it. It plays for at least `gen.duration` seconds: whole blocks of `gen.fft` frames are read until
+`gen.duration` has been read and at least `gen.avg` blocks, after a lead-in (the fade in, 2048 frames at 48 kHz scaled
+with the rate, and the analyzer's wait after a range change, `settleS` in the status), and the output queued ahead of
+the inputs (0.2 s) plays on after the last block before the fade out: Play for 3 s with a 131072 block at 48 kHz plays
+about 5.9 s (`signal.playedS` is what the outputs carried, all of that included). The last `avg` blocks of `fft`
+frames that came back are kept and analysed as Level & distortion analyses a
 signal it listens to, with this group's own `win`, `band`, `weight`, `fund`, `units`, `view` …: the results are that
 page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics against `fundamentalHz`), with
-`meas` `gen`, `signal {kind, text, hz, dbv, rmsDbv, modHz, channels, playedS, phaseR}` (`dbv` the level setting, the RMS of the sine with the same peak; `rmsDbv` the signal's own RMS as played; `modHz` the AM or FM rate as played, null for other signals; a check says when it is more than 1 % from `gen.modHz`) (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
+`meas` `gen`, `extDb` (as Level & distortion's), `signal {kind, text, hz, dbv, rmsDbv, modHz, hz2, channels, playedS, phaseR}` (`dbv` the level setting, the RMS of the sine with the same peak; `rmsDbv` the signal's own RMS as played; `modHz` the AM or FM rate as played, null for other signals; a check says when it is more than 1 % from `gen.modHz`) (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
 blocks are kept). The driver side is `QA403.live(waveform=(left, right))` and `qa403.signals.loop_wave`.
 
 ### A frequency sweep from an outside source (`tvf.source`)
@@ -2151,7 +2204,7 @@ No verdict.
 
 With `trend.by` `By hand` the readings are not timed: the job stops before each one (`state` `waiting`, `prompt {step:
 "hand", note, reading, text}`, the outputs off) for something to be set at the bench, and `POST
-/api/v1/jobs/{id}/continue` `{by, answer}` gives what it was set to and takes one reading; an empty `answer` ends the run
+/api/v1/jobs/{id}/continue` `{prompt, by, answer}` gives what it was set to and takes one reading; an empty `answer` ends the run
 once there are two readings, and a cancel while it waits keeps the readings so far. `trend.what` names what is stepped
 ("Volume, o'clock"). The results then carry `hand {what, labels, numeric, rows: [{label, x, balance, L: {level, fund,
 thdn, thd, hz, dc}, R: {...}}]}`, and `graph.t` holds each reading's place: the number typed, where every entry begins
@@ -2891,7 +2944,7 @@ shown to a person.
 | 400 | `above_ceiling` | the measurement would play above the ceiling at the device (0 dBV for a level given at the generator) |
 | 400 | `above_output` | with an attenuator after the outputs (`path.pad`), the level asks more of the analyzer's outputs than they give; the message says the most the device can be given |
 | 400 | `pad_in_the_way` | the input's impedance (`zout.side` `Input`) is read from the analyzer's own outputs: not through an attenuator |
-| 400 | `drive_unmet` | a level set at the output can't be: watts with no load named, or more than 40 V peak on the inputs |
+| 400 | `drive_unmet` | a level set at the output can't be: watts with no load named, or more than 40 V peak on the inputs; or Crosstalk with one channel playing |
 | 400 | `imp_setup` | impedance needs the jig named on the Project page, its resistor, and unbalanced wiring |
 | 409 | `jig_connected` | the Project page says the impedance jig is connected: only Impedance plays into it |
 | 400 | `zout_setup` | output impedance can't run as set: no device, the same load twice, or no load without `zout.openOk` |
@@ -2899,8 +2952,10 @@ shown to a person.
 | 400 | `empty_sequence` | `POST /sequence` without its list of measurements |
 | 400 | `bad_command` | `POST /window` with a command the window doesn't have |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
+| 409 | `prompt_changed` | continue named a prompt (`prompt`, its `prompt.n`) that is no longer up: the job asks something else now (the message quotes it), and nothing was carried on |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
-| 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user) |
+| 409 | `hookup_changed` | the hookup confirmation's `key` isn't the hookup's now: it changed since its checks were read (the message says what differs); nothing is recorded |
+| 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` or without its `key` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user); or a job's Continue without the `prompt` it answers |
 | 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_measurement`, `wrong_measurement`, `not_live` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |
 | 403 | `bad_host`, `bad_origin` | not a local request |
@@ -3009,8 +3064,9 @@ c.confirm_hookup(by="Sam, in chat: amp on the 8 ohm load, outputs to IN L and IN
 job = c.run("zout")
 while c.job(job["id"])["state"] == "running":
     time.sleep(0.5)
-print(c.job(job["id"])["prompt"]["text"])        # tell the person; wait for them to say it's done
-c.continue_job(job["id"], by="Sam, in chat: 4 ohm load on")
+shown = c.job(job["id"])["prompt"]
+print(shown["text"])                             # tell the person; wait for them to say it's done
+c.continue_job(job["id"], by="Sam, in chat: 4 ohm load on", prompt=shown["n"])
 c.wait(job["id"])
 print(c.readings("zout")["rows"])
 # the hookup has lapsed: the 4 ohm load is still on. Put the 8 ohm back, and confirm again before anything else.

@@ -65,6 +65,7 @@ class LiveStats:
     chunks: int = 0
     underruns: int = 0             # times the output queue had run dry (the output may have gapped)
     segments: int = 0
+    sounding: int = 0              # output frames played with the generator not silent: what the outputs carried, fades included
 
 
 class _Generator:
@@ -447,7 +448,10 @@ class LiveSession:
                 while queued < depth and tail < TAIL_CHUNKS:
                     self._commands()
                     silent_chunk = self._ending and g.silent      # silent from its first sample: part of the tail
+                    sounding = not g.silent
                     vl, vr = g.render(P.CHUNK_FRAMES)
+                    if sounding or not g.silent:
+                        self.stats.sounding += P.CHUNK_FRAMES
                     st.put(self._dac(vl, vr))
                     queued += 1
                     self.stats.chunks += 1

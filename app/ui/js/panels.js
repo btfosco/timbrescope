@@ -454,12 +454,18 @@
       const sig = d ? d.targetDbv : lv;
       const ld = (r) => (r > 0 ? r + ' Ω' : 'no load (the analyzer’s input only)');
       const open = R1 <= 0 || R2 <= 0;
-      // The same drive into the second load: roughly (R1 / R2) times the power into the first, the output's own
-      // impedance aside.
+      // The same drive into the second load: (R1 / R2) times the power into the first, the output's own impedance
+      // aside. Into a smaller load that impedance only lowers it, so that is the most; into a larger one it raises the
+      // voltage, up to R2 / R1 times (an impedance far above both), so that is the least, and the run stops at the
+      // load's rating in Your loads (zout.acquire).
       const v1 = isFinite(sig) ? Math.pow(10, sig / 20) : NaN;
       const p2 = R2 > 0 && isFinite(v1) && d ? v1 * v1 / R2 : NaN;
+      const larger = R1 > 0 && R2 > R1;
+      const p2hint = larger ? 'At least ' + QA.wParts(p2).join(' ') + ' into it at this drive, more with the output’s own impedance (up to '
+        + QA.wParts(p2 * (R2 / R1) * (R2 / R1)).join(' ') + '): the run stops if it passes the rating Your loads gives it.'
+        : 'About ' + QA.wParts(p2).join(' ') + ' into it at this drive: rate it for twice that.';
       const loads = [R.txt('First load', dut ? ld(R1) : 'Name the device first', dut ? 'var(--text)' : 'var(--danger)', 'zout_loads', 'Set on the Project page, with the device: the hookup check confirms it.'),
-        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? 'The same as the first: it must differ.' : (R2 > 0 ? (isFinite(p2) ? 'About ' + QA.wParts(p2).join(' ') + ' into it at this drive: rate it for twice that.' : 'Rate it for the power the drive puts into it.') : 'No load: the analyzer’s input only.') + (R1 > 0 && R2 > 0 && R2 < R1 ? ' A smaller load takes more power at the same drive.' : ''), R2 === R1 ? 'bad' : '', R2 === R1, (v) => (v > 0 ? String(v) : '0')),
+        R.inp('zout', 'load2', 'Second load', 'Ω', 'zout_loads', R2 === R1 ? 'The same as the first: it must differ.' : (R2 > 0 ? (isFinite(p2) ? p2hint : 'Rate it for the power the drive puts into it.') : 'No load: the analyzer’s input only.') + (R1 > 0 && R2 > 0 && R2 < R1 ? ' A smaller load takes more power at the same drive.' : ''), R2 === R1 ? 'bad' : '', R2 === R1, (v) => (v > 0 ? String(v) : '0')),
         R.seg('zout', 'openOk', 'A pass with no load', [{ v: false, label: 'Not allowed' }, { v: true, label: 'Allowed: line stages' }], 'zout_open',
           Z.openOk ? 'Allowed: never with a valve amplifier’s output transformer, which can flash over unloaded.' : 'A load on both passes: the safe choice for amplifiers.', Z.openOk ? 'warn' : (open ? 'bad' : ''))];
       const sweep = [R.inp('zout', 'start', 'From', 'Hz', 'fr_range'), R.inp('zout', 'stop', 'To', 'Hz', 'fr_range'),
@@ -512,7 +518,7 @@
       const sig = [R.sel('gen', 'signal', 'Signal', ['Sine', 'Square', 'Triangle', 'Sawtooth', 'Two tones', 'White noise', 'Pink noise', { v: 'Burst', label: 'Tone burst' }, { v: 'AM', label: 'Amplitude modulation' }, { v: 'FM', label: 'Frequency modulation' }, { v: 'File', label: 'A WAVE file…' }], 'sig_gen',
         { Sine: 'One pure tone.', Square: 'Built from its odd harmonics below 0.45 × the rate.', Triangle: 'Odd harmonics falling fast: nearly a sine with corners.', Sawtooth: 'Every harmonic, falling 6 dB an octave.', 'Two tones': 'Any two, at any ratio.', 'White noise': 'Equal power per hertz: every frequency at once.', 'Pink noise': 'Equal power per octave: closer to music.', Burst: 'So many cycles on in every so many.', AM: 'A tone whose level another tone moves.', FM: 'A tone whose frequency another tone moves.', File: 'Any WAVE file at the analyzer’s sample rate, looped.' }[k])]
         .concat(tonal ? [R.inp('gen', 'freq', k === 'Two tones' ? 'First tone' : k === 'AM' || k === 'FM' ? 'Carrier' : 'Frequency', 'Hz', 'sig_gen')] : [],
-          k === 'Two tones' ? [R.inp('gen', 'f2', 'Second tone', 'Hz', 'sig_gen'), R.inp('gen', 'ratio', 'First tone to second', ':1', 'sig_gen')] : [],
+          k === 'Two tones' ? [R.inp('gen', 'f2', 'Second tone', 'Hz', 'sig_gen', ((f2) => (Math.abs(f2 / G.f2 - 1) > 0.01 ? 'Plays ' + m(f2, f2 < 100 ? 2 : 1) + ' Hz: on a bin of the FFT block, as the first (steps of ' + m(c.rate / G.fft, 3) + ' Hz); a larger FFT size brings it nearer.' : ''))(QA.binCentred(G.f2, c.rate, G.fft)), Math.abs(QA.binCentred(G.f2, c.rate, G.fft) / G.f2 - 1) > 0.01 ? 'warn' : ''), R.inp('gen', 'ratio', 'First tone to second', ':1', 'sig_gen')] : [],
           k === 'Burst' ? [R.inp('gen', 'on', 'Cycles on', '', 'sig_gen'), R.inp('gen', 'period', 'In every', 'cycles', 'sig_gen', G.on < G.period ? m(G.on / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 2) + ' ms on in every ' + m(G.period / (c.rate / Math.max(4, Math.round(c.rate / G.freq))) * 1000, 1) + ' ms.' : 'More than the cycles on.', G.on < G.period ? '' : 'bad', !(G.on < G.period)),
             R.seg('gen', 'down', 'Between bursts', [{ v: 'Silent', label: 'Silent' }, { v: 10, label: '10 dB down' }, { v: 20, label: '20 dB down' }, { v: 35, label: '35 dB down' }, { v: 40, label: '40 dB down' }], 'sig_gen')]
             .concat(G.down !== 'Silent' ? [R.seg('gen', 'timing', 'Attack and release read', ['Within 1 dB', 'ANSI S3.22', 'Time constant'], 'dynamics', { 'Within 1 dB': 'Until the level stays within 1 dB of where it settles.', 'ANSI S3.22': 'Within 3 dB after the step up, 4 dB after the step down.', 'Time constant': 'The time to make 63 % of the change, in dB.' }[G.timing] || '')] : []) : [],
@@ -520,7 +526,8 @@
           k === 'File' ? [R.inp('gen', 'file', 'File', '', 'sig_gen', G.file ? 'Looped; at most two minutes of it. It must be at ' + (c.rate / 1000) + ' kHz.' : 'Choose a WAVE file, or type its path.', G.file ? '' : 'warn'),
             `<div class="row"><div style="display: flex; gap: 8px">${R.button('Choose a file…', 'gen-file', 'title="A WAVE file: PCM 16, 24 or 32 bits, or 32-bit float"')}</div></div>`] : [],
           [R.inp('gen', 'level', 'Level at its input, peak as a sine', 'dBV', 'sig_gen', lh[0], lh[1], G.level > 0, (v) => m(v, 1)),
-            R.inp('gen', 'duration', 'Play for', 's', 'sig_gen', QA.clock(G.duration) + ', without a break. Stop ends it early.')]);
+            R.inp('gen', 'duration', 'Play for', 's', 'sig_gen', ((P) => 'Plays about ' + QA.secs(P.s) + ', without a break: ' + P.blocks + ' whole ' + (P.blocks === 1 ? 'block' : 'blocks') + ' of ' + QA.secs(P.blockS)
+              + ' (at least ' + QA.clock(G.duration) + ' and ' + G.avg + (+G.avg === 1 ? ' average' : ' averages') + ') and the lead-in. Stop ends it early.')(QA.genPlays(G, c.rate)))]);
       return [
         panel('Signal', 'sig_gen', sig),
         panel('Outputs', 'sig_gen', (tonal ? [R.inp('gen', 'phaseR', 'Right against left', '°', 'sig_gen', G.phaseR ? 'The right channel leads by ' + G.phaseR + '°, exactly.' : 'In step.')] : [])
