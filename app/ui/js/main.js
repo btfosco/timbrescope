@@ -488,7 +488,9 @@
     const j = QA.S.server.job;
     if (!j || j.state !== 'waiting') return;
     const op = String((((QA.S.server.settings || {}).session) || {}).operator || '').trim();
-    const el = $('jobAnswer'), body = {};
+    // the prompt on show is the one answered: if a script carried the job on meanwhile and it now asks something new,
+    // the app answers prompt_changed and the new prompt stays up for the person to read
+    const el = $('jobAnswer'), body = { prompt: j.prompt ? j.prompt.n : 0 };
     if (op) body.by = op;
     if (el) { body.answer = el.value; el.blur(); }
     QA.S.ui.jobAnswer = '';

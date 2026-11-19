@@ -335,11 +335,19 @@ class Client:
         {rate, relockS, steady, readings, waitS}. A minute or two; the analyzer is busy throughout."""
         return self.request("POST", "/api/v1/analyzer/relock", {"by": by} if by else {}, timeout=timeout)
 
-    def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None):
+    def continue_job(self, jid: str, by: Optional[str] = None, answer: Optional[str] = None, prompt: Optional[int] = None):
         """A waiting job: carry on, only once the person at the bench has done what its prompt asks. by: who said so, and
         how; left out, the app records the project's operator, else this computer's user. answer: what they typed, where
-        the prompt asks for something to note down."""
-        body = {"by": by} if by is not None else {}
+        the prompt asks for something to note down. prompt: the number of the prompt answered (the job's prompt["n"]): a
+        script that showed a prompt to a person passes the n it showed, so a Continue meant for a stop already answered
+        never answers the next one (ClientError 409 prompt_changed, nothing carried on). Left out, the prompt up now is
+        read and answered."""
+        if prompt is None:
+            # 0 is no prompt's number: a job that isn't waiting answers not_waiting
+            prompt = (self.job(jid).get("prompt") or {}).get("n", 0)
+        body = {"prompt": prompt}
+        if by is not None:
+            body["by"] = by
         if answer is not None:
             body["answer"] = answer
         return self.request("POST", f"/api/v1/jobs/{jid}/continue", body)
@@ -874,6 +882,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("id", help="the job's id")
     p.add_argument("--by", help="who did it, and how they said so (left out: the project's operator, else this computer's user)")
     p.add_argument("--answer", help="what the job asked to have typed (a recipe's note, a reading taken by hand)")
+    p.add_argument("--prompt", type=int, help="the number of the prompt answered (the job's prompt.n, as shown); left out: the one up now")
     p = sub.add_parser("live", help="live mode on Level & distortion or Noise & hum: live start thd, live latest, live keep, live stop")
     p.add_argument("action", choices=["start", "stop", "latest", "keep"], help="start it, stop it, the latest block's readings, keep what is on show as a run")
     p.add_argument("measurement", nargs="?", choices=["thd", "noise"], help="with start: which")
@@ -954,7 +963,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif a.cmd == "recipe-export":
             out = c.export_recipe(a.id, a.path)
         elif a.cmd == "continue":
-            out = c.continue_job(a.id, a.by, a.answer)
+            out = c.continue_job(a.id, a.by, a.answer, a.prompt)
         elif a.cmd == "points":
             out = c.job_points(a.id, after=a.after)
         elif a.cmd in ("job", "wait", "cancel"):

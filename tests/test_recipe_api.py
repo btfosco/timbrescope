@@ -1791,10 +1791,11 @@ def test_a_confirmation_without_a_usable_by_is_refused_and_a_continue_is_recorde
     # no operator on the Project page: this computer's user, at the question and at the load swap alike
     job = c.run_recipe(mine["id"], every=False)
     assert ctl.wait_job(job["id"], 60)["state"] == "waiting"
-    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"answer": "230 V"})
+    n = lambda: c.job(job["id"])["prompt"]["n"]       # noqa: E731  the prompt answered
+    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"answer": "230 V", "prompt": n()})
     j = ctl.wait_job(job["id"], 60)
     assert j["state"] == "waiting" and j["prompt"]["step"] == "load"
-    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"by": "x"})                # too short to say who: the same
+    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"by": "x", "prompt": n()})                # too short to say who: the same
     j = ctl.wait_job(job["id"], 60)
     assert j["state"] == "done", j.get("error")
     said = [e for e in c.log() if e.get("job") == job["id"] and e["text"].startswith("Continued by")]
@@ -1811,7 +1812,7 @@ def test_a_confirmation_without_a_usable_by_is_refused_and_a_continue_is_recorde
     job = c.run_recipe(mine["id"], every=False)
     assert ctl.wait_job(job["id"], 60)["state"] == "waiting"
     for body in ({"by": None, "answer": "230 V"}, {"by": 12}):
-        c.request("POST", f"/api/v1/jobs/{job['id']}/continue", body)
+        c.request("POST", f"/api/v1/jobs/{job['id']}/continue", dict(body, prompt=n()))
         ctl.wait_job(job["id"], 60)
     said = [e for e in c.log() if e.get("job") == job["id"] and e["text"].startswith("Continued by")]
     assert [e["by"] for e in said] == ["A. Tester"] * 2 and "(the project's operator: the Continue named no one)" in said[0]["text"]
@@ -1820,7 +1821,7 @@ def test_a_confirmation_without_a_usable_by_is_refused_and_a_continue_is_recorde
     c.confirm_hookup(by=BY)
     job = c.run_recipe(mine["id"], every=False)
     assert ctl.wait_job(job["id"], 60)["state"] == "waiting"
-    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"by": "Sam, at the bench", "answer": "230 V"})
+    c.request("POST", f"/api/v1/jobs/{job['id']}/continue", {"by": "Sam, at the bench", "answer": "230 V", "prompt": n()})
     assert any(e["text"].startswith("Continued by Sam, at the bench: Connect the amplifier.") for e in c.log())
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 60)
@@ -2032,3 +2033,48 @@ def test_the_state_and_the_level_answers_say_which_entries_a_run_at_every_level_
     ctl.cancel_job(job["id"])
     ctl.wait_job(job["id"], 60)
     assert c.recipe_levels("analyzer")["series"] is None
+
+
+# -- a Continue names the prompt it answers ---------------------------------------------------------------------------------
+def test_a_second_continue_for_a_stop_already_answered_never_answers_the_next_prompt(app):
+    """Two callers answer one stop a moment apart (the window and a script): the first carries the job on, and the job at
+    once stops again with the step's own instruction. The second, sent for the load swap, names that stop's prompt: it is
+    refused (409 prompt_changed), the new instruction stays up unread, and nothing is logged as confirming it."""
+    c, ctl, tmp = app
+    device_project(c, ctl, device="Power amplifier", load=4.0)
+    rec = c.save_recipe({"name": "Two stops", "session": {"dut": "device"},
+                         "steps": [{"meas": "thd", "name": "Gain into 8 ohms", "load": 8, "base": "defaults",
+                                    "ask": "Turn the amplifier's volume control to its lowest setting.",
+                                    "settings": {"thd": {"level": -20, "fft": 8192}}}]})
+    job = c.run_recipe(rec["id"], every=False)
+    j = c.wait(job["id"], 60)
+    assert j["state"] == "waiting" and j["prompt"]["step"] == "load" and j["prompt"]["n"] == 1
+    first = j["prompt"]["n"]
+    url = f"/api/v1/jobs/{job['id']}/continue"
+    assert c.request("POST", url, {"by": "the window: the 8 ohm load is on", "prompt": first})["state"] == "running"
+    j = c.wait(job["id"], 60)
+    ask = "Turn the amplifier's volume control to its lowest setting."
+    assert j["state"] == "waiting" and j["prompt"]["text"] == ask and j["prompt"]["n"] == 2
+    e = refused(c.request, "POST", url, {"by": "the script: the 8 ohm load is on", "answer": "x", "prompt": first})
+    assert (e.status, e.code) == (409, "prompt_changed") and ask in e.message and "Nothing was carried on" in e.message
+    j = c.job(job["id"])
+    assert j["state"] == "waiting" and j["prompt"]["text"] == ask and j["prompt"]["n"] == 2
+    assert not any(x["text"].startswith("Continued") and "volume control" in x["text"] for x in c.log())
+    assert ctl.jobs[job["id"]].answer is None                           # nothing typed was kept for the wrong question
+    # a Continue over HTTP says which prompt it answers; a prompt that isn't a number is refused the same way
+    for body in ({"by": "the script"}, {"by": "the script", "prompt": None}, {"by": "the script", "prompt": "2"},
+                 {"by": "the script", "prompt": True}):
+        e = refused(c.request, "POST", url, body)
+        assert (e.status, e.code) == (400, "bad_request") and "prompt" in e.message, body
+    assert c.job(job["id"])["state"] == "waiting"
+    # the client without a prompt answers the one up now; with the new number, it carries on
+    assert c.continue_job(job["id"], by="the script, having read it: volume at its lowest")["state"] == "running"
+    j = c.wait(job["id"], 120)
+    assert j["state"] == "done", j.get("error")
+    said = [x["text"] for x in c.log() if x.get("job") == job["id"] and x["text"].startswith("Continued")]
+    assert len(said) == 2 and said[1].startswith("Continued by the script, having read it: volume at its lowest: " + ask)
+    # a job no longer waiting answers not_waiting, prompt or none
+    e = refused(c.continue_job, job["id"], by="late")
+    assert (e.status, e.code) == (409, "not_waiting")
+    e = refused(c.continue_job, job["id"], by="late", prompt=2)
+    assert (e.status, e.code) == (409, "not_waiting")

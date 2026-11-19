@@ -111,7 +111,8 @@ class Job:
         self.cancel_why: Optional[str] = None          # why it was cancelled, when something other than a Stop did it (the app quitting)
         self.done = threading.Event()
         self.resume = threading.Event()               # Continue, after the person did what the prompt asked
-        self.prompt: Optional[dict] = None             # while state is "waiting": {text, ...}
+        self.prompt: Optional[dict] = None             # while state is "waiting": {text, n, ...}
+        self.prompt_n = 0                              # the prompts shown so far: each has its number (prompt.n), and a Continue names the one it answers
         self.asked = False                             # a prompt was shown: the bench may no longer match the hookup
         self.asked_step = None                         # what the last prompt asked for (a load, the series resistors...)
         self.hookup_key: Optional[str] = None          # the hookup confirmed when it started: playing again needs it
@@ -5769,7 +5770,8 @@ class Controller:
         armed_to = qa.ceiling_dbv if qa.ceiling_dbv is not None else ST.CEILING_DBV
         qa.disarm()
         with self.lock:
-            job.state, job.prompt, job.asked = "waiting", dict(info, text=text), True
+            job.prompt_n += 1
+            job.state, job.prompt, job.asked = "waiting", dict(info, text=text, n=job.prompt_n), True
             job.asked_step = info.get("step")
             job.resume.clear()
             self._log("job", "Waiting: " + text, job=job.id)
@@ -5790,17 +5792,25 @@ class Controller:
         if rearm:
             qa.arm(armed_to, output=out_wiring)
 
-    def continue_job(self, jid: str, by: Any = None, answer: Optional[str] = None) -> dict:
+    def continue_job(self, jid: str, by: Any = None, answer: Optional[str] = None, prompt: Any = None) -> dict:
         """The person at the bench did what the waiting job asked (only they can say so). by: who said so, and how; without
         a usable one (see _by) the Continue is recorded as the project's operator, else this computer's user, never
         refused (round three, R2: the hookup's confirmation still needs one). answer: what they typed, where the prompt
-        asked for something to note down (a recipe step's `note`)."""
+        asked for something to note down (a recipe step's `note`). prompt: the number of the prompt answered (prompt.n,
+        as it was read): a Continue for a prompt no longer up (a second Continue for the stop before) carries nothing on
+        and leaves the new prompt standing (409 prompt_changed). Over HTTP it is required; None here answers the one up."""
+        if prompt is not None and (isinstance(prompt, bool) or not isinstance(prompt, int)):
+            raise ApiError(400, "bad_request", "prompt: the number of the prompt answered (prompt.n of the job), a whole number.")
         with self.lock:
             job = self.jobs.get(jid)
             if job is None:
                 raise ApiError(404, "no_such_job", f"No job {jid}.")
             if job.state != "waiting":
                 raise ApiError(409, "not_waiting", f"Job {jid} isn't waiting for anything (it is {job.state}).")
+            if prompt is not None and prompt != (job.prompt or {}).get("n"):
+                # the Continue was meant for another stop (one already answered): nobody has read this one yet
+                raise ApiError(409, "prompt_changed", f"Job {jid}'s prompt changed since it was read: it now asks: "
+                                                      f"“{(job.prompt or {}).get('text', '')}” Nothing was carried on.")
             who, how = self._continued_by(by)
             job.answer = None if answer is None else str(answer).strip()[:200]
             job.continued_by = who

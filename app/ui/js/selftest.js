@@ -1913,7 +1913,7 @@
   async function finished(j, answer) {
     for (;;) {
       j = await QA.get('/api/v1/jobs/' + j.id + '/wait', { timeout: 30 });
-      if (j.state === 'waiting') await QA.post('/api/v1/jobs/' + j.id + '/continue', { by: 'the self-test', answer: j.prompt && j.prompt.note ? answer : undefined });
+      if (j.state === 'waiting') await QA.post('/api/v1/jobs/' + j.id + '/continue', { prompt: j.prompt.n, by: 'the self-test', answer: j.prompt && j.prompt.note ? answer : undefined });
       else if (j.state !== 'running') break;
     }
     if (j.state !== 'done') throw new Error('job ' + j.id + ' ' + j.state + ': ' + (j.error || ''));

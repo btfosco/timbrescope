@@ -576,16 +576,20 @@ Level & distortion with `thd.wave = "Off: listen only"`, play nothing and need n
   loads and questions of their own, kept under a name, are a [recipe](#recipes).
 - `GET /api/v1/jobs/{id}`: the job now. `GET /api/v1/jobs/{id}/wait?timeout=S` waits until it finishes or stops to wait for the bench (`state` `waiting`: its `prompt` says for what; default 120 s,
   at most 600) and returns it. `POST /api/v1/jobs/{id}/cancel` stops it at the next step; the outputs go silent at once.
-- `POST /api/v1/jobs/{id}/continue` `{by?}`: a job in state `waiting` carries on. Its `prompt` `{text, ...}` says what the
-  person at the bench must do first (swap a load); a script sends this **only after they have said they did it**, and
-  `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
+- `POST /api/v1/jobs/{id}/continue` `{prompt, by?}`: a job in state `waiting` carries on. Its `prompt` `{text, n, ...}` says what the
+  person at the bench must do first (swap a load); a script sends this **only after they have said they did it**.
+  `prompt` is the number of the prompt answered, the `prompt.n` that was shown to them (each stop of a job has the next
+  number, from 1): a Continue for a prompt no longer up (a second Continue for a stop already answered, from the window
+  and a script both) is `409 prompt_changed`, its message quoting the prompt now up, and nothing is carried on, logged or
+  kept from its `answer`; without `prompt` it is `400 bad_request`. The Python client's `continue_job` reads the prompt
+  up now when it is given none: a script that showed a prompt to a person passes the `n` it showed. `by` records who and how, a text of at least 3 characters, or the project's operator as typed however short (initials:
   kept, at most 200 characters, in the log line "Continued by …" and its `by`). A Continue without a usable one is never
   refused: it is recorded as the project's operator
   (`session.operator`, the Project page's Operator) when one is typed, else as the name this computer's user signs in
   under, and the log line says which, and why ("Continued by Sam (the project's operator: the Continue named no one):
   …"; "the name the Continue sent (“x”) is too short to say who" for one under 3 characters). The window's
-  Continue sends the project's operator as `by` when one is typed, else no `by`, so the app records this computer's
-  user. The hookup's confirmation, above, still needs its `by`. The outputs are silent and disarmed while a job waits. `wait`
+  Continue sends the `prompt.n` of the banner on show, and the project's operator as `by` when one is typed, else no
+  `by`, so the app records this computer's user. The hookup's confirmation, above, still needs its `by`. The outputs are silent and disarmed while a job waits. `wait`
   returns when the job starts waiting: call it again after `continue`. Afterwards (done, failed or cancelled) the hookup
   confirmation is withdrawn, because the bench no longer matches it.
 
@@ -1103,7 +1107,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   starts at its defaults there (a project that wasn't open keeps its entry: in it, a new recipe given the id starts at
   the kept pick where its levels offer it). A run that names no level runs at these; the run records say the levels
   either way.
-- `POST /api/v1/jobs/{id}/continue` `{by?, answer?}` carries a waiting recipe on, as any waiting job (without a usable
+- `POST /api/v1/jobs/{id}/continue` `{prompt, by?, answer?}` carries a waiting recipe on (`prompt`: the `prompt.n`
+  answered), as any waiting job (without a usable
   `by`, recorded as the project's operator, else this computer's user). A load the step connects is confirmed by that
   Continue, under the same name.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
@@ -1944,7 +1949,7 @@ maximum of 60 W into a 4 Ω step (15.5 V) reads −2.2 dB against the rating's 2
 two passes of stepped tones (`cmrr.start`, `stop`, `pts`, `level`), with a wait
 between them, as Output impedance has: after the first (the hookup as confirmed: differential) the job is `waiting`
 with `prompt.text` asking for both legs of the device's input to be tied together and fed from one generator leg;
-`POST /api/v1/jobs/{id}/continue {by}` when the person at the bench has done it. Results: `level`, `cmDriveDb` (the
+`POST /api/v1/jobs/{id}/continue {prompt, by}` when the person at the bench has done it. Results: `level`, `cmDriveDb` (the
 common-mode pass's drive against the first's: −6.02 with balanced outputs, where one leg carries half), `graph {f, L, R:
 {cmrr, floor, gainDiff, gainCm}}` (per tone: the rejection in dB, null within 9 dB of the floor; `floor`, the most the
 noise lets that step read, the detection threshold included: the rejection is more than it; the gain across the legs and on both together)
@@ -2151,7 +2156,7 @@ No verdict.
 
 With `trend.by` `By hand` the readings are not timed: the job stops before each one (`state` `waiting`, `prompt {step:
 "hand", note, reading, text}`, the outputs off) for something to be set at the bench, and `POST
-/api/v1/jobs/{id}/continue` `{by, answer}` gives what it was set to and takes one reading; an empty `answer` ends the run
+/api/v1/jobs/{id}/continue` `{prompt, by, answer}` gives what it was set to and takes one reading; an empty `answer` ends the run
 once there are two readings, and a cancel while it waits keeps the readings so far. `trend.what` names what is stepped
 ("Volume, o'clock"). The results then carry `hand {what, labels, numeric, rows: [{label, x, balance, L: {level, fund,
 thdn, thd, hz, dc}, R: {...}}]}`, and `graph.t` holds each reading's place: the number typed, where every entry begins
@@ -2899,8 +2904,9 @@ shown to a person.
 | 400 | `empty_sequence` | `POST /sequence` without its list of measurements |
 | 400 | `bad_command` | `POST /window` with a command the window doesn't have |
 | 409 | `not_waiting` | continue was sent to a job that isn't waiting |
+| 409 | `prompt_changed` | continue named a prompt (`prompt`, its `prompt.n`) that is no longer up: the job asks something else now (the message quotes it), and nothing was carried on |
 | 400 | `hookup_incomplete` | the confirmation didn't confirm every check |
-| 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user) |
+| 400 | `bad_request` | a body field the call doesn't take (`fields` names them, `allowed` lists what it takes: see [Conventions](#conventions)); or a field's value of the wrong kind; or a hookup confirmation without a usable `by` (a job's Continue without one is not refused: it is recorded as the project's operator, else this computer's user); or a job's Continue without the `prompt` it answers |
 | 400 | `bad_json`, `bad_query`, `bad_request`, `bad_format`, `bad_page`, `bad_measurement`, `wrong_measurement`, `not_live` | the request itself |
 | 401 | `unauthorised` | no token, or the wrong one |
 | 403 | `bad_host`, `bad_origin` | not a local request |
@@ -3009,8 +3015,9 @@ c.confirm_hookup(by="Sam, in chat: amp on the 8 ohm load, outputs to IN L and IN
 job = c.run("zout")
 while c.job(job["id"])["state"] == "running":
     time.sleep(0.5)
-print(c.job(job["id"])["prompt"]["text"])        # tell the person; wait for them to say it's done
-c.continue_job(job["id"], by="Sam, in chat: 4 ohm load on")
+shown = c.job(job["id"])["prompt"]
+print(shown["text"])                             # tell the person; wait for them to say it's done
+c.continue_job(job["id"], by="Sam, in chat: 4 ohm load on", prompt=shown["n"])
 c.wait(job["id"])
 print(c.readings("zout")["rows"])
 # the hookup has lapsed: the 4 ohm load is still on. Put the 8 ohm back, and confirm again before anything else.
