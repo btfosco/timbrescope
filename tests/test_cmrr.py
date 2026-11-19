@@ -236,6 +236,22 @@ def test_a_device_s_hum_beside_a_tone_isn_t_read_as_the_common_mode_tone():
         assert not 80.0 < r["channels"][c]["worst"]["hz"] < 120.0          # the lowest is the input's own fall at the top
 
 
+def test_a_mains_setting_the_hum_contradicts_is_said_and_its_tones_are_bounds():
+    """channels2-14 (p23): a 50 Hz device (hum at 50, 100, 150 Hz) with Mains 60 Hz read 83.9 dB at 99.6 Hz on an input
+    of 110 dB."""
+    r = _hum_run([(50.0, 3e-6), (100.0, 1e-5), (150.0, 2e-6)], 60)
+    assert any(c["level"] == "warn" and "multiples of 50 Hz, but Mains is set to 60 Hz" in c["text"] for c in r["checks"])
+    g = r["graph"]
+    for c in "LR":
+        i = min(range(len(g["f"])), key=lambda j: abs(g["f"][j] - 99.6))
+        assert abs(g["f"][i] - 99.6) < 0.1 and g[c]["cmrr"][i] is None and g[c]["floor"][i] is not None
+        w = r["channels"][c]["worst"]
+        assert w is None or w["hz"] > 1000.0 or (w["bound"] and w["db"] < 90.0)          # a 'more than' at most what it read
+    assert "(a bound: the hum there)" in r["summary"]
+    r = _hum_run([(50.0, 3e-6), (100.0, 1e-5), (150.0, 2e-6)], 50)
+    assert not any("Mains is set to" in c["text"] for c in r["checks"])
+
+
 def test_moved_tones_stay_in_order_and_the_marks_read_between_their_neighbours():
     """channels2-13 (p30): at 48 kHz on 8192 points, ISO 1/3 octave, the moved tones left the list out of order and
     'At 50 Hz' was read between 29.3 and 87.9 Hz."""

@@ -631,6 +631,26 @@ def test_a_device_s_hum_beside_a_tone_isn_t_read_as_leak():
         D = r["directions"][d]
         assert not [f for f, v in zip(D["f"], D["db"]) if v is not None and 80.0 < f < 120.0], D
     assert any("6 bins or more from it" in c["text"] for c in r["checks"])
+    assert not any("Mains is set to" in c["text"] for c in r["checks"])     # the setting is right: nothing said of it
+
+
+def test_a_mains_setting_the_hum_contradicts_is_said_and_its_tones_are_bounds():
+    """channels2-14 (p23): a 50 Hz device (hum at 50, 100, 150 Hz, no leak) with Mains as it comes (60 Hz) read
+    -100 dB of 'crosstalk' at 99.6 Hz, and the check said the hum wasn't read as leak."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(50.0, 3e-6), (100.0, 1e-5), (150.0, 2e-6)])
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"noise": {"mains": 60}, "xtalk": {"level": 0.0}})
+    r = X.analyse(X.acquire(E.Ctx(qa, s)), s)
+    warn = [c for c in r["checks"] if c["level"] == "warn" and "multiples of 50 Hz, but Mains is set to 60 Hz" in c["text"]]
+    assert warn and "Set Mains to 50 Hz and run again." in warn[0]["text"] and "100" in warn[0]["text"]
+    for d in ("LR", "RL"):
+        D = r["directions"][d]
+        i = min(range(len(D["f"])), key=lambda j: abs(D["f"][j] - 99.6))
+        assert abs(D["f"][i] - 99.6) < 0.1 and D["db"][i] is None and D["bound"][i] is not None
+        assert D["worst"] is None or D["worst"]["bound"]
+    assert r["mainsOther"] and r["mainsOther"]["LR"]["hz"] == 50.0
 
 
 def test_the_demo_push_pull_amp_s_hum_is_no_leak(tmp_path):

@@ -874,6 +874,58 @@ def on_steady(p: float, noise: float, steady: Optional[float], need: float) -> b
     return steady is not None and (steady - noise) * need > p
 
 
+MAINS_OTHER = {50.0: 60.0, 60.0: 50.0}
+MAINS_OTHER_FALSE = 1e-3           # a line of the other family counts where noise alone would pass this often, its positions together
+
+
+def other_mains(pwr: np.ndarray, fs: int, mains: float, window_name: str = "hann") -> Optional[dict]:
+    """Whether a listening input hums at the other nominal's multiples (50 Hz where Mains is 60, 60 where it is 50):
+    the per-bin median across the steps' power spectra (step_spectra: each step's own tone stands in one step only, so
+    the median leaves it out), read at the other family's multiples up to HUM_ORDERS that lie MAINS_CLEAR_BINS or more from every
+    multiple of the set one. A line counts where its lobe stands harmonic_gate over the noise beside it. Returns
+    {other, lines: [Hz counted], bins: [their fractional bins], n} where two or more count; else None."""
+    other = MAINS_OTHER.get(float(mains))
+    if not other or pwr.shape[0] < STEADY_MIN_STEPS:
+        return None
+    n = 2 * (pwr.shape[1] - 1)
+    pwr = np.median(pwr, axis=0)
+    lobe = M._LOBE.get(window_name, 2)
+    own = mains_bins(float(mains), fs, n)
+    cand = [(m * other, h) for m, h in zip(range(1, HUM_ORDERS + 1), mains_bins(other, fs, n))
+            if all(abs(h - b) >= MAINS_CLEAR_BINS for b in own) and h + lobe + 20 < len(pwr)]
+    if not cand:
+        return None
+    gate = M.harmonic_gate(1, lobe, positions=HUM_ORDERS, false=MAINS_OTHER_FALSE, window_name=window_name, noise_bins=32)
+    lines = []
+    for f, h in cand:
+        k = int(round(h))
+        if k - lobe - 18 < 1:
+            continue
+        raw = float(pwr[k - lobe:k + lobe + 1].sum())
+        noise = (2 * lobe + 1) * M._local_noise(pwr, k, lobe) / M._median_factor(1)
+        if noise > 0 and raw / noise >= gate:
+            lines.append((f, h))
+    if len(lines) < 2:
+        return None
+    return {"other": other, "lines": [f for f, _ in lines], "bins": [h for _, h in lines], "n": n}
+
+
+def other_mains_hits(found: Optional[dict], tones: Sequence[float], fs: int) -> List[int]:
+    """The indices of the tones within MAINS_CLEAR_BINS of a counted line of the other family (other_mains)."""
+    if not found:
+        return []
+    hz = fs / found["n"]
+    return [i for i, f in enumerate(tones) if any(abs(f / hz - h) < MAINS_CLEAR_BINS for h in found["bins"])]
+
+
+def other_mains_text(found: dict, mains: float, hit_lines: Sequence[float], what: str) -> str:
+    """The warning: the listening input hums at the other family's multiples, the setting doesn't."""
+    near = " and ".join(f"{f:g}" for f in hit_lines)
+    there = (f": tones near {near} Hz may read that hum as {what} and are given as bounds" if hit_lines else "")
+    return (f"The listening input hums at multiples of {found['other']:g} Hz, but Mains is set to {mains:g} Hz{there}. "
+            f"Set Mains to {found['other']:g} Hz and run again.")
+
+
 def mains_move_checks(meta: dict, what: str) -> List[dict]:
     """The checks for the tones off_mains moved or left out (`what`: what the hum would be read as)."""
     out = []
