@@ -61,3 +61,35 @@ def test_the_jig_rules(tmp_path):
         assert ctl.results("imp")["results"]["channels"]["Z"]["z1k"] == pytest.approx(8.0, rel=0.01)
     finally:
         ctl.shutdown()
+
+
+def sweep(jig, part="part", seed=1, **imp):
+    """measure(), with the run's own seed and the Impedance page's settings (start, stop, smooth ...)."""
+    fake = FakeAnalyzer(jig=jig, seed=seed)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="unbalanced")
+    s = ST.defaults()
+    s["session"].update(dut="jig", device=part, rs=jig.rs)
+    s["path"].update(mode="Unbalanced")
+    if imp:
+        s = ST.validate_patch(s, {"imp": imp})
+    return Z.analyse(Z.acquire(E.Ctx(qa, s)), s)
+
+
+@pytest.mark.parametrize("jig, start, stop", [(Jig(100.0, r=6.0, l_h=1e-3), 10.0, 500.0), (Jig(100.0, r=6.0, l_h=1e-3), 2000.0, 20000.0),
+                                              (Jig(1000.0, c_f=1e-6), 10.0, 300.0)])
+def test_a_sweep_that_never_reaches_1k_reads_nothing_there(jig, start, stop):
+    # the curve's end value was read as the one at 1 kHz, and its reactance turned into L or C at 1 kHz: a 1 mH coil swept
+    # to 482 Hz read "6.721 Ω at 1 kHz, 482 µH"
+    r = sweep(jig, start=start, stop=stop)
+    Zc = r["channels"]["Z"]
+    assert Zc["z1k"] is None and Zc["phase1k"] is None and Zc["at1k"] is None
+    head = r["summary"].split(" · ")[0]
+    assert "at 1 kHz" not in head and "1 kHz not in it" in head and "H" not in head.replace("Hz", "") and "F" not in head
+
+
+def test_a_sweep_through_1k_still_reads_there():
+    Zc = sweep(Jig(100.0, r=6.0, l_h=1e-3), start=10.0, stop=20000.0)["channels"]["Z"]
+    assert Zc["z1k"] == pytest.approx(abs(6 + 2j * np.pi * 1000 * 1e-3), rel=0.01)
+    assert Zc["at1k"]["lH"] == pytest.approx(1e-3, rel=0.01) and Zc["at1k"]["cF"] is None

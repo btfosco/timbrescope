@@ -124,12 +124,16 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     cap_note = (cin <= 0 and bool(high.any()))             # the node's capacitance matters here and isn't typed (a check below)
     mag = np.abs(z)
     imin, imax = int(np.argmin(mag)), int(np.argmax(mag))
-    z1k = complex(np.interp(math.log(1000), np.log(f), z.real) + 1j * np.interp(math.log(1000), np.log(f), z.imag))
+    # read at 1 kHz, or at the curve's end where 1 kHz lies up to 5 % beyond it (E._interp's rule); further out there is
+    # no reading at 1 kHz, and the end's value is not one (a sweep to 482 Hz read a 1 mH coil as 482 µH "at 1 kHz")
+    f1k = E._read_hz(f, 1000.0)
+    z1k = None if f1k is None else complex(E._interp(f, z.real, f1k), E._interp(f, z.imag, f1k))
     graph = {"f": [E.num(x, 4) for x in f], "mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in np.degrees(np.angle(z))],
              "r": [E.num(x, 6) for x in z.real], "x": [E.num(x, 6) for x in z.imag]}
-    chans = {"Z": {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": E.num(abs(z1k), 5), "phase1k": E.num(math.degrees(math.atan2(z1k.imag, z1k.real)), 3),
+    chans = {"Z": {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": None if z1k is None else E.num(abs(z1k), 5),
+                   "phase1k": None if z1k is None else E.num(math.degrees(math.atan2(z1k.imag, z1k.real)), 3),
                    "z20k": E.num(E._interp(f, mag, 20000.0), 5), "min": {"hz": E.num(f[imin], 4), "ohm": E.num(mag[imin], 5)},
-                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": equivalent(z1k, 1000.0)}}
+                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": None if z1k is None else equivalent(z1k, f1k)}}
     checks = []
     if cap_note:
         checks.append({"level": "warn", "text": "The part reads over 5 kΩ at the top of the band and no capacitance is typed for the node (the analyzer's "
@@ -144,9 +148,13 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                 "the impedances of interest reads them better."})
     part = meta.get("part") or "the part"
     a1 = chans["Z"]["at1k"]
-    what = (", " + si(a1["lH"], "H") if a1["lH"] else ", " + si(a1["cF"], "F") if a1["cF"] else "")
     ts = driver(raw, s, *((f, z) if g["smooth"] == "None" else (None, None)))
-    summary = f"{part}: {W.ohms(abs(z1k), 4)} at 1 kHz{what} · min {W.ohms(mag[imin])} at {W.hz(f[imin])} · max {W.ohms(mag[imax])} at {W.hz(f[imax])}"
+    if a1 is None:
+        head = f"{part}: swept {W.hz(f[0])}–{W.hz(f[-1])}, 1 kHz not in it"
+    else:
+        what = (", " + si(a1["lH"], "H") if a1["lH"] else ", " + si(a1["cF"], "F") if a1["cF"] else "")
+        head = f"{part}: {W.ohms(abs(z1k), 4)} at 1 kHz{what}"
+    summary = f"{head} · min {W.ohms(mag[imin])} at {W.hz(f[imin])} · max {W.ohms(mag[imax])} at {W.hz(f[imax])}"
     if TS.summary(ts):
         summary += " · " + TS.summary(ts)
     return {"meas": "imp", "fs": fs, "level": meta["dbv"], "rs": rs, "inputOhms": rin, "part": meta.get("part"),
