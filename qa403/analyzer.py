@@ -49,13 +49,16 @@ INPUT_PEAK_LIMIT_V = 40.0       # peak, DC included, on an analyzer input: they 
 INPUT_OVER_MARGIN = 1.02        # a block reading this much over it stops the outputs (sweeps and searches aim at it exactly)
 RELOCK_S = 45.0                 # after a sample-rate change: THD+N settled after 12, 20 and 36 s at 96, 192 and 48 kHz
 _RATE_CHANGED_AT: Dict[str, float] = {}   # per analyzer serial: when this process last changed its sample rate
-REACH_WINDOW_S = 0.1            # what a run reached (QA403.reach): the highest RMS over this long
+REACH_WINDOW_S = 0.2            # what a run reached (QA403.reach): the highest RMS over a Hann window this long (top_rms)
 
 
 def top_rms(x: np.ndarray, fs: int) -> float:
-    """The highest RMS, volts, over any REACH_WINDOW_S of x, its mean taken off (the analyzer's own offset is not the
-    device's). Each window is Hann-weighted and they overlap by half, so a low tone that doesn't fit a window a whole
-    number of times reads its own RMS (within 0.01 dB from 33 Hz up) rather than what the window's ends add or leave out."""
+    """The highest RMS, volts, over any REACH_WINDOW_S of x, each window Hann-weighted (its weights add up to a tenth
+    of a second) and a quarter of one from the next, its mean taken off (the analyzer's own offset is not the device's).
+    A tone reads its own RMS whether or not it fits a window a whole number of times (within 0.01 dB from 20 Hz up,
+    0.05 dB from 12.5 Hz), and a multitone or NPR within about half a dB of its RMS: a plain tenth of a second reads a
+    low tone up to 0.4 dB high, and a Hann window a tenth of a second long a multitone about 1 dB high. A block no
+    longer than one window: the whole block, Hann-weighted."""
     x = np.asarray(x, dtype=float)
     if x.size == 0:
         return 0.0
@@ -67,7 +70,7 @@ def top_rms(x: np.ndarray, fs: int) -> float:
         return float(np.sqrt(sq @ w / w.sum()))
     w = np.hanning(win + 2)[1:-1]
     top = float(sq[-win:] @ w)                      # the block's end: a window ending there
-    for off in (0, win // 2):
+    for off in range(0, win, max(1, win // 4)):
         k = (sq.size - off) // win
         if k:
             top = max(top, float((sq[off:off + k * win].reshape(k, win) @ w).max()))

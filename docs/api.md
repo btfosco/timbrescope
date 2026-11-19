@@ -544,9 +544,9 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   analyzer's inputs' 40 V peak is held to the level itself), a sweep or a search
   stops before a step it expects to pass it, or after the first step that does (`stopped` says so; the first step can,
   where the level is set at the generator and the device's gain isn't known yet), and a run whose readings went past
-  it carries a `bad` check saying by how much ("The output reached 8.24 V RMS, 8.49 W into the 8 Ω load: more than
-  the 5 W …"), in every measurement and in live mode (`/live/latest`, and the run `live/keep` saves): from the run's
-  `meta.reach` (below), the highest RMS over any 0.1 s that either input read in any block of the run, gain probes,
+  it carries a `bad` check saying by how much ("The output reached 8.241 V RMS, 8.49 W into the 8 Ω load over its
+  loudest fifth of a second: more than the 5 W …"), in every measurement and in live mode (`/live/latest`, and the run `live/keep` saves): from the run's
+  `meta.reach` (below), the highest RMS over any 0.2 s that either input read in any block of the run, gain probes,
   retakes and settling tries included (IMD's `level` is the level of the sine with the same peak, not an RMS; Output
   impedance reads its first load's level, as its second load has a rating of its own, and a Frequency response
   against the right input reads IN L alone). A run kept before `meta.reach` was reads the highest level in its
@@ -567,8 +567,10 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   (Signal path)." ("IN L and IN R read up to …" for both; "at least" where the input clipped). A level set at the
   output, a sweep or a search stays under it; a level typed at the generator, into a gain not yet measured, can pass it.
 - `meta.reach`, kept in a run's recording (the project's `runs/rNNNN.npz`): what every block the run read reached,
-  per input: `{"L": {"rmsDbv", "peakV"}, "R": {…}}`. `rmsDbv` is the highest RMS over any 0.1 s at the device (the gain
-  before the inputs taken off; each 0.1 s Hann-weighted and half overlapping, the block's mean taken off; null for
+  per input: `{"L": {"rmsDbv", "peakV"}, "R": {…}}`. `rmsDbv` is the highest RMS over any 0.2 s at the device (the gain
+  before the inputs taken off; each 0.2 s Hann-weighted, its weights adding up to 0.1 s, and 0.05 s from the next, the
+  block's mean taken off; a block no longer than 0.2 s the whole of it, Hann-weighted; a tone reads its own RMS within
+  0.01 dB from 20 Hz up, a multitone up to 0.3 dB over its RMS over the whole block and NPR up to 0.6 dB; null for
   silence), `peakV` the largest peak on the analyzer's input itself, volts, DC included; both to 3 decimals. Live mode
   counts from its start, and afresh when it restarts (a new FFT size, a new target at the output), so its red check
   stays once the load has been past its rating, though the level is lowered meanwhile. The two checks above read it

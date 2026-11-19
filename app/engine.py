@@ -1411,7 +1411,7 @@ def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None, reach:
     reached = [r.get("rmsDbv") for c, r in _reach_of(reach).items() if c == "L" or results.get("reference") != "Right input"]
     reached = [v for v in reached if isinstance(v, (int, float)) and math.isfinite(v)]
     if _reach_of(reach) and results.get("meas") not in REACH_LEVEL_EXCEPT:
-        return checks + _parts_words(results, s, max(reached) if reached else None, lim, why)
+        return checks + _parts_words(results, s, max(reached) if reached else None, lim, why, REACH_SPAN)
     top = raw_top if isinstance(raw_top, (int, float)) and math.isfinite(raw_top) else None
     lt = results.get("levelTop")                       # a stepped sweep's every block, kept or not (qa403.sweep's top_dbv)
     if isinstance(lt, (int, float)) and math.isfinite(lt):
@@ -1431,8 +1431,14 @@ def parts_checks(results: dict, s: dict, raw_top: Optional[float] = None, reach:
     return checks + _parts_words(results, s, top, lim, why)
 
 
-def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: str) -> List[dict]:
-    """The parts check's words for the highest RMS level reached at the device (top, dBV) against lim (parts_limit)."""
+# What reach's RMS is over (qa403.analyzer.top_rms: Hann windows of REACH_WINDOW_S, 0.2 s): a multitone's or NPR's
+# loudest window reads up to half a dB over its RMS over the whole run, so the check says which it gives.
+REACH_SPAN = " over its loudest fifth of a second"
+
+
+def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: str, span: str = "") -> List[dict]:
+    """The parts check's words for the highest RMS level reached at the device (top, dBV) against lim (parts_limit);
+    span: what that RMS is over, said after it (REACH_SPAN), or nothing."""
     if top is None or top <= lim + 0.1:
         if results.get("overloaded") is True:          # a clipped recording reads less than the output was
             least = f" (at least {10 ** (top / 20):.4g} V RMS was read)" if top is not None else ""
@@ -1441,7 +1447,7 @@ def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: 
         return []
     volts, load = 10 ** (top / 20), load_ohms(s)
     return [{"level": "bad", "text": f"The output reached {volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
-                                     + f": more than {why}. Let the part cool, and lower the level or fit a part rated for it."}]
+                                     + f"{span}: more than {why}. Let the part cool, and lower the level or fit a part rated for it."}]
 
 
 def _range_for(qa, setting, expected_dbv: float) -> int:
