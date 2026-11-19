@@ -1267,6 +1267,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         levels_seen += [rms_top] if rms_top is not None and levels_seen else []
         expect, expect_lv = (max(levels_seen) if levels_seen else ahead), lv
         expect_rms = rms_top if rms_top is not None and len(levels_seen) > 1 else expect + rms_db
+        seen[-1].update(top=expect, topRms=expect_rms)     # what the step put out, as the next step's stop reads it
         if len(levels) > 1:                           # a sweep: the point as it is measured
             ctx.point(dict({"trace": "", "x": E.num(across[i][0] if across else lv, 4), "unit": "Hz" if across else "dBV"},
                            **{c: {"imd": E.num(r["imd"], 2), "level": E.num(r["level"], 3)} for c, r in zip([c for c in "LR" if c in chans], reads)}))
@@ -1304,7 +1305,11 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         # The level where IMD reaches 1 % was read on a chord across the step either side (CCIF on the default 2 dB step
         # 7.5 % low in watts at the knee): it is refined by halving between the two steps that bracket it, to
         # E.TVL_REFINE_DB, as the level sweep's THD+N marks are. Each extra step plays between two levels already played,
-        # so under every limit the sweep was held to, and is played and proved as a step is.
+        # and is played and proved as a step is. Between two levels is not under every limit the sweep was held to: a
+        # gain that rose past the sweep's prediction can have put the upper step past the load's rating or the inputs'
+        # limit (the sweep stopped after it). So no extra step plays under a step that passed either, and each is held
+        # to the sweep's own stops, its output read from the steps either side (the higher of the two: a gain rising or
+        # falling with level puts the step between under one of them).
         thr = 20 * math.log10(0.01)
         for c in chans:
             for _ in range(E.TVL_REFINE_MAX):
@@ -1317,6 +1322,13 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 lo_lv, hi_lv = seen[b[0]]["dbv"], seen[b[1]]["dbv"]
                 mid = round(0.5 * (lo_lv + hi_lv), 4)
                 ctx.progress(len(steps), len(steps) + 1, f"Refining 1 % IMD: {mid:+.2f} dBV")
+                lo_st, hi_st = seen[b[0]], seen[b[1]]
+                if hi_st["top"] > in_lim + 1e-9 or part is not None and hi_st["topRms"] > part + 1e-9:
+                    break                          # the step above passed a limit: nothing more plays near it
+                peak = max(hi_st["top"] - (hi_lv - mid), lo_st["top"] + (mid - lo_lv))
+                peak_rms = max(hi_st["topRms"] - (hi_lv - mid), lo_st["topRms"] + (mid - lo_lv))
+                if peak > in_lim + 1e-9 or part is not None and peak_rms > part + 1e-9:
+                    break                          # the step between would pass one: the bracket as the sweep gave it
                 tops = [r["level"] for k, r in seen[b[1]].items() if k in ("L", "R") and r and r.get("level") is not None]
                 ahead = (max(tops) - (hi_lv - mid)) if tops else mid + gain
                 want = E.auto_range(qa, ahead) if g["range"] == "Auto" else int(g["range"])
@@ -1348,6 +1360,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 blocks_r.append(rec.right.astype(np.float32))
                 steps.append({"dbv": mid, "target": round(mid + gain, 4) if drive else None, "input_range": qa.input_range, "overloaded": False})
                 seen.append({"dbv": mid, "overloaded": False, **dict(zip([ch for ch in "LR" if ch in chans], reads))})
+                got = [r["level"] for r in reads if r["level"] is not None]
+                rms_top = E.recorded_top_dbv([bl for ch, bl in (("L", rec.left), ("R", rec.right)) if ch in chans], fs)
+                top = max(got + ([rms_top] if rms_top is not None else [])) if got else peak
+                seen[-1].update(top=top, topRms=rms_top if rms_top is not None and got else top + rms_db)
                 ctx.point(dict({"trace": "", "x": E.num(mid, 4), "unit": "dBV"},
                                **{ch: {"imd": E.num(r["imd"], 2), "level": E.num(r["level"], 3)} for ch, r in zip([ch for ch in "LR" if ch in chans], reads)}))
                 refined += 1

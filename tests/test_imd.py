@@ -1339,6 +1339,35 @@ def test_where_imd_reaches_1pct_is_refined_by_halving():
     assert len(lv) == 16 + x["refined"] and all(min(planned) < v < max(planned) for v in lv if v not in planned)
 
 
+def test_no_step_refining_1pct_plays_past_the_load_s_rating():
+    """A device whose gain rises 3 dB at the sweep's last step put that step past the load's 0.6 W rating (the sweep
+    stopped after it), and the steps refining where IMD reaches 1 % played between it and the step before: four more
+    blocks past the rating before the check after the run. None plays past it after the first, and the crossing is
+    the two steps' levels."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, dut_gain_db=20.0, dut_clip_v=4.0, dut_knee=0.98)
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=8.0, loadWatts=0.6)
+    s["imd"].update(std="SMPTE", mode="Sweep", fft=32768, floor="Off", **{"from": -30.0, "to": -6.0, "step": 2.0})
+    part, _ = E.parts_limit(s)
+    tops, play = [], qa.record_waveform
+
+    def expanding(n, left=None, right=None, **kw):
+        x = left if left is not None else right
+        fake.dut_gain = 10 ** ((23.0 if float(np.max(np.abs(x))) > 0.30 else 20.0) / 20)
+        rec = play(n, left=left, right=right, **kw)
+        tops.append(E.recorded_top_dbv([rec.left, rec.right], qa.sample_rate))
+        return rec
+    qa.record_waveform = expanding
+    raw = I.acquire(E.Ctx(qa, s))
+    past = [k for k, t in enumerate(tops) if t is not None and t > part + 0.1]
+    assert past == [len(tops) - 1] and raw.meta["refined"] == 0, (tops, raw.meta["refined"])
+    x = I.analyse(raw, s)["channels"]["L"]["levelAt1pct"]
+    assert x["between"] is not None and x["refined"] == 0, x
+
+
 def test_where_imd_reaches_1pct_says_never_and_over():
     """A sweep that never passes 1 % says 'not reached'; one over 1 % from its first step says so, not 'not reached'."""
     r, raw = _swept(qa_kw=dict(seed=1), std="SMPTE", **{"from": -30.0, "to": -20.0, "step": 5.0})
