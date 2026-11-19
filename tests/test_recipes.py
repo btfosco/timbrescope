@@ -205,6 +205,41 @@ def test_a_recipe_asks_notes_swaps_the_load_repeats_a_measurement_and_stops_at_a
     c.shutdown()
 
 
+def test_an_imd_step_s_power_is_what_its_pair_plays_into_the_load(tmp_path):
+    """The SBAF recipe's 600 Hz + 1.7 kHz pair at 500 mW in all into a 330 ohm load rated 0.75 W was refused before the
+    run as '18.17 V RMS is more than the 0.75 W': 18.17 V is the sine with the pair's peak; the pair plays 12.85 V RMS,
+    500 mW. At 1 W it is refused, in the pair's own figures. The load stops' power (_watts_of) is the pair's too."""
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=6.0))
+    try:
+        c.new_project("SBAF", {"dut": "device"})
+        c.connect()
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"load": 330.0, "loadWatts": 0.75}})
+        c.set_parts({"loads": [{"name": "330", "ohms": 330.0, "watts": 0.75}, {"name": "33", "ohms": 33.0, "watts": 5.0}], "dividers": []})
+        confirm(c)
+        job = c.run_recipe("headphone-sbaf", show=False, levels={"level": 500.0})
+        c.cancel_job(job["id"])
+        c.wait_job(job["id"], 60)
+        # at 1 W its 1 kHz step is refused first: the pair alone, at 1 W in all, is refused in its own figures
+        pair = c.recipe(c.copy_recipe("headphone-sbaf", "The pair alone")["id"], raw=True)
+        pair["steps"] = [st for st in pair["steps"] if st["name"] == "600 Hz + 1.7 kHz 1:1 into 330 Ω at {level} in all"]
+        pair = c.save_recipe(pair, pair["id"])
+        assert len(pair["steps"]) == 1
+        with pytest.raises(ApiError) as e:
+            c.run_recipe(pair["id"], show=False, levels={"level": 1000.0})
+        assert (e.value.status, e.value.code) == (409, "step_unfit"), e.value.message
+        assert e.value.message.endswith(": 25.69 V RMS peak as a sine: 18.17 V RMS in all, 1 W, more than the 0.75 W the 330 Ω "
+                                        "load is rated for (15.73 V RMS across it). Nothing was played."), e.value.message
+        s = ST.defaults()
+        s["session"].update(dut="device", device="Amp", load=330.0)
+        s["imd"].update(std="CCIF", mode="Single", drive="Output volts", outV=0.8124)
+        assert Controller._watts_of("imd", s) == pytest.approx(0.001, rel=1e-4)
+        s["imd"].update(std="SMPTE", drive="Output watts", outW=1.0)
+        assert Controller._watts_of("imd", s) == pytest.approx(17 / 25)
+    finally:
+        c.shutdown()
+
+
 def test_a_step_that_cannot_run_ends_the_recipe_saying_which_and_why(tmp_path):
     c = controller(tmp_path, dut_gain_db=20.0)
     c.patch_settings({"session": {"dut": "device", "device": "Test amplifier", "load": 8.0}})

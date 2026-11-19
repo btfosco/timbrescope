@@ -45,6 +45,7 @@ worst notch."""
 from __future__ import annotations
 
 import dataclasses
+import functools
 import math
 from typing import Dict, List, Optional, Tuple
 
@@ -413,6 +414,31 @@ def amplitudes(level_dbv: float, ratio: float) -> Tuple[float, float]:
     """Each tone's peak volts for a composite peaking where a sine of level_dbv does."""
     peak = math.sqrt(2) * 10 ** (level_dbv / 20)
     return peak * ratio / (ratio + 1), peak / (ratio + 1)
+
+
+def rms_ratio(g: dict, fs: int) -> float:
+    """What plays, its RMS over the RMS of the sine with the same peak (the level, set as 'peak as a sine'): the power a
+    load takes is the level's times this squared. Two tones, sqrt(a1^2 + a2^2) / (a1 + a2): 0.7071 at 1:1 (CCIF: the
+    pair is 3.01 dB under the level), 0.8246 at 4:1 (SMPTE, DIN). DIM's square and sine, a multitone and NPR from the
+    signal itself, as acquire builds it at the rate fs and the FFT size imd.fft (rms x sqrt 2 over its true peak): DIM's
+    square puts more into the load than the level says (above 1), a multitone far less. Raises MeasureError where acquire
+    would (NPR's notches on too short an FFT)."""
+    std = g["std"]
+    if std in PERIODIC or std in DIM:
+        return _signal_rms_ratio(std, int(fs), int(g["fft"]))
+    r = float(g["ratio"]) if std == "Custom" else STANDARDS[std][2]
+    return math.sqrt(r * r + 1) / (r + 1)
+
+
+@functools.lru_cache(maxsize=16)
+def _signal_rms_ratio(std: str, fs: int, n: int) -> float:
+    if std in DIM:
+        f1, f2, _ = STANDARDS[std]
+        fs = max(fs, DIM_MIN_RATE)                # a lower rate is refused before it plays: the figure at the least it takes
+        unit, _ = dim_unit(fs, n, signals.bin_centred(f1, fs, n), signals.bin_centred(f2, fs, n), DIM[std])
+    else:
+        unit, _ = periodic_wave(std, periodic_plan(std, fs, n), n)
+    return float(np.sqrt(np.mean(np.asarray(unit) ** 2)) * math.sqrt(2) / signals.true_peak_of(unit))
 
 
 def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None, max_order: Optional[int] = None,
@@ -839,7 +865,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     t = (np.arange(2 * lead + n) - lead) / fs
     rng = None
     blocks_l, blocks_r, steps, stopped = [], [], [], None
-    expect, expect_lv = None, None
+    expect, expect_lv, expect_rms = None, None, None
+    rms_db = 20 * math.log10(rms_ratio(g, fs))          # what plays, its RMS against its level (peak as a sine)
+    in_lim = E.INPUT_LIMIT_DBV - max(E.ext_db(s))        # the inputs' limit at the device: a peak, as the level is
+    part, part_why = E.parts_limit(s)                    # the load's rating and a divider's: an RMS
     cancelled = False
     # A swept pair proves each of its tones held, as a stepped sweep's tone does (qa403.sweep.prove_tone): either tone
     # may be the strongest line, each heard, and against frequency each near what its gain so far leads to expect. A
@@ -894,10 +923,16 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         ctx.progress(i, len(levels), (f"{std}: {f1:g} and {f2:g} Hz" if across else f"{std} at {lv:+.1f} dBV")
                      + (f" ({E._out_value(targets[i], drive)} out)" if drive else ""))
         ahead = (lv + gain) if expect is None else expect + (lv - expect_lv)
-        if ahead > E.input_limit_dbv(s) + 1e-9:
-            # named by what sets it: the analyzer's inputs, or the load's rating or a divider's limit where it comes first
-            stopped = (f"the next step would put about {SW._where_level(qa, ahead, chans)}, above the {E.input_limit_dbv(s):+.1f} dBV "
-                       f"this sweep may reach there, set by {E._limit_words(s)}")
+        # the level is the sine's with the same peak, held to the analyzer's inputs (a peak); the load's rating and a
+        # divider's are held to the RMS of what plays, rms_db under it (a 1:1 pair 3.01 dB), or as the last block read
+        ahead_rms = (ahead + rms_db) if expect_rms is None else expect_rms + (lv - expect_lv)
+        if ahead > in_lim + 1e-9:
+            stopped = (f"the next step would put about {SW._where_level(qa, ahead, chans)}, above the {in_lim:+.1f} dBV "
+                       f"this sweep may reach there, set by the {E.INPUT_PEAK_LIMIT_V:g} V peak this app drives the analyzer's inputs to")
+            break
+        if part is not None and ahead_rms > part + 1e-9:
+            stopped = (f"the next step would put an RMS of about {SW._where_level(qa, ahead_rms, chans)} ({ahead:+.1f} dBV "
+                       f"peak as a sine), above the {part:+.1f} dBV this sweep may reach there, set by {part_why}")
             break
         want = E.auto_range(qa, ahead) if g["range"] == "Auto" else int(g["range"])
         if want != rng:
@@ -956,6 +991,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         rms_top = E.recorded_top_dbv([b for c, b in (("L", rec.left), ("R", rec.right)) if c in chans], fs)
         levels_seen += [rms_top] if rms_top is not None and levels_seen else []
         expect, expect_lv = (max(levels_seen) if levels_seen else ahead), lv
+        expect_rms = rms_top if rms_top is not None and len(levels_seen) > 1 else expect + rms_db
         if len(levels) > 1:                           # a sweep: the point as it is measured
             ctx.point(dict({"trace": "", "x": E.num(across[i][0] if across else lv, 4), "unit": "Hz" if across else "dBV"},
                            **{c: {"imd": E.num(r["imd"], 2), "level": E.num(r["level"], 3)} for c, r in zip([c for c in "LR" if c in chans], reads)}))

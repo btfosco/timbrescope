@@ -530,7 +530,11 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   a divider before the inputs takes, volts RMS (0: not given; it counts while `path.extL` or `extR` is negative).
   With either, the most a run may reach at the device's output is the lower of the two (the volts that put the rated
   power into the load) and what the analyzer's inputs take: a level set at the output beyond it is refused with 400
-  `drive_unmet` (a square or triangle by its RMS: half its peak to peak, or its peak over √3), a sweep or a search
+  `drive_unmet` (a square or triangle by its RMS: half its peak to peak, or its peak over √3; an Intermodulation level,
+  `imd.outV` or `outW` peak as a sine, by the RMS of what it plays, a 1:1 pair 0.7071 of it and a 4:1 pair 0.8246, a
+  multitone, NPR or DIM's square and sine as their own signal has it, the refusal giving both: "25.69 V RMS peak as a
+  sine: 18.17 V RMS in all, 1 W, more than the 0.75 W …"; a recipe's load stops count its power the same way; the
+  analyzer's inputs' 40 V peak is held to the level itself), a sweep or a search
   stops before a step it expects to pass it, or after the first step that does (`stopped` says so; the first step can,
   where the level is set at the generator and the device's gain isn't known yet), and a run whose readings went past
   it carries a `bad` check saying by how much ("The output reached 8.24 V RMS, 8.49 W into the 8 Ω load: more than
@@ -2275,7 +2279,9 @@ the stop is on IMD, Multitone's TD+N, or NPR as IMD (−NPR), and as the level s
 it, and so may a step reading under the one before by half the level step (0.1 to 0.5 dB), or one where the last four
 steps fall more than 0.4 dB a dB of level: a sweep that starts quietly reads the analyzer's noise. A step after one that
 read a dash or was left out is neither the first nor falling, so over the limit it stops the sweep; and the input
-stop, +29 dBV, or less where the load's rating or a divider's limit comes first, `stopped` naming which). Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
+stop, +29 dBV peak as a sine, and the load's rating or a divider's limit, held to the RMS of what plays (as measured
+from the step before; a 1:1 pair is 3.01 dB under its level), `stopped` naming which). `outV`/`outW` and their sweep
+ends are peak as a sine too: a 1:1 pair at `outW` 1 puts 0.5 W into the load. Products are read like harmonics (lobe power less the local noise) with a Blackman-Harris
 window and count only where they stand clear of their floor by the gate the result gives as `seenDb` (6 dB at the
 least; it rises with the number of products read, so that noise alone makes a product in about 1 run in 100: about
 6.5 dB for 3-4 products, 7.2 dB for four pairs, 7.9 dB for SMPTE's twelve, 8.1 dB for fifteen); the noise beside a product is the median of the clean bins either side of its

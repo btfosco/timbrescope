@@ -42,6 +42,69 @@ def test_a_level_sweep_stopped_by_the_load_s_rating_names_the_rating():
     assert "5 W" in r["stopped"] and "8 Ω" in r["stopped"] and "+29.0" not in r["stopped"], r["stopped"]
 
 
+def test_what_an_imd_signal_plays_against_its_level_peak_as_a_sine():
+    """rms_ratio: a pair's RMS over the sine's with the same peak, sqrt(a1^2 + a2^2) / (a1 + a2); a multitone, NPR and
+    DIM from the signal as it is built (a multitone far under its level, DIM's square a little over it)."""
+    g = ST.defaults()["imd"]
+    assert I.rms_ratio(dict(g, std="CCIF"), 48000) == pytest.approx(math.sqrt(0.5))
+    assert I.rms_ratio(dict(g, std="SMPTE"), 48000) == pytest.approx(math.sqrt(17) / 5)
+    assert I.rms_ratio(dict(g, std="DIN"), 48000) == pytest.approx(math.sqrt(17) / 5)
+    assert I.rms_ratio(dict(g, std="Custom", ratio=1.0), 48000) == pytest.approx(math.sqrt(0.5))
+    a1, a2 = I.amplitudes(0.0, 4.0)
+    assert I.rms_ratio(dict(g, std="SMPTE"), 48000) == pytest.approx(math.hypot(a1, a2) / (a1 + a2))
+    assert 0.3 < I.rms_ratio(dict(g, std="Multitone"), 48000) < 0.45
+    assert 0.25 < I.rms_ratio(dict(g, std="NPR"), 48000) < 0.45
+    assert 0.99 < I.rms_ratio(dict(g, std="DIM30"), 96000) < 1.1
+
+
+def imd_on_a_rated_load(std, watts, out_v, load=330.0):
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=load, loadWatts=watts)
+    s["imd"].update(std=std, mode="Single", drive="Output volts", outV=out_v)
+    return s
+
+
+def test_an_imd_level_set_at_the_output_is_held_to_the_load_s_rating_by_what_plays():
+    """'Output level, peak as a sine' 0.8124 V is a CCIF pair of 0.5745 V RMS, 1 mW into 330 ohm: the check before a run
+    held the 0.8124 V against the rating, as 2 mW, and said '0.8124 V RMS is more than ...' of a pair that plays 0.5745 V."""
+    assert E.drive_problem("imd", imd_on_a_rated_load("CCIF", 0.0011, 0.8124)) is None
+    why = E.drive_problem("imd", imd_on_a_rated_load("CCIF", 0.0009, 0.8124))
+    assert why == ("0.8124 V RMS peak as a sine: 0.5745 V RMS in all, 1 mW, more than the 0.0009 W the 330 Ω load is rated for "
+                   "(0.545 V RMS across it). Nothing was played."), why
+    # SMPTE's 4:1 pair is 0.8246 of its level: 1 V peak as a sine is 0.8246 V RMS, 2.06 mW into 330 ohm
+    assert E.drive_problem("imd", imd_on_a_rated_load("SMPTE", 0.0021, 1.0)) is None
+    why = E.drive_problem("imd", imd_on_a_rated_load("SMPTE", 0.002, 1.0))
+    assert why.startswith("1 V RMS peak as a sine: 0.8246 V RMS in all, 2.06 mW, more than the 0.002 W"), why
+    # in watts: 1 W peak as a sine into 8 ohm, SMPTE, is 0.68 W in all
+    s = imd_on_a_rated_load("SMPTE", 0.6, 1.0, load=8.0)
+    s["imd"].update(drive="Output watts", outW=1.0)
+    assert E.drive_problem("imd", s).startswith("1 W peak as a sine into 8 Ω: 2.332 V RMS in all, 680 mW, more than the 0.6 W"), E.drive_problem("imd", s)
+    s["session"]["loadWatts"] = 0.7
+    assert E.drive_problem("imd", s) is None
+    # the inputs' 40 V peak stays on the peak: 28.3 V peak as a sine is 40 V peak, 20 V RMS in all
+    s = imd_on_a_rated_load("CCIF", 0.0, 28.4)
+    assert "V peak at the analyzer's inputs" in E.drive_problem("imd", s)
+    assert E.drive_of("imd", imd_on_a_rated_load("CCIF", 0.0, 0.8124))["text"] == "0.8124 V RMS peak as a sine"
+
+
+def test_an_imd_sweep_is_held_to_the_load_s_rating_by_the_pair_s_rms():
+    """A CCIF sweep into 8 ohm rated 5 W (+16.0 dBV): its pair is 3.01 dB under its level, peak as a sine, so the step
+    at +18 dBV peak as a sine (+15 dBV RMS, 3.95 W) plays, where the stop held the level itself to the rating; the step
+    at +20 (+17 dBV RMS, 6.3 W) does not, and the stop says so in the pair's RMS."""
+    qa = qa_with(dut_gain_db=20.0)
+    s = ST.defaults()
+    s["session"].update(dut="device", device="An amplifier", load=8.0, loadWatts=5.0)
+    s["imd"].update(std="CCIF", mode="Sweep", step=2.0, fft=32768, **{"from": -6.0, "to": -2.0})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert not r["stopped"] and len(r["steps"]) == 3, r["stopped"]
+    assert not [k for k in E.parts_checks(r, s) if k["level"] == "bad"]
+    s["imd"]["to"] = 0.0
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert r["stopped"] and len(r["steps"]) == 3, r["stopped"]
+    assert re.search(r"an RMS of about \+17\.\d dBV on the inputs \(\+20\.\d dBV peak as a sine\), above the \+16\.0 dBV", r["stopped"]), r["stopped"]
+    assert "5 W the 8 Ω load" in r["stopped"], r["stopped"]
+
+
 def test_a_quiet_start_s_falling_noise_passes_the_imd_stop():
     """A Multitone or NPR sweep from -80 dBV read the analyzer's noise at its first step (4 %) and stopped there, though
     the reading fell 10 dB a step: a falling reading passes the stop, as it does the level sweep's."""
