@@ -30,6 +30,16 @@
     }
   }
 
+  // A countdown the window keeps (QA.left) has reached zero: the state as it is now, so what was waiting goes when the
+  // app says it is over (and stays, with the app's own figure, if it isn't yet). One at a time; the long poll goes on.
+  let nowBusy = false;
+  QA.onCountdownEnd = async () => {
+    if (nowBusy) return;
+    nowBusy = true;
+    try { const st = await QA.get('/api/v1/state'); if (st.rev >= rev) onState(st); } catch (e) { QA.report('state', e); }
+    nowBusy = false;
+  };
+
   // What a script asks of the window itself (POST /api/v1/window): it comes with the state, numbered; each is done once
   // and answered. Whatever was asked before this window opened is not for it.
   let lastAsk = null;
@@ -108,6 +118,7 @@
   function onState(st) {
     const prev = QA.S.server;
     QA.S.server = st;
+    QA.stateAt = QA.nowMs();                                     // the times left in it count down from now (QA.left)
     rev = st.rev;
     answerAsk(st);
     const page = st.view.page;

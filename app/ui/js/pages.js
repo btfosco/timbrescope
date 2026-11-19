@@ -244,7 +244,7 @@
     if (st.live && st.live.measurement === page) {
       const lv = st.live;
       if (lv.probing) return 'Live · ' + lv.probing + ' · then ' + QA.playText(page);
-      return 'Live · ' + (lv.drive ? 'generator ' + sg(lv.drive.generatorDbv, 2) + ' dBV for ' + lv.drive.text + ' · ' : '') + (lv.clockSettling > 0 ? 'waiting ' + Math.ceil(lv.clockSettling) + ' s for the clock to settle after the rate change · ' : '') + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
+      return 'Live · ' + (lv.drive ? 'generator ' + sg(lv.drive.generatorDbv, 2) + ' dBV for ' + lv.drive.text + ' · ' : '') + (QA.left(lv.clockSettling) > 0 ? 'waiting ' + QA.leftSecs(lv.clockSettling) + ' s for the clock to settle after the rate change · ' : '') + lv.blocks + ' blocks · ' + lv.averaged + ' of ' + lv.of + ' averaged' + (lv.dropped ? ' · ' + lv.dropped + ' dropped' : '') + (lv.underruns ? ' · ' + lv.underruns + ' underruns' : '') + ' · ' + QA.playText(page);
     }
     const fz = st.liveFrozen && st.liveFrozen.measurement === page ? st.liveFrozen : null;
     if (fz) {

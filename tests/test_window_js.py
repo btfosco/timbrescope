@@ -2702,3 +2702,75 @@ def test_a_stepped_response_on_the_right_channel_alone_counts_its_tones_in_the_c
       document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); return QA.graph.model().chip;"""
     chip = run(tmp, c, ctl, body % json.dumps(got), ui={"view": "Gain"})
     assert chip.startswith("Stepped: 12 tones"), chip
+
+
+# -- times left that the window counts down itself --------------------------------------------------------------------------
+COUNTDOWN = """
+  var T = 1000000, timers = [], ends = 0;
+  QA.nowMs = function () { return T; };
+  setTimeout = function (f, ms) { timers.push({ f: f, ms: ms }); return timers.length; };
+  QA.render = function () {};
+  QA.onCountdownEnd = function () { ends++; };
+  var row = function () { var m = /Settling after the rate change: (\\d+) s to go/.exec(QA.panels('analyzer')); return m ? +m[1] : null; };
+  var live = function () { var m = /waiting (\\d+) s for the clock/.exec(QA.pages.runLine(QA.S.server.live.measurement)); return m ? +m[1] : null; };
+  // what the window's timer does when it comes: the time it was set for passes, then its function runs
+  var tick = function () { var t = timers.shift(); if (!t) return false; T += t.ms; t.f(); return true; };
+"""
+
+
+def _settling(ctl, secs):
+    """The demo analyzer as though its rate had just changed, with `secs` to wait (the demo itself doesn't wait)."""
+    import time
+    ctl.qa.relock_s = secs
+    ctl.qa.rate_changed_at = time.monotonic() + 0.04          # the status rounds to 0.1 s: it reads `secs` for a moment
+
+
+def test_the_clock_row_counts_down_and_goes_at_zero_asking_for_the_state(app):
+    """The owner, 19 Nov 2026: 'Settling after the rate change: 45 s to go' stood still and then went. The window counts
+    it down from when the state came, once a second, and asks for the state again at zero."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    _settling(ctl, 45)
+    st = ctl.state()
+    assert st["analyzer"]["clockSettling"] == 45.0
+    ans = window_js(tmp, COUNTDOWN + """
+      var seen = [row()];
+      while (seen.length < 60 && tick()) seen.push(row());
+      return { seen: seen, ends: ends, left: timers.length };""", st, c.schema())
+    seen = ans["seen"]
+    assert seen[:4] == [45, 44, 43, 42]
+    assert [x for x in seen if x is not None] == list(range(45, 0, -1))   # every second, none skipped or repeated
+    assert seen[-1] is None and ans["ends"] == 1 and ans["left"] == 0     # gone at zero, the state asked for once, no more ticks
+
+
+def test_a_new_state_restarts_the_countdown_from_its_own_figure_and_nothing_ticks_without_one(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    _settling(ctl, 45)
+    st = ctl.state()
+    ans = window_js(tmp, COUNTDOWN + """
+      var a = row(); tick(); row(); tick(); var b = row();     // (each tick's draw sets the next)
+      // a new state arrives with 30 s left (as main.js's onState notes it): the row starts again from 30
+      QA.S.server = JSON.parse(JSON.stringify(QA.S.server)); QA.S.server.analyzer.clockSettling = 30; QA.stateAt = QA.nowMs();
+      var c = row(); timers = []; QA.countdownTick(false); var d0 = row(); tick(); var d = row();
+      // and one with the clock settled: no row, and no timer set
+      QA.S.server.analyzer.clockSettling = 0; QA.stateAt = QA.nowMs(); timers = []; QA.countdownTick(false);
+      var e = row();
+      return { a: a, b: b, c: c, d0: d0, d: d, e: e, timers: timers.length };""", st, c.schema())
+    assert (ans["a"], ans["b"], ans["c"], ans["d0"], ans["d"]) == (45, 43, 30, 30, 29)
+    assert ans["e"] is None and ans["timers"] == 0
+
+
+def test_the_live_line_counts_the_clock_down_too(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["live"] = {"measurement": "thd", "id": "x", "running": True, "seq": 1, "error": None, "averaged": 0, "of": 4, "blocks": 0,
+                  "dropped": 0, "underruns": 0, "toneOn": True, "clockSettling": 20.0, "probing": None, "drive": None,
+                  "starting": False, "recording": None, "glitches": []}
+    ans = window_js(tmp, COUNTDOWN + """
+      QA.S.server.view.page = 'thd';
+      var seen = [live()]; for (var i = 0; i < 3; i++) { tick(); seen.push(live()); }
+      while (tick()) live();
+      return { seen: seen, after: live(), ends: ends };""", st, c.schema())
+    assert ans["seen"] == [20, 19, 18, 17] and ans["after"] is None and ans["ends"] == 1
