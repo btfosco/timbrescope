@@ -129,6 +129,15 @@ def _under_floor(thd: Optional[float], floor: Optional[float], target_db: float)
     return floor is not None and floor > target_db and thd <= floor
 
 
+def _floor_stop(lv: float, first: Tuple[float, float], seen, target_db: float) -> bool:
+    """Whether the search climbing to `lv`, a channel's THD there its floor alone and that floor over the target, goes
+    no further (gate-b9-n3): where its floor rose back over the target above a level read clear under it (`seen`: the
+    levels it was), or where the climb has passed the level the floor would have come under the target by, falling as
+    the level rises from the first level it lay over it (`first`: (that level, its floor dB)), and one step more."""
+    lv0, fl0 = first
+    return any(l0 < lv - 1e-9 for l0 in seen) or lv > lv0 + (fl0 - target_db) + COARSE_DB + 1e-9
+
+
 def _compressed(st, c: str) -> Optional[float]:
     """How far channel c's gain had fallen at a step (dB) where that marked it compressed, else None. `compressed` is
     kept per channel ({c: dB}); a run kept before that has one figure for the step, the larger drop, applied to both."""
@@ -424,7 +433,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     stops: List[dict] = []                            # by frequency: why each channel's search stopped (None: it crossed the target)
     for k, f in enumerate(freqs):
         ctx.check()
-        state = {"gain": gain, "gains": {}, "by_thdn": False, "heard": {}, "silent": set()}
+        state = {"gain": gain, "gains": {}, "by_thdn": False, "heard": {}, "silent": set(), "blind": {}, "seen": {}, "top": None}
         # the FFT grows with the frequency as the stepped sweeps' adaptive size does: THD needs the tone clear of DC, and
         # so does THD+N, which reads nothing (a dash) with the tone too few bins up for its harmonics to be told apart
         nf = SW.adaptive_n(f, fs, n)
@@ -443,12 +452,22 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             st = res.steps[0]
             state["gain"] = max(r.gain_db for r in st.readings.values())
             judged = {c: _judge(r, metric) for c, r in st.readings.items()}
+            blind = set()                          # channels whose THD here is its floor alone, that floor over the target
             for c, r in st.readings.items():
+                if metric != "THD" or judged[c][1] != "THD":
+                    continue
+                fl = _thd_floor(st, c, fs, lo, hi, win, wt)
                 # THD over the target but no further over its floor than noise can stand: under the floor (_under_floor)
-                if metric == "THD" and judged[c][1] == "THD" and judged[c][0] > target_db and \
-                        _under_floor(r.thd_db, _thd_floor(st, c, fs, lo, hi, win, wt), target_db):
-                    judged[c] = (UNDER_FLOOR, "THD")
+                if _under_floor(r.thd_db, fl, target_db):
+                    if judged[c][0] > target_db:
+                        judged[c] = (UNDER_FLOOR, "THD")
+                    if fl is not None and fl > target_db:
+                        blind.add(c)
+                        state["blind"].setdefault(c, (lv, fl))
+                elif judged[c][0] <= target_db:
+                    state["seen"].setdefault(c, []).append(lv)      # read clear under the target: THD seen there
             st.judged = {c: v for c, (v, _) in judged.items()}
+            st.blind = sorted(blind)
             # a channel with no signal here and lower down is left out of the search: it can't steer the other's
             mute = _silent({c: r.thdn_db for c, r in st.readings.items()}, state["heard"], lv)
             st.silent = sorted(mute)
@@ -475,12 +494,24 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             worst = max(judged[c][0] for c in on)
             if max((drops.get(c, 0.0) for c in on), default=0.0) >= COMPRESS_DB:
                 worst = max(worst, target_db + 1e-6)
+            # no further on THD's floor alone (gate-b9-n3): where it lies over the target the search can't see the crossing,
+            # and climbing on judged by it drives the device on blind. It climbs while the floor may yet come under the
+            # target (a low start: the floor falls as the level rises), as far as the floor at the first such level lay
+            # over the target and one step more, never once it has risen back over the target above a level read clear
+            # under it; then it stops, and the result says so (FLOOR_HID)
+            higher = state["top"] is None or lv > state["top"] + 1e-9           # a climb, not a halving between levels tried
+            state["top"] = lv if state["top"] is None else max(state["top"], lv)
+            for c in on:
+                if higher and c in blind and c not in mute and worst <= target_db and \
+                        _floor_stop(lv, state["blind"][c], state["seen"].get(c, ()), target_db):
+                    st.floor_stop = True
             # each level tried, as the search goes: the distortion it read against the generator's level
             ctx.point(dict({"trace": f"{f:g} Hz", "x": E.num(lv, 3), "unit": "dBV"},
                            **{c: {"thdn" if metric == "THD+N" else "thd": E.num(judged[c][0], 2) if judged[c][0] > UNDER_FLOOR else None,
                                   "level": E.num(r.fundamental_dbv, 3)}
                               for c, r in st.readings.items()}))
-            return st, worst, ("overload" if st.overloaded else "level" if res.stop_reason == "level" else None)
+            return st, worst, ("overload" if st.overloaded else "level" if res.stop_reason == "level" else
+                               "thd floor" if getattr(st, "floor_stop", False) else None)
 
         def progress(lv, worst, k=k, f=f):
             ctx.progress(k, len(freqs), f"{f:g} Hz at {lv:+.1f} dBV: {metric} " + (f"{100 * 10 ** (worst / 20):.3g} %" if worst > UNDER_FLOOR else "under its floor"))
@@ -555,6 +586,8 @@ def _others(measure, steps: List, chans: str, metric: str, target_db: float, top
     for c in chans:
         if any(crossed(c, st) for st in steps):
             continue
+        if why == "thd floor" and c in (getattr(steps[-1], "blind", None) or ()):
+            continue                                  # stopped on its own floor alone: no further for it either
         if not any(c in st.readings and c not in (getattr(st, "silent", None) or ()) and st.readings[c].thdn_db is not None
                    and math.isfinite(st.readings[c].thdn_db) and st.readings[c].thdn_db < 0 for st in steps):
             continue                                  # no signal at any level: nothing to search for
@@ -787,6 +820,8 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
                     "gain": E.num(r["out"] - r["gen"], 3), "at": E.num(r[key], 2), "floorDb": E.num(hid[key], 2),
                     "floorGenDbv": E.num(hid["gen"], 3), "why": "THD floor", "bound": "le"}
         floor = {"floorDb": E.num(hid[key], 2), "floorGenDbv": E.num(hid["gen"], 3), "why": FLOOR_HID}
+        if stop == "thd floor":
+            floor["floorStop"] = True              # the search stopped climbing on the floor alone (acquire)
         clear = [r for r in rows if r[key] is not None and r[key] <= target_db]
         if not clear:
             return dict(NO_SIGNAL, **floor)

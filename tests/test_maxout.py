@@ -941,3 +941,25 @@ def test_thd_over_the_target_by_no_more_than_noise_near_its_floor_is_no_crossing
     rows[1]["thd"] = -50.0                                       # standing clear of it: a crossing
     assert MO._point(rows, "thd", -60.0, 8.0, 0.0)["bound"] == "eq"
 
+
+def test_the_search_goes_no_further_on_a_floor_over_the_target_and_says_how_far_it_played():
+    """gate-b9-n3: where THD's floor lies over the target the search can't see the crossing, and climbed on judged by
+    that floor in silence. It climbs only as far as the floor would take to come under the target and one step more,
+    not at all once the floor rose back over the target above a level read clear under it, and the run says so."""
+    assert not MO._floor_stop(-27.0, (-30.0, -50.0), [], -60.0)          # 10 dB over at -30: may climb to -17
+    assert not MO._floor_stop(-17.0, (-30.0, -50.0), [], -60.0)
+    assert MO._floor_stop(-16.9, (-30.0, -50.0), [], -60.0)
+    assert MO._floor_stop(-27.0, (-27.0, -50.0), [-30.0], -60.0)        # read clear under at -30, the floor back over
+    rows = _floor_rows((-30.0, -10.0, None, -50.0), (-27.0, -7.0, None, -52.0))
+    p = MO._point(rows, "thd", -60.0, 8.0, 0.0, stop="thd floor", recorded=True)
+    assert p["why"] == MO.FLOOR_HID and p.get("floorStop") is True, p
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0, stop="level", recorded=True).get("floorStop") is None
+    # a run whose floor hid the target with levels read over it above: the check says how far it played past
+    raw, r, s = go(amp(dut_noise=0.3, seed=1, distortion=(0.001, 0.0)), metric="THD", target=0.1)
+    L = r["channels"]["L"]
+    assert L["why"] == MO.FLOOR_HID, L
+    assert any(k["text"].startswith("IN L: at 1000 Hz THD's floor (") and "The search played on to " in k["text"]
+               and "driven past where THD passed the target" in k["text"] for k in r["checks"])
+    # the floor's own case (at most a level standing clear of it) says the search climbed on judged by it
+    raw, r, s = go(amp(dut_knee=0.75, dut_noise=100e-3), metric="THD", target=0.1)
+    assert any("the search climbed on judged by that floor" in k["text"] for k in r["checks"])
