@@ -546,8 +546,10 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
   the analyzer's outputs then have to take). A confirmation belongs to the analyzer it was given on: Disconnect,
   an unplug, and turning demo mode on or off withdraw it (a rate change keeps it).
 - `POST /api/v1/hookup/confirm` `{checks: [true, true, ...], by: "who confirmed it, and how"}`: one `true` for each
-  entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, a gain before the inputs and a
-  raised ceiling each add one; the impedance jig has four). The Python client fills `checks` in when it is left out; over HTTP it has to be sent. Only after the
+  entry of `GET /hookup`'s `checks`, in order (five on a plain hookup; a load named, an attenuator after the outputs
+  (`path.pad`), a gain before the inputs, unbalanced inputs and a raised ceiling each add one; the impedance jig has
+  five, whatever else is set, since its ceiling is never raised and it takes no attenuator: send one per entry rather
+  than counting). The Python client fills `checks` in when it is left out; over HTTP it has to be sent. Only after the
   person at the bench has confirmed it (see [Safety](#safety-what-a-script-may-and-may-not-do)). `by` is required: a
   text of at least 3 characters saying who at the bench said the hookup is as described, and how (kept, at most 200
   characters, as `confirmedBy` and in the log); without one the confirmation is refused, 400 `bad_request`: it is the
