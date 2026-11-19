@@ -285,7 +285,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     elif m == "fr" and view == "bode":
         # gain against the left scale, solid; phase against a second scale on the right, dashed
         lp = bool(results.get("loop") and g.get("loop"))
-        src = g["loop"] if lp else {"L": g["rel"]} if settings["fr"]["ref"] == "Right input" and "rel" in g else {c: g[c] for c in "RL" if g.get(c)}
+        # the channels that played only (as the window's graph): an input the generator didn't play into has no response
+        src = g["loop"] if lp else {"L": g["rel"]} if settings["fr"]["ref"] == "Right input" and "rel" in g else {c: g[c] for c in "RL" if g.get(c) and c in (results.get("channelsPlayed") or "LR") + ("R" if results.get("reference") == "Right input" else "")}
         ax2 = ax.twinx()
         for c, d in src.items():
             if d and d["f"]:
@@ -307,7 +308,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     elif m == "fr":
         key = {"gain": "gain", "phase": "phase", "gd": "gd", "pd": "pd"}[view]
         rel = settings["fr"]["ref"] == "Right input" and "rel" in g
-        series = [("rel", t["L"], "IN L over IN R")] if rel else [("R", t["R"], "IN R"), ("L", t["L"], "IN L")]
+        series = [("rel", t["L"], "IN L over IN R")] if rel else [(c, t[c], "IN " + c) for c in "RL" if c in (results.get("channelsPlayed") or "LR") + ("R" if results.get("reference") == "Right input" else "")]
         for k, col, lab in series:
             s = g.get(k)
             if s and s["f"]:
@@ -741,7 +742,7 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         ax.set_ylabel("× settled" if view == "step" else "× peak")
         return " · step response" if view == "step" else " · impulse response"
     if view == "coherence":
-        lines = [(c, g.get(c)) for c in "RL" if (g.get(c) or {}).get("coh")]
+        lines = [(c, g.get(c)) for c in "RL" if (g.get(c) or {}).get("coh") and c in (results.get("channelsPlayed") or "LR")]   # as the window draws it
         if not lines:
             return missing("Needs the noise method")
         for c, d in lines:

@@ -2485,6 +2485,40 @@ def transfer_graph(xs: Dict[str, np.ndarray], f0: float, fs: int) -> Optional[di
     return out
 
 
+# What a channel the generator didn't play into has no figure of: its gain, distortion, SNR, SINAD and the harmonics (and
+# for a response its gain, flatness, phase, delays and corners) would be noise and crosstalk over a stimulus it never
+# had. They read None (a dash, 'not playing') on every page and in every export; its plain levels (level, wideband RMS,
+# peaks, noise alone, its density, DC, spurs) stand, because they are so.
+TONE_RELATIVE = ("gain", "thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel",
+                 "phase", "polarity", "made", "fundamental", "volts", "watts", "snrMeasured", "ein", "dynamicRange", "dynamicRangeRef",
+                 "leakageDbc")
+FR_RELATIVE = ("gain1k", "gainRef", "flatMin", "flatMax", "flatSpan", "phase20", "phase20k", "gd20us", "pd20kUs", "corners",
+               "fittedDelayFrames", "extraDelayUs", "cohMean", "cohMin", "cohMinAt")
+
+
+def blank_unplayed(chans: dict, played: str, fr: bool = False) -> None:
+    """Sets the tone-relative readings of each channel not in `played` to None, in place (see TONE_RELATIVE). fr: the
+    response's readings instead (FR_RELATIVE, and the marks' gain and phase), 'playing' kept False. A caller that reads
+    the right input as the reference passes it in `played`."""
+    for c in "LR":
+        ch = chans.get(c)
+        if c in (played or "LR") or not ch:
+            continue
+        if fr:
+            for k in FR_RELATIVE:
+                if k in ch:
+                    ch[k] = None
+            ch["at"] = [dict(a, gain=None, abs=None, phase=None) for a in ch.get("at") or []]
+            ch["playing"] = False
+            continue
+        for k in TONE_RELATIVE:
+            if k in ch:
+                ch[k] = None
+        ch["harmonics"] = []
+        ch["leakageOver"] = False
+        ch["playing"] = False
+
+
 def analyse_thd(raw: Raw, s: dict) -> dict:
     g = s["thd"]
     fs, meta = raw.fs, raw.meta
@@ -2671,6 +2705,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     checks += other_mains_check(chans, mains_seen, float(s["noise"]["mains"]), f0, lo, hi, wt)
     checks += band_checks(g, fs)
     checks += out_of_band_checks(chans)
+    # the generator played into one channel: the other input holds crosstalk and noise, no gain, distortion or SNR
+    shown = (meta.get("channels") or "LR") if tone else "LR"
+    if shown != "LR":
+        blank_unplayed(chans, shown)
     over = [c for c in "LR" if c in chans and chans[c].get("thd") is not None and chans[c].get("thdn") is not None
             and chans[c]["thd"] > chans[c]["thdn"] + 0.2]
     # (said only where a harmonic counted does lie above the band: a 31 Hz tone's H10 is at 313 Hz, and the check said
@@ -2775,8 +2813,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                       "envelope": envelope_graph({c: raw.arrays[c][newest] for c in "LR"}, fs, f0),
                       # short FFTs through the first block; not in live mode, where every block would carry it
                       "spectrogram": None if meta.get("live") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
-            "summary": W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR") + " dB"
-                               + (" · gain " + " / ".join(W.fixed(chans[c].get("gain"), 1, signed=True) for c in "LR") + " dB"
+            "summary": W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR" if c in shown) + " dB"
+                               + (" · gain " + " / ".join(W.fixed(chans[c].get("gain"), 1, signed=True) for c in "LR" if c in shown) + " dB"
                                   if (s.get("session") or {}).get("dut") == "device" and any(chans[c].get("gain") is not None for c in "LR") else "")),
             "checks": checks}
 
@@ -4899,6 +4937,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             if band:
                 worst = min(band, key=lambda b: b[1])
                 chans[c].update(cohMean=num(float(np.mean([b[1] for b in band])), 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
+    # an input the generator didn't play into has no response; the right input as the reference keeps its own, where it
+    # carries the signal (one that reads none is its own noise against the generator: a check says so)
+    blank_unplayed(chans, played + ("R" if "R" in reads and heard.get("R") else ""), fr=True)
     rel = None
     # the pair's match and the phase between them only where both channels played (or R is the reference): with one
     # channel the other input holds crosstalk and noise, and a 'match' against it is no figure of the device

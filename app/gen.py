@@ -190,6 +190,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     meta = raw.meta
     r = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, meta), as_thd(s))
     r["meas"] = "gen"
+    # an output the generator left silent: its input holds crosstalk and noise, no gain, distortion or SNR
+    E.blank_unplayed(r["channels"], meta.get("channels") or "LR")
     # a burst's cycle is a whole number of frames, so its frequency can be well off the one typed (7 kHz plays 6857 Hz
     # at 48 kHz; 15 and 20 kHz both 12 kHz): more than 1 % off is said
     if meta["signal"] == "Burst" and meta.get("f") and (s.get("gen") or {}).get("freq"):

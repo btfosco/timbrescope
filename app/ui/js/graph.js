@@ -207,12 +207,14 @@
       const fund = Math.max(ok(C.L.fundamental) ? C.L.fundamental : -999, ok(C.R.fundamental) ? C.R.fundamental : -999);
       M.markers.push({ id: 'tone', x: f0, y: fund + off, name: res.tone ? 'Tone ' + QA.hzShort(f0) : 'Fundamental', prio: 2 });
       const topH = QA.harmTop(S, res);
-      (C.L.harmonics || []).forEach((h, i) => {
-        const hr = (C.R.harmonics || [])[i];
+      // the harmonics of the channels that played (one the generator didn't play into has none)
+      const hc = (C.L.harmonics || []).length ? 'L' : 'R', ho = hc === 'L' ? 'R' : 'L';
+      (C[hc].harmonics || []).forEach((h, i) => {
+        const hr = (C[ho].harmonics || [])[i];
         if (!(h.hz < sp.fmax)) return;
         let v = Math.max(ok(h.dbv) ? h.dbv : -999, hr && ok(hr.dbv) ? hr.dbv : -999);
         const under = v < -900;                     // under the noise floor on both channels: marked where the floor is
-        if (under && ok(h.floorDbc) && ok(C.L.fundamental)) v = C.L.fundamental + h.floorDbc;
+        if (under && ok(h.floorDbc) && ok(C[hc].fundamental)) v = C[hc].fundamental + h.floorDbc;
         if (v < -900) return;
         M.markers.push({ id: 'H' + h.n, x: h.hz, y: v + off, name: 'H' + h.n, dim: under || h.n > topH, prio: h.n <= 5 ? 1 : 0 });
       });
