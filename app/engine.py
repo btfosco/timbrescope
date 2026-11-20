@@ -2705,8 +2705,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         rl, rl_f, rl_p = ratio("R", "L")
         # dpLR, dpRL: the places each reading is printed to (whole dB under xtalk.PRECISE_DB over its floor)
         xtalk = {"LR": lr, "RL": rl, "floorLR": lr_f, "floorRL": rl_f, "dpLR": lr_p, "dpRL": rl_p}
-    gains = [chans[c]["gain"] for c in meta.get("channels") or "" if chans[c]["gain"] is not None]
-    checks = loopback_check(s, float(np.mean(gains)) if gains else None, at_hz=round(float(f0), 1) if gains and f0 else None)
+    # each played input's own gain against the generator: one line where they agree, else one each, never a mean of two
+    # that differ (20 dB and 0 dB read "+10.00 dB", which neither channel has)
+    gains = {c: chans[c]["gain"] for c in meta.get("channels") or "" if chans[c]["gain"] is not None}
+    checks = loopback_checks(s, gains, None, fs, round(float(f0), 1) if gains and f0 else None)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     elif meta.get("reranged"):
