@@ -959,6 +959,28 @@ def test_the_third_order_tile_names_the_products_read_at_positive_frequencies(ap
     assert "2.8 kHz · one product read" in t
 
 
+def test_an_imd_order_not_read_says_why_not_below_the_noise(app):
+    """10 + 15 kHz read up to the 2nd order (the remedy the refusal offers): the d3 tile said 'below the noise' beside
+    each dash and 'Not read for this pair', though d3 was never read because order 2 was chosen. And d2 left out for
+    the pair (on the lower tone) read 'below the noise' too. Each dash now says why the order wasn't read."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "Custom", "f1": 10000.0, "f2": 15000.0, "ratio": 1.0, "kind": "Difference", "fft": 65536, "maxOrder": 2})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    assert got["results"]["maxOrder"] == 2
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    d3 = t[t.index("Third order, d3"):]
+    assert "not read: up to order 2 chosen" in d3 and "Not read · Read up to order: 2" in d3, d3[:300]
+    assert "below the noise" not in d3[:d3.index("Read up to order")] and "for this pair" not in d3[:300], d3[:300]
+    for ch in got["results"]["channels"].values():          # d2 left out for the pair: not read, not below the noise
+        if ch:
+            ch.update(d2=None, products=[p for p in ch["products"] if p["order"] != 2])
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    d2 = t[t.index("Second order, d2"):t.index("Third order, d3")]
+    assert d2.count("not read for this pair") == 2 and "below the noise" not in d2, d2
+
+
 def test_the_imd_tile_says_am_only_when_read_so_not_all_added_as_powers(app):
     c, ctl, tmp = app
     bench(c, ctl)

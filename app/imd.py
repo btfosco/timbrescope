@@ -917,7 +917,9 @@ def _screened(std: str, f1: float, f2: float, fs: int, kind: Optional[str], max_
     hz = fs / (n or OLD_N)
     clear = (CLEAR_BINS - 0.5) * hz
     allp = _all_products(std, f1, f2, kind, max_order)
-    inband = [p for p in allp if (2 * CLEAR_BINS - 0.5) * hz <= p[1] < 0.45 * fs]
+    # 0 Hz is held off as a tone is, CLEAR_BINS bins: twice that before, carried over from 2 x 12 x fs / 65536 Hz, put d2
+    # 13 to 17 bins up on a 32k FFT out of the band, where it reads in full (the pair's spacing is refused under CLEAR_BINS)
+    inband = [p for p in allp if (CLEAR_BINS - 0.5) * hz <= p[1] < 0.45 * fs]
     out = []
     for p in allp:
         name, f = p[0], p[1]
@@ -942,7 +944,7 @@ def _screened(std: str, f1: float, f2: float, fs: int, kind: Optional[str], max_
 
 def products(std: str, f1: float, f2: float, fs: int, kind: Optional[str] = None, max_order: Optional[int] = None,
              avoid_harmonics: bool = True, n: Optional[int] = None) -> List[Tuple[str, float, int]]:
-    """(name, Hz, order) of the products read, up to max_order: within the band (2 x CLEAR_BINS bins clear of DC, under
+    """(name, Hz, order) of the products read, up to max_order: within the band (CLEAR_BINS bins clear of 0 Hz, under
     0.45 fs), CLEAR_BINS bins of the n-point FFT used clear of both tones and of every other product, and
     (avoid_harmonics) of the tones' own harmonics, which are not intermodulation. A difference below zero is read at
     its positive frequency. n: the FFT the block is read with (65536 when not given: old callers and tests only)."""
@@ -1447,8 +1449,8 @@ def _refuse_unreadable_pair(std: str, g: dict, f1: float, f2: float, how: dict, 
         else:
             what = (f"The tones are only {bins} FFT bins apart ({W.hz(gap)}) {at}, so the products beside the pair lie {bins} "
                     f"bins from a tone and can't be read apart from its lobe ({CLEAR_BINS} bins are needed).")
-        if bigger:
-            fix = f" Choose an FFT of {bigger} points or more, or a lower rate."
+        if bigger:     # a lower rate only where there is one: 48 kHz is the analyzer's lowest
+            fix = f" Choose an FFT of {bigger} points or more" + (", or a lower rate." if fs > min(SW.P.SAMPLE_RATES) else ".")
         elif fs > min(SW.P.SAMPLE_RATES):
             fix = " Choose a lower rate, or " + ("a higher lower tone." if kind == "Sidebands" else "tones further apart.")
         else:
@@ -1808,20 +1810,34 @@ def acquire(ctx: E.Ctx) -> E.Raw:
 def one_product_checks(std: str, f1: float, f2: float, fs: int, n: int, how: dict) -> List[dict]:
     """Warnings for the orders read from fewer products than they have: a product on a tone, on a tone's harmonic or
     on another product is left out (product_clashes), and its order is the sum of the rest (one of an equal pair
-    gone: 6.02 dB low added as voltages, 3.01 as powers), or not read at all."""
+    gone: 6.02 dB low added as voltages, 3.01 as powers), or not read at all. So is one left out for lying under
+    CLEAR_BINS bins from 0 Hz or above 0.45 fs: dropped with no word, an order read from the rest said nothing."""
     lost = product_clashes(std, f1, f2, fs, n, how["kind"], how["max_order"])
-    if not lost:
+    edge, top = (CLEAR_BINS - 0.5) * fs / n, 0.45 * fs
+    band = [{"name": nm, "hz": f, "order": o, "formula": _coeff_words(*c)}
+            for nm, f, o, c, why in _screened(std, f1, f2, fs, how["kind"], how["max_order"], True, n) if why == "band"]
+    if not lost and not band:
         return []
     read = products(std, f1, f2, fs, how["kind"], how["max_order"], n=n)
     volts = how.get("sum", "volts") != "power" and how["kind"] != "DIM"
     out = []
-    for o in sorted({c["order"] for c in lost}):
+    for o in sorted({c["order"] for c in lost + band}):
         mine = [c for c in lost if c["order"] == o]
+        out_of = [c for c in band if c["order"] == o]
         kept = [p for p in read if p[2] == o]
-        one = len(mine) == 1
         ons = list(dict.fromkeys(c["on"] if c["on"].startswith("the ") else _product_words(c["on"]) for c in mine))
-        gone = (f"its product{'' if one else 's'} at " + _and([f"{W.hz(c['hz'])} ({c['formula']})" for c in mine])
-                + f" {'lies' if one else 'lie'} on " + _and(ons))
+
+        def at(cs):
+            return (f"{'its product' if len(cs) == 1 else 'its products'} at "
+                    + _and([f"{W.hz(c['hz'])} ({c['formula']})" for c in cs]) + f" {'lies' if len(cs) == 1 else 'lie'} ")
+        parts = [at(mine) + "on " + _and(ons)] if mine else []
+        under = [c for c in out_of if c["hz"] < edge]
+        over = [c for c in out_of if c["hz"] >= edge]
+        parts += [at(under) + f"under {W.hz(edge)}, too near 0 Hz to be read"] if under else []
+        parts += [at(over) + f"above {W.hz(top)}, the top of the band read"] if over else []
+        gone = _and(parts)
+        mine = mine + out_of
+        one = len(mine) == 1
         if kept:
             whole = len(kept) + len(mine)
             low = (20 if volts else 10) * math.log10(whole / len(kept))
@@ -1830,8 +1846,8 @@ def one_product_checks(std: str, f1: float, f2: float, fs: int, n: int, how: dic
             out.append({"level": "warn", "text": f"d{o} is read from {fr}: {gone}, so d{o} leaves {'it' if one else 'them'} out and "
                                                  f"reads low ({low:.1f} dB low where the products are equal)."})
         else:
-            out.append({"level": "warn", "text": f"d{o} isn't read for this pair: {gone}, and can't be read apart from "
-                                                 f"{'it' if len(ons) == 1 else 'them'}."})
+            out.append({"level": "warn", "text": f"d{o} isn't read for this pair: {gone}" + (
+                f", and can't be read apart from {'it' if len(ons) == 1 else 'them'}." if ons else ".")})
     return out
 
 
