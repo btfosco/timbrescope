@@ -1035,6 +1035,15 @@ def device_words(sess: dict) -> str:
     return ", ".join(str(x) for x in ((sess or {}).get(k) for k in ("device", "model", "serial", "tubes")) if x)
 
 
+def origin_words(rec: dict) -> str:
+    """Where a run imported from elsewhere came from, from its record's importedFrom: 'Project A, its r0001'; empty for
+    a run measured in this project."""
+    o = rec.get("importedFrom")
+    if not isinstance(o, dict) or not (o.get("project") or o.get("id")):
+        return ""
+    return ", its ".join(str(x) for x in (o.get("project") or "another project", o.get("id")) if x)
+
+
 def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) -> None:
     """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step), every
     reading, then every point of its graphs at full precision."""
@@ -1052,6 +1061,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                                       + "; every other reading at the analyzer's inputs, in its own unit")
         for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
                            ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
+                           ("imported from", origin_words(rec)),
                            ("device under test", device_words((rec.get("settings") or {}).get("session") or {})),
                            ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
                            ("analyzer", _describe_analyzer(a) if a else None),

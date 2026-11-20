@@ -1973,7 +1973,7 @@
    "title": "Runs to and from other projects",
    "paras": [
     "Export runs… writes the runs you tick, recordings and all, to one file (a .qa403runs.zip) that another project, or another Mac, can take in. Import from a file… reads such a file, or a whole project’s export (.zip); Import from a project… reads a project folder on this Mac (Name.qa403). Either shows the runs in it and brings in the ones you tick.",
-    "An imported run is a copy: it gets the next number in this project, keeps its date, settings, note, name and recordings, and says where it came from on its card. It can be put on show, overlaid on this project’s runs, re-analysed and reported like any other; the project it came from is not touched.",
+    "An imported run is a copy: it gets the next number in this project, keeps its date, settings, note, name, notes on its graph and recordings, and says where it came from on its card, on its page of a report, in the report’s summary and in its CSV. It can be put on show, overlaid on this project’s runs, re-analysed and reported like any other; the project it came from is not touched.",
     "Use it to lay last month’s amplifier over this month’s, to collect the best runs of several projects in one for a report, or to hand a colleague just the runs that matter."
    ]
   },
