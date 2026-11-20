@@ -702,7 +702,8 @@ class ToneResult:
     fundamental_dbv: float = float("nan")  # the fundamental alone (its main lobe): what a gain or response reading uses
     harmonic_floors_dbc: List[Tuple[int, float]] = field(default_factory=list)   # (order, the noise in its lobe, dBc)
     leakage_dbc: Optional[float] = None    # the tone's modelled leakage left in the band outside the notch, dBc (None: none)
-    thd_floor_db: Optional[float] = None   # the harmonics' floors summed, dBc: what THD is under when none stands clear
+    thd_floor_db: Optional[float] = None   # the harmonics' floors summed, dBc: the noise THD is read against
+    thd_bound_db: Optional[float] = None   # the most the harmonics sought could hold and still read as they did, dBc: what THD is under when none stands clear
     notch_hz: Optional[float] = None       # the half-width of the notch round the fundamental THD+N was read with
     residual_dbv: float = float("nan")     # the residuals as levels, whatever `ref` the ratios are against: THD+N's (weighted as it is),
     distortion_dbv: float = float("nan")   # the harmonics THD counts,
@@ -1084,7 +1085,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         model_err = abs(misfit)
     elif leak is not None and misfit is None and not exact:
         model_err = 1.0
-    harmonics, floors, ph, ph_w = [], [], 0.0, 0.0
+    harmonics, floors, ph, ph_w, hide = [], [], 0.0, 0.0, 0.0
     for h in orders:
         c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is: on the bin, or searched over 2 bins either side
         if c + lobe >= nbins:
@@ -1107,6 +1108,11 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             p = max(raw, 0.0)                             # as measured: the harmonic's bins as they are, noise and all (QA40x)
         harmonics.append((h, p))
         floors.append((h, noise))
+        # The most this harmonic could be and still read as it did: the noise in its lobe is under gate x its floor
+        # (that is what the gate is), and the harmonic is the lobe less that noise, at most (sqrt(raw) + sqrt(gate x
+        # floor))^2 whatever their phases (Minkowski, over the lobe's bins). The floors summed, or gate - 1 times them,
+        # let a harmonic between its floor and the gate stand over the bound.
+        hide += (math.sqrt(max(raw, 0.0)) + math.sqrt(gate * noise)) ** 2
         ph += p
         if p > 0:
             # What this harmonic put into the band's residual (rest_w below), for the SNR to leave out: only the part of
@@ -1167,6 +1173,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       harmonics_dbc=[(h, db_power(p / p1)) for h, p in harmonics], fundamental_dbv=db_power(p1),
                       harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc,
                       thd_floor_db=db_power(sum(nz for _, nz in floors) / p1) if floors and p1 > 0 and sum(nz for _, nz in floors) > 0 else None,
+                      thd_bound_db=db_power(hide / p1) if floors and p1 > 0 and hide > 0 else None,
                       notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))),
                       leakage_over=leak_over, harmonics_unread=unread, leakage_misfit=misfit, harmonics_tried=len(orders),
                       residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
