@@ -298,6 +298,54 @@ def _line_at(c: complex, nu: float, k: np.ndarray, n: int) -> np.ndarray:
     return c.real * a + c.imag * b
 
 
+MT_HUM_STEP = 0.25               # the grid a line's frequency is first searched on (bins): the fit's cost on the odd bins has a
+                                 # dip about every 2 bins (7 within the search of a 720 Hz line on 65536 points), so golden
+                                 # section over the whole search stopped on a wrong one; the grid finds the deepest, golden
+                                 # section then refines it within a step either side
+
+
+def _line_costs(y: np.ndarray, k: np.ndarray, nus: np.ndarray, n: int) -> np.ndarray:
+    """The residual power of the least-squares fit of one real sine at each of `nus` (bins) to the values `y` of bins
+    `k` (as _fit_lines with one line, for many trial frequencies at once)."""
+    nus = np.asarray(nus, dtype=float)[:, None]
+    w1, w2 = _rect_kernel(k[None, :] - nus, n), _rect_kernel(k[None, :] + nus, n)
+    a, b = w1 + w2, 1j * (w1 - w2)
+
+    def dot(u, v):
+        return np.sum(u.real * v.real + u.imag * v.imag, axis=1)
+    aa, ab, bb, ya, yb = dot(a, a), dot(a, b), dot(b, b), dot(a, y[None, :]), dot(b, y[None, :])
+    det = aa * bb - ab * ab
+    ok = det > 1e-12 * np.maximum(aa * bb, 1e-300)
+    proj = np.where(ok, (bb * ya * ya - 2 * ab * ya * yb + aa * yb * yb) / np.where(ok, det, 1.0), 0.0)
+    return float(np.sum(np.abs(y) ** 2)) - proj
+
+
+def _line_search(y: np.ndarray, k: np.ndarray, a: float, b: float, n: int) -> float:
+    """The frequency (bins) within [a, b] at which one real sine fits `y` on bins `k` best: the deepest dip on a grid of
+    MT_HUM_STEP, refined by golden section within a step either side of it."""
+    grid = np.linspace(a, b, max(3, int(math.ceil((b - a) / MT_HUM_STEP)) + 1))
+    i = int(np.argmin(_line_costs(y, k, grid, n)))
+    lo, hi = grid[max(0, i - 1)], grid[min(len(grid) - 1, i + 1)]
+    g = (math.sqrt(5) - 1) / 2
+
+    def cost(nu):
+        return float(_line_costs(y, k, np.array([nu]), n)[0])
+    c, d = hi - g * (hi - lo), lo + g * (hi - lo)
+    fc, fd = cost(c), cost(d)
+    for _i in range(48):
+        if hi - lo < 1e-7:
+            break
+        if fc < fd:
+            hi, d, fd = d, c, fc
+            c = hi - g * (hi - lo)
+            fc = cost(c)
+        else:
+            lo, c, fc = c, d, fd
+            d = lo + g * (hi - lo)
+            fd = cost(d)
+    return (lo + hi) / 2
+
+
 def _line_ratio(P: np.ndarray, k_use: np.ndarray, nu: float) -> Tuple[float, int, int]:
     """The usable bins within MT_HUM_NEAR of `nu` against those within MT_HUM_FIT (their median, as a mean of exponential
     powers): the ratio, and how many bins each side of it holds."""
@@ -317,7 +365,7 @@ def hum_out(X: np.ndarray, n: int, fs: int, mains: Optional[float], usable: np.n
     on the `usable` bins (those holding neither tone nor product): the bins within MT_HUM_NEAR of it against the median of
     those within MT_HUM_FIT, by the F gate for MT_HUM_FALSE across the multiples tested. The lines found are fitted by
     least squares on the usable bins within MT_HUM_FIT of each, with the window's exact kernel for a real sine, each
-    line's frequency searched (golden section) within 0.5 Hz times its multiple of the nominal with the others' fits
+    line's frequency searched (on a grid, then golden section) within 0.5 Hz times its multiple of the nominal with the others' fits
     taken off, then all together (a loud line's skirt still reaches a quiet one's bins far off). Every line's kernel is
     then taken off X at every bin. Returns (X without them, [{hz, dbv, power, nu, left}], unsure): `left` true where the
     line still stands over the gate after the fit (the mains further off than the search covers; its hz is then the
@@ -340,7 +388,6 @@ def hum_out(X: np.ndarray, n: int, fs: int, mains: Optional[float], usable: np.n
     amps: Dict[int, complex] = {}
     R = X
     kall = np.arange(len(X))
-    g = (math.sqrt(5) - 1) / 2
 
     def window(nus):
         return np.unique(np.concatenate([k_use[np.abs(k_use - nu) <= MT_HUM_FIT] for nu in nus]))
@@ -361,7 +408,7 @@ def hum_out(X: np.ndarray, n: int, fs: int, mains: Optional[float], usable: np.n
         kk = window([found[h] for h in hs])
         cs = _fit_lines(X[kk], kk, [found[h] for h in hs], n)[0]
         amps = {h: complex(c) for h, c in zip(hs, cs)}
-        # each line's frequency in turn, the others' fits taken off, by golden section on the residual
+        # each line's frequency in turn, the others' fits taken off, searched on the residual
         for _pass in range(2):
             for h in hs:
                 kw = window([found[h]])
@@ -369,23 +416,7 @@ def hum_out(X: np.ndarray, n: int, fs: int, mains: Optional[float], usable: np.n
                     continue
                 y = X[kw] - sum((_line_at(amps[j], found[j], kw, n) for j in hs if j != h), np.zeros(len(kw), dtype=complex))
 
-                def cost(nu):
-                    return float(np.sum(np.abs(_fit_lines(y, kw, [nu], n)[1]) ** 2))
-                a, b = (h * mains - 0.5 * h) / hz, (h * mains + 0.5 * h) / hz
-                c, d = b - g * (b - a), a + g * (b - a)
-                fc, fd = cost(c), cost(d)
-                for _i in range(48):
-                    if b - a < 1e-7:
-                        break
-                    if fc < fd:
-                        b, d, fd = d, c, fc
-                        c = b - g * (b - a)
-                        fc = cost(c)
-                    else:
-                        a, c, fc = c, d, fd
-                        d = a + g * (b - a)
-                        fd = cost(d)
-                found[h] = (a + b) / 2
+                found[h] = _line_search(y, kw, (h * mains - 0.5 * h) / hz, (h * mains + 0.5 * h) / hz, n)
                 amps[h] = complex(_fit_lines(y, kw, [found[h]], n)[0][0])
         # all together, and every line taken off at every bin
         nus = [found[h] for h in hs]

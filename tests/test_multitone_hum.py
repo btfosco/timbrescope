@@ -194,3 +194,18 @@ def test_a_sweeps_floor_line_takes_the_hum_as_the_reading_does(mt_hum):
     assert r["humInTdn"] is (mt_hum == "Included")
     for st in r["steps"]:
         assert abs(st["L"]["imd"] - st["L"]["floorOff"]) < 1.0, (st["dbv"], st["L"]["imd"], st["L"]["floorOff"])
+
+
+@pytest.mark.parametrize("f,fft", [(720.0, 65536), (360.0, 131072), (2220.0, 131072)])
+def test_a_line_on_a_mains_multiple_is_taken_out(f, fft):
+    """The fit's cost on the odd bins has a dip about every 2 bins (7 within the search of 720 Hz on 65536 points), and
+    golden section over the whole search stopped on a wrong one: a line exactly on a multiple was said to be off the mains
+    (720 Hz, 360 Hz) or fitted at 2203 Hz and read as -61.4 dB of odd orders (2220 Hz). Now each is taken out."""
+    r = _run(_loop([(f, 1e-4)]), level=-10.0, fft=fft, mtExtra="Off", mtHum="Left out")
+    clean = _run(_loop(), level=-10.0, fft=fft, mtExtra="Off")
+    L, C = r["channels"]["L"], clean["channels"]["L"]
+    assert not L["humLeft"] and not [c for c in r["checks"] if "hum line" in c["text"]]
+    assert L["hum"]["dbv"] == pytest.approx(-80.0, abs=0.2)
+    assert [round(x["hz"]) for x in L["hum"]["lines"]] == [round(f)]
+    assert L["td"] is None and L["even"] is None and L["odd"] is None
+    assert abs(L["noise"] - C["noise"]) < 0.5, (L["noise"], C["noise"])

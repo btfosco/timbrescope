@@ -2606,7 +2606,7 @@ stretches', never hold it) and, with `imd.mtHum` `Included`, counted back in `im
 `tdn` and `noise` of the stretch each line lies in. Each multiple of
 `noise.mains` up to 3 kHz whose odd bins stand clear of those round it (noise alone passes less than once in 1000
 measurements, every multiple counted) is fitted by least squares with the rectangular window's exact kernel, its
-frequency searched within 0.5 Hz times the multiple; `dbv` the lines' total (dBV, null when none stands clear), `db`
+frequency searched within 0.5 Hz times the multiple (on a grid of a quarter bin, the deepest dip then refined: the fit's cost has a dip about every 2 bins); `dbv` the lines' total (dBV, null when none stands clear), `db`
 against the tones' total, `pm` the fit's own uncertainty of `dbv` (dB, two standard deviations: from the odd bins alone a
 line's frequency and level go together), `lines` each line's fitted frequency and level. The few bins beside a line
 where the fit's variance is over 5 % of the noise's are left out of every figure. `humLeft [{hz, lo, hi}]`: lines that
