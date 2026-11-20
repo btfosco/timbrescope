@@ -1989,7 +1989,9 @@ nothing was retaken, and in runs kept before this existed.
 
 A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
 is saved with what it measured, `stopped` reading `cancelled before step k of n` (or `cancelled during step k of n`,
-where Stop came while step k was being taken: that step is left out), and the job still ends `cancelled`
+where Stop came while step k was being taken: that step is left out, or `cancelled during the noise floor: every step
+was measured, the floor is left out`, where Stop came during the generator-off floor pass after the last step: the run
+has no floor, since a pair of ranges not read would borrow another output range's floor), and the job still ends `cancelled`
 with the run in its `runIds`. Such a run has no verdict, in any job (a measurement, a sequence, a repeat, a recipe's
 step): `verdict` is null in its record, in `GET /results/{m}` while it is on show and in `GET /runs/{id}/results`, so it
 never counts as passed. The view setting `dist` (`dB`, `%`; in `tvf`, `tvl` and `imd`) labels the distortion views' axis in percent on a log scale, in the
@@ -2526,6 +2528,10 @@ unweighted peak. Checked against NAB (3 kHz) and DIN (3.15 kHz) calibration reco
 and 1.0 %: within 0.4 %.
 `graph` per channel: `dt`, `weighted`, `unweighted` (the departure against time, %, at most about 2000 points) and
 `spectrum {f, pct}`. Views (`wf.view`): `"Deviation"`, `"Spectrum"`. Verdict: `reading` against `limits.wf` (%).
+`stopped` is `"cancelled"` for a run stopped early (null otherwise): what was recorded is kept and the job ends
+cancelled, the run has no verdict (in its record, in `GET /results/wf` while it is on show and in `GET /runs/{id}/results`),
+and a check says "Stopped early: 4.27 s of the 30 s asked were read (2.67 s counted); no verdict.", adding that AES6 asks
+for 5 s or more of measuring time where fewer were counted.
 
 ### Readings over time (`trend`)
 

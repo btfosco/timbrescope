@@ -158,3 +158,20 @@ def test_the_analyzers_check_predicts_the_reading_quoted_unweighted_too():
             said = float(chk.split("a check reads about ")[1].split(" %")[0])
             assert said == pytest.approx(r["channels"]["L"]["reading"], rel=0.02), (std, rate, chk)
             assert (" % unweighted as the " in chk) is (std == "Unweighted")
+
+
+@pytest.mark.parametrize("seconds,short", [(4, True), (9, False)])
+def test_a_run_stopped_early_says_so_and_has_no_verdict(seconds, short):
+    """state2-5: a Stop kept the recording but the reading never said so, and was graded as a whole run. It is stopped
+    ("cancelled", which withholds the verdict), says how much of the time asked was read, and names AES6's 5 s when the
+    seconds counted fall short of it."""
+    from app.controller import _cut_short
+    r = raw(fm(seconds))
+    r.meta.update(cancelled=True, asked=30.0)
+    res = F.analyse(r, ST.defaults())
+    assert res["stopped"] == "cancelled" and _cut_short(res)
+    said = [c["text"] for c in res["checks"] if c["text"].startswith("Stopped early")]
+    assert len(said) == 1 and f"{seconds:g} s of the 30 s asked were read" in said[0] and "no verdict" in said[0]
+    assert ("AES6 asks for 5 s or more" in said[0]) == short
+    whole = F.analyse(raw(fm(seconds)), ST.defaults())
+    assert whole["stopped"] is None and not any(c["text"].startswith("Stopped") for c in whole["checks"])
