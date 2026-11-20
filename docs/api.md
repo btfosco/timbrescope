@@ -389,7 +389,7 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
   - `firmware`: the analyzer's firmware build (60 on the unit tested), from its status registers;
   - `telemetry {usbVolts, usbMilliamps, temperatureC, at}`: refreshed about once a second (`at` is Unix time). The
     board runs at 25-40 °C; above about 45 °C its noise floor starts to move;
-  - `clockSettling`: seconds until the converters' clock has settled after a sample-rate change (0 when settled).
+  - `clockSettling`: seconds until the converters' clock has settled after a sample-rate change (0 when settled), as of when the status was built: it is not sent again as it runs down (the window counts it down itself from when the state arrived).
     Until then THD+N reads up to 15 dB high, so jobs wait it out (their progress message says so) and live mode
     doesn't average. `analyzer.relock` sets the wait (`Measured` by default: the unit's own relock at this rate as
     `POST /api/v1/analyzer/relock` timed it, half again over and never under 45 s, or 45 s until it is timed; 0 in demo

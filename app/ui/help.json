@@ -867,7 +867,7 @@
    "title": "Wait after a rate change",
    "paras": [
     "After a sample-rate change the QA403 re-locks its converters’ clock, in small steps of sampling phase, for up to about 40 seconds. Until it has, a tone grows a skirt of noise around it and THD+N reads high: on one QA403 measured, −95 dB instead of −107.5 dB, settling after 12 s at 96 kHz, 20 s at 192 kHz and 36 s at 48 kHz. THD itself doesn’t change.",
-    "So measurements wait this long after a rate change, with the time left shown in the progress line, and live mode starts its average only once the wait is over. Measured: this unit’s own relock at the rate in use, as Measure the relock timed it (half again to spare, never under 45 s); until it is timed, 45 s, which covers everything seen so far."
+    "So measurements wait this long after a rate change, with the time left counting down in the progress line, in live mode’s line and in the Analyzer page’s Clock row, and live mode starts its average only once the wait is over. Measured: this unit’s own relock at the rate in use, as Measure the relock timed it (half again to spare, never under 45 s); until it is timed, 45 s, which covers everything seen so far."
    ]
   },
   "telemetry": {

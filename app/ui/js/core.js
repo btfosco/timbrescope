@@ -273,6 +273,33 @@ window.QA = (() => {
     return hit(s.changes[meas].run) ? 'run' : hit(s.changes[meas].applied) ? 'applied' : null;
   };
 
+  // -- time left, counted down by the window ---------------------------------------------------------------------------------
+  // The app's state gives some times as seconds left when it was built (the clock settling after a rate change); nothing
+  // new comes while they run out, so the window counts them down itself from when the state arrived, redrawing once a
+  // second while one is on show, and asks for the state again as one reaches zero so it goes when the app says it has.
+  QA.nowMs = () => Date.now();
+  QA.stateAt = null;                       // when the state on show arrived (main.js onState)
+  QA.onCountdownEnd = null;                // main.js: ask for the state again
+  let tickT = null;
+  // Seconds of `secs` (as given in the state) still to go now; 0 once it has run out
+  QA.left = (secs) => {
+    if (!(secs > 0)) return 0;
+    if (QA.stateAt === null) QA.stateAt = QA.nowMs();
+    const left = Math.max(0, secs - (QA.nowMs() - QA.stateAt) / 1000);
+    if (left > 0 && tickT === null) {
+      const ms = Math.ceil(((left % 1) || 1) * 1000) + 20;             // just past the next whole second shown
+      tickT = setTimeout(() => QA.countdownTick(left * 1000 <= ms), ms);
+    }
+    return left;
+  };
+  // The whole seconds a countdown shows (what Math.ceil of the time left reads)
+  QA.leftSecs = (secs) => Math.ceil(QA.left(secs));
+  QA.countdownTick = (ended) => {
+    tickT = null;
+    QA.render();                           // a draw only rewrites what changed: the figure; a field being typed in is left alone
+    if (ended && QA.onCountdownEnd) QA.onCountdownEnd();
+  };
+
   // -- render scheduling and actions ------------------------------------------------------------------------------------------
   let pending = false, due = null;
   QA.renderers = [];
