@@ -125,6 +125,8 @@ class SweepResult:
     top_dbv: Optional[float] = None  # the highest RMS level any block the sweep played read on a measured input (each block's
                                      # mean taken off), dBV at the device: kept or not (a step's first block, regulating,
                                      # settling, an overload's retry, a retake, a first step's sighting); None if none read
+    louder: List[dict] = field(default_factory=list)     # [{f, dbv, input, hz, lineDbv, toneDbv, binHz}]: kept steps whose
+                                                          # tone was heard and held under a stronger line, on that input
 
     def series(self, channel: str, name: str) -> np.ndarray:
         """One reading across the steps, e.g. series("L", "thdn_db"); NaN where a value is missing."""
@@ -217,6 +219,9 @@ class Proof(NamedTuple):
                                      # in the block spreads it), "level" (heard, far from what was expected); None: held
     dbv: Optional[float] = None      # the tone's level (its main lobe), dBV
     noise: float = 0.0               # the noise beside the tone, power over its lobe: the next step's floor
+    line_hz: Optional[float] = None  # a line stronger than the tone, which was still heard and held (hum at the other mains
+                                     # frequency, a supply's whine): where it is, Hz; None: the tone was the strongest
+    line_dbv: Optional[float] = None # that line's level (its main lobe), dBV
 
 
 # the failures two takes that agree can outweigh: the tone was there both times, at a level the gain so far didn't expect
@@ -242,8 +247,10 @@ def prove_tone(sp: Spectrum, f: float, expected_dbv: Optional[float] = None, tol
     heard_tol_db (tol_db where not given: a sweep widens the level test's tolerance far from where the gain was read,
     but not this). Expected under the quiet, or with nothing to expect, a tone that isn't heard can't be told from a
     quiet device and is taken as it is, unless another line stands clear of the noise beside it and is the strongest
-    while the tone is heard or expected, or is at `before` (the tone played before: a stale block). others: the other
-    tones playing with it (an IMD pair), any of which may be the strongest line; each is proved by a call of its own."""
+    while it is expected, or is at `before` (the tone played before: a stale block). A tone that is heard holds whatever
+    else is stronger (hum at the other mains frequency, a supply's whine): the line is carried (line_hz, line_dbv) for
+    the run to name, and the block fails on it only where it is the tone played before. others: the other tones playing
+    with it (an IMD pair), any of which may be the strongest line; each is proved by a call of its own."""
     lobe = M._LOBE.get(sp.window, 2)
     bin_hz = sp.bin_hz
     n = len(sp.pwr)
@@ -283,13 +290,19 @@ def prove_tone(sp: Spectrum, f: float, expected_dbv: Optional[float] = None, tol
             search[max(kk - 1, 1):kk + 2] = True
     idx = np.flatnonzero(search)
     kp = int(idx[np.argmax(sp.pwr[idx])])
+    louder = {}
     if min(abs(kp - kk) for kk in played) > 1:
-        # another line is the strongest: the block holds something else, unless the tone isn't heard, nothing says it
-        # should be, and the line is the device's own (a whistle in a filter's stop band), not the tone before
+        # another line is the strongest. The block holds the tone before (a stale block, or half a change) where the line
+        # is at it; a tone not heard where one was expected, under a line clear of the noise, is a block gone wrong. A
+        # tone heard clear of the noise holds whatever else is louder (hum at the other mains frequency, a supply's
+        # whine): the line is carried, for the run to name. Not heard and not expected, the line is the device's own (a
+        # whistle in a filter's stop band).
         line = beside(kp) > 0 and lobe_power(kp) > beside(kp) * clear
         stale = before is not None and abs(kp - before / bin_hz) <= 1
-        if heard or (line and (expect or stale)):
+        if (heard and stale) or (not heard and line and (expect or stale)):
             return Proof(f"the strongest line was at {_hz_words(kp * bin_hz)}, not the {_hz_words(f)} asked for", heard, "line", got, noise)
+        if heard:
+            louder = {"line_hz": float(kp * bin_hz), "line_dbv": M.db_power(lobe_power(kp))}
     if not heard:
         if not expect:
             return Proof(None, False, None, got, noise)
@@ -301,8 +314,8 @@ def prove_tone(sp: Spectrum, f: float, expected_dbv: Optional[float] = None, tol
                      f"in the block spreads it)", False, "unclear", got, noise)
     if level_test and expected_dbv is not None and abs(got - expected_dbv) > tol_db:
         return Proof(f"the tone read {_db1(got)} dBV, {abs(got - expected_dbv):.1f} dB {'under' if got < expected_dbv else 'over'} "
-                     f"the {_db1(expected_dbv)} dBV the gain so far leads to expect", True, "level", got, noise)
-    return Proof(None, True, None, got, noise)
+                     f"the {_db1(expected_dbv)} dBV the gain so far leads to expect", True, "level", got, noise, **louder)
+    return Proof(None, True, None, got, noise, **louder)
 
 
 def proof_why(proofs: Dict[str, Proof]) -> Optional[str]:
@@ -439,6 +452,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     worst_before = None
     retaken: List[float] = []
     missing: List[dict] = []
+    louder: List[dict] = []
     # per input: (the gain a proof expects, dB; where it was read, Hz): the last step whose tone was heard, at first the
     # gain the sweep was given where it was measured (a probe's), else nothing until a step's tone is heard
     ref: Dict[str, Tuple[float, float]] = ({c: (float(gain_guess_db), float(prove["gainHz"])) for c in channels}
@@ -762,6 +776,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 ref[c] = (readings[c].gain_db, float(rec.tone_hz))
             if p.why is None or p.kind == "level":
                 floor[c] = p.noise                 # the tone stood clear of it, or none was heard: the noise as it is
+        for c, p in proofs.items():
+            if p.line_hz is not None:
+                louder.append({"f": float(rec.tone_hz), "dbv": float(lvl), "input": c, "hz": p.line_hz,
+                               "lineDbv": float(p.line_dbv), "toneDbv": None if p.dbv is None else float(p.dbv),
+                               "binHz": float(rec.fs) / nk})
         before = float(rec.tone_hz)
         if heard_now:
             held_gain = readings[channels[0]].gain_db
@@ -856,7 +875,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # sweep goes no further
             stopped, reason = _input_over(qa), "level"
             break
-    return SweepResult(variable, steps, stopped, reason, retaken, missing, seen["all"])
+    return SweepResult(variable, steps, stopped, reason, retaken, missing, seen["all"], louder)
 
 
 def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32768, channels: str = "L",

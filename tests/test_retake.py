@@ -296,13 +296,21 @@ def test_the_proof_names_what_the_block_held_instead():
     quiet = np.sqrt(2) * 10 ** (-70 / 20) * np.sin(2 * np.pi * f_asked * t)
     p = SW.prove_tone(M.spectrum(quiet + hum, fs), f_asked, -70.0, mains_hz=60.0)
     assert p.why is None and p.heard and p.kind is None                    # the hum is set aside
+    # a line the mains setting doesn't set aside (hum at the other mains frequency, a supply's whine), stronger than a
+    # tone that is heard clear of the noise: the block holds its tone, and the line is carried for the run to name
     p = SW.prove_tone(M.spectrum(quiet + hum, fs), f_asked, -70.0, mains_hz=None)
-    assert p.why.startswith("the strongest line was at 60") and p.why.endswith("not the 2 kHz asked for") and p.kind == "line"
+    assert p.why is None and p.heard and p.kind is None and p.dbv == pytest.approx(-70.0, abs=0.1)
+    assert p.line_hz == pytest.approx(60.0, abs=fs / n) and p.line_dbv == pytest.approx(-43.0, abs=0.5)
+    assert SW.prove_tone(M.spectrum(quiet + hum, fs), f_asked, -70.0, mains_hz=60.0).line_hz is None
     before = np.sqrt(2) * 0.5 * np.sin(2 * np.pi * f_before * t)
     p = SW.prove_tone(M.spectrum(before, fs), f_asked, -6.0)
     assert p.kind == "line" and p.why == "the strongest line was at 1.6 kHz, not the 2 kHz asked for"     # it stands clear
+    # the tone heard under the tone played before (half a change, a stale block): the block fails on the line
+    p = SW.prove_tone(M.spectrum(before + 0.3 * quiet * 10 ** (64 / 20), fs), f_asked, -6.0, before=f_before)
+    assert p.kind == "line" and p.why == "the strongest line was at 1.6 kHz, not the 2 kHz asked for"
+    # under any other line it holds its tone, and is held to its level as ever (10 dB under what was expected)
     p = SW.prove_tone(M.spectrum(before + 0.3 * quiet * 10 ** (64 / 20), fs), f_asked, -6.0)
-    assert p.why == "the strongest line was at 1.6 kHz, not the 2 kHz asked for"
+    assert p.kind == "level" and p.line_hz == pytest.approx(f_before, abs=fs / n)
     # nothing to expect: the tone before, standing clear, is a stale block; any other line may be the device's own
     assert SW.prove_tone(M.spectrum(before, fs), f_asked, None, before=f_before).kind == "line"
     assert SW.prove_tone(M.spectrum(before, fs), f_asked, None, before=1000.0).why is None
@@ -507,3 +515,46 @@ def test_output_impedance_proves_both_passes_and_keeps_only_the_tones_both_held(
         assert r["channels"][c]["seriesR"] == pytest.approx(1.2, rel=0.01)          # read on the tones both passes held
     assert "1 point left out" in r["summary"] and any(ch["text"].startswith("1 point left out of the curve") for ch in r["checks"])
     assert ["Retaken and left out", "1 point retaken, 1 left out", ""] in readings_rows("zout", r)
+
+
+def _hum_bench(fs=48000, **fake_kw):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **fake_kw)
+    qa = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=fs)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa
+
+
+def _run(meas, qa, s):
+    try:
+        return E.ANALYSE[meas](E.ACQUIRE[meas](E.Ctx(qa, s)), s)
+    finally:
+        qa.close()
+
+
+def test_a_level_sweep_keeps_steps_heard_under_hum_at_the_other_mains_and_says_the_mains_looks_wrongly_set():
+    # 1 mV of 50 Hz hum, louder than the quietest steps' tone, with Mains at 60: each block holds its tone 35 dB over the
+    # noise beside it, so every step is kept, the line is named, and the mains the hum contradicts is said
+    sweep = {"from": -80.0, "to": -40.0, "step": 5.0, "floor": "Off"}
+    r = _run("tvl", _hum_bench(hum=[(50.0, 1e-3), (100.0, 3e-4)]), cfg(tvl=sweep))
+    assert [st["dbv"] for st in r["steps"]] == [-80.0 + 5 * i for i in range(9)] and not r["missing"]
+    texts = [c["text"] for c in r["checks"]]
+    assert not any("left out" in t for t in texts) and "left out" not in r["summary"]
+    assert any(t.startswith("At 4 steps (−80 dBV, −75 dBV, −70 dBV, …) another line was stronger than the tone, at its "
+                            "strongest 49.8 Hz") for t in texts)
+    assert any("is on 50 Hz mains, not the 60 Hz the Mains setting gives" in t for t in texts)
+    # with Mains set right the hum is set aside: every step kept, nothing said of it
+    r = _run("tvl", _hum_bench(hum=[(50.0, 1e-3), (100.0, 3e-4)]), cfg(tvl=sweep, noise={"mains": 50}))
+    assert len(r["steps"]) == 9 and not r["missing"]
+    assert not any("stronger than the tone" in c["text"] or "Mains setting" in c["text"] for c in r["checks"])
+
+
+def test_a_frequency_sweep_keeps_its_steps_under_a_supplys_whine_and_names_it():
+    # a 2 mV whine at 31 kHz, stronger than a -60 dBV sweep's tone at 96 kHz: the run was failed with "Every point was left
+    # out ... Is the device on and connected?"; each tone is there, at its level
+    r = _run("tvf", _hum_bench(fs=96000, hum=[(31000.0, 2e-3)], dut_gain_db=0.0),
+             cfg(tvf={"level": -60.0, "pts": "1", "floor": "Off", "settle": None}))
+    assert len(r["steps"]) == 11 and not r["missing"]
+    said = [c for c in r["checks"] if "stronger than the tone" in c["text"]]
+    assert len(said) == 1 and said[0]["level"] == "ok" and "31 kHz" in said[0]["text"]
+    assert not any("Mains setting" in c["text"] for c in r["checks"])
