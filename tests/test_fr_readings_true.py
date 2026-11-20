@@ -658,9 +658,23 @@ def test_a_stepped_sweep_its_level_stop_ended_says_so_and_gives_no_flatness(tmp_
         c.shutdown()
 
 
+def test_a_stepped_sweep_that_clips_leaves_the_clipped_tone_out_and_says_so():
+    """response2-2: a device flat at low frequencies whose gain rises to 12 dB above a few hundred Hz, 0 dBV on the
+    +6 dBV range: the input clips once the gain has risen and the sweep stops there. The clipped step stays out of the
+    curve, the results say the input overloaded, and no flatness is given for a band it never reached."""
+    shelf = lambda f: 1 + 3 * (1j * f / (1j * f + 500.0))
+    qa = analyzer(Filter(shelf), noise=False)
+    raw, s, r = measure(qa, method="Stepped", ppo="ISO", level=0.0, range=6)
+    clipped = [st["f"] for st in raw.meta["steps"] if st["overloaded"]]
+    assert clipped and r["overloaded"] is True and r["stopped"] and r["stopReason"] == "overload"
+    assert not set(clipped) & set(r["graph"]["L"]["f"]) and len(r["graph"]["L"]["f"]) > 1
+    assert any(k["level"] == "bad" and k["text"].startswith("The input clipped at the") and "curve leaves it out" in k["text"] for k in r["checks"])
+    assert r["summary"].startswith("Stopped after") and r["channels"]["L"]["flatMax"] is None
+
+
 def test_a_full_stepped_loopback_reads_as_before_with_no_stop():
     qa = analyzer(noise=False)
     raw, s, r = measure(qa, method="Stepped", ppo="ISO")
-    assert r["stopped"] is None and r["stopReason"] is None
+    assert r["stopped"] is None and r["stopReason"] is None and r["overloaded"] is False
     assert r["summary"].startswith("Flat within ±0.0") and "stopped" not in r["summary"]
     assert not any("stopped early" in k["text"] for k in r["checks"])
