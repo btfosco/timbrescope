@@ -1521,7 +1521,7 @@
    "title": "Peak hold",
    "paras": [
     "A thin line over the spectrum: at each frequency, the loudest any single block reached, where the spectrum itself is their average. A crackle, a burst of interference or a valve that rings now and then lifts the peak line and hardly moves the average.",
-    "In a run it covers the run’s blocks (with one average, it is the spectrum itself). In live mode it keeps going since live started, until Reset peaks under the graph, or until the signal or the input range changes."
+    "In a run it covers the run’s blocks (with one average, it is the spectrum itself). In live mode it keeps going since live started, until Reset peaks under the graph, or until the signal or the input range changes, or live starts again (a new FFT size, Round to the FFT changed, a new target at the output)."
    ]
   },
   "graph_zoom": {

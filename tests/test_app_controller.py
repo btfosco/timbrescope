@@ -4376,3 +4376,23 @@ def test_a_live_tone_off_the_bins_is_resampled_as_a_run_reads_it(tmp_path):
         c.live_stop()
     finally:
         c.shutdown()
+
+
+def test_a_restart_of_live_starts_the_peak_hold_again(tmp_path):
+    """state2-17: the signal turned off while live restarted it with the old tone's peak hold still over the spectrum."""
+    c = _on_loopback(tmp_path, realtime=16)
+    try:
+        c.patch_settings({"thd": {"fft": 8192, "level": -10.0, "freq": 1000.0, "peak": "On"}})
+        c.live_start("thd")
+        sp = _live_thd(c, 6)["graph"]["spectrum"]
+        assert max(sp["Lpk"]) > -200                  # tenths of a dB: the tone's peak, at -10 dBV
+        off = [ch for ch in ST.SCHEMA["thd"]["wave"].choices if str(ch).startswith("Off")][0]
+        c.patch_settings({"thd": {"wave": off}})
+        res = _live_thd(c, 6)
+        sp = res["graph"]["spectrum"]
+        assert res["tone"] is None
+        pk = max(sp.get("Lpk") or sp["Lmx"])
+        assert pk < -1000 and pk - max(sp["Lmx"]) < 60    # the noise's peaks, a few dB over one block's: no tone left
+        c.live_stop()
+    finally:
+        c.shutdown()

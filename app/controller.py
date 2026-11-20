@@ -496,6 +496,10 @@ class LiveBench:
         return float(g["freq"]), float(g["level"]), w["channels"]
 
     def _start(self) -> None:
+        # live started again (a new FFT size, the signal turned on or off, a new target): the blocks go, and with them
+        # the comparison in _read that starts the peak hold again, so it starts again here
+        self.reset_peak()
+        self.meta = {}
         s = self.settings
         g = s[self.meas]
         fft = int(g["fft"])

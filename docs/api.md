@@ -1789,7 +1789,9 @@ each block's spectrum (oldest first; `merge` blocks power-averaged per row to fi
 each its loudest bin): `L` and `R` are base64 bytes, row by row, each whole dBV plus `offset`. `noise.avg` also takes
 200, 500 and 1000 for long recordings (8M frames at most). With more than one block, `graph.spectrum` also has `Lpk`, `Rpk`: peak hold, each
 column's loudest in any one block (tenths of a dB, as `Lmx`); in live mode it runs since live started or since
-`POST /api/v1/live/peak/reset`, and `live.peakBlocks` counts the blocks in it.
+`POST /api/v1/live/peak/reset`, and starts again when the tone or the input range changes or live restarts (a new FFT
+size, the signal turned on or off, `thd.round` changed, a new target at the output); `live.peakBlocks` counts the blocks
+in it.
 
 ### Frequency response (`fr`)
 
@@ -2933,7 +2935,9 @@ is closed or another opened, and at quitting. A session stopped before it analys
 
 While live, settings act at once: a new level ramps over 10 ms, a new frequency fades out and back in, a range change
 pauses the stream for a moment, an analysis setting is applied to the next result (or at once, under a new `seq`).
-The average restarts whenever the tone or the range changes. A change of wiring, channels, what's connected or its load
+A new `fft`, `liveHop`, signal (`thd.wave`) or Round to the FFT (`thd.round`) restarts live, so the tone plays on a bin or
+exactly as typed as the settings say; a tone played as typed falls between bins and is read by resampling it
+(`thd.fit`), as a single run reads it. The average restarts whenever the tone or the range changes. A change of wiring, channels, what's connected or its load
 stops live, as does any other change the hookup check covers (the attenuator after the outputs, the gain before the
 inputs, a raised ceiling); and live never starts a tone without the hookup confirmed for the settings it restarts with
 (a listen-only Level & distortion turned to a sine, say). A change that connects the analyzer again (`analyzer.rate`,
