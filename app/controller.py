@@ -1445,6 +1445,8 @@ class Controller:
                     kept.append(entry)
                 elif left:
                     kept.append(self._undo_entry(left, {g: dict(kv) for g, kv in entry["patch"].items()}))
+                    if ("limits", "noise") in left and "noiseLimitAs" in entry:     # what the limit was set as goes with it
+                        kept[-1]["noiseLimitAs"] = entry["noiseLimitAs"]
             stack[:] = kept
 
     def _mark_recipe_set(self, patch: dict) -> None:
@@ -1481,8 +1483,11 @@ class Controller:
             entry = src.pop()
             keys = [(g, k) for g, kv in entry["patch"].items() for k in kv]
             other = self._undo_entry(keys, self.settings)            # the way back from where this step lands
+            if ("limits", "noise") in keys:            # and what the noise limit there was set as (a floor or a ceiling)
+                self._noise_limit_as()
+                other["noiseLimitAs"] = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
             try:
-                r = self.patch_settings(entry["patch"], record=False)
+                r = self.patch_settings(entry["patch"], record=False, limit_as=entry.get("noiseLimitAs"))
             except ApiError as e:
                 raise ApiError(409, "cannot_undo", f"That change can't be {'undone' if back else 'made again'} as things stand: {e}")
             dst.append(other)
@@ -1516,7 +1521,7 @@ class Controller:
             return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0}
         return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
 
-    def patch_settings(self, patch: dict, record: bool = True) -> dict:
+    def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None) -> dict:
         with self.lock:
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
@@ -1577,8 +1582,10 @@ class Controller:
                     self.error = "Live stopped: " + stop_reason
             by_recipe = self._setting_for is not None
             touched = self._undo_keys(old, new) if record and not by_recipe else []
+            limit_was = None
             if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
                 self._noise_limit_as()
+                limit_was = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
             self._demo_withdraw(old, new)
             self.settings = new
             if self.hookup is not None and self.hookup_key_of(new) != self.hookup["key"]:
@@ -1590,9 +1597,15 @@ class Controller:
                     self._log("hookup", f"Hookup confirmation lapsed: {self._hookup_changed_words(old, new)}. "
                                         "Confirm it again before anything plays.")
             if not by_recipe and isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
-                self._noise_limit_as(retag=True)       # set by hand: as the page now grades
+                if isinstance(limit_as, dict) and limit_as.get("limit") == new["limits"].get("noise"):
+                    # Undo or Redo putting a limit back: as it was set then, not as the page grades now
+                    (self.session.data if self.session is not None else self._no_project)["noiseLimitAs"] = dict(limit_as)
+                else:
+                    self._noise_limit_as(retag=True)   # set by hand: as the page now grades
             if touched:                                # one step for Undo: the values these settings had
                 self._undo.append(self._undo_entry(touched, old))
+                if ("limits", "noise") in touched and limit_was is not None:
+                    self._undo[-1]["noiseLimitAs"] = limit_was      # and what the noise limit was set as
                 del self._undo[:-self.UNDO_DEPTH]
                 self._redo.clear()
             if by_recipe:                              # a recipe's step: said on the page, and not a step for Undo
@@ -1620,7 +1633,7 @@ class Controller:
                     self.error = "Live stopped: " + stop_reason
                     self._log("live", self.error)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
-                if self.current[m] and (self._analysis_changed(m, old, new) or old[m].get("fscale") != new[m].get("fscale")):
+                if self.current[m] and self._analysis_changed(m, old, new):
                     self._reanalyse(m)                 # (the spectrum's columns are made for its frequency axis: log or linear)
             self._save_settings()
             self._bump()
@@ -1712,12 +1725,30 @@ class Controller:
             out["path"] = dict(new_p["path"])
         return out
 
+    # what each measurement's analysis reads of ANALYSIS_EXTRAS (_analysis_settings gives them all; these read them)
+    EXTRAS_READ = {"frCorrection": ("fr", "tvf", "tvl"), "speaker": ("zout",)}
+
     def _analysis_changed(self, m: str, old: dict, new: dict) -> bool:
-        return any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]
+        """Whether a run of m analysed with `new` can read otherwise than with `old`: everything _analysis_settings takes
+        from the settings in force is an input, the page's analysis settings, its frequency axis (the spectrum's columns
+        are made for it), the limits, the bench's mains frequency (every run is analysed with today's) and what rides
+        beside the settings that m reads (the user weighting curve where m weights with it, in either)."""
+        if any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]:
+            return True
+        if (old.get(m) or {}).get("fscale") != (new.get(m) or {}).get("fscale"):
+            return True
+        if (old.get("noise") or {}).get("mains") != (new.get("noise") or {}).get("mains"):
+            return True
+        for k, ms in self.EXTRAS_READ.items():
+            if m in ms and old.get(k) != new.get(k):
+                return True
+        if old.get("userWeighting") != new.get("userWeighting"):
+            return any((s.get(m) or {}).get("weight") == "User" or (s.get(m) or {}).get("weightUser") == "On" for s in (old, new))
+        return False
 
     def _noise_limit_as(self, retag: bool = False, save: bool = False) -> bool:
         """What the project's noise limit was set as (the lock held): True a level in dBV, False an S/N floor in dB. It is
-        the Noise & hum page's grade when the limit was last set, by hand (Undo too), or by a recipe's step (its own limit,
+        the Noise & hum page's grade when the limit was last set, by hand (Undo and Redo put back what the limit they put back was set as), or by a recipe's step (its own limit,
         or its saved setup's: as the step grades), kept in the project (`noiseLimitAs`) so it holds across runs and a
         grade switched since, by hand or by a step. `retag`: set now, as the page grades now. A limit the project holds
         no record of (one made before it was kept, or changed some other way) is read as the page grades when first
@@ -6776,6 +6807,9 @@ class Controller:
             res = self._results[meas] if self.current.get(meas) == rid and self._results.get(meas) else rec["results"]
             settings = copy.deepcopy(self.settings)
             key = view if view in VIEWS[meas] else VIEW_MAP[meas].get(view or "")
+            if view and key is None:                   # never another graph in its place
+                raise ApiError(400, "bad_view", f"{ST.TITLES[meas]} has no view {view!r}: one of {', '.join(VIEWS[meas])} "
+                                                f"(or the setting's label: {', '.join(k for k in VIEW_MAP[meas] if k)}).")
             out = self.session.reports_dir() / "graphs"
             ov_ids = list(self.overlays.get(meas) or []) if overlays is True else [str(x) for x in (overlays or [])][:4]
             ovs = []
@@ -7012,9 +7046,10 @@ class Controller:
         return out
 
     def _free_air(self, before: Optional[str]) -> Optional[dict]:
-        """{"id", "fs"} of the free-air run an added-mass run pairs with (fs None: it shows no resonance), or None when
-        the project has no Impedance run before `before` made without a mass. A run kept before the readout was there
-        is read again from its recording."""
+        """{"id", "fs", "why"} of the free-air run an added-mass run pairs with, or None when the project has no
+        Impedance run before `before` made without a mass. fs None where that run gave none: `why` its readout's reason
+        where it gave one (a typed Re over the curve's lowest |Z| refuses a run whose resonance is plain), else None (it
+        shows no driver's resonance). A run kept before the readout was there is read again from its recording."""
         with self.lock:
             if self.session is None:
                 return None
@@ -7031,14 +7066,16 @@ class Controller:
                 if float(((rec.get("settings") or {}).get("imp") or {}).get("mass") or 0.0) > 0:
                     continue
                 res = rec.get("results") or {}
-                ts = res.get("ts")
+                ts, why = res.get("ts"), None
                 if "ts" not in res:
                     try:
                         from . import imp as IMP
                         ts = IMP.driver(self.session.raw(info["id"]), self._analysis_settings("imp", info["id"]))
                     except Exception:
-                        ts = None
-                return {"id": info["id"], "fs": ts.get("fs") if ts and ts.get("found") else None}
+                        ts, why = None, "Its recording couldn't be read again."
+                if ts and not ts.get("found"):
+                    why = ts.get("why") or None                 # refused, and why: not always for want of a resonance
+                return {"id": info["id"], "fs": ts.get("fs") if ts and ts.get("found") else None, "why": why}
             return None
 
     @staticmethod
@@ -8023,6 +8060,10 @@ class Controller:
         self._stop_live_and_idle(None)
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
         a_old = dict(self.settings["analyzer"])
+        if sess is None and self.session is not None:
+            # closed: the settings stay on, and with them what the noise limit was set as (a floor or a ceiling)
+            self._noise_limit_as()
+            self._no_project["noiseLimitAs"] = dict(self.session.data["noiseLimitAs"])
         self.session = sess
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
         left = []

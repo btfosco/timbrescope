@@ -1220,6 +1220,7 @@ class FrequencyResponse:
                                                 # the fraction from the phase slope (a DUT's own lag included)
     gated: bool = False                         # the sweep's harmonic echoes were gated out
     coherence: Optional[np.ndarray] = None      # noise_response: 0 to 1 per band, how much of the output the input explains
+    averages: Optional[int] = None              # the noise methods: the blocks (periods) read, once the device's delay is lined up
 
 
 def _wrap_deg(deg: float) -> float:
@@ -1344,6 +1345,18 @@ def repeat_coherence(stimulus: np.ndarray, responses: np.ndarray, fs: int, f_lo:
     return np.array(centres), np.clip(np.array(coh), 0.0, 1.0)
 
 
+def _xcorr_lag(x: np.ndarray, y: np.ndarray, most: int) -> int:
+    """The whole frames by which `y` follows `x`, 0 to `most`: the peak of the size of their cross-correlation (an
+    inverting device's is negative), found by FFT with both records zero-padded so that it doesn't wrap."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    most = max(0, min(int(most), len(y) - 1))
+    if len(x) < 2 or most == 0:
+        return 0
+    size = 1 << int(np.ceil(np.log2(len(x) + len(y))))
+    r = np.fft.irfft(np.conj(np.fft.rfft(x, size)) * np.fft.rfft(y, size), size)[: most + 1]
+    return int(np.argmax(np.abs(r)))
+
+
 def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: int, f_lo: float = 20.0,
                    f_hi: float = 20000.0, per_octave: int = 24, delay_frames: float = 0.0) -> FrequencyResponse:
     """Gain, phase and coherence of `response` against a noise `stimulus`, as a two-channel FFT analyzer finds them:
@@ -1389,21 +1402,22 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
         if fit.sum() <= 10:
             return 0.0
         return _slope_frames(f[fit], np.unwrap(np.angle(gxy[fit])), fs)
-    gxx, gyy, gxy = spectra(0)
     # A device's own delay turns the phase across each band, and the band's summed cross-spectrum then reads low (as in
-    # frequency_response); a long one also slides the response out of the block its stimulus is in. So the delay left
-    # after the analyzer's is fitted from the phase slope: whole frames of it are taken out by lining the blocks up
-    # again, the rest in the phase, and the phase of all of it is put back at each band's frequency afterwards.
-    own = slope(gxx, gxy)
-    lag = int(round(own)) if 1.0 <= own < (n - nfft) else 0
-    if lag:
-        gxx, gyy, gxy = spectra(lag)
-        own = lag + slope(gxx, gxy * np.exp(0j))
-        gxy = gxy * np.exp(2j * np.pi * f * (own - lag) / fs)
-    else:
-        if abs(own) > nfft / 8:
-            own = 0.0
-        gxy = gxy * np.exp(2j * np.pi * f * own / fs)
+    # frequency_response); a long one also slides the response out of the block its stimulus is in. So the whole frames
+    # of it are found first from the peak of the cross-correlation of the whole record (the phase slope within a block
+    # knows a delay only modulo the block: a device 200 ms late read 3 ms early and -20 dB), the blocks lined up on
+    # them, and the fraction left fitted from the phase slope; the phase of all of it is put back at each band's
+    # frequency afterwards. The record bounds the delay: at least one block must remain once it is lined up.
+    lag = _xcorr_lag(x[:n], y[:n], n - nfft)
+    gxx, gyy, gxy = spectra(lag)
+    rest = slope(gxx, gxy)
+    # once lined up, what is left is a fraction of a frame: a slope steeper than this is noise's, and a device never
+    # answers before it is driven
+    if abs(rest) > nfft / 8 or lag + rest < -1.0:
+        rest = 0.0
+    own = lag + rest
+    gxy = gxy * np.exp(2j * np.pi * f * rest / fs)
+    used = 1 + (n - lag - nfft) // hop
     strong = gxx > gxx.max() * 1e-6
     with np.errstate(divide="ignore", invalid="ignore"):
         coh = np.where(strong, np.abs(gxy) ** 2 / np.maximum(gxx * gyy, 1e-300), 0.0)
@@ -1420,7 +1434,7 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
         phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
         cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + own, False,
-                             np.clip(np.array(cohs), 0.0, 1.0))
+                             np.clip(np.array(cohs), 0.0, 1.0), used)
 
 
 def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0, f_hi: float = 20000.0,
@@ -1431,14 +1445,28 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
     noise is new each time, so hum, noise and distortion average out of H and show in the coherence.
 
     `delay_frames` (the analyzer's own) is taken out as in noise_response: whole frames by reading each period that
-    much later, the fraction from the phase; a delay of the device's own is fitted from the phase slope."""
+    much later, the fraction from the phase. A delay of the device's own is found in whole frames from the peak of the
+    cross-correlation of the noises as played (each twice) with the record, which knows it beyond the period (the
+    phase slope knows it only modulo the period), each period then read that much later again less up to a quarter of
+    a period (the peak is not the start of a spread response; the difference is turned back in the phase, exactly), and
+    its fraction from the phase slope. A device that late leaves fewer periods in the record: those are read (`averages` says how many)."""
     xs = np.atleast_2d(np.asarray(noises, dtype=float))
     y = np.asarray(response, dtype=float)
     y = y - y.mean()
     nfft = xs.shape[1]
     whole = int(round(delay_frames))
     frac = float(delay_frames) - whole
-    count = min(len(xs), (len(y) - whole) // (2 * nfft))
+    played = np.repeat(xs, 2, axis=0).ravel()          # the noises as played: each twice, settle then read
+    lag = _xcorr_lag(played, y[max(whole, 0):], len(y) - max(whole, 0) - 2 * nfft) if len(y) - whole >= 2 * nfft else 0
+    # The peak of the cross-correlation is the response's peak, not its start: a device whose impulse response is spread
+    # out (a low-pass, a crossover's output) peaks some way after it starts answering, and a period read from the peak
+    # on already holds the start of the answer to the next noise at its end, which leaks into every bin. The steady state
+    # holds for any period that starts no later than the response does and after the last one has died away, and reading
+    # it earlier is a rotation within the period, exact at every bin: so each period is read up to a quarter of a period
+    # before the peak (from the analyzer's own delay on, for a device less late than that), and turned back by as much.
+    back = min(lag, nfft // 4)
+    start = whole + lag - back
+    count = min(len(xs), (len(y) - start) // (2 * nfft))
     if count < 1:
         raise ValueError(f"{len(y)} frames hold no noise played twice over ({2 * nfft} frames)")
     f = np.fft.rfftfreq(nfft, 1 / fs)
@@ -1446,17 +1474,19 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
     gxx, gyy, gxy = np.zeros(nb), np.zeros(nb), np.zeros(nb, dtype=complex)
     for k in range(count):
         X = np.fft.rfft(xs[k])
-        Y = np.fft.rfft(y[whole + (2 * k + 1) * nfft: whole + (2 * k + 2) * nfft])
+        Y = np.fft.rfft(y[start + (2 * k + 1) * nfft: start + (2 * k + 2) * nfft])
         gxx += np.abs(X) ** 2
         gyy += np.abs(Y) ** 2
         gxy += np.conj(X) * Y
-    gxy = gxy * np.exp(2j * np.pi * f * frac / fs)
+    gxy = gxy * np.exp(2j * np.pi * f * (frac + back) / fs)
     fit = (gxx > gxx.max() * 1e-6) & (f >= 100) & (f <= min(10000, 0.4 * fs))
-    own = 0.0
+    rest = 0.0
     if fit.sum() > 10:
         d = _slope_frames(f[fit], np.unwrap(np.angle(gxy[fit])), fs)
-        own = d if abs(d) < nfft / 2 else 0.0
-    gxy = gxy * np.exp(2j * np.pi * f * own / fs)
+        # once lined up, a fraction of a frame is left: steeper is noise's, and a device never answers before it is driven
+        rest = d if abs(d) < nfft / 8 and lag + d >= -1.0 else 0.0
+    own = lag + rest
+    gxy = gxy * np.exp(2j * np.pi * f * rest / fs)
     strong = gxx > gxx.max() * 1e-6
     with np.errstate(divide="ignore", invalid="ignore"):
         coh = np.where(strong, np.abs(gxy) ** 2 / np.maximum(gxx * gyy, 1e-300), 0.0)
@@ -1473,7 +1503,7 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
         phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
         cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
     return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + own, False,
-                             np.clip(np.array(cohs), 0.0, 1.0))
+                             np.clip(np.array(cohs), 0.0, 1.0), count)
 
 
 def impulse_response(stimulus: np.ndarray, response: np.ndarray, fs: int, delay_frames: float,

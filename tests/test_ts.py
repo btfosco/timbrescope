@@ -221,6 +221,30 @@ def woofer(tmp_path):
     c.shutdown()
 
 
+def test_an_added_mass_run_after_a_refused_free_air_run_gives_that_run_s_reason(woofer):
+    """loads-f08-b10-2: a free-air run refused for a typed Re (the nominal 8 Ω, above its lowest |Z|) has a resonance,
+    plain at 42 Hz; an added-mass run after it said that run 'shows no resonance to pair with'. It gives that run's reason."""
+    c = woofer
+    d = LoudspeakerDriver()
+    confirm(c)
+    c.patch_settings({"imp": {"mass": 0.0, "re": 8.0}})
+    free = run_imp(c)
+    t = c.results("imp")["results"]["ts"]
+    assert t["found"] is False and t["why"].startswith("DC resistance typed as 8 Ω is above"), t
+    c.patch_settings({"imp": {"mass": 10.0, "re": 0.0, "sd": d.sd_cm2}})
+    run_imp(c)
+    res = c.results("imp")["results"]
+    t = res["ts"]
+    assert t["pairedWith"] is None and "no resonance" not in t["unpaired"], t["unpaired"]
+    assert t["unpaired"].startswith(f"Run {free}, the free-air run before this one, gave no fs to pair with: "
+                                    "DC resistance typed as 8 Ω is above") and t["unpaired"].endswith("never falls below its Re."), t["unpaired"]
+    rows = {row[0]: row[1] for row in readings_rows("imp", res)}
+    assert rows["Driver: Mms, Cms and Vas"].startswith(f"not paired: run {free}, the free-air run before this one, gave no fs"), rows
+    # a free-air run whose readout found no resonance, nothing typed to refuse it by, still says so
+    out = TS.readout(*curve(driver_z(F, added_g=10.0), F), mass_g=10.0, free={"id": "r0003", "fs": None, "why": None})
+    assert "r0003" in out["unpaired"] and "shows no resonance to pair with" in out["unpaired"]
+
+
 def test_the_demo_driver_pairs_an_added_mass_run_with_the_free_air_run_before_it(woofer):
     c = woofer
     s = c.get_settings()

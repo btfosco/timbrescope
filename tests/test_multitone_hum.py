@@ -194,3 +194,95 @@ def test_a_sweeps_floor_line_takes_the_hum_as_the_reading_does(mt_hum):
     assert r["humInTdn"] is (mt_hum == "Included")
     for st in r["steps"]:
         assert abs(st["L"]["imd"] - st["L"]["floorOff"]) < 1.0, (st["dbv"], st["L"]["imd"], st["L"]["floorOff"])
+
+
+@pytest.mark.parametrize("f,fft", [(720.0, 65536), (360.0, 131072), (2220.0, 131072)])
+def test_a_line_on_a_mains_multiple_is_taken_out(f, fft):
+    """The fit's cost on the odd bins has a dip about every 2 bins (7 within the search of 720 Hz on 65536 points), and
+    golden section over the whole search stopped on a wrong one: a line exactly on a multiple was said to be off the mains
+    (720 Hz, 360 Hz) or fitted at 2203 Hz and read as -61.4 dB of odd orders (2220 Hz). Now each is taken out."""
+    r = _run(_loop([(f, 1e-4)]), level=-10.0, fft=fft, mtExtra="Off", mtHum="Left out")
+    clean = _run(_loop(), level=-10.0, fft=fft, mtExtra="Off")
+    L, C = r["channels"]["L"], clean["channels"]["L"]
+    assert not L["humLeft"] and not [c for c in r["checks"] if "hum line" in c["text"]]
+    assert L["hum"]["dbv"] == pytest.approx(-80.0, abs=0.2)
+    assert [round(x["hz"]) for x in L["hum"]["lines"]] == [round(f)]
+    assert L["td"] is None and L["even"] is None and L["odd"] is None
+    assert abs(L["noise"] - C["noise"]) < 0.5, (L["noise"], C["noise"])
+
+
+def _demo(name, seed, **g):
+    from qa403.dut import demo_fake_kwargs
+    kw, _ = demo_fake_kwargs(name)
+    kw = dict(kw, seed=seed)
+    return _run(kw, session={"dut": "device", "device": "amp", "load": 8.0}, level=-20.0, mtExtra="Off", **g)
+
+
+def test_a_line_almost_on_a_bin_of_its_own_isnt_given_a_level():
+    """The demo single-ended amp's 60 Hz line (-88 dBV) lies 0.08 bins from bin 82 on 65536 points, where the odd bins
+    the fit reads hardly see it: seed 17 fitted it on that bin at -61.8 dBV and gave the hum '-61.6 dBV ± 229.5 dB' (it
+    is -74.7). Now that line's level isn't given, its power is bounded by what its bins hold, and the hum is right."""
+    r = _demo("Single-ended amp", 17)
+    L = r["channels"]["L"]
+    h = L["hum"]
+    assert h["unread"] is False and h["pm"] is not None and h["pm"] <= I.MT_HUM_PIN_DB, h
+    assert abs(h["dbv"] - -74.7) < h["pm"] + 0.2, h
+    assert [x["dbv"] for x in h["lines"] if round(x["hz"]) == 60] == [None]
+    rows = {row[0]: row for row in readings_rows("imd", r)}
+    assert re.fullmatch(r"-7\d\.\d dBV ± \d\.\d dB", rows["Hum, the mains' multiples (taken out of the gaps)"][1])
+
+
+def test_a_hum_whose_level_isnt_known_is_a_dash_and_said():
+    """The demo push-pull amp on 32768 points: its 120 Hz ripple, nearly all its hum, lies 0.08 bins from bin 82 and its
+    level can't be pinned (it read 4 dB low against a stated ± 2.9 dB). The hum, and the noise that counts it, are a dash,
+    a check says why, and TD+N with the hum is read from the gaps as they are."""
+    r = _demo("Push-pull amp", 1, fft=32768)
+    L = r["channels"]["L"]
+    assert L["hum"]["unread"] is True and L["hum"]["dbv"] is None and L["hum"]["pm"] is None
+    assert L["noise"] is None and L["noiseDbv"] is None
+    # the hum's -79.8 dBV with what is left when it is taken out
+    assert abs(L["imdHum"] - 10 * math.log10(10 ** ((-79.8 - L["rms"]) / 10) + 10 ** (L["imdNoHum"] / 10))) < 0.5, (L["imdHum"], L["imdNoHum"])
+    # the stretch holding the line can't count it
+    assert [(x["tdn"], x["noise"]) for x in L["segments"] if x["lo"] < 120.0 < x["hi"]] == [(None, None)]
+    rows = {row[0]: row for row in readings_rows("imd", r)}
+    assert rows["Hum, the mains' multiples (taken out of the gaps)"][1] == "— (a line's level not known)"
+    assert any("the hum's level isn't known" in c["text"] for c in r["checks"]), [c["text"] for c in r["checks"]]
+    o = _demo("Push-pull amp", 1, fft=32768, mtHum="Left out")
+    assert o["channels"]["L"]["noise"] is not None and o["channels"]["L"]["hum"]["dbv"] is None
+
+
+def test_a_stretch_that_loses_product_bins_beside_a_line_gives_no_products():
+    """The demo single-ended amp, seed 1: the bins beside its 60 and 120 Hz lines that the fit can't read (80 to 84, 162
+    to 167) hold products, and the stretches 51 to 63 Hz and 101 to 127 Hz, summed over the bins left, read -85.4 and
+    -75.8 dB against -78.6 and -73.5 without the hum. Now their products are a dash, the stretch marked as beside the hum,
+    and every other stretch reads as without the hum."""
+    from qa403.dut import demo_fake_kwargs
+    kw, _ = demo_fake_kwargs("Single-ended amp")
+    r = _run(dict(kw, seed=1), level=-20.0, mtExtra="Off")
+    c = _run(dict(kw, seed=1, hum=[]), level=-20.0, mtExtra="Off")
+    for a, b in zip(r["channels"]["L"]["segments"], c["channels"]["L"]["segments"]):
+        if a["lo"] < 60.0 < a["hi"] or a["lo"] < 120.0 < a["hi"]:
+            assert a.get("hum") and a["td"] is None and a["even"] is None, a
+        elif a["hi"] < 1000.0:
+            assert not a.get("hum") and (a["td"] is None) == (b["td"] is None), (a, b)
+            assert a["td"] is None or abs(a["td"] - b["td"]) < 0.5, (a, b)
+
+
+@pytest.mark.parametrize("f", [61.3, 727.0])
+def test_a_line_left_in_leaves_no_noise_and_td_n_from_the_gaps(f):
+    """A -80 dBV line off the mains (61.3 Hz, 727 Hz on 60 Hz mains) can't be taken out: its skirt reaches far past the
+    bins left out, and the noise read 10 dB high (-87.9 dB against -98.0) though the check said the hum was left out of
+    it; its fit, at the wrong frequency, was taken off and not counted back, so TD+N with the hum read 12 dB low. Now the
+    noise and TD+N with the hum left out are a dash, TD+N with the hum is read from the gaps as they are, and the check
+    says so."""
+    r = _run(_loop([(f, 1e-4)]), level=-10.0, mtExtra="Off")
+    clean = _run(_loop(), level=-10.0, mtExtra="Off")
+    L, C = r["channels"]["L"], clean["channels"]["L"]
+    assert L["humLeft"]
+    assert L["noise"] is None and L["noiseDbv"] is None and L["imdNoHum"] is None
+    want = 10 * math.log10(10 ** ((-80.0 - L["rms"]) / 10) + 10 ** (C["imd"] / 10))
+    assert L["imd"] == L["imdHum"] and abs(L["imdHum"] - want) < 0.5, (L["imdHum"], want)
+    texts = [c["text"] for c in r["checks"] if "couldn't be taken out" in c["text"]]
+    assert texts and "the noise with the tones playing and TD+N with the hum left out aren't given" in texts[0], texts
+    o = _run(_loop([(f, 1e-4)]), level=-10.0, mtExtra="Off", mtHum="Left out")
+    assert o["channels"]["L"]["imd"] is None and o["channels"]["L"]["noise"] is None

@@ -229,12 +229,15 @@ def test_a_sweep_in_watts_stops_at_its_limit(tmp_path):
     rec = {"id": "r0001", "created": "now", "results": r, "settings": s}
     write_csv(tmp_path / "imd.csv", "imd", rec)
     head = next(row for row in csv.reader(open(tmp_path / "imd.csv", encoding="utf-8")) if row and row[0] == "step")
-    assert "L IMD dB" in head and "L watts" in head
+    # audit reports2-7: the levels are those of the sine with the same peak, and the headings and the axis say so
+    assert "L IMD dB" in head and "L watts, peak as a sine" in head and "L watts" not in head
+    assert {"level at its input dBV, peak as a sine", "L level dBV, peak as a sine", "L volts, peak as a sine"} <= set(head)
     pytest.importorskip("matplotlib")
     from app import plots
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots()
     plots.draw(ax, "imd", r, s)
+    assert ax.get_xlabel() == "W at the output, peak as a sine"
     plt.close(fig)
 
 

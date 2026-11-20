@@ -995,15 +995,109 @@ class _NoiseWithTheSignalOnL:
         return v
 
 
-def test_a_channel_whose_floor_hid_the_target_is_not_said_to_be_spared_when_the_other_channels_search_played_on():
-    """Two channels played, L's THD floor over the target and R clean: the search stops on L's floor, R's own search
-    then climbs on with both outputs playing. L's check said those levels were 'judged by that floor' and that 'The
-    search stopped climbing there rather than drive the device on': neither was true of L, driven on by R's search."""
-    raw, r, s = go(amp(distortion=(2e-5, 0.0), dut_hp=_NoiseWithTheSignalOnL(1e-2)), metric="THD", target=0.1)
-    L, R = r["channels"]["L"], r["channels"]["R"]
-    assert L["why"] == MO.FLOOR_HID and L.get("floorStop") is True and R["bound"] == "eq", (L, R)
-    assert max(st["dbv"] for st in raw.meta["steps"]) > L["floorGenDbv"] + 1.0        # played on, by R's search
-    text = next(k["text"] for k in r["checks"] if k["text"].startswith("IN L: at 1000 Hz THD's floor ("))
-    assert "The search played on to " in text and "driven past where THD passed the target" in text
-    assert "judged by that floor" not in text and "stopped climbing there" not in text, text
+class _NoiseWithTheSignalOnR:
+    """Noise on IN R in proportion to the signal (k of its RMS): its THD floor stays over a low target at every level."""
+    def __init__(self, k, seed=7):
+        self.k, self.rng = k, np.random.default_rng(seed)
 
+    def apply(self, v, fs, carry=None, key=""):
+        if key.endswith("IN R"):
+            return v + self.k * np.sqrt(np.mean(v ** 2)) * self.rng.normal(0.0, 1.0, len(v))
+        return v
+
+
+def test_a_channel_stopped_on_its_floor_is_not_driven_on_by_the_other_channels_search():
+    """gate-b10-n1, loads-f08-b10-1: two channels played, one's THD floor over the target and the other clean. The search
+    stopped on the blind channel's floor, then the clean channel's own search climbed on with both outputs playing: the
+    blind one went 6 dB past its stop, its THD unseen, and its check said the search 'stopped climbing there'. The other
+    channel's search now goes no higher than that stop, and says so; the blind channel's words are then true."""
+    for qa, blind, clean in ((amp(distortion=(2e-5, 0.0), dut_hp=_NoiseWithTheSignalOnL(1e-2)), "L", "R"),
+                             (amp(dut_clip_v=40.0, seed=1, dut_out=_NoiseWithTheSignalOnR(0.03)), "R", "L")):
+        raw, r, s = go(qa, metric="THD", target=0.1)
+        assert raw.meta["stops"] == [{blind: "thd floor", clean: "held"}], raw.meta["stops"]
+        stop = raw.meta["floor_stops"][0][blind]
+        assert max(st["dbv"] for st in raw.meta["steps"]) <= stop + 1e-9          # nothing played past the floor's stop
+        B, C = r["channels"][blind], r["channels"][clean]
+        assert B["why"] == MO.FLOOR_HID and B.get("floorStop") is True, B
+        assert C["why"] == f"held where IN {blind}'s search stopped" and C["bound"] == "ge" and C["genDbv"] == pytest.approx(stop, abs=0.01), C
+        text = next(k["text"] for k in r["checks"] if k["text"].startswith(f"IN {blind}: at 1000 Hz THD's floor ("))
+        assert "stopped climbing there rather than drive the device on" in text and "The search played on to " not in text, text
+        held = next(k["text"] for k in r["checks"] if k["text"].startswith(f"IN {clean} didn't reach 0.1 % THD"))
+        assert f"went no higher than {stop:.1f} dBV in, where IN {blind}'s search stopped on its THD floor" in held, held
+        assert r["summary"].split(": ", 1)[1].split(" / ")[0 if clean == "L" else 1].startswith("more than "), r["summary"]
+
+
+def test_a_floor_stop_is_said_to_have_held_only_where_nothing_played_above_it():
+    """A run kept before the other channel's search was held (no floor_stops), two channels played, R's search played
+    6 dB past L's floor stop: floorStop said L's search stopped there. Said where L was played alone, or where the run
+    recorded its stop and nothing played above it."""
+    rows = _floor_rows((-30.0, -10.0, None, -50.0), (-27.0, -7.0, None, -52.0), (-21.0, -1.0, None, -53.0))
+    kw = dict(stop="thd floor", recorded=True)
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0, **kw).get("floorStop") is True                       # alone
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0, alone=False, **kw).get("floorStop") is None           # kept before
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0, alone=False, floor_at=-27.0, **kw).get("floorStop") is None
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0, alone=False, floor_at=-21.0, **kw).get("floorStop") is True
+    clean = _floor_rows((-30.0, -10.0, -80.0, -120.0), (-21.0, -1.0, -75.0, -120.0))
+    p = MO._point(clean, "thd", -60.0, 8.0, 0.0, stop="held", recorded=True, held=("R", -21.0), alone=False)
+    assert p["why"] == "held where IN R's search stopped" and p["bound"] == "ge" and "went no higher than -21.0 dBV in" in p["whyMore"], p
+
+
+
+class _Down(FakeAnalyzer):
+    """OUT R reaches the device `down` dB lower than OUT L (a balance control, one channel's input pad)."""
+    down = 8.0
+
+    def _process(self, out, delay, started, frames_before, rng):
+        from qa403 import protocol as P
+        l, r_ = (a.copy() for a in P.deinterleave_out(out))
+        return super()._process(P.interleave_out(l, r_ * 10 ** (-self.down / 20)), delay, started, frames_before, rng)
+
+
+@pytest.mark.parametrize("down", [3.0, 5.0, 8.0])
+def test_one_channels_compression_is_never_the_others(down):
+    """safety2-14: two identical stages (28 dB, clipping at 13.5 V), R needing `down` dB more drive. L's gain fell first;
+    the step's flag was the larger fall of either channel and read for both, so R read 'at most 3.14 W (the gain fell
+    1.3 dB before 1 %)' with 8 dB more needed, its own gain flat and its THD+N at -103 dB: its maximum is L's 11.3 W."""
+    fake = _Down(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=28.0, dut_clip_v=13.5, dut_knee=0.9)
+    fake.down = down
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, startLevel=-30.0, top=0.0)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["reached"] and R["reached"], (L, R)
+    assert abs(10 * math.log10(R["watts"] / L["watts"])) < 0.1
+    assert R["genDbv"] == pytest.approx(L["genDbv"] + down, abs=0.2)
+    assert "at most" not in r["summary"] and "gain fell" not in r["summary"]
+    assert not any("IN R" in k["text"] and "gain had fallen" in k["text"] for k in r["checks"])
+
+
+def test_a_limit_the_other_channel_reached_first_is_named():
+    """A limit stopped both channels (the inputs' limit at L's output, the device clipping far above it), R 6 dB lower: R
+    read 'more than 15.6 W: the inputs' limit', its own outputs 6 dB under that limit. Its figure stays a lower bound,
+    and the words say whose limit it was."""
+    fake = _Uneven(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=40.0, dut_clip_v=200.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, startLevel=-40.0)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert raw.meta["stops"] == [{"L": "level", "R": "level"}]
+    assert L["why"] == "the inputs' limit" and L["bound"] == "ge" and "otherFirst" not in L
+    assert R["bound"] == "ge" and not R["reached"] and R["dbv"] == pytest.approx(L["dbv"] - 6.0, abs=0.2)
+    assert R["why"] == "IN L reached its limit first" and R["otherFirst"] == "L"
+    assert "IN L reached the inputs' limit first, 6.0 dB higher than IN R" in R["whyMore"]
+    assert r["summary"].split(": ", 1)[1].count("more than ") == 2 and "at most" not in r["summary"]
+    assert any(k["text"].startswith("IN R didn't reach 1 % THD+N: IN L reached the inputs' limit first") for k in r["checks"])
+    # a limit that stopped both where they stood level is both channels' own
+    pts = MO._point([{"gen": -10.0, "out": 20.0, "thdn": -80.0, "compressed": None, "overloaded": False, "floor": None, "bound": False}],
+                    "thdn", -40.0, 8.0, 0.0, stop="level", recorded=True)
+    lv = [(-10.0, {"L": 20.0, "R": 19.5})]
+    MO._other_first(pts, "R", lv, "the inputs' limit", (0.0, 0.0))
+    assert pts["why"] == "the inputs' limit"
+    # the input range: judged at the analyzer's inputs, a divider on IN L taking its level under R's
+    pts = dict(pts, why="the input range")
+    MO._other_first(pts, "R", [(-10.0, {"L": 26.0, "R": 20.0})], "the inputs' limit", (-10.0, 0.0))
+    assert pts["why"] == "the input range"
+    MO._other_first(pts, "R", [(-10.0, {"L": 26.0, "R": 20.0})], "the inputs' limit", (0.0, 0.0))
+    assert pts["why"] == "IN L reached its limit first" and "clipped on IN L first" in pts["whyMore"]

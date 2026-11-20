@@ -912,7 +912,12 @@ def _verdict_lines(v, rows) -> List[str]:
         out.append(f"{x.get('reading')}, {bound}: {x.get('state')}" + chans(x.get("values") or {}, unit))
     cv = v.get("curve")
     if cv:
-        out.append(f"limit curve {cv.get('name') or ''}: {'held' if cv.get('pass') else 'broken'}".replace("curve :", "curve:"))
+        word = "held" if cv.get("pass") is True else "broken" if cv.get("pass") is False else "not read in full"
+        spans = [ch["covered"] for ch in (cv.get("channels") or {}).values() if ch.get("covered")]
+        if cv.get("pass") is None and spans and cv.get("from") is not None:      # the run didn't reach the curve's ends
+            word += (f": covered {_num(max(x['from'] for x in spans))} to {_num(min(x['to'] for x in spans))} Hz"
+                     f" of {_num(cv['from'])} to {_num(cv['to'])} Hz")
+        out.append(f"limit curve {cv.get('name') or ''}: {word}".replace("curve :", "curve:"))
     for x in unread:
         why = "no reading of that name in this run" if x.get("reading") not in names else "not read on the channels graded"
         out.append(f"{x.get('reading')}: not read: {why}")

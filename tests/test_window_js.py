@@ -2914,3 +2914,16 @@ def test_each_adaptive_view_has_the_same_units_in_the_window_and_in_the_png_and_
     lines = zoomed("wave", "One period")
     pts = len(c.results("wave")["results"]["graph"]["stim"])
     assert lines and all(abs(nx - pts / 2) <= 2 for nx, _ in lines), (lines, pts)    # half a period, not 2 points
+
+
+def test_a_limit_curve_the_run_covered_part_of_says_what_it_covered_and_not_read_in_full_safety2_15(app):
+    c, ctl, tmp = app
+    curve = {"name": "Within 1 dB", "points": [[20, -1, 1], [20000, -1, 1]]}
+    ctl.new_project("P")
+    ctl.set_limit_curve("fr", curve)
+    c.set(limits={"on": True})
+    ch = {"pass": None, "by": 0.89, "at": 532.65, "points": 77, "whole": False, "covered": {"from": 532.7, "to": 4783.0}}
+    v = {"pass": False, "metric": "Limit curve", "limit": None, "values": {}, "perChannel": {"L": False, "R": False}, "more": [], "marginal": False,
+         "curve": {"name": "Within 1 dB", "pass": None, "whole": False, "from": 20, "to": 20000, "channels": {"L": ch, "R": ch}}, "limitsOn": True}
+    html = run(tmp, c, ctl, "QA.S.results.fr = {results: {summary: 'x'}, verdict: " + json.dumps(v) + "}; return QA.pages.moreLimits('fr');")
+    assert "L covered 532.7 Hz to 4.78 kHz of 20 Hz to 20 kHz, inside by 0.89 dB" in html and "not read in full" in html and ">PASS<" not in html

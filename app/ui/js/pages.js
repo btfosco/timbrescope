@@ -50,7 +50,7 @@
     }
     if (meas === 'imd') {
       const I = S.imd, sw = I.mode === 'Sweep', d = QA.drive('imd');
-      const tonesT = { SMPTE: '60 Hz and 7 kHz (4:1)', DIN: '250 Hz and 8 kHz (4:1)', CCIF: '19 and 20 kHz', DIM30: 'a 3.15 kHz square and a 15 kHz sine (DIM 30)', DIM100: 'a 3.15 kHz square and a 15 kHz sine (DIM 100)', Custom: QA.hzShort(I.f1) + ' and ' + QA.hzShort(I.f2) + ' (' + I.ratio + ':1)', Multitone: '31 tones at once', NPR: 'pink noise with notches' }[I.std];
+      const tonesT = { SMPTE: '60 Hz and 7 kHz (4:1)', DIN: '250 Hz and 8 kHz (4:1)', CCIF: '19 and 20 kHz', DIM30: 'a 3.15 kHz square and a 15 kHz sine (DIM 30)', DIM100: 'a 3.15 kHz square and a 15 kHz sine (DIM 100)', Custom: QA.hzShort(I.f1) + ' and ' + QA.hzShort(I.f2) + ' (' + I.ratio + ':1)', Multitone: { 3: '31 tones at once, three to an octave', 6: '61 tones at once, six to an octave', 12: '121 tones at once, twelve to an octave' }[I.mtDensity || 3], NPR: 'pink noise with notches' }[I.std];
       if (I.mode === 'Frequency') return tonesT + ' moved through the band from ' + QA.hzShort(I.fStart) + ' to ' + QA.hzShort(I.fStop) + ', at ' + atLv(I.level) + ' (a peak as a sine’s), ' + where;
       return tonesT + (sw ? ', stepping ' + (d ? (d.err ? '—' : QA.outText(d.lo, d)) + ' up to ' + out(d) : 'from ' + m(I.from, 1) + ' to ' + at(I.to)) : ' at ' + atLv(I.level)) + ' (a peak as a sine’s), ' + where;
     }
@@ -553,8 +553,11 @@
     if (curved) {
       const cg = v && v.curve;
       const how = !curve ? 'none' : esc(curve.name) + ' · ' + curve.points.length + ' points, ' + esc(QA.hzShort(curve.points[0][0])) + ' to ' + esc(QA.hzShort(curve.points[curve.points.length - 1][0]))
-        + (cg ? ' · ' + ['L', 'R'].filter((c) => cg.channels[c]).map((c) => c + (cg.channels[c].pass ? ' inside by ' + m(cg.channels[c].by, 2) : ' outside by ' + m(-cg.channels[c].by, 2)) + ' dB at ' + esc(QA.hzShort(cg.channels[c].at))).join(' · ') : '');
-      cv = `<div class="hrow" style="margin-top: 10px; gap: 10px"><b style="font-weight: 600">Limit curve</b>${QA.infoBtn('limit_curve', 'About limit curves')}<span class="num muted">${how}</span>${v && v.curve ? `<span class="verdict ${v.curve.pass ? 'pass' : 'fail'}">${v.curve.pass ? 'PASS' : 'FAIL'}</span>` : ''}<span class="grow"></span>`
+        + (cg ? ' · ' + ['L', 'R'].filter((c) => cg.channels[c]).map((c) => { const ch = cg.channels[c], cov = ch.covered;
+          // a run that doesn't reach the curve's ends was held to part of it only: the part it covered, and not read in full
+          return c + (ch.pass === null && cov ? ' covered ' + esc(QA.hzShort(cov.from)) + ' to ' + esc(QA.hzShort(cov.to)) + ' of ' + esc(QA.hzShort(cg.from)) + ' to ' + esc(QA.hzShort(cg.to)) + ',' : '')
+            + (ch.by >= 0 ? ' inside by ' + m(ch.by, 2) : ' outside by ' + m(-ch.by, 2)) + ' dB at ' + esc(QA.hzShort(ch.at)); }).join(' · ') : '');
+      cv = `<div class="hrow" style="margin-top: 10px; gap: 10px"><b style="font-weight: 600">Limit curve</b>${QA.infoBtn('limit_curve', 'About limit curves')}<span class="num muted">${how}</span>${v && v.curve ? (v.curve.pass === null ? '<span class="muted">not read in full</span>' : `<span class="verdict ${v.curve.pass ? 'pass' : 'fail'}">${v.curve.pass ? 'PASS' : 'FAIL'}</span>`) : ''}<span class="grow"></span>`
         + `<button type="button" class="tool" data-act="curve-edit" title="The curve as a table of points, to type or change by hand">${curve ? 'Edit points' : 'Make one by hand'}</button><button type="button" class="tool" data-act="curve-import" title="A text file: Hz, lowest, highest on each line">Import…</button>${curve ? '<button type="button" class="tool" data-act="curve-remove">Remove</button>' : ''}</div>`;
       const ed = QA.S.ui.curveEdit && QA.S.ui.curveEdit.page === page ? QA.S.ui.curveEdit : null;
       if (ed) {

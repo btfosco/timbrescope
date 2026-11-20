@@ -271,7 +271,7 @@
     M.hint = unit + ' per bin' + (watts ? ' into ' + QA.loadOf(res) + ' Ω' : '') + (sp.lin ? ' · linear frequency · ' : ' · log frequency · ') + win + ' window' + (egOff ? ' · less ' + S.extGain + ' dB external gain' : '') + (res.averages > 1 ? ' · ' + res.averages + ' averages, ' + (res.averaging || 'power').toLowerCase() : '');
     const peakNote = M.peak ? ' · thin line: peak hold, the loudest any block reached' + (live0 ? ' since live started' + (live0.live && live0.live.peakBlocks ? ' (' + live0.live.peakBlocks + ' blocks)' : '') : '') : '';
     M.chip = (QA.isThd(page) ? 'Harmonics H2 to H5, dBc · L ' + harm('L') + ' · R ' + harm('R') + (S.markers === 'On' ? ' · click a marker for its details' : '')
-      : imd && res.std === 'Multitone' ? res.tonesN + ' tones on bins twice an odd number: the gaps between them hold the distortion and noise'
+      : imd && res.std === 'Multitone' ? res.tonesN + ' tones, ' + (res.mtDensity || 3) + ' to an octave, on bins twice an odd number: the gaps between them hold the distortion and noise'
       : imd && res.std === 'NPR' ? 'Pink noise with notches at ' + (((C.L || C.R || {}).notches) || []).map((x) => QA.hzShort(x.hz)).join(', ') + ': what fills them is distortion · click a notch for its details'
       : imd ? res.std + ': ' + QA.hzShort(res.f1) + ' and ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1 · each product clear of the floor is marked dN (its order) · click one for its details'
       : 'Hum lines at ' + S.mains + ' Hz and its harmonics are marked when they stand 3 dB or more above the noise around them') + peakNote;
@@ -1337,14 +1337,14 @@
       const parts = [{ t: (per ? 'The tone at ' + QA.hzShort(segs[i].hz) + ', ' : '') + QA.hzShort(segs[i].lo) + ' to ' + QA.hzShort(segs[i].hi), head: true }];
       chans.forEach((c) => {
         const s = C[c][key][i];
-        if (s && chOn(c)) parts.push({ t: c + (per ? ' all but the tones ' + (ok(s.tdn) ? m(s.tdn, 1) + ' dB' : '—') + ' ·' : '') + ' products ' + (ok(s.td) ? m(s.td, 1) + ' dB' : 'below the noise') + ' · even ' + (ok(s.even) ? m(s.even, 1) : '—') + ' · odd ' + (ok(s.odd) ? m(s.odd, 1) : '—') + ' · noise ' + (ok(s.noise) ? m(s.noise, 1) : '—'), color: chColor(c) });
+        if (s && chOn(c)) parts.push({ t: c + (per ? ' all but the tones ' + (ok(s.tdn) ? m(s.tdn, 1) + ' dB' : '—') + ' ·' : '') + ' products ' + (ok(s.td) ? m(s.td, 1) + ' dB' : s.hum ? 'not read, beside a hum line' : 'below the noise') + ' · even ' + (ok(s.even) ? m(s.even, 1) : '—') + ' · odd ' + (ok(s.odd) ? m(s.odd, 1) : '—') + ' · noise ' + (ok(s.noise) ? m(s.noise, 1) : '—'), color: chColor(c) });
       });
       return { x: segs[i].hz, parts };
     };
     M.title = 'Multitone distortion against frequency';
     M.hint = per ? 'dB against the tone in each band · each tone’s band, from the tone before it to the tone after, at the tone · log frequency'
       : 'dB against the tones’ total · each stretch between two tones, at its centre · log frequency';
-    M.chip = (per ? 'Thin solid: all but the tones' + (humIn ? ', as IEC 60268-21 gives it' : ', the hum left out') + ' · ' : '') + 'Solid: the products, the noise taken off · dashed: even orders · dotted: odd orders · faint dots: the noise in the same ' + (per ? 'band' : 'stretch') + ' · a gap: under the noise';
+    M.chip = (per ? 'Thin solid: all but the tones' + (humIn ? ', as IEC 60268-21 gives it' : ', the hum left out') + ' · ' : '') + 'Solid: the products, the noise taken off · dashed: even orders · dotted: odd orders · faint dots: the noise in the same ' + (per ? 'band' : 'stretch') + ' · a gap: under the noise, or beside a hum line';
     return M;
   }
 
@@ -1368,7 +1368,7 @@
     const isRange = (o) => o && ok(o.imd) && ok(o.imdMax) && o.imdMax - o.imd >= 0.5;
     const ranged = rows.some((r) => chans.some((c) => isRange(r[c])));
     const up = (v) => (pct ? v : Math.ceil(v * 10 - 1e-9) / 10);          // a top rounded up, as the readings round it
-    const M = { kind: 'imdsweep', x, y: pct ? pctFit(vals) : fitAxis(vals, 20), xUnit: across ? 'Hz' : d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device', yUnit: pct ? '%' : 'dB', series: [], markers: [] };
+    const M = { kind: 'imdsweep', x, y: pct ? pctFit(vals) : fitAxis(vals, 20), xUnit: across ? 'Hz' : (d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device') + ', peak as a sine', yUnit: pct ? '%' : 'dB', series: [], markers: [] };
     chans.slice().reverse().forEach((c) => {
       if (!chOn(c)) return;
       const pts = (k) => rows.filter((r) => r[c] && ok(r[c][k]) && ok(xOf(r, c))).map((r) => [xOf(r, c), r[c][k]]);
@@ -2074,7 +2074,7 @@
     // the page's own limit, then the limits on other readings and the limit curve where there are any
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
     const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
-      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass ? 'held' : 'broken') : '');
+      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full') : '');
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit)) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${esc(vText)}</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
     const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Keep saves it as a run">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not kept</span>`

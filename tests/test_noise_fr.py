@@ -144,3 +144,31 @@ def test_averaged_sweeps_lower_the_noise_and_give_the_coherence():
     rng = np.random.default_rng(3)
     f, c = M.repeat_coherence(np.sin(np.arange(8192) ** 1.5 * 1e-3), rng.standard_normal((4, 8192)), 48000, 100, 20000, 3)
     assert abs(float(c.mean()) - 0.25) < 0.08
+
+
+class _Late:
+    """A flat device `delay_s` late, applied to the whole buffer."""
+    def __init__(self, delay_s):
+        self.delay_s = delay_s
+
+    def apply(self, v, fs, carry=None, key=""):
+        v = np.asarray(v, dtype=float)
+        size = 1 << int(np.ceil(np.log2(2 * len(v))))
+        f = np.fft.rfftfreq(size, 1.0 / fs)
+        return np.fft.irfft(np.fft.rfft(v, size) * np.exp(-2j * np.pi * f * self.delay_s), size)[:len(v)]
+
+
+def test_random_noise_follows_a_device_late_by_more_than_half_a_block():
+    """response2-5: the phase slope within a block knows a delay only modulo the block; a flat device 200 ms late (more
+    than half a 16k block) read -20 dB with a coherence of 0.07. Found from the whole record's cross-correlation, the
+    blocks are lined up on it."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    fake.dut_out = _Late(0.2)
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect(); qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"fr": {"method": "Noise", "periodic": "Random", "level": -10.0, "range": 6}})
+    r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+    ch = r["channels"]["L"]
+    assert abs(ch["gain1k"]) < 0.1 and ch["cohMean"] > 0.95 and abs(ch["extraDelayUs"] - 200000.0) < 50
+    # the 9600 frames it is late take one of the 16 blocks out of the record: a check says so
+    assert any("IN L and IN R: a device this late (200 ms) leaves 15 of the 16 averages" in k["text"] for k in r["checks"])

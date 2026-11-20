@@ -514,6 +514,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `sum` | An order's products add as | "Voltages", "Powers", "AM only (RP120)" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `ccifRef` | Difference products against | "Both, RMS", "Both tones", "One tone" | `"Both, RMS"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
 | `mtHum` | Hum in TD+N and the noise | "Included", "Left out" | `"Included"` |  | analysis | std == "Multitone" |
+| `mtDensity` | Tones to an octave | 3, 6, 12 | `3` |  | run | std == "Multitone" |
 | `mtExtra` | Crosstalk and SNR | "On", "Off" | `"On"` |  | run | std == "Multitone" and mode == "Single" |
 | `mode` | Measure | "Single", "Sweep", "Frequency" | `"Single"` |  | run | always |
 | `fStart` | From | 20 … 96000 | `1000.0` | Hz | run | mode == "Frequency" |
@@ -731,7 +732,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_section` | 400 | sections are … |
 | `bad_stretch` | 400 | from and to are milliseconds into the block: ?from=10&to=30 |
 | `bad_theme` | 400 | theme is light, dark or bw. |
-| `bad_view` | 400 | … has no view …: |
+| `bad_view` | 400 | … has no view …: one of … |
 | `bad_views` | 400 | views is "shown", "all", a list of views, or …. |
 | `builtin_recipe` | 409 | A built-in recipe can't be changed: copy it, and change the copy. |
 | `busy` | 409 | A measurement is running (job …): wait for it or cancel it before you …. |

@@ -56,6 +56,32 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     assert mm["steps"][3]["settings"]["tvf"]["emph"] == "RIAA inv" and "shorting plugs" in mm["steps"][1]["ask"] and "attenuator" in mc["needs"]
 
 
+def test_an_about_saying_the_generator_is_shaped_by_inverse_riaa_names_each_sweep_it_leaves_flat():
+    """The audit of 18 Nov 2026 (recipes2-6): the phono recipes' About said that where the generator sweeps it is shaped
+    by the inverse RIAA curve, but the crosstalk step has no such setting and plays the cartridge's 1 kHz level flat at
+    every tone (19 dB more than a cartridge gives at 20 Hz). An About that speaks of the inverse RIAA curve names every
+    step sweeping across the band that isn't so shaped, and says it plays flat."""
+    built = RC.builtin()
+    by = {r["id"]: r for r in built}
+    for rid, level in (("phono-solid", "5 mV"), ("phono-valve", "5 mV"), ("phono-solid-mc", "0.5 mV"), ("phono-valve-mc", "0.5 mV")):
+        about = by[rid]["about"]
+        assert f"the crosstalk step plays {level} flat at every tone" in about, rid
+        assert "Where the generator sweeps it is shaped" not in about, rid
+    seen = 0
+    for r in built:
+        about = r.get("about") or ""
+        if "inverse RIAA" not in about:
+            continue
+        for st in r["steps"]:
+            g = st["settings"].get(st["meas"]) or {}
+            if "start" not in g or "stop" not in g or g.get("emph") == "RIAA inv":
+                continue                            # not a sweep across the band, or one shaped as the About says
+            seen += 1
+            word = st["name"].split(",")[0].lower()
+            assert f"the {word} step plays" in about and "flat at every tone" in about, (r["id"], st["name"])
+    assert seen == 4                                # the four phono recipes' crosstalk steps
+
+
 def test_a_recipe_of_one_s_own_is_checked():
     ok = {"name": "Mine", "steps": [{"meas": "thd"}, {"meas": "thd", "settings": {"thd": {"freq": 50.0}}, "limit": -60, "onFail": "stop"},
                                     {"meas": "tvl", "limit": False, "load": 4, "ask": "Swap", "note": "Bias, mA"}]}
@@ -929,6 +955,49 @@ def test_the_project_keeps_what_its_noise_limit_was_set_as_across_runs_and_a_gra
     j, _x = through(c, c.run_recipe(lvl["id"], show=False))
     v = j["results"][0]["verdict"]
     assert v["limit"] == -100.0 and v["atLeast"] is False and v["pass"] is True
+    c.shutdown()
+
+
+
+def test_undo_and_redo_put_back_what_the_noise_limit_was_set_as_with_it(tmp_path):
+    """Undo putting the noise limit back puts back what it was set as: an S/N floor of 90 dB set by hand, the grade
+    switched to the level, a level of −100 dBV set, then Undo: the 90 is a floor again, and a level step that leaves its
+    limit to the project reads No limit, never "noise at most 90 dBV". Redo brings the −100 dBV ceiling back as a level."""
+    c = _demo(tmp_path, dut="none")
+    confirm(c)
+    c.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": 0.0}})
+    c.patch_settings({"limits": {"noise": 90.0, "on": True}})
+    c.patch_settings({"noise": {"grade": "Level"}})
+    c.patch_settings({"limits": {"noise": -100.0}})
+    lvl = c.save_recipe({"name": "Level", "steps": [{"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}}]})
+    c.undo()
+    assert c.get_settings()["noise"]["grade"] == "Level" and c.get_settings()["limits"]["noise"] == 90.0
+    j, _x = through(c, c.run_recipe(lvl["id"], show=False))
+    assert j["results"][0]["verdict"] is None
+    c.redo()
+    assert c.get_settings()["limits"]["noise"] == -100.0
+    j, _x = through(c, c.run_recipe(lvl["id"], show=False))
+    v = j["results"][0]["verdict"]
+    assert v["limit"] == -100.0 and v["atLeast"] is False
+    c.shutdown()
+
+
+def test_closing_a_project_keeps_what_its_noise_limit_was_set_as_with_the_settings_carried_on(tmp_path):
+    """The settings stay on when a project is closed, and with them what its noise limit was set as: an S/N floor of
+    90 dB, the grade switched to the level by hand, the project closed and a new one made from there: a level step that
+    leaves its limit to the project reads No limit, never "noise at most 90 dBV"."""
+    c = _demo(tmp_path, dut="none")
+    c.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": 0.0}})
+    c.patch_settings({"limits": {"noise": 90.0, "on": True}})
+    c.patch_settings({"noise": {"grade": "Level"}})
+    c.close_project()
+    c.new_project("Next", {"dut": "none"})
+    c.patch_settings({"limits": {"on": True}})                            # limits start off in a new project
+    confirm(c)
+    assert c.get_settings()["noise"]["grade"] == "Level" and c.get_settings()["limits"]["noise"] == 90.0
+    lvl = c.save_recipe({"name": "Level", "steps": [{"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}}]})
+    j, _x = through(c, c.run_recipe(lvl["id"], show=False))
+    assert j["results"][0]["verdict"] is None
     c.shutdown()
 
 
