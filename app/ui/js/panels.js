@@ -647,7 +647,7 @@
       const top = d ? NaN : sweep ? (plan.length ? Math.max.apply(null, plan) : NaN) : I.level;
       const sig = d ? d.targetDbv : top;
       const stdTip = { SMPTE: '60 Hz and 7 kHz, 4:1: the sidebands round 7 kHz. The classic test for amplifiers.', DIN: '250 Hz and 8 kHz, 4:1: the same idea with a higher low tone.', CCIF: '19 and 20 kHz, equal: the 1 kHz difference tone and 18 and 21 kHz. Shows high-frequency nonlinearity in the audio band.',
-        Multitone: '31 tones across the band at once, like music: the distortion fills the gaps between them (TD+N), and each tone’s level gives the response. Crest factor about 12 dB.',
+        Multitone: { 3: '31', 6: '61', 12: '121' }[I.mtDensity || 3] + ' tones across the band at once, like music: the distortion fills the gaps between them (TD+N), and each tone’s level gives the response. Crest factor about 10 to 15 dB.',
         NPR: 'Pink noise with three notches (250 Hz, 1 and 4 kHz): how far the distortion fills them, the noise power ratio. Crest factor about 13 dB.' }[I.std];
       const periodic = I.std === 'Multitone' || I.std === 'NPR';
       const lh = c.levelHint(top);
@@ -661,6 +661,16 @@
           R.seg('imd', 'kind', 'Products', [{ v: 'Sidebands', label: 'Sidebands' }, { v: 'Difference', label: 'Difference tones' }], 'imd_std', I.kind === 'Difference' ? 'At multiples of ' + QA.hzShort(I.f2 - I.f1) + ' and beside the pair: for two close tones.' : 'Round the upper tone, ' + QA.hzShort(I.f1) + ' apart: for a low tone and a high one.')] : []),
         R.seg('imd', 'mode', 'Measure', [{ v: 'Single', label: 'At one level' }, { v: 'Sweep', label: 'Against level' }, { v: 'Frequency', label: 'Against frequency' }], 'imd_mode', I.mode === 'Frequency' ? (periodic ? 'For two tones: Multitone and NPR fill the band already.' : (diff ? 'The pair keeps its spacing; its centre steps through the band.' : 'The low tone stays; the upper one steps through the band.')) : sweep ? (plan.length ? plan.length + ' levels, ' + I.step + ' dB apart.' : 'Check the levels.') : 'One reading, with the spectrum and every product marked.'),
         ...c.driveRows('imd')];
+      if (I.std === 'Multitone') {
+        // the tones' spacing: three to an octave (the usual minimum for a sparse multitone) as before, or denser; on coarse bins the lowest fall in equal steps of 4 bins
+        // as app/imd.py periodic_plan places them: does any tone land at or below the one before (pushed up 4 bins)?
+        const hz = c.rate / I.fft, nT = I.mtDensity === 3 ? 31 : Math.round(I.mtDensity * Math.log2(1000)) + 1;
+        let last = 0, coarse = false;
+        for (let i = 0; i < nT; i++) { const f = 20 * Math.pow(1000, i / (nT - 1)); const k = Math.max(6, 4 * Math.round((f / hz - 2) / 4) + 2); if (last && k <= last) { coarse = true; last += 4; } else last = k; }
+        rows.push(R.seg('imd', 'mtDensity', 'Tones to an octave', [{ v: 3, label: '3' }, { v: 6, label: '6' }, { v: 12, label: '12' }], 'imd_mtdensity',
+          (coarse ? 'The bins are too coarse here for the lowest tones to keep the spacing: they fall in equal steps. A larger FFT keeps it. ' : '')
+          + (I.mtDensity === 3 ? 'A third of an octave apart, the usual minimum for a sparse multitone.' : 'A ' + (I.mtDensity === 6 ? 'sixth' : 'twelfth') + ' of an octave apart: narrower gaps, each read with its neighbours’ noise bins.'), coarse ? 'warn' : ''));
+      }
       if (I.std === 'Multitone' && I.mode === 'Single') rows.push(R.seg('imd', 'mtExtra', 'Crosstalk and SNR', ['On', 'Off'], 'imd_multi', I.mtExtra === 'On' ? 'Three more blocks: each output alone, then nothing playing.' : 'The one block only.'));
       if (I.mode === 'Frequency') rows.push(R.inp('imd', 'fStart', 'From', 'Hz', 'imd_mode'), R.inp('imd', 'fStop', 'To', 'Hz', 'imd_mode'),
         R.sel('imd', 'fPts', 'Points', [{ v: 'ISO3', label: 'ISO, every 1/3 octave' }, { v: 'ISO', label: 'ISO, every 2/3 octave' }, { v: '1', label: '1 per octave' }, { v: '3', label: '3 per octave' }, { v: '6', label: '6 per octave' }], 'points', 'Points whose tones or products leave the band are left out.'),

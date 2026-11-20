@@ -719,6 +719,11 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         std = r.get("std")
         if std == "Multitone":
             both("TD+N" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB")
+            if r.get("tonesN"):
+                # imd.mtDensity: the tones as played (a run from before the setting played three to an octave), the band
+                # from the lowest tone to the highest
+                band = f", {_hz(r['f1'])} to {_hz(r['f2'])}" if r.get("f1") is not None and r.get("f2") is not None else ""
+                rows.append(["  tones played", f"{r['tonesN']}, {r.get('mtDensity') or 3} to an octave{band}", ""])
             if r.get("humInTdn") is not None:
                 # imd.mtHum: the hum counted in TD+N, the noise and the SNR, or left out of them; both TD+N figures given
                 rows.append(["  the hum in TD+N, the noise and the SNR", "counted" if r["humInTdn"] else "left out", ""])

@@ -26,8 +26,9 @@ limit, as the level sweep does at THD+N.
 
 Two more signals fill the band, more like music than two tones:
 
-  Multitone      31 tones about a third of an octave apart, 20 Hz to 20 kHz, equal in level, their phases by Newman's rule
-                 (crest factor 10-14 dB with the FFT size and rate; each run reports its own), each on a bin twice an odd
+  Multitone      31 tones about a third of an octave apart, 20 Hz to 20 kHz (or 61 or 121, six or twelve to an octave:
+                 imd.mtDensity), equal in level, their phases by Newman's rule
+                 (crest factor 10-15 dB with the FFT size, rate and density; each run reports its own), each on a bin twice an odd
                  number (2, 6, 10 ... ). A sum or difference of two such
                  bins is a multiple of 4: the second-order products land there; three of them land on bins twice an
                  odd number again, between the tones: the third-order products. No product of any order reaches an
@@ -68,7 +69,9 @@ PERIODIC = ("Multitone", "NPR")      # signals that repeat once per block, read 
 PERIODIC_SETTLE_S = 2.5              # and played at least this long before the block that is read (see acquire) ...
 PERIODIC_SETTLE_CAP_S = 8.0          # ... or the unit's own settling on the range, up to this
 BAND = (20.0, 20000.0)
-MULTI_TONES = 31
+MULTI_TONES = 31                     # Multitone at its default density, three tones to an octave over 20 Hz to 20 kHz
+MT_DENSITIES = (3, 6, 12)            # imd.mtDensity: tones to an octave; three, the default, is the usual minimum for a sparse multitone
+MT_OCTAVE_WORDS = {3: "a third", 6: "a sixth", 12: "a twelfth"}
 NPR_NOTCHES = (250.0, 1000.0, 4000.0)
 NPR_WIDTH = 1 / 6                    # octaves
 NPR_MAINS_BINS = 4                   # bins either side of a mains multiple left out of a notch's power
@@ -91,19 +94,42 @@ def _top(fs: int) -> float:
     return min(BAND[1], 0.45 * fs)
 
 
-def periodic_plan(std: str, fs: int, n: int) -> dict:
-    """The bins the signal fills, and for NPR the notches: {"bins", "notches": [[centre Hz, first bin, last bin]]}."""
+def mt_density(g: Optional[dict]) -> int:
+    """Multitone: the tones to an octave imd.mtDensity asks for (3, 6 or 12; 3 where unset, as a run from before the setting)."""
+    try:
+        d = int((g or {}).get("mtDensity", 3))
+    except (TypeError, ValueError):
+        return 3
+    return d if d in MT_DENSITIES else 3
+
+
+def mt_tone_count(fs: int, density: int = 3) -> int:
+    """How many tones the multitone's targets hold: `density` to an octave from 20 Hz to the top of the band, both ends
+    in (31 at three to an octave, 61 at six, 121 at twelve over 20 Hz to 20 kHz)."""
+    if density == 3:
+        return MULTI_TONES
+    return int(round(density * math.log2(_top(fs) / BAND[0]))) + 1
+
+
+def periodic_plan(std: str, fs: int, n: int, density: int = 3) -> dict:
+    """The bins the signal fills, and for NPR the notches: {"bins", "notches": [[centre Hz, first bin, last bin]]}.
+    Multitone: `density` tones to an octave (imd.mtDensity), also given as "density". Each tone is on a bin twice an odd
+    number, so two neighbours are 4 bins apart at the least: where the bins are coarser than the spacing asks (the low
+    end, on a small FFT or a high rate) the lowest tones fall in equal steps of 4 bins from the sixth bin up, and the
+    count stays."""
     hz = fs / n
     if std == "Multitone":
-        ks = []
-        for f in np.geomspace(BAND[0], _top(fs), MULTI_TONES):
+        ks, pushed = [], 0
+        for f in np.geomspace(BAND[0], _top(fs), mt_tone_count(fs, density)):
             k = 4 * int(round((f / hz - 2) / 4)) + 2      # twice an odd number: no product of any order lands on an odd bin
             k = max(k, 6)
             if not ks or k > ks[-1]:
                 ks.append(k)
             else:
                 ks.append(ks[-1] + 4)
-        return {"bins": ks, "notches": []}
+                pushed = ks[-1]
+        # "pushedTo": the highest tone the coarse bins put off its own target (0 with none)
+        return {"bins": ks, "notches": [], "density": int(density), "pushedTo": pushed}
     k0, k1 = int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz))
     notches = []
     out = np.ones(k1 + 1, dtype=bool)
@@ -935,19 +961,19 @@ def rms_ratio(g: dict, fs: int) -> float:
     would (NPR's notches on too short an FFT)."""
     std = g["std"]
     if std in PERIODIC or std in DIM:
-        return _signal_rms_ratio(std, int(fs), int(g["fft"]))
+        return _signal_rms_ratio(std, int(fs), int(g["fft"]), mt_density(g) if std == "Multitone" else 3)
     r = float(g["ratio"]) if std == "Custom" else STANDARDS[std][2]
     return math.sqrt(r * r + 1) / (r + 1)
 
 
 @functools.lru_cache(maxsize=16)
-def _signal_rms_ratio(std: str, fs: int, n: int) -> float:
+def _signal_rms_ratio(std: str, fs: int, n: int, density: int = 3) -> float:
     if std in DIM:
         f1, f2, _ = STANDARDS[std]
         fs = max(fs, DIM_MIN_RATE)                # a lower rate is refused before it plays: the figure at the least it takes
         unit, _ = dim_unit(fs, n, signals.bin_centred(f1, fs, n), signals.bin_centred(f2, fs, n), DIM[std])
     else:
-        unit, _ = periodic_wave(std, periodic_plan(std, fs, n), n)
+        unit, _ = periodic_wave(std, periodic_plan(std, fs, n, density), n)
     return float(np.sqrt(np.mean(np.asarray(unit) ** 2)) * math.sqrt(2) / signals.true_peak_of(unit))
 
 
@@ -1576,7 +1602,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     pplan, unit, unit_rms, crest = None, None, None, None
     pre_rolls: List[float] = []
     if std in PERIODIC:
-        pplan = periodic_plan(std, fs, n)
+        pplan = periodic_plan(std, fs, n, mt_density(g) if std == "Multitone" else 3)
         unit, unit_rms = periodic_wave(std, pplan, n)
         crest = 20 * math.log10(1.0 / float(np.sqrt(np.mean(unit ** 2))))
     if std not in PERIODIC and std not in DIM:
@@ -2150,12 +2176,26 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     checks += E.proof_checks(meta, unit, "imd")
     if std == "Multitone" and meta.get("plan") and raw.arrays["L"].shape[-1] > 0:
         bin_hz = fs / raw.arrays["L"].shape[-1]
-        if bin_hz > MAX_TONE_BIN_HZ:
-            checks.append({"level": "warn", "text": f"The bins are {bin_hz:.1f} Hz wide at this FFT size and rate, and the tones must sit on bins twice an odd number "
-                                                    f"({4 * bin_hz:.1f} Hz apart at the least, the lowest on the sixth bin): the lowest tones then fall in equal steps rather than a third of an "
-                                                    f"octave apart, the band starts at {meta['plan']['bins'][0] * bin_hz:.1f} Hz rather than 20 Hz, some targets share a bin, "
+        dens = int(meta["plan"].get("density") or 3)
+        # a tone the coarse bins put off its own target (a plan from before pushedTo was kept: by the bin width, as then)
+        coarse = meta["plan"]["pushedTo"] > 0 if "pushedTo" in meta["plan"] else bin_hz > MAX_TONE_BIN_HZ
+        if coarse:
+            # the FFT size that keeps the spacing at this rate (the smallest offered), or none of them
+            fit = next((m for m in SCHEMA["imd"]["fft"].choices if not periodic_plan("Multitone", fs, int(m), dens)["pushedTo"]), None)
+            if dens == 3:
+                how_fine = "1.5 Hz bins or finer, as 32k at 48 kHz gives."
+            elif fit:
+                how_fine = f"{fit // 1024}k at {W.hz(fs)}."
+            else:
+                how_fine = f"no FFT size offered does at {W.hz(fs)}: a lower rate does, or fewer tones to an octave."
+            ks = meta["plan"]["bins"]
+            pushed = meta["plan"].get("pushedTo") or 0
+            upto = f" up to {W.hz(pushed * bin_hz)}" if dens != 3 and pushed else ""
+            checks.append({"level": "warn", "text": f"The bins are {bin_hz:.{1 if bin_hz >= 1 else 2}f} Hz wide at this FFT size and rate, and the tones must sit on bins twice an odd number "
+                                                    f"({4 * bin_hz:.1f} Hz apart at the least, the lowest on the sixth bin): the lowest tones then fall in equal steps{upto} rather than {MT_OCTAVE_WORDS[dens]} of an "
+                                                    f"octave apart, the band starts at {ks[0] * bin_hz:.1f} Hz rather than 20 Hz, some targets share a bin, "
                                                     "and the response and the products read coarsely there. A larger FFT "
-                                                    "(or a lower rate) spaces them: 1.5 Hz bins or finer, as 32k at 48 kHz gives."})
+                                                    "(or a lower rate) spaces them: " + how_fine})
     mains = float((s.get("noise") or {}).get("mains") or 0.0)
     if std == "Multitone":
         said: Dict[str, List[str]] = {}
@@ -2232,6 +2272,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                        else "the 15 kHz sine" if how["kind"] == "DIM" else "the upper tone"),
             "summing": None if std in PERIODIC else SUM_TEXT["power" if how["sum"] == "am" and how["kind"] != "Sidebands" else how["sum"]],
             "crestDb": E.num(meta.get("crestDb"), 2), "tonesN": len(meta["plan"]["bins"]) if std == "Multitone" and meta.get("plan") else None,
+            "mtDensity": int(meta["plan"].get("density") or 3) if std == "Multitone" and meta.get("plan") else None,
             "humInTdn": how["hum_in"] if std == "Multitone" else None,
             "mode": "Single" if single else meta["mode"], "channelsPlayed": played, "drive": meta.get("drive"),
             "loadOhms": load or None, "level": steps[0]["dbv"] if steps else None, "steps": steps, "channels": chans,
