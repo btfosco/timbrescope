@@ -5200,7 +5200,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                  and np.isfinite(per[c]["fitted"])}
         ir_zero = {c: own + (round(found[c] - own) if c in found else 0) for c in "LR" if c in played}
         ref_lag = (round(found["L"] - found["R"]) if rel_ref and "L" in found and "R" in found else None)
-        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
+        # (its own name: `reads`, the inputs read, is what the unheard check below goes over)
+        ir, ir_reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
         for c in ir_zero:
             if rel_ref and c == "L":
                 # L over R: no time after the generator; how far after the signal reaches IN R the device answers
@@ -5214,7 +5215,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         ideal = M.impulse_response(stim, stim, fs, 0.0, None, taper=0.0)      # a perfect wire: the sweep's own leavings
         # the shape the sweep was played with, its cap too (left out, a capped curve's harmonics were corrected as if unlimited)
         meta_emph = {"emph": meta.get("emph") or "None", "emphTop": meta.get("emph_top") or "Unlimited"}
-        for c, r in reads.items():
+        for c, r in ir_reads.items():
             h_full = r.pop("_ungated")
             # against the device's gain as it was measured, before a calibration, a correction curve or a target curve
             # was taken out of the response (each of those moved every harmonic by its own gain)

@@ -501,6 +501,21 @@ def test_a_dead_left_input_against_the_right_reference_quotes_no_l_over_r_gain()
             assert any(t.startswith("IN L reads no signal") for t in texts), (method, dut, texts)
 
 
+def test_a_dead_left_input_against_the_right_reference_quotes_no_l_over_r_gain_when_only_the_right_output_plays():
+    """response-f02-b12-1: Right only playing, IN L on nothing (its output silent), the right input as the reference:
+    the log sweep's time views rebound the inputs read to those that played, so IN L was never found unheard and its
+    noise over the reference was quoted, 'L over R at 1 kHz: -110.41 dB'."""
+    for method in ("Chirp", "Noise", "Stepped"):
+        for dut in ("none", "device"):
+            raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
+                               {"IN L": None, "IN R": "OUT R±"},
+                               settings={"fr": {"method": method, "ppo": "3", "level": -10.0, "range": 6, "ref": "Right input"},
+                                         "path": {"chan": "Right"}, "session": {"dut": dut, "device": "x"}})
+            texts = [c["text"] for c in r["checks"]]
+            assert not any("L over R at 1 kHz" in t or "L over R reads" in t for t in texts), (method, dut, texts)
+            assert any(t.startswith("IN L reads no signal") for t in texts), (method, dut, texts)
+
+
 def test_level_and_distortion_says_a_dead_input_reads_no_signal_not_the_devices_gain():
     """response-f02-b12-2: both outputs playing, IN R on nothing: 'IN R: the device's gain at 1 kHz: -131.12 dB', its
     own noise against the generator quoted as a gain."""
