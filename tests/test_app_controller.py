@@ -4354,3 +4354,25 @@ def test_round_to_the_fft_changed_while_live_restarts_it_at_the_frequency_typed(
         c.live_stop()
     finally:
         c.shutdown()
+
+
+def test_a_live_tone_off_the_bins_is_resampled_as_a_run_reads_it(tmp_path):
+    """state2-16: live started with Round Off read the tone through the window (THD a dash) where a run resampled it."""
+    c = _on_loopback(tmp_path, realtime=16)
+    try:
+        c.patch_settings({"thd": {"freq": 1000.0, "level": -10.0, "fft": 32768, "avg": 8, "round": "Off",
+                                  "liveHop": "Every block"}})
+        run = finish(c, c.run("thd"))
+        assert run["state"] == "done"
+        ran = c.results("thd")["results"]
+        assert ran["fit"]["how"] == "Resampled" and ran["channels"]["L"]["thdFloor"] is not None
+        c.live_start("thd")
+        assert _until(lambda: c.live.seq >= 2 and len(c.live.blocks) == c.live.blocks.maxlen, 60)
+        res = _live_thd(c, 2, 60)
+        assert res["fit"]["how"] == "Resampled"
+        for k in ("thd", "thdFloor", "thdn"):         # THD a figure or a bound below the floor, as the run reads it
+            a_, b_ = res["channels"]["L"][k], ran["channels"]["L"][k]
+            assert (a_ is None) == (b_ is None) and (a_ is None or abs(a_ - b_) < 1.0), (k, a_, b_)
+        c.live_stop()
+    finally:
+        c.shutdown()

@@ -703,7 +703,9 @@ class LiveBench:
                              "overloaded": clipped > 0, "overloaded_blocks": clipped,
                              "fft": len(blk.left), "avg": len(self.blocks), "block_starts": [b[2] for b in self.blocks],
                              "phase0": self.blocks[0][3], "out_wiring": blk.output_wiring, "in_wiring": blk.input_wiring,
-                             "drive": self.drive, "load_ohms": E.load_ohms(self.settings)}
+                             "drive": self.drive, "load_ohms": E.load_ohms(self.settings),
+                             # a tone played as typed (Round to the FFT Off) falls between bins: read by resampling it, as a run is
+                             "exact": bool(blk.tone_hz is not None and not getattr(session, "round_to_bin", True))}
                 try:
                     res = self.analyse(self.ctl.settings)
                 except Exception as e:
