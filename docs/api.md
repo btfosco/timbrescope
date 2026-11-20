@@ -2042,7 +2042,7 @@ level): the second plays only the tones the first kept, and a tone the second le
 `shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
 peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output, from a sine probe of the
 gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
-is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %), `lfCornerHz` (from the tilt, as below; on a drooping top the overshoot is read against an exponential fitted to it; several low corners read about their sum), `topRises`,
+is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %, of the step between the tops' levels where the edge leaves and meets them, so a drooping top's sag is not read as the edge; null where a crossing isn't found near the edge), `lfCornerHz` (from the tilt, as below; on a drooping top the overshoot is read against an exponential fitted to it; several low corners read about their sum), `topRises`,
 `overshootPct`, `undershootPct` (against the flat top's own line, fitted from where the output has settled, `fitFrom`
 as a fraction of the half period, and read over the whole half period), `ringKhz` and `settleUs` (to 1 %; null with
 `settleBeyondUs`, the half period, and `settled` false when the output was still outside 1 % at the next edge: tilt

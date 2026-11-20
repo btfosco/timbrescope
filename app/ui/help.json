@@ -1049,7 +1049,7 @@
   "wave_rise": {
    "title": "Rise time",
    "paras": [
-    "10 % to 90 % of the step, rising (and falling underneath). A device’s bandwidth is about 0.35 ÷ its rise time: 7 µs is 50 kHz. It can’t read faster than the stimulus’s own edge, shown underneath."
+    "10 % to 90 % of the step, rising (and falling underneath), the step taken between the tops where the edge leaves and meets them, so a top that droops is not read as the edge. A device’s bandwidth is about 0.35 ÷ its rise time: 7 µs is 50 kHz. It can’t read faster than the stimulus’s own edge, shown underneath."
    ]
   },
   "wave_over": {

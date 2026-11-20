@@ -226,3 +226,40 @@ def test_the_period_view_scales_the_stimulus_by_the_flat_tops_gain():
     dashed = [ln for ln in ax.lines if ln.get_linestyle() == "--"][0]
     top = max(dashed.get_ydata())
     assert top == pytest.approx(g["stimScale"] * max(g["stim"]), rel=1e-3) and top < 0.8 * max(g["L"])
+
+
+def test_a_drooping_top_is_not_read_as_the_edge():
+    """A 10 Hz square through a 2 Hz low corner (57.6 % tilt) read 'rise 6912.1 µs' for a 47 µs edge: the 10 % level was
+    taken off the drooping bottom's middle, which the droop crosses far back from the edge. The levels are now the tops'
+    where the edge meets them, and the crossings are looked for near the edge."""
+    from qa403.dut import HighPass
+    s = ST.defaults()
+    s["wave"].update(shape="Square", freq=10.0, drive="Generator", vpp=1.0, fft=65536, avg=4)
+    read = {}
+    for hp in (None, 2.0):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_hp=None if hp is None else HighPass(hp))
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        read[hp] = r
+        edge = r["stimulus"]["riseUs"]
+        assert edge == pytest.approx(47.1, rel=0.02)
+        for c in "LR":
+            ch = r["channels"][c]
+            assert ch["riseUs"] == pytest.approx(edge, rel=0.1), (hp, c, ch["riseUs"])
+            assert ch["fallUs"] == pytest.approx(edge, rel=0.1), (hp, c, ch["fallUs"])
+    for c in "LR":
+        assert read[2.0]["channels"][c]["tiltPct"] == pytest.approx(57.6, abs=0.5)
+        assert read[2.0]["channels"][c]["lfCornerHz"] == pytest.approx(2.0, rel=0.04)
+        assert read[2.0]["channels"][c]["overshootPct"] < 0.5
+        assert abs(read[None]["channels"][c]["tiltPct"]) < 0.1
+
+
+def test_an_edge_slower_than_its_window_reads_a_dash():
+    """A crossing looked for only near the edge: where it isn't there, the time is a dash, never a far-off crossing."""
+    y, T = period_through("Square", 10, 48000, 65536, lambda f: 1 / (1 + 1j * f / 200.0))   # a 1.75 ms edge
+    M = len(y)
+    lo, hi = float(y.min()), float(y.max())
+    assert W._edge_time(y, lo, hi, M // 8, True, 5) is None
+    assert W._edge_time(y, lo, hi, M // 8, True, M // 5) * T / M == pytest.approx(2.2 / (2 * math.pi * 200.0), rel=0.05)
