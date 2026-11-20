@@ -272,8 +272,10 @@ MT_HUM_FALSE = 0.001             # Multitone: a mains multiple is taken for a hu
                                  # often, every multiple tested counted together
 MT_HUM_NEAR = 3                  # the usable bins either side of a multiple read to find its line
 MT_HUM_FIT = 64                  # and those either side of a line its fit reads: the rectangular window's skirt reaches far
-MT_HUM_PIN_DB = 3.0              # a line, or the hum's total, whose level the fit leaves wider than this either way (two
-                                 # standard deviations, dB) isn't given: its level is not known
+MT_HUM_PIN_DB = 2.0              # a line, or the hum's total, whose level the fit leaves wider than this either way (two
+                                 # standard deviations, dB) isn't given: its level is not known (wider, the fit's linear
+                                 # estimate no longer holds: the demo single-ended amp on 32768 points read 2.8 to 3.2 dB
+                                 # low against a stated 2.3 to 2.5 dB, in 4 of 6 runs; those within 1.4 dB held)
 MT_HUM_UNSURE = 0.05             # a bin is left out where the fit's variance there is over this fraction of the noise's
 
 

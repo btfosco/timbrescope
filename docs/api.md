@@ -2609,10 +2609,10 @@ measurements, every multiple counted) is fitted by least squares with the rectan
 frequency searched within 0.5 Hz times the multiple (on a grid of a quarter bin, the deepest dip then refined: the fit's cost has a dip about every 2 bins); `dbv` the lines' total (dBV, null when none stands clear), `db`
 against the tones' total, `pm` the fit's own uncertainty of `dbv` (dB, two standard deviations: from the odd bins alone a
 line's frequency and level go together), `lines` each line's fitted frequency and level. A line within a few hundredths
-of a bin of an even bin falls almost wholly on it, and the odd bins hardly see it: where its own level is wider than 3 dB
+of a bin of an even bin falls almost wholly on it, and the odd bins hardly see it: where its own level is wider than 2 dB
 either way (two standard deviations) its `dbv` is null and its power is taken as between nothing and twice what the bins
 within 2 of it hold (the other lines taken off), the middle of that counted and its half-range added to `pm`. Where `pm`
-would then be over 3 dB, `unread` is true: `dbv`, `db` and `pm` are null, and so are `noise` and `noiseDbv` with the hum
+would then be over 2 dB, `unread` is true: `dbv`, `db` and `pm` are null, and so are `noise` and `noiseDbv` with the hum
 counted, and the `tdn` and `noise` of the stretch holding such a line; `imd` (with the hum) is then the gaps' mean power
 as they are, the hum in them, and a check says so. The few bins beside a line
 where the fit's variance is over 5 % of the noise's are left out of every figure; a stretch that loses product bins that way has `td` null, `even` or `odd` null where it lost bins of that kind, and `hum: true` (its products are summed over the bins they land on, so those on the bins left out would be lost). `humLeft [{hz, lo, hi}]`: lines that
