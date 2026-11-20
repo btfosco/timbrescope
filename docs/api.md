@@ -2100,10 +2100,13 @@ phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, rFigures, x, lH, cF, xBoun
 not in it"), never the end's value. `at1k` is the part there as a resistance `r` in series with a reactance `x` (ohms),
 given as an inductance `lH` (henries) or a capacitance `cF` (farads) by its sign only where it stands clear of its own
 noise: `x` is a quadratic in log frequency fitted to the finest curve's points within a twelfth of an octave either
-side (a local curve, not a model of the part, so a resonance near 1 kHz reads true). Where the curve's end cuts that
+side (a local curve, not a model of the part, so a resonance near 1 kHz, with points either side of it, reads true). Where the curve's end cuts that
 span, as when 1 kHz is read at its end, the points reach a sixth of an octave in from it, and since a quadratic read
 so near one end of its points is as far off as the curve departs from one there, `x` is then a cubic over the same
-points, its standard error taking in how far the quadratic reads from it; the finest curve then reaches as far as the
+points, its standard error taking in how far the quadratic reads from it and how far the cubic misses the two points
+nearest 1 kHz (through a resonance at the curve's start the cubic and the quadratic were both 2.2 Ω off, a tenth of
+an ohm apart, and "400 µH" was named for 756 µH; the points themselves lie within their noise of the curve, so how
+far the cubic misses them is how far it is off there); the finest curve then reaches as far as the
 graph's curve does, so the fit is read among its points, never carried past them (carried 1/64 octave past its last
 point it named a tank's 10.8 µF "6.4 µF"). `x` must be more than 4 standard
 errors of that fit from zero (a resistor names neither in under 0.1 % of runs). Otherwise `lH` and
@@ -2289,7 +2292,15 @@ cyclesPeriod, downDb, cyclesBefore, steps, waveform {dt, t0, L, R}}` (`cyclesPer
 the cycles 20 dB down that played before the burst in each acquisition; `hz` the frequency both searches played;
 `deviceDelayMs` how much later than the analyzer's own delay the burst came back, the device's own, null where no burst
 was found; a burst with no 20 dB step to be found in it is not read, and counts as over the target in the search) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
-headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
+headroomDb}`, `headroomDb` being the burst's output over the steady one's, with the steady point's `why`, `bound` and
+the rest. The burst's THD is its harmonics' bins as they are, noise and all; its floor is that noise (for each harmonic
+the median of the bins between it and its neighbours, summed), and where the floor lies over the target and the THD read,
+that noise taken off, is no more than the floor, the burst is under its floor as the steady search's step is (a bound,
+under the target as the search goes, and the channel blind there), so the burst search keeps the steady search's holds:
+it stops climbing on a floor alone (`thd floor`), the other channel's search goes no higher than that stop (`held`),
+and a channel on its floor alone goes no further than one 3 dB step past where the other crossed (`held`, with
+`heldPast`); the run's `burst_stops`, `burst_floor_stops` (`{L?: dBV}`) and `burst_held_past` (`{L?: [channel, dBV]}`)
+record them (a run kept before has none: its burst was judged by THD as read). No verdict.
 
 With `maxout.confirm` "On", the level found at each frequency is played again, held (`maxout.hold`, 5 s at least),
 and read: `confirms` lists `{f, level, holdS, dropDb {L, R}, metricAgain {L, R}}` (the fall in the fundamental, dB, and
