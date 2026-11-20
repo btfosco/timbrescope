@@ -370,6 +370,15 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                                                 "thdnorm": "THD normalised to the response (solid), as measured (dashed)",
                                                 "evenodd": "even harmonics (solid) and odd (dashed)",
                                                 "hnorm": "H2 (solid) and H3 (dashed), normalised to the response"}[view]
+        ext = results.get("outside")
+        if ext:                                        # no generator: each tone's level against the reference tone, and no phase
+            ref = W.hz(float((ext.get("ref") or {}).get("hz") or 1000.0))
+            if view == "gain":
+                title = f"Stepped frequency sweep · response against the tone at {ref}"
+                ax.set_ylabel(f"dB against {ref}")
+            elif view == "phase":
+                ax.text(0.5, 0.5, "An outside source has no phase: the analyzer played nothing to measure against", transform=ax.transAxes,
+                        ha="center", va="center", color=t["muted"], fontsize=9)
     elif m == "imp":
         g = results["graph"]
         f = g["f"]

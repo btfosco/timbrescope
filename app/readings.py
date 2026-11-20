@@ -934,6 +934,11 @@ def recipe_rows(rec: dict, recipe_run: Optional[dict] = None) -> list:
     return out
 
 
+def _csv_hz(f) -> str:
+    """A frequency in words for a CSV cell: W.hz with a plain minus."""
+    return W.hz(float(f)).replace(W.MINUS, "-")
+
+
 def _size_row(m: str, g: dict) -> tuple:
     """(label, value) of the size the run was read with, by the setting's own name (FFT size, FFT size per step, Length,
     Block): the first of them that applies to the run's settings (a stepped response has none); (None, None) else."""
@@ -1017,12 +1022,16 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
         w.writerows(readings_rows(m, r, g))
         w.writerow([])
         if m in ("tvf", "tvl"):
+            # an outside source: the analyzer played nothing, so nothing is known of the level at the device's input
+            # (the cell is left empty) and the "gain" is each tone's level against the reference tone
+            ext = r.get("outside")
+            gain = f"level against the tone at {_csv_hz((ext.get('ref') or {}).get('hz') or 1000.0)} dB" if ext else "gain dB"
             w.writerow(["step", "set", "frequency Hz", "level at its input dBV", "target at output dBV", "input range"] +
-                       [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", "gain dB", "phase deg", "THD dB",
+                       [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", gain, "phase deg", "THD dB",
                                                            "THD+N dB", "SNR dB", "even dB", "odd dB",
                                                            "floor, generator off dB")])
             for i, st in enumerate(r["steps"], 1):
-                row = [i, st["set"], st["f"], st["dbv"], st.get("target"), st["inputRange"]]
+                row = [i, st["set"], st["f"], None if ext else st["dbv"], st.get("target"), st["inputRange"]]
                 for c in "LR":
                     x = st[c] or {}
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("gain"), x.get("phase"), x.get("thd"),

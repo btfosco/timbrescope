@@ -203,3 +203,31 @@ def test_back_to_back_tones_are_cut_where_the_next_begins():
     held = listen(program([1000], secs=3.0), need=32768)
     assert len(held.steps) == 1 and not held.steps[0]["cut"]
     assert held.steps[0]["start"] + 32768 + int(O.DETECT_S * FS) <= int(3.5 * FS)
+
+
+def test_an_outside_source_s_csv_and_gain_graph_say_what_each_tone_is_against(tmp_path):
+    """Audit reports2-5: nothing is known of the level at the device's input (the analyzer played nothing), so the CSV
+    leaves that cell empty, and the level against the tone at 1 kHz is headed so, not "gain"; the report's graph too."""
+    import csv
+    from app.readings import write_csv
+    s = ST.validate_patch(ST.defaults(), {"tvf": {"source": "Outside source", "range": 6, "fft": 32768}})
+    raw = E.acquire_tvf(E.Ctx(_QA(program([1000, 100, 10000], a=0.3)), s))
+    r = E.analyse_tvf(raw, s)
+    write_csv(tmp_path / "o.csv", "tvf", {"id": "r0001", "created": "now", "results": r, "settings": s})
+    rows = list(csv.reader(open(tmp_path / "o.csv", encoding="utf-8")))
+    k = next(i for i, row in enumerate(rows) if row and row[0] == "step")
+    head, steps = rows[k], rows[k + 1:k + 4]
+    assert "L level against the tone at 1 kHz dB" in head and "L gain dB" not in head
+    i = head.index("level at its input dBV")
+    assert [row[i] for row in steps] == ["", "", ""]
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+    from app import plots
+    fig, ax = plt.subplots()
+    plots.draw(ax, "tvf", r, s, view="gain")
+    assert ax.get_ylabel() == "dB against 1 kHz" and ax.get_title(loc="left") == "Stepped frequency sweep · response against the tone at 1 kHz"
+    plt.close(fig)
+    fig, ax = plt.subplots()
+    plots.draw(ax, "tvf", r, s, view="phase")
+    assert any("An outside source has no phase" in t.get_text() for t in ax.texts)
+    plt.close(fig)
