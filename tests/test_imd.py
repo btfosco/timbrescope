@@ -1635,6 +1635,36 @@ def test_an_npr_bound_is_graded_only_where_it_settles_the_limit():
     assert any(ch["level"] == "warn" and "only known to be at least" in ch["text"] for ch in r["checks"])
 
 
+def test_an_npr_sweep_s_worst_made_of_bounds_is_graded_only_where_it_settles_the_limit():
+    """gate-b9-n1-again: in a level sweep every step's worst notch held a hum line (imdAtMost), yet 'Worst IMD' read a
+    plain '-46.0 dB' and failed an 80 dB limit (and a rule 'Worst IMD at most -80') as though it were the figure. The
+    worst is at most that: it reads '<', passes where it already meets the limit, and is otherwise not graded, with a
+    check saying why."""
+    from app import limits as LM
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, hum=[(245.0, 10 ** (-80 / 20))])
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": {"std": "NPR", "fft": 32768, "mode": "Sweep", "from": -10.0, "to": 0.0, "step": 5.0},
+                                          "noise": {"mains": 60.0}, "limits": {"on": True, "imd": -80.0}})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert all(st[c]["imdAtMost"] for st in r["steps"] for c in "LR")
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["worstAtMost"] and ch["worstSeen"] is None and ch["best"] is None and ch["bestAtMost"]
+        v, why = E.imd_judged(r, c, -80.0)
+        assert v is None and why.startswith(f"{c}: a hum line fills the worst notch at the sweep's worst step")
+    assert E.verdict("imd", r, {"imd": -80.0}) is None
+    assert E.verdict("imd", r, {"imd": -40.0})["pass"]
+    assert any(ch["level"] == "warn" and "only known to be at most" in ch["text"] for ch in r["checks"])
+    assert r["summary"].startswith("NPR IMD < ") and " / < " in r["summary"]
+    rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
+    assert all(v.startswith("< ") and v.endswith("a hum line in a notch") for v in rows["Worst IMD"] + rows["Best IMD"])
+    rule = lambda hi: [{"meas": "imd", "reading": "Worst IMD", "channel": "LR", "min": None, "max": hi, "margin": 0.0}]
+    assert LM.grade_rules("imd", r, rule(-80.0))[0]["state"] == "not read"
+    assert LM.grade_rules("imd", r, rule(-40.0))[0]["state"] == "pass"
+
+
 def test_npr_small_notches_on_a_clean_device_say_no_hum_line_and_no_false_bound():
     """imd-07-b9-1: at 192 kHz on 32k the 250 Hz notch is 5 bins, one clear of the 240 Hz multiple: on a clean device
     the 10 dB test passed on noise (one run in seven), and a check said a hum line filled the notch with 'at least 143.8

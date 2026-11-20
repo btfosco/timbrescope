@@ -715,9 +715,10 @@
         };
         const top = (c) => (ok(C[c].worstMax) ? C[c].worstMax : C[c].unseenBound);      // the most any step can be
         return [
-          tile('Worst IMD', 'imd_ratio', lr((c) => val(C[c].worst, top(c)), (c) => pctOf(C[c].worst) + (across && C[c].worstAt ? ' at ' + QA.hzShort(C[c].worstAt) : '') + (ok(top(c)) && top(c) - C[c].worst >= 0.5 ? ' · with what is under the noise: < ' + QA.pct(top(c)) : ''), v), res ? res.std + ' · across ' + res.steps.length + (across ? ' frequencies' : ' levels') : 'Run to measure', { verdict: v }),
+          // NPR: a hum line fills a notch at the worst step: the worst is at most that (worstAtMost)
+          tile('Worst IMD', 'imd_ratio', lr((c) => (C[c].worstAtMost && ok(C[c].worst) ? [lt(outward(C[c].worst, 1, true), 1), 'dB', 'a hum line in a notch · ' + QA.pct(C[c].worst)] : val(C[c].worst, top(c))), (c) => pctOf(C[c].worst) + (across && C[c].worstAt ? ' at ' + QA.hzShort(C[c].worstAt) : '') + (ok(top(c)) && top(c) - C[c].worst >= 0.5 ? ' · with what is under the noise: < ' + QA.pct(top(c)) : ''), v), res ? res.std + ' · across ' + res.steps.length + (across ? ' frequencies' : ' levels') : 'Run to measure', { verdict: v }),
           // a figure only where every step read one with nothing that matters under the noise; else under bestUnder
-          tile('Best IMD', 'imd_ratio', lr((c) => (ok(C[c].best) ? [m(C[c].best, 1), 'dB'] : ok(C[c].bestUnder) ? [lt(outward(C[c].bestUnder, 1, true), 1), 'dB', 'some products under the noise · ' + QA.pct(C[c].bestUnder)] : [DASH, '', BELOW]), (c) => pctOf(C[c].best))),
+          tile('Best IMD', 'imd_ratio', lr((c) => (ok(C[c].best) ? [m(C[c].best, 1), 'dB'] : ok(C[c].bestUnder) ? [lt(outward(C[c].bestUnder, 1, true), 1), 'dB', (C[c].bestAtMost ? 'a hum line in a notch · ' : 'some products under the noise · ') + QA.pct(C[c].bestUnder)] : [DASH, '', BELOW]), (c) => pctOf(C[c].best))),
           ...(across ? [] : [tile('Where IMD reaches 1 %', 'imd_ratio', lr(at1pct))]),
           tile('At the last step', 'imd_ratio', lr((c) => reading(C[c]), (c) => 'd2 ' + order(c, '2', C[c].d2, 1) + ' · d3 ' + order(c, '3', C[c].d3, 1)), res && res.stopped ? 'Stopped early' : ''),
           retakeTile(res, across ? 'Hz' : 'dBV'),

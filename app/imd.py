@@ -2336,11 +2336,22 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # below the noise
         tops = [step_top(st[c]) for st in every]
         chans[c]["worstMax"] = max(tops) if tops and all(t is not None for t in tops) else None
+        # NPR: a step whose worst notch a hum line fills is a bound, its IMD (-NPR) at most its figure: the worst is then
+        # at most the largest such figure, and at least the largest figure read (worstSeen, null with none); a sweep's
+        # worst of '-59.0 dB' made of such bounds failed an 80 dB limit though the device may well pass it
+        bounds = [st[c]["imd"] for st in rows if st[c].get("imdAtMost")]
+        seen = [st[c]["imd"] for st in rows if not st[c].get("imdAtMost")]
+        chans[c]["worstAtMost"] = bool(bounds and (not seen or max(bounds) > max(seen)))
+        chans[c]["worstSeen"] = max(seen) if seen else None
         if not all(st[c]["imd"] is not None and not is_range(st[c]) for st in every):
             chans[c]["best"] = None
             chans[c]["bestUnder"] = min((t for t in tops if t is not None), default=None)
         else:
             chans[c]["bestUnder"] = None
+        chans[c]["bestAtMost"] = False
+        if bounds and chans[c]["best"] is not None and chans[c]["best"] >= min(bounds):
+            # (and the best: at most the least such bound, where that is the least read: bestAtMost)
+            chans[c]["best"], chans[c]["bestUnder"], chans[c]["bestAtMost"] = None, min(bounds), True
         if meta["mode"] == "Frequency" and rows:
             wst = max(rows, key=lambda st: st[c]["imd"])
             chans[c]["worstAt"] = wst.get("f")
@@ -2374,6 +2385,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         seen, the most the steps can be beside it (worstMax: a step below the noise, or the products under the noise in
         a step read) where that stands RANGE_DB or more over the worst read."""
         v, ub = ch["worst"], ch.get("worstMax") if ch.get("worstMax") is not None else ch.get("unseenBound")
+        if v is not None and ch.get("worstAtMost"):
+            return "< " + W.pct_of_db(v)                  # NPR: a hum line fills the worst step's notch
         if v is None:
             return pct(None, ub)
         return pct(v) + (f" (< {W.pct_of_db(ub)} with what is under the noise)" if ub is not None and ub - v >= RANGE_DB else "")

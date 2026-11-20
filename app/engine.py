@@ -6600,7 +6600,8 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
     worstMax): graded by the top where that is under the limit, by the seen sum where that is over it, and left
     ungraded where the limit lies between, with words saying so. A sweep read all below the noise stays ungraded. An NPR
     a hum line fills (nprAtLeast: the IMD at most its figure) passes where that is under the limit and is ungraded
-    where it is over."""
+    where it is over; so does an NPR sweep whose worst is such a bound (worstAtMost), but that it fails where a step read
+    as a figure (worstSeen) is already over the limit."""
     r = ((results or {}).get("channels") or {}).get(c) or {}
     single = results.get("mode") == "Single"
     lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
@@ -6612,6 +6613,14 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
             return lo, None
         return None, (f"{c}: a hum line fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
                       f"it reaches the {-lim:g} dB limit can't be told, so {c} is not graded.")
+    if not single and r.get("worstAtMost") and lo is not None:
+        # an NPR sweep whose worst step is such a bound: the worst IMD at most its figure, at least the worst figure read
+        if lo <= lim:
+            return lo, None
+        if r.get("worstSeen") is not None and r["worstSeen"] > lim:
+            return r["worstSeen"], None
+        return None, (f"{c}: a hum line fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
+                      f"{lo:.1f} dB: whether the worst reaches the {lim:g} dB limit can't be told, so {c} is not graded.")
     if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
         return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
     up = math.ceil(hi * 10 - 1e-9) / 10
