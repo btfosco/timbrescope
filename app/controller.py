@@ -1445,6 +1445,8 @@ class Controller:
                     kept.append(entry)
                 elif left:
                     kept.append(self._undo_entry(left, {g: dict(kv) for g, kv in entry["patch"].items()}))
+                    if ("limits", "noise") in left and "noiseLimitAs" in entry:     # what the limit was set as goes with it
+                        kept[-1]["noiseLimitAs"] = entry["noiseLimitAs"]
             stack[:] = kept
 
     def _mark_recipe_set(self, patch: dict) -> None:
@@ -1481,8 +1483,11 @@ class Controller:
             entry = src.pop()
             keys = [(g, k) for g, kv in entry["patch"].items() for k in kv]
             other = self._undo_entry(keys, self.settings)            # the way back from where this step lands
+            if ("limits", "noise") in keys:            # and what the noise limit there was set as (a floor or a ceiling)
+                self._noise_limit_as()
+                other["noiseLimitAs"] = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
             try:
-                r = self.patch_settings(entry["patch"], record=False)
+                r = self.patch_settings(entry["patch"], record=False, limit_as=entry.get("noiseLimitAs"))
             except ApiError as e:
                 raise ApiError(409, "cannot_undo", f"That change can't be {'undone' if back else 'made again'} as things stand: {e}")
             dst.append(other)
@@ -1516,7 +1521,7 @@ class Controller:
             return {"settings": self.get_settings(), "changes": self.all_changes(), "changed": 0}
         return dict(self.patch_settings(patch), changed=sum(len(v) for v in patch.values()))
 
-    def patch_settings(self, patch: dict, record: bool = True) -> dict:
+    def patch_settings(self, patch: dict, record: bool = True, limit_as: Optional[dict] = None) -> dict:
         with self.lock:
             rate = self.qa.sample_rate if self.qa is not None else None
             asked = patch.get("analyzer") if isinstance(patch, dict) and isinstance(patch.get("analyzer"), dict) else {}
@@ -1577,8 +1582,10 @@ class Controller:
                     self.error = "Live stopped: " + stop_reason
             by_recipe = self._setting_for is not None
             touched = self._undo_keys(old, new) if record and not by_recipe else []
+            limit_was = None
             if not by_recipe:                          # what the noise limit was set as, before a grade switched by hand
                 self._noise_limit_as()
+                limit_was = dict((self.session.data if self.session is not None else self._no_project)["noiseLimitAs"])
             self._demo_withdraw(old, new)
             self.settings = new
             if self.hookup is not None and self.hookup_key_of(new) != self.hookup["key"]:
@@ -1590,9 +1597,15 @@ class Controller:
                     self._log("hookup", f"Hookup confirmation lapsed: {self._hookup_changed_words(old, new)}. "
                                         "Confirm it again before anything plays.")
             if not by_recipe and isinstance(patch, dict) and isinstance(patch.get("limits"), dict) and "noise" in patch["limits"]:
-                self._noise_limit_as(retag=True)       # set by hand: as the page now grades
+                if isinstance(limit_as, dict) and limit_as.get("limit") == new["limits"].get("noise"):
+                    # Undo or Redo putting a limit back: as it was set then, not as the page grades now
+                    (self.session.data if self.session is not None else self._no_project)["noiseLimitAs"] = dict(limit_as)
+                else:
+                    self._noise_limit_as(retag=True)   # set by hand: as the page now grades
             if touched:                                # one step for Undo: the values these settings had
                 self._undo.append(self._undo_entry(touched, old))
+                if ("limits", "noise") in touched and limit_was is not None:
+                    self._undo[-1]["noiseLimitAs"] = limit_was      # and what the noise limit was set as
                 del self._undo[:-self.UNDO_DEPTH]
                 self._redo.clear()
             if by_recipe:                              # a recipe's step: said on the page, and not a step for Undo
@@ -1717,7 +1730,7 @@ class Controller:
 
     def _noise_limit_as(self, retag: bool = False, save: bool = False) -> bool:
         """What the project's noise limit was set as (the lock held): True a level in dBV, False an S/N floor in dB. It is
-        the Noise & hum page's grade when the limit was last set, by hand (Undo too), or by a recipe's step (its own limit,
+        the Noise & hum page's grade when the limit was last set, by hand (Undo and Redo put back what the limit they put back was set as), or by a recipe's step (its own limit,
         or its saved setup's: as the step grades), kept in the project (`noiseLimitAs`) so it holds across runs and a
         grade switched since, by hand or by a step. `retag`: set now, as the page grades now. A limit the project holds
         no record of (one made before it was kept, or changed some other way) is read as the page grades when first
@@ -8026,6 +8039,10 @@ class Controller:
         self._stop_live_and_idle(None)
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
         a_old = dict(self.settings["analyzer"])
+        if sess is None and self.session is not None:
+            # closed: the settings stay on, and with them what the noise limit was set as (a floor or a ceiling)
+            self._noise_limit_as()
+            self._no_project["noiseLimitAs"] = dict(self.session.data["noiseLimitAs"])
         self.session = sess
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
         left = []
