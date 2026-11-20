@@ -227,7 +227,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         for c in "LR":
             ch = r["channels"].get(c)
             if ch:
-                for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made"):
+                for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made"):
                     ch[k] = None
                 ch["harmonics"] = []
         r["summary"] = f"Played {meta['text']} at {level_text(r['signal'])} for {meta.get('played_s', 0):g} s · back " + " / ".join(
