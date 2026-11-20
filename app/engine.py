@@ -5574,19 +5574,26 @@ def proof_checks(meta: dict, unit: str = "Hz", meas: str = "") -> List[dict]:
 
 def louder_checks(meta: dict, mains: float, unit: str = "Hz") -> List[dict]:
     """A stepped sweep's kept steps whose tone was heard and held under a stronger line (meta's louder, from the sweep's
-    proof): an ok check naming the loudest such line; and a warning where the lines sit on the other mains frequency's
-    multiples and not the project's (50 Hz hum with Mains set to 60, or the reverse), whose hum is then not set aside."""
+    proof): an ok check naming the loudest such line, with the tone's level on the same input beside it; and a warning
+    where the lines sit on the other mains frequency's multiples and not the project's (50 Hz hum with Mains set to 60,
+    or the reverse), whose hum is then not set aside. A level sweep's steps are named as the page's
+    axis and the retake notes name them: where the level was set at the output, by the output each step aimed at."""
     lou = [x for x in (meta.get("louder") or []) if isinstance(x, dict) and x.get("hz") is not None]
     if not lou:
         return []
     key = (lambda x: round(float(x["dbv"]), 4)) if unit == "dBV" else (lambda x: round(float(x["f"]), 3))
     pts = sorted({key(x) for x in lou})
     top = max(lou, key=lambda x: x["lineDbv"])
+    if unit == "dBV":
+        # by the output aimed at where the drive is in volts or watts, else the level at the device (retake_points' words)
+        pts = W.retake_points({"drive": meta.get("drive"), "steps": meta.get("steps"), "retaken": pts}, "dBV")[0]
     where_ = W.where(pts, unit, 3)
+    tone = (f", where the tone read {float(top['toneDbv']):.1f} dBV" if isinstance(top.get("toneDbv"), (int, float))
+            and math.isfinite(top["toneDbv"]) else "")
     checks = [{"level": "ok", "text": W.minus(
         f"At {len(pts)} step{'' if len(pts) == 1 else 's'} ({where_}) another line was stronger than the tone, at its "
-        f"strongest {W.hz(top['hz'])} ({top['lineDbv']:.1f} dBV on IN {top['input']}); the tone was still heard clear of "
-        "the noise beside it, read and kept.")}]
+        f"strongest {W.hz(top['hz'])} ({top['lineDbv']:.1f} dBV on IN {top['input']}{tone}); the tone was still heard clear "
+        "of the noise beside it, read and kept.")}]
     other = OTHER_NOMINAL.get(float(mains))
 
     def on(hz_: float, m: float, b: float) -> bool:

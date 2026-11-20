@@ -1979,10 +1979,12 @@ tone expected under the quiet, or with nothing to expect and not heard, is kept 
 standing clear of the noise beside it, is the tone played before (a stale block); a tone expected over the quiet
 fails where another line, clear of the noise, is the strongest and it isn't heard. A tone heard clear of the noise holds
 whatever else is stronger (hum at the other mains frequency, a supply's whine): the point is kept, and an `ok` check
-names the points and the strongest such line ("At 4 steps (−80 dBV, −75 dBV, −70 dBV, …) another line was stronger
-than the tone, at its strongest 49.8 Hz (−60.0 dBV on IN L); ..."), in `tvf`, `tvl` and `fr` stepped; where such a line
-lies within a bin of one of the other mains frequency's first 20 multiples (50 Hz with `noise.mains` 60, or the
-reverse) and not the project's, a `warn` check says so and asks for Mains to be set. The check reads the spectrum the
+names the points and the strongest such line, with the tone's level on the same input beside it ("At 4 steps (−80 dBV,
+−75 dBV, −70 dBV, …) another line was stronger than the tone, at its strongest 49.8 Hz (−60.0 dBV on IN L, where the
+tone read −80.0 dBV); ..."), in `tvf`, `tvl` and `fr` stepped; a level sweep's points are named as its axis names them,
+by the output each aimed at where the level was set at the output ("100 µV, 316 µV"). Where such a line lies within a
+bin of one of the other mains frequency's first 20 multiples (50 Hz with `noise.mains` 60, or the reverse) and not the
+project's, a `warn` check says so and asks for Mains to be set. The check reads the spectrum the
 point is analysed from; nothing more is recorded when it passes. A point that fails is recorded once more, its tone
 played 0.5 s longer first (or the dwell again, where longer). It is kept if the second block holds its tone, or if both
 blocks held the tone, failing only on its level or on how clear it stood, and read it within 1 dB of each other: a
