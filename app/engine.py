@@ -4863,8 +4863,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     per = {}
     gate = None
     played = meta.get("channels") or "LR"
-    # the right input as the reference listens at the device's input whether or not its own output played: it is read
-    reads = played + ("R" if g.get("ref") == "Right input" and "R" not in played else "")
+    # the right input as the reference listens at the device's input, and the left at its output, whether or not their
+    # own outputs played: both are read (a Right-only stepped run left IN L unread, and its L over R was said unformable)
+    reads = "LR" if g.get("ref") == "Right input" else played
     steps = None
     sweep_late = {}                     # a log sweep's inputs whose device answered the sweep's top after the record ended
     if stepped:
@@ -5072,7 +5073,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 chans[c].update(cohMean=num(mean, 4), cohMin=num(worst[1], 4), cohMinAt=num(worst[0], 4))
     # an input the generator didn't play into has no response; the right input as the reference keeps its own, where it
     # carries the signal (one that reads none is its own noise against the generator: a check says so)
-    blank_unplayed(chans, played + ("R" if "R" in reads and heard.get("R") else ""), fr=True)
+    # nor L over R, the device's own curve, where IN L heard the signal whichever output fed the device
+    blank_unplayed(chans, played + ("R" if "R" in reads and heard.get("R") else "") + ("L" if rel_ref and heard.get("L") else ""), fr=True)
     rel = None
     # the pair's match and the phase between them only where both channels played (or R is the reference): with one
     # channel the other input holds crosstalk and noise, and a 'match' against it is no figure of the device
