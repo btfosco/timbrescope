@@ -85,8 +85,17 @@ def reactance_fit(f, z, at: float):
 
 
 def _local_fit(f, y, at: float):
+    """(y at `at`, its standard error) from a quadratic in log frequency over the points within X_FIT_OCT octave either
+    side, None with fewer than 8 there. Where an end of the points cuts that span (a sweep stopping at or just past 1 kHz
+    reads 1 kHz at its last point) it reaches further in on the other side, to the same width in all: on one side
+    alone half the points fell short of 8, and a sweep stopping at 1 kHz named no L or C where one a little longer did."""
     f, y = np.asarray(f, dtype=float), np.asarray(y, dtype=float)
-    sel = np.abs(np.log2(f / at)) <= X_FIT_OCT
+    if not len(f):
+        return None
+    t = np.log2(f / at)
+    lo, hi = max(-X_FIT_OCT, float(t.min())), min(X_FIT_OCT, float(t.max()))      # the span, as far as the points go
+    lo, hi = (min(lo, hi - 2 * X_FIT_OCT) if hi < X_FIT_OCT else lo), (max(hi, lo + 2 * X_FIT_OCT) if lo > -X_FIT_OCT else hi)
+    sel = (t >= lo - 1e-12) & (t <= hi + 1e-12)
     n = int(sel.sum())
     if n < 8:
         return None
@@ -188,12 +197,16 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     f1k = E._read_hz(f, 1000.0)
     z1k = None if f1k is None else complex(E._interp(f, z.real, f1k), E._interp(f, z.imag, f1k))
     ff, zf = (f, z) if g["smooth"] == "None" else _curve(raw, g, E.SMOOTH_PER_OCTAVE["None"])     # the finest curve
+    xfit = None if z1k is None else reactance_fit(ff, zf, f1k)
     graph = {"f": [E.num(x, 4) for x in f], "mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in np.degrees(np.angle(z))],
              "r": [E.num(x, 6) for x in z.real], "x": [E.num(x, 6) for x in z.imag]}
     chans = {"Z": {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": None if z1k is None else E.num(abs(z1k), 5),
                    "phase1k": None if z1k is None else E.num(math.degrees(math.atan2(z1k.imag, z1k.real)), 3),
                    "z20k": E.num(E._interp(f, mag, 20000.0), 5), "min": {"hz": E.num(f[imin], 4), "ohm": E.num(mag[imin], 5)},
-                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": None if z1k is None else equivalent(z1k, f1k, reactance_fit(ff, zf, f1k), (_local_fit(ff, zf.real, f1k) or (None, None))[1])}}
+                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": None if z1k is None else equivalent(z1k, f1k, xfit, (_local_fit(ff, zf.real, f1k) or (None, None))[1])}}
+    if z1k is not None and xfit is None:
+        # no L or C named and no bound given: said why, not left a bare dash (a sweep spanning too little near 1 kHz)
+        chans["Z"]["at1k"]["xWhy"] = "too few points near 1 kHz"
     checks = []
     if cap_note:
         checks.append({"level": "warn", "text": "The part reads over 5 kΩ at the top of the band and no capacitance is typed for the node (the analyzer's "
@@ -215,7 +228,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         head = f"{part}: swept {W.hz_span([f[0], f[-1]])}, 1 kHz not in it"
     else:
         what = (", " + si(a1["lH"], "H") if a1["lH"] else ", " + si(a1["cF"], "F") if a1["cF"] else
-                f", no reactance measurable (|X| < {W.ohms(a1['xBoundOhm'])})" if a1["xBoundOhm"] else "")
+                f", no reactance measurable (|X| < {W.ohms(a1['xBoundOhm'])})" if a1["xBoundOhm"] else
+                f", no reactance read ({a1['xWhy']}: a wider sweep reads it)" if a1.get("xWhy") else "")
         head = f"{part}: {W.ohms(abs(z1k), 4)} at 1 kHz{what}"
     summary = f"{head} · min {W.ohms(mag[imin])} at {W.hz(f[imin])} · max {W.ohms(mag[imax])} at {W.hz(f[imax])}"
     if TS.summary(ts):

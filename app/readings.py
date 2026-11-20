@@ -489,7 +489,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         if a.get("lH") or a.get("cF"):                                # to the figures the reading holds, its prefix after rounding
             one("  and L" if a.get("lH") else "  and C", W.si(a["lH"], "H") if a.get("lH") else W.si(a["cF"], "F"))
         else:                                                         # a reactance within its own noise is named neither
-            one("  and L or C", f"none measurable (|X| < {W.ohms(a['xBoundOhm'])})" if a.get("xBoundOhm") else "—")
+            one("  and L or C", f"none measurable (|X| < {W.ohms(a['xBoundOhm'])})" if a.get("xBoundOhm") else
+                f"not read ({a['xWhy']})" if a.get("xWhy") else "—")
         one("Lowest |Z|", _sig((Z.get("min") or {}).get("ohm"), "Ω") + " at " + _hz((Z.get("min") or {}).get("hz")))
         one("Highest |Z|", _sig((Z.get("max") or {}).get("ohm"), "Ω") + " at " + _hz((Z.get("max") or {}).get("hz")))
         one("|Z| at 20 Hz", _sig(Z.get("z20"), "Ω")); one("|Z| at 20 kHz", _sig(Z.get("z20k"), "Ω"))
