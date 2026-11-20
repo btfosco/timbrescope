@@ -300,3 +300,63 @@ def test_other_peaks_names_the_multiples_of_the_mains_as_read():
         for sp in ch["spurs"]:
             k = round(sp["hz"] / 59.95)
             assert sp["what"] == f"mains × {k}", (n, sp)
+
+
+def _density_controller(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_noise=2e-5))
+    c.new_project("Density", {"dut": "device", "device": "A line stage"})
+    c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "xtalk": "Off"}})
+    c.connect()
+    return c
+
+
+def _density_run(c, m):
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the density test")
+    j = c.wait_job(c.run(m)["id"], 300)
+    assert j["state"] == "done", j.get("error")
+    return c.run_record(j["runIds"][-1])["results"]
+
+
+def _step(text):
+    """The step a printed figure is rounded to: 140 -> 10, 142 -> 1, 141.7 -> 0.1."""
+    t = text.split()[0]
+    if "." in t:
+        return 10.0 ** -len(t.split(".")[1])
+    z = len(t) - len(t.rstrip("0"))
+    return 10.0 ** z
+
+
+def test_the_noise_density_is_printed_no_finer_than_the_reading_resolves(tmp_path):
+    """Audit reports2-25: the density at 1 kHz is the median of a third octave's clean bins, which at FFT 8192 and one
+    average read anywhere from 99 to 300 nV/√Hz for noise of 142, printed to 0.01. Each figure now carries its 95 %
+    half-width and is printed to the smallest power of ten at least a tenth of it; the truth lies within it."""
+    from app.readings import density_text
+    assert density_text(141.7, 87.0) == "140 nV/√Hz" and density_text(141.7, 8.0) == "142 nV/√Hz"
+    assert density_text(141.7, None) == "142 nV/√Hz" and density_text(14.17, None) == "14.2 nV/√Hz" and density_text(None, 3.0) == "—"
+    c = _density_controller(tmp_path)
+    try:
+        c.patch_settings({"noise": {"fft": 8192, "avg": 1}})
+        got = []
+        for _ in range(24):
+            r = _density_run(c, "noise")
+            d = r["channels"]["L"]["density"]
+            got.append((d["at"]["1000"], d["atHw"]["1000"], r["channels"]["L"]["rms"]))
+        truth = 10 ** (np.mean([g[2] for g in got]) / 20) / np.sqrt(20000 - 20) * 1e9
+        assert truth == pytest.approx(141.7, abs=1.0)
+        for v, hw, _ in got:
+            assert hw > 0 and _step(density_text(v, hw)) >= hw / 10 - 1e-9, (v, hw, density_text(v, hw))
+        assert sum(abs(v - truth) <= hw for v, hw, _ in got) >= 22
+        c.patch_settings({"noise": {"fft": 32768, "avg": 8}})
+        d = _density_run(c, "noise")["channels"]["L"]["density"]
+        assert 1.0 <= d["atHw"]["1000"] < 10.0 and _step(density_text(d["at"]["1000"], d["atHw"]["1000"])) == 1.0
+        # the readings' row with the tone on follows the same rule (a 400 Hz tone, its harmonics clear of 1 kHz's third octave)
+        c.patch_settings({"thd": {"freq": 400.0, "fft": 32768}})
+        r = _density_run(c, "thd")
+        row = next(q for q in readings_rows("thd", r) if q[0] == "Noise density at 1 kHz, tone on")
+        d = r["channels"]["L"]["density"]
+        assert row[1] == density_text(d["at"]["1000"], d["atHw"]["1000"]) and _step(row[1]) >= d["atHw"]["1000"] / 10
+    finally:
+        c.shutdown()
