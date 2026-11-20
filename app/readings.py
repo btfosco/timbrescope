@@ -165,16 +165,19 @@ def _driver_rows(rows: list, ts: dict) -> None:
         rows.append(["Driver", "not read" + (": " + lead + why[1:] if why else ""), ""])
         return
     how = ts.get("how") or {}
+    # each figure in its row's one unit (hertz, ohms) whatever its size, the unit of the raw value kept behind it (_cell):
+    # runs side by side difference the raw values in the printed unit (a cell of 1.2 kHz over 1203.8 Hz read "+50.32
+    # kHz" for +50 Hz); the window's tiles keep kHz
 
     def one(label, v, text, words):
         _keep(rows, label, "L", v)
         rows.append([label, text + (", " + words if words else ""), ""])
-    one("Driver: Re", ts["re"], W.ohms(ts["re"]), how.get("re"))
-    one("Driver: fs", ts["fs"], W.hz(ts["fs"]), how.get("fs"))
-    one("Driver: Zmax", ts["zmax"], W.ohms(ts["zmax"]), how.get("zmax"))
+    one("Driver: Re", ts["re"], _sig3(ts["re"], "Ω"), how.get("re"))
+    one("Driver: fs", ts["fs"], _cell(ts["fs"], "sig", "Hz"), how.get("fs"))
+    one("Driver: Zmax", ts["zmax"], _sig3(ts["zmax"], "Ω"), how.get("zmax"))
     one("Driver: r0", ts["r0"], W.sig(ts["r0"]) if ts["r0"] is not None else "—", how.get("r0"))
-    one("Driver: f1", ts["f1"], W.hz(ts["f1"]), (how.get("f1f2") or "").replace("either side of", "below"))
-    one("Driver: f2", ts["f2"], W.hz(ts["f2"]), (how.get("f1f2") or "").replace("either side of", "above"))
+    one("Driver: f1", ts["f1"], _cell(ts["f1"], "sig", "Hz"), (how.get("f1f2") or "").replace("either side of", "below"))
+    one("Driver: f2", ts["f2"], _cell(ts["f2"], "sig", "Hz"), (how.get("f1f2") or "").replace("either side of", "above"))
     for k in ("qms", "qes", "qts"):
         one("Driver: Q" + k[1:], ts[k], W.sig(ts[k]) if ts[k] is not None else "—", how.get(k))
     if ts.get("massG"):

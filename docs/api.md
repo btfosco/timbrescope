@@ -1586,8 +1586,10 @@ below say, measurement by measurement, what is in it and which settings shape it
   spread between least and most (`spread`: more; angles on the circle, never negative), null where the runs have no
   number in the same unit there, with the same words after it. A cell of several figures ("-7.2 ° / -72.0 ° / -144.0 °")
   is differenced figure by figure. Figures whose units differ only by a prefix (880 Hz, 1.02 kHz) are one quantity, and a
-  change of figures printed with a prefix is worked out from the values themselves and printed to 3 significant figures
-  in the prefix its size takes (1.2 kHz and 1.26 kHz: "+60.2 Hz"). Of the words after a figure only the place it is read
+  change of figures printed with a prefix is printed to 3 significant figures in the prefix its size takes (1.2 kHz and
+  1.26 kHz: "+60.2 Hz"). A change is worked out from the values themselves where each is the figure printed, in its
+  unit, to within the printing (1203.8 Hz printed as 1200 Hz), else from the printed figures; a reading's cell is in
+  the row's one unit whatever its size (a driver's fs 1200 Hz, not 1.2 kHz). Of the words after a figure only the place it is read
   at ("62.3 dB at 1 kHz": the change is "+1.0 dB at 1 kHz") is kept on the change; any others (an explanation of the
   reading) are not. A run's `label` is its name, else its load where the loads differ, else its id and time.
   `?format=csv` gives the table as CSV, its first line `analysis,<analysisWords>` (then each run given as measured, with
