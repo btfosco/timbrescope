@@ -455,6 +455,22 @@ def test_a_page_whose_run_is_still_coming_says_analysing_not_not_run(app):
     assert "couldn’t be read" in ans["tiles"] and "analysing…" not in ans["tiles"] and "not run" not in ans["tiles"]
 
 
+def test_a_repeat_pass_on_show_says_it_is_not_kept_yet_and_what_the_project_page_has_connected(app):
+    c, ctl, tmp = app
+    c.new_project("Repeat", dut="device", device="A device")
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("fr", wait=True)
+    res = c.results("fr")
+    st = ctl.state()
+    res["runId"] = None                                        # a pass on show, not a run yet
+    st["current"]["fr"] = None
+    st["job"] = {"id": "j9", "kind": "repeat", "state": "running", "measurements": ["fr"], "cycle": 2, "runIds": []}
+    line = window_js(tmp, "QA.S.results.fr = " + json.dumps(res) + "; QA.S.server.view.page = 'fr'; return QA.pages.runLine('fr');", st, c.schema())
+    assert line.startswith("Repeat · pass 2, not kept yet · A device · ") and "log sweep at" in line
+    assert "null" not in line and "loopback check" not in line and "Run " not in line
+
+
 def test_an_impedance_jig_run_is_the_jig_s_not_a_loopback(app):
     c, ctl, tmp = app
     c.new_project("Jig", dut="jig", device="A 10 kΩ resistor")
@@ -2726,31 +2742,74 @@ def test_a_stepped_response_on_the_right_channel_alone_counts_its_tones_in_the_c
     assert chip.startswith("Stepped: 12 tones"), chip
 
 
-def test_l_over_rs_time_views_say_they_count_from_where_the_signal_reaches_in_r(app):
-    """With the right input as the reference L's impulse, step, waterfall and burst views are of L over R, where the
-    views' time 0 cancels: they count from where the signal reaches IN R, not from where the response arrives. The
-    hint and the chips said the latter of every trace, untrue for a device that answers late."""
+def test_the_time_views_words_name_each_traces_own_time_zero(app):
+    """Each trace's time views count from where its own response arrives: L over R's from where the device answers
+    (how far after the signal reaches IN R, said), each channel's against the generator from its own arrival, their
+    timing against each other said as a figure. Before, one zero served both channels (the earlier's) and L over R's
+    cancelled, and the words claimed 'where the response arrives' of traces that didn't."""
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(fr={"ref": "Right input", "level": -10.0, "range": 6})
     ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
     c.run("fr", wait=True)
     got = c.results("fr")
-    assert got["results"]["reference"] == "Right input" and got["results"]["graph"].get("ir")
+    res = got["results"]
+    assert res["reference"] == "Right input" and res["graph"].get("ir")
+    C = res["channels"]
+    assert C["L"]["irZeroMs"] is None and C["L"]["irDeviceMs"] is not None and C["R"]["irZeroMs"] is not None
     body = """QA.S.results.fr = %s; QA.S.server.view.page = 'fr'; QA.S.server.settings.fr.view = '%s'; QA.report = function (where, e) { throw e; };
       document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); var M = QA.graph.model(); return { hint: M.hint, chip: M.chip };"""
+    words = lambda view: run(tmp, c, ctl, body % (json.dumps(got), view))
+    C["L"]["irDeviceMs"], C["R"]["irDeviceMs"] = 2.0, 0.0              # a device 2 ms late, the right input on time
     for view in ("Impulse", "Step"):
-        hint = run(tmp, c, ctl, body % (json.dumps(got), view))["hint"]
-        assert "L: L over R, time 0 where the signal reaches IN R" in hint, hint
-        assert hint.count("where the response arrives") == 1 and "R: time 0 where the response arrives" in hint, hint
-    water = run(tmp, c, ctl, body % (json.dumps(got), "Waterfall"))
-    assert "L over R" in water["hint"], water
-    assert "after the signal reaches IN R" in water["chip"] and "after the response arrives" not in water["chip"], water
-    got["results"]["reference"] = "Generator"                             # against the generator the words are as they were
-    hint = run(tmp, c, ctl, body % (json.dumps(got), "Impulse"))["hint"]
-    assert hint.startswith("from the log sweep · time 0 where the response arrives") and "IN R" not in hint, hint
-    water = run(tmp, c, ctl, body % (json.dumps(got), "Waterfall"))
-    assert "after the response arrives" in water["chip"] and "IN R" not in water["chip"], water
+        hint = words(view)["hint"]
+        assert hint.startswith("from the log sweep · time 0 where each response arrives (L over R 2.00 ms after the signal reaches IN R)"), hint
+        assert "L: L over R" in hint and "analyzer’s own delay" not in hint, hint
+    water = words("Waterfall")
+    assert "L over R" in water["hint"] and "ms after the response arrives" in water["chip"] and "IN R" not in water["chip"], water
+    C["L"]["irDeviceMs"] = None                                        # L over R's own delay not found: from IN R, said
+    hint = words("Impulse")["hint"]
+    assert "L over R: time 0 where the signal reaches IN R" in hint and "each response" not in hint, hint
+    assert "after the signal reaches IN R" in words("Waterfall")["chip"]
+    # against the generator, L 2 ms after R: each from its own arrival, the difference said
+    res["reference"] = "Generator"
+    C["L"]["irDeviceMs"], C["L"]["irZeroMs"] = 2.0, C["R"]["irZeroMs"] + 2.0
+    hint = words("Step")["hint"]
+    assert hint.startswith("from the log sweep · time 0 where each response arrives (L 2.00 ms after the analyzer’s own delay)"), hint
+    assert "L’s arrives 2.00 ms after R’s" in hint and "IN R" not in hint, hint
+    water = words("Waterfall")
+    assert "ms after the response arrives" in water["chip"] and "IN R" not in water["chip"], water
+    # a run kept before the zeros were per channel: one zero, the earlier input's, said so
+    for ch in C.values():
+        ch.pop("irZeroMs"), ch.pop("irDeviceMs")
+    res["irZeroMs"], res["irDeviceMs"] = 0.965, 0.0
+    hint = words("Impulse")["hint"]
+    assert hint == "from the log sweep · time 0 where the earlier input’s response arrives", hint
+    assert "the impulse response’s time 0" in words("Waterfall")["chip"]
+
+
+def test_a_stepped_response_whose_tones_clipped_says_so_in_the_chip(app):
+    """response-04: when the first tone clipped the graph was empty and its chip read 'Stepped: 0 tones, dots at
+    each'; with one of 16 clipped it read '15 tones'. The chip counts the tones drawn against those played, and why."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(fr={"method": "Stepped", "ppo": "1", "level": -10.0, "range": 6})
+    c.run("fr", wait=True)
+    got = c.results("fr")
+    res = got["results"]
+    n = len(res["graph"]["L"]["f"])
+    assert res["tonesPlayed"] == n and res["tonesClipped"] == 0
+    body = """QA.S.results.fr = %s; QA.S.server.view.page = 'fr'; QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); return QA.graph.model().chip;"""
+    chip = lambda: run(tmp, c, ctl, body % json.dumps(got), ui={"view": "Gain"})
+    assert chip().startswith("Stepped: %d tones, dots at each" % n)
+    res["tonesPlayed"], res["tonesClipped"] = n + 1, 1                 # one more played, and it clipped
+    assert chip().startswith("Stepped: %d of %d tones drawn (1 clipped the input), dots at each" % (n, n + 1))
+    for c_ in ("L", "R"):                                              # the first tone clipped: nothing drawn
+        for k in ("f", "gain", "phase", "gd", "pd"):
+            res["graph"][c_][k] = []
+    res["tonesPlayed"], res["tonesClipped"] = 1, 1
+    assert chip().startswith("Stepped: none of 1 tone drawn (it clipped the input)"), chip()
 
 
 # -- times left that the window counts down itself --------------------------------------------------------------------------

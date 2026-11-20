@@ -470,6 +470,51 @@ def test_the_loopback_check_never_quotes_a_mean_no_channel_has():
     assert [c["text"][:30] for c in r["checks"] if "loopback" in c["text"]] == ["Reads like a straight loopback"]
 
 
+@pytest.mark.parametrize("method", ["Chirp", "Noise", "Stepped"])
+def test_the_right_input_as_reference_reads_l_over_r_when_only_the_right_output_plays(method):
+    """response-01-b5-1: Right only playing, IN R on the device's input and IN L on its output, both fed from OUT R.
+    The stepped run left IN L unread and said 'the two inputs weren't read at the same frequencies ... Is IN R on the
+    device's input?'; the log sweep cut R's late top and not L's, with the same words. L over R is the device: 5 kHz."""
+    src = lambda f: 1 / (1 + 1j * np.asarray(f, float) / 1000.0)
+    dev = lambda f: 1 / (1 + 1j * np.asarray(f, float) / 5000.0)
+    raw, s, r = _wired(Filter(lambda f: src(f) * dev(f)), Filter(src), {"IN L": "OUT R±", "IN R": "OUT R±"},
+                       settings={"fr": {"method": method, "ppo": "3", "level": -10.0, "range": 6, "ref": "Right input"},
+                                 "path": {"chan": "Right"}})
+    assert r["reference"] == "Right input" and r["referenceMissing"] is None, (method, r["checks"])
+    assert not any("weren't read at the same frequencies" in c["text"] for c in r["checks"]), r["checks"]
+    L = r["channels"]["L"]
+    assert L["readOf"] == "L over R" and abs(L["corners"]["hi3"]["hz"] - 5000.0) < 300.0, L["corners"]
+    assert L["flatMin"] is not None and r["summary"].endswith("L over R"), r["summary"]
+
+
+def test_a_dead_left_input_against_the_right_reference_quotes_no_l_over_r_gain():
+    """response-01-b5-2: IN L on nothing, IN R live, the right input as the reference: a check quoted 'L over R at
+    1 kHz: -110.41 dB' (IN L's noise over the reference), and the next said the gain check leaves IN L out."""
+    for method in ("Chirp", "Stepped"):
+        for dut in ("none", "device"):
+            raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
+                               {"IN L": None, "IN R": "OUT R±"},
+                               settings={"fr": {"method": method, "ppo": "3", "level": -10.0, "range": 6, "ref": "Right input"},
+                                         "session": {"dut": dut, "device": "x"}})
+            texts = [c["text"] for c in r["checks"]]
+            assert not any("L over R at 1 kHz" in t or "L over R reads" in t for t in texts), (method, dut, texts)
+            assert any(t.startswith("IN L reads no signal") for t in texts), (method, dut, texts)
+
+
+def test_level_and_distortion_s_loopback_check_never_quotes_a_mean_no_channel_has():
+    """integ-b5-1 / response2-20: L at +20 dB and R at 0 dB read 'The device's gain at 1 kHz: +10.00 dB'."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=True)
+    fake.dut_out = PerChannel(Filter(lambda f: 10 * np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)))
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"thd": {"level": -20.0, "range": 6}, "session": {"dut": "device", "device": "x"}})
+    r = E.ANALYSE["thd"](E.ACQUIRE["thd"](E.Ctx(qa, s)), s)
+    texts = [c["text"] for c in r["checks"]]
+    assert not any("+10.00" in t for t in texts), texts
+    assert any(t.startswith("IN L: ") and "+20.00 dB" in t for t in texts) and any(t.startswith("IN R: ") for t in texts), texts
+
+
 def test_a_run_with_one_channel_played_prints_no_match_between_the_channels_even_if_stored():
     # an fr run saved before the engine stopped storing it still holds a match made against the silent input; the
     # window hides it, and so do the report, CSV, compare and limits (and a thd run's match likewise)

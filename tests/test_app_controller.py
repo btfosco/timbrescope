@@ -2636,6 +2636,78 @@ def test_repeat_runs_again_and_again_and_keeps_the_last_pass(ctl):
     assert ctl.run_record(j["runIds"][0])["repeat"] == j["cycle"]
 
 
+def test_a_repeat_that_ends_in_an_error_keeps_its_last_full_pass_and_shows_no_result_without_a_run(ctl, monkeypatch):
+    import threading
+    from app import engine as E
+    confirm(ctl)
+    r0 = finish(ctl, ctl.run("fr"))["runIds"][0]
+    real = E.ANALYSE["fr"]
+    passes = []
+    held = {n: (threading.Event(), threading.Event()) for n in (2, 4)}
+
+    def held_after(raw, s):                                    # a pass ends: the page is changed before the next starts
+        passes.append(1)
+        if len(passes) in held:
+            held[len(passes)][0].set()
+            assert held[len(passes)][1].wait(20)
+        return real(raw, s)
+    monkeypatch.setitem(E.ANALYSE, "fr", held_after)
+    job = ctl.repeat("fr")
+    for n, change in ((2, {"fr": {"level": -30.0}}), (4, {"session": {"dut": "device", "device": "A device"}})):
+        assert held[n][0].wait(30)
+        ctl.patch_settings(change)                             # the level, then what's connected: the hookup lapses
+        held[n][1].set()
+    j = ctl.wait_job(job["id"], 60)
+    assert j["state"] == "failed" and "hookup" in j["error"] and j["cycle"] == 4
+    assert len(j["runIds"]) == 1 and j["runIds"][0] != r0
+    rid = j["runIds"][0]
+    assert ctl.results("fr")["runId"] == rid and ctl.state()["current"]["fr"] == rid
+    assert ctl.run_record(rid)["repeat"] == 4
+    before, stamp = ctl.results("fr")["results"]["summary"], ctl.state()["stamps"].get("fr")
+    ctl.patch_settings({"fr": {"norm": "Absolute", "smooth": "3"}})     # the kept run is worked out again as now set
+    assert ctl.state()["stamps"].get("fr") != stamp and ctl.results("fr")["results"]["summary"] != before
+
+
+def test_a_repeat_whose_hookup_is_withdrawn_mid_pass_keeps_the_pass_before(ctl, monkeypatch):
+    import threading
+    from app import engine as E
+    confirm(ctl)
+    real = E.ACQUIRE["fr"]
+    passes, entered, go = [], threading.Event(), threading.Event()
+
+    def third_held(ctx):
+        passes.append(1)
+        if len(passes) == 3:
+            entered.set()
+            assert go.wait(20)
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "fr", third_held)
+    job = ctl.repeat("fr")
+    assert entered.wait(30)
+    ctl.revoke_hookup()
+    go.set()
+    j = ctl.wait_job(job["id"], 60)
+    assert j["state"] == "cancelled" and j["cycle"] == 2 and len(j["runIds"]) == 1
+    assert ctl.results("fr")["runId"] == j["runIds"][0] == ctl.state()["current"]["fr"]
+
+
+def test_a_repeat_that_keeps_no_pass_puts_the_run_before_back_on_show(ctl, monkeypatch):
+    confirm(ctl)
+    r0 = finish(ctl, ctl.run("fr"))["runIds"][0]
+
+    def cannot_keep(job, m, last):
+        raise OSError("disk full")
+    monkeypatch.setattr(ctl, "_keep_repeat_pass", cannot_keep)
+    job = ctl.repeat("fr")
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and ctl.job_info(job["id"])["cycle"] < 2:
+        time.sleep(0.01)
+    ctl.cancel_job(job["id"])
+    j = ctl.wait_job(job["id"], 60)
+    assert j["state"] == "failed" and "disk full" in j["error"] and j["runIds"] == []
+    assert ctl.results("fr")["runId"] == r0 == ctl.state()["current"]["fr"]
+
+
 def test_a_picture_with_overlays_zoom_title_and_stamp(ctl):
     pytest.importorskip("matplotlib")
     confirm(ctl)
@@ -4203,3 +4275,58 @@ def test_weighting_and_correction_files_with_decimal_commas_are_read_as_written_
     # commas between whole numbers still separate, with a decimal point elsewhere in the file
     (tmp_path / "w2.csv").write_text("20,-50\n1000 0.0\n20000,-9\n")
     assert ctl.set_user_weighting(path=str(tmp_path / "w2.csv"))["userWeighting"]["points"] == [[20.0, -50.0], [1000.0, 0.0], [20000.0, -9.0]]
+
+
+@pytest.mark.parametrize("m,patch", [("tvf", {}), ("tvl", {}), ("imd", {"mode": "Sweep"})])
+def test_a_stop_during_the_noise_floor_keeps_the_sweep_cut_short(tmp_path, m, patch):
+    """state2-8: a Stop while a stepped sweep read its noise floor, every step measured, threw the whole sweep away. It
+    is kept, as a Stop part-way is: on show, stopped ("cancelled …"), no verdict, and no floor (a pair read so far would
+    stand in for the others' output ranges)."""
+    c = _on_loopback(tmp_path, realtime=4)
+    try:
+        if patch:
+            c.patch_settings({m: patch})
+            confirm(c)
+        job = c.run(m)
+        assert _until(lambda: "Noise floor" in (c.job.step.get("message") or "") or c.job.state != "running", 120)
+        assert c.job.state == "running"
+        c.cancel_job(job["id"])
+        j = c.wait_job(job["id"], 120)
+        assert j["state"] == "cancelled" and len(j["runIds"]) == 1, j
+        shown = c.results(m)
+        assert shown["runId"] == j["runIds"][0] and shown["verdict"] is None
+        res = shown["results"]
+        assert res["stopped"].startswith("cancelled") and "noise floor" in res["stopped"]
+        assert "fL" not in c.session.raw(j["runIds"][0]).arrays
+        texts = [ch["text"] for ch in res["checks"]]
+        assert any("noise floor" in t for t in texts) and not any("stopped early" in t.lower() for t in texts)
+        assert not any("missing" in t.lower() for t in texts)
+    finally:
+        c.shutdown()
+
+
+def test_wow_and_flutter_stopped_part_way_is_kept_stopped_with_no_verdict(tmp_path):
+    """state2-5: a Stop a few seconds into wow & flutter was graded Pass on show with no word of the stop. It is
+    stopped, ungraded, and says what was read; a whole run keeps its verdict."""
+    c = _on_loopback(tmp_path, realtime=8)
+    try:
+        c.patch_settings({"limits": {"on": True, "wf": 0.1}, "wf": {"source": "The analyzer", "duration": 30.0, "depth": 0.05, "rate": 4.0}})
+        confirm(c)
+        job = c.run("wf")
+        assert _until(lambda: "Listening" in (c.job.step.get("message") or ""), 60)
+        time.sleep(4.0 / 8)
+        c.cancel_job(job["id"])
+        j = c.wait_job(job["id"], 120)
+        assert j["state"] == "cancelled" and len(j["runIds"]) == 1
+        shown = c.results("wf")
+        assert shown["verdict"] is None and shown["results"]["stopped"] == "cancelled"
+        said = [ch["text"] for ch in shown["results"]["checks"] if ch["text"].startswith("Stopped early")]
+        assert len(said) == 1 and "of the 30 s asked were read" in said[0] and "AES6" in said[0]
+        c.patch_settings({"wf": {"duration": 8.0}})
+        confirm(c)
+        j = c.wait_job(c.run("wf")["id"], 120)
+        assert j["state"] == "done"
+        shown = c.results("wf")
+        assert shown["results"]["stopped"] is None and shown["verdict"] is not None and shown["verdict"]["pass"]
+    finally:
+        c.shutdown()

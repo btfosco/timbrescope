@@ -8,6 +8,7 @@ the same unit.
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import List, Optional
 
@@ -70,6 +71,18 @@ def _prefixed(d: float, base: str, signed: bool) -> str:
     return (("-" if d < 0 else "+") if signed else "") + t
 
 
+def _agrees(raw, v: float, dp: int, scale: float) -> bool:
+    """Whether a raw value is the figure printed as v (in the base unit) to within its printing: half a step of its last
+    digit, or of its third significant figure for a figure rounded to significant figures (1203.8 printed as 1200 Hz).
+    A unit prefix apart is a factor of 1000 and never agrees."""
+    if not isinstance(raw, (int, float)) or isinstance(raw, bool) or not math.isfinite(raw):
+        return False
+    tol = 0.51 * 10 ** -dp * scale
+    if v:
+        tol = max(tol, 0.51 * 10 ** (math.floor(math.log10(abs(v))) - 2))
+    return abs(raw - v) <= tol + 1e-9 * abs(v)
+
+
 def _part(cells: List[str], raw=None):
     """One figure of each run's cell, differenced: (the change as text, its unit, the base for a relative share, the
     values in the unit's base); None where they can't be compared."""
@@ -86,15 +99,10 @@ def _part(cells: List[str], raw=None):
     prefixed = len(set(units)) != 1 or scales[0][1] != 1.0       # the figures carry a prefix: work in the base unit
     vals = [p[0] * s[1] for p, s in zip(parsed, scales)]
     dp = max(p[3] for p in parsed)
-    if raw is not None and all(v is not None for v in raw):
-        if not prefixed:
-            vals = list(raw)                                       # the values themselves, not their printed rounding
-        else:
-            # the raw values are kept in the base unit (hertz, ohms); where they don't match the printed figures in it,
-            # they are left out rather than given the wrong unit
-            tol = [0.51 * 10 ** -p[3] * s[1] for p, s in zip(parsed, scales)]
-            if all(abs(r - v) <= t + 1e-9 * abs(v) for r, v, t in zip(raw, vals, tol)):
-                vals = [float(r) for r in raw]
+    if raw is not None and all(v is not None for v in raw) and all(_agrees(r, v, p[3], s[1]) for r, v, p, s in zip(raw, vals, parsed, scales)):
+        # the values themselves, not their printed rounding, but only where each is the figure printed (in the base
+        # unit): a raw value in another unit or prefix is left out rather than given the cell's unit
+        vals = [float(r) for r in raw]
     two = len(vals) == 2
     if base in ("°", "deg"):
         # angles: 179.9 against -179.9 is +0.2, not -359.8; the spread of more is on the circle

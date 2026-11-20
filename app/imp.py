@@ -78,7 +78,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
 
 def reactance_fit(f, z, at: float):
     """The reactance at `at` and its standard error, (x, sigma) in ohms: a quadratic in log frequency fitted by least
-    squares to the finest curve's points within X_FIT_OCT octave of it, the error from the fit's residuals. A local
+    squares to the finest curve's points within X_FIT_OCT octave of it (a cubic where an end of the points cuts that
+    span: _local_fit), the error from the fit's residuals. A local
     curve, not a model of the part: over that span any part's reactance is that close to a quadratic, a resonance's too,
     and where it is less so the residuals and the error grow with it. None where too few points lie there."""
     return _local_fit(f, np.imag(np.asarray(z)), at)
@@ -87,24 +88,39 @@ def reactance_fit(f, z, at: float):
 def _local_fit(f, y, at: float):
     """(y at `at`, its standard error) from a quadratic in log frequency over the points within X_FIT_OCT octave either
     side, None with fewer than 8 there. Where an end of the points cuts that span (a sweep stopping at or just past 1 kHz
-    reads 1 kHz at its last point) it reaches further in on the other side, to the same width in all: on one side
-    alone half the points fell short of 8, and a sweep stopping at 1 kHz named no L or C where one a little longer did."""
+    reads 1 kHz near its last point) it reaches further in on the other side, to the same width in all: on one side
+    alone half the points fell short of 8, and a sweep stopping at 1 kHz named no L or C where one a little longer did.
+    Read so near one end of its span, a quadratic is as far off as the curve departs from one there, which its residuals
+    understate (a tank's -14.9 ohm read -18.1 ohm, 2 standard errors off): there a cubic over the same points is read
+    instead (-15.4 ohm), its error taking in how far the quadratic reads from it. None where `at` lies outside the
+    points: carried past its last point the quadratic read that tank -25.2 ohm, 6.5 standard errors off, and nothing
+    in the error showed it."""
     f, y = np.asarray(f, dtype=float), np.asarray(y, dtype=float)
     if not len(f):
         return None
     t = np.log2(f / at)
+    if float(t.min()) > 1e-9 or float(t.max()) < -1e-9:
+        return None                    # never carried past the points: what the part does there isn't read
     lo, hi = max(-X_FIT_OCT, float(t.min())), min(X_FIT_OCT, float(t.max()))      # the span, as far as the points go
+    cut = hi < X_FIT_OCT or lo > -X_FIT_OCT
     lo, hi = (min(lo, hi - 2 * X_FIT_OCT) if hi < X_FIT_OCT else lo), (max(hi, lo + 2 * X_FIT_OCT) if lo > -X_FIT_OCT else hi)
     sel = (t >= lo - 1e-12) & (t <= hi + 1e-12)
     n = int(sel.sum())
     if n < 8:
         return None
     t = np.log2(f[sel] / at)
-    A = np.column_stack([np.ones(n), t, t * t])
-    coef, *_ = np.linalg.lstsq(A, y[sel], rcond=None)
-    res = y[sel] - A @ coef
-    cov = float(res @ res) / (n - 3) * np.linalg.inv(A.T @ A)
-    return float(coef[0]), math.sqrt(max(float(cov[0, 0]), 0.0))       # at t = 0: the constant term
+
+    def fit(deg):
+        A = np.column_stack([t ** k for k in range(deg + 1)])
+        coef, *_ = np.linalg.lstsq(A, y[sel], rcond=None)
+        res = y[sel] - A @ coef
+        cov = float(res @ res) / (n - deg - 1) * np.linalg.inv(A.T @ A)
+        return float(coef[0]), math.sqrt(max(float(cov[0, 0]), 0.0))   # at t = 0: the constant term
+    v, se = fit(2)
+    if cut:                            # one-sided: the cubic, and how far the quadratic stood from it in its error
+        v3, se3 = fit(3)
+        v, se = v3, math.hypot(se3, v3 - v)
+    return v, se
 
 
 def _figures(v: float, rel: float, most: int = 3) -> int:
@@ -149,11 +165,14 @@ def equivalent(z: complex, f: float, fit=None, r_sigma: Optional[float] = None) 
     return out
 
 
-def _curve(raw: E.Raw, g: dict, n_oct: int):
-    """(frequencies, the part's complex impedance) from the sweep, averaged over 1/n_oct-octave bands."""
+def _curve(raw: E.Raw, g: dict, n_oct: int, reach: Optional[float] = None):
+    """(frequencies, the part's complex impedance) from the sweep, averaged over 1/n_oct-octave bands. `reach`: the
+    bands go on up to it where it lies past the usual top (the sweep's top over 1.05), as a coarser curve's last band,
+    reaching past that top, does: only the frequencies the sweep played are read whatever the bands span."""
     meta, fs = raw.meta, raw.fs
     stim = raw.arrays["stim"].astype(float)
     lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
+    hi = hi if reach is None else max(hi, float(reach))
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * E.SWEEP_MARGIN)
     delay = E.loop_delay(raw)
     frs = {c: M.frequency_response(stim, raw.arrays[c].astype(float), fs, lo, hi, n_oct, delay_frames=delay, sweep=sweep) for c in "LR"}
@@ -197,13 +216,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     f1k = E._read_hz(f, 1000.0)
     z1k = None if f1k is None else complex(E._interp(f, z.real, f1k), E._interp(f, z.imag, f1k))
     ff, zf = (f, z) if g["smooth"] == "None" else _curve(raw, g, E.SMOOTH_PER_OCTAVE["None"])     # the finest curve
-    xfit = None if z1k is None else reactance_fit(ff, zf, f1k)
+    # the fit is read among its points, never past them: where the graph's curve reads 1 kHz at its end, its last band
+    # reaching past the sweep's top over 1.05, the finest curve's bands stopped 1/64 octave short of it, and the fit
+    # carried on past them named a tank's 10.8 µF "6.4 µF". The finest curve for it goes as far as the graph's does
+    fx, zx = (_curve(raw, g, E.SMOOTH_PER_OCTAVE["None"], reach=float(f[-1]))
+              if z1k is not None and len(ff) and float(ff[-1]) < f1k else (ff, zf))
+    xfit = None if z1k is None else reactance_fit(fx, zx, f1k)
     graph = {"f": [E.num(x, 4) for x in f], "mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in np.degrees(np.angle(z))],
              "r": [E.num(x, 6) for x in z.real], "x": [E.num(x, 6) for x in z.imag]}
     chans = {"Z": {"z20": E.num(E._interp(f, mag, 20.0), 5), "z1k": None if z1k is None else E.num(abs(z1k), 5),
                    "phase1k": None if z1k is None else E.num(math.degrees(math.atan2(z1k.imag, z1k.real)), 3),
                    "z20k": E.num(E._interp(f, mag, 20000.0), 5), "min": {"hz": E.num(f[imin], 4), "ohm": E.num(mag[imin], 5)},
-                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": None if z1k is None else equivalent(z1k, f1k, xfit, (_local_fit(ff, zf.real, f1k) or (None, None))[1])}}
+                   "max": {"hz": E.num(f[imax], 4), "ohm": E.num(mag[imax], 5)}, "at1k": None if z1k is None else equivalent(z1k, f1k, xfit, (_local_fit(fx, zx.real, f1k) or (None, None))[1])}}
     if z1k is not None and xfit is None:
         # no L or C named and no bound given: said why, not left a bare dash (a sweep spanning too little near 1 kHz)
         chans["Z"]["at1k"]["xWhy"] = "too few points near 1 kHz"

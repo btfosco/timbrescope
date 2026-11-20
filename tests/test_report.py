@@ -1280,3 +1280,43 @@ def test_a_note_made_on_the_window_s_waveform_lands_at_its_place_on_the_report_s
     assert got, "no waveform graph in the report"
     ylabel, (y0, y1), anchors = got[0]
     assert ylabel == "mV" and anchors and y0 <= anchors[0][1] <= y1, got[0]
+
+
+def test_an_imported_run_keeps_its_graph_notes_in_the_window_and_its_first_edit_there_keeps_them(ctl, tmp_path):
+    """Audit reports2-11: an imported run's notes on its graph were in its record but not in the project's index, so the
+    window (GET /results) showed none and its first edit replaced them. A project that imported runs before the index
+    kept them reads them from the record."""
+    confirm(ctl)
+    a = through(ctl, ctl.run("thd"))["runIds"][-1]
+    two = [{"view": "Spectrum", "x": 2000.0, "y": -80.0, "text": "the second harmonic"}, {"view": "Spectrum", "x": 60.0, "y": -120.0, "text": "hum?"}]
+    ctl.set_annotations(a, two)
+    arch = ctl.export_runs([a], str(tmp_path / "one run"))["path"]
+    ctl.new_project("Project B", {"dut": "device", "device": "Preamp B"})
+    ia = ctl.import_runs(arch)["imported"][0]["id"]
+    ctl.open_run(ia)
+    w = ctl.results("thd")["annotations"]
+    assert [x["text"] for x in w] == ["the second harmonic", "hum?"]
+    ctl.set_annotations(ia, w + [{"view": "Spectrum", "x": 3000.0, "y": -90.0, "text": "added here"}])
+    assert [x["text"] for x in ctl.run_record(ia)["annotations"]] == ["the second harmonic", "hum?", "added here"]
+    ib = ctl.import_runs(arch)["imported"][0]["id"]                 # as a project that imported it before the fix holds it
+    with ctl.lock:
+        info = next(r for r in ctl.session.runs if r["id"] == ib)
+        info.pop("annotations", None)
+    assert [x["text"] for x in ctl.annotations(ib)] == ["the second harmonic", "hum?"]
+
+
+def test_a_run_imported_from_another_project_says_so_on_its_page_in_the_summary_and_in_its_csv(ctl, tmp_path, monkeypatch):
+    """Audit reports2-17: a run brought in from another project was reported as this project's, with no word of where it
+    came from on its page, in the summary or in its CSV."""
+    confirm(ctl)
+    a = through(ctl, ctl.run("thd"))["runIds"][-1]
+    arch = ctl.export_runs([a], str(tmp_path / "from A"))["path"]
+    ctl.new_project("Project B", {"dut": "device", "device": "Preamp B"})
+    ri = ctl.import_runs(arch)["imported"][0]["id"]
+    res, got = pages(monkeypatch, ctl, "both", [ri])
+    words = "\n".join(t[2] for texts, _ in got for t in texts)
+    assert f"Imported from Report tests, its {a} (measured there)" in words
+    assert f"imported from Report tests, its {a}" in words.replace("\n", " ")
+    assert "Device under test: An amplifier" in words
+    rows = list(csv.reader(open([f for f in res["files"] if f.endswith(".csv")][0], encoding="utf-8")))
+    assert ["imported from", f"Report tests, its {a}"] in rows

@@ -655,7 +655,7 @@
       const at = (hz) => { let i = 0; g.f.forEach((f, k) => { if (Math.abs(Math.log(f / hz)) < Math.abs(Math.log(g.f[i] / hz))) i = k; }); return g.gain[i]; };
       const g0 = at(ref);
       [20, 31.5, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 16000, 20000].filter((hz) => hz >= g.f[0] && hz <= g.f[g.f.length - 1]).forEach((hz) => { const v = at(hz) - g0; pts.push([hz, +(v - tol).toFixed(2), +(v + tol).toFixed(2)]); });
-    } else (r.steps || []).forEach((st) => { const v = Math.max.apply(null, ['L', 'R'].map((c) => (st[c] && st[c].thdn !== null && st[c].thdn !== undefined ? st[c].thdn : -999))); if (v > -900) pts.push([+st.f.toPrecision(4), null, +(v + tol).toFixed(1)]); });
+    } else (r.steps || []).forEach((st) => { const v = Math.max.apply(null, ['L', 'R'].map((c) => (st[c] && st[c].thdn !== null && st[c].thdn !== undefined ? st[c].thdn : -999))); if (v > -900) pts.push([+(st.set > 0 ? st.set : st.f).toPrecision(4), null, +(v + tol).toFixed(1)]); });     // at the step's set frequency, as the curve grades it
     if (pts.length < 2) { QA.toast('The run on show has too few points to make a curve from.'); return; }
     ed.points = pts; ed.tol = tol;
     QA.graph.invalidate(); QA.render();

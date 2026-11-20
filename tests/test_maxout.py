@@ -629,14 +629,16 @@ def test_the_compression_flag_is_each_channels_own():
     rstep = min((st for st in raw.meta["steps"] if (st.get("compressed") or {}).get("R")), key=lambda st: st["dbv"])
     assert R["why"] == "compression" and R["compressedDb"] == pytest.approx(rstep["compressed"]["R"], abs=0.01)
     assert R["genDbv"] == pytest.approx(rstep["dbv"], abs=0.01)
-    # a run kept before: one figure a step, the larger drop, applied to both channels as it was
+    # a run kept before: one figure a step, the larger drop; each channel's own fall is worked out again from its own
+    # gains (safety2-14-again: applied to both, it gave R L's fall and L's level)
     import copy
     old = copy.deepcopy(raw)
     for st in old.meta["steps"]:
         if st.get("compressed"):
             st["compressed"] = max(st["compressed"].values())
     r_old = MO.analyse(old, s)
-    assert r_old["channels"]["R"]["why"] == "compression" and r_old["channels"]["R"]["genDbv"] == pytest.approx(L["genDbv"], abs=0.01)
+    assert r_old["channels"]["R"]["why"] == "compression" and r_old["channels"]["R"]["genDbv"] == pytest.approx(R["genDbv"], abs=0.01)
+    assert r_old["channels"]["L"]["genDbv"] == pytest.approx(L["genDbv"], abs=0.01)
     assert MO._compressed({"compressed": 1.2}, "R") == 1.2 and MO._compressed({"compressed": {"L": 1.2}}, "R") is None
 
 
@@ -1043,6 +1045,47 @@ def test_a_floor_stop_is_said_to_have_held_only_where_nothing_played_above_it():
 
 
 
+class _FixedNoiseOnL:
+    """Noise of a fixed level on IN L (`volts` in the 20 kHz band): its THD floor falls as the level rises."""
+    def __init__(self, volts, seed=1):
+        self.volts, self.rng = volts, np.random.default_rng(seed)
+
+    def apply(self, v, fs, carry=None, key=""):
+        if key.endswith("IN L"):
+            return v + self.rng.normal(0.0, self.volts * np.sqrt((fs / 2) / 19980.0), len(v))
+        return v
+
+
+@pytest.mark.parametrize("volts", [0.3, 0.1])
+def test_a_channel_on_its_floor_alone_goes_no_further_than_a_step_past_the_others_crossing(volts):
+    """gate-b11-n3: two channels played, L's THD floor over the target at every level, R clean. R crossed at -21.5 dBV
+    in, then L's own search, judged by its floor, played both outputs on to -9 dBV in, 12.5 dB past R's crossing, with
+    nothing of L's THD seen. It now goes no further than one 3 dB step past R's crossing, and says so."""
+    raw, r, s = go(amp(distortion=(0.001, 0.0), dut_hp=_FixedNoiseOnL(volts)), metric="THD", target=0.1)
+    assert raw.meta["stops"] == [{"L": "held", "R": None}], raw.meta["stops"]
+    by, x = raw.meta["held_past"][0]["L"]
+    R = r["channels"]["R"]
+    assert by == "R" and R["reached"] and x == pytest.approx(R["genDbv"], abs=0.2)
+    assert max(st["dbv"] for st in raw.meta["steps"]) <= x + MO.COARSE_DB + 1e-6      # one step past R's crossing at most
+    L = r["channels"]["L"]
+    assert L["why"] == MO.FLOOR_HID and L["heldPast"] == {"channel": "R", "genDbv": pytest.approx(x, abs=1e-3)}, L
+    text = next(k["text"] for k in r["checks"] if k["text"].startswith("IN L: at 1000 Hz THD's floor ("))
+    assert f"went no further than one 3 dB step past where IN R reached the target ({x:.1f} dBV in)" in text, text
+    # a channel with harmonics clear of its floor still climbs to its own crossing: R needing 8 dB more drive than L
+    fake = _Down(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=28.0, dut_clip_v=13.5, dut_knee=0.9)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, startLevel=-30.0, top=0.0, metric="THD", target=0.1)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert raw.meta["stops"] == [{"L": None, "R": None}] and raw.meta["held_past"] == [{}]
+    assert L["reached"] and R["reached"] and R["genDbv"] == pytest.approx(L["genDbv"] + 8.0, abs=0.2), (L, R)
+    # held past another's crossing, read now where its THD isn't under its floor: the words still say why it stopped
+    clean = _floor_rows((-30.0, -10.0, -80.0, -120.0), (-21.0, -1.0, -75.0, -120.0))
+    p = MO._point(clean, "thd", -60.0, 8.0, 0.0, stop="held", recorded=True, past=("R", -24.0), alone=False)
+    assert p["why"] == "held past where IN R crossed" and p["bound"] == "ge" and "one 3 dB step past -24.0 dBV in" in p["whyMore"], p
+
+
 class _Down(FakeAnalyzer):
     """OUT R reaches the device `down` dB lower than OUT L (a balance control, one channel's input pad)."""
     down = 8.0
@@ -1101,3 +1144,61 @@ def test_a_limit_the_other_channel_reached_first_is_named():
     assert pts["why"] == "the input range"
     MO._other_first(pts, "R", [(-10.0, {"L": 26.0, "R": 20.0})], "the inputs' limit", (0.0, 0.0))
     assert pts["why"] == "IN L reached its limit first" and "clipped on IN L first" in pts["whyMore"]
+
+
+def _down_qa(down):
+    fake = _Down(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=28.0, dut_clip_v=13.5, dut_knee=0.9)
+    fake.down = down
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    return qa
+
+
+@pytest.mark.parametrize("mode", ["One frequency", "Burst"])
+@pytest.mark.parametrize("down", [1.5, 2.0])
+def test_a_channel_that_crosses_inside_the_others_step_is_closed_in_on(down, mode):
+    """safety2-14-again: R, needing 1.5 dB more drive than L, crossed 1 % inside the coarse step from -7.5 to -6 dBV that
+    the search took judged by L; it then halved its way down on L alone, and R was read across that 1.5 dB step: 11.9 W
+    where its true maximum is L's 11.3 W (+0.21 dB, against a tenth of a dB). Each channel is closed in on to RESOLUTION_DB."""
+    raw, r, s = go(_down_qa(down), startLevel=-30.0, top=0.0, mode=mode)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["reached"] and R["reached"], (L, R)
+    assert abs(10 * math.log10(R["watts"] / L["watts"])) < 0.1, (L["watts"], R["watts"])
+    for c in "LR":
+        under = [st["dbv"] for st in r["steps"] if st[c]["thdn"] <= -40.0 and not MO._compressed(st, c)]
+        over = [st["dbv"] for st in r["steps"] if (st[c]["thdn"] > -40.0 or MO._compressed(st, c)) and st["dbv"] > max(under)]
+        assert min(over) - max(under) <= MO.RESOLUTION_DB + 1e-6, (c, sorted(under), sorted(over))
+    if mode == "Burst":
+        bL, bR = L["burst"], R["burst"]
+        assert bL["reached"] and bR["reached"] and abs(10 * math.log10(bR["watts"] / bL["watts"])) < 0.1, (bL, bR)
+
+
+def test_a_run_kept_with_one_compression_figure_charges_each_channel_its_own_fall():
+    """safety2-14-again: a run kept before the flag was each channel's own has one figure a step, the larger drop, and
+    read again it gave R 'at most 3.14 W (the gain fell 1.3 dB before 1 %)' and the IN R gain-fall check, though its
+    saved gain read +20.00 dB at every level. Each channel's fall is worked out again from its own saved gains."""
+    import copy
+    raw, r, s = go(_down_qa(8.0), startLevel=-30.0, top=0.0)
+    old = copy.deepcopy(raw)
+    keep = []
+    for i, m in enumerate(old.meta["steps"]):
+        keep.append(i)
+        if m.get("compressed"):
+            m["compressed"] = max(m["compressed"].values())
+            break
+    assert isinstance(old.meta["steps"][keep[-1]]["compressed"], float)
+    old.meta["steps"] = [old.meta["steps"][i] for i in keep]
+    for k, v in list(old.arrays.items()):
+        if hasattr(v, "shape") and v.shape and v.shape[0] == len(raw.meta["steps"]):
+            old.arrays[k] = v[keep]
+    old.meta.pop("stops", None)
+    r2 = MO.analyse(old, s)
+    R = r2["channels"]["R"]
+    assert R.get("why") != "compression" and "compressedDb" not in R and R["bound"] != "le", R
+    assert not any("IN R" in k["text"] and "gain had fallen" in k["text"] for k in r2["checks"])
+    assert r2["steps"][-1]["compressed"] == {"L": pytest.approx(1.3, abs=0.1)}
+    # where neither channel's own gains show the fall, the figure is kept for both: nothing says whose it was
+    seq = [{"dbv": -10.0, "L": 10.0, "R": 8.0}, {"dbv": -7.0, "L": 13.0, "R": 11.0, "compressed": 1.3}]
+    MO._own_falls(seq, lambda st, c: st[c] - st["dbv"])
+    assert seq[1]["compressed"] == 1.3

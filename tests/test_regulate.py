@@ -360,3 +360,65 @@ def test_a_first_step_read_low_under_its_level_starts_no_higher_than_the_plan():
     r = E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s)
     assert 10 ** (r["levelTop"] / 20) <= LIMIT_V and not r["stopped"]
     assert r["regulated"]["held"] == len(r["steps"]) == 2
+
+
+class _HalfAChange(FakeAnalyzer):
+    """The first block at `hz` plays the stream before for the first `share` of it, then its own, once; the device is
+    `low_db` quieter at `hz`, so what is left of the tone before stands over the tone asked for."""
+    def __init__(self, hz, share, low_db, **kw):
+        super().__init__(**kw)
+        self.hz, self.share, self.low_db, self.done, self.prev = hz, share, low_db, False, None
+
+    def _process(self, out, delay, started, frames_before, rng):
+        import numpy as np
+        from qa403 import protocol as P
+        got = self._played(out)
+        if got is not None:
+            mag, bin_hz, _ = got
+            f = (int(np.argmax(mag[1:])) + 1) * bin_hz
+            at = abs(f - self.hz) < 0.01 * self.hz
+            l, r = (a.copy() for a in P.deinterleave_out(out))
+            if at:
+                l *= 10 ** (self.low_db / 20); r *= 10 ** (self.low_db / 20)
+            this = P.interleave_out(l, r)
+            if at and not self.done and self.prev is not None:
+                self.done = True
+                pl, pr = P.deinterleave_out((self.prev * (len(this) // len(self.prev) + 1))[:len(this)])
+                cut = int(self.share * len(l))
+                l[:cut], r[:cut] = pl[:cut], pr[:cut]
+                this = P.interleave_out(l, r)
+            if not at:
+                self.prev = this
+            out = this
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def _top_played(share):
+    import numpy as np
+    fake = _HalfAChange(5000.0, share, -10.0, wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "ceiling": 12.0},
+                                          "tvf": {"drive": "Output watts", "outW": 1.0, "regulate": "On", "pts": "Custom",
+                                                  "list": "1k, 5k, 10k", "fft": 8192, "settle": None, "floor": "Off", "range": "Auto"}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    levels, inner = [], fake._stream
+
+    def _stream(out):
+        got = fake._played(out)
+        if got is not None:
+            levels.append(got[2] + 20 * math.log10(2))
+        return inner(out)
+    fake._stream = _stream
+    E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s)
+    return max(levels)
+
+
+def test_a_reading_under_a_louder_line_does_not_move_the_generator_up():
+    """A step's proof lets a tone heard under a louder line hold (the line is named), and the regulation loop's guard
+    used the same proof: a block that still held part of the tone before read low at the tone asked for, and the
+    generator went up on it, 2 to 3.7 dB past what the target needs (1 W into 8 ohm through a device 10 dB down at
+    5 kHz needs -0.97 dBV in; +2.68 dBV was played). A reading moves the generator up only where its own tone is the
+    strongest line."""
+    for share in (0.45, 0.5):
+        assert _top_played(share) <= -0.97 + 0.1, share

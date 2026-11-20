@@ -165,16 +165,19 @@ def _driver_rows(rows: list, ts: dict) -> None:
         rows.append(["Driver", "not read" + (": " + lead + why[1:] if why else ""), ""])
         return
     how = ts.get("how") or {}
+    # each figure in its row's one unit (hertz, ohms) whatever its size, the unit of the raw value kept behind it (_cell):
+    # runs side by side difference the raw values in the printed unit (a cell of 1.2 kHz over 1203.8 Hz read "+50.32
+    # kHz" for +50 Hz); the window's tiles keep kHz
 
     def one(label, v, text, words):
         _keep(rows, label, "L", v)
         rows.append([label, text + (", " + words if words else ""), ""])
-    one("Driver: Re", ts["re"], W.ohms(ts["re"]), how.get("re"))
-    one("Driver: fs", ts["fs"], W.hz(ts["fs"]), how.get("fs"))
-    one("Driver: Zmax", ts["zmax"], W.ohms(ts["zmax"]), how.get("zmax"))
+    one("Driver: Re", ts["re"], _sig3(ts["re"], "Ω"), how.get("re"))
+    one("Driver: fs", ts["fs"], _cell(ts["fs"], "sig", "Hz"), how.get("fs"))
+    one("Driver: Zmax", ts["zmax"], _sig3(ts["zmax"], "Ω"), how.get("zmax"))
     one("Driver: r0", ts["r0"], W.sig(ts["r0"]) if ts["r0"] is not None else "—", how.get("r0"))
-    one("Driver: f1", ts["f1"], W.hz(ts["f1"]), (how.get("f1f2") or "").replace("either side of", "below"))
-    one("Driver: f2", ts["f2"], W.hz(ts["f2"]), (how.get("f1f2") or "").replace("either side of", "above"))
+    one("Driver: f1", ts["f1"], _cell(ts["f1"], "sig", "Hz"), (how.get("f1f2") or "").replace("either side of", "below"))
+    one("Driver: f2", ts["f2"], _cell(ts["f2"], "sig", "Hz"), (how.get("f1f2") or "").replace("either side of", "above"))
     for k in ("qms", "qes", "qts"):
         one("Driver: Q" + k[1:], ts[k], W.sig(ts[k]) if ts[k] is not None else "—", how.get(k))
     if ts.get("massG"):
@@ -790,6 +793,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 hummed = any(x.get("nprAtLeast") for x in cells)
                 rows.append([f"  notch at {_hz(nt['hz'])}" + (" (a hum line in it)" if hummed else "")]
                             + [("> " if x.get("nprAtLeast") and x.get("npr") is not None else "") + _fmt(x.get("npr"), 1, "dB") for x in cells])
+            # the notches a hum line was taken out of (in them or beside them), read without it
+            outs = [[nt for nt in ((ch.get(c) or {}).get("notches") or []) if nt.get("humIn") and not nt.get("nprAtLeast")] for c in "LR"]
+            if any(outs):
+                rows.append(["  hum taken out of the notch at"] + [", ".join(_hz(nt["hz"]) for nt in o) if o else "—" for o in outs])
             both("RMS level", "rms", 1, "dBV")
         else:
             # a reading below the noise is "<" the bound it is under, as the tiles show it: the IMD under its bound, and
@@ -1035,6 +1042,15 @@ def device_words(sess: dict) -> str:
     return ", ".join(str(x) for x in ((sess or {}).get(k) for k in ("device", "model", "serial", "tubes")) if x)
 
 
+def origin_words(rec: dict) -> str:
+    """Where a run imported from elsewhere came from, from its record's importedFrom: 'Project A, its r0001'; empty for
+    a run measured in this project."""
+    o = rec.get("importedFrom")
+    if not isinstance(o, dict) or not (o.get("project") or o.get("id")):
+        return ""
+    return ", its ".join(str(x) for x in (o.get("project") or "another project", o.get("id")) if x)
+
+
 def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) -> None:
     """A run's CSV: its details (the recipe, step, round and levels it was measured at, for a recipe's step), every
     reading, then every point of its graphs at full precision."""
@@ -1052,6 +1068,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                                       + "; every other reading at the analyzer's inputs, in its own unit")
         for key, value in (("created (UTC)", rec.get("createdUtc")), ("analysis", rec.get("analysis")), *recipe_rows(rec, recipe_run),
                            ("name", rec.get("name")), ("note", rec.get("note")), ("answers", answers),
+                           ("imported from", origin_words(rec)),
                            ("device under test", device_words((rec.get("settings") or {}).get("session") or {})),
                            ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
                            ("analyzer", _describe_analyzer(a) if a else None),

@@ -429,6 +429,39 @@
     return M;
   }
 
+  // Where the log sweep's time views put each trace's time 0, in words. Each channel's is where its own response
+  // arrives (channels[c].irDeviceMs: how far past the analyzer's own delay); L over R's is where the device answers
+  // (irDeviceMs: how far after the signal reaches IN R), or where the signal reaches IN R when that wasn't found. A
+  // run kept before the zeros were per channel had one zero for both (res.irDeviceMs), or none (the analyzer's own).
+  function irZeroWords(res, chans) {
+    const C = res.channels || {}, lOverR = (c) => c === 'L' && res.reference === 'Right input';
+    const okv = (v) => v !== null && v !== undefined && isFinite(v);
+    const ms = (v) => QA.plain(Math.abs(v), 3) + ' ms';
+    const after = (v, what) => ms(v) + (v < 0 ? ' before ' : ' after ') + what;
+    if (!chans.some((c) => C[c] && C[c].irDeviceMs !== undefined)) {          // a run kept before
+      const one = res.irDeviceMs;
+      const z = okv(one) ? 'time 0 where the earlier input’s response arrives' + (Math.abs(one) >= 0.01 ? ', ' + after(one, 'the analyzer’s own delay') : '') : 'time 0 at the analyzer’s own delay';
+      return chans.some(lOverR) ? (chans.includes('R') ? 'R: ' + z + ' · ' : '') + 'L: L over R, time 0 where the signal reaches IN R' : z;
+    }
+    const gen = chans.filter((c) => !lOverR(c));
+    const parts = [];
+    let found = true;
+    gen.forEach((c) => { if (okv(C[c].irDeviceMs) && Math.abs(C[c].irDeviceMs) >= 0.01) parts.push(c + ' ' + after(C[c].irDeviceMs, 'the analyzer’s own delay')); });
+    if (chans.some(lOverR)) {
+      if (!okv(C.L.irDeviceMs)) found = false;
+      else if (Math.abs(C.L.irDeviceMs) >= 0.01) parts.push('L over R ' + after(C.L.irDeviceMs, 'the signal reaches IN R'));
+    }
+    let s = (found ? 'time 0 where ' + (chans.length > 1 ? 'each' : 'the') + ' response arrives'
+      : (gen.length ? gen.join(', ') + ': time 0 where the response arrives · ' : '') + 'L over R: time 0 where the signal reaches IN R')
+      + (parts.length ? ' (' + parts.join(', ') + ')' : '');
+    if (gen.length === 2 && okv(C.L.irZeroMs) && okv(C.R.irZeroMs) && Math.abs(C.L.irZeroMs - C.R.irZeroMs) >= 0.01) {
+      const d = C.L.irZeroMs - C.R.irZeroMs;              // their timing against each other, as a figure
+      s += ' · ' + (d > 0 ? 'L' : 'R') + '’s arrives ' + ms(d) + ' after ' + (d > 0 ? 'R' : 'L') + '’s';
+    }
+    if (chans.some(lOverR) && found) s += ' · L: L over R';
+    return s;
+  }
+
   // The log sweep's impulse or step response: time from just before 0, scaled to its peak (impulse) or settled value (step)
   function irModel(res, S) {
     const g = res.graph.ir || {}, key = S.view === 'Step' ? 'step' : 'h';
@@ -450,12 +483,7 @@
     };
     const C = res.channels;
     M.title = S.view === 'Step' ? 'Step response' : 'Impulse response';
-    // time 0 is where the response arrives (the delay found), which may be later than the analyzer's own delay
-    const late = res.irDeviceMs !== null && res.irDeviceMs !== undefined && Math.abs(res.irDeviceMs) >= 0.01;
-    // L over R (the right input as the reference) has no such zero: the zero cancels in the ratio, so it counts from where the signal reaches IN R
-    const zero = 'time 0 where the response arrives' + (late ? ', ' + QA.plain(res.irDeviceMs, 3) + ' ms after the analyzer’s own delay' : '');
-    const lOverR = res.reference === 'Right input' && g.L;
-    M.hint = 'from the log sweep · ' + (lOverR ? (g.R ? 'R: ' + zero + ' · ' : '') + 'L: L over R, time 0 where the signal reaches IN R' : zero);
+    M.hint = 'from the log sweep · ' + irZeroWords(res, chans);
     M.chip = 'Through a Gaussian roll-off at ' + QA.hzShort(res.irEdgeHz || 0.15 * res.fs) + ' (a flat device: ' + m(res.stepRiseFloorUs, 1) + ' µs rise' + (res.stepOvershootFloorPct >= 0.5 ? ', ' + m(res.stepOvershootFloorPct, 1) + ' % overshoot' : ', no overshoot') + ') · ' + chans.map((c) => c + ' over ' + m(C[c].stepOvershootPct, 1) + ' %').join(', ');
     return M;
   }
@@ -486,9 +514,13 @@
     };
     M.title = burst ? 'Burst decay' : 'Waterfall';
     M.hint = 'dB against the first slice · each later slice ' + m(drop, drop % 1 ? 2 : 1) + ' dB lower · ' + (c === 'L' ? (res.reference === 'Right input' ? 'L over R' : 'left channel') : 'right channel');
-    const overR = c === 'L' && res.reference === 'Right input';          // L over R counts from where the signal reaches IN R
-    M.chip = burst ? k + ' slices, 0 to ' + m(times[k - 1], 1) + ' periods of each frequency after a third-octave burst of it' + (overR ? ', counted from where the signal reaches IN R' : '') + ' · a ridge still up after ten periods is a sharp resonance'
-      : k + ' slices, starting 0 to ' + m(times[k - 1], 1) + (overR ? ' ms after the signal reaches IN R' : ' ms after the response arrives') + (d.windowMs ? ', each ' + d.windowMs + ' ms long' : '') + ' · a ridge that lasts is a resonance';
+    // each trace counts from where its own response arrives; L over R from where the signal reaches IN R where the
+    // device's own delay wasn't found; a run kept before the zeros were per channel from the impulse response's time 0
+    const Cc = (res.channels || {})[c] || {}, kept = Cc.irDeviceMs === undefined;
+    const overR = c === 'L' && res.reference === 'Right input' && (kept || Cc.irDeviceMs === null);
+    const from = overR ? 'the signal reaches IN R' : kept ? 'the impulse response’s time 0' : 'the response arrives';
+    M.chip = burst ? k + ' slices, 0 to ' + m(times[k - 1], 1) + ' periods of each frequency after a third-octave burst of it' + (overR ? ', counted from where the signal reaches IN R' : kept ? ', counted from the impulse response’s time 0' : '') + ' · a ridge still up after ten periods is a sharp resonance'
+      : k + ' slices, starting 0 to ' + m(times[k - 1], 1) + ' ms after ' + from + (d.windowMs ? ', each ' + d.windowMs + ' ms long' : '') + ' · a ridge that lasts is a resonance';
     return M;
   }
 
@@ -615,7 +647,14 @@
       : S.view === 'Phase delay' ? 'microseconds, −phase over frequency: how late each frequency’s own cycle arrives' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
       : S.view === 'Group delay' ? 'microseconds, from the phase slope' + (S.delay === 'Included' && !rel ? ', analyzer delay included' : '') + ' · log frequency'
         : (rel ? 'dB, left over right' : S.norm === '1 kHz' ? 'dB relative to ' + QA.hzShort(res.refHz || 1000) : 'dB against the generator') + ' · log frequency';
-    M.chip = (stepped ? 'Stepped: ' + Math.max(g.L ? g.L.f.length : 0, g.R ? g.R.f.length : 0) + ' tones, dots at each' : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
+    // a stepped sweep: the tones drawn, and where fewer than were played, how many and why (a tone that clipped the
+    // input is no point of the curve: when the first one did, nothing is drawn)
+    const drawn = Math.max(g.L ? g.L.f.length : 0, g.R ? g.R.f.length : 0), tonesPlayed = res.tonesPlayed, clipped = res.tonesClipped || 0;
+    const tones = (n) => n + (n === 1 ? ' tone' : ' tones');
+    const stepWords = tonesPlayed !== null && tonesPlayed !== undefined && drawn < tonesPlayed
+      ? (drawn ? drawn + ' of ' : 'none of ') + tones(tonesPlayed) + ' drawn' + (clipped ? ' (' + (clipped === tonesPlayed ? (tonesPlayed === 1 ? 'it' : 'each') : clipped) + ' clipped the input)' : '') + (drawn ? ', dots at each' : '')
+      : tones(drawn) + ', dots at each';
+    M.chip = (stepped ? 'Stepped: ' + stepWords : res.method === 'Noise' ? (res.noise || '') + ' noise ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + ', ' + QA.kpts(res.nfft || 0) + ' blocks · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing') : 'Log sweep ' + QA.hzShort(flo) + ' – ' + QA.hzShort(fhi) + (res.sweeps > 1 ? ', ' + res.sweeps + ' averaged' : '') + ' · ' + (res.smoothing === 'None' ? 'no smoothing' : '1/' + res.smoothing + '-octave smoothing'))
       + ' at ' + m(res.level, 1) + ' dBV' + (rel ? ' · right input as reference' : '')
       + (res.corrected && res.corrected.cal ? ' · less the calibration from ' + res.corrected.cal.runId : '') + (res.corrected && res.corrected.curve ? ' · less the curve ' + res.corrected.curve + (res.corrected.curveOn === 'IN L' || res.corrected.curveOn === 'IN R' ? ' on ' + res.corrected.curveOn : '') : '')
       + (res.gate ? ' · gated: the first ' + m(res.gate.ms, res.gate.ms < 10 ? 1 : 0) + ' ms of the impulse response, nothing below ' + QA.hzShort(res.gate.lowHz) : '');
@@ -1873,7 +1912,7 @@
         const n0 = (C.L || C.R).notches[k];
         title = 'The notch at ' + QA.hzShort(n0.hz);
         sub = 'a sixth of an octave wide';
-        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + (C[c].notches[k].nprAtLeast ? '> ' : '') + m(C[c].notches[k].npr, 1) + ' dB' + (C[c].notches[k].nprAtLeast ? ', a hum line fills it' : '') }));
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + (C[c].notches[k].nprAtLeast ? '> ' : '') + m(C[c].notches[k].npr, 1) + ' dB' + (C[c].notches[k].nprAtLeast ? ', a hum line fills it' : C[c].notches[k].humUnknown ? ', hum there can’t be told from distortion' : C[c].notches[k].humIn ? ', hum taken out' + (C[c].notches[k].humDbv !== null && C[c].notches[k].humDbv !== undefined ? ' (' + m(C[c].notches[k].humDbv, 1) + ' dBV in it)' : '') : '') }));
         note = 'The noise’s density beside the notch over what fills it. A linear device leaves it empty; distortion of every order fills it.';
       }
     } else if (page === 'fr' && mk.id.indexOf('loop:') === 0) {

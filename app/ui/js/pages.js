@@ -257,8 +257,17 @@
     const res = r && r.results;
     if (!res) return QA.fetching(page) ? 'Run ' + st.current[page] + ' · analysing…' : QA.unread(page) ? 'Run ' + st.current[page] + ' · couldn’t be read' : 'Not run yet · will play ' + QA.playText(page);
     const run = (st.runs || []).find((x) => x.id === r.runId) || {};
-    const parts = ['Run ' + r.runId + (run.name ? ' “' + run.name + '”' : '') + ' · ' + day(run.created) + ' ' + time(run.created)];
-    parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig' : 'loopback check');
+    const parts = [];
+    if (r.runId) {
+      parts.push('Run ' + r.runId + (run.name ? ' “' + run.name + '”' : '') + ' · ' + day(run.created) + ' ' + time(run.created));
+      parts.push(run.dut === 'device' ? (run.device || 'device') : run.dut === 'jig' ? (run.device || 'the part') + ' on the impedance jig' : 'loopback check');
+    } else {
+      // a Repeat's pass on show, not a run until the Repeat ends: what is connected as the Project page says now
+      const j = st.job, sess = (st.settings && st.settings.session) || {};
+      const pass = j && j.kind === 'repeat' && j.measurements && j.measurements[0] === page ? j.cycle : 0;
+      parts.push('Repeat · ' + (pass ? 'pass ' + pass + ', ' : '') + 'not kept yet');
+      parts.push(sess.dut === 'device' ? (sess.device || 'device') : sess.dut === 'jig' ? (sess.device || 'the part') + ' on the impedance jig' : 'loopback check');
+    }
     if ((run.flags || []).length) parts.push('suspect: ' + QA.lowerFirst(run.flags[0].text.replace(/(: |\. |\.$).*$/, '')));    // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case
     if (run.wiring) parts.push(run.wiring);
     const rd = res.drive;
