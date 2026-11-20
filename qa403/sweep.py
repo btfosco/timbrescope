@@ -29,8 +29,9 @@ RANGE_HEADROOM_DB = 3.0          # auto-ranging keeps the expected level this fa
 STOP_FALLING_DB = 0.5            # a level sweep's THD+N stop lets a step pass that reads this much under the step before ...
 STOP_FALLING_MIN_DB = 0.1        # ... or half the level step, whichever is less (noise falls about a dB a dB: 0.25 dB steps fell under 0.5)
 SWEEP_HARMONICS_COUNTED = 10     # a step's THD counts H2 to H10, as the stepped analysis does
-# A step proves its block holds its own tone before it is kept (prove_tone): the strongest line in the block, the mains'
-# multiples aside, within one bin of the tone asked for, and its level near what the gain so far leads to expect.
+# A step proves its block holds its own tone before it is kept (prove_tone): the tone asked for heard clear of the noise,
+# the strongest line in the block (the mains' multiples aside) not the tone played before, and its level near what the
+# gain so far leads to expect.
 PROVE_TOL_DB = 6.0               # the level: within this of the expected one (the device's response is what is measured) ...
 PROVE_SLOPE_DB_OCT = 24.0        # ... widened by this much an octave from the point the gain was read at (a fourth-order skirt)
 PROVE_HEARD_OCT = 1.0            # a tone must be heard where what is expected, less the tolerance widened by at most this many

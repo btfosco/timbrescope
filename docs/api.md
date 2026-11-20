@@ -1955,9 +1955,10 @@ lines leaving under a quarter of one line's squared error.
 
 **Each point proves its tone.** Before a stepped sweep (`tvf`, `tvl`, `fr` stepped, `xtalk` tone by tone, `cmrr`'s
 first pass, both passes of `zout`; `imd`'s swept pairs too, below) keeps a point, it checks that the block holds the
-tone asked for, on every input measured: the strongest line between a few hertz and 0.45 of the rate (the mains' first
-20 multiples aside, `noise.mains`) lies within one FFT bin of the tone; the tone stands 20 dB over the noise beside it
-(a gap in the block, a splice or a change of tone part-way spreads the tone around it, so it doesn't); and its level is
+tone asked for, on every input measured: the tone stands 20 dB over the noise beside it (a gap in the block, a splice
+or a change of tone part-way spreads the tone around it, so it doesn't); the strongest line between a few hertz and
+0.45 of the rate (the mains' first 20 multiples aside, `noise.mains`) is not the tone played before (a stale block, or
+half a change); and its level is
 within 6 dB of what the gain so far leads to expect (the last point whose tone stood clear; the first point, the
 probe's gain where the level is set at the output, else nothing), widened by 24 dB an octave between the two points.
 Whether a tone is expected at all is judged against the quiet: the lowest of the noise beside it, the block's own noise
@@ -1965,7 +1966,13 @@ across the band and the noise beside the last point kept (so a bad block's sprea
 widened by one octave's 24 dB at most (a silent first point five octaves from the probe is still caught). A level
 sweep proves the frequency and that the tone is heard, not its level (a gate or a clipping device moves the gain). A
 tone expected under the quiet, or with nothing to expect and not heard, is kept as it is, unless the strongest line,
-standing clear of the noise beside it, is the tone played before (a stale block). The check reads the spectrum the
+standing clear of the noise beside it, is the tone played before (a stale block); a tone expected over the quiet
+fails where another line, clear of the noise, is the strongest and it isn't heard. A tone heard clear of the noise holds
+whatever else is stronger (hum at the other mains frequency, a supply's whine): the point is kept, and an `ok` check
+names the points and the strongest such line ("At 4 steps (−80 dBV, −75 dBV, −70 dBV, …) another line was stronger
+than the tone, at its strongest 49.8 Hz (−60.0 dBV on IN L); ..."), in `tvf`, `tvl` and `fr` stepped; where such a line
+lies within a bin of one of the other mains frequency's first 20 multiples (50 Hz with `noise.mains` 60, or the
+reverse) and not the project's, a `warn` check says so and asks for Mains to be set. The check reads the spectrum the
 point is analysed from; nothing more is recorded when it passes. A point that fails is recorded once more, its tone
 played 0.5 s longer first (or the dwell again, where longer). It is kept if the second block holds its tone, or if both
 blocks held the tone, failing only on its level or on how clear it stood, and read it within 1 dB of each other: a
