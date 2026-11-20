@@ -379,7 +379,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     elif m == "fr":
         # a channel the generator didn't play into has no gain, bandwidth, delay or phase: a dash under it in every row
         # (the right input as the reference is read, against the generator, whether or not R played)
-        played = (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
+        # (channelsRead: those, and L over R wherever IN L heard the device, whichever output fed it; a run kept before
+        # it was given: those that played, and the reference)
+        played = r.get("channelsRead") or (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
         ch = {c: ch.get(c) if c in played else None for c in "LR"}
         ref = _hz(r.get("refHz") or 1000.0)
         both("Gain at 1 kHz", "gain1k", 3, "dB")
@@ -1237,7 +1239,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
             # every frequency either channel was read at; a channel the generator didn't play into has no response, and
             # one that wasn't read has no points: their cells are left empty (the right input as the reference is read
             # whether or not it played)
-            shown = (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
+            shown = r.get("channelsRead") or (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
             at = {c: {fq: i for i, fq in enumerate((g.get(c) or {}).get("f") or [])} if c in shown else {} for c in "LR"}
             on_l = {fq: i for i, fq in enumerate((g.get("L") or {}).get("f") or [])}
             for fq in sorted(set(at["L"]) | set(at["R"])):

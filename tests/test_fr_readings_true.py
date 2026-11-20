@@ -501,6 +501,60 @@ def test_a_dead_left_input_against_the_right_reference_quotes_no_l_over_r_gain()
             assert any(t.startswith("IN L reads no signal") for t in texts), (method, dut, texts)
 
 
+def test_a_dead_left_input_against_the_right_reference_quotes_no_l_over_r_gain_when_only_the_right_output_plays():
+    """response-f02-b12-1: Right only playing, IN L on nothing (its output silent), the right input as the reference:
+    the log sweep's time views rebound the inputs read to those that played, so IN L was never found unheard and its
+    noise over the reference was quoted, 'L over R at 1 kHz: -110.41 dB'."""
+    for method in ("Chirp", "Noise", "Stepped"):
+        for dut in ("none", "device"):
+            raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
+                               {"IN L": None, "IN R": "OUT R±"},
+                               settings={"fr": {"method": method, "ppo": "3", "level": -10.0, "range": 6, "ref": "Right input"},
+                                         "path": {"chan": "Right"}, "session": {"dut": dut, "device": "x"}})
+            texts = [c["text"] for c in r["checks"]]
+            assert not any("L over R at 1 kHz" in t or "L over R reads" in t for t in texts), (method, dut, texts)
+            assert any(t.startswith("IN L reads no signal") for t in texts), (method, dut, texts)
+            assert "L" not in r["channelsRead"], (method, r["channelsRead"])
+
+
+def test_l_over_r_is_shown_where_it_is_read_whichever_output_fed_the_device():
+    """response-f02-b12-3: Right only playing, IN R on the device's input and IN L on its output: the headline and the
+    verdict quoted L over R, but the readings rows gave a dash under L and the time views had no L (the window's tiles
+    said 'L — not playing'). The channels read, channelsRead, carry L; the rows and the step read L over R: 5 kHz."""
+    src = lambda f: 1 / (1 + 1j * np.asarray(f, float) / 1000.0)
+    dev = lambda f: 1 / (1 + 1j * np.asarray(f, float) / 5000.0)
+    for method in ("Chirp", "Stepped"):
+        raw, s, r = _wired(Filter(lambda f: src(f) * dev(f)), Filter(src), {"IN L": "OUT R±", "IN R": "OUT R±"},
+                           settings={"fr": {"method": method, "ppo": "3", "level": -10.0, "range": 6, "ref": "Right input"},
+                                     "path": {"chan": "Right"}})
+        assert r["channelsPlayed"] == "R" and r["channelsRead"] == "LR", method
+        rows = {row[0]: row for row in readings_rows("fr", r)}
+        assert rows["Flatness against 1 kHz, low"][1] != "—" and rows["Readings are of"][1] == "L over R", (method, rows)
+        if method == "Chirp":                         # L over R's step: a 5 kHz pole through the views' roll-off
+            assert r["graph"]["ir"].get("L") and r["channels"]["L"]["stepRiseUs"] is not None
+            assert 60.0 < r["channels"]["L"]["stepRiseUs"] < 110.0, r["channels"]["L"]["stepRiseUs"]
+    # against the generator, a channel that didn't play is still not read
+    raw, s, r = _wired(Filter(lambda f: np.ones_like(f, dtype=complex)), Filter(lambda f: np.ones_like(f, dtype=complex)),
+                       {"IN L": "OUT L±", "IN R": "OUT R±"}, settings={"fr": {"level": -10.0, "range": 6}, "path": {"chan": "Right"}})
+    assert r["channelsRead"] == "R" and r["channels"]["L"]["flatMin"] is None
+
+
+def test_level_and_distortion_says_a_dead_input_reads_no_signal_not_the_devices_gain():
+    """response-f02-b12-2: both outputs playing, IN R on nothing: 'IN R: the device's gain at 1 kHz: -131.12 dB', its
+    own noise against the generator quoted as a gain."""
+    for dut in ("none", "device"):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": None}, noise=True)
+        qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+        qa.connect()
+        qa.arm(0.0, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"thd": {"level": -20.0, "range": 6}, "session": {"dut": dut, "device": "x"}})
+        r = E.ANALYSE["thd"](E.ACQUIRE["thd"](E.Ctx(qa, s)), s)
+        texts = [c["text"] for c in r["checks"]]
+        assert not any(t.startswith("IN R: ") or "-131" in t.split("(")[0] for t in texts), (dut, texts)
+        assert any(t.startswith("IN R reads no signal") and "gain check leaves it out" in t for t in texts), (dut, texts)
+        assert not any("delay" in t for t in texts if t.startswith("IN R reads no signal")), texts
+
+
 def test_level_and_distortion_s_loopback_check_never_quotes_a_mean_no_channel_has():
     """integ-b5-1 / response2-20: L at +20 dB and R at 0 dB read 'The device's gain at 1 kHz: +10.00 dB'."""
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=True)

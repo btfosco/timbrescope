@@ -169,6 +169,32 @@ def test_l_over_r_counts_from_where_the_device_answers():
     assert abs(r2["channels"]["L"]["irDeviceMs"]) < 0.05
 
 
+class Tee:
+    """IN L: the device on OUT L; IN R: OUT L straight (the device's input), so only the left output need play."""
+    def __init__(self, dev):
+        self.dev = dev
+
+    def apply(self, v, fs, carry=None, key=""):
+        return self.dev.apply(v, fs, carry, key) if key.endswith("IN L") else v
+
+
+def test_l_over_r_counts_from_where_the_device_answers_when_only_the_left_output_plays():
+    """gate-b10-n2-again: OUT L into a flat device 3 ms late on IN L, and teed straight to IN R, only the left output
+    playing: R's arrival was taken only from channels that played, so L over R's zero cancelled again (its impulse
+    peaked at 3 ms, its step read none and the window said 'far from flat'). The reference's own views are given too."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT L±"}, noise=False)
+    fake.dut_out = Tee(Filter(None, 0.003))
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"fr": {"level": -10.0, "range": 6, "ref": "Right input"}, "path": {"chan": "Left"}})
+    r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+    assert r["reference"] == "Right input" and r["channelsPlayed"] == "L" and r["channelsRead"] == "LR"
+    for c in "LR":
+        time_views_settle(r, c)
+    assert abs(r["channels"]["L"]["irDeviceMs"] - 3.0) < 0.05
+
+
 def test_the_harmonics_windows_follow_a_channel_later_than_the_other():
     """L 140 ms late, R a wire (and the same with the right input as the reference): L's windows sat at R's arrival,
     and H3 was read as H2 (THD -74 dB, H3 none)."""
