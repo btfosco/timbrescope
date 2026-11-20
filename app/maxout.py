@@ -431,6 +431,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     start = float(g["startLevel"])
     confirms: List[dict] = []
     stops: List[dict] = []                            # by frequency: why each channel's search stopped (None: it crossed the target)
+    floor_stops: List[dict] = []                      # by frequency: the level (dBV) each channel's search stopped at on its THD floor
     for k, f in enumerate(freqs):
         ctx.check()
         state = {"gain": gain, "gains": {}, "by_thdn": False, "heard": {}, "silent": set(), "blind": {}, "seen": {}, "top": None}
@@ -517,8 +518,12 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             ctx.progress(k, len(freqs), f"{f:g} Hz at {lv:+.1f} dBV: {metric} " + (f"{100 * 10 ** (worst / 20):.3g} %" if worst > UNDER_FLOOR else "under its floor"))
         steps, why = _search(measure, start, top, target_db, progress)
         whys: Dict[str, Optional[str]] = {c: why for c in chans}
-        steps += _others(measure, steps, chans, metric, target_db, top, progress, why, whys)
+        # the channels the search stopped on, blind on THD's floor (gate-b9-n3), at the level it stopped at: both outputs
+        # play, so the other channel's own search goes no higher (_others)
+        held = {c: steps[-1].level_dbv for c in (getattr(steps[-1], "blind", None) or ())} if why == "thd floor" and steps else {}
+        steps += _others(measure, steps, chans, metric, target_db, top, progress, why, whys, held)
         stops.append(whys)
+        floor_stops.append(held)
         if g.get("confirm") == "On" and steps:
             # the level found measured once more, held for `hold` (or CONFIRM_HOLD_S) first: a supply that sags or a
             # stage that heats shows less the second time, and the result says by how much (C6)
@@ -557,7 +562,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         "hold_s": float(g.get("hold", 0) or 0), "confirms": confirms,
         "out_wiring": w["out"], "in_wiring": w["in"], "load_ohms": E.load_ohms(s), "reach_hz": reach,
         "skipped": skipped, "blind_odd": [f for f in freqs if blinds[f] == "odd"], "judged_by_thdn": judged_by_thdn,
-        "silent": silent, "stops": stops, "top_why": top_why, "read_as": read_as(g, fs)})
+        "silent": silent, "stops": stops, "floor_stops": floor_stops, "top_why": top_why, "read_as": read_as(g, fs)})
     for st, grp, src in zip(raw.meta["steps"], groups, all_steps):
         st["grp"] = grp
         if getattr(src, "compressed", None):
@@ -568,12 +573,18 @@ def acquire(ctx: E.Ctx) -> E.Raw:
 
 
 def _others(measure, steps: List, chans: str, metric: str, target_db: float, top: float, progress, why: Optional[str],
-            whys: Optional[Dict[str, Optional[str]]] = None) -> List:
+            whys: Optional[Dict[str, Optional[str]]] = None, held: Optional[Dict[str, float]] = None) -> List:
     """The search went on judged by the worse channel: once it has crossed the target the other may not have (L clipping
     2.5 dB first left R 'more than 24.9 W: the inputs' limit', true 26.2 W). For each channel that hasn't crossed, and
     wasn't stopped by a limit, search again judged by it alone, from the highest level it read under at. Returns the
-    further steps; `whys` gets each such channel's own reason to stop (that search's, or "ceiling" already at the top)."""
+    further steps; `whys` gets each such channel's own reason to stop (that search's, or "ceiling" already at the top).
+
+    Both outputs play in each search, so one channel's search goes no higher than the level another channel's search
+    stopped at on its THD floor (`held`: {channel: dBV}, the main search's, and each further search's joins it): climbing
+    on drove the blind channel 6 dB past its stop, its THD unseen (gate-b10-n1). Held there short of the target, that
+    channel's reason is "held"."""
     more: List = []
+    held = {} if held is None else held
     if len(chans) < 2 or why in ("overload", "level", "ceiling", "floor") or not steps:
         return more
 
@@ -592,11 +603,17 @@ def _others(measure, steps: List, chans: str, metric: str, target_db: float, top
                    and math.isfinite(st.readings[c].thdn_db) and st.readings[c].thdn_db < 0 for st in steps):
             continue                                  # no signal at any level: nothing to search for
         under = [st.level_dbv for st in steps if c in st.readings and not crossed(c, st)]
-        if not under or max(under) >= top - 1e-9:
+        cap = min((lv for d, lv in held.items() if d != c), default=None)
+        top_c = top if cap is None or cap >= top else cap
+        if not under or max(under) >= top_c - 1e-9:
             if under and whys is not None:
-                whys[c] = "ceiling"
+                whys[c] = "ceiling" if top_c >= top else "held"
             continue
-        extra, w = _search(lambda lv, c=c: measure(lv, judge=c), max(under), top, target_db, progress)
+        extra, w = _search(lambda lv, c=c: measure(lv, judge=c), max(under), top_c, target_db, progress)
+        if w == "ceiling" and top_c < top:
+            w = "held"
+        if w == "thd floor" and extra:
+            held[c] = extra[-1].level_dbv
         if whys is not None:
             whys[c] = w
         more += extra
@@ -771,13 +788,18 @@ def _collapse(rows: List[dict], key: str, target_db: float) -> Optional[Tuple[di
 
 
 def _point(rows: List[dict], key: str, target_db: float, load: float, top: float, limit_why: str = "the inputs' limit",
-           stop: Optional[str] = None, recorded: bool = False, top_why: Optional[str] = None, reread: Optional[str] = None) -> dict:
+           stop: Optional[str] = None, recorded: bool = False, top_why: Optional[str] = None, reread: Optional[str] = None,
+           held: Optional[Tuple[str, float]] = None, floor_at: Optional[float] = None, alone: bool = True) -> dict:
     """One channel at one frequency: the maximum output, or how far it got, with its `bound` (BOUNDS). A row with
     "compressed" set is a level where the gain had fallen COMPRESS_DB under its largest: the search stopped there, and the
     maximum is at most that. A row with "overloaded" set is the analyzer's input clipping, not the device: left out. A
     level whose output collapsed is no crossing: the levels from it up are left out. `stop` is why the search stopped
     (as _search gives it; `recorded` false for a run kept before it was recorded: then guessed from the levels),
-    `top_why` what set its top, `reread` the band, weighting and window it ran with where the run is read now with others."""
+    `top_why` what set its top, `reread` the band, weighting and window it ran with where the run is read now with others.
+    `held` (channel, dBV): another channel's floor stop that held this one's search (its stop "held"); `floor_at` the
+    level this channel's own search stopped at on its floor (the run's floor_stops; None in a run kept before), and
+    `alone` whether it was played alone: a floor stop is said to have held only where nothing played above it."""
+    went = max((r["gen"] for r in rows), default=None)       # the highest level played, as this channel read it
     clipped = any(r.get("overloaded") for r in rows)
     rows = [r for r in rows if not r.get("overloaded")]
     fell = _collapse(rows, key, target_db)
@@ -820,8 +842,10 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
                     "gain": E.num(r["out"] - r["gen"], 3), "at": E.num(r[key], 2), "floorDb": E.num(hid[key], 2),
                     "floorGenDbv": E.num(hid["gen"], 3), "why": "THD floor", "bound": "le"}
         floor = {"floorDb": E.num(hid[key], 2), "floorGenDbv": E.num(hid["gen"], 3), "why": FLOOR_HID}
-        if stop == "thd floor":
-            floor["floorStop"] = True              # the search stopped climbing on the floor alone (acquire)
+        if stop == "thd floor" and (alone or (floor_at is not None and went is not None and went <= floor_at + 0.05)):
+            # the search stopped climbing on the floor alone (acquire), and nothing played above that level: with two
+            # channels played a run kept before the other's search was held to it (gate-b10-n1) may have played higher
+            floor["floorStop"] = True
         clear = [r for r in rows if r[key] is not None and r[key] <= target_db]
         if not clear:
             return dict(NO_SIGNAL, **floor)
@@ -863,6 +887,11 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
         why, more = (top_why.split(",")[0], top_why) if top_why else ("the generator's limit", None)
     elif stop == "level":
         why = limit_why
+    elif stop == "held" and held:
+        # both outputs play: the other channel's search had stopped on its THD floor, and this one went no higher (acquire)
+        why = f"held where IN {held[0]}'s search stopped"
+        more = (f"the search went no higher than {held[1]:.1f} dBV in, where IN {held[0]}'s search stopped on its THD floor: "
+                f"both outputs play, and climbing on would have driven IN {held[0]} on without seeing where its THD passed the target")
     elif stop is None and reread:
         # the search crossed the target as it read the levels; read now with another band, weighting or window they don't
         why = "not reached as read now"
@@ -893,8 +922,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     reread = _read_as_words(ra) if ra and (ra.get("weighting") != now["weighting"] or ra.get("window") != now["window"] or
                                            any(abs(a - b) > 1e-6 for a, b in zip(ra.get("band") or [], now["band"]))) else None
 
-    def why_of(rec, c):
-        return {"stop": (rec or {}).get(c), "recorded": rec is not None, "top_why": top_why, "reread": reread}
+    def why_of(rec, c, fsk=None):
+        """How channel c's search stopped (`rec` the run's stops at a frequency, `fsk` its floor_stops there: {channel: dBV})."""
+        others = sorted(((lv, d) for d, lv in (fsk or {}).items() if d != c))
+        return {"stop": (rec or {}).get(c), "recorded": rec is not None, "top_why": top_why, "reread": reread,
+                "held": (others[0][1], others[0][0]) if others else None, "floor_at": (fsk or {}).get(c), "alone": len(played) == 1}
+    floor_stops = meta.get("floor_stops")                       # a run kept before it was recorded has none
     for st, m in zip(steps, meta["steps"]):
         st["grp"] = m.get("grp", 0)
         if m.get("compressed"):
@@ -913,7 +946,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                          compressed=_compressed(st, c), overloaded=bool(st.get("overloaded")),
                          floor=st[c].get("thdFloor") if key == "thd" else None)
                     for st in grp if st[c] is not None and st[c]["level"] is not None]
-            row[c] = _point(rows, key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why, **why_of(stops[k] if stops and k < len(stops) else None, c))
+            row[c] = _point(rows, key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why,
+                            **why_of(stops[k] if stops and k < len(stops) else None, c,
+                                     floor_stops[k] if floor_stops and k < len(floor_stops) else None))
         points.append(row)
     main = min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / float(g["freq"])))) if meta["mode"] != "Across frequency" \
         else min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / 1000.0)))
@@ -1067,8 +1102,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         elif chans[c].get("why") == FLOOR_HID:
             fl = chans[c].get("floorDb")
             # how far the levels played went past that level: said, as the device may have passed the target. With two
-            # channels played the other's own search may have set those levels, so no judge is named, and the sentence
-            # on the search stopping there is given for one channel played alone
+            # channels played the other's own search may have set those levels, so no judge is named; the sentence on the
+            # search stopping there is given where nothing played above where it stopped (floorStop, _point)
             went = max((st["dbv"] for st in steps if st["grp"] == main and st[c] is not None), default=None)
             past = (f"The search played on to {went:.1f} dBV in, so the device may have been driven "
                     "past where THD passed the target. ") if went is not None and went > chans[c]["floorGenDbv"] + 0.05 else ""
@@ -1077,7 +1112,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     "with no harmonic clear of it, so whether THD passed the target there isn't known, "
                                                     "nor is a level read over the target near that floor (noise in the harmonics' bins adds to THD). "
                                                     + past + ("The search stopped climbing there rather than drive the device on without seeing "
-                                                       "where THD passed the target. " if chans[c].get("floorStop") and len(played) == 1 else "")
+                                                       "where THD passed the target. " if chans[c].get("floorStop") else "")
                                                     + ("Its maximum output is more than the figure given, the last level read under the "
                                                        "target, and how much more isn't known" if chans[c].get("dbv") is not None else
                                                        "No level read clear under the target, so its maximum output isn't known")

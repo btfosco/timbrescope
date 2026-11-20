@@ -2214,7 +2214,9 @@ input overloaded at the next level: a check gives the last clean output and asks
 collapsed`, with `collapse {genDbv, fromDbv, toDbv}` (the level it fell at, from and to what output) and a check; `not
 reached as read now`, with `whyMore` `not at the levels tried, read with the band, weighting and window set now; the
 search ran with …` (the search crossed the target as it read the levels, the run's `read_as` naming its band, weighting
-and window, and the run read again with others doesn't); `over the target at every level
+and window, and the run read again with others doesn't); `held where IN L's search stopped` (its stop `held`), with
+`whyMore` naming the level: the other channel's search had stopped on its THD floor (`floorStop` below) and this one's,
+both outputs playing, went no higher, so its figures are the last level's read under the target, `bound` `ge`; `over the target at every level
 tried` (the summary then gives no figure), `compression`, with `compressedDb`: the search also stops at the first
 level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
 see it), and the figures are then that level's, an upper bound (also where THD's floor hid the target lower down:
@@ -2231,8 +2233,10 @@ over the target is no lower bound): the figures are the last level's read clear 
 null with `bound` `none` where none was, and a check says so, with how far the search played past that level; `floorStop`
 true where the search stopped climbing there (its stop `thd floor`: THD its floor alone, that floor over the target, at
 a level past the one the floor would have fallen under the target by, from the first level it lay over it, and one 3 dB
-step more, or risen back over the target above a level read clear under it; with two channels played the other
-channel's own search can still play higher with both outputs on, and the check then makes no such claim); or `THD near its floor` (metric THD),
+step more, or risen back over the target above a level read clear under it; both outputs play in each channel's own
+search, so the other channel's search goes no higher than that level, and the run's `floor_stops`, by frequency,
+`{L?: dBV, R?: dBV}`, records where each channel's search stopped so; a run kept before that, two channels played, has no
+`floorStop`, as the other channel's search may have played higher); or `THD near its floor` (metric THD),
 with `nearDb`, `nearGenDbv` and `floorDb`: the level read over the target just above the last one read under it had a
 THD floor over the target or less than 10 dB under it, and its THD doesn't stay over the target with ten times that
 floor's power taken off (noise in the harmonics' bins put a THD 4 dB under the target 1.5 dB over it), so where THD
