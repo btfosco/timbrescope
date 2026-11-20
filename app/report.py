@@ -168,6 +168,7 @@ KEPT = 200                      # the recipe runs a project keeps (the newest)
 MARGIN_DB = 3.0                 # a result that passes by less than this is marginal
 RATIO = ("wave", "pop", "wf")   # limits that are a percentage or a voltage: compared as a ratio, in dB
 TOLERANCE = ("fr",)             # a limit that is itself a +/- dB tolerance: the room is the dB left of it
+CURVE_PART = "the limit curve, not read in full"     # a curve the run didn't reach the ends of: no pass, and named so
 TOLERANCE_USED = 0.75           # a tolerance more than this share used is marginal (the margin in dB is for absolute limits)
 UNITS = {"thd": "dB", "fr": "dB", "noise": "dBV", "tvf": "dB", "tvl": "dB", "imd": "dB", "xtalk": "dB", "wave": "%", "pop": "V", "wf": "%"}
 
@@ -191,7 +192,15 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
     failed = [x.get("reading") or x.get("metric") or "a reading" for x in (verdict.get("more") or []) if x.get("ok") is False]
     inside = [x.get("reading") or x.get("metric") or "a reading" for x in (verdict.get("more") or []) if x.get("state") == "marginal"]
     curve = verdict.get("curve")
-    if curve is not None and not curve.get("pass"):
+    covered = None
+    if curve is not None and curve.get("pass") is None and curve.get("channels"):
+        # inside where graded, but the run doesn't reach the curve's ends: not read in full, so no pass (limits._grade)
+        failed.append(CURVE_PART)
+        spans = [ch["covered"] for ch in curve["channels"].values() if ch.get("covered")]
+        if spans:
+            covered = {"from": max(float(x["from"]) for x in spans), "to": min(float(x["to"]) for x in spans),
+                       "curveFrom": curve.get("from"), "curveTo": curve.get("to")}
+    elif curve is not None and not curve.get("pass"):
         failed.append("the limit curve")
     by, used, tight = None, None, False
     lim = verdict.get("limit")
@@ -229,6 +238,7 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
             "curveUsed": None if curve_used is None else round(curve_used, 3), "tight": tight, "marginalOff": off,
             "inMargin": [] if off or not passed else inside,
             "curveBy": None if tightest is None else round(float(tightest["by"]), 3), "curveAt": None if tightest is None else tightest.get("at"),
+            "curveCovered": covered,
             "more": sum(1 for x in (verdict.get("more") or []) if x.get("ok") is not None),
             "morePassed": sum(1 for x in (verdict.get("more") or []) if x.get("ok"))}
 
@@ -1174,7 +1184,12 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
 
 def _failed_words(what: str, g: dict) -> str:
     """What failed a run, as its grade line names it: a rule by its reading ("Gain"); the limit curve with how far outside
-    it went and where, the worse channel's ("the limit curve by 0.80 dB at 20 kHz")."""
+    it went and where, the worse channel's ("the limit curve by 0.80 dB at 20 kHz"); a curve the run didn't reach the ends
+    of with the span it covered ("the limit curve, not read in full: covered 533 Hz to 4.78 kHz of 20 Hz to 20 kHz")."""
+    if what == CURVE_PART and g.get("curveCovered"):
+        cc = g["curveCovered"]
+        return (f"{what}: covered {W.hz(cc['from'])} to {W.hz(cc['to'])}"
+                + (f" of {W.hz(cc['curveFrom'])} to {W.hz(cc['curveTo'])}" if cc.get("curveFrom") is not None else ""))
     if what == "the limit curve" and g.get("curveBy") is not None and g["curveBy"] < 0:
         return f"the limit curve by {W.fixed(abs(g['curveBy']), 2)} dB" + (f" at {W.hz(g['curveAt'])}" if g.get("curveAt") is not None else "")
     return what
