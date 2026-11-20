@@ -167,6 +167,29 @@ def test_a_resonance_near_1k_reads_its_own_l_or_c(re, rp, f0, q):
     assert named == pytest.approx(float(f"{true:.{figs}g}"), rel=1e-9), (named, true)
 
 
+@pytest.mark.parametrize("f0, q, stop", [(950.0, 10, 1000.0), (950.0, 10, 1030.0), (1050.0, 15, 1000.0), (1050.0, 15, 1030.0)])
+def test_a_resonance_near_a_sweep_s_end_at_1k_reads_its_own_l_or_c(f0, q, stop):
+    """loads-f10-b11-1: a sweep stopping at 1000-1030 Hz reads 1 kHz at the graph curve's end, which lay 1/64 octave past
+    the finest curve's last point; the quadratic, fitted to one side and carried past its points, named a Q 10 tank's
+    10.8 µF "6.4 µF" (6.5 standard errors off) and a Q 15 tank's 2.11 mH "2.08 mH". The fit is read among its points,
+    a cubic at a span's end, and what it names holds the true value to the figures it keeps."""
+    jig = TankJig(10.0, 5.0, 30.0, f0, q)
+    r = sweep(jig, start=10.0, stop=stop)
+    f1k = E._read_hz(np.array(r["graph"]["f"], dtype=float), 1000.0)
+    assert f1k is not None and f1k < 1000.0                                  # read at the curve's end
+    x = float(jig.z(np.array([f1k]))[0].imag)
+    a = r["channels"]["Z"]["at1k"]
+    named, true = (a["lH"], x / (2 * np.pi * f1k)) if x > 0 else (a["cF"], -1 / (2 * np.pi * f1k * x))
+    if named is not None:
+        figs = len(f"{named:.3e}".split("e")[0].replace(".", "").rstrip("0")) or 1
+        assert named == pytest.approx(float(f"{true:.{figs}g}"), rel=1e-9), (named, true)
+    else:
+        assert a["xBoundOhm"] is not None or a.get("xWhy"), a
+    # never read past the points: a fit asked for beyond them gives nothing
+    ff = np.geomspace(800.0, 990.0, 40)
+    assert Z._local_fit(ff, 1e-3 * ff, 1000.0) is None and Z._local_fit(ff, 1e-3 * ff, 990.0) is not None
+
+
 def test_l_or_c_keeps_only_the_figures_the_reading_holds():
     # three at most, fewer where the last one's step would be finer than a tenth of the 95 % half-width
     assert Z._figures(1.234e-3, 1e-4) == 3

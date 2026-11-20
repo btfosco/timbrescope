@@ -2082,8 +2082,12 @@ phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, rFigures, x, lH, cF, xBoun
 not in it"), never the end's value. `at1k` is the part there as a resistance `r` in series with a reactance `x` (ohms),
 given as an inductance `lH` (henries) or a capacitance `cF` (farads) by its sign only where it stands clear of its own
 noise: `x` is a quadratic in log frequency fitted to the finest curve's points within a twelfth of an octave either
-side (a local curve, not a model of the part, so a resonance near 1 kHz reads true; where the curve's end cuts that
-span, as when 1 kHz is read at its end, the points reach a sixth of an octave in from it), and must be more than 4 standard
+side (a local curve, not a model of the part, so a resonance near 1 kHz reads true). Where the curve's end cuts that
+span, as when 1 kHz is read at its end, the points reach a sixth of an octave in from it, and since a quadratic read
+so near one end of its points is as far off as the curve departs from one there, `x` is then a cubic over the same
+points, its standard error taking in how far the quadratic reads from it; the finest curve then reaches as far as the
+graph's curve does, so the fit is read among its points, never carried past them (carried 1/64 octave past its last
+point it named a tank's 10.8 µF "6.4 µF"). `x` must be more than 4 standard
 errors of that fit from zero (a resistor names neither in under 0.1 % of runs). Otherwise `lH` and
 `cF` are `null` and `xBoundOhm` is a bound on the reactance, `|x|` plus those 4 standard errors (the gate alone is
 no bound: a reactance a few standard errors out falls under it in some runs; the summary: "no reactance measurable
