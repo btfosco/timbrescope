@@ -450,7 +450,9 @@
     };
     const C = res.channels;
     M.title = S.view === 'Step' ? 'Step response' : 'Impulse response';
-    M.hint = 'from the log sweep · the analyzer’s own delay removed';
+    // time 0 is where the response arrives (the delay found), which may be later than the analyzer's own delay
+    const late = res.irDeviceMs !== null && res.irDeviceMs !== undefined && Math.abs(res.irDeviceMs) >= 0.01;
+    M.hint = 'from the log sweep · time 0 where the response arrives' + (late ? ', ' + QA.plain(res.irDeviceMs, 3) + ' ms after the analyzer’s own delay' : '') + (res.reference === 'Right input' && g.L ? ' · L: L over R' : '');
     M.chip = 'Through a Gaussian roll-off at ' + QA.hzShort(res.irEdgeHz || 0.15 * res.fs) + ' (a flat device: ' + m(res.stepRiseFloorUs, 1) + ' µs rise' + (res.stepOvershootFloorPct >= 0.5 ? ', ' + m(res.stepOvershootFloorPct, 1) + ' % overshoot' : ', no overshoot') + ') · ' + chans.map((c) => c + ' over ' + m(C[c].stepOvershootPct, 1) + ' %').join(', ');
     return M;
   }
@@ -480,9 +482,9 @@
       return { x: d.f[i], parts };
     };
     M.title = burst ? 'Burst decay' : 'Waterfall';
-    M.hint = 'dB against the first slice · each later slice ' + m(drop, drop % 1 ? 2 : 1) + ' dB lower · ' + (c === 'L' ? 'left' : 'right') + ' channel';
+    M.hint = 'dB against the first slice · each later slice ' + m(drop, drop % 1 ? 2 : 1) + ' dB lower · ' + (c === 'L' ? (res.reference === 'Right input' ? 'L over R' : 'left channel') : 'right channel');
     M.chip = burst ? k + ' slices, 0 to ' + m(times[k - 1], 1) + ' periods of each frequency after a third-octave burst of it · a ridge still up after ten periods is a sharp resonance'
-      : k + ' slices, starting 0 to ' + m(times[k - 1], 1) + ' ms after the impulse' + (d.windowMs ? ', each ' + d.windowMs + ' ms long' : '') + ' · a ridge that lasts is a resonance';
+      : k + ' slices, starting 0 to ' + m(times[k - 1], 1) + ' ms after the response arrives' + (d.windowMs ? ', each ' + d.windowMs + ' ms long' : '') + ' · a ridge that lasts is a resonance';
     return M;
   }
 

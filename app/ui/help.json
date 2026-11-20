@@ -695,7 +695,7 @@
    "paras": [
     "How long the signal takes from leaving the analyzer’s outputs to arriving back at its inputs, through whatever is between them, as the log sweep finds it (from where the impulse response peaks, refined by the slope of the phase from 100 Hz to 10 kHz).",
     "Part of it is always the analyzer’s own: its converters take 46.3 samples, 0.965 ms at 48 kHz, the same every time because one clock runs both. Cables alone read just that. The tile gives the whole delay and, beside it, what the device adds. An analogue stage adds microseconds: not a wait, but the average slope of its phase (a phono stage reads about 30 µs; its timing is better read from the phase and group delay). Anything digital in the path (a DAC, a DSP crossover, a Bluetooth link) adds a real delay of a millisecond or many.",
-    "How it is used. The analyzer’s own part is taken out of every phase the app shows, here and on the other pages: left in, 0.965 ms would turn the phase by 347° at 1 kHz and nineteen whole turns at 20 kHz, and the device’s own phase shift, its polarity and its group delay would be buried under it. Only the analyzer’s part is taken out, never the device’s, so a device’s own lag stays visible in the phase. The delay found is also how a loopback check tells bare cables from a device, and where the impulse and step responses put their time zero.",
+    "How it is used. The analyzer’s own part is taken out of every phase the app shows, here and on the other pages: left in, 0.965 ms would turn the phase by 347° at 1 kHz and nineteen whole turns at 20 kHz, and the device’s own phase shift, its polarity and its group delay would be buried under it. Only the analyzer’s part is taken out, never the device’s, so a device’s own lag stays visible in the phase. The delay found is also how a loopback check tells bare cables from a device, and where the impulse and step responses, the waterfall, the burst decay and the impulse gate put their time zero (the earliest of the two channels’, to the nearest sample), so a late device, anything digital or a loudspeaker’s distance, is drawn and read from where it answers.",
     "The noise method finds it too, from the slope of the phase. The stepped method doesn’t measure it: it takes the analyzer’s own as known, and the tile says so. Display can show the phase with the delay left in."
    ]
   },
@@ -1307,13 +1307,13 @@
    "title": "Impulse and step responses",
    "paras": [
     "The impulse response is how the device answers a click: a clean device gives one narrow peak; ringing is a tail of oscillation after it. The step response is its running sum: how the device answers a sudden change of level.",
-    "Both come from the log sweep by deconvolution, the analyzer’s own delay taken out, through a smooth roll-off at 0.15 × the rate."
+    "Both come from the log sweep by deconvolution, through a smooth roll-off at 0.15 × the rate. Time 0 is where the response arrives: the delay found, the earlier of the two channels’, so their timing against each other still shows. Where that is later than the analyzer’s own delay (a digital device, a loudspeaker’s distance) the graph’s hint says by how much. With the right input as the reference, L’s are of L over R, as its readings are."
    ]
   },
   "plot_csd": {
    "title": "The waterfall",
    "paras": [
-    "Cumulative spectral decay: the first slice is the device’s whole response; each later one is the spectrum of what is left of its impulse response from a little later on, drawn a little lower. A flat device dies away evenly at every frequency; a resonance (an output transformer’s, a speaker’s) stands out as a ridge that lasts.",
+    "Cumulative spectral decay: the first slice is the device’s whole response; each later one is the spectrum of what is left of its impulse response from a little later on, drawn a little lower. Time is counted from where the response arrives, as in the impulse response. A flat device dies away evenly at every frequency; a resonance (an output transformer’s, a speaker’s) stands out as a ridge that lasts.",
     "Three settings under Display shape it: Waterfall span, Slice window and Slices. The span is how long after the impulse the last slice starts: 2 ms shows ringing at the top of the band, 50 ms a resonance in the bass. The window is how much of the impulse response each slice takes in; the lowest frequency drawn is two cycles of it (8 ms: 250 Hz; 128 ms: 16 Hz), so a longer window reaches lower and blurs time a little more. More slices draw a denser picture.",
     "One channel at a time: hide L to see R."
    ]
@@ -1715,14 +1715,14 @@
    "title": "Gating the impulse response",
    "paras": [
     "The log sweep gives the device’s impulse response: what comes out for a single click. With the gate on, only the first so many milliseconds of it are kept, and the response is worked out from that alone. Whatever arrives later is left out: a reflection down a long cable, an echo in a delay line or reverb tank, a loudspeaker’s room, mains hum and slow drift.",
-    "The price is the low end. A gate T long can’t tell frequencies under 1/T apart: a 10 ms gate reads nothing below 100 Hz, and the curve starts there. The gate opens just before time 0 and closes with a smooth taper over its last quarter, so it adds no ripple of its own as long as the device’s response has died away within it (a response that lasts longer, a 20 Hz corner for a 10 ms gate, is cut, and ripples a little). The device’s own delay is taken out before the bands are averaged, as it is without the gate, and the curve stops at the sweep’s top.",
+    "The price is the low end. A gate T long can’t tell frequencies under 1/T apart: a 10 ms gate reads nothing below 100 Hz, and the curve starts there. The gate opens just before the response arrives (a device’s own delay, a loudspeaker’s distance, is taken out first, so none of the gate is spent waiting for it) and closes with a smooth taper over its last quarter, so it adds no ripple of its own as long as the device’s response has died away within it (a response that lasts longer, a 20 Hz corner for a 10 ms gate, is cut, and ripples a little). The device’s own delay is taken out before the bands are averaged, as it is without the gate, and the curve stops at the sweep’s top.",
     "Leave it off for amplifiers and line stages: their whole response is the device, and the full impulse reads the bass properly."
    ]
   },
   "plot_burst": {
    "title": "Burst decay",
    "paras": [
-    "The waterfall with time counted in cycles instead of milliseconds: how many periods of each frequency the device keeps sounding after a short burst of it stops. Each frequency is read through a third-octave band, as if a few cycles of that tone had been played.",
+    "The waterfall with time counted in cycles instead of milliseconds: how many periods of each frequency the device keeps sounding after a short burst of it stops. Each frequency is read through a third-octave band, as if a few cycles of that tone had been played. Time is counted from where the response arrives, as in the impulse response.",
     "Because a resonance of a given sharpness rings for the same number of cycles wherever it sits, burst decay shows resonances across the whole band on equal terms: a ridge still up after ten periods is a high-Q resonance, whether at 100 Hz or 10 kHz. A flat device is gone within about three periods, which is the burst’s own length.",
     "Burst decay shows, under Display, sets how many periods the graph runs to: 10, 20 or 40. The lowest frequency drawn is the one whose last period still fits in a third of a second. One channel at a time: hide L to see R."
    ]
