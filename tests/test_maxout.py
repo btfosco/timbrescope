@@ -1202,3 +1202,48 @@ def test_a_run_kept_with_one_compression_figure_charges_each_channel_its_own_fal
     seq = [{"dbv": -10.0, "L": 10.0, "R": 8.0}, {"dbv": -7.0, "L": 13.0, "R": 11.0, "compressed": 1.3}]
     MO._own_falls(seq, lambda st, c: st[c] - st["dbv"])
     assert seq[1]["compressed"] == 1.3
+
+
+@pytest.mark.parametrize("volts", [0.3, 0.1])
+def test_the_burst_holds_a_channel_on_its_floor_alone_a_step_past_the_others_crossing(volts):
+    """gate-b12-n4: the burst search, as the steady one (gate-b11-n3). L's THD in the burst its noise alone, that noise
+    over the target and falling as the level rose: judged by it as read, the burst climbed both outputs to -9.5 dBV in,
+    12 dB past where R crossed. It is now under its floor there, and goes no further than one 3 dB step past R's crossing."""
+    raw, r, s = go(amp(distortion=(0.001, 0.0), dut_hp=_FixedNoiseOnL(volts)), metric="THD", target=0.1, mode="Burst")
+    assert raw.meta["burst_stops"] == {"L": "held", "R": None}, raw.meta["burst_stops"]
+    by, x = raw.meta["burst_held_past"]["L"]
+    R = r["channels"]["R"]["burst"]
+    assert by == "R" and R["reached"] and x == pytest.approx(R["genDbv"], abs=0.2), R
+    assert max(b["dbv"] for b in raw.meta["bursts"]) <= x + MO.COARSE_DB + 1e-6      # one step past R's crossing at most
+    L = r["channels"]["L"]["burst"]
+    assert L["why"] == MO.FLOOR_HID and L["heldPast"] == {"channel": "R", "genDbv": pytest.approx(x, abs=1e-3)}, L
+    assert not L["reached"] and L["bound"] in ("ge", "none")
+
+
+def test_the_burst_holds_the_other_channel_where_one_stopped_on_its_floor():
+    """gate-b12-n4, the steady search's gate-b10-n1 in the burst: L's floor over the target at every level (noise with
+    the signal), R clean. The burst search stops on L's floor, and R's own search goes no higher than that stop."""
+    raw, r, s = go(amp(distortion=(2e-5, 0.0), dut_clip_v=40.0, dut_hp=_NoiseWithTheSignalOnL(0.015)), metric="THD", target=0.1, mode="Burst")
+    assert raw.meta["burst_stops"] == {"L": "thd floor", "R": "held"}, raw.meta["burst_stops"]
+    stop = raw.meta["burst_floor_stops"]["L"]
+    assert max(b["dbv"] for b in raw.meta["bursts"]) <= stop + 1e-9                  # nothing played past the floor's stop
+    L, R = r["channels"]["L"]["burst"], r["channels"]["R"]["burst"]
+    assert L["why"] == MO.FLOOR_HID and L.get("floorStop") is True, L
+    assert R["why"] == "held where IN L's search stopped" and R["bound"] == "ge" and R["genDbv"] == pytest.approx(stop, abs=0.01), R
+
+
+def test_the_bursts_thd_is_under_its_floor_where_its_harmonics_cant_be_told_from_the_noise():
+    """The burst's THD is its harmonics' bins, noise and all: its floor is that noise, and a reading no further over it
+    than the floor itself, the floor over the target, is under it; one standing clear of it is a reading."""
+    fs = 48000
+    _, spc = MO.burst_frequency(1000.0, fs)
+    x, s0 = MO.burst_wave(fs, 16384, spc, -10.0)
+    lead = (len(x) - 16384) // 2
+    rec = x[lead:lead + 16384] + np.random.default_rng(3).normal(0.0, 3e-3, 16384)
+    rd = MO.burst_at(rec, s0, spc, 0.0, fs)
+    assert rd["placed"] and rd["thdFloor"] is not None and abs(rd["thd"] - rd["thdFloor"]) < 3.0, rd
+    assert MO._burst_under_floor(rd["thd"], rd["thdFloor"], -60.0)
+    assert not MO._burst_under_floor(rd["thd"], rd["thdFloor"], rd["thdFloor"] + 1.0)     # the floor under the target: as read
+    assert not MO._burst_under_floor(-30.0, -40.0, -60.0) and MO._burst_under_floor(None, -40.0, -60.0)
+    assert MO.burst_at(x[lead:lead + 16384], s0, spc, 0.0, fs)["thdFloor"] is None or \
+        MO.burst_at(x[lead:lead + 16384], s0, spc, 0.0, fs)["thdFloor"] < -150

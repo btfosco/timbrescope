@@ -2289,7 +2289,15 @@ cyclesPeriod, downDb, cyclesBefore, steps, waveform {dt, t0, L, R}}` (`cyclesPer
 the cycles 20 dB down that played before the burst in each acquisition; `hz` the frequency both searches played;
 `deviceDelayMs` how much later than the analyzer's own delay the burst came back, the device's own, null where no burst
 was found; a burst with no 20 dB step to be found in it is not read, and counts as over the target in the search) and per channel `burst {reached, dbv, volts, watts, genDbv, gain,
-headroomDb}`, `headroomDb` being the burst's output over the steady one's. No verdict.
+headroomDb}`, `headroomDb` being the burst's output over the steady one's, with the steady point's `why`, `bound` and
+the rest. The burst's THD is its harmonics' bins as they are, noise and all; its floor is that noise (for each harmonic
+the median of the bins between it and its neighbours, summed), and where the floor lies over the target and the THD read,
+that noise taken off, is no more than the floor, the burst is under its floor as the steady search's step is (a bound,
+under the target as the search goes, and the channel blind there), so the burst search keeps the steady search's holds:
+it stops climbing on a floor alone (`thd floor`), the other channel's search goes no higher than that stop (`held`),
+and a channel on its floor alone goes no further than one 3 dB step past where the other crossed (`held`, with
+`heldPast`); the run's `burst_stops`, `burst_floor_stops` (`{L?: dBV}`) and `burst_held_past` (`{L?: [channel, dBV]}`)
+record them (a run kept before has none: its burst was judged by THD as read). No verdict.
 
 With `maxout.confirm` "On", the level found at each frequency is played again, held (`maxout.hold`, 5 s at least),
 and read: `confirms` lists `{f, level, holdS, dropDb {L, R}, metricAgain {L, R}}` (the fall in the fundamental, dB, and
