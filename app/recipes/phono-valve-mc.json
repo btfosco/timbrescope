@@ -5,7 +5,7 @@
  "order": 100,
  "name": "Phono stage, valve, moving coil",
  "device": "phono",
- "about": "A valve phono stage at a moving-coil cartridge's level, {level} at 1 kHz: its noise and hum with the inputs shorted, gain, balance and distortion, how closely it follows the RIAA curve, distortion across the band, the input it takes before it overloads, and crosstalk. Where the generator sweeps it is shaped by the inverse RIAA curve, as a cartridge's signal is. The limits are what a sound valve stage meets: within 1 dB of the curve.",
+ "about": "A valve phono stage at a moving-coil cartridge's level, {level} at 1 kHz: its noise and hum with the inputs shorted, gain, balance and distortion, how closely it follows the RIAA curve, distortion across the band, the input it takes before it overloads, and crosstalk. Where the generator sweeps the band, for the response and the distortion across the band, it is shaped by the inverse RIAA curve, as a cartridge's signal is; the crosstalk step plays {level} flat at every tone (a cartridge gives about 19 dB less at 20 Hz and 20 dB more at 20 kHz). The limits are what a sound valve stage meets: within 1 dB of the curve.",
  "needs": "Unbalanced leads to the stage's inputs and from its outputs, and two shorting plugs for its inputs. No load: the analyzer's input is what it is built to drive. An attenuator of 20 to 40 dB between the analyzer and the stage: the analyzer's 100 Ω outputs lose 10 dB into a 47 Ω input and their own noise shows at this level. With an attenuator at the stage's inputs, type what it takes away under Attenuator after the outputs (Signal path): the levels here stay the stage's.",
  "session": {
   "dut": "device"

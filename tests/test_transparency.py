@@ -138,6 +138,11 @@ def test_the_fixtures_are_what_fd63fee_gave():
     assert [len(r["steps"]) for r in BEFORE] == [5, 9, 9, 12, 11, 9, 8, 6, 6, 6, 6, 3]
     assert DEFAULTS["thd"]["outV"] == 1.0 and SCHEMA["session"]["kind"]["type"] == "enum"
 
+# the phono recipes' About no longer says every sweep is shaped by the inverse RIAA curve: the crosstalk step plays the
+# cartridge's level flat at every tone (audit of 18 Nov 2026, recipes2-6)
+for _rid in ("phono-valve", "phono-solid", "phono-valve-mc", "phono-solid-mc"):
+    ALLOWED[(_rid, "about")] = "the About made true: the crosstalk step plays flat (audit of 18 Nov 2026, recipes2-6)"
+
 
 def test_each_canned_file_at_its_default_level_is_the_recipe_it_was():
     """The files half: each canned file, bound at its default levels, against the fixture minus its kind. Only the
