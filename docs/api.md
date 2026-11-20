@@ -2122,7 +2122,8 @@ Impedance run of the project before it made without a mass (worked out again whe
 `freeFs` (that run's fs, Hz), `mms` (g) = M / ((freeFs / fs)² − 1), `cms` (mm/N) = 1 / ((2π freeFs)² mms), and `vas`
 (litres) = ρ c² Sd² cms with `sdCm2` (`imp.sd`, cm²) and the air at 20 °C, 1013 hPa (ρ 1.204 kg/m³, c 343 m/s), `null`
 until `imp.sd` is typed. Not paired (`pairedWith` null), `unpaired` says why: no free-air run before it, one that shows
-no resonance, or a mass that moved fs by under 1 %. The summary adds `fs …, Qts … as a driver in free air` (Qts left out where it is `null`; on an added-mass run
+no resonance, one whose readout was refused for another reason (a typed `imp.re` over its lowest |Z|: `unpaired` then
+gives the first sentence of that run's reason), or a mass that moved fs by under 1 %. The summary adds `fs …, Qts … as a driver in free air` (Qts left out where it is `null`; on an added-mass run
 `fs … and Qts … with 10 g, Vas …`, both with the mass on); the readings add a
 `Driver: …` row for each figure, its method beside it. The settings, each 0 until typed: `imp.re` (Ω, the DC resistance
 as measured) and `imp.sd` (cm², the cone's effective area) are analysis settings, so the run on show is read again with

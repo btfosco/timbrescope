@@ -7012,9 +7012,10 @@ class Controller:
         return out
 
     def _free_air(self, before: Optional[str]) -> Optional[dict]:
-        """{"id", "fs"} of the free-air run an added-mass run pairs with (fs None: it shows no resonance), or None when
-        the project has no Impedance run before `before` made without a mass. A run kept before the readout was there
-        is read again from its recording."""
+        """{"id", "fs", "why"} of the free-air run an added-mass run pairs with, or None when the project has no
+        Impedance run before `before` made without a mass. fs None where that run gave none: `why` its readout's reason
+        where it gave one (a typed Re over the curve's lowest |Z| refuses a run whose resonance is plain), else None (it
+        shows no driver's resonance). A run kept before the readout was there is read again from its recording."""
         with self.lock:
             if self.session is None:
                 return None
@@ -7031,14 +7032,16 @@ class Controller:
                 if float(((rec.get("settings") or {}).get("imp") or {}).get("mass") or 0.0) > 0:
                     continue
                 res = rec.get("results") or {}
-                ts = res.get("ts")
+                ts, why = res.get("ts"), None
                 if "ts" not in res:
                     try:
                         from . import imp as IMP
                         ts = IMP.driver(self.session.raw(info["id"]), self._analysis_settings("imp", info["id"]))
                     except Exception:
-                        ts = None
-                return {"id": info["id"], "fs": ts.get("fs") if ts and ts.get("found") else None}
+                        ts, why = None, "Its recording couldn't be read again."
+                if ts and not ts.get("found"):
+                    why = ts.get("why") or None                 # refused, and why: not always for want of a resonance
+                return {"id": info["id"], "fs": ts.get("fs") if ts and ts.get("found") else None, "why": why}
             return None
 
     @staticmethod
