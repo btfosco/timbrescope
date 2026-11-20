@@ -1447,8 +1447,9 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
     `delay_frames` (the analyzer's own) is taken out as in noise_response: whole frames by reading each period that
     much later, the fraction from the phase. A delay of the device's own is found in whole frames from the peak of the
     cross-correlation of the noises as played (each twice) with the record, which knows it beyond the period (the
-    phase slope knows it only modulo the period), each period then read that much later again, and its fraction from
-    the phase slope. A device that late leaves fewer periods in the record: those are read (`averages` says how many)."""
+    phase slope knows it only modulo the period), each period then read that much later again less up to a quarter of
+    a period (the peak is not the start of a spread response; the difference is turned back in the phase, exactly), and
+    its fraction from the phase slope. A device that late leaves fewer periods in the record: those are read (`averages` says how many)."""
     xs = np.atleast_2d(np.asarray(noises, dtype=float))
     y = np.asarray(response, dtype=float)
     y = y - y.mean()
@@ -1457,7 +1458,14 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
     frac = float(delay_frames) - whole
     played = np.repeat(xs, 2, axis=0).ravel()          # the noises as played: each twice, settle then read
     lag = _xcorr_lag(played, y[max(whole, 0):], len(y) - max(whole, 0) - 2 * nfft) if len(y) - whole >= 2 * nfft else 0
-    start = whole + lag
+    # The peak of the cross-correlation is the response's peak, not its start: a device whose impulse response is spread
+    # out (a low-pass, a crossover's output) peaks some way after it starts answering, and a period read from the peak
+    # on already holds the start of the answer to the next noise at its end, which leaks into every bin. The steady state
+    # holds for any period that starts no later than the response does and after the last one has died away, and reading
+    # it earlier is a rotation within the period, exact at every bin: so each period is read up to a quarter of a period
+    # before the peak (from the analyzer's own delay on, for a device less late than that), and turned back by as much.
+    back = min(lag, nfft // 4)
+    start = whole + lag - back
     count = min(len(xs), (len(y) - start) // (2 * nfft))
     if count < 1:
         raise ValueError(f"{len(y)} frames hold no noise played twice over ({2 * nfft} frames)")
@@ -1470,7 +1478,7 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
         gxx += np.abs(X) ** 2
         gyy += np.abs(Y) ** 2
         gxy += np.conj(X) * Y
-    gxy = gxy * np.exp(2j * np.pi * f * frac / fs)
+    gxy = gxy * np.exp(2j * np.pi * f * (frac + back) / fs)
     fit = (gxx > gxx.max() * 1e-6) & (f >= 100) & (f <= min(10000, 0.4 * fs))
     rest = 0.0
     if fit.sum() > 10:

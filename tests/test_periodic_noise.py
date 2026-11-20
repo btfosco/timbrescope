@@ -145,3 +145,32 @@ def test_periodic_noise_reads_a_short_delay_and_every_period():
     y = np.concatenate([np.zeros(30), block])[: len(block)]      # 30 frames late
     fr = M.periodic_noise_response(noises, y, fs, 20.0, 20000.0, 24)
     assert abs(fr.fitted_delay_frames - 30.0) < 0.01 and fr.averages == 4 and np.max(np.abs(fr.gain_db)) < 0.01
+
+
+def _lr4(fc):
+    """A fourth-order Linkwitz-Riley low-pass: a crossover's output, its impulse response spread over many frames."""
+    return lambda f: (1 / (1 - (np.asarray(f, float) / fc) ** 2 + 1j * np.asarray(f, float) / fc * np.sqrt(2))) ** 2
+
+
+@pytest.mark.parametrize("fc, late", [(100.0, 0), (100.0, 960), (2000.0, 0), (2000.0, 3000)])
+def test_periodic_noise_reads_a_spread_response_from_before_its_peak(fc, late):
+    """The whole-frame delay came from the cross-correlation's peak, and each period was read from there on: but a
+    low-pass's response peaks well after it starts, so the period's end already held the start of the answer to the next
+    noise, and every bin leaked (an LR4 at 100 Hz read -36.98 dB at 296 Hz for -37.80, and -57 dB at 1 kHz for -80, with
+    'reads no signal'). Each period is read up to a quarter of a period before the peak and turned back: exact."""
+    fs, nfft, count = FS, 16384, 4
+    _, block, noises = signals.periodic_noise("Pink", -10.0, fs, nfft, 20.0, 20000.0, count, 2 * nfft * count + nfft, seed=3)
+    size = 1 << int(np.ceil(np.log2(2 * len(block))))
+    f = np.fft.rfftfreq(size, 1.0 / fs)
+    H = _lr4(fc)
+    y = np.fft.irfft(np.fft.rfft(block, size) * H(f) * np.exp(-2j * np.pi * f * late / fs), size)[:len(block)]
+    fr = M.periodic_noise_response(noises, y, fs, 20.0, 20000.0, 24)
+    truth = 20 * np.log10(np.abs(H(fr.f)))
+    seen = truth > -70.0
+    assert fr.averages == count
+    assert np.max(np.abs(fr.gain_db[seen] - truth[seen])) < 0.02, (fc, late, float(np.max(np.abs(fr.gain_db[seen] - truth[seen]))))
+    assert fr.coherence[seen].min() > 0.999
+    # the phase holds the device's whole delay, as before: against the truth with the same delay, nothing is left
+    want = np.degrees(np.angle(H(fr.f) * np.exp(-2j * np.pi * fr.f * late / fs)))
+    err = (fr.phase_deg - want + 180.0) % 360.0 - 180.0
+    assert np.max(np.abs(err[seen])) < 0.5, (fc, late, float(np.max(np.abs(err[seen]))))
