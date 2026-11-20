@@ -1810,8 +1810,9 @@ analysed again),
 anything is worked out, so noise falls 3 dB a doubling; with two or more, `graph.{L,R}.coh` and `cohMean`, `cohMin`,
 `cohMinAt` say how alike the sweeps read in each band, 1 / `sweeps` at the lowest),
 `irEdgeHz` (where the impulse and step views' Gaussian roll-off sits, −3 dB: 0.15 × the rate, or 0.35 × the sweep's top when the sweep stops lower),
+`irZeroMs` and `irDeviceMs` (log sweep only, else null: the time 0 of the impulse, step, waterfall and burst views and of the harmonics' windows, in ms after the generator, and how much of it is past the analyzer's own delay: where the response arrives, the earliest `fittedDelayFrames` of the played inputs that carry the signal, moved from the analyzer's own delay by whole frames; one zero for both channels),
 `gate` (`{ms, lowHz}` with `fr.gate` `On`, log sweep only: the response is then worked out from the first `fr.gateMs` of
-the impulse response, opened a tenth of its length before time 0 and tapered over its last quarter, the device's own delay fitted inside the gate and taken out before the bands are averaged (it is kept in the phase and in `fittedDelayFrames`), and starts at `lowHz`, 1 / the gate, stopping at the sweep's top;
+the impulse response counted from where the response arrives (the delay found, so a device's own delay or a loudspeaker's distance takes none of the gate), opened a tenth of its length before that and tapered over its last quarter, what is left of the device's delay fitted inside the gate and taken out before the bands are averaged (the device's whole delay is kept in the phase and in `fittedDelayFrames`), and starts at `lowHz`, 1 / the gate, stopping at the sweep's top;
 else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off: the response against the generator with the phase
 unwrapped, which the `Nyquist` and `Nichols` views draw; with `ref` `Right input`, one entry, L over R; the `Bode` view
 draws `gain` and `phase` on one graph),
@@ -1842,7 +1843,7 @@ what is removed from the phase, so a device's own lag shows), from a log sweep `
 read against the step's own top state level, its trend over 1-3 ms extrapolated back to the edge, so a response that
 falls at low frequencies, whose step sags there, reads its sag as `stepSagPct` (by 1-3 ms, percent of the top), not as
 overshoot (IEEE 181); `stepRiseFloorUs` and `stepOvershootFloorPct` at the top level are a flat device's; with `fr.target` `RIAA` the impulse, the step and the waterfall are of the response against the curve, as
-the gain is; all three `null` where the step has no settled value to rise to, a response far from flat) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
+the gain is; with `reference` `Right input` L's step, impulse, waterfall and burst decay are of L over R, R's of the reference against the generator; time 0 is `irZeroMs`, where the response arrives; all three `null` where the step has no settled value to rise to, a response far from flat) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
 Farina: each harmonic's impulse response lands ahead of the main one; `graph.harm.{L,R} {f, h2..h5, thd, floor}` in
 dB against what the device put out at the frequency driven, whatever target the response is read against and
 however the sweep was shaped; `null` where a harmonic doesn't stand clear of the noise beside it, by 3 dB in a wide
