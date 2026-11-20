@@ -190,6 +190,27 @@ def test_a_resonance_near_a_sweep_s_end_at_1k_reads_its_own_l_or_c(f0, q, stop):
     assert Z._local_fit(ff, 1e-3 * ff, 1000.0) is None and Z._local_fit(ff, 1e-3 * ff, 990.0) is not None
 
 
+@pytest.mark.parametrize("f0, q, start", [(1050.0, 15, 980.0), (1050.0, 15, 970.0), (1030.0, 30, 980.0), (1060.0, 20, 980.0),
+                                         (1080.0, 15, 980.0)])
+def test_a_resonance_near_a_sweep_s_start_at_1k_names_nothing_it_cant_hold(f0, q, start):
+    """loads-f12-b12-1: a sweep starting at 970-980 Hz reads 1 kHz at the graph curve's first band, 1/64 octave over the
+    finest curve's first point, and the span is cut at its low end. Through a resonance just above, the cubic and the
+    quadratic were both 2.2 ohm off, a tenth of an ohm apart, and the error, the cubic's and that distance, let '400 µH'
+    be named for 756 µH (4.1 standard errors off). The error takes in how far the cubic misses the points nearest 1 kHz:
+    what is named holds the truth, and where nothing is, the bound does."""
+    jig = TankJig(10.0, 5.0, 30.0, f0, q)
+    r = sweep(jig, start=start, stop=20000.0)
+    f1k = E._read_hz(np.array(r["graph"]["f"], dtype=float), 1000.0)
+    assert f1k is not None and f1k > 1000.0                                  # read at the curve's start
+    x = float(jig.z(np.array([f1k]))[0].imag)
+    a = r["channels"]["Z"]["at1k"]
+    named, true = (a["lH"], x / (2 * np.pi * f1k)) if x > 0 else (a["cF"], -1 / (2 * np.pi * f1k * x))
+    if named is not None:
+        assert abs(named / true - 1) < 0.15, (named, true, a)
+    else:
+        assert a["lH"] is None and a["cF"] is None and a["xBoundOhm"] is not None and a["xBoundOhm"] >= abs(x), (a, x)
+
+
 def test_l_or_c_keeps_only_the_figures_the_reading_holds():
     # three at most, fewer where the last one's step would be finer than a tenth of the 95 % half-width
     assert Z._figures(1.234e-3, 1e-4) == 3
