@@ -4751,10 +4751,21 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames:
     return ir, reads, csd, burst
 
 
-def _cal_checks(cal: dict, meta: dict, fs: int) -> List[dict]:
+def _cal_checks(cal: dict, meta: dict, fs: int, f_run=None) -> List[dict]:
     """What doesn't match between a stored loopback calibration and the run it is taken out of: the sample rate, the
-    wiring, the input range; and a calibration shaped like a curve rather than a path."""
+    wiring, the input range, the span it was measured over (f_run: the run's frequencies); and a calibration shaped like
+    a curve rather than a path."""
     out = []
+    cf = cal.get("f") or []
+    if f_run is not None and len(f_run) and len(cf) >= 2:
+        c_lo, c_hi = _cal_span(cal)
+        if float(f_run[0]) < c_lo or float(f_run[-1]) > c_hi:
+            def hz(x):
+                return f"{x / 1000:.3g} kHz" if x >= 1000 else f"{x:.3g} Hz"
+            out.append({"level": "warn", "text": f"The calibration covers {hz(float(cf[0]))} – {hz(float(cf[-1]))}; this sweep runs "
+                                                 f"{hz(float(f_run[0]))} – {hz(float(f_run[-1]))}: the response is shown only where the "
+                                                 "calibration reaches (beyond it the path's own response would be left in). Store a "
+                                                 "calibration over the span you sweep."})
     if cal.get("rate") and int(cal["rate"]) != int(fs):
         out.append({"level": "warn", "text": f"The calibration was made at {int(cal['rate']) // 1000} kHz and this run at {int(fs) // 1000} kHz: "
                                              "the analyzer's own response differs between rates. Store one at this rate."})
@@ -4802,6 +4813,12 @@ def _input_heard(raw: Raw, c: str, p: dict, steps: Optional[List[dict]] = None) 
     quiet = h[(k + np.arange(q0, n // 2)) % n]         # the response, before the harmonics' echoes (at negative times)
     rms = float(np.sqrt(np.mean(quiet ** 2))) if len(quiet) else 0.0
     return rms <= 0.0 or 20 * math.log10(abs(h[k]) / rms) >= HEARD_IR_CLEAR_DB
+
+
+def _cal_span(cal: dict) -> Tuple[float, float]:
+    """The frequencies a stored calibration answers for: its first and last points, with a hair either side so that the
+    run it was stored from (read at the same points) keeps every one of them."""
+    return float(cal["f"][0]) / 1.01, float(cal["f"][-1]) * 1.01
 
 
 def analyse_fr(raw: Raw, s: dict) -> dict:
@@ -4878,10 +4895,22 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             continue
         p["gainRaw"] = list(p["gain"])            # the gain as measured, before anything is taken out: the harmonics' reference
         if cal and cal.get(c):
-            gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], cal["f"], cal[c]["gain"], cal[c]["phase"])
-            p.update(gain=gg.tolist(), phase=pp.tolist())
+            # only where the calibration was measured: beyond its ends subtract_curve would hold its end values and the
+            # path's own response would be left in a curve called calibrated (a calibration to 23 kHz left a 30 kHz
+            # roll-off reading 7.25 dB low at 80 kHz). The points beyond it leave the response: no figure there
+            f_run = list(p["f"])
+            c_lo, c_hi = _cal_span(cal)
+            keep = [i for i, f in enumerate(f_run) if c_lo <= f <= c_hi]
+            if len(keep) < len(f_run):
+                for k, v in list(p.items()):
+                    if isinstance(v, list) and len(v) == len(f_run):
+                        p[k] = [v[i] for i in keep]
+            if len(p["f"]):
+                gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], cal["f"], cal[c]["gain"], cal[c]["phase"])
+                p.update(gain=gg.tolist(), phase=pp.tolist())
             corrected["cal"] = {k: cal.get(k) for k in ("runId", "created", "rate", "wiring", "inputRange")}
-            corrected["calChecks"] = _cal_checks(cal, meta, fs)
+            if "calChecks" not in corrected:
+                corrected["calChecks"] = _cal_checks(cal, meta, fs, f_run)
         if curve and c in curve_on:
             pts = curve["points"]
             gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], [q[0] for q in pts], [q[1] for q in pts],
