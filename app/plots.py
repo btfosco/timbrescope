@@ -122,6 +122,13 @@ def _freq_axis(ax, lo, hi):
     ax.set_xlabel("Hz")
 
 
+def _volts_scale(peak: float):
+    """A waveform's units by its largest |v|, as the window's graph picks them (graph.js waveModel): V from 0.5 V, mV
+    from 0.5 mV, else µV. The same run gets the same units in both, so a zoom box or note made in the window lands
+    where it was made."""
+    return (1.0, "V") if peak >= 0.5 else (1e3, "mV") if peak >= 5e-4 else (1e6, "µV")
+
+
 def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, theme: str = "light",
          annotations: Optional[list] = None) -> str:
     """Draw one measurement's graph on `ax`, with the run's annotations made on this view; returns the view drawn."""
@@ -150,7 +157,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.text(0.5, 0.5, "This run was made before the hum graph: run it again", transform=ax.transAxes, ha="center", va="center", color=t["muted"], fontsize=9)
         else:
             peak = max(max(abs(v) for v in w[c]) for c in "LR") or 1e-9
-            scale, unit = (1e3, "mV") if peak >= 1e-3 else (1e6, "µV")
+            scale, unit = _volts_scale(peak)
             for c in "RL":
                 y = np.array(w[c]) * scale
                 ax.plot(np.arange(len(y)) * w["dt"] * 1000, y, color=t[c], linewidth=1.0, label="IN " + c)
@@ -256,7 +263,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
     elif view == "residual" and g["waveform"].get("rL") is not None:
         w = g["waveform"]
         peak = max(max(abs(v) for v in w["r" + c]) for c in "LR") or 1e-9
-        scale, unit = (1e3, "mV") if peak >= 1e-3 else (1e6, "µV")
+        scale, unit = _volts_scale(peak)
         for c in "RL":
             y = np.array(w["r" + c]) * scale
             ax.plot(np.arange(len(y)) * w["dt"] * 1000, y, color=t[c], linewidth=0.8, label="IN " + c)
@@ -272,7 +279,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         title += " · X–Y: the right input against the left"
     elif m in ("thd", "noise"):
         w = g["waveform"]
-        scale = 1.0 if m == "thd" else 1e6
+        scale, unit = _volts_scale(max(max((abs(v) for v in w[c]), default=0.0) for c in "LR"))
         pre = float(w.get("preMs") or 0.0)
         for c in "RL":
             y = np.array(w[c]) * scale
@@ -280,7 +287,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         tk = (w.get("trig") or {}).get("kind")
         ax.set_xlabel("ms" + (", from the fundamental's rising zero crossing" if w.get("trigger") else
                               f", from the {tk.lower()} crossing of {w['trig']['level']:g} V on IN {w['trig']['ch']}" if tk in ("Rising", "Falling") and w["trig"]["found"] else ""))
-        ax.set_ylabel("V" if m == "thd" else "µV")
+        ax.set_ylabel(unit)
         title += " · waveform"
     elif m == "fr" and view == "bode":
         # gain against the left scale, solid; phase against a second scale on the right, dashed
@@ -579,11 +586,16 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ref = np.array(e["stim"], dtype=float)
             tt = e["t0Us"] + np.arange(len(ref)) * e["dtUs"]
             traces = {c: np.array(e[c], dtype=float) for c in on if e.get(c)}
+        # ms when the period (or the edge's span) is 5000 µs or more, else µs, as the window's graph (graph.js sqModel)
+        span = T * 1e6 if view == "period" or not (g.get("edges") or {}).get(view) else e["dtUs"] * len(ref)
+        tu = "ms" if span >= 5000 else "µs"
+        if tu == "ms":
+            tt = tt / 1000.0
         ax.plot(tt, ref, color=t["limit"], linestyle="dashed", linewidth=1, label="stimulus, scaled")
         for c in "RL":
             if c in traces:
                 ax.plot(tt, traces[c], color=t[c], linewidth=1.4, label="OUT " + c)
-        ax.set_xlabel("µs")
+        ax.set_xlabel(tu)
         ax.set_ylabel("V")
         title = f"{results['shape']} {results['freq']:.0f} Hz · " + {"period": "one period, averaged", "rise": "rising edge",
                                                                        "fall": "falling edge"}[view]

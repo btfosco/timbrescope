@@ -959,6 +959,28 @@ def test_the_third_order_tile_names_the_products_read_at_positive_frequencies(ap
     assert "2.8 kHz · one product read" in t
 
 
+def test_an_imd_order_not_read_says_why_not_below_the_noise(app):
+    """10 + 15 kHz read up to the 2nd order (the remedy the refusal offers): the d3 tile said 'below the noise' beside
+    each dash and 'Not read for this pair', though d3 was never read because order 2 was chosen. And d2 left out for
+    the pair (on the lower tone) read 'below the noise' too. Each dash now says why the order wasn't read."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "Custom", "f1": 10000.0, "f2": 15000.0, "ratio": 1.0, "kind": "Difference", "fft": 65536, "maxOrder": 2})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    assert got["results"]["maxOrder"] == 2
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    d3 = t[t.index("Third order, d3"):]
+    assert "not read: up to order 2 chosen" in d3 and "Not read · Read up to order: 2" in d3, d3[:300]
+    assert "below the noise" not in d3[:d3.index("Read up to order")] and "for this pair" not in d3[:300], d3[:300]
+    for ch in got["results"]["channels"].values():          # d2 left out for the pair: not read, not below the noise
+        if ch:
+            ch.update(d2=None, products=[p for p in ch["products"] if p["order"] != 2])
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    d2 = t[t.index("Second order, d2"):t.index("Third order, d3")]
+    assert d2.count("not read for this pair") == 2 and "below the noise" not in d2, d2
+
+
 def test_the_imd_tile_says_am_only_when_read_so_not_all_added_as_powers(app):
     c, ctl, tmp = app
     bench(c, ctl)
@@ -1639,7 +1661,7 @@ def test_the_driver_tiles_show_for_a_resonance_name_the_paired_run_and_stay_away
     # none found where a driver was typed: said, with a dash; nothing typed and no resonance: no Driver tiles at all
     res["results"]["ts"] = {"found": False, "why": "No |Z| peak with the phase crossing zero beside it between 10.5 Hz and 21.9 kHz."}
     tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
-    assert ">Driver<" in tiles and "no resonance in this range" in tiles and "No |Z| peak with the phase" in tiles
+    assert ">Driver<" in tiles and "not read" in tiles and "no resonance in this range" not in tiles and "No |Z| peak with the phase" in tiles
     res["results"]["ts"] = None
     tiles = run(tmp, c, ctl, "QA.S.results.imp = " + json.dumps(res) + "; return QA.tiles('imp');")
     assert "Driver" not in tiles and ">|Z| at 1 kHz<" in tiles
@@ -2702,3 +2724,193 @@ def test_a_stepped_response_on_the_right_channel_alone_counts_its_tones_in_the_c
       document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); return QA.graph.model().chip;"""
     chip = run(tmp, c, ctl, body % json.dumps(got), ui={"view": "Gain"})
     assert chip.startswith("Stepped: 12 tones"), chip
+
+
+def test_l_over_rs_time_views_say_they_count_from_where_the_signal_reaches_in_r(app):
+    """With the right input as the reference L's impulse, step, waterfall and burst views are of L over R, where the
+    views' time 0 cancels: they count from where the signal reaches IN R, not from where the response arrives. The
+    hint and the chips said the latter of every trace, untrue for a device that answers late."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(fr={"ref": "Right input", "level": -10.0, "range": 6})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("fr", wait=True)
+    got = c.results("fr")
+    assert got["results"]["reference"] == "Right input" and got["results"]["graph"].get("ir")
+    body = """QA.S.results.fr = %s; QA.S.server.view.page = 'fr'; QA.S.server.settings.fr.view = '%s'; QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); var M = QA.graph.model(); return { hint: M.hint, chip: M.chip };"""
+    for view in ("Impulse", "Step"):
+        hint = run(tmp, c, ctl, body % (json.dumps(got), view))["hint"]
+        assert "L: L over R, time 0 where the signal reaches IN R" in hint, hint
+        assert hint.count("where the response arrives") == 1 and "R: time 0 where the response arrives" in hint, hint
+    water = run(tmp, c, ctl, body % (json.dumps(got), "Waterfall"))
+    assert "L over R" in water["hint"], water
+    assert "after the signal reaches IN R" in water["chip"] and "after the response arrives" not in water["chip"], water
+    got["results"]["reference"] = "Generator"                             # against the generator the words are as they were
+    hint = run(tmp, c, ctl, body % (json.dumps(got), "Impulse"))["hint"]
+    assert hint.startswith("from the log sweep · time 0 where the response arrives") and "IN R" not in hint, hint
+    water = run(tmp, c, ctl, body % (json.dumps(got), "Waterfall"))
+    assert "after the response arrives" in water["chip"] and "IN R" not in water["chip"], water
+
+
+# -- times left that the window counts down itself --------------------------------------------------------------------------
+COUNTDOWN = """
+  var T = 1000000, timers = [], ends = 0;
+  QA.nowMs = function () { return T; };
+  setTimeout = function (f, ms) { timers.push({ f: f, ms: ms }); return timers.length; };
+  QA.render = function () {};
+  QA.onCountdownEnd = function () { ends++; };
+  var row = function () { var m = /Settling after the rate change: (\\d+) s to go/.exec(QA.panels('analyzer')); return m ? +m[1] : null; };
+  var live = function () { var m = /waiting (\\d+) s for the clock/.exec(QA.pages.runLine(QA.S.server.live.measurement)); return m ? +m[1] : null; };
+  // what the window's timer does when it comes: the time it was set for passes, then its function runs
+  var tick = function () { var t = timers.shift(); if (!t) return false; T += t.ms; t.f(); return true; };
+"""
+
+
+def _settling(ctl, secs):
+    """The demo analyzer as though its rate had just changed, with `secs` to wait (the demo itself doesn't wait)."""
+    import time
+    ctl.qa.relock_s = secs
+    ctl.qa.rate_changed_at = time.monotonic() + 0.04          # the status rounds to 0.1 s: it reads `secs` for a moment
+
+
+def test_the_clock_row_counts_down_and_goes_at_zero_asking_for_the_state(app):
+    """The owner, 19 Nov 2026: 'Settling after the rate change: 45 s to go' stood still and then went. The window counts
+    it down from when the state came, once a second, and asks for the state again at zero."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    _settling(ctl, 45)
+    st = ctl.state()
+    assert st["analyzer"]["clockSettling"] == 45.0
+    ans = window_js(tmp, COUNTDOWN + """
+      var seen = [row()];
+      while (seen.length < 60 && tick()) seen.push(row());
+      return { seen: seen, ends: ends, left: timers.length };""", st, c.schema())
+    seen = ans["seen"]
+    assert seen[:4] == [45, 44, 43, 42]
+    assert [x for x in seen if x is not None] == list(range(45, 0, -1))   # every second, none skipped or repeated
+    assert seen[-1] is None and ans["ends"] == 1 and ans["left"] == 0     # gone at zero, the state asked for once, no more ticks
+
+
+def test_a_new_state_restarts_the_countdown_from_its_own_figure_and_nothing_ticks_without_one(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    _settling(ctl, 45)
+    st = ctl.state()
+    ans = window_js(tmp, COUNTDOWN + """
+      var a = row(); tick(); row(); tick(); var b = row();     // (each tick's draw sets the next)
+      // a new state arrives with 30 s left (as main.js's onState notes it): the row starts again from 30
+      QA.S.server = JSON.parse(JSON.stringify(QA.S.server)); QA.S.server.analyzer.clockSettling = 30; QA.stateAt = QA.nowMs();
+      var c = row(); timers = []; QA.countdownTick(false); var d0 = row(); tick(); var d = row();
+      // and one with the clock settled: no row, and no timer set
+      QA.S.server.analyzer.clockSettling = 0; QA.stateAt = QA.nowMs(); timers = []; QA.countdownTick(false);
+      var e = row();
+      return { a: a, b: b, c: c, d0: d0, d: d, e: e, timers: timers.length };""", st, c.schema())
+    assert (ans["a"], ans["b"], ans["c"], ans["d0"], ans["d"]) == (45, 43, 30, 30, 29)
+    assert ans["e"] is None and ans["timers"] == 0
+
+
+def test_the_live_line_counts_the_clock_down_too(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    st = ctl.state()
+    st["live"] = {"measurement": "thd", "id": "x", "running": True, "seq": 1, "error": None, "averaged": 0, "of": 4, "blocks": 0,
+                  "dropped": 0, "underruns": 0, "toneOn": True, "clockSettling": 20.0, "probing": None, "drive": None,
+                  "starting": False, "recording": None, "glitches": []}
+    ans = window_js(tmp, COUNTDOWN + """
+      QA.S.server.view.page = 'thd';
+      var seen = [live()]; for (var i = 0; i < 3; i++) { tick(); seen.push(live()); }
+      while (tick()) live();
+      return { seen: seen, after: live(), ends: ends };""", st, c.schema())
+    assert ans["seen"] == [20, 19, 18, 17] and ans["after"] is None and ans["ends"] == 1
+
+
+def test_each_adaptive_view_has_the_same_units_in_the_window_and_in_the_png_and_a_zoom_from_the_window_holds_its_trace(app):
+    """reports2-12: the window picks a waveform's, residual's, hum's and square wave's units by the signal's size (mV for
+    a -20 dBV tone, ms for a 100 Hz period) and sends its zoom box and keeps its notes in them; the PNG drew the
+    waveform always in V, the noise always in µV and the square wave always in µs, so a ±100 mV zoom left a flat line on
+    a V axis, a ±0.5 mV zoom of the noise held none of its trace, and a 2.5 to 7.5 ms zoom of a period held 2 points."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.figure
+    import numpy as np
+    from app import plots as P
+    c, ctl, tmp = app
+    bench(c, ctl)
+
+    def both(page, view):
+        got = c.results(page)
+        ans = _laid(tmp, c, ctl, page, got, {})
+        fig = matplotlib.figure.Figure()
+        ax = fig.add_subplot(111)
+        P.draw(ax, page, got["results"], ctl.settings)
+        return got, ans, P._unit_key(ax.get_xlabel()), P._unit_key(ax.get_ylabel())
+
+    seen = {}
+    for level, unit in ((-20.0, "mV"), (0.0, "V")):
+        c.set(thd={"fft": 8192, "view": "Waveform", "level": level})
+        c.run("thd", wait=True)
+        for view in ("Waveform", "Residual"):
+            c.set(thd={"view": view})
+            got, ans, xu, yu = both("thd", view)
+            assert (ans["xUnit"], ans["yUnit"]) == (xu, yu), (level, view, ans["yUnit"], yu)
+            seen[(level, view)] = yu
+    assert seen[(-20.0, "Waveform")] == "mV" and seen[(0.0, "Waveform")] == "V"
+    c.set(noise={"fft": 8192, "view": "Waveform"})
+    c.run("noise", wait=True)
+    for view in ("Waveform", "Hum"):
+        c.set(noise={"view": view})
+        got, ans, xu, yu = both("noise", view)
+        assert (ans["xUnit"], ans["yUnit"]) == (xu, yu), (view, ans["yUnit"], yu)
+    for freq, unit in ((100.0, "ms"), (1000.0, "µs")):
+        c.set(wave={"fft": 16384, "freq": freq, "vpp": 1.0, "view": "One period"})
+        c.run("wave", wait=True)
+        for view in ("One period", "Rising edge"):
+            c.set(wave={"view": view})
+            got, ans, xu, yu = both("wave", view)
+            assert (ans["xUnit"], ans["yUnit"]) == (xu, yu), (freq, view, ans["xUnit"], xu)
+            if view == "One period":
+                assert xu == unit
+
+    def zoomed(page, view, frac=0.25):
+        """The window's graph zoomed onto its middle half, saved as a PNG: the picture's axes and its traces."""
+        got = c.results(page)
+        ans = run(tmp, c, ctl, "QA.S.results[" + json.dumps(page) + "] = " + json.dumps(got) + "; QA.S.server.view.page = " + json.dumps(page)
+                  + "; QA.S.server.current = QA.S.server.current || {}; QA.S.server.current[" + json.dumps(page) + "] = " + json.dumps(got["runId"])
+                  + "; document.getElementById('plot').clientWidth = 0; QA.graph.render(" + json.dumps(page) + "); var M = QA.graph.model();"
+                  + " return { x: [M.x.lo, M.x.hi], y: [M.y.lo, M.y.hi] };")
+        (xa, xb), (ya, yb) = ans["x"], ans["y"]
+        zoom = {"x0": xa + frac * (xb - xa), "x1": xb - frac * (xb - xa), "y0": ya + frac * (yb - ya), "y1": yb - frac * (yb - ya)}
+        held = {}
+        save = matplotlib.figure.Figure.savefig
+
+        def spy(fig, *a, **kw):
+            ax = fig.axes[0]
+            (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+            held["lines"] = []
+            for ln in ax.get_lines():
+                x, y = np.asarray(ln.get_xdata(), dtype=float), np.asarray(ln.get_ydata(), dtype=float)
+                if len(y) >= 8 and str(ln.get_label()).startswith(("IN", "OUT")):
+                    inx = (x >= x0) & (x <= x1)
+                    held["lines"].append((int(inx.sum()), int((inx & (y >= y0) & (y <= y1)).sum())))
+            return save(fig, *a, **kw)
+        matplotlib.figure.Figure.savefig = spy
+        try:
+            c.export_png(got["runId"], None, view, zoom=zoom)
+        finally:
+            matplotlib.figure.Figure.savefig = save
+        return held["lines"]
+
+    c.set(thd={"view": "Waveform", "level": -20.0})
+    c.run("thd", wait=True)
+    lines = zoomed("thd", "Waveform")
+    n = len(c.results("thd")["results"]["graph"]["waveform"]["L"])
+    assert lines and all(n // 3 < nx < n and nin > nx // 3 for nx, nin in lines), lines       # the middle half, its trace crossing the box
+    c.set(noise={"view": "Waveform"})
+    lines = zoomed("noise", "Waveform")
+    assert lines and all(nin > nx // 2 for nx, nin in lines), lines
+    c.set(wave={"freq": 100.0, "view": "One period"})
+    c.run("wave", wait=True)
+    lines = zoomed("wave", "One period")
+    pts = len(c.results("wave")["results"]["graph"]["stim"])
+    assert lines and all(abs(nx - pts / 2) <= 2 for nx, _ in lines), (lines, pts)    # half a period, not 2 points

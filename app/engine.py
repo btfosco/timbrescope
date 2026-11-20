@@ -2618,9 +2618,15 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             spt = sp
         else:
             spn = spt = sp
-        r = M.analyse_tone_spectrum(spt, f0, lo, hi, wt, maxh, harm_hi, **tone_kw)
-        rh = M.analyse_tone_spectrum(spt, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"])
-        rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi, **tone_kw) if (sync or leaky) else r
+        # each harmonic gated for the whole measurement (reports2-26): both channels, and as many harmonics as the
+        # more of THD's and the table's, so the two agree and noise alone shows one in at most 1 run in 1000
+        rh = M.analyse_tone_spectrum(spt, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"], family=2)
+        r = M.analyse_tone_spectrum(spt, f0, lo, hi, wt, maxh, harm_hi, family=2, tried=rh.harmonics_tried, **tone_kw)
+        if r.harmonics_tried > rh.harmonics_tried:     # THD over the band sought more (a low tone): the table's gate follows
+            rh = M.analyse_tone_spectrum(spt, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"], family=2,
+                                         tried=r.harmonics_tried)
+        rn = (M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi, family=2, tried=rh.harmonics_tried, **tone_kw)
+              if (sync or leaky) else r)
         fund = r.fundamental_dbv
         misfit[c] = rn.leakage_misfit if rn.leakage_misfit is not None and abs(rn.leakage_misfit) > M.LEAK_MISFIT else None
         floors = dict(rh.harmonic_floors_dbc)
@@ -3799,7 +3805,8 @@ def acquire_fr(ctx: Ctx) -> Raw:
         if cancelled and len(res.steps) < KEEP_STEPS:
             raise Cancelled(res.stopped)
         return _stepped_raw("fr", fs, res, dict({"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
-                                                 "in_wiring": w["in"], "cancelled": cancelled, "emph": g.get("emph", "None"), "emph_top": g.get("emphTop", "Unlimited")}, **extra))
+                                                 "in_wiring": w["in"], "cancelled": cancelled, "emph": g.get("emph", "None"), "emph_top": g.get("emphTop", "Unlimited"),
+                                                 "stop_reason": res.stop_reason, "asked": [min(pts), max(pts)]}, **extra))
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
     periodic = g["method"] == "Noise" and g.get("periodic", "Periodic") == "Periodic"
     if periodic:
@@ -4706,27 +4713,41 @@ def corners(f, gain, against: str = "Passband median", ref_hz: float = 1000.0) -
     return out
 
 
-def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None) -> Tuple[dict, dict, dict, dict]:
-    """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played. Where the
-    response is read against the RIAA curve these are too: a phono stage's own step never settles (its bass is 40 dB
-    up on its treble), and its rise and overshoot would say nothing; against the curve they say how the stage differs
-    from it. The ungated response kept for the harmonics is the device's own."""
+def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames: Optional[float] = None,
+                   against_R: bool = False) -> Tuple[dict, dict, dict, dict]:
+    """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played, time 0 at
+    `zero_frames` (where the response arrives: the delay found, so a late device, anything digital or a loudspeaker's
+    distance, isn't drawn outside the views and read as never settling; the analyzer's own delay where none is given).
+    Where the response is read against the RIAA curve these are too: a phono stage's own step never settles (its bass
+    is 40 dB up on its treble), and its rise and overshoot would say nothing; against the curve they say how the stage
+    differs from it. With `against_R` (the right input as the reference) L's are of L over R, as its readings are, and
+    R's of the reference against the generator. The ungated response kept for the harmonics is the device's own."""
     g = g or {}
-    against = (lambda f: M.riaa_complex(f, iec=str(g.get("target")).startswith("RIAA + IEC"))) if str(g.get("target", "")).startswith("RIAA") else None
+    riaa = (lambda f: M.riaa_complex(f, iec=str(g.get("target")).startswith("RIAA + IEC"))) if str(g.get("target", "")).startswith("RIAA") else None
     meta, fs = raw.meta, raw.fs
     stim = raw.arrays["stim"].astype(float)
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
+    zero = float(zero_frames) if zero_frames is not None and np.isfinite(zero_frames) else (loop_delay(raw) or 0.0)
     ir, reads, csd, burst = {}, {}, {}, {}
     for c in "LR":
         if c not in played:
             continue
         y = raw.arrays[c].astype(float)
-        h = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, gauss_f3=ir_edge_hz(fs, meta["f2"]), against=against)
-        full = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, against=against)
+        against = riaa
+        if against_R and c == "L":
+            # the reference's own transfer function, on the same grid with the same time 0: L divided by it (and by the
+            # curve where the target is RIAA) is the device's response alone, as the readings of L are
+            HR = np.fft.rfft(M.impulse_response(stim, raw.arrays["R"].astype(float), fs, zero, sweep, taper=0.0))
+            if riaa is not None:
+                against = (lambda f, HR=HR: HR * riaa(f))
+            else:
+                against = (lambda f, HR=HR: HR)
+        h = M.impulse_response(stim, y, fs, zero, sweep, gauss_f3=ir_edge_hz(fs, meta["f2"]), against=against)
+        full = M.impulse_response(stim, y, fs, zero, sweep, against=against)
         ir[c], reads[c], csd[c] = ir_views(h, fs, full, float(g.get("csdSpan", CSD_MS)), float(g.get("csdWin", CSD_END_MS)),
                                            int(g.get("csdSlices", CSD_SLICES)))
         burst[c] = burst_decay(full, fs, int(g.get("burstPeriods", 20)))
-        reads[c]["_ungated"] = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, None, taper=0.0)
+        reads[c]["_ungated"] = M.impulse_response(stim, y, fs, zero, None, taper=0.0)
     return ir, reads, csd, burst
 
 
@@ -4795,8 +4816,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     steps = None
     if stepped:
         steps = analyse_steps(raw, {"win": "Hann", "band": "10-24k", "weight": "None"}, "fr", read=reads)
+        # a tone that overloaded the input reads the analyzer's clipping, not the device: no point of the curve (a check
+        # says so); when every tone did, no point at all
+        sound = [st for st in steps if not st.get("overloaded")]
         for c in "LR":
-            pts = [st for st in steps if st[c] is not None]
+            pts = [st for st in sound if st[c] is not None]
             per[c] = {"f": [st["f"] for st in pts], "gain": [st[c]["gain"] for st in pts], "phase": [st[c]["phase"] if st[c]["phase"] is not None else 0.0 for st in pts],
                       "delay": loop_delay(raw), "fitted": None, "sparse": True}
     elif meta["method"] == "Noise":
@@ -4830,10 +4854,17 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                     coh = np.clip((m_sw * np.asarray(coh) - 1.0) / (m_sw - 1), 0.0, 1.0)
                 per[c]["coh"] = coh.tolist() if len(cf) == len(fr.f) else np.interp(np.log(fr.f), np.log(cf), coh).tolist()
             if g.get("gate") == "On":             # the response from the first gateMs of the impulse response alone
-                h = M.impulse_response(stim, raw.arrays[c].astype(float), fs, fr.delay_frames or 0.0, sweep, taper=0.0)
+                # the gate is counted from where the response arrives (the delay found), so a device's own delay, a
+                # loudspeaker's distance, doesn't eat into it: from the analyzer's zero, a flat device 4 ms late kept
+                # only 1 ms of a 5 ms gate (-1 dB everywhere) while lowHz still said 1/gate
+                d0 = fr.delay_frames or 0.0
+                z = fr.fitted_delay_frames if np.isfinite(fr.fitted_delay_frames) else d0
+                h = M.impulse_response(stim, raw.arrays[c].astype(float), fs, z, sweep, taper=0.0)
                 gf, gg, gp, gown = M.gated_response(h, fs, float(g["gateMs"]) / 1000.0, lo, hi, n_oct)
                 if len(gf) >= 3:
-                    per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist(), fitted=(fr.delay_frames or 0.0) + gown)
+                    # the device's own delay put back into the phase, as without the gate: only the analyzer's is out
+                    gp = (np.asarray(gp) - 360.0 * np.asarray(gf) * (z - d0) / fs + 180.0) % 360.0 - 180.0
+                    per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist(), fitted=z + gown)
                     gate = {"ms": float(g["gateMs"]), "lowHz": num(float(gf[0]), 3)}
     # a stored loopback calibration and a correction curve from a file, each taken out of the response
     fc = s.get("frCorrection") or {}
@@ -5050,8 +5081,17 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             graph["loop"][c] = {"f": [round(float(v), 3) for v in p["f"]], "gain": [round(float(v), 4) for v in p["gain"]],
                                 "phase": [round(float(v), 3) for v in ph]}
     stepFloor = stepOverFloor = None
+    ir_zero = None
     if meta["method"] == "Chirp":
-        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g)
+        # the time views' zero: where the response arrives, the earliest delay found among the played inputs that
+        # carry the signal, one for both so their relative timing still shows; the analyzer's own where none was found.
+        # Moved from the analyzer's own by whole frames, so the views keep its sampling grid, as the flat device's floor
+        # is read on (a fraction of a frame moved a 51 us rise, 2.5 frames at 48 kHz, by 4 us)
+        found = [float(per[c]["fitted"]) for c in played if heard.get(c) and per[c].get("fitted") is not None
+                 and np.isfinite(per[c]["fitted"])]
+        own = loop_delay(raw) or 0.0
+        ir_zero = own + (round(min(found) - own) if found else 0)
+        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero, against_R=rel_ref)
         graph["ir"], graph["csd"], graph["burst"] = ir, csd, burst
         harm = {}
         stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
@@ -5096,6 +5136,24 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         stepFloor = ideal_read.get("stepRiseUs")
         stepOverFloor = ideal_read.get("stepOvershootPct")
     judged = "L" if rel_ref else played                 # the summary and the verdict: the device's response only
+    stopped = meta.get("stopped") if stepped else None
+    stop_cut = None                                     # what a stepped sweep's stop left unread that its points asked for
+    if stopped:
+        asked_hz = meta.get("asked") or [0.0, math.inf]
+        got = [float(x) for c in judged for x in read[c]["f"]]
+        top_hz = max(got) if got else None
+        cut = []
+        if asked_hz[0] <= ref_hz * EDGE_NEAR and asked_hz[1] >= ref_hz / EDGE_NEAR and any(chans[c]["gainRef"] is None for c in judged):
+            cut.append(f"the reference frequency ({_span_words([ref_hz, ref_hz]).split(' – ')[0]})")
+        end_hz = min(float(asked_hz[1]), 20000.0)
+        if top_hz is not None and end_hz >= 20.0 and top_hz * EDGE_NEAR < end_hz:
+            cut.append(f"the top asked for ({_span_words([end_hz, end_hz]).split(' – ')[0]})")
+        if top_hz is None or cut:
+            n_got = len(set(got))
+            stop_cut = {"n": n_got, "read": _span_words([min(got), top_hz]) if n_got > 1 else _span_words([top_hz, top_hz]).split(" – ")[0] if n_got else None,
+                        "short": " and ".join(cut) or "every frequency asked for"}
+            for c in "LR":                              # a flatness over what the stop left is not the band's: none given, nor a verdict
+                chans[c]["flatMin"] = chans[c]["flatMax"] = None
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in judged if chans[c]["flatMin"] is not None]
     spans = [chans[c]["flatSpan"] for c in judged if chans[c].get("flatSpan")]
     flat_span = [max(x[0] for x in spans), min(x[1] for x in spans)] if spans else [20.0, 20000.0]
@@ -5111,8 +5169,14 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.insert(0, {"level": "bad", "text": f"Reference: Right input, but {ref_why}: L over R can't be formed, so the readings are of L against the generator"
                                                   + (" and the loop's margins aren't given" if g.get("loop") == "On" else "") + ". Is IN R on the device's input?"})
     checks += corrected.pop("calChecks", None) or []
-    if meta.get("overloaded"):
+    over = [st["f"] for st in steps if st.get("overloaded")] if stepped else []
+    if meta.get("overloaded") or (over and len(over) == len(steps)):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
+    elif over:                                      # the tones that clipped, left out of the curve
+        which = f"The tone at {W.hz(over[0])} clipped the input and is" if len(over) == 1 else \
+            f"The {len(over)} tones from {W.hz(min(over))} clipped the input and are"
+        checks.append({"level": "warn", "text": f"{which} left out of the flatness, the verdict and the curve: what it reads is the "
+                                                "analyzer's input clipping, not the device. A higher input range reads it."})
     checks += proof_checks(meta, meas="fr")
     if stepped:                                     # where the tones are too far apart to follow the phase between them
         def _hzw(x):
@@ -5143,26 +5207,44 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     elif corrected.get("curveCancelled"):
         checks.append({"level": "warn", "text": "The correction curve, on both inputs, cancels in L over R: set it to the input whose path it belongs to."})
     if all(chans[c]["gainRef"] is None for c in played):
-        checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
-                                                "nothing to read against."})
-    if stepped and meta.get("stopped"):              # a stepped sweep stopped short (a limit, a cancel): it says why
-        checks.append({"level": "warn", "text": "The sweep stopped early: " + meta["stopped"] + "."})
+        asked = []
+        if stopped:                                     # the tones asked for, not those kept, say whether it was inside
+            try:
+                asked = distinct_bins(step_points(g, "fr"), fs, 32768)
+            except (MeasureError, KeyError, TypeError, ValueError):
+                asked = []
+        if asked and min(asked) * 0.999 <= ref_hz <= max(asked) * 1.001:
+            checks.append({"level": "warn", "text": f"The sweep stopped before the reference frequency, {ref_hz:g} Hz: flatness has "
+                                                    "nothing to read against."})
+        else:
+            checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
+                                                    "nothing to read against."})
+    if stopped:                                     # a stepped sweep stopped short (a limit, a cancel): it says why
+        checks.append({"level": "warn", "text": "The sweep stopped early: " + stopped + "."
+                       + (f" {'Only ' + stop_cut['read'] + ' was' if stop_cut['n'] else 'Nothing was'} read, short of {stop_cut['short']}: "
+                          "no flatness is given." if stop_cut else "")})
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
-            "stopped": meta.get("stopped") if stepped else None,
-            "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
+            "stopped": stopped, "stopReason": meta.get("stop_reason") if stopped else None,
+            "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded") or over), "channels": chans,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate, "corrected": corrected,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "periodic": bool(meta.get("periodic")), "sweeps": meta.get("sweeps", 1),
             "stimulusRmsDbv": meta.get("stim_rms_dbv"),      # the level sets the stimulus's peak (as a sine's); this is its RMS
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "irEdgeHz": num(ir_edge_hz(fs, meta.get("f2")), 1) if not stepped else None,     # the impulse and step views' Gaussian, -3 dB
+            # the impulse, step, waterfall and burst views' time 0 (ms after the generator), and how much of it is the device's
+            "irZeroMs": num(ir_zero / fs * 1000, 5) if ir_zero is not None else None,
+            "irDeviceMs": num((ir_zero - (loop_delay(raw) or 0.0)) / fs * 1000, 4) if ir_zero is not None else None,
             "stepOvershootFloorPct": stepOverFloor if not stepped else None,
             "target": (g.get("target") or "RIAA") if riaa else "Flat", "emphasis": meta.get("emph") or "None", "emphasisTop": meta.get("emph_top") or "Unlimited",
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
             "referenceMissing": ref_missing,                # why the right input, chosen as the reference, couldn't be: a check says so
             "flatSpan": flat_span,                          # the part of 20 Hz - 20 kHz the flatness read: the sweep may not reach its ends
-            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span)
-            + (", L over R" if rel_ref else "") + proof_note(meta),
+            "summary": (f"Stopped after {stop_cut['n']} point{'' if stop_cut['n'] == 1 else 's'}: no flatness" if stop_cut else
+                        ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span))
+            + (", L over R" if rel_ref else "")
+            + (f" · stopped early after the {_span_words([max(read[judged[0]]['f']), 0]).split(' – ')[0]} tone" if stopped and not stop_cut and len(read[judged[0]]["f"]) else "")
+            + proof_note(meta),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
             "checks": checks}
 
@@ -5582,10 +5664,15 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
             if resample:                              # a tone from outside: onto a bin, no window (tvf.fit)
                 sp_r, fitd = resampled_reading([x - x.mean()], fs, float(st["f"]), window=win)
                 fitd["window"] = g["win"]
-                r = M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10)
+                r = M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard))
                 row["fit"] = fitd
+                sure = (M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard) * len(raw.meta["steps"]))
+                        if kind == "tvf" else None)
             else:
-                r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
+                r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
+                                    max_harmonic=10, family=len(heard))
+                sure = (SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
+                                        max_harmonic=10, family=len(heard) * len(raw.meta["steps"])) if kind == "tvf" else None)
             ph = None if raw.meta.get("outside") else phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
@@ -5607,6 +5694,10 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
                       "even": harmonic_groups(hs)["even"], "odd": harmonic_groups(hs)["odd"]}
+            if sure is not None:
+                # each step's harmonics are gated for its channels; the sweep's worst-of readings take only those that
+                # clear the gate for every channel and step together (analyse_tvf), or one step in a hundred showed noise
+                row[c]["_sure"] = [[h, num(v, 2)] for h, v in sure.harmonics_dbc]
             fl = (floor_for(floors, st) or {}).get(c)
             if fl is not None and math.isfinite(fl) and math.isfinite(r.fundamental_dbv):
                 # the generator-off noise on this step's range, against its tone: the lowest THD+N it could read
@@ -5627,19 +5718,22 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     fs_ = np.array([rows[i]["f"] for i in order], dtype=float)      # typed high to low, or an outside source's tones in the
     gs = np.array([rows[i][c]["gain"] for i in order], dtype=float)   # order heard, read 10 dB wrong before
     top = fs_.max() * 1.05
-    for st in rows:
-        total, n = 0.0, 0
-        each = {}
-        for h, v in st[c].get("hAll") or []:
+    def corrected(st, hs):
+        total, each = 0.0, {}
+        for h, v in hs or []:
             fh = h * st["f"]
             if v is None or not math.isfinite(v) or fh > top:
                 continue
             corr = float(np.interp(math.log(fh), np.log(fs_), gs)) - st[c]["gain"]
             total += 10 ** ((v - corr) / 10)
             each[h] = v - corr
-            n += 1
-        st[c]["thdNorm"] = num(10 * math.log10(total), 3) if n and total > 0 else None
+        return (num(10 * math.log10(total), 3) if each and total > 0 else None), each
+
+    for st in rows:
+        st[c]["thdNorm"], each = corrected(st, st[c].get("hAll"))
         st[c]["hNorm"] = [num(each.get(h), 2) for h in (2, 3, 4, 5)]      # H2..H5, each corrected the same way
+        if "_sure" in st[c]:                     # the same from the harmonics the sweep as a whole vouches for (analyse_steps)
+            st[c]["_thdNormSure"] = corrected(st, st[c]["_sure"])[0]
 
 
 def _overload_left_out(steps: List[dict]) -> List[dict]:
@@ -5676,12 +5770,20 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         worst = max(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
         best = min(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
         gains = [st[c]["gain"] for st in sound]
-        norm = [st for st in sound if st[c].get("thdNorm") is not None]
-        wn = max(norm, key=lambda st: st[c]["thdNorm"]) if norm else None
+        # the worst of the steps' normalised THD from the harmonics that clear the gate for the whole sweep: the worst of
+        # eleven steps took noise for a harmonic in 7 sweeps of 10 from steps each gated for themselves (reports2-26)
+        key = "_thdNormSure" if any("_thdNormSure" in st[c] for st in sound) else "thdNorm"
+        norm = [st for st in sound if st[c].get(key) is not None]
+        wn = max(norm, key=lambda st: st[c][key]) if norm else None
         chans[c] = {"worstThdn": worst[c]["thdn"], "worstAt": worst["f"], "bestThdn": best[c]["thdn"], "bestAt": best["f"],
-                    "worstThdNorm": wn[c]["thdNorm"] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
+                    "worstThdNorm": wn[c][key] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
                     "gainMin": num(min(gains)), "gainMax": num(max(gains)), "phaseFirst": rows[0][c]["phase"],
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
+    for st in steps:                             # the sweep-wide harmonics served the summaries only
+        for c in "LR":
+            if st.get(c):
+                st[c].pop("_sure", None)
+                st[c].pop("_thdNormSure", None)
     worst = [chans[c]["worstThdn"] for c in played if chans.get(c) and chans[c]["worstThdn"] is not None]
     cal_used = cal if (cal and not outside) else None
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,

@@ -253,7 +253,7 @@
   const bandText = (b) => (b ? QA.hzShort(b[0]) + ' – ' + QA.hzShort(b[1]) : '');
   const wtText = (w) => (w && w !== 'None' ? ' · ' + w + '-weighted' : '');
   // A loudspeaker driver's parameters from an Impedance run (its results' ts, app/ts.py), as the Driver tiles: none for a part
-  // with no resonance when nothing about a driver is typed; where something is, a run with none says so. Figures to 3
+  // with no resonance when nothing about a driver is typed; where something is, a run with none read says why. Figures to 3
   // significant figures; Vas, Mms and Cms on an added-mass run, named for the free-air run it is paired with.
   const tsTiles = (ts) => {
     if (!ts) return [];
@@ -265,7 +265,7 @@
       return r >= 1e6 ? [s3(r / 1e6), 'MΩ'] : r >= 1000 ? [s3(r / 1000), 'kΩ'] : r >= 1 ? [s3(r), 'Ω'] : [s3(r * 1000), 'mΩ'];
     };
     const one = (label, v, unit, sub) => row(label, v, unit, sub || '');
-    if (!ts.found) return [tile('Driver', 'ts', [one('fs', DASH, '', 'no resonance in this range')], ts.why || '')];
+    if (!ts.found) return [tile('Driver', 'ts', [one('fs', DASH, '', 'not read')], ts.why || '')];   // why: no resonance, or a refusal
     const kHz = ts.fs >= 1000, mass = ts.massG ? s3(ts.massG) + ' g' : '';
     const out = [
       tile('Driver: fs', 'ts', [one('fs', s3(kHz ? ts.fs / 1000 : ts.fs), kHz ? 'kHz' : 'Hz', 'f1 ' + QA.hzShort(ts.f1) + ' · f2 ' + QA.hzShort(ts.f2))],
@@ -441,7 +441,7 @@
         const rise = (c) => C[c].stepRiseUs !== null && C[c].stepRiseUs !== undefined;
         tiles.push(tile('Step response', 'fr_step', lr((c) => (rise(c) ? m(C[c].stepRiseUs, 1) : DASH), 'µs',
           (c) => (rise(c) ? 'overshoot ' + m(C[c].stepOvershootPct, 1) + ' %' + (C[c].ringKhz ? ' · rings at ' + m(C[c].ringKhz, 1) + ' kHz' : '') + (ok(C[c].stepSagPct) && Math.abs(C[c].stepSagPct) >= 1 ? ' · sags ' + m(C[c].stepSagPct, 1) + ' %' : '') : 'no settled step: the response is far from flat')),
-          'Rise time, 10 % to 90 %' + (QA.riaaCurve(res) ? ', against ' + QA.riaaCurve(res) : '') + ' · a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs' + (ok(res.stepOvershootFloorPct) && res.stepOvershootFloorPct >= 0.5 ? ' and ' + m(res.stepOvershootFloorPct, 1) + ' % overshoot' : '') + ' here'));
+          'Rise time, 10 % to 90 %' + (QA.riaaCurve(res) ? ', against ' + QA.riaaCurve(res) : '') + ' · a flat device reads ' + m(res.stepRiseFloorUs, 1) + ' µs' + (ok(res.stepOvershootFloorPct) && res.stepOvershootFloorPct >= 0.5 ? ' and ' + m(res.stepOvershootFloorPct, 1) + ' % overshoot' : '') + ' here' + (res.reference === 'Right input' ? ' · L: L over R' : '')));
       }
       const smoothed = res && res.smoothing && res.smoothing !== 'None' ? ', on the curve smoothed to 1/' + res.smoothing + ' octave' : '';
       tiles.push(tile('Flatness', 'flat', lr((c) => { const dp = Math.max(Math.abs(C[c].flatMin || 0), Math.abs(C[c].flatMax || 0)) >= 1 ? 1 : 3; return m(C[c].flatMin, dp) + ' / ' + sg(C[c].flatMax, dp); }, 'dB', null, v), fb + smoothed + ': lowest / highest, against ' + QA.hzShort((res && res.refHz) || 1000) + (res && res.reference === 'Right input' ? ' · L: L over R; R: the reference itself, against the generator' : ''), { verdict: v }));
@@ -508,13 +508,14 @@
     imp(res) {
       const Z = res ? res.channels.Z : null;
       // 4 figures, the prefix by the size (a negative R by its magnitude, the sign kept) and settled after rounding
-      const ohm = (z) => {
+      // n: the figures the value holds, where fewer (at1k.rFigures: a capacitor's R is noise)
+      const ohm = (z, n = 4) => {
         if (z === null || z === undefined || !isFinite(z)) return [DASH, ''];
         const st = [[1e6, 'MΩ'], [1e3, 'kΩ'], [1, 'Ω'], [1e-3, 'mΩ']];
         let i = st.findIndex(([k]) => Math.abs(z) >= k);
         if (i < 0) i = st.length - 1;
-        if (i > 0 && Math.abs(+(z / st[i][0]).toPrecision(4)) >= 1000) i -= 1;
-        return [(z / st[i][0]).toPrecision(4).replace('-', '−'), st[i][1]];
+        if (i > 0 && Math.abs(+(z / st[i][0]).toPrecision(n)) >= 1000) i -= 1;
+        return [(z / st[i][0]).toPrecision(n).replace('-', '−'), st[i][1]];
       };
       const one = (label, p, sub) => row(label, p[0], p[1], sub || '');
       const a = Z ? Z.at1k : null;
@@ -525,7 +526,7 @@
       try {
         return tsTiles(res && res.ts).concat([
         tile('|Z| at 1 kHz', 'imp', [one('Z', Z ? ohm(Z.z1k) : [DASH, ''], off1k || (Z ? sg(Z.phase1k, 1) + '°' : ''))], res ? (res.part || 'The part') + ' through ' + res.rs + ' Ω' : 'Run to measure'),
-        tile('As a series circuit at 1 kHz', 'imp', [one('R', a ? ohm(a.r) : [DASH, ''], off1k), one(a && a.cF ? 'C' : xb ? 'X' : 'L', a ? (a.lH ? [QA.si(a.lH, 'H'), ''] : a.cF ? [QA.si(a.cF, 'F'), ''] : xb ? ['<' + xb[0], xb[1]] : [DASH, '']) : [DASH, ''], off1k || (xb ? 'no reactance measurable' : ''))], 'R plus a reactance as L or C'),
+        tile('As a series circuit at 1 kHz', 'imp', [one('R', a ? ohm(a.r, a.rFigures || 4) : [DASH, ''], off1k), one(a && a.cF ? 'C' : xb ? 'X' : 'L', a ? (a.lH ? [QA.si(a.lH, 'H'), ''] : a.cF ? [QA.si(a.cF, 'F'), ''] : xb ? ['<' + xb[0], xb[1]] : [DASH, '']) : [DASH, ''], off1k || (xb ? 'no reactance measurable' : ''))], 'R plus a reactance as L or C'),
         tile('Lowest and highest', 'imp', [one('min', Z ? ohm(Z.min.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.min.hz) : ''), one('max', Z ? ohm(Z.max.ohm) : [DASH, ''], Z ? 'at ' + QA.hzShort(Z.max.hz) : '')], 'A loudspeaker’s peak is its resonance'),
         tile('At 20 Hz / 20 kHz', 'imp', [one('Z', Z ? [ohm(Z.z20).join(' ') + ' / ' + ohm(Z.z20k).join(' '), ''] : [DASH, ''])]),
         ]);
@@ -689,7 +690,12 @@
       const reading = (x) => (isRange(x) ? [m(x.imd, 1) + ' to ' + m(outward(x.imdMax, 1, true), 1), 'dB', (x.productsRead - x.productsSeen) + ' of ' + x.productsRead + ' products under the noise'] : val(x.imd, ok(x.bound) ? x.bound : x.floor));
       // the third-order products read, as the run lists them (a difference below zero at its positive frequency; one
       // left out where it lies on a tone, a harmonic or another product)
-      const d3Caption = () => { const ps = ((C && (C.L || C.R)) || {}).products || [], p3 = ps.filter((x) => x.order === 3); return p3.length > 1 ? p3.map((x) => QA.hzShort(x.hz)).join(' and ') : p3.length ? QA.hzShort(p3[0].hz) + ' · one product read' : 'Not read for this pair'; };
+      // an order none of whose products is read: by choice (Read up to order under it) or for the pair (each on a tone, a
+      // harmonic or another product, or out of the band). Its dash says so, not 'below the noise', which it was never read against
+      const chosenOut = (k) => res && typeof res.maxOrder === 'number' && res.maxOrder < k;
+      const unreadOrder = (k) => { const ps = ((C && (C.L || C.R)) || {}).products; return chosenOut(k) || (Array.isArray(ps) && !ps.some((x) => x.order === k)); };
+      const orderRow = (c, k, x) => (x !== null && x !== undefined ? [m(x, 1), 'dB'] : unreadOrder(k) ? [DASH, '', chosenOut(k) ? 'not read: up to order ' + res.maxOrder + ' chosen' : 'not read for this pair'] : val(null, ob(c, String(k))));
+      const d3Caption = () => { const ps = ((C && (C.L || C.R)) || {}).products || [], p3 = ps.filter((x) => x.order === 3); return chosenOut(3) ? 'Not read · Read up to order: ' + res.maxOrder : p3.length > 1 ? p3.map((x) => QA.hzShort(x.hz)).join(' and ') : p3.length ? QA.hzShort(p3[0].hz) + ' · one product read' : 'Not read for this pair'; };
       // how the products were added, from the channel's own key (AM only adds each pair as phasors, not as powers)
       const sumWords = () => { const k = C && (C.L || C.R) ? (C.L || C.R).summing : null; return k === 'am' ? 'AM only, each pair as a demodulator reads it' : k === 'power' ? 'all added as powers' : k === 'volts' || /voltages/.test(res.summing) ? 'pairs added as voltages' : 'all added as powers'; };
       if (sweep) {
@@ -743,8 +749,8 @@
       }
       return [
         tile('IMD', 'imd_ratio', lr((c) => reading(C[c]), (c) => pctOf(C[c].imd), v), res ? res.std + ' · ' + QA.hzShort(res.f1) + ' + ' + QA.hzShort(res.f2) + (res.reference ? ' · against ' + res.reference : '') + (res.summing ? ' · ' + sumWords() : '') : 'Run to measure', { verdict: v }),
-        ...(res && res.kind === 'DIM' ? [tile('The nine products', 'imd_dim', lr((c) => { const ps = C[c].products || [], seen = ps.filter((x) => x.dbc !== null); return [seen.length + ' of ' + ps.length, '']; }, (c) => { const seen = (C[c].products || []).filter((x) => x.dbc !== null).sort((x, y) => y.dbc - x.dbc); return seen.length ? 'largest ' + m(seen[0].dbc, 1) + ' dB at ' + QA.hzShort(seen[0].hz) : 'all ' + BELOW; }), 'Clear of the floor · the sine against each harmonic of the square')] : [tile('Second order, d2', 'imd_orders', lr((c) => (C[c].d2 === null ? val(null, ob(c, '2')) : [m(C[c].d2, 1), 'dB']), (c) => pctOf(C[c].d2)), res ? (res.kind === 'Difference' ? 'The ' + QA.hzShort(res.f2 - res.f1) + ' difference tone · against ' + res.reference : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
-          tile('Third order, d3', 'imd_orders', lr((c) => (C[c].d3 === null ? val(null, ob(c, '3')) : [m(C[c].d3, 1), 'dB']), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? d3Caption() : 'The second sidebands, ±2×') : '')]),
+        ...(res && res.kind === 'DIM' ? [tile('The nine products', 'imd_dim', lr((c) => { const ps = C[c].products || [], seen = ps.filter((x) => x.dbc !== null); return [seen.length + ' of ' + ps.length, '']; }, (c) => { const seen = (C[c].products || []).filter((x) => x.dbc !== null).sort((x, y) => y.dbc - x.dbc); return seen.length ? 'largest ' + m(seen[0].dbc, 1) + ' dB at ' + QA.hzShort(seen[0].hz) : 'all ' + BELOW; }), 'Clear of the floor · the sine against each harmonic of the square')] : [tile('Second order, d2', 'imd_orders', lr((c) => orderRow(c, 2, C[c].d2), (c) => pctOf(C[c].d2)), res ? (res.kind === 'Difference' ? 'The ' + QA.hzShort(res.f2 - res.f1) + ' difference tone · against ' + res.reference : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
+          tile('Third order, d3', 'imd_orders', lr((c) => orderRow(c, 3, C[c].d3), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? d3Caption() : 'The second sidebands, ±2×') : '')]),
         ...(res && C && (C.L || C.R) && (C.L || C.R).orders && Object.keys((C.L || C.R).orders).some((o) => +o > 3)
           ? [tile('Higher orders', 'imd_orders', lr((c) => { const o = C[c].orders || {}; const ks = Object.keys(o).filter((k) => +k > 3); return [ks.map((k) => order(c, k, o[k], 0)).join(' / '), 'dB', ks.length && ks.every((k) => o[k] === null) ? 'all ' + BELOW : undefined]; }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ' · <: ' + BELOW + ', under that order’s own bound')] : []),
         ...(res && res.kind === 'Sidebands' ? [tile('AM and FM parts', 'imd_amfm', lr((c) => {

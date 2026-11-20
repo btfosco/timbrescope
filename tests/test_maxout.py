@@ -864,6 +864,24 @@ def test_the_confirmation_is_judged_by_the_distortion_held(sag):
         assert re.search(r"THD\+N read (2\.[5-9]|3\.[0-6])\d* %", warn[0]), warn[0]
 
 
+@pytest.mark.parametrize("sag", [0.0, 1.0])
+def test_a_run_read_again_names_the_band_its_held_reading_was_taken_with(sag):
+    """loads-06-b8-1: read again A-weighted, the result no longer finds 1 %, yet the confirm words gave the held THD+N
+    (read as the run was taken, unweighted) against 'the 1 % found' and 'the short-term figure', naming neither."""
+    fake = _Sagging(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0, dut_knee=0.75, sag_db=sag)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, confirm="On")
+    r2 = MO.analyse(raw, ST.validate_patch(s, {"maxout": {"weight": "A"}}))
+    held = [c["text"] for c in r2["checks"] if c["text"].startswith(("Confirmed", "Held"))]
+    assert held, r2["checks"]
+    for t in held:
+        assert "no weighting" in t and "as the search ran" in t and "short-term figure" not in t, t
+    first = [c["text"] for c in r["checks"] if c["text"].startswith(("Confirmed", "Held"))]
+    assert first and not any("as the search ran" in t for t in first)             # as run, nothing to name
+
+
 @pytest.mark.parametrize("connected", [4.0, 8.0])
 def test_a_rating_into_another_load_is_compared_by_its_voltage_and_named(connected):
     """loads2-12: rated 50 W into 8 Ω, 4 Ω connected: '81 W ... −0.9 dB against rated' (by power it is +2.1 dB) and
@@ -888,3 +906,104 @@ def test_a_rating_into_another_load_is_compared_by_its_voltage_and_named(connect
             assert "  against the rated output" in names and "20 V" not in r["summary"]
             if mode == "Across frequency":
                 assert "Power bandwidth (half the rated power), low" in names, names
+
+
+def test_a_compressed_top_under_a_floor_over_the_target_still_gives_at_most():
+    """loads-f03-b9-1: a clipping device at 8 kHz (its third harmonic beyond THD's reach) under 100 mV of noise, its THD
+    floor over the 0.1 % target at every level: the gain's fall bounds it ('at most 248 mW'), but the floor's case came
+    first and gave a dash, naming a compressed level as 'read under' the target. Compression is over the target as the
+    search judged it, and its bound stands whatever THD did under its floor; the words don't say THD was seen under it."""
+    rows = _floor_rows((-21.0, -1.3, None, -46.4), (-18.0, 1.3, None, -50.4), (-16.032, 2.91, None, -53.9),
+                       (-15.938, 2.97, None, -54.0), (-15.0, 3.66, None, -54.4))
+    rows[3]["compressed"], rows[4]["compressed"] = 1.01, 1.25
+    p = MO._point(rows, "thd", -60.0, 8.0, 0.0, "the inputs' limit", stop=None, recorded=True)
+    assert p["why"] == "compression" and p["bound"] == "le" and p["dbv"] == 2.97 and p["compressedDb"] == 1.01, p
+    assert p["floorGenDbv"] == -16.032 and p["floorDb"] == pytest.approx(-53.9)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=3.0, dut_noise=0.1, seed=1)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, metric="THD", target=0.1, freq=8000)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["why"] == "compression" and ch["bound"] == "le" and ch["watts"] >= 0.2, (c, ch)
+    assert r["summary"].startswith("Maximum output at 0.1 % THD: at most ") and "before 0.1 %" not in r["summary"]
+    assert any(c["text"].startswith("IN L: at 8000 Hz the gain had fallen") and "isn't known" in c["text"]
+               and "before THD reached" not in c["text"] for c in r["checks"])
+    assert not any("maximum output isn't known" in c["text"] for c in r["checks"])
+
+
+def test_thd_over_the_target_by_no_more_than_noise_near_its_floor_is_no_crossing():
+    """loads-f03-b9-2: 10 mV of noise, a 32k FFT, 0.1 % THD: THD's floor 1 to 4 dB under the target, noise in the
+    harmonics' bins read THD 1.5 dB over it where the truth was 4 dB under, and 'reached 90 mW' was given for a device
+    that reaches 0.1 % at 250 mW. A level over the target near its floor is no crossing: more than the last level under."""
+    truth = (2.0 / math.sqrt(2)) ** 2 / 8.0                      # THD 0.1 % at 2 V peak out (-17 dBV in): 250 mW
+    for seed in (3, 4):
+        raw, r, s = go(amp(dut_noise=0.01, seed=seed, distortion=(0.001, 0.0)), metric="THD", target=0.1, fft=32768)
+        for c in "LR":
+            ch = r["channels"][c]
+            if ch["bound"] == "eq":
+                assert 10 * math.log10(ch["watts"] / truth) == pytest.approx(0.0, abs=1.0), (seed, c, ch)
+            else:
+                assert ch["bound"] == "ge" and ch["watts"] <= truth, (seed, c, ch)
+            if ch["why"] == MO.NEAR_FLOOR:
+                assert any(k["text"].startswith(f"IN {c}: at 1000 Hz THD read ") and "more than the figure given" in k["text"]
+                           for k in r["checks"])
+    # a floor 20 dB under the target: the level read just over it counts as read
+    rows = [{"thd": -61.0, "bound": False, "gen": -21.0, "out": -1.0, "compressed": None, "overloaded": False, "floor": -80.0},
+            {"thd": -59.8, "bound": False, "gen": -20.9, "out": -0.9, "compressed": None, "overloaded": False, "floor": -80.0}]
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0)["bound"] == "eq"
+    rows[1]["floor"] = -63.0                                     # 3 dB under: noise can put it there
+    p = MO._point(rows, "thd", -60.0, 8.0, 0.0)
+    assert p["why"] == MO.NEAR_FLOOR and p["bound"] == "ge" and p["dbv"] == -1.0 and p["nearGenDbv"] == -20.9, p
+    rows[1]["thd"] = -50.0                                       # standing clear of it: a crossing
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0)["bound"] == "eq"
+
+
+def test_the_search_goes_no_further_on_a_floor_over_the_target_and_says_how_far_it_played():
+    """gate-b9-n3: where THD's floor lies over the target the search can't see the crossing, and climbed on judged by
+    that floor in silence. It climbs only as far as the floor would take to come under the target and one step more,
+    not at all once the floor rose back over the target above a level read clear under it, and the run says so."""
+    assert not MO._floor_stop(-27.0, (-30.0, -50.0), [], -60.0)          # 10 dB over at -30: may climb to -17
+    assert not MO._floor_stop(-17.0, (-30.0, -50.0), [], -60.0)
+    assert MO._floor_stop(-16.9, (-30.0, -50.0), [], -60.0)
+    assert MO._floor_stop(-27.0, (-27.0, -50.0), [-30.0], -60.0)        # read clear under at -30, the floor back over
+    rows = _floor_rows((-30.0, -10.0, None, -50.0), (-27.0, -7.0, None, -52.0))
+    p = MO._point(rows, "thd", -60.0, 8.0, 0.0, stop="thd floor", recorded=True)
+    assert p["why"] == MO.FLOOR_HID and p.get("floorStop") is True, p
+    assert MO._point(rows, "thd", -60.0, 8.0, 0.0, stop="level", recorded=True).get("floorStop") is None
+    # a run whose floor hid the target with levels read over it above: the check says how far it played past
+    raw, r, s = go(amp(dut_noise=0.3, seed=1, distortion=(0.001, 0.0)), metric="THD", target=0.1)
+    L = r["channels"]["L"]
+    assert L["why"] == MO.FLOOR_HID, L
+    assert any(k["text"].startswith("IN L: at 1000 Hz THD's floor (") and "The search played on to " in k["text"]
+               and "driven past where THD passed the target" in k["text"] for k in r["checks"])
+    # the floor's own case (at most a level standing clear of it) says the search climbed on judged by it
+    raw, r, s = go(amp(dut_knee=0.75, dut_noise=100e-3), metric="THD", target=0.1)
+    assert any("the search climbed on judged by that floor" in k["text"] for k in r["checks"])
+
+
+class _NoiseWithTheSignalOnL:
+    """Noise on IN L in proportion to the signal (k of its RMS, in the 20 kHz band): its THD floor stays over a low target."""
+    def __init__(self, k, seed=1):
+        self.k, self.rng = k, np.random.default_rng(seed)
+
+    def apply(self, v, fs, carry=None, key=""):
+        if key.endswith("IN L"):
+            rms = float(np.sqrt(np.mean(np.asarray(v, float) ** 2)))
+            return v + self.rng.normal(0.0, self.k * rms * np.sqrt((fs / 2) / 19980.0), len(v))
+        return v
+
+
+def test_a_channel_whose_floor_hid_the_target_is_not_said_to_be_spared_when_the_other_channels_search_played_on():
+    """Two channels played, L's THD floor over the target and R clean: the search stops on L's floor, R's own search
+    then climbs on with both outputs playing. L's check said those levels were 'judged by that floor' and that 'The
+    search stopped climbing there rather than drive the device on': neither was true of L, driven on by R's search."""
+    raw, r, s = go(amp(distortion=(2e-5, 0.0), dut_hp=_NoiseWithTheSignalOnL(1e-2)), metric="THD", target=0.1)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["why"] == MO.FLOOR_HID and L.get("floorStop") is True and R["bound"] == "eq", (L, R)
+    assert max(st["dbv"] for st in raw.meta["steps"]) > L["floorGenDbv"] + 1.0        # played on, by R's search
+    text = next(k["text"] for k in r["checks"] if k["text"].startswith("IN L: at 1000 Hz THD's floor ("))
+    assert "The search played on to " in text and "driven past where THD passed the target" in text
+    assert "judged by that floor" not in text and "stopped climbing there" not in text, text
+

@@ -54,6 +54,7 @@ BOUNDS = ("eq", "le", "ge", "none")
 UNDER_FLOOR = -300.0
 FLOOR_GATE = 10.0               # times THD's floor's power a reading over the target must keep clear of to count where the floor hides the target (_stands_clear)
 FLOOR_HID = "THD's floor hid the target"    # a point's `why` where THD's floor lay over the target at the highest level under it
+NEAR_FLOOR = "THD near its floor"   # a point's `why` where the level read over the target doesn't stand clear of a floor near the target
 NO_SIGNAL = {"reached": False, "dbv": None, "volts": None, "watts": None, "genDbv": None, "gain": None, "why": "no signal", "bound": "none"}           # THD with no harmonic above its floor (-inf as read): under any target, a bound, not an unknown
 
 
@@ -126,6 +127,15 @@ def _under_floor(thd: Optional[float], floor: Optional[float], target_db: float)
     if thd is None or not math.isfinite(thd):
         return thd is None or thd == -math.inf
     return floor is not None and floor > target_db and thd <= floor
+
+
+def _floor_stop(lv: float, first: Tuple[float, float], seen, target_db: float) -> bool:
+    """Whether the search climbing to `lv`, a channel's THD there its floor alone and that floor over the target, goes
+    no further (gate-b9-n3): where its floor rose back over the target above a level read clear under it (`seen`: the
+    levels it was), or where the climb has passed the level the floor would have come under the target by, falling as
+    the level rises from the first level it lay over it (`first`: (that level, its floor dB)), and one step more."""
+    lv0, fl0 = first
+    return any(l0 < lv - 1e-9 for l0 in seen) or lv > lv0 + (fl0 - target_db) + COARSE_DB + 1e-9
 
 
 def _compressed(st, c: str) -> Optional[float]:
@@ -423,7 +433,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
     stops: List[dict] = []                            # by frequency: why each channel's search stopped (None: it crossed the target)
     for k, f in enumerate(freqs):
         ctx.check()
-        state = {"gain": gain, "gains": {}, "by_thdn": False, "heard": {}, "silent": set()}
+        state = {"gain": gain, "gains": {}, "by_thdn": False, "heard": {}, "silent": set(), "blind": {}, "seen": {}, "top": None}
         # the FFT grows with the frequency as the stepped sweeps' adaptive size does: THD needs the tone clear of DC, and
         # so does THD+N, which reads nothing (a dash) with the tone too few bins up for its harmonics to be told apart
         nf = SW.adaptive_n(f, fs, n)
@@ -442,12 +452,22 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             st = res.steps[0]
             state["gain"] = max(r.gain_db for r in st.readings.values())
             judged = {c: _judge(r, metric) for c, r in st.readings.items()}
+            blind = set()                          # channels whose THD here is its floor alone, that floor over the target
             for c, r in st.readings.items():
+                if metric != "THD" or judged[c][1] != "THD":
+                    continue
+                fl = _thd_floor(st, c, fs, lo, hi, win, wt)
                 # THD over the target but no further over its floor than noise can stand: under the floor (_under_floor)
-                if metric == "THD" and judged[c][1] == "THD" and judged[c][0] > target_db and \
-                        _under_floor(r.thd_db, _thd_floor(st, c, fs, lo, hi, win, wt), target_db):
-                    judged[c] = (UNDER_FLOOR, "THD")
+                if _under_floor(r.thd_db, fl, target_db):
+                    if judged[c][0] > target_db:
+                        judged[c] = (UNDER_FLOOR, "THD")
+                    if fl is not None and fl > target_db:
+                        blind.add(c)
+                        state["blind"].setdefault(c, (lv, fl))
+                elif judged[c][0] <= target_db:
+                    state["seen"].setdefault(c, []).append(lv)      # read clear under the target: THD seen there
             st.judged = {c: v for c, (v, _) in judged.items()}
+            st.blind = sorted(blind)
             # a channel with no signal here and lower down is left out of the search: it can't steer the other's
             mute = _silent({c: r.thdn_db for c, r in st.readings.items()}, state["heard"], lv)
             st.silent = sorted(mute)
@@ -474,12 +494,24 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             worst = max(judged[c][0] for c in on)
             if max((drops.get(c, 0.0) for c in on), default=0.0) >= COMPRESS_DB:
                 worst = max(worst, target_db + 1e-6)
+            # no further on THD's floor alone (gate-b9-n3): where it lies over the target the search can't see the crossing,
+            # and climbing on judged by it drives the device on blind. It climbs while the floor may yet come under the
+            # target (a low start: the floor falls as the level rises), as far as the floor at the first such level lay
+            # over the target and one step more, never once it has risen back over the target above a level read clear
+            # under it; then it stops, and the result says so (FLOOR_HID)
+            higher = state["top"] is None or lv > state["top"] + 1e-9           # a climb, not a halving between levels tried
+            state["top"] = lv if state["top"] is None else max(state["top"], lv)
+            for c in on:
+                if higher and c in blind and c not in mute and worst <= target_db and \
+                        _floor_stop(lv, state["blind"][c], state["seen"].get(c, ()), target_db):
+                    st.floor_stop = True
             # each level tried, as the search goes: the distortion it read against the generator's level
             ctx.point(dict({"trace": f"{f:g} Hz", "x": E.num(lv, 3), "unit": "dBV"},
                            **{c: {"thdn" if metric == "THD+N" else "thd": E.num(judged[c][0], 2) if judged[c][0] > UNDER_FLOOR else None,
                                   "level": E.num(r.fundamental_dbv, 3)}
                               for c, r in st.readings.items()}))
-            return st, worst, ("overload" if st.overloaded else "level" if res.stop_reason == "level" else None)
+            return st, worst, ("overload" if st.overloaded else "level" if res.stop_reason == "level" else
+                               "thd floor" if getattr(st, "floor_stop", False) else None)
 
         def progress(lv, worst, k=k, f=f):
             ctx.progress(k, len(freqs), f"{f:g} Hz at {lv:+.1f} dBV: {metric} " + (f"{100 * 10 ** (worst / 20):.3g} %" if worst > UNDER_FLOOR else "under its floor"))
@@ -554,6 +586,8 @@ def _others(measure, steps: List, chans: str, metric: str, target_db: float, top
     for c in chans:
         if any(crossed(c, st) for st in steps):
             continue
+        if why == "thd floor" and c in (getattr(steps[-1], "blind", None) or ()):
+            continue                                  # stopped on its own floor alone: no further for it either
         if not any(c in st.readings and c not in (getattr(st, "silent", None) or ()) and st.readings[c].thdn_db is not None
                    and math.isfinite(st.readings[c].thdn_db) and st.readings[c].thdn_db < 0 for st in steps):
             continue                                  # no signal at any level: nothing to search for
@@ -663,15 +697,22 @@ def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
     read under its floor (r[key] the floor): under the target as the search judged it, but where that floor lies over
     the target at the highest level read under it (_hidden) the crossing isn't measured, and {floor: that row, over: the
     lowest level past the last one read clear under the target whose reading stands clear of its floor (_stands_clear),
-    or None} is returned instead, whether the levels read over the target lie above that row or below it."""
+    or None} is returned instead, whether the levels read over the target lie above that row or below it. A compressed
+    level is over the target as the search judged it (the gain's fall), so it is never the highest level under it.
+
+    Where THD's floor lies under the target but near it (_near_floor) the level read over it next above the last one
+    under it counts only where it stands clear of that floor (_stands_clear): noise in the harmonics' bins put a THD
+    whose truth was 4 dB under the target 1.5 dB over it, and 'reached 90 mW' was given for 250 mW. Where it doesn't,
+    {near: the last level read under the target, over: that level} is returned: the crossing lies above, how far isn't known."""
     rows = sorted(rows, key=lambda r: r["gen"])
     under = [r for r in rows if r[key] is not None and (r[key] <= target_db or r.get("bound"))]
     over = [r for r in rows if r[key] is not None and r[key] > target_db and not r.get("bound")]
-    if under and _hidden(max(under, key=lambda r: r["gen"]), key, target_db):
+    seen = [r for r in under if not r.get("compressed")]
+    if seen and _hidden(max(seen, key=lambda r: r["gen"]), key, target_db):
         # the floor hides the target at the highest level under it, whatever was read over it above or below: at most the
         # lowest level over the target past the last one read clear under it, where its reading stands clear of its floor
-        a = max(under, key=lambda r: r["gen"])
-        clear = [r["gen"] for r in under if not _hidden(r, key, target_db)]
+        a = max(seen, key=lambda r: r["gen"])
+        clear = [r["gen"] for r in seen if not _hidden(r, key, target_db)]
         sure = [r for r in over if (not clear or r["gen"] > max(clear)) and _stands_clear(r, key, target_db)]
         return {"floor": a, "over": min(sure, key=lambda r: r["gen"]) if sure else None}
     if not under or not over:
@@ -683,6 +724,8 @@ def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
     b = min(above, key=lambda r: r["gen"])
     if b["out"] < a["out"] - COLLAPSE_DB:
         return None                                  # the output collapsed (muting, protection): its metric is no distortion
+    if _near_floor(b, target_db) and not _stands_clear(b, key, target_db):
+        return {"near": a, "over": b}                # over the target by no more than noise near its floor can put it
     t = (target_db - a[key]) / (b[key] - a[key]) if b[key] != a[key] else 0.0
     t = min(1.0, max(0.0, t))
     # never under an output already read under the target: an output that fell a little past the clean level is no
@@ -705,6 +748,13 @@ def _stands_clear(r: dict, key: str, target_db: float) -> bool:
     if fl is None:
         return True
     return 10 ** (r[key] / 10) - FLOOR_GATE * 10 ** (fl / 10) > 10 ** (target_db / 10)
+
+
+def _near_floor(r: dict, target_db: float) -> bool:
+    """Whether a row's THD floor (its "floor") lies within FLOOR_GATE of the target in power (10 dB) or over it: noise
+    in the harmonics' bins can then put a THD under the target over it. A row with no floor known is taken as read."""
+    fl = r.get("floor")
+    return fl is not None and FLOOR_GATE * 10 ** (fl / 10) >= 10 ** (target_db / 10)
 
 
 def _collapse(rows: List[dict], key: str, target_db: float) -> Optional[Tuple[dict, dict]]:
@@ -734,6 +784,27 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
     if fell is not None:
         rows = [r for r in rows if r["gen"] < fell[1]["gen"]]
     x = _crossing(rows, key, target_db)
+    squashed = [r for r in rows if r.get("compressed")]
+    if x is not None and "floor" in x and squashed and (x.get("over") is None or
+                                                        min(r["gen"] for r in squashed) < x["over"]["gen"]):
+        # the floor hid the target, but the gain had fallen: the device was compressing or clipping there, so its maximum
+        # is at most that level's output whatever THD did under its floor (a clipping device at 8 kHz, its third harmonic
+        # out of THD's reach, gave a dash where the gain's fall bounds it at 248 mW)
+        r = min(squashed, key=lambda r: r["gen"])
+        v, wt = E.output_power(r["out"], load)
+        return {"reached": False, "dbv": E.num(r["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(r["gen"], 3),
+                "gain": E.num(r["out"] - r["gen"], 3), "at": None, "compressedDb": E.num(r["compressed"], 2),
+                "why": "compression", "bound": "le", "floorDb": E.num(x["floor"][key], 2), "floorGenDbv": E.num(x["floor"]["gen"], 3)}
+    if x is not None and "near" in x:
+        # read over the target next, but no further over a floor near it than noise can put a THD under it: the maximum
+        # is more than the last level read under the target (noise only adds to THD: that reading is true), how much more
+        # isn't known
+        a, b = x["near"], x["over"]
+        v, wt = E.output_power(a["out"], load)
+        return {"reached": False, "dbv": E.num(a["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(a["gen"], 3),
+                "gain": E.num(a["out"] - a["gen"], 3), "at": None if a.get("bound") else E.num(a[key], 2),
+                "why": NEAR_FLOOR, "bound": "ge", "nearDb": E.num(b[key], 2), "nearGenDbv": E.num(b["gen"], 3),
+                "floorDb": E.num(b["floor"], 2)}
     if x is not None and "floor" in x:
         # THD under its floor at the highest level read under the target, the floor over the target: whether THD passed
         # the target there or below isn't known, nor is that level's output a lower bound ('more than 196 mW: the inputs'
@@ -749,6 +820,8 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
                     "gain": E.num(r["out"] - r["gen"], 3), "at": E.num(r[key], 2), "floorDb": E.num(hid[key], 2),
                     "floorGenDbv": E.num(hid["gen"], 3), "why": "THD floor", "bound": "le"}
         floor = {"floorDb": E.num(hid[key], 2), "floorGenDbv": E.num(hid["gen"], 3), "why": FLOOR_HID}
+        if stop == "thd floor":
+            floor["floorStop"] = True              # the search stopped climbing on the floor alone (acquire)
         clear = [r for r in rows if r[key] is not None and r[key] <= target_db]
         if not clear:
             return dict(NO_SIGNAL, **floor)
@@ -756,7 +829,6 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
         v, wt = E.output_power(a["out"], load)
         return dict({"reached": False, "dbv": E.num(a["out"], 3), "volts": v, "watts": wt, "genDbv": E.num(a["gen"], 3),
                      "gain": E.num(a["out"] - a["gen"], 3), "at": None if a.get("bound") else E.num(a[key], 2), "bound": "ge"}, **floor)
-    squashed = [r for r in rows if r.get("compressed")]
     if x is None and squashed:
         r = min(squashed, key=lambda r: r["gen"])
         v, wt = E.output_power(r["out"], load)
@@ -934,7 +1006,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     fell = [chans[c]["compressedDb"] for c in played if chans[c] and chans[c].get("why") == "compression" and chans[c].get("compressedDb") is not None]
     if fell:
         drops = sorted({W.sig(v) for v in fell}, key=float)
-        summary += f" (the gain fell {' / '.join(drops)} dB before {target:g} %)"
+        # "before" the target only where THD was seen under it: under a floor over the target it wasn't
+        blind_ = any(chans[c] and chans[c].get("why") == "compression" and chans[c].get("floorDb") is not None for c in played)
+        summary += f" (the gain fell {' / '.join(drops)} dB{'' if blind_ else f' before {target:g} %'})"
     if rated is not None and all(chans[c].get("againstRatedDb") is not None and chans[c]["reached"] for c in played):
         margins = " / ".join(W.fixed(chans[c]["againstRatedDb"], 1, signed=True) for c in played)
         summary += f" · {margins} dB against " + (f"{rated_ref} ({E.rated_text(s)})" if rated_by_volts else "rated")
@@ -967,7 +1041,15 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             summary += f" · left out: {W.where(meta['skipped'], most=8)} (beyond the reach of {metric})"
     checks = []
     for c in played:
-        if chans[c].get("why") == "compression":
+        if chans[c].get("why") == "compression" and chans[c].get("floorDb") is not None:
+            fl = chans[c]["floorDb"]
+            checks.append({"level": "warn", "text": f"IN {c}: at {chans[c]['hz']:g} Hz the gain had fallen {chans[c]['compressedDb']:g} dB under "
+                                                    f"its largest value: the device is compressing or clipping, and the search stopped there. "
+                                                    f"THD's floor ({W.pct_of_db(fl)}) lay above the {target:g} % target at the highest level "
+                                                    f"read under it ({chans[c]['floorGenDbv']:.1f} dBV in) with no harmonic clear of it, so "
+                                                    "whether THD passed the target lower down isn't known. Its maximum output is at most the "
+                                                    "figure given; a larger FFT lowers the floor."})
+        elif chans[c].get("why") == "compression":
             checks.append({"level": "warn", "text": f"IN {c}: at {chans[c]['hz']:g} Hz the gain had fallen {chans[c]['compressedDb']:g} dB under "
                                                     f"its largest value before {metric} reached {target:g} %: the device is compressing or "
                                                     f"clipping where the distortion figure can't see it, and the search stopped there. "
@@ -979,17 +1061,34 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             checks.append({"level": "warn", "text": f"IN {c}: at {chans[c]['hz']:g} Hz THD's floor ({W.pct_of_db(fl)}) lay above the "
                                                     f"{target:g} % target at the highest level with no harmonic clear of it: the "
                                                     "harmonics can't be seen down to the target there, so where THD passed it isn't "
-                                                    "known. Its maximum output is at most the figure given; a larger FFT lowers the floor."})
+                                                    "known, and the search climbed on judged by that floor, so the device may have been "
+                                                    "driven past where it did. Its maximum output is at most the figure given; a larger "
+                                                    "FFT lowers the floor."})
         elif chans[c].get("why") == FLOOR_HID:
             fl = chans[c].get("floorDb")
+            # how far the levels played went past that level: said, as the device may have passed the target. With two
+            # channels played the other's own search may have set those levels, so no judge is named, and the sentence
+            # on the search stopping there is given for one channel played alone
+            went = max((st["dbv"] for st in steps if st["grp"] == main and st[c] is not None), default=None)
+            past = (f"The search played on to {went:.1f} dBV in, so the device may have been driven "
+                    "past where THD passed the target. ") if went is not None and went > chans[c]["floorGenDbv"] + 0.05 else ""
             checks.append({"level": "warn", "text": f"IN {c}: at {chans[c]['hz']:g} Hz THD's floor ({W.pct_of_db(fl)}) lay above the "
                                                     f"{target:g} % target at the highest level read under it ({chans[c]['floorGenDbv']:.1f} dBV in) "
                                                     "with no harmonic clear of it, so whether THD passed the target there isn't known, "
                                                     "nor is a level read over the target near that floor (noise in the harmonics' bins adds to THD). "
+                                                    + past + ("The search stopped climbing there rather than drive the device on without seeing "
+                                                       "where THD passed the target. " if chans[c].get("floorStop") and len(played) == 1 else "")
                                                     + ("Its maximum output is more than the figure given, the last level read under the "
                                                        "target, and how much more isn't known" if chans[c].get("dbv") is not None else
                                                        "No level read clear under the target, so its maximum output isn't known")
-                                                    + "; a larger FFT lowers the floor."})
+                                                    + "; a larger FFT lowers the floor, or a higher target stands above it."})
+        elif chans[c].get("why") == NEAR_FLOOR:
+            checks.append({"level": "warn", "text": f"IN {c}: at {chans[c]['hz']:g} Hz THD read {W.pct_of_db(chans[c]['nearDb'])} at "
+                                                    f"{chans[c]['nearGenDbv']:.1f} dBV in, over the {target:g} % target, but its floor there "
+                                                    f"({W.pct_of_db(chans[c]['floorDb'])}) lies near the target, and noise in the harmonics' "
+                                                    "bins adds to THD by that much and more: where THD passed the target isn't known. Its "
+                                                    "maximum output is more than the figure given, the last level read under the target, and "
+                                                    "how much more isn't known; a larger FFT lowers the floor."})
         elif chans[c].get("why") == "the output collapsed" and chans[c].get("collapse"):
             cl = chans[c]["collapse"]
             checks.append({"level": "warn", "text": f"IN {c}: above {chans[c]['genDbv']:.1f} dBV in, the output fell from {cl['fromDbv']:.1f} to "
@@ -1046,17 +1145,21 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         held = {c: float(v["metric"]) for c, v in cf["again"].items() if v.get("metric") is not None}
         worst_held = max(held.values()) if held else None
         at = f"{cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz)"
+        # the held metric was read as the run was taken, with its band, weighting and window: read now with others, the
+        # result no longer finds what the search did, so the words name the reading they judge
+        as_run = f" (both read with {reread}, as the search ran)" if reread else ""
         if worst_drop is not None and worst_drop >= CONFIRM_DROP_DB:
             checks.append({"level": "warn", "text": f"Held {at} the output had fallen {worst_drop:.2f} dB: "
                                                     "a supply sagging or a stage heating. The maximum found is a short-term figure; hold longer to rate it."})
         if worst_held is not None and worst_held > target_db + CONFIRM_METRIC_DB:
-            checks.append({"level": "warn", "text": f"Held {at} {metric} read {W.pct_of_db(worst_held)} against the {target:g} % found: the held "
-                                                    "maximum is lower than the short-term figure (a supply sagging or a stage heating). Hold each "
-                                                    "level for longer to rate it."})
+            checks.append({"level": "warn", "text": f"Held {at} {metric} read {W.pct_of_db(worst_held)} against the {target:g} % found{as_run}: the held "
+                                                    "maximum is lower than the " + ("level the search found" if reread else "short-term figure")
+                                                    + " (a supply sagging or a stage heating). Hold each level for longer to rate it."})
         elif worst_drop is not None and worst_drop < CONFIRM_DROP_DB:
             checks.append({"level": "ok", "text": f"Confirmed: held {at} the output read within "
                                                   f"{max(abs(v) for v in drops.values()) if drops else 0:.2f} dB of the search's reading"
-                                                  + (f" and {metric} {W.pct_of_db(worst_held)}." if worst_held is not None else ".")})
+                                                  + (f" and {metric} {W.pct_of_db(worst_held)}" + (f" (read with {reread}, as the search ran)" if reread else "")
+                                                     + "." if worst_held is not None else ".")})
     if hold_s <= 0:
         lead = 2 * signals.lead_frames(fs)
         ns = sorted({int(b) for b in (meta.get("blocks") or [int(g["fft"])])})

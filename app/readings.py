@@ -159,7 +159,10 @@ def _driver_rows(rows: list, ts: dict) -> None:
     """A loudspeaker driver's parameters (an Impedance result's `ts`, app/ts.py): each figure with how it was found."""
     if not ts.get("found"):
         why = str(ts.get("why") or "")
-        rows.append(["Driver", "no resonance in this range" + (": " + why[:1].lower() + why[1:] if why else ""), ""])
+        # "not read", not "no resonance": a run is also refused where it has one (a typed Re the curve contradicts, a
+        # box's or a system's several). The reason keeps a capital that starts an abbreviation ("DC resistance").
+        lead = why[:1] if why[1:2].isupper() else why[:1].lower()
+        rows.append(["Driver", "not read" + (": " + lead + why[1:] if why else ""), ""])
         return
     how = ts.get("how") or {}
 
@@ -482,7 +485,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         one = lambda label, v: rows.append([label, v, ""])            # noqa: E731
         one("|Z| at 1 kHz", _sig(Z.get("z1k"), "Ω")); one("  phase", _fmt(Z.get("phase1k"), 1, "°"))
         a = Z.get("at1k") or {}
-        one("  as R", _sig(a.get("r"), "Ω"))
+        one("  as R", _sig(a.get("r"), "Ω", a.get("rFigures") or 4))    # to the figures it holds: a capacitor's R is noise
         if a.get("lH") or a.get("cF"):                                # to the figures the reading holds, its prefix after rounding
             one("  and L" if a.get("lH") else "  and C", W.si(a["lH"], "H") if a.get("lH") else W.si(a["cF"], "F"))
         else:                                                         # a reactance within its own noise is named neither

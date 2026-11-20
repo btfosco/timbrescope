@@ -1229,3 +1229,31 @@ def test_the_cover_run_pages_and_csv_name_each_run_s_own_device_not_the_project_
     _, got = pages(monkeypatch, ctl, "pdf", [rid, other])
     lines = [ln for texts, _ in got for t in texts for ln in t[2].splitlines()]
     assert "Device under test: several: A device; Another amplifier, Mk II" in lines
+
+
+def test_a_note_made_on_the_window_s_waveform_lands_at_its_place_on_the_report_s_graph(ctl, monkeypatch):
+    """reports2-12: a note on a quiet tone's waveform is kept in the window's units (mV, as graph.js picks them by the
+    signal's size); the report drew that view always in volts, so a note at the 141 mV peak sat at y = 141 on an axis
+    running ±0.156. The report's graph now picks its units as the window does, and the note lands on the peak."""
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"view": "Waveform", "level": -40.0}})
+    rid = through(ctl, ctl.run("thd"))["runIds"][-1]
+    w = ctl.results("thd")["results"]["graph"]["waveform"]
+    i = max(range(len(w["L"])), key=lambda k: abs(w["L"][k]))
+    peak = max(abs(v) for c in "LR" for v in w[c])
+    assert 5e-4 <= peak < 0.5, peak                    # the window draws this in mV (graph.js waveModel)
+    note = {"view": "Waveform", "x": i * w["dt"] * 1000, "y": w["L"][i] * 1e3, "text": "the peak"}
+    ctl.set_annotations(rid, [note])
+    got = []
+    save = RP._Book.save
+
+    def keep(book, fig):
+        if not book.dry:
+            got.extend((ax.get_ylabel(), ax.get_ylim(), [t.xy for t in ax.texts if t.get_text().endswith("the peak")])
+                       for ax in fig.axes if ax.get_title(loc="left").startswith("Level") and "waveform" in ax.get_title(loc="left"))
+        save(book, fig)
+    monkeypatch.setattr(RP._Book, "save", keep)
+    RP.make_report(ctl, "pdf", [rid], sections={"cover": False, "summary": False, "grades": False})
+    assert got, "no waveform graph in the report"
+    ylabel, (y0, y1), anchors = got[0]
+    assert ylabel == "mV" and anchors and y0 <= anchors[0][1] <= y1, got[0]

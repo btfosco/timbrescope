@@ -336,7 +336,7 @@ def tone_reading(x: np.ndarray, fs: int, f0: float, n: int, averages: int = 1, *
     win = kw.pop("window_name", "hann")
     sp = average_spectra(np.asarray(x[:n * averages], dtype=float).reshape(averages, n), fs, win)
     return analyse_tone_spectrum(sp, f0, kw.get("lo", 20.0), kw.get("hi", 20000.0), kw.get("weighting", "none"),
-                                 kw.get("max_harmonic"), kw.get("harm_hi"))
+                                 kw.get("max_harmonic"), kw.get("harm_hi"), family=kw.get("family", 1))
 
 
 def _fundamentals(rec, channels: str) -> List[float]:
@@ -637,7 +637,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             for c in channels:
                 x = rec.left if c == "L" else rec.right
                 sp = step_spectrum(x, rec.fs, nk, averages, window_name)
-                t = analyse_tone_spectrum(sp, rec.tone_hz, lo, hi, weighting, SWEEP_HARMONICS_COUNTED)   # H2-H10, as the analysis counts them
+                t = analyse_tone_spectrum(sp, rec.tone_hz, lo, hi, weighting, SWEEP_HARMONICS_COUNTED,   # H2-H10, as the analysis counts them
+                                          family=len(channels))
                 readings[c] = Reading(t.level_dbv, t.fundamental_dbv, t.fundamental_dbv - lvl,
                                       phase_against_generator(x[:nk], rec.tone_hz, rec.fs, rec.block_start, delay),
                                       t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)

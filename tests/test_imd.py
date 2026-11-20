@@ -1049,6 +1049,10 @@ def test_a_pair_whose_low_tone_is_under_nine_bins_is_refused_and_one_clear_of_it
     with pytest.raises(E.MeasureError) as e:
         run(qa_at(96000), fft=32768, **pair)
     assert "7 FFT bins" in str(e.value) and "65536" in str(e.value) and "9 bins" in str(e.value), str(e.value)
+    assert str(e.value).endswith("Choose an FFT of 65536 points or more, or a lower rate."), str(e.value)
+    with pytest.raises(E.MeasureError) as e:          # at 48 kHz, the lowest rate, no lower rate is offered
+        run(qa_at(48000), fft=32768, **dict(pair, f1=10.0, f2=1000.0))
+    assert "7 FFT bins" in str(e.value) and str(e.value).endswith("Choose an FFT of 65536 points or more."), str(e.value)
     for seed in (1, 2, 3, 4):
         r, _ = run(qa_at(96000, seed=seed), fft=65536, **pair)
         assert r["channels"]["L"]["imd"] is None and r["channels"]["R"]["imd"] is None, (seed, r["summary"])
@@ -1121,6 +1125,35 @@ def test_an_order_read_from_one_product_says_so():
     warn = [c["text"] for c in r["checks"] if c["text"].startswith("d3 ")]
     assert len(warn) == 1 and "one product alone (500 Hz)" in warn[0] and "4 kHz (2 f2 − f1)" in warn[0], warn
     assert "fourth harmonic" in warn[0] and "6.0 dB low" in warn[0], warn
+
+
+def test_a_difference_tone_nine_to_seventeen_bins_up_is_read():
+    """A pair 12 to 17 bins apart on a 32k FFT (5 kHz + 5041 Hz at 96 kHz) through a square and cube law: d2 lay under
+    18 bins from 0 Hz and was left out with no word, IMD read 6.6 dB low (-77.5 dB, not -70.9) and d2's tile 'below the
+    noise'. 0 Hz is held off by 9 bins, as a tone is, and d2 reads in full there."""
+    fs, n = 96000, 32768
+    for b in (9, 12, 14, 17):
+        r, _ = run(qa_at(fs, distortion=(1e-3, 1e-3)), std="Custom", f1=5000.0, f2=5000.0 + b * fs / n, ratio=1.0,
+                   kind="Difference", level=-6.0, fft=n)
+        L = r["channels"]["L"]
+        assert [p["name"] for p in L["products"]] == ["d2", "d3 low", "d3 high"], (b, L["products"])
+        assert L["d2"] == pytest.approx(-72.0, abs=0.1) and L["imd"] == pytest.approx(-70.9, abs=0.1), (b, L["d2"], L["imd"])
+    assert [p[0] for p in I.products("Custom", 5000.0, 5000.0 + 9 * fs / n, fs, "Difference", 3, n=n)][0] == "d2"
+
+
+def test_an_order_with_a_product_out_of_the_band_says_so():
+    """A product left out for lying near 0 Hz or above 0.45 fs was dropped with no word: 19 + 20 kHz read to the 5th
+    order at 48 kHz has 3 f2 - 2 f1 at 22 kHz, past 21.6 kHz, and d5 was its 17 kHz product alone, 6 dB low where the
+    two are equal; 1 kHz + 1995 Hz has 2 f1 - f2 at 5 Hz. A check names the product and where it lies."""
+    r, _ = run(qa_with(distortion=(1e-3, 1e-3)), std="Custom", f1=19000.0, f2=20000.0, ratio=1.0, kind="Difference",
+               level=-6.0, maxOrder=5)
+    assert [p["name"] for p in r["channels"]["L"]["products"] if p["order"] == 5] == ["d5 low"]
+    warn = [c["text"] for c in r["checks"] if c["text"].startswith("d5 ")]
+    assert len(warn) == 1 and "one product alone (17 kHz)" in warn[0] and "22 kHz (3 f2 − 2 f1)" in warn[0], warn
+    assert "above 21.6 kHz, the top of the band read" in warn[0] and "6.0 dB low" in warn[0], warn
+    how = dict(I.spec("Custom", dict(ST.defaults()["imd"], std="Custom", kind="Difference")), kind="Difference", max_order=3)
+    warn = [c["text"] for c in I.one_product_checks("Custom", 1000.0, 1995.0, 48000, 65536, how) if c["text"].startswith("d3 ")]
+    assert len(warn) == 1 and "5 Hz (2 f1 − f2) lies under 6.23 Hz, too near 0 Hz to be read" in warn[0], warn
 
 
 def _ccif_lines(a, b):
@@ -1581,3 +1614,19 @@ def test_npr_a_notch_wholly_near_mains_multiples_says_hum_can_t_be_told():
         assert nt["hz"] == 250.0 and nt["humUnknown"] and nt["mainsBinsOut"] == 0 and nt["bins"] == 5
     assert any(ch["level"] == "warn" and "the 250 Hz notch is 5 bins, every one within 4 of a 50 Hz multiple" in ch["text"]
                and "131072 points or more" in ch["text"] for ch in r["checks"])
+
+
+@pytest.mark.parametrize("std", ["Multitone", "NPR"])
+def test_the_floor_line_with_ac_coupled_inputs_lies_under_the_readings(std):
+    """imd2-16: the generator-off block isn't periodic; read with no window, the AC-coupled inputs' drift after the
+    signal stops leaked across the band and the grey line lay 22 to 26 dB over the readings. Through Hann it lies on
+    them, as with DC-coupled inputs."""
+    sweep = {"std": std, "mode": "Sweep", "from": -40.0, "to": 0.0, "step": 10.0, "fft": 65536, "range": 6}
+    ac, _ = run(qa_with(input_coupling_hz=0.4), **sweep)
+    dc, _ = run(qa_with(), **sweep)
+    assert len(ac["steps"]) == 5
+    for a, d in zip(ac["steps"], dc["steps"]):
+        x, y = a["L"], d["L"]
+        assert x["floorOff"] is not None and x["imd"] is not None
+        assert x["floorOff"] <= x["imd"] + 1.0, (std, a["dbv"], x["imd"], x["floorOff"])
+        assert abs(x["floorOff"] - y["floorOff"]) <= 1.0, (std, a["dbv"], x["floorOff"], y["floorOff"])
