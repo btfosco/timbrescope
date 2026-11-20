@@ -4715,11 +4715,14 @@ def corners(f, gain, against: str = "Passband median", ref_hz: float = 1000.0) -
     return out
 
 
-def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames: Optional[float] = None,
-                   against_R: bool = False) -> Tuple[dict, dict, dict, dict]:
+def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames=None,
+                   against_R: bool = False, ref_lag: Optional[float] = None) -> Tuple[dict, dict, dict, dict]:
     """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played, time 0 at
     `zero_frames` (where the response arrives: the delay found, so a late device, anything digital or a loudspeaker's
-    distance, isn't drawn outside the views and read as never settling; the analyzer's own delay where none is given).
+    distance, isn't drawn outside the views and read as never settling; the analyzer's own delay where none is given):
+    one number for both channels, or {channel: frames}, each channel's own.
+    With `against_R`, `ref_lag` is how many whole frames L's response arrives after R's: L over R is then counted from
+    where the device answers, not from where the signal reaches IN R (where the zero cancels in the ratio).
     Where the response is read against the RIAA curve these are too: a phono stage's own step never settles (its bass
     is 40 dB up on its treble), and its rise and overshoot would say nothing; against the curve they say how the stage
     differs from it. With `against_R` (the right input as the reference) L's are of L over R, as its readings are, and
@@ -4729,17 +4732,23 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames:
     meta, fs = raw.meta, raw.fs
     stim = raw.arrays["stim"].astype(float)
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
-    zero = float(zero_frames) if zero_frames is not None and np.isfinite(zero_frames) else (loop_delay(raw) or 0.0)
+    own = loop_delay(raw) or 0.0
+    zeros = zero_frames if isinstance(zero_frames, dict) else {"L": zero_frames, "R": zero_frames}
     ir, reads, csd, burst = {}, {}, {}, {}
     for c in "LR":
         if c not in played:
             continue
+        zc = zeros.get(c)
+        zero = float(zc) if zc is not None and np.isfinite(zc) else own
         y = raw.arrays[c].astype(float)
         against = riaa
         if against_R and c == "L":
-            # the reference's own transfer function, on the same grid with the same time 0: L divided by it (and by the
-            # curve where the target is RIAA) is the device's response alone, as the readings of L are
-            HR = np.fft.rfft(M.impulse_response(stim, raw.arrays["R"].astype(float), fs, zero, sweep, taper=0.0))
+            # the reference's own transfer function, on the same grid: L divided by it (and by the curve where the
+            # target is RIAA) is the device's response alone, as the readings of L are. Its time 0 is L's less the
+            # device's own delay (L's arrival over R's), so L over R starts where the device answers; with the same
+            # time 0 the two cancelled and a late device's response sat its delay into the views
+            lag = float(ref_lag) if ref_lag is not None and np.isfinite(ref_lag) else 0.0
+            HR = np.fft.rfft(M.impulse_response(stim, raw.arrays["R"].astype(float), fs, zero - lag, sweep, taper=0.0))
             if riaa is not None:
                 against = (lambda f, HR=HR: HR * riaa(f))
             else:
@@ -5161,17 +5170,27 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             graph["loop"][c] = {"f": [round(float(v), 3) for v in p["f"]], "gain": [round(float(v), 4) for v in p["gain"]],
                                 "phase": [round(float(v), 3) for v in ph]}
     stepFloor = stepOverFloor = None
-    ir_zero = None
+    for c in chans:                                     # the time views' zero, per channel: a log sweep's only
+        chans[c].update(irZeroMs=None, irDeviceMs=None)
     if meta["method"] == "Chirp":
-        # the time views' zero: where the response arrives, the earliest delay found among the played inputs that
-        # carry the signal, one for both so their relative timing still shows; the analyzer's own where none was found.
-        # Moved from the analyzer's own by whole frames, so the views keep its sampling grid, as the flat device's floor
-        # is read on (a fraction of a frame moved a 51 us rise, 2.5 frames at 48 kHz, by 4 us)
-        found = [float(per[c]["fitted"]) for c in played if heard.get(c) and per[c].get("fitted") is not None
-                 and np.isfinite(per[c]["fitted"])]
+        # the time views' zero, each channel's own: where its response arrives (the delay found in it), so a channel
+        # later than the other is drawn and read from where it answers too; the analyzer's own where none was found
+        # (an input that doesn't carry the signal). Their timing against each other is said as a figure (the graph's
+        # hint), not shown as a shifted trace. Moved from the analyzer's own by whole frames, so the views keep its
+        # sampling grid, as the flat device's floor is read on (a fraction of a frame moved a 51 us rise, 2.5 frames
+        # at 48 kHz, by 4 us). L over R starts where the device answers: L's arrival over R's, in whole frames
         own = loop_delay(raw) or 0.0
-        ir_zero = own + (round(min(found) - own) if found else 0)
-        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero, against_R=rel_ref)
+        found = {c: float(per[c]["fitted"]) for c in played if heard.get(c) and per[c].get("fitted") is not None
+                 and np.isfinite(per[c]["fitted"])}
+        ir_zero = {c: own + (round(found[c] - own) if c in found else 0) for c in "LR" if c in played}
+        ref_lag = (round(found["L"] - found["R"]) if rel_ref and "L" in found and "R" in found else None)
+        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
+        for c in ir_zero:
+            if rel_ref and c == "L":
+                # L over R: no time after the generator; how far after the signal reaches IN R the device answers
+                chans[c].update(irZeroMs=None, irDeviceMs=num(ref_lag / fs * 1000, 4) if ref_lag is not None else None)
+            else:
+                chans[c].update(irZeroMs=num(ir_zero[c] / fs * 1000, 5), irDeviceMs=num((ir_zero[c] - own) / fs * 1000, 4))
         graph["ir"], graph["csd"], graph["burst"] = ir, csd, burst
         harm = {}
         stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
@@ -5331,9 +5350,6 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "irEdgeHz": num(ir_edge_hz(fs, meta.get("f2")), 1) if not stepped else None,     # the impulse and step views' Gaussian, -3 dB
-            # the impulse, step, waterfall and burst views' time 0 (ms after the generator), and how much of it is the device's
-            "irZeroMs": num(ir_zero / fs * 1000, 5) if ir_zero is not None else None,
-            "irDeviceMs": num((ir_zero - (loop_delay(raw) or 0.0)) / fs * 1000, 4) if ir_zero is not None else None,
             "stepOvershootFloorPct": stepOverFloor if not stepped else None,
             "target": (g.get("target") or "RIAA") if riaa else "Flat", "emphasis": meta.get("emph") or "None", "emphasisTop": meta.get("emph_top") or "Unlimited",
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
