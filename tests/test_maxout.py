@@ -1007,3 +1007,63 @@ def test_a_channel_whose_floor_hid_the_target_is_not_said_to_be_spared_when_the_
     assert "The search played on to " in text and "driven past where THD passed the target" in text
     assert "judged by that floor" not in text and "stopped climbing there" not in text, text
 
+
+
+class _Down(FakeAnalyzer):
+    """OUT R reaches the device `down` dB lower than OUT L (a balance control, one channel's input pad)."""
+    down = 8.0
+
+    def _process(self, out, delay, started, frames_before, rng):
+        from qa403 import protocol as P
+        l, r_ = (a.copy() for a in P.deinterleave_out(out))
+        return super()._process(P.interleave_out(l, r_ * 10 ** (-self.down / 20)), delay, started, frames_before, rng)
+
+
+@pytest.mark.parametrize("down", [3.0, 5.0, 8.0])
+def test_one_channels_compression_is_never_the_others(down):
+    """safety2-14: two identical stages (28 dB, clipping at 13.5 V), R needing `down` dB more drive. L's gain fell first;
+    the step's flag was the larger fall of either channel and read for both, so R read 'at most 3.14 W (the gain fell
+    1.3 dB before 1 %)' with 8 dB more needed, its own gain flat and its THD+N at -103 dB: its maximum is L's 11.3 W."""
+    fake = _Down(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=28.0, dut_clip_v=13.5, dut_knee=0.9)
+    fake.down = down
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, startLevel=-30.0, top=0.0)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["reached"] and R["reached"], (L, R)
+    assert abs(10 * math.log10(R["watts"] / L["watts"])) < 0.1
+    assert R["genDbv"] == pytest.approx(L["genDbv"] + down, abs=0.2)
+    assert "at most" not in r["summary"] and "gain fell" not in r["summary"]
+    assert not any("IN R" in k["text"] and "gain had fallen" in k["text"] for k in r["checks"])
+
+
+def test_a_limit_the_other_channel_reached_first_is_named():
+    """A limit stopped both channels (the inputs' limit at L's output, the device clipping far above it), R 6 dB lower: R
+    read 'more than 15.6 W: the inputs' limit', its own outputs 6 dB under that limit. Its figure stays a lower bound,
+    and the words say whose limit it was."""
+    fake = _Uneven(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=40.0, dut_clip_v=200.0)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go(qa, startLevel=-40.0)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert raw.meta["stops"] == [{"L": "level", "R": "level"}]
+    assert L["why"] == "the inputs' limit" and L["bound"] == "ge" and "otherFirst" not in L
+    assert R["bound"] == "ge" and not R["reached"] and R["dbv"] == pytest.approx(L["dbv"] - 6.0, abs=0.2)
+    assert R["why"] == "IN L reached its limit first" and R["otherFirst"] == "L"
+    assert "IN L reached the inputs' limit first, 6.0 dB higher than IN R" in R["whyMore"]
+    assert r["summary"].split(": ", 1)[1].count("more than ") == 2 and "at most" not in r["summary"]
+    assert any(k["text"].startswith("IN R didn't reach 1 % THD+N: IN L reached the inputs' limit first") for k in r["checks"])
+    # a limit that stopped both where they stood level is both channels' own
+    pts = MO._point([{"gen": -10.0, "out": 20.0, "thdn": -80.0, "compressed": None, "overloaded": False, "floor": None, "bound": False}],
+                    "thdn", -40.0, 8.0, 0.0, stop="level", recorded=True)
+    lv = [(-10.0, {"L": 20.0, "R": 19.5})]
+    MO._other_first(pts, "R", lv, "the inputs' limit", (0.0, 0.0))
+    assert pts["why"] == "the inputs' limit"
+    # the input range: judged at the analyzer's inputs, a divider on IN L taking its level under R's
+    pts = dict(pts, why="the input range")
+    MO._other_first(pts, "R", [(-10.0, {"L": 26.0, "R": 20.0})], "the inputs' limit", (-10.0, 0.0))
+    assert pts["why"] == "the input range"
+    MO._other_first(pts, "R", [(-10.0, {"L": 26.0, "R": 20.0})], "the inputs' limit", (0.0, 0.0))
+    assert pts["why"] == "IN L reached its limit first" and "clipped on IN L first" in pts["whyMore"]
