@@ -6776,6 +6776,9 @@ class Controller:
             res = self._results[meas] if self.current.get(meas) == rid and self._results.get(meas) else rec["results"]
             settings = copy.deepcopy(self.settings)
             key = view if view in VIEWS[meas] else VIEW_MAP[meas].get(view or "")
+            if view and key is None:                   # never another graph in its place
+                raise ApiError(400, "bad_view", f"{ST.TITLES[meas]} has no view {view!r}: one of {', '.join(VIEWS[meas])} "
+                                                f"(or the setting's label: {', '.join(k for k in VIEW_MAP[meas] if k)}).")
             out = self.session.reports_dir() / "graphs"
             ov_ids = list(self.overlays.get(meas) or []) if overlays is True else [str(x) for x in (overlays or [])][:4]
             ovs = []

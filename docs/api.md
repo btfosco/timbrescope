@@ -3017,7 +3017,9 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `waveform`, `residual`, `xy`, `transfer`, `envelope`, `spectrogram`, `recovery`; noise: `spectrum`, `bands`,
   `waveform`, `hum`, `spectrogram`, `envelope`; fr: `gain`, `phase`, `bode`, `gd`, `pd`, `impulse`, `step`,
   `waterfall`, `burst`, `harmonics`, `nyquist`, `nichols`, `coherence`; tvf: `thdn`, `level`, `gain`, `phase`, `snr`,
-  `harmonics`, `evenodd`, `thdnorm`, `hnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`, `evenodd`, `noisemod`; zout:
+  `harmonics`, `evenodd`, `thdnorm`, `hnorm`; tvl: `thdn`, `output`, `gain`, `harmonics`, `evenodd`, `noisemod`, `linearity`, `noise` (`thdn` with `tvl.dist` `dBV` draws
+  THD+N and THD as levels in dBV with the generator-off floor, as the window does; `output` is the tone alone with a dashed
+  slope-1 line through each channel's `gainRef`); zout:
   `impedance`, `df`, `phase`, `rx`, `spk`; wave: `period`, `rise`, `fall`; imd: `imd`, `mtdist`; xtalk: `xtalk`; imp:
   `impedance`, `phase`, `rx`; maxout: `search`, `burst`; wf: `deviation`, `spectrum`; trend: `level`, `thdn`, `thd`,
   `hz`, `dc`, `balance` (trend's `balance` and `balanceOf` are from the tone's own level with a tone, the band level with Listen, null with one channel; each series' statistics carry `energyMean` beside `mean` and `belowFloor`, the readings with nothing above the floor); cmrr: `cmrr` (with `cmrr.method` `IEC 60268-3, 10 Ω imbalance` the run has four passes, the app stopping for a 10 Ω resistor in the + leg, then the − leg; `cmrr` per step is then the lower of the two imbalance passes, `graph.cmrrBalanced`, `cmrrPlus`, `cmrrMinus` each pass's own, and the result carries `method`); pop: `pop`, `whole`;
@@ -3029,7 +3031,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?, zoom?, title?, stamp?}`
   → `{path, bytes, overlays?: {drawn, leftOut: [{id, why}]}}` (see [Overlays and exported pictures](#overlays-and-exported-pictures)):
   the graph saved in the project's `reports/graphs/` folder, with its notes; `bw` is black and white with the right
-  channel dashed. `view` is a PNG view name or the setting's label.
+  channel dashed. `view` is a PNG view name or the setting's label; one that is neither is refused (400 `bad_view`,
+  naming the views taken), never drawn as another view. A report's views are refused the same way.
 - `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,
   inputRange, overloaded, window, fundamentalHz, spectrum, waveform}`, the spectrum as `graph.spectrum` and the
   waveform triggered on the tone with each channel's residual, as Level & distortion's.

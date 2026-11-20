@@ -23,7 +23,7 @@ FR_VIEWS = {"Gain": "gain", "Phase": "phase", "Bode": "bode", "Group delay": "gd
             "Harmonics": "harmonics", "Nyquist": "nyquist", "Nichols": "nichols", "Coherence": "coherence"}
 VIEWS = {"thd": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "spectrogram"), "gen": ("spectrum", "bands", "waveform", "residual", "xy", "transfer", "envelope", "spectrogram", "recovery"), "noise": ("spectrum", "bands", "waveform", "hum", "spectrogram", "envelope"), "fr": tuple(FR_VIEWS.values()),
          "tvf": ("thdn", "level", "gain", "phase", "snr", "harmonics", "evenodd", "thdnorm", "hnorm"),
-         "tvl": ("thdn", "output", "gain", "harmonics", "evenodd", "noisemod"),
+         "tvl": ("thdn", "output", "gain", "harmonics", "evenodd", "noisemod", "linearity", "noise"),
          "zout": ("impedance", "df", "phase", "rx", "spk"), "wave": ("period", "rise", "fall"), "imd": ("imd", "mtdist"), "xtalk": ("xtalk",), "imp": ("impedance", "phase", "rx"), "maxout": ("search", "burst"), "wf": ("deviation", "spectrum"), "trend": ("level", "thdn", "thd", "hz", "dc", "balance"), "cmrr": ("cmrr",), "pop": ("pop", "whole")}
 
 
@@ -37,7 +37,7 @@ VIEW_MAP = {"thd": {"Spectrum": "spectrum", "Bands": "bands", "Waveform": "wavef
             "tvf": {"THD+N": "thdn", "Level": "level", "Gain": "gain", "Phase": "phase", "SNR": "snr", "Harmonics": "harmonics",
                     "Even and odd": "evenodd", "THD, normalised": "thdnorm", "Harmonics, normalised": "hnorm"},
             "tvl": {"THD+N": "thdn", "Output level": "output", "Gain": "gain", "Harmonics": "harmonics", "Even and odd": "evenodd",
-                    "Noise modulation": "noisemod"},
+                    "Noise modulation": "noisemod", "Linearity": "linearity", "Noise": "noise"},
             "imd": {"": "imd", "Spectrum": "imd", "Distortion against frequency": "mtdist"}, "xtalk": {"": "xtalk"}, "cmrr": {"": "cmrr"}, "maxout": {"Search": "search", "Burst waveform": "burst"},
             "pop": {"The pop": "pop", "Whole recording": "whole"},
             "wf": {"Deviation": "deviation", "Spectrum": "spectrum"},
@@ -57,8 +57,15 @@ def view_setting(m: str, settings: dict) -> str:
 
 
 def default_view(m: str, settings: dict) -> str:
+    """The plot view the run's settings show: the first for an empty label. A label with no plot here is an error, never
+    another graph drawn in its place."""
     table = VIEW_MAP[m]
-    return table.get(view_setting(m, settings), next(iter(table.values())))
+    label = view_setting(m, settings)
+    if not label:
+        return next(iter(table.values()))
+    if label not in table:
+        raise ValueError(f"{m} has no plot for the view {label!r}: " + ", ".join(k for k in table if k) + ".")
+    return table[label]
 
 
 def view_label(m: str, view: str) -> str:
@@ -652,13 +659,22 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         d = results.get("drive")
         xm = tvl_axis(results, (settings.get("tvl") or {}).get("xAxis")) if view != "output" else "gen"
         by_out = xm != "gen"                            # against what each channel put out: dBV, or volts or watts (log)
+        # Distortion in dBV: THD+N and THD as levels, the tone's level added (the window's THD+N view does the same)
+        abs_dist = view == "thdn" and (settings.get("tvl") or {}).get("dist") == "dBV"
+        lvl = lambda o, k: None if o.get(k) is None or o.get("fundamental") is None else o["fundamental"] + o[k]  # noqa: E731
+        nan = lambda v: np.nan if v is None else v      # noqa: E731
         key = {"W": "watts", "V": "volts", "dbv": "level"}.get(xm)
         for c in "RL":
             rows = [st for st in steps if st[c] is not None]
             if not rows:
                 continue
             x = [st[c][key] for st in rows] if by_out else [st["dbv"] for st in rows]
-            if view == "thdn":
+            if abs_dist:
+                ax.plot(x, [nan(lvl(st[c], "thdn")) for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+                ax.plot(x, [nan(lvl(st[c], "thd")) for st in rows], color=t[c], linestyle="dashed", linewidth=1)
+                if any(st[c].get("floorLevel") is not None for st in rows):
+                    ax.plot(x, [nan(st[c].get("floorLevel")) for st in rows], color=t["muted"], linestyle="dotted", linewidth=1)
+            elif view == "thdn":
                 ax.plot(x, [st[c]["thdn"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
                 ax.plot(x, [np.nan if st[c]["thd"] is None else st[c]["thd"] for st in rows], color=t[c], linestyle="dashed", linewidth=1)
                 if any(st[c].get("floor") is not None for st in rows):
@@ -666,6 +682,12 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                             linestyle="dotted", linewidth=1)
             elif view == "output":
                 ax.plot(x, [st[c]["level"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+            elif view == "linearity":
+                ax.plot(x, [nan(st[c].get("linDev")) for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+            elif view == "noise":                      # the noise with the tone playing, as a level, beside the floor
+                ax.plot(x, [nan(lvl(st[c], "noise")) for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+                if any(st[c].get("floorLevel") is not None for st in rows):
+                    ax.plot(x, [nan(st[c].get("floorLevel")) for st in rows], color=t["muted"], linestyle="dotted", linewidth=1)
             elif view == "evenodd":
                 for k, style in (("even", "solid"), ("odd", "dashed")):
                     ax.plot(x, [np.nan if st[c].get(k) is None else st[c][k] for st in rows], color=t[c], marker="o" if k == "even" else None,
@@ -680,21 +702,26 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         xs = [st["dbv"] for st in steps]
         if view == "output":
             ax.plot([min(xs), max(xs)], [min(xs), max(xs)], color=t["limit"], linestyle="dashed", linewidth=1)
+        elif view == "linearity":
+            ax.axhline(0.0, color=t["muted"], linewidth=0.8)
         if by_out:
             if xm != "dbv":
                 ax.set_xscale("log")
             xo = [st[c][key] for st in steps for c in "LR" if st[c] is not None and st[c][key] is not None]
-            if view == "thdn" and show_lim and xo:
+            if view == "thdn" and show_lim and xo and not abs_dist:
                 ax.hlines(lim["tvl"], min(xo), max(xo), colors=t["limit"], linestyles="dashed", linewidth=1)
             ax.set_xlabel(f"watts into {results['loadOhms']:g} Ω" if xm == "W" else "volts RMS at the output" if xm == "V"
                           else "dBV at the output")
-        elif view == "thdn" and show_lim:
+        elif view == "thdn" and show_lim and not abs_dist:     # the limit is in dB against the tone: not on a dBV axis
             ax.hlines(lim["tvl"], -20, max(xs), colors=t["limit"], linestyles="dashed", linewidth=1)
         if not by_out:
             ax.set_xlabel("dBV at the device")
-        ax.set_ylabel({"thdn": "dB", "output": "dBV", "gain": "dB", "harmonics": "dBc", "evenodd": "dB"}[view])
-        title = "Stepped level sweep · " + {"thdn": "THD+N (solid) and THD (dashed)", "output": "output level", "gain": "gain",
-                                            "harmonics": "H2 (solid) and H3 (dashed)", "evenodd": "even harmonics (solid) and odd (dashed)"}[view]
+        ax.set_ylabel("dBV" if abs_dist else {"thdn": "dB", "output": "dBV", "gain": "dB", "harmonics": "dBc", "evenodd": "dB",
+                                               "linearity": "dB", "noise": "dBV"}[view])
+        title = "Stepped level sweep · " + ("THD+N and THD (dashed) as levels" if abs_dist else {
+            "thdn": "THD+N (solid) and THD (dashed)", "output": "output level",
+            "gain": "gain", "harmonics": "H2 (solid) and H3 (dashed)", "evenodd": "even harmonics (solid) and odd (dashed)",
+            "linearity": "departure from a straight line", "noise": "noise with the tone playing (dotted: the floor)"}[view])
     if (settings.get(m) or {}).get("dist") == "%" and ((m in ("tvf", "tvl") and view in DIST_VIEWS)
                                                        or (m == "imd" and results.get("mode") in ("Sweep", "Frequency"))):
         _pct_axis(ax)
