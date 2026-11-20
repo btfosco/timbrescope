@@ -2528,7 +2528,7 @@ a swept run's graph (in the window and a report) a faint line through each step'
 step table `IMD at most dB` beside `IMD dB` (`imdMax`, else `imd`);
 and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
-range used, against the step's reference; for Multitone the gaps, for NPR the fullest notch), per channel the last step's readings plus `worst` (the largest `imd` read),
+range used, against the step's reference; for Multitone the gaps and for NPR the fullest notch, read through Hann as that block isn't periodic), per channel the last step's readings plus `worst` (the largest `imd` read),
 `worstMax` (the most any step can be: its `imdMax`, its `imd` where every product was seen, its `bound` where nothing
 was; null where a step has none of them; the summary gives it beside the worst where it stands 0.5 dB or more over it),
 `best` (the smallest `imd`, only where every step read one that is no range; else null), `bestUnder` (then the

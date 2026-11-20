@@ -1272,9 +1272,9 @@ def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: O
                 max_order: Optional[int] = None, mains: Optional[float] = None, hum_in: bool = True) -> float:
     """From a block recorded with the generator off: the noise power (volts squared) a reading would count as
     products. Two tones: the lobes at the product frequencies, summed. Multitone: the gaps' mean, scaled to the band,
-    as TD+N is. NPR: the fullest notch's mean, scaled to the bins the noise plays in. Against the step's reference
+    as TD+N is. NPR: the fullest notch's mean, scaled to the bins the noise plays in. Both read the block through Hann. Against the step's reference
     (the high tone; the signal's RMS) it is the lowest reading that step could give. `mains`: Multitone, the hum lines on
-    its multiples fitted and taken out of the gaps first, and their total counted back with `hum_in`, as the reading
+    its multiples left out of the gaps first, and their total counted back with `hum_in`, as the reading
     takes them (a line on a tone's bin was missed by the gaps and the line sat under the reading)."""
     x = np.asarray(x, dtype=float)
     if pplan is None:
@@ -1287,34 +1287,41 @@ def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: O
         return tot
     n = len(x)
     hz = fs / n
-    p = np.abs(np.fft.rfft(x - x.mean()) / (n / 2)) ** 2 / 2
+    # the block isn't periodic (the generator is off): read through Hann, scaled to noise power per bin. With no window
+    # the inputs' slow drift after the signal stops (AC-coupled inputs) leaked across the band and the line read 22 to
+    # 26 dB over the readings it should lie under
+    sp = _off_spectrum(x, fs)
+    p = sp.pwr
     ks = np.asarray(pplan["bins"])
     if std == "Multitone":
         band = np.arange(int(math.ceil(BAND[0] / hz)), int(math.floor(_top(fs) / hz)) + 1)
         gap = band[~np.isin(band, ks)]
         hp = 0.0
         if mains:
-            usable = np.zeros(len(p), dtype=bool)
-            usable[gap[gap % 2 == 1]] = True
-            X, lines, unsure, _sd = hum_out(np.fft.rfft(x - x.mean()), n, fs, mains, usable)
-            p = np.abs(X / (n / 2)) ** 2 / 2
-            left = np.zeros(len(p), dtype=bool)
-            for ln in lines:
-                if ln["left"] and not hum_in:
-                    left[max(0, int(math.floor(ln["nu"] - MT_HUM_FIT))):int(math.ceil(ln["nu"] + MT_HUM_FIT)) + 1] = True
-            hp = sum(ln["power"] for ln in lines) if hum_in else 0.0
-            gap = gap[~unsure[gap] & ~left[gap]]
+            # the hum lines counted from the Hann bins, as the multitone's silent block counts them, and their skirts
+            # left out of the gaps' mean
+            hp = float(E.hum_split(sp, mains, BAND[0], _top(fs), "none")["power"]) if hum_in else 0.0
+            clear = gap[~E._line_skirts(sp, mains, None, E.HUM_TOP_HZ)[gap]]
+            gap = clear if len(clear) else gap
         return float(p[gap].mean()) * len(band) + hp
     return max(float(p[a:b + 1].mean()) for _, a, b in pplan["notches"]) * len(ks)
+
+
+def _off_spectrum(x: np.ndarray, fs: int) -> M.Spectrum:
+    """A block recorded with the generator off, through Hann: its pwr is noise power per bin (the window's power taken
+    out), so means over bins compare with the rectangular bins of the periodic signal read beside it."""
+    x = np.asarray(x, dtype=float)
+    return M.spectrum(x - x.mean(), fs, "hann")
 
 
 def npr_floor_db(x_off: np.ndarray, fs: int, pplan: Optional[dict], notches: List[dict]) -> Optional[float]:
     """The lowest IMD (-NPR) an NPR step could read from a block recorded with the generator off: in each notch the
     noise's mean power per bin against the density played beside that notch (`densBeside`, from the step's own
-    reading), the worst notch's."""
+    reading), the worst notch's. The generator-off block is read through Hann (it isn't periodic); `densBeside` is the
+    played noise's own density, periodic in its block, and stays rectangular."""
     if not pplan or not notches:
         return None
-    p = _bins(np.asarray(x_off, dtype=float))
+    p = _off_spectrum(np.asarray(x_off, dtype=float), fs).pwr
     worst = None
     for (fc, a, b), row in zip(pplan["notches"], notches):
         dens = row.get("densBeside")
