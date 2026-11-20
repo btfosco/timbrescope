@@ -200,7 +200,7 @@ def test_a_run_of_another_kind_is_left_out_and_named_and_the_png_says_so(tmp, mo
         c.patch_settings({"imd": {"mode": "Sweep", "from": -30.0, "to": -10.0, "step": 5.0}})
         r2 = run(c, "imd")                             # against level
         pg = together(monkeypatch, c, [r1, r2])
-        assert pg["says"].startswith(f"Drawn as itself: {r2}. Not laid on it: {r1} (drawn against Hz where this graph is against dBV at the device).")
+        assert pg["says"].startswith(f"Drawn as itself: {r2}. Not laid on it: {r1} (drawn against Hz where this graph is against dBV at the device, peak as a sine).")
         assert r1 not in pg["legend"] and not overlay_lines(pg, r1)
         texts = {}
         save = matplotlib.figure.Figure.savefig
@@ -211,13 +211,13 @@ def test_a_run_of_another_kind_is_left_out_and_named_and_the_png_says_so(tmp, mo
             return save(fig, *a, **kw)
         monkeypatch.setattr(matplotlib.figure.Figure, "savefig", spy)
         out = c.export_png(r2, None, None, overlays=[r1], stamp=True)
-        assert out["overlays"] == {"drawn": [], "leftOut": [{"id": r1, "why": "drawn against Hz where this graph is against dBV at the device"}]}
+        assert out["overlays"] == {"drawn": [], "leftOut": [{"id": r1, "why": "drawn against Hz where this graph is against dBV at the device, peak as a sine"}]}
         stamp = next(t for t in texts["all"] if r2 in t)
         assert f"+ {r1}" not in stamp and f"not laid on: {r1}, drawn against Hz" in stamp and r1 not in texts["legend"]
         c.patch_settings({"imd": {"mode": "Single"}})
         r3 = run(c, "imd")                             # another spectrum: r1 is drawn on it and named, the sweep left out
         out = c.export_png(r3, None, None, overlays=[r1, r2], stamp=True)
-        assert out["overlays"] == {"drawn": [r1], "leftOut": [{"id": r2, "why": "drawn against dBV at the device where this graph is against Hz"}]}
+        assert out["overlays"] == {"drawn": [r1], "leftOut": [{"id": r2, "why": "drawn against dBV at the device, peak as a sine where this graph is against Hz"}]}
         stamp = next(t for t in texts["all"] if r3 in t)
         assert f"{r3} + {r1} · Overlay tests" in stamp and f"+ {r2}" not in stamp and f"not laid on: {r2}," in stamp
         assert r1 in texts["legend"] and r2 not in texts["legend"]
