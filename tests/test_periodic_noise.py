@@ -106,3 +106,42 @@ def test_hum_nearly_in_step_with_the_period_averages_out():
     fr = M.periodic_noise_response(noises, y, FS, 20.0, 20000.0, 24)
     near = (fr.f > 50) & (fr.f < 70)
     assert fr.coherence[near].min() < fr.coherence[~near].min() - 0.003                          # and the hum shows there
+
+
+class _Late:
+    """A flat device `delay_s` late, applied to the whole buffer."""
+    def __init__(self, delay_s):
+        self.delay_s = delay_s
+
+    def apply(self, v, fs, carry=None, key=""):
+        v = np.asarray(v, dtype=float)
+        size = 1 << int(np.ceil(np.log2(2 * len(v))))
+        f = np.fft.rfftfreq(size, 1.0 / fs)
+        return np.fft.irfft(np.fft.rfft(v, size) * np.exp(-2j * np.pi * f * self.delay_s), size)[:len(v)]
+
+
+@pytest.mark.parametrize("delay_s", [0.2, 0.4])
+def test_periodic_noise_finds_a_delay_longer_than_its_period(delay_s):
+    """response2-5: the phase slope knows a delay only modulo the period (341 ms at 16k): 200 ms late read 'the device
+    adds -141 ms', 400 ms late mixed the next noise in (-0.89 dB, coherence 0.72). The noises as played, cross-
+    correlated with the record, find it whole; the periods are read that much later, and fewer are left in the record."""
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=False)
+    fake.dut_out = _Late(delay_s)
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect(); qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"fr": {"method": "Noise", "periodic": "Periodic", "level": -10.0, "range": 6}})
+    r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+    ch, gain = r["channels"]["L"], np.array(r["graph"]["L"]["gain"])
+    assert abs(ch["extraDelayUs"] - delay_s * 1e6) < 50 and ch["cohMean"] > 0.999
+    assert np.max(np.abs(gain - ch["gain1k"])) < 0.01
+    assert any("a device this late (%g ms) leaves 15 of the 16 averages" % (delay_s * 1000) in k["text"] for k in r["checks"])
+
+
+def test_periodic_noise_reads_a_short_delay_and_every_period():
+    fs, nfft = FS, 4096
+    _, block, noises = signals.periodic_noise("Pink", -10.0, fs, nfft, 20.0, 20000.0, 4, 2 * nfft * 4 + 2048, seed=2)
+    y = np.concatenate([np.zeros(30), block])[: len(block)]      # 30 frames late
+    fr = M.periodic_noise_response(noises, y, fs, 20.0, 20000.0, 24)
+    assert abs(fr.fitted_delay_frames - 30.0) < 0.01 and fr.averages == 4 and np.max(np.abs(fr.gain_db)) < 0.01
