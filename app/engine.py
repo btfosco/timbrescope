@@ -4872,6 +4872,31 @@ def _cal_span(cal: dict) -> Tuple[float, float]:
     return float(cal["f"][0]) / 1.01, float(cal["f"][-1]) * 1.01
 
 
+def _common_points(fa, fb) -> Tuple[List[int], List[int]]:
+    """The indices into fa and fb of the frequencies both hold. The two inputs are read on one grid, but each can lose
+    points of its own (a late device's cut, a calibration of one input only), and L over R or the pair's match is then
+    formed where both were read, not refused."""
+    fa, fb = np.asarray(fa, dtype=float), np.asarray(fb, dtype=float)
+    ia, ib = [], []
+    if not len(fa) or not len(fb):
+        return ia, ib
+    order = np.argsort(fb)
+    for i, x in enumerate(fa):
+        k = int(np.searchsorted(fb[order], x))
+        for j in (k - 1, k):
+            if 0 <= j < len(fb) and abs(fb[order[j]] - x) <= 1e-9 * max(abs(x), 1.0):
+                ia.append(i)
+                ib.append(int(order[j]))
+                break
+    return ia, ib
+
+
+def _points_of(p: dict, idx: List[int]) -> dict:
+    """A channel's response kept at the points idx: every per-point list with it."""
+    n = len(p["f"])
+    return dict(p, **{k: [v[i] for i in idx] for k, v in p.items() if isinstance(v, list) and len(v) == n})
+
+
 def analyse_fr(raw: Raw, s: dict) -> dict:
     g = s["fr"]
     fs, meta = raw.fs, raw.meta
@@ -4959,6 +4984,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     cal, curve = (fc.get("cal") if g.get("cal") == "On" else None), (fc.get("curve") if g.get("corr") == "On" else None)
     # the inputs whose path the curve belongs to: on both, it cancels out of L over R
     curve_on = {"IN L": "L", "IN R": "R"}.get(g.get("corrOn"), "LR")
+    cal_emptied = set()                 # the inputs read, every point of which lay beyond the calibration's span
     for c in "LR":
         p = per[c]
         if not len(p["f"]):
@@ -4975,6 +5001,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 for k, v in list(p.items()):
                     if isinstance(v, list) and len(v) == len(f_run):
                         p[k] = [v[i] for i in keep]
+            if not keep and c in reads:
+                cal_emptied.add(c)
             if len(p["f"]):
                 gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], cal["f"], cal[c]["gain"], cal[c]["phase"])
                 p.update(gain=gg.tolist(), phase=pp.tolist())
@@ -5017,25 +5045,37 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     # each input read is tested for the signal before it is divided by or quoted: a dead reference (nothing on IN R)
     # made every reading L over the right input's noise
     heard = {c: _input_heard(raw, c, per[c], steps) for c in "LR" if c in reads and len(per[c]["f"])}
+    # L over R and the pair's match are formed at the frequencies both inputs were read at: a late device's cut or a
+    # calibration of one input leaves one with fewer points, and L over R was refused for it (the check then asked about
+    # the wiring, which was right)
+    iL, iR = _common_points(fL, fR)
+    pL, pR = _points_of(per["L"], iL), _points_of(per["R"], iR)
+    fC = pL["f"]
     ref_missing = ref_why = None
+    ref_wiring = True                   # whether the wiring is the likely reason, and the check asks about it
     if rel_ref:
-        if not len(fR):
+        if not len(fR) and "R" in cal_emptied:
+            if len(fL):                                # IN R was read, but nothing of it lies within the calibration's span
+                ref_missing, ref_wiring = "the calibration covers none of IN R's frequencies", False
+                ref_why = ref_missing
+            # neither input has a point within it: nothing was read, and the calibration's check says why
+        elif not len(fR):
             ref_missing = ref_why = "IN R wasn't read"
         elif not heard.get("R", True):
             r1 = _interp(fR, per["R"].get("gainAbs") or per["R"]["gain"], 1000.0)
             ref_missing = "IN R reads no signal"
             ref_why = ref_missing + (f" ({float(f'{r1:.3g}'):+g} dB against the generator at 1 kHz: its own noise)" if r1 is not None else "")
-        elif not (len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR)):
+        elif len(fL) and not iL:
             ref_missing = ref_why = "the two inputs weren't read at the same frequencies"
     if rel_ref and ref_missing is None:
-        dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
-        dp = (np.array(per["L"]["phase"]) - np.array(per["R"]["phase"]) + 180.0) % 360.0 - 180.0
-        if riaa:                                      # both had the curve taken out: put it back into the ratio
-            rg, rp = M.riaa_response(fL, iec=riaa_iec)
+        dg = np.array(pL["gain"], dtype=float) - np.array(pR["gain"], dtype=float)
+        dp = (np.array(pL["phase"], dtype=float) - np.array(pR["phase"], dtype=float) + 180.0) % 360.0 - 180.0
+        if riaa and len(fC):                          # both had the curve taken out: put it back into the ratio
+            rg, rp = M.riaa_response(fC, iec=riaa_iec)
             dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
         # the delay the device adds is what L's fit holds over R's; the analyzer's own is the path's, as it was
-        read["L"] = dict(per["L"], gain=dg.tolist(), phase=dp.tolist(), gainRaw=per["L"].get("gainRaw"),
-                         gainAbs=(np.array(per["L"]["gainAbs"]) - np.array(per["R"]["gainAbs"])).tolist(),
+        read["L"] = dict(pL, gain=dg.tolist(), phase=dp.tolist(), gainRaw=pL.get("gainRaw"),
+                         gainAbs=(np.array(pL.get("gainAbs") or [], dtype=float) - np.array(pR.get("gainAbs") or [], dtype=float)).tolist(),
                          fitted=((per["L"]["delay"] or 0.0) + (per["L"]["fitted"] - per["R"]["fitted"])) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None)
     else:
         rel_ref = False
@@ -5095,26 +5135,26 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     # the pair's match and the phase between them only where both channels played (or R is the reference): with one
     # channel the other input holds crosstalk and noise, and a 'match' against it is no figure of the device
     pair = rel_ref or ("L" in played and "R" in played)
-    if pair and len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
-        dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
+    if pair and len(fC) > 0:
+        dg = np.array(pL["gain"]) - np.array(pR["gain"])
         # wrapped to +/-180, as the readings' are: a raw difference of two wrapped phases read +359.75 degrees for -0.25
-        dp = (np.array(per["L"]["phase"]) - np.array(per["R"]["phase"]) + 180.0) % 360.0 - 180.0
+        dp = (np.array(pL["phase"]) - np.array(pR["phase"]) + 180.0) % 360.0 - 180.0
         if rel_ref and riaa:                           # the L/R graph is the response: against the target, as the readings are
-            rg, rp = M.riaa_response(fL, iec=riaa_iec)
+            rg, rp = M.riaa_response(fC, iec=riaa_iec)
             dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
-        rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
-        r1 = _interp(fL, dg, 1000.0)
+        rel = {"f": fC, "gain": dg.tolist(), "phase": dp.tolist()}
+        r1 = _interp(fC, dg, 1000.0)
         # over the band's points and its ends where they are read between two near points (_edge_values), as the marks
         # at 20 Hz and 20 kHz are: the graph's last point inside can sit well short of 20 kHz
         # (a point just past an end, within EDGE_NEAR, counts as at it only where the end itself isn't read between two)
-        edges = _edge_values(fL, dg)
+        edges = _edge_values(fC, dg)
 
         def inside(f):
             return 20 <= f <= 20000 or (_in_band(f) and (20.0 if f < 20 else 20000.0) not in edges)
-        dev = ([abs(v - r1) for f, v in zip(fL, dg) if inside(f)] + [abs(v - r1) for v in edges.values()]) if r1 is not None else []
+        dev = ([abs(v - r1) for f, v in zip(fC, dg) if inside(f)] + [abs(v - r1) for v in edges.values()]) if r1 is not None else []
         # the largest difference itself, R-L with its sign, and where: a constant imbalance has no change from 1 kHz
         # (bandDevDb 0) but differs by its whole size across the band
-        inb = [(f, -v) for f, v in zip(fL, dg) if inside(f)] + [(e, -v) for e, v in edges.items()]
+        inb = [(f, -v) for f, v in zip(fC, dg) if inside(f)] + [(e, -v) for e, v in edges.items()]
         big = max(inb, key=lambda x: abs(x[1])) if inb else None
         match = {"at1kDb": num(-r1 if r1 is not None else None), "bandDevDb": num(max(dev) if dev else None),
                  "bandMaxDb": num(big[1]) if big else None, "bandMaxAt": num(big[0], 4) if big else None}
@@ -5123,8 +5163,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         rp = (-dp + 180.0) % 360.0 - 180.0
         # a stepped sweep's tones: read as each channel's phase is (_phase_at), the delay between the channels found
         # from the tones and taken out first, so a device with its own delay doesn't alias between them
-        rpp = {"f": fL, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
-        inb = [(f, v) for f, v in zip(fL, rp) if inside(f)]
+        rpp = {"f": fC, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
+        inb = [(f, v) for f, v in zip(fC, rp) if inside(f)]
         for e in edges:                 # the band's ends, read as the marks are, where the gap rule allows
             pe = _phase_at(rpp, e)
             if pe is not None:
@@ -5279,7 +5319,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                  {c: v for c, v in unheard.items() if not (c == "R" and ref_missing)})    # the reference's own check says it
     if ref_missing:                                   # first: every reading below is of something else than was asked
         checks.insert(0, {"level": "bad", "text": f"Reference: Right input, but {ref_why}: L over R can't be formed, so the readings are of L against the generator"
-                                                  + (" and the loop's margins aren't given" if g.get("loop") == "On" else "") + ". Is IN R on the device's input?"})
+                                                  + (" and the loop's margins aren't given" if g.get("loop") == "On" else "") + "."
+                                                  + (" Is IN R on the device's input?" if ref_wiring else "")})
     checks += corrected.pop("calChecks", None) or []
     over = [st["f"] for st in steps if st.get("overloaded")] if stepped else []
     if meta.get("overloaded") or (over and len(over) == len(steps)):
