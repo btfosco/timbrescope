@@ -337,7 +337,8 @@ def _edge(y: np.ndarray, stim: np.ndarray, a: int, b: int, T: float) -> dict:
 
 
 def _roll_to_edge(y: np.ndarray, shape: str) -> int:
-    """How far to roll y so the rising edge (square) or the minimum (triangle) sits an eighth of the way in."""
+    """How far to roll y so the rising edge (square: where it crosses its middle, or its steepest rise where that
+    crossing isn't on the edge) or the minimum (triangle) sits an eighth of the way in."""
     M = len(y)
     if shape == "Triangle":
         return M // 8 - int(np.argmin(y))
@@ -345,6 +346,16 @@ def _roll_to_edge(y: np.ndarray, shape: str) -> int:
     s = np.sign(y - mid)
     ups = np.flatnonzero((s[:-1] < 0) & (s[1:] >= 0))
     i = int(ups[0]) if ups.size else 0
+    d = np.diff(np.concatenate([y, y[:1]]))
+    if d[i] < 0.5 * d.max():
+        # the middle is crossed after the edge, as the top rises on towards a level well past where the edge left it
+        # (a bass shelf's boost): the edge is the wave's steepest rise, when that comes in the quarter period before
+        # and the wave rises on from it to the crossing without falling back (ringing does, and is left where it is)
+        j = np.arange(i - M // 4, i + 1) % M
+        k = int(np.argmax(d[j]))
+        on = y[j[k:]]
+        if d[j[k]] >= 0.9 * d.max() and np.min(on - np.maximum.accumulate(on)) > -0.02 * (y.max() - y.min()):
+            i = int(j[k])
     return M // 8 - i
 
 

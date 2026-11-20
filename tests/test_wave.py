@@ -317,3 +317,19 @@ def test_a_rising_top_reads_its_tilt_and_its_edge():
         assert r["settled"] and r["topRises"] is True and r["tiltPct"] < -10, (f, fs, fc, r)
         assert r["riseUs"] == pytest.approx(flat["riseUs"], rel=0.05), (f, fs, fc, r["riseUs"])
 
+
+def test_a_top_that_rises_past_the_middle_is_still_placed_by_its_edge():
+    """A square whose edge stops short of the wave's middle and whose top rises on through it (a x3 bass shelf at half
+    the square's frequency) was placed by where it crosses the middle, well after the edge: the next edge then came
+    before the half period was out, and it read unsettled with no tilt and 'rise 550 µs' for a 47 µs edge. The edge is
+    now placed at its steepest rise when the middle's crossing isn't on it."""
+    for f, fs, fc, gain in ((10, 48000, 5.0, 3.0), (10, 48000, 10.0, 2.5), (100, 48000, 100.0, 3.0), (10, 192000, 5.0, 3.0)):
+        flat = W.analyse_square(*shelf_period(f, fs, lambda x: np.ones_like(x, dtype=complex)))
+        r = W.analyse_square(*shelf_period(f, fs, bass_shelf(fc, gain)))
+        assert r["settled"] and r["topRises"] is True and r["tiltPct"] < -50, (f, fs, fc, gain, r)
+        assert r["riseUs"] == pytest.approx(flat["riseUs"], rel=0.06), (f, fs, fc, gain, r["riseUs"])
+        assert r["fallUs"] == pytest.approx(flat["riseUs"], rel=0.06), (f, fs, fc, gain, r["fallUs"])
+    # a wave whose steepest rise isn't before the middle's crossing (a square through a narrow band: near a sine) stays put
+    y, T = shelf_period(10000, 192000, lambda x: (1 / (1 - (x / 20000) ** 2 + 1j * x / 20000 / 2.0)) * (1j * x / 5000 / (1 + 1j * x / 5000)))
+    mid = (y.max() + y.min()) / 2
+    assert y[len(y) // 8 - 1] < mid <= y[len(y) // 8 + 1]
