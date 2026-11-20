@@ -266,3 +266,23 @@ def test_a_stretch_that_loses_product_bins_beside_a_line_gives_no_products():
         elif a["hi"] < 1000.0:
             assert not a.get("hum") and (a["td"] is None) == (b["td"] is None), (a, b)
             assert a["td"] is None or abs(a["td"] - b["td"]) < 0.5, (a, b)
+
+
+@pytest.mark.parametrize("f", [61.3, 727.0])
+def test_a_line_left_in_leaves_no_noise_and_td_n_from_the_gaps(f):
+    """A -80 dBV line off the mains (61.3 Hz, 727 Hz on 60 Hz mains) can't be taken out: its skirt reaches far past the
+    bins left out, and the noise read 10 dB high (-87.9 dB against -98.0) though the check said the hum was left out of
+    it; its fit, at the wrong frequency, was taken off and not counted back, so TD+N with the hum read 12 dB low. Now the
+    noise and TD+N with the hum left out are a dash, TD+N with the hum is read from the gaps as they are, and the check
+    says so."""
+    r = _run(_loop([(f, 1e-4)]), level=-10.0, mtExtra="Off")
+    clean = _run(_loop(), level=-10.0, mtExtra="Off")
+    L, C = r["channels"]["L"], clean["channels"]["L"]
+    assert L["humLeft"]
+    assert L["noise"] is None and L["noiseDbv"] is None and L["imdNoHum"] is None
+    want = 10 * math.log10(10 ** ((-80.0 - L["rms"]) / 10) + 10 ** (C["imd"] / 10))
+    assert L["imd"] == L["imdHum"] and abs(L["imdHum"] - want) < 0.5, (L["imdHum"], want)
+    texts = [c["text"] for c in r["checks"] if "couldn't be taken out" in c["text"]]
+    assert texts and "the noise with the tones playing and TD+N with the hum left out aren't given" in texts[0], texts
+    o = _run(_loop([(f, 1e-4)]), level=-10.0, mtExtra="Off", mtHum="Left out")
+    assert o["channels"]["L"]["imd"] is None and o["channels"]["L"]["noise"] is None

@@ -643,8 +643,12 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         hum_unread = bool(hp_out > 0 and not any(ln["left"] for ln in hum_lines) and (hum_pm is None or hum_pm > MT_HUM_PIN_DB))
         hp_in = hp_out if hum_in else 0.0
         nz = nq * nb + hp_in
-        out.update(noise=E.num(M.db_power(nz / sig), 3) if nz > 0 and sig > 0 and not (hum_in and hum_unread) else None,
-                   noiseDbv=E.num(M.db_power(nz), 3) if nz > 0 and not (hum_in and hum_unread) else None, td=alone(gap[gap % 2 == 0]))
+        # a line left in: its skirt reaches far past the bins left out (a -80 dBV line at 61.3 Hz on 60 Hz mains read the
+        # noise 10 dB high), so the noise isn't given, nor TD+N with the hum left out
+        any_left = any(ln["left"] for ln in hum_lines)
+        no_noise = (hum_in and hum_unread) or any_left
+        out.update(noise=E.num(M.db_power(nz / sig), 3) if nz > 0 and sig > 0 and not no_noise else None,
+                   noiseDbv=E.num(M.db_power(nz), 3) if nz > 0 and not no_noise else None, td=alone(gap[gap % 2 == 0]))
         gains = [M.db_power(float(p[k]) / float(r) ** 2) if p[k] > 0 else None for k, r in zip(ks, played_rms)]
         ref = gains[int(np.argmin(np.abs(ks * hz - 1000.0)))]
         rel = [g - ref for g in gains if g is not None and ref is not None]
@@ -664,14 +668,15 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
                    humLeft=[_reach(ln, segs, hz) for ln in left])
         # TD+N both ways: with the hum (everything in the gaps, and the lines taken out counted back) and without it
         with_hum = (float(p[gap_all].mean()) * nb + hp_out) if len(gap_all) else None
-        if hum_unread:
-            # the hum's level not known: the gaps as they were, the hum in them wherever its skirt fell (a line almost on
-            # a bin of its own holds nearly all its power there)
+        if hum_unread or any_left:
+            # the hum's level not known, or a line left in (its fit, taken off, is at the wrong frequency, and its power
+            # isn't counted back: a -80 dBV line at 61.3 Hz read TD+N 12 dB low): the gaps as they were, the hum in them
+            # wherever its skirt fell (a line almost on a bin of its own holds nearly all its power there)
             p0 = np.abs(X0 / (n / 2)) ** 2 / 2
             g0 = band[~np.isin(band, ks)]
             with_hum = float(p0[g0].mean()) * nb if len(g0) else None
         imd_hum = E.num(M.db_power(with_hum / sig), 3) if with_hum and sig > 0 else None
-        imd_no = tdn(gap)
+        imd_no = tdn(gap) if not any_left else None
         out.update(imd=imd_hum if hum_in else imd_no, imdHum=imd_hum, imdNoHum=imd_no, even=alone(even), odd=alone(odd), segments=segs, bands=bands,
                    tones=[{"hz": E.num(k * hz, 4), "dbv": E.num(M.db_power(float(p[k])), 3) if p[k] > 0 else None,
                            "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
@@ -2156,9 +2161,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             for ln in chans[c].get("humLeft") or []:
                 where = (f"the stretches from {W.hz(ln['lo'])} to {W.hz(ln['hi'])} are" if ln["lo"] is not None else "the gaps it reaches are")
                 said.setdefault(f"a hum line near {W.hz(ln['hz'])} couldn't be taken out (the mains further from {mains:g} Hz than the fit "
-                                f"searches): {where} left out of TD, the even and odd orders and the noise"
-                                + ("" if how["hum_in"] else ", and of TD+N, which leaves the hum out")
-                                + ", and the hum isn't given.", []).append(c)
+                                f"searches): {where} left out of TD and the even and odd orders; its skirt reaches further, so the noise "
+                                "with the tones playing and TD+N with the hum left out aren't given"
+                                + (", TD+N is read from the gaps as they are, the hum in them," if how["hum_in"] else "")
+                                + " and the hum isn't given.", []).append(c)
             h = chans[c].get("hum") or {}
             if h.get("unread"):
                 said.setdefault("a hum line lies almost on a bin of its own, one where products land, so the odd bins its fit reads "
