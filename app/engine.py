@@ -4830,10 +4830,17 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                     coh = np.clip((m_sw * np.asarray(coh) - 1.0) / (m_sw - 1), 0.0, 1.0)
                 per[c]["coh"] = coh.tolist() if len(cf) == len(fr.f) else np.interp(np.log(fr.f), np.log(cf), coh).tolist()
             if g.get("gate") == "On":             # the response from the first gateMs of the impulse response alone
-                h = M.impulse_response(stim, raw.arrays[c].astype(float), fs, fr.delay_frames or 0.0, sweep, taper=0.0)
+                # the gate is counted from where the response arrives (the delay found), so a device's own delay, a
+                # loudspeaker's distance, doesn't eat into it: from the analyzer's zero, a flat device 4 ms late kept
+                # only 1 ms of a 5 ms gate (-1 dB everywhere) while lowHz still said 1/gate
+                d0 = fr.delay_frames or 0.0
+                z = fr.fitted_delay_frames if np.isfinite(fr.fitted_delay_frames) else d0
+                h = M.impulse_response(stim, raw.arrays[c].astype(float), fs, z, sweep, taper=0.0)
                 gf, gg, gp, gown = M.gated_response(h, fs, float(g["gateMs"]) / 1000.0, lo, hi, n_oct)
                 if len(gf) >= 3:
-                    per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist(), fitted=(fr.delay_frames or 0.0) + gown)
+                    # the device's own delay put back into the phase, as without the gate: only the analyzer's is out
+                    gp = (np.asarray(gp) - 360.0 * np.asarray(gf) * (z - d0) / fs + 180.0) % 360.0 - 180.0
+                    per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist(), fitted=z + gown)
                     gate = {"ms": float(g["gateMs"]), "lowHz": num(float(gf[0]), 3)}
     # a stored loopback calibration and a correction curve from a file, each taken out of the response
     fc = s.get("frCorrection") or {}
