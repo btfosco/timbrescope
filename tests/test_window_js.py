@@ -455,6 +455,22 @@ def test_a_page_whose_run_is_still_coming_says_analysing_not_not_run(app):
     assert "couldn’t be read" in ans["tiles"] and "analysing…" not in ans["tiles"] and "not run" not in ans["tiles"]
 
 
+def test_a_repeat_pass_on_show_says_it_is_not_kept_yet_and_what_the_project_page_has_connected(app):
+    c, ctl, tmp = app
+    c.new_project("Repeat", dut="device", device="A device")
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("fr", wait=True)
+    res = c.results("fr")
+    st = ctl.state()
+    res["runId"] = None                                        # a pass on show, not a run yet
+    st["current"]["fr"] = None
+    st["job"] = {"id": "j9", "kind": "repeat", "state": "running", "measurements": ["fr"], "cycle": 2, "runIds": []}
+    line = window_js(tmp, "QA.S.results.fr = " + json.dumps(res) + "; QA.S.server.view.page = 'fr'; return QA.pages.runLine('fr');", st, c.schema())
+    assert line.startswith("Repeat · pass 2, not kept yet · A device · ") and "log sweep at" in line
+    assert "null" not in line and "loopback check" not in line and "Run " not in line
+
+
 def test_an_impedance_jig_run_is_the_jig_s_not_a_loopback(app):
     c, ctl, tmp = app
     c.new_project("Jig", dut="jig", device="A 10 kΩ resistor")

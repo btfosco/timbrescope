@@ -2636,6 +2636,78 @@ def test_repeat_runs_again_and_again_and_keeps_the_last_pass(ctl):
     assert ctl.run_record(j["runIds"][0])["repeat"] == j["cycle"]
 
 
+def test_a_repeat_that_ends_in_an_error_keeps_its_last_full_pass_and_shows_no_result_without_a_run(ctl, monkeypatch):
+    import threading
+    from app import engine as E
+    confirm(ctl)
+    r0 = finish(ctl, ctl.run("fr"))["runIds"][0]
+    real = E.ANALYSE["fr"]
+    passes = []
+    held = {n: (threading.Event(), threading.Event()) for n in (2, 4)}
+
+    def held_after(raw, s):                                    # a pass ends: the page is changed before the next starts
+        passes.append(1)
+        if len(passes) in held:
+            held[len(passes)][0].set()
+            assert held[len(passes)][1].wait(20)
+        return real(raw, s)
+    monkeypatch.setitem(E.ANALYSE, "fr", held_after)
+    job = ctl.repeat("fr")
+    for n, change in ((2, {"fr": {"level": -30.0}}), (4, {"session": {"dut": "device", "device": "A device"}})):
+        assert held[n][0].wait(30)
+        ctl.patch_settings(change)                             # the level, then what's connected: the hookup lapses
+        held[n][1].set()
+    j = ctl.wait_job(job["id"], 60)
+    assert j["state"] == "failed" and "hookup" in j["error"] and j["cycle"] == 4
+    assert len(j["runIds"]) == 1 and j["runIds"][0] != r0
+    rid = j["runIds"][0]
+    assert ctl.results("fr")["runId"] == rid and ctl.state()["current"]["fr"] == rid
+    assert ctl.run_record(rid)["repeat"] == 4
+    before, stamp = ctl.results("fr")["results"]["summary"], ctl.state()["stamps"].get("fr")
+    ctl.patch_settings({"fr": {"norm": "Absolute", "smooth": "3"}})     # the kept run is worked out again as now set
+    assert ctl.state()["stamps"].get("fr") != stamp and ctl.results("fr")["results"]["summary"] != before
+
+
+def test_a_repeat_whose_hookup_is_withdrawn_mid_pass_keeps_the_pass_before(ctl, monkeypatch):
+    import threading
+    from app import engine as E
+    confirm(ctl)
+    real = E.ACQUIRE["fr"]
+    passes, entered, go = [], threading.Event(), threading.Event()
+
+    def third_held(ctx):
+        passes.append(1)
+        if len(passes) == 3:
+            entered.set()
+            assert go.wait(20)
+        return real(ctx)
+    monkeypatch.setitem(E.ACQUIRE, "fr", third_held)
+    job = ctl.repeat("fr")
+    assert entered.wait(30)
+    ctl.revoke_hookup()
+    go.set()
+    j = ctl.wait_job(job["id"], 60)
+    assert j["state"] == "cancelled" and j["cycle"] == 2 and len(j["runIds"]) == 1
+    assert ctl.results("fr")["runId"] == j["runIds"][0] == ctl.state()["current"]["fr"]
+
+
+def test_a_repeat_that_keeps_no_pass_puts_the_run_before_back_on_show(ctl, monkeypatch):
+    confirm(ctl)
+    r0 = finish(ctl, ctl.run("fr"))["runIds"][0]
+
+    def cannot_keep(job, m, last):
+        raise OSError("disk full")
+    monkeypatch.setattr(ctl, "_keep_repeat_pass", cannot_keep)
+    job = ctl.repeat("fr")
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and ctl.job_info(job["id"])["cycle"] < 2:
+        time.sleep(0.01)
+    ctl.cancel_job(job["id"])
+    j = ctl.wait_job(job["id"], 60)
+    assert j["state"] == "failed" and "disk full" in j["error"] and j["runIds"] == []
+    assert ctl.results("fr")["runId"] == r0 == ctl.state()["current"]["fr"]
+
+
 def test_a_picture_with_overlays_zoom_title_and_stamp(ctl):
     pytest.importorskip("matplotlib")
     confirm(ctl)
