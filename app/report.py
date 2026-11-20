@@ -998,6 +998,7 @@ def make_report(ctl, fmt: str = "both", run_ids: Optional[List[str]] = None, sco
 
 
 from .readings import device_words as _device_words   # noqa: E402  (a run's device under test, in words)
+from .readings import origin_words as _origin_words   # noqa: E402  (where an imported run came from, in words)
 
 _DEVICE_KEYS = ("dut", "device", "model", "serial", "tubes", "operator")
 
@@ -1234,7 +1235,9 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
             verdict = "" if v is None else ("  PASS" if v["pass"] else "  FAIL") + f" ({_verdict_words(rec['meas'], v)})"
             head = _run_title(rec)
             what = head if _ref(rec) is None else f"{head} ({ST.TITLES[rec['meas']]})"
+            origin = _origin_words(rec)
             return (f"{pad}{_run_name(rec, head)}  {what}  {rec['created'].replace('T', ' ')}  ·  {rec['results'].get('summary', '')}{verdict}"
+                    + (f"  ·  imported from {origin}" if origin else "")
                     + ("".join("  ⚠ " + f["text"] for f in rec["flags"][:2]) if rec.get("flags") else ""))
         for b in blocks:                               # the recipe runs, then the runs not from a recipe, together
             if b["kind"] == "run":
@@ -1620,6 +1623,8 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
         y = _put(fig, LEFT, y, _wrap("Typed at the step: " + answers, width, 8.5), 8.5) + _line_h(8.5) - 0.018
     if drive_line(r):
         y = _put(fig, LEFT, y, _wrap(drive_line(r), width, 8), 8) + _line_h(8) - 0.018
+    if _origin_words(rec):                             # measured in another project: which, and its number there
+        y = _put(fig, LEFT, y, _wrap("Imported from " + _origin_words(rec) + " (measured there)", width, 8), 8) + _line_h(8) - 0.018
     y = _put(fig, LEFT, y, _wrap("Device under test: " + (_device_words(s.get("session") or {}) or "—"), width, 8), 8) + _line_h(8) - 0.018
     if sec["notes"] and rec.get("note"):
         y = _put(fig, LEFT, y, _wrap("Note: " + str(rec["note"]), width, 8.5, style="italic"), 8.5, style="italic") + _line_h(8.5) - 0.016

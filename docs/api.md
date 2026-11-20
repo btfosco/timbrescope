@@ -3015,9 +3015,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `POST /api/v1/runs/import` `{path, runIds?}` → `{from, imported: [{id, from, measurement}]}` copies runs into the open
   project from such an archive, from a project's export (`/project/export`'s zip) or straight from a project folder
   (`Name.qa403`): all of them, or the ones named by the source's numbers. Each copy gets this project's next number,
-  keeps its date, settings, results, note, name and recordings, and carries `importedFrom {project, id}` in its record
+  keeps its date, settings, results, note, name, notes on its graph (`annotations`) and recordings, and carries `importedFrom {project, id}` in its record
   and in the runs list (a step of a recipe's run there takes its `recipe` with it as `importedFrom.recipe`: its recipe
-  run is the source's, not one of this project's); nothing on show changes, and the source isn't touched. `{path, list: true}` only lists what a
+  run is the source's, not one of this project's). In a report its page says "Imported from Project A, its r0001 (measured
+  there)" under its title, its line in the summary ends "· imported from Project A, its r0001", and its CSV has an
+  `imported from` row; nothing on show changes, and the source isn't touched. `{path, list: true}` only lists what a
   source holds: `{path, from, runs: [{id, meas, created, summary, name, note, verdict, device}]}`. Everything is read
   and checked before anything is written; only files named `runs/rNNNN.json|npz` are read from a source.
 - Suspect runs: a run's record and its entry in the runs list carry `flags: [{level: "bad"|"warn", code, text}]` when

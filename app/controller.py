@@ -6783,10 +6783,19 @@ class Controller:
             return clean
 
     def annotations(self, rid: Optional[str]) -> list:
-        """A run's annotations, from the project's index (no file read)."""
+        """A run's annotations, from the project's index (no file read); for a run imported before the index kept its
+        notes, from its record, so the window shows them and its first edit keeps them."""
         if not rid or self.session is None:
             return []
-        return next((list(r.get("annotations") or []) for r in self.session.runs if r["id"] == rid), [])
+        info = next((r for r in self.session.runs if r["id"] == rid), None)
+        if info is None:
+            return []
+        if "annotations" not in info and info.get("importedFrom"):
+            try:
+                return list(self.session.run_record(rid).get("annotations") or [])
+            except (KeyError, OSError, ValueError):
+                return []
+        return list(info.get("annotations") or [])
 
     def export_png(self, rid: Optional[str], m: Optional[str], view: Optional[str], theme: str = "light",
                    width: int = 1800, height: int = 780, overlays=None, zoom: Optional[dict] = None,

@@ -160,3 +160,18 @@ def test_past_200_recipe_runs_the_oldest_go_but_never_part_of_a_series(tmp_path)
     s.save()
     again = st.open_project(s.path)
     assert len(again.data["recipeRuns"]) == 199
+
+
+def test_an_imported_run_keeps_its_notes_on_its_graph_in_the_index(tmp_path):
+    """Audit reports2-11: import_run copied name, note and flags into the index but not the notes on the graph, which the
+    window reads from the index; its first edit there then replaced the record's notes with its own list."""
+    st = Store(tmp_path / "projects", config_dir=tmp_path / "cfg")
+    s = st.new_project("Source", ST.defaults())
+    raw = Raw("thd", 48000, {"L": np.ones((2, 8), np.float32), "R": np.zeros((2, 8), np.float32)}, {"f": 1000.0})
+    s.add_run("thd", ST.defaults(), raw, {"summary": "THD+N −107 dB"}, {"pass": True})
+    notes = [{"view": "Spectrum", "x": 2000.0, "y": -80.0, "text": "the second harmonic"}, {"view": "Spectrum", "x": 60.0, "y": -120.0, "text": "hum?"}]
+    s.update_run("r0001", annotations=notes)
+    other = st.new_project("Other", ST.defaults())
+    info = other.import_run(s.run_record("r0001"), (s.path / "runs" / "r0001.npz").read_bytes(), {"project": s.name, "id": "r0001"})
+    assert info["annotations"] == notes and other.runs[-1]["annotations"] == notes
+    assert st.open_project(other.path).runs[-1]["annotations"] == notes                 # kept in the project's file
