@@ -1202,3 +1202,36 @@ def test_a_run_kept_with_one_compression_figure_charges_each_channel_its_own_fal
     seq = [{"dbv": -10.0, "L": 10.0, "R": 8.0}, {"dbv": -7.0, "L": 13.0, "R": 11.0, "compressed": 1.3}]
     MO._own_falls(seq, lambda st, c: st[c] - st["dbv"])
     assert seq[1]["compressed"] == 1.3
+
+
+def test_a_run_kept_with_one_compression_figure_names_no_limit_for_the_channel_whose_gain_held():
+    """safety2-14-again-again: in the same old run, with its fall moved off IN R, R's reason was guessed from the levels
+    as 'the inputs' limit' and then worded 'IN L reached its limit first' (IN L 6.7 dB higher), though L stood some 8 dB
+    under the inputs' limit: the run had stopped where L's gain fell. R's figure stays a lower bound, its reason that."""
+    import copy
+    raw, r, s = go(_down_qa(8.0), startLevel=-30.0, top=0.0)
+    old = copy.deepcopy(raw)
+    keep = []
+    for i, m in enumerate(old.meta["steps"]):
+        keep.append(i)
+        if m.get("compressed"):
+            m["compressed"] = max(m["compressed"].values())
+            break
+    fell_at = old.meta["steps"][keep[-1]]["dbv"]
+    old.meta["steps"] = [old.meta["steps"][i] for i in keep]
+    for k, v in list(old.arrays.items()):
+        if hasattr(v, "shape") and v.shape and v.shape[0] == len(raw.meta["steps"]):
+            old.arrays[k] = v[keep]
+    old.meta.pop("stops", None)
+    r2 = MO.analyse(old, s)
+    R = r2["channels"]["R"]
+    assert R["bound"] == "ge" and not R["reached"] and R.get("otherFirst") is None, R
+    assert R["why"] == "stopped where IN L's gain fell", R
+    assert "limit" not in R["why"] and "limit" not in R.get("whyMore", ""), R
+    assert f"{fell_at:.1f} dBV in, where IN L's gain fell" in R["whyMore"] and "IN R's had not" in R["whyMore"]
+    assert not any("IN R" in k["text"] and "limit" in k["text"] for k in r2["checks"]), r2["checks"]
+    # with nothing moved off a channel the guess from the levels stands
+    rows = [{"gen": -20.0, "out": 0.0, "thd": -80.0}, {"gen": -17.0, "out": 3.0, "thd": -78.0}]
+    assert MO._point(rows, "thd", -40.0, 8.0, 0.0)["why"] == "the inputs' limit"
+    assert MO._point(rows, "thd", -40.0, 8.0, 0.0, other_fell=("L", -17.0, 1.3))["why"] == "stopped where IN L's gain fell"
+    assert MO._point(rows, "thd", -40.0, 8.0, -17.0, other_fell=("L", -17.0, 1.3))["why"] == "the generator's limit"
