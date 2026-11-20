@@ -1159,6 +1159,24 @@ def readings_rows_for(r):
     return "\n".join(" | ".join(str(x) for x in row) for row in readings_rows("fr", r))
 
 
+@pytest.mark.parametrize("meas", ["tvf", "tvl"])
+def test_the_sweeps_floors_take_the_projects_weighting_curve(qa, meas):
+    """sweeps2-3: with Weighting User, or With the user curve On, both sweeps played every step and then failed with
+    'The User weighting has no curve' though one was imported: the floors were read without the project's curve."""
+    base = {"tvf": {"pts": "Custom", "list": "100, 1k", "settle": None, "fft": 8192, "floor": "On"},
+            "tvl": {"from": -30.0, "to": -20.0, "step": 10.0, "fft": 8192, "floor": "On"}}[meas]
+    s = cfg(**{meas: base})
+    raw, r = run(qa, meas, s)
+    plain = r["floors"][0]["L"]
+    s["userWeighting"] = {"name": "Minus 20", "points": [[10.0, -20.0], [100000.0, -20.0]]}
+    for patch in ({"weight": "User"}, {"weight": "None", "weightUser": "On"}):
+        s2 = ST.validate_patch(s, {meas: patch})
+        r2 = E.ANALYSE[meas](raw, s2)
+        assert r2["floors"][0]["L"] == pytest.approx(plain - 20, abs=0.2), patch
+        r3 = E.ANALYSE[meas](E.ACQUIRE[meas](E.Ctx(qa, s2)), s2)              # and played with the curve, start to end
+        assert r3["floors"][0]["L"] == pytest.approx(plain - 20, abs=1.0), patch
+
+
 def test_columns_carry_the_power_mean_for_floors_and_density():
     """A52: the loudest bin of each column rose with frequency and FFT size: +7 dB at 19 kHz on a white floor."""
     fs, n = 48000, 32768
