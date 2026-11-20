@@ -2608,7 +2608,13 @@ stretches', never hold it) and, with `imd.mtHum` `Included`, counted back in `im
 measurements, every multiple counted) is fitted by least squares with the rectangular window's exact kernel, its
 frequency searched within 0.5 Hz times the multiple (on a grid of a quarter bin, the deepest dip then refined: the fit's cost has a dip about every 2 bins); `dbv` the lines' total (dBV, null when none stands clear), `db`
 against the tones' total, `pm` the fit's own uncertainty of `dbv` (dB, two standard deviations: from the odd bins alone a
-line's frequency and level go together), `lines` each line's fitted frequency and level. The few bins beside a line
+line's frequency and level go together), `lines` each line's fitted frequency and level. A line within a few hundredths
+of a bin of an even bin falls almost wholly on it, and the odd bins hardly see it: where its own level is wider than 3 dB
+either way (two standard deviations) its `dbv` is null and its power is taken as between nothing and twice what the bins
+within 2 of it hold (the other lines taken off), the middle of that counted and its half-range added to `pm`. Where `pm`
+would then be over 3 dB, `unread` is true: `dbv`, `db` and `pm` are null, and so are `noise` and `noiseDbv` with the hum
+counted, and the `tdn` and `noise` of the stretch holding such a line; `imd` (with the hum) is then the gaps' mean power
+as they are, the hum in them, and a check says so. The few bins beside a line
 where the fit's variance is over 5 % of the noise's are left out of every figure. `humLeft [{hz, lo, hi}]`: lines that
 still stand clear after the fit (the mains further off than the search): `hz` the multiple, `lo`, `hi` the stretches its
 skirt reaches (64 bins either side), which are marked `hum: true` with `td`, `even` and `odd` null (and `tdn` and

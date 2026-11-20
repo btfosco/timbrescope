@@ -209,3 +209,43 @@ def test_a_line_on_a_mains_multiple_is_taken_out(f, fft):
     assert [round(x["hz"]) for x in L["hum"]["lines"]] == [round(f)]
     assert L["td"] is None and L["even"] is None and L["odd"] is None
     assert abs(L["noise"] - C["noise"]) < 0.5, (L["noise"], C["noise"])
+
+
+def _demo(name, seed, **g):
+    from qa403.dut import demo_fake_kwargs
+    kw, _ = demo_fake_kwargs(name)
+    kw = dict(kw, seed=seed)
+    return _run(kw, session={"dut": "device", "device": "amp", "load": 8.0}, level=-20.0, mtExtra="Off", **g)
+
+
+def test_a_line_almost_on_a_bin_of_its_own_isnt_given_a_level():
+    """The demo single-ended amp's 60 Hz line (-88 dBV) lies 0.08 bins from bin 82 on 65536 points, where the odd bins
+    the fit reads hardly see it: seed 17 fitted it on that bin at -61.8 dBV and gave the hum '-61.6 dBV ± 229.5 dB' (it
+    is -74.7). Now that line's level isn't given, its power is bounded by what its bins hold, and the hum is right."""
+    r = _demo("Single-ended amp", 17)
+    L = r["channels"]["L"]
+    h = L["hum"]
+    assert h["unread"] is False and h["pm"] is not None and h["pm"] <= I.MT_HUM_PIN_DB, h
+    assert abs(h["dbv"] - -74.7) < h["pm"] + 0.2, h
+    assert [x["dbv"] for x in h["lines"] if round(x["hz"]) == 60] == [None]
+    rows = {row[0]: row for row in readings_rows("imd", r)}
+    assert re.fullmatch(r"-7\d\.\d dBV ± \d\.\d dB", rows["Hum, the mains' multiples (taken out of the gaps)"][1])
+
+
+def test_a_hum_whose_level_isnt_known_is_a_dash_and_said():
+    """The demo push-pull amp on 32768 points: its 120 Hz ripple, nearly all its hum, lies 0.08 bins from bin 82 and its
+    level can't be pinned (it read 4 dB low against a stated ± 2.9 dB). The hum, and the noise that counts it, are a dash,
+    a check says why, and TD+N with the hum is read from the gaps as they are."""
+    r = _demo("Push-pull amp", 1, fft=32768)
+    L = r["channels"]["L"]
+    assert L["hum"]["unread"] is True and L["hum"]["dbv"] is None and L["hum"]["pm"] is None
+    assert L["noise"] is None and L["noiseDbv"] is None
+    # the hum's -79.8 dBV with what is left when it is taken out
+    assert abs(L["imdHum"] - 10 * math.log10(10 ** ((-79.8 - L["rms"]) / 10) + 10 ** (L["imdNoHum"] / 10))) < 0.5, (L["imdHum"], L["imdNoHum"])
+    # the stretch holding the line can't count it
+    assert [(x["tdn"], x["noise"]) for x in L["segments"] if x["lo"] < 120.0 < x["hi"]] == [(None, None)]
+    rows = {row[0]: row for row in readings_rows("imd", r)}
+    assert rows["Hum, the mains' multiples (taken out of the gaps)"][1] == "— (a line's level not known)"
+    assert any("the hum's level isn't known" in c["text"] for c in r["checks"]), [c["text"] for c in r["checks"]]
+    o = _demo("Push-pull amp", 1, fft=32768, mtHum="Left out")
+    assert o["channels"]["L"]["noise"] is not None and o["channels"]["L"]["hum"]["dbv"] is None
