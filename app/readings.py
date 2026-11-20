@@ -691,6 +691,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 x = ch.get(c) or {}
                 v, top = x.get("worst"), x.get("worstMax") if x.get("worstMax") is not None else x.get("unseenBound")
                 _keep(rows, "Worst IMD", c, v)
+                if v is not None and x.get("worstAtMost"):
+                    # NPR: a hum line fills the worst step's notch: at most that (a bound, graded only where it settles)
+                    cells.append("< " + _fmt(_outward(v, 1, True), 1, "dB") + ", a hum line in a notch")
+                    continue
                 cells.append(_fmt(v, 1, "dB") + (f" (< {_fmt(_outward(top, 1, True), 1, 'dB')} with what is under the noise)" if top is not None and top - v >= 0.5 else "")
                              if v is not None else ("< " + _fmt(_outward(top, 1, True), 1, "dB") + ", below the noise") if top is not None else "—")
             rows.append(["Worst IMD"] + cells)
@@ -702,7 +706,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 x = ch.get(c) or {}
                 _keep(rows, "Best IMD", c, x.get("best"))
                 cells.append(_fmt(x["best"], 1, "dB") if x.get("best") is not None else
-                             ("< " + _fmt(_outward(x["bestUnder"], 1, True), 1, "dB") + ", some products under the noise") if x.get("bestUnder") is not None else "—")
+                             ("< " + _fmt(_outward(x["bestUnder"], 1, True), 1, "dB") + (", a hum line in a notch" if x.get("bestAtMost") else ", some products under the noise")) if x.get("bestUnder") is not None else "—")
             rows.append(["Best IMD"] + cells)
         if r.get("mode") == "Frequency":
             worst_imd(); both("  at", "worstAt", 0, "Hz"); best_imd()
