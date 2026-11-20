@@ -2242,7 +2242,12 @@ a level past the one the floor would have fallen under the target by, from the f
 step more, or risen back over the target above a level read clear under it; both outputs play in each channel's own
 search, so the other channel's search goes no higher than that level, and the run's `floor_stops`, by frequency,
 `{L?: dBV, R?: dBV}`, records where each channel's search stopped so; a run kept before that, two channels played, has no
-`floorStop`, as the other channel's search may have played higher); or `THD near its floor` (metric THD),
+`floorStop`, as the other channel's search may have played higher); `heldPast` `{channel, genDbv}` where, both channels
+played, the other channel (`channel`) had reached the target at `genDbv` and this channel's own search went no further
+than one 3 dB step past that level, its THD its floor alone there and that floor over the target (its stop `held`; the
+run's `held_past`, by frequency, `{L?: [channel, dBV]}`), and the check says so: a channel with a harmonic clear of its
+floor there climbs on to its own crossing (a run so held, read again with another band, weighting or window where it
+isn't under its floor, reads `held past where IN R crossed` (or `IN L`), with `whyMore` naming the level); or `THD near its floor` (metric THD),
 with `nearDb`, `nearGenDbv` and `floorDb`: the level read over the target just above the last one read under it had a
 THD floor over the target or less than 10 dB under it, and its THD doesn't stay over the target with ten times that
 floor's power taken off (noise in the harmonics' bins put a THD 4 dB under the target 1.5 dB over it), so where THD
