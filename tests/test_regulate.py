@@ -422,3 +422,28 @@ def test_a_reading_under_a_louder_line_does_not_move_the_generator_up():
     strongest line."""
     for share in (0.45, 0.5):
         assert _top_played(share) <= -0.97 + 0.1, share
+
+
+def test_a_step_after_a_dip_starts_within_the_rating_at_the_highest_gain_heard():
+    """A step starts where the one before was held, and that step's gain was 10 dB down (a notch, a dip at 5 kHz): the
+    10 kHz step, the gain back at 20 dB, used to take its first reading 10 dB past where 1 W into 8 ohm needs, +19 dBV
+    against the +10.8 dBV the 1.5 W rating allows, before the sweep stopped. A step starts no higher than the highest gain
+    heard on any input so far in the sweep allows under the limit."""
+    seen = []
+    dip = staticmethod(lambda f: 10 ** (-10 / 20) if 4000 < f < 6000 else 1.0)
+
+    class Logged(TwoChannels):
+        hl = hr = dip
+
+        def _process(self, out, delay, started, frames_before, rng):
+            got = self._played(out)
+            if got is not None:
+                f = (int(np.argmax(got[0][1:])) + 1) * got[1]
+                seen.append(10 ** ((got[2] + 20 * math.log10(2) + 20 + 20 * math.log10(self.hr(f))) / 20))   # the load, V
+            return super()._process(out, delay, started, frames_before, rng)
+
+    fake = Logged(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0)
+    r, _ = held_run(fake, {"loadWatts": 1.5, "ceiling": 12.0}, points="1k, 5k, 10k")
+    assert max(seen) <= 3.464 * 10 ** (0.1 / 20)                                    # 1.5 W into 8 ohm is 3.464 V
+    assert not r.get("stopped") and len(r["steps"]) == 3
+    assert r["regulated"]["held"] == 3
