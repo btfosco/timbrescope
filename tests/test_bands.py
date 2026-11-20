@@ -47,3 +47,17 @@ def test_bands_weight_their_edge_bins_sit_on_the_iec_grid_and_leave_unresolved_b
     assert not any(abs(f - 1000.0) < 1.0 for f in B6["f"]) and any(abs(math.log(f / 1000.0) / math.log(10 ** 0.3) * 6 - 0.5) < 1e-6 for f in B6["f"])
     p, w = E.band_power(np.array([10.0, 20.0, 30.0]), 10.0, np.array([1.0, 1.0, 1.0]), 15.0, 30.0)
     assert p == 1.5 and w == 1.5                                           # half of the 20 Hz bin's cell and half of the 30 Hz one
+
+
+def test_a_band_with_nothing_left_under_the_rate_is_refused_in_words():
+    """sweeps2-25: a Custom band whose bottom is at or above 0.45 x the rate was cut to nothing, and the analysis failed
+    after the sweep had played ('attempt to get argmax of an empty sequence')."""
+    import pytest
+    g = {"band": "Custom", "lo": 21700.0, "hi": 22000.0}
+    with pytest.raises(E.MeasureError) as e:
+        E.band_of(g, 48000)
+    assert str(e.value) == ("The band asked for, 21.7 to 22 kHz, lies above 21.6 kHz, the most this rate reads "
+                            "(0.45 × 48 kHz): choose a band under it, or 96 kHz.")
+    assert E.band_of(g, 96000) == (21700.0, 22000.0)
+    with pytest.raises(E.MeasureError, match="ends at or below where it starts"):
+        E.band_of({"band": "Custom", "lo": 5000.0, "hi": 1000.0}, 48000)
