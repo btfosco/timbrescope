@@ -319,12 +319,19 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
             v, unit, _ = _parse(row[k])
             if (r["reading"], c) in raw:
                 v = raw[(r["reading"], c)]              # the value itself, not its printed rounding
-            if v is None and str(row[k]).strip().startswith("<"):
-                # a bound ('< -95 dB, below the noise'): on the passing side of an 'at most' it settles the rule
-                b, unit, _ = _parse(str(row[k]).strip()[1:])
-                if b is not None and r["max"] is not None and r["min"] is None and b <= r["max"]:
+            cell = str(row[k]).strip()
+            if cell[:1] in ("<", ">"):
+                # a bound ('< -95 dB, below the noise'; '> 48.9 dB', an NPR a hum line fills): it settles the rule only
+                # on its passing side, under an 'at most' or over an 'at least'; else the rule isn't read for it (graded as
+                # a figure, 'NPR > 48.9 dB' failed 'at least 80 dB' though the device may well pass it)
+                b, unit, _ = _parse(cell[1:])
+                if (r["reading"], c) in raw:
+                    b = raw[(r["reading"], c)]
+                under = cell[0] == "<"
+                if b is not None and ((under and r["max"] is not None and r["min"] is None and b <= r["max"])
+                                      or (not under and r["min"] is not None and r["max"] is None and b >= r["min"])):
                     item["values"][c], item["unit"], item["bounds"][c] = b, unit, True
-                    item["passes"][c], item["by"][c], item["marginal"][c] = True, round(r["max"] - b, 6), False
+                    item["passes"][c], item["by"][c], item["marginal"][c] = True, round((r["max"] - b) if under else (b - r["min"]), 6), False
                 continue
             if v is None:
                 continue

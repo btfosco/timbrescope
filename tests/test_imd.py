@@ -1610,6 +1610,29 @@ def test_npr_a_hum_line_that_can_t_be_fitted_makes_the_notch_a_bound():
     assert all(v.startswith("> ") for v in rows["NPR, worst notch"])
 
 
+def test_an_npr_bound_is_graded_only_where_it_settles_the_limit():
+    """gate-b9-n1: a notch a hum line fills reads 'NPR > 48.9 dB'; against an 80 dB limit (IMD -80 dB) it was graded
+    Fail as though 48.9 were the figure. It can't be graded either way: no verdict, and a check says why. Against 40 dB
+    it passes."""
+    r = _npr_run(rate=48000, fft=32768, mains=60.0, hum=[(243.0, 10 ** (-80 / 20))])
+    assert all(r["channels"][c]["nprAtLeast"] for c in "LR")
+    assert E.verdict("imd", r, {"imd": -80.0}) is None
+    for c in "LR":
+        v, why = E.imd_judged(r, c, -80.0)
+        assert v is None and why.startswith(f"{c}: a hum line fills the worst notch, so the NPR is only known to be at least ")
+        assert "whether it reaches the 80 dB limit can't be told" in why
+    ok = E.verdict("imd", r, {"imd": -40.0})
+    assert ok["pass"] and set(ok["values"]) == {"L", "R"}
+    s = ST.validate_patch(ST.defaults(), {"imd": {"std": "NPR", "level": 0.0, "fft": 32768}, "noise": {"mains": 60.0},
+                                          "limits": {"on": True, "imd": -80.0}})
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, hum=[(243.0, 10 ** (-80 / 20))])
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert any(ch["level"] == "warn" and "only known to be at least" in ch["text"] for ch in r["checks"])
+
+
 def test_npr_small_notches_on_a_clean_device_say_no_hum_line_and_no_false_bound():
     """imd-07-b9-1: at 192 kHz on 32k the 250 Hz notch is 5 bins, one clear of the 240 Hz multiple: on a clean device
     the 10 dB test passed on noise (one run in seven), and a check said a hum line filled the notch with 'at least 143.8

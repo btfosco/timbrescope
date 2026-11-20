@@ -2580,7 +2580,9 @@ smallest of the steps' tops as in `worstMax`: the best lies under it; null when 
 it; kept beside `worstMax`, which takes it in) and, swept, `levelAt1pct {dbv, volts, watts, between, refined}` (the output where IMD first rises through 1 %, refined by halving between the two steps either side to 0.1 dB, as the level sweep's marks are, in `refined` extra steps played between two levels already played and kept in `steps` in level order, each held to the sweep's own stops (none plays where the step above it put more than the load's rating or the inputs' limit allow, or where the steps either side lead to expect it would: the crossing is then the sweep's two steps); a step read below the noise counts as under 1 % where its `bound` is, and no line is drawn from it: there `dbv`, `volts` and `watts` are null and `between` gives the two steps' `[{dbv, volts, watts}, {dbv, volts, watts}]`, else `between` is null) or null, with `levelAt1pctWhy` `"over"` (no step under 1 %) or `"never"` (none rose through it); the raw meta carries `refined`; `graph.spectrum` at one level. Verdict: IMD (one level) or the worst IMD
 (swept) against `limits.imd`: graded by `imdMax` (`worstMax`) where that is under the limit, by `imd` (`worst`) where
 that is over it; where the limit lies between the two, that channel is not graded, the verdict's `unsure {L, R}` gives
-the words, and with limits on a check says so. A sweep read all below the noise is not graded. A graded channel's
+the words, and with limits on a check says so. A sweep read all below the noise is not graded. NPR at one level where a
+hum line fills the worst notch (`nprAtLeast`: the IMD, −NPR, at most its figure) passes where that figure already meets
+the limit, and is otherwise not graded, with the words in `unsure` and the check, as above. A graded channel's
 `values` entry is the figure it is graded by, which for a reading with products under the noise is no reading to print
 alone: the verdict's `shown {L, R}` (where a channel's reading isn't its value) gives each graded channel's reading as the
 readings show it, `[imd, imdMax]` (`[worst, worstMax]`) where those under the noise can add 0.5 dB or more, else `[imd]`;
@@ -2820,7 +2822,9 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   limit alone: true, false, or null without one), `more` (each rule: `{meas, reading, channel, min, max, margin, values
   {L|R}, unit, passes {L|R}, marginal {L|R}, by {L|R}, bounds {L|R}, ok, state}`, state `pass`, `marginal`, `fail` or
   `not read`; `ok` true when every channel read passes, `null` when nothing was read; `bounds` true for a channel whose
-  reading was a bound under the noise, `< −95 dB`, that settles an at-most rule; a rule grades only the channels the
+  reading was a bound that settles the rule: under the noise, `< −95 dB`, an at-most rule, or `> 48.9 dB` (an NPR a hum
+  line fills) an at-least one; a bound on the other side of its rule, or under a rule with both ends, settles nothing and
+  that channel isn't read for it; a rule grades only the channels the
   measurement's own limit grades, those that played (every channel for noise, pop and wow & flutter; `L` alone for a
   response read against the right input), so a channel that did not play is left out of `values` and fails nothing), `curve` (`{name, pass, channels {L|R:
   {pass, by, at, points, covered {from, to}, whole, used?, usedAt?}}, from, to, whole}`: the least room left inside the

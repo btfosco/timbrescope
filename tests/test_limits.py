@@ -142,6 +142,25 @@ def test_rules_grade_on_raw_values_and_bounds_a109():
     assert bound[0]["passes"] == {"L": True} and bound[0]["bounds"] == {"L": True}   # '< -95 dB' settles 'at most -90'
 
 
+def test_a_rule_on_an_npr_bound_settles_only_on_its_passing_side():
+    """gate-b9-n1, the rules' side: 'NPR > 48.5 dB' (a hum line fills the notch) was graded as the figure, failing
+    'at least 80'; it can't tell that, and is not read for it. It does settle 'at least 40', and an 'at most' rule can't
+    be settled by a lower bound either."""
+    from app import readings as RD
+    nt = lambda npr, at: {"hz": 250.0, "npr": npr, "nprAtLeast": at, "humIn": at, "humHz": 240.0 if at else None}
+    res = {"meas": "imd", "std": "NPR", "mode": "Single", "channelsPlayed": "LR",
+           "channels": {"L": {"npr": 48.5, "nprAtLeast": True, "imd": -48.5, "notches": [nt(48.5, True)], "rms": -10.0},
+                        "R": {"npr": 90.0, "nprAtLeast": False, "imd": -90.0, "notches": [nt(90.0, False)], "rms": -10.0}}}
+    RD.readings_rows("imd", res)
+    rule = lambda lo, hi: [{"meas": "imd", "reading": "NPR, worst notch", "channel": "LR", "min": lo, "max": hi, "margin": 0.0}]
+    g = LM.grade_rules("imd", res, rule(80.0, None))[0]
+    assert "L" not in g["passes"] and g["passes"] == {"R": True} and g["state"] == "pass"
+    g = LM.grade_rules("imd", res, rule(40.0, None))[0]
+    assert g["passes"] == {"L": True, "R": True} and g["bounds"] == {"L": True}
+    g = LM.grade_rules("imd", res, rule(None, 60.0))[0]
+    assert "L" not in g["passes"] and g["passes"] == {"R": False}
+
+
 def test_a_rule_on_a_frequency_of_a_kilohertz_or_more_is_in_the_reading_s_own_unit():
     from app import readings as RD
     res = {"meas": "zout", "nominal": 8.0, "channels": {c: {"worst": 0.05, "worstAt": 1500.0, "z1k": 0.04} for c in "LR"}}
