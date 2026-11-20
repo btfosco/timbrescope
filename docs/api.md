@@ -2228,7 +2228,8 @@ level where a channel's gain has fallen 1 dB under its largest value at a lower 
 see it), and the figures are then that level's, an upper bound (also where THD's floor hid the target lower down:
 then with `floorDb` and `floorGenDbv` as below, and the check says whether THD passed the target there isn't known). Each channel by its own fall: the steps carry
 `compressed` `{L?, R?}`, the fall in dB of each channel that fell 1 dB or more there (a run kept before this had one
-figure a step, the larger fall, and reads it for both); or `THD floor` (metric THD), with `floorDb` and
+figure a step, the larger fall: read again, each channel's own fall is worked out from its own kept gains, in the order the
+levels were played, and only where neither channel's shows it is the figure read for both); or `THD floor` (metric THD), with `floorDb` and
 `floorGenDbv`: at the highest level read under the target THD was under its floor (no harmonic clear of the noise, or
 none further over it than the floor itself) and that floor lay over the target, so where THD passed the target isn't
 known; the figures are those of the lowest level past the last one read clear under the target whose THD stays over
