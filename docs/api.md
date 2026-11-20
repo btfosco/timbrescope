@@ -2186,7 +2186,7 @@ that moves `freq` more than 5 % (9 kHz at 48 kHz) fails before anything plays, n
 side, never under an output already read under the target), the generator level that gave it (the sensitivity) and the
 gain there. `bound` says what the figure is: `eq` the maximum (`reached` true), `le` at most it (compression, THD
 floor), `ge` more than it (a limit, the input range or a collapsing output stopped the search, THD's floor hid the
-target), `none` no figure (over the target at every level tried, no signal, THD's floor hid the target with no level
+target, THD read over the target near its floor), `none` no figure (over the target at every level tried, no signal, THD's floor hid the target with no level
 read clear under it). A level whose input overloaded is the analyzer's clipping, not the
 device's, and never a side of the crossing; a level whose output fell 3 dB or more under the highest read under the
 target at a lower level (muting, protection, fold-back) is no crossing either, nor are the levels above it. With
@@ -2204,7 +2204,8 @@ search ran with …` (the search crossed the target as it read the levels, the r
 and window, and the run read again with others doesn't); `over the target at every level
 tried` (the summary then gives no figure), `compression`, with `compressedDb`: the search also stops at the first
 level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
-see it), and the figures are then that level's, an upper bound. Each channel by its own fall: the steps carry
+see it), and the figures are then that level's, an upper bound (also where THD's floor hid the target lower down:
+then with `floorDb` and `floorGenDbv` as below, and the check says whether THD passed the target there isn't known). Each channel by its own fall: the steps carry
 `compressed` `{L?, R?}`, the fall in dB of each channel that fell 1 dB or more there (a run kept before this had one
 figure a step, the larger fall, and reads it for both); or `THD floor` (metric THD), with `floorDb` and
 `floorGenDbv`: at the highest level read under the target THD was under its floor (no harmonic clear of the noise, or
@@ -2214,7 +2215,15 @@ the target with ten times its own floor's power taken off (the noise in the harm
 bound, and a check says so; or `THD's floor hid the target`, with `floorDb` and `floorGenDbv`, the same where no level
 read over the target stands that clear of its floor (whatever the stop: the inputs' limit at a level under a floor
 over the target is no lower bound): the figures are the last level's read clear under the target, `bound` `ge`, or
-null with `bound` `none` where none was, and a check says so; or `no signal`, with
+null with `bound` `none` where none was, and a check says so, with how far the search played past that level; `floorStop`
+true where the search stopped climbing there (its stop `thd floor`: THD its floor alone, that floor over the target, at
+a level past the one the floor would have fallen under the target by, from the first level it lay over it, and one 3 dB
+step more, or risen back over the target above a level read clear under it); or `THD near its floor` (metric THD),
+with `nearDb`, `nearGenDbv` and `floorDb`: the level read over the target just above the last one read under it had a
+THD floor over the target or less than 10 dB under it, and its THD doesn't stay over the target with ten times that
+floor's power taken off (noise in the harmonics' bins put a THD 4 dB under the target 1.5 dB over it), so where THD
+passed the target isn't known: the figures are the last level's read under the target, `bound` `ge`, and a check says
+so; or `no signal`, with
 every figure null: the channel read THD+N at or over 0 dB (its fundamental under its own noise) at every level tried
 while another channel read a tone, so it is left out of the search (neither steering it nor its compression check) and
 a check asks whether it is connected and working; `noSignal` lists such channels with the frequencies (as asked for)

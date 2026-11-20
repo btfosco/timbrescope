@@ -253,7 +253,7 @@
   const bandText = (b) => (b ? QA.hzShort(b[0]) + ' – ' + QA.hzShort(b[1]) : '');
   const wtText = (w) => (w && w !== 'None' ? ' · ' + w + '-weighted' : '');
   // A loudspeaker driver's parameters from an Impedance run (its results' ts, app/ts.py), as the Driver tiles: none for a part
-  // with no resonance when nothing about a driver is typed; where something is, a run with none says so. Figures to 3
+  // with no resonance when nothing about a driver is typed; where something is, a run with none read says why. Figures to 3
   // significant figures; Vas, Mms and Cms on an added-mass run, named for the free-air run it is paired with.
   const tsTiles = (ts) => {
     if (!ts) return [];
@@ -265,7 +265,7 @@
       return r >= 1e6 ? [s3(r / 1e6), 'MΩ'] : r >= 1000 ? [s3(r / 1000), 'kΩ'] : r >= 1 ? [s3(r), 'Ω'] : [s3(r * 1000), 'mΩ'];
     };
     const one = (label, v, unit, sub) => row(label, v, unit, sub || '');
-    if (!ts.found) return [tile('Driver', 'ts', [one('fs', DASH, '', 'no resonance in this range')], ts.why || '')];
+    if (!ts.found) return [tile('Driver', 'ts', [one('fs', DASH, '', 'not read')], ts.why || '')];   // why: no resonance, or a refusal
     const kHz = ts.fs >= 1000, mass = ts.massG ? s3(ts.massG) + ' g' : '';
     const out = [
       tile('Driver: fs', 'ts', [one('fs', s3(kHz ? ts.fs / 1000 : ts.fs), kHz ? 'kHz' : 'Hz', 'f1 ' + QA.hzShort(ts.f1) + ' · f2 ' + QA.hzShort(ts.f2))],
