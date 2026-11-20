@@ -341,7 +341,7 @@ class Session:
                 "verdict": _listed_verdict(verdict, settings), "limitsOn": _limits_on(verdict, settings), "wiring": _wiring_text(settings),
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", ""),
                 "importedFrom": origin}
-        info.update({k: rec[k] for k in ("live", "sequence", "nest", "load", "repeat", "name", "note", "flags") if rec.get(k)})
+        info.update({k: rec[k] for k in ("live", "sequence", "nest", "load", "repeat", "name", "note", "flags", "annotations") if rec.get(k)})
         self.data["runs"].append(info)
         self.save()
         return info
