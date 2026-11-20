@@ -124,10 +124,12 @@ def corner_from_tilt(tilt: float, f: float) -> float:
     return f / math.pi * tilt / (1.0 - 0.1 * tilt)
 
 
-def exp_fit(tt: np.ndarray, yy: np.ndarray, half: int) -> Optional[Tuple[float, float, float]]:
+def exp_fit(tt: np.ndarray, yy: np.ndarray, half: int, sign: int = 1) -> Optional[Tuple[float, float, float]]:
     """(A, c, tau in samples) of c + A exp(-(t - t0) / tau) through the flat top's points: tau from a grid, A and c by
     least squares at each. A drooping top is an exponential (a coupling capacitor discharging), and read against a
-    straight line its convex curve showed as overshoot (5.6 % for a 5 Hz corner under a 20 Hz square)."""
+    straight line its convex curve showed as overshoot (5.6 % for a 5 Hz corner under a 20 Hz square). `sign` is the
+    sign A must have: +1 for a droop, -1 for a top that rises towards a higher level (a bass shelf's boost is one);
+    None when the best fit has the other sign."""
     tt = np.asarray(tt, dtype=float)
     yy = np.asarray(yy, dtype=float)
     if len(tt) < 8:
@@ -137,14 +139,16 @@ def exp_fit(tt: np.ndarray, yy: np.ndarray, half: int) -> Optional[Tuple[float, 
         B = np.stack([e, np.ones_like(e)], axis=1)
         coef, *_ = np.linalg.lstsq(B, yy, rcond=None)
         return float(coef[0]), float(coef[1]), float(tau), float(np.sum((yy - B @ coef) ** 2))
-    grid = np.geomspace(0.5 * half, 400 * half, 64)         # a droop: slower than the half period (faster is ringing or settling)
+    # a droop: slower than the half period (faster is ringing or settling); a rise may be faster (a bass shelf's corner
+    # near the square's frequency rises with a time constant of a third of the half period)
+    grid = np.geomspace((0.5 if sign > 0 else 0.1) * half, 400 * half, 64)
     best = min((at(tau) for tau in grid), key=lambda b: b[3])
     for _ in range(3):                                      # then finer, about the best
         step = (grid[1] / grid[0]) ** (1 / 8)
         grid = best[2] * step ** np.arange(-8, 9)
         best = min((at(tau) for tau in grid), key=lambda b: b[3])
-    if best[0] <= 0:
-        return None                                         # not a droop
+    if best[0] * sign <= 0:
+        return None                                         # not a droop (or, with sign -1, not a rise)
     return best[:3]
 
 
@@ -183,23 +187,26 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
 
     def curves(p_hi, p_lo, amp, start):
         """The flat tops as functions of time, (top(t), bottom(t)) with the bottom's t unwrapped as lo_t: their lines,
-        or, where the line's tilt says the tops droop, the exponentials fitted to them from `start` (a coupling
-        capacitor's sag is one: past the fitted part the line drifts off it by more than SETTLE at a large tilt, and an
-        edge's levels taken off the line came out a few % short)."""
+        or, where the line's tilt says the tops droop or rise, the exponentials fitted to them from `start` (a coupling
+        capacitor's sag is one, a bass shelf's rise another: past the fitted part the line drifts off it by more than
+        SETTLE at a large tilt, so the top read as unsettled, and an edge's levels taken off the line came out a few %
+        short, or for a rising top so far over that the rise itself was read as the edge)."""
         line = (lambda tt: np.polyval(p_hi, tt), lambda tt: np.polyval(p_lo, tt))
-        if (p_lo[0] - p_hi[0]) * half / amp < TILT_MEANINGFUL:
+        tilt = (p_lo[0] - p_hi[0]) * half / amp
+        if abs(tilt) < TILT_MEANINGFUL:
             return line
+        sign = 1 if tilt > 0 else -1
         hs = np.arange(e1 + int(start * half), e1 + int(FIT_END * half))
         ls = np.arange(e2 + int(start * half), e2 + int(FIT_END * half))
-        fh = exp_fit(hs, y[hs], half)
-        fl_ = exp_fit(ls, -y[ls % M], half)                     # the bottom droops upward: fitted upside down
+        fh = exp_fit(hs, y[hs], half, sign)
+        fl_ = exp_fit(ls, -y[ls % M], half, sign)               # the bottom mirrors the top: fitted upside down
         if fh is None or fl_ is None:
             return line
         return (lambda tt: fh[1] + fh[0] * np.exp(-(np.asarray(tt, dtype=float) - hs[0]) / fh[2]),
                 lambda tt: -(fl_[1] + fl_[0] * np.exp(-(np.asarray(tt, dtype=float) - ls[0]) / fl_[2])))
 
     def edge_levels(c, rising):
-        """The tops where an edge leaves and meets them, (lo, hi): a drooping top's level at the edge, not its middle."""
+        """The tops where an edge leaves and meets them, (lo, hi): a drooping or rising top's level at the edge, not its middle."""
         at = e1 if rising else e2
         return float(c[1](at + M if rising else at)), float(c[0](at))
 
