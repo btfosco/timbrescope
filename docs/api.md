@@ -2309,7 +2309,10 @@ pass kept. It runs on its own, not in a sequence, and the hookup is withdrawn af
 `POST /api/v1/repeat {measurement}` starts a job of kind `repeat` that runs the measurement again and again;
 each pass replaces what `GET /api/v1/results/{measurement}` returns (with `runId` null while it repeats) and raises the
 job's `cycle`; settings changed between passes apply to the next. `POST /api/v1/jobs/{id}/cancel` ends it with state
-`done`, and the last pass is saved as a run (its record carries `repeat`, the number of passes). Not for `thd` and
+`done`, and the last pass is saved as a run (its record carries `repeat`, the number of passes). A repeat that ends
+`failed` or `cancelled` (a later pass failing, the hookup changed or withdrawn) keeps its last full pass the same way:
+the job keeps its state and error, and `runIds` holds the run. If no pass is kept, the run on show before the repeat is
+put back on show. Not for `thd` and
 `noise` (they have live mode), `zout` and `cmrr` (they wait for the bench) or `trend`, `pop` and `wf` (they run for a set
 time).
 
