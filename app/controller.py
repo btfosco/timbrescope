@@ -2454,9 +2454,27 @@ class Controller:
             raise ApiError(400, "not_repeatable", f"{ST.TITLES.get(meas, meas)} {why}: Repeat is for " + ", ".join(self.REPEATABLE) + ".")
         return self._start_job("repeat", [meas], show)
 
+    def _keep_repeat_pass(self, job: Job, m: str, last: tuple) -> None:
+        """A Repeat's last full pass kept as a run and put on show (with the lock held): on its normal end and when a
+        later pass fails or is cut off, so the window never holds a pass that is not a run."""
+        snap, raw, results = last
+        # a pass a cancel cut short (a sweep kept as far as it got) has no verdict
+        verdict = None if raw.meta.get("cancelled") else _graded(m, results, snap["limits"], snap.get("moreLimits"))
+        info = self.session.add_run(m, snap, raw, results, verdict, {"analyzer": raw.meta["analyzer"], "repeat": job.cycle})
+        self.current[m] = info["id"]
+        self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, info["id"])) if self._analysis_differs(m, snap) else results
+        job.run_ids.append(info["id"])
+        job.results.append({"measurement": m, "runId": info["id"], "summary": results.get("summary"), "verdict": verdict,
+                            "checks": results.get("checks", [])})
+        self._log("run", f"{ST.TITLES[m]}, the last of {job.cycle} passes: {results.get('summary', '')}", run=info["id"],
+                  verdict=None if verdict is None else verdict["pass"])
+        self._log_retakes(job, m, results, info["id"])
+
     def _repeat_main(self, job: Job) -> None:
         qa, m = self.qa, job.measurements[0]
         last = None
+        with self.lock:
+            shown = self.current[m]                  # the run on show before: back on show if no pass is kept
         try:
             while not job.cancel.is_set():
                 with self.lock:
@@ -2519,23 +2537,19 @@ class Controller:
                     break
             with self.lock:
                 if last is not None:                     # the last pass is kept
-                    snap, raw, results = last
-                    # a pass a cancel cut short (a sweep kept as far as it got) has no verdict
-                    verdict = None if raw.meta.get("cancelled") else _graded(m, results, snap["limits"], snap.get("moreLimits"))
-                    info = self.session.add_run(m, snap, raw, results, verdict, {"analyzer": raw.meta["analyzer"], "repeat": job.cycle})
-                    self.current[m] = info["id"]
-                    self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, info["id"])) if self._analysis_differs(m, snap) else results
-                    job.run_ids.append(info["id"])
-                    job.results.append({"measurement": m, "runId": info["id"], "summary": results.get("summary"), "verdict": verdict,
-                                        "checks": results.get("checks", [])})
-                    self._log("run", f"{ST.TITLES[m]}, the last of {job.cycle} passes: {results.get('summary', '')}", run=info["id"],
-                              verdict=None if verdict is None else verdict["pass"])
-                    self._log_retakes(job, m, results, info["id"])
+                    keep, last = last, None              # tried once: a failure here is not tried again below
+                    self._keep_repeat_pass(job, m, keep)
                 job.state = "cancelled" if job.cancel_why else "done"      # Stop ends a repeat as done; the hookup withdrawn doesn't
                 if job.cancel_why:
                     self._log("job", f"Cancelled: {job.cancel_why}", job=job.id)
         except Exception as e:
             with self.lock:
+                if last is not None:                     # a later pass failed or was cut off: the last full pass is kept
+                    try:
+                        self._keep_repeat_pass(job, m, last)
+                    except Exception:
+                        self._log("error", f"{ST.TITLES[m]}: the last full pass of the Repeat couldn't be kept", job=job.id,
+                                  trace=traceback.format_exc(limit=6))
                 if job.cancel.is_set() and job.cancel_why:   # stopped from outside mid-play (the hookup withdrawn)
                     job.state = "cancelled"
                     self._log("job", f"Cancelled: {job.cancel_why}", job=job.id)
@@ -2551,6 +2565,10 @@ class Controller:
                 pass
         finally:
             with self.lock:
+                if not job.run_ids and self.current[m] is None and self._results[m] is not None:
+                    # no pass kept: no result without a run stays on show; the run before is analysed again as now set
+                    held = self.session is not None and any(r["id"] == shown for r in self.session.runs)
+                    self.current[m], self._results[m] = (shown if held else None), None
                 if self.qa is qa and qa is not None and qa.connected:
                     self._driver_from(qa)              # a change made while it ran reaches the driver now
                 job.finished = _now()
