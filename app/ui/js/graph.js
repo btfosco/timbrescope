@@ -528,7 +528,7 @@
   // faint; the floor grey.
   function sweepHarmModel(res) {
     const H = res.graph.harm || {};
-    const chans = ['L', 'R'].filter((c) => H[c] && chOn(c));
+    const chans = ['L', 'R'].filter((c) => H[c] && H[c].f && H[c].f.length && chOn(c));      // a channel with no point read has no axis to give
     if (!chans.length) return null;
     const f = H[chans[0]].f;
     const vals = [];
@@ -1727,6 +1727,8 @@
     if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
     if (QA.isThd(page) && S.view === 'Spectrogram') return res.graph && res.graph.spectrogram ? spectroModel(res) : null;
     if (QA.isThd(page) || page === 'noise') return own(spectrumModel(page, res, S, ovs));
+    // no point of the response kept (a calibration the run doesn't reach): no frequency view; needs() says why
+    if (page === 'fr' && res.nothingRead && FR_FREQ_VIEWS.indexOf(S.view) >= 0) return null;
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr' && S.view === 'Burst decay') return res.graph.burst ? csdModel(res, true) : null;
@@ -1750,6 +1752,7 @@
     return own(steppedModel(page, res, S, ovs));
   }
   const own = (M) => { if (M) M.ownOverlays = true; return M; };       // this model drew its overlays itself
+  const FR_FREQ_VIEWS = ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Harmonics', 'Nyquist', 'Nichols', 'Coherence'];
 
   // -- drawing ------------------------------------------------------------------------------------------------------------------
   let lastKey = null, M = null, box = { w: 0, h: 0 };
@@ -2174,6 +2177,8 @@
   // What a view needs that the run on show doesn't have
   function needs(page) {
     const v = (QA.settings()[page] || {}).view;
+    const frRes = page === 'fr' && QA.S.results.fr && QA.S.results.fr.results;
+    if (frRes && frRes.nothingRead && FR_FREQ_VIEWS.indexOf(v) >= 0) return frRes.nothingRead + '.';
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method, or two or more log sweeps to compare: set either under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';

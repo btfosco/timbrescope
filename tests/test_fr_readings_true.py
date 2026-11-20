@@ -876,3 +876,89 @@ def test_a_sweep_starting_below_the_calibration_shows_nothing_below_it():
     gain = np.array(r["graph"]["L"]["gain"])
     assert np.max(np.abs(gain - 20 * np.log10(np.abs(dev(f))))) < 0.01
     assert any(c["level"] == "warn" and "calibration covers" in c["text"] for c in r["checks"])
+
+
+def _late_left(ref):
+    """A flat device on IN L, 200 ms late (longer than the sweep's tail), IN R on time: the right input as the
+    reference listens at the device's input, or the pair is a stereo device whose channels differ in delay."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=False)
+    flat = lambda f: np.ones_like(f, dtype=complex)  # noqa: E731
+    fake.dut_out = PerChannel(Filter(flat, delay_s=0.2), Filter(flat))
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"fr": {"level": -10.0, "range": 6, "norm": "Absolute", "ref": ref}})
+    return E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+
+
+@pytest.mark.parametrize("ref", ["Right input", "Generator"])
+def test_a_late_left_input_keeps_l_over_r_and_the_match_below_the_cut(ref):
+    """response-06-b11-2: the late device's cut left IN L with fewer points than IN R, and L over R was refused with a
+    check asking whether IN R was on the device's input (it was), and the pair's match went silently. Both are formed
+    where both inputs were read: below the cut, the flat device reads flat and the pair matches."""
+    r = _late_left(ref)
+    assert not any("same frequencies" in k["text"] or "Is IN R on" in k["text"] for k in r["checks"])
+    assert any("silence after the sweep" in k["text"] for k in r["checks"])
+    m = r["match"]
+    assert m is not None and abs(m["at1kDb"]) < 0.01 and m["bandDevDb"] < 0.01 and m["bandMaxAt"] < 13000.0
+    if ref == "Right input":
+        L = r["channels"]["L"]
+        assert r["reference"] == "Right input" and r["referenceMissing"] is None and L["readOf"] == "L over R"
+        assert abs(L["gain1k"]) < 0.01 and abs(L["extraDelayUs"] - 200000.0) < 5 and r["summary"].endswith(", L over R")
+        rel = r["graph"]["rel"]
+        assert len(rel["f"]) == len(r["graph"]["L"]["f"]) and max(rel["f"]) < 13000.0 and max(abs(v) for v in rel["gain"]) < 0.01
+
+
+@pytest.mark.parametrize("ref", ["Generator", "Right input"])
+def test_a_calibration_the_run_does_not_reach_reads_nothing_and_says_why(ref):
+    """gate-b11-n1, response-07-b11-1: a calibration of 20 - 200 Hz against a run of 1 - 20 kHz leaves no point. The
+    harmonics view raised IndexError, the summary named 20 Hz - 20 kHz, and with the right input as the reference a
+    'bad' check said IN R wasn't read and asked about the wiring. Now the summary says nothing was read and why, no band
+    is named, the wiring isn't questioned, and every view draws its reason or the impulse response."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from app import plots
+    path = lambda f: 0.5 * np.ones_like(np.asarray(f, float), dtype=complex)  # noqa: E731
+    dev = lambda f: 4.0 / (1 + 1j * np.asarray(f, float) / 10000.0)  # noqa: E731
+    cal, r = _path_then_device(48000, {"start": 20.0, "stop": 200.0}, {"start": 1000.0, "stop": 20000.0, "ref": ref}, path, dev)
+    assert all(not r["graph"][c]["f"] for c in "LR")
+    assert r["summary"].startswith("Nothing read: the calibration covers 21.4 Hz") and "20 Hz – 20 kHz" not in r["summary"]
+    assert r["nothingRead"] == r["summary"].split(" · ")[0]
+    assert not any(k["level"] == "bad" for k in r["checks"]), r["checks"]
+    assert not any("outside the sweep" in k["text"] for k in r["checks"])
+    assert any("calibration covers" in k["text"] for k in r["checks"])
+    s = ST.validate_patch(ST.defaults(), {"fr": {"ref": ref}})
+    for view in plots.VIEWS["fr"]:
+        fig, ax = plt.subplots()
+        try:
+            plots.draw(ax, "fr", r, s, view)
+            said = " ".join(t.get_text() for t in ax.texts)
+        finally:
+            plt.close(fig)
+        if view in ("gain", "phase", "bode", "gd", "pd", "harmonics", "nyquist", "nichols", "coherence"):
+            assert "Nothing read: the calibration covers" in said, view
+    readings_rows("fr", r, s["fr"])
+
+
+def test_a_calibration_of_the_left_input_alone_still_reads_l_over_r():
+    """response-07-b11-1: a calibration holding L only trims IN L to its span and leaves IN R whole; with the right
+    input as the reference, L over R was refused ('weren't read at the same frequencies ... Is IN R on the device's
+    input?') and the match went. Both are formed where both inputs were read."""
+    path = lambda f: 0.5 * np.ones_like(np.asarray(f, float), dtype=complex)  # noqa: E731
+    dev = lambda f: 4.0 / (1 + 1j * np.asarray(f, float) / 10000.0)  # noqa: E731
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=True)
+    fake.dut_out = PerChannel(Filter(path), Filter(path))
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"fr": {"level": -10.0, "range": "Auto", "start": 20.0, "stop": 10000.0}})
+    cal = _cal_from(qa, s)
+    del cal["R"]
+    fake.dut_out = PerChannel(Filter(lambda f: path(f) * dev(f)), Filter(path))
+    s = ST.validate_patch(ST.defaults(), {"fr": {"level": -10.0, "range": "Auto", "cal": "On", "norm": "Absolute", "ref": "Right input"}})
+    s["frCorrection"] = {"cal": cal}
+    r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+    assert len(r["graph"]["L"]["f"]) < len(r["graph"]["R"]["f"])
+    assert r["referenceMissing"] is None and r["channels"]["L"]["readOf"] == "L over R" and r["match"] is not None
+    assert not any("same frequencies" in k["text"] or "Is IN R on" in k["text"] for k in r["checks"])
