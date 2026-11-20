@@ -286,3 +286,23 @@ def test_a_line_left_in_leaves_no_noise_and_td_n_from_the_gaps(f):
     assert texts and "the noise with the tones playing and TD+N with the hum left out aren't given" in texts[0], texts
     o = _run(_loop([(f, 1e-4)]), level=-10.0, mtExtra="Off", mtHum="Left out")
     assert o["channels"]["L"]["imd"] is None and o["channels"]["L"]["noise"] is None
+
+
+@pytest.mark.parametrize("f", [61.6, 50.0])
+def test_a_line_left_on_a_tone_s_bin_gives_no_td_n_with_the_hum(f):
+    """imd-f09-b9-1-again: on 32k a -80 dBV line at 61.6 Hz (or 50 Hz) on 60 Hz mains can't be taken out and lies within
+    half a bin of a tone: its power falls in the tone's bin, not the gaps, and TD+N 'with the hum, read from the gaps as
+    they are' read -81.7 dB (-73.8) where the line alone is about -61, passing a -70 dB limit. That TD+N isn't given, the
+    run isn't graded on it, and the check says why; a line left in the gaps (64 Hz) is still read from them."""
+    r = _run(_loop([(f, 1e-4)]), level=-10.0, mtExtra="Off", fft=32768)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["humLeft"] and ch["humOnTone"]
+        assert ch["imd"] is None and ch["imdHum"] is None and ch["imdNoHum"] is None
+    assert E.verdict("imd", r, {"imd": -70.0}) is None
+    assert any("TD+N with the hum isn't given either: the line lies on or beside a tone's bin, so the gaps don't hold it." in c["text"]
+               and "read from the gaps as they are" not in c["text"] for c in r["checks"])
+    ok = _run(_loop([(64.0, 1e-4)]), level=-10.0, mtExtra="Off", fft=32768)
+    L = ok["channels"]["L"]
+    assert L["humLeft"] and not L["humOnTone"] and L["imd"] is not None
+    assert abs(L["imd"] - (-80.0 - L["rms"])) < 1.5, (L["imd"], L["rms"])
