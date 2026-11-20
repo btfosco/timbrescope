@@ -909,6 +909,38 @@ def test_a_late_left_input_keeps_l_over_r_and_the_match_below_the_cut(ref):
         assert len(rel["f"]) == len(r["graph"]["L"]["f"]) and max(rel["f"]) < 13000.0 and max(abs(v) for v in rel["gain"]) < 0.01
 
 
+@pytest.mark.parametrize("ref", ["Generator", "Right input"])
+def test_a_calibration_the_run_does_not_reach_reads_nothing_and_says_why(ref):
+    """gate-b11-n1, response-07-b11-1: a calibration of 20 - 200 Hz against a run of 1 - 20 kHz leaves no point. The
+    harmonics view raised IndexError, the summary named 20 Hz - 20 kHz, and with the right input as the reference a
+    'bad' check said IN R wasn't read and asked about the wiring. Now the summary says nothing was read and why, no band
+    is named, the wiring isn't questioned, and every view draws its reason or the impulse response."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from app import plots
+    path = lambda f: 0.5 * np.ones_like(np.asarray(f, float), dtype=complex)  # noqa: E731
+    dev = lambda f: 4.0 / (1 + 1j * np.asarray(f, float) / 10000.0)  # noqa: E731
+    cal, r = _path_then_device(48000, {"start": 20.0, "stop": 200.0}, {"start": 1000.0, "stop": 20000.0, "ref": ref}, path, dev)
+    assert all(not r["graph"][c]["f"] for c in "LR")
+    assert r["summary"].startswith("Nothing read: the calibration covers 21.4 Hz") and "20 Hz – 20 kHz" not in r["summary"]
+    assert r["nothingRead"] == r["summary"].split(" · ")[0]
+    assert not any(k["level"] == "bad" for k in r["checks"]), r["checks"]
+    assert not any("outside the sweep" in k["text"] for k in r["checks"])
+    assert any("calibration covers" in k["text"] for k in r["checks"])
+    s = ST.validate_patch(ST.defaults(), {"fr": {"ref": ref}})
+    for view in plots.VIEWS["fr"]:
+        fig, ax = plt.subplots()
+        try:
+            plots.draw(ax, "fr", r, s, view)
+            said = " ".join(t.get_text() for t in ax.texts)
+        finally:
+            plt.close(fig)
+        if view in ("gain", "phase", "bode", "gd", "pd", "harmonics", "nyquist", "nichols", "coherence"):
+            assert "Nothing read: the calibration covers" in said, view
+    readings_rows("fr", r, s["fr"])
+
+
 def test_a_calibration_of_the_left_input_alone_still_reads_l_over_r():
     """response-07-b11-1: a calibration holding L only trims IN L to its span and leaves IN R whole; with the right
     input as the reference, L over R was refused ('weren't read at the same frequencies ... Is IN R on the device's

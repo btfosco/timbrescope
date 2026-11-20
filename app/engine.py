@@ -5305,6 +5305,17 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             for c in "LR":                              # a flatness over what the stop left is not the band's: none given, nor a verdict
                 chans[c]["flatMin"] = chans[c]["flatMax"] = None
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in judged if chans[c]["flatMin"] is not None]
+    # no point of the response kept (a calibration whose span the run doesn't reach, every tone clipped): the summary
+    # names no band, and the graphs say why in place of a drawing
+    nothing_read = None
+    if not any(len(read[c]["f"]) for c in judged) and not stop_cut:
+        if cal_emptied and cal and len(cal.get("f") or []) >= 2:
+            nothing_read = (f"Nothing read: the calibration covers {_span_words([float(cal['f'][0]), float(cal['f'][-1])])}, "
+                            "and no frequency of this run lies within it")
+        elif stepped and steps and all(st.get("overloaded") for st in steps):
+            nothing_read = "Nothing read: every tone clipped the input"
+        else:
+            nothing_read = "Nothing read: no point of the response was kept"
     spans = [chans[c]["flatSpan"] for c in judged if chans[c].get("flatSpan")]
     flat_span = [max(x[0] for x in spans), min(x[1] for x in spans)] if spans else [20.0, 20000.0]
     unheard = {c: _interp(per[c]["f"], per[c]["gain"], 1000.0) for c in reads if c in heard and not heard[c]}
@@ -5379,7 +5390,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": "Correction is on but no curve is imported."})
     elif corrected.get("curveCancelled"):
         checks.append({"level": "warn", "text": "The correction curve, on both inputs, cancels in L over R: set it to the input whose path it belongs to."})
-    if all(chans[c]["gainRef"] is None for c in played):
+    if all(chans[c]["gainRef"] is None for c in played) and not (nothing_read and cal_emptied):
         asked = []
         if stopped:                                     # the tones asked for, not those kept, say whether it was inside
             try:
@@ -5412,9 +5423,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
             "referenceMissing": ref_missing,                # why the right input, chosen as the reference, couldn't be: a check says so
             "flatSpan": flat_span,                          # the part of 20 Hz - 20 kHz the flatness read: the sweep may not reach its ends
-            "summary": (f"Stopped after {stop_cut['n']} point{'' if stop_cut['n'] == 1 else 's'}: no flatness" if stop_cut else
+            "nothingRead": nothing_read,                    # why the response holds no point (the summary says it): None when it holds some
+            "summary": (f"Stopped after {stop_cut['n']} point{'' if stop_cut['n'] == 1 else 's'}: no flatness" if stop_cut else nothing_read if nothing_read else
                         ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span))
-            + (", L over R" if rel_ref else "")
+            + (", L over R" if rel_ref and not nothing_read else "")
             + (f" · stopped early after the {_span_words([max(read[judged[0]]['f']), 0]).split(' – ')[0]} tone" if stopped and not stop_cut and len(read[judged[0]]["f"]) else "")
             + proof_note(meta),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
