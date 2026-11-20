@@ -3874,6 +3874,8 @@ def acquire_fr(ctx: Ctx) -> Raw:
     return Raw("fr", fs, arrays,
                dict({"method": g["method"], "f1": f1, "f2": f2, "dbv": dbv, "channels": chans, "input_range": qa.input_range,
                      "noise": g["noise"] if g["method"] == "Noise" else None, "nfft": int(g["nfft"]) if g["method"] == "Noise" else None,
+                     "navg": int(g["navg"]) if g["method"] == "Noise" else None,
+                     "fade_s": float(g["fade"]) / 1000.0 if g["method"] == "Chirp" else None,
                      "periodic": periodic,
                      "output_range": qa.output_range, "overloaded": over, "out_wiring": w["out"],
                      "in_wiring": w["in"], "emph": g.get("emph", "None") if g["method"] == "Chirp" else "None",
@@ -4804,6 +4806,37 @@ def _input_heard(raw: Raw, c: str, p: dict, steps: Optional[List[dict]] = None) 
     return rms <= 0.0 or 20 * math.log10(abs(h[k]) / rms) >= HEARD_IR_CLEAR_DB
 
 
+SWEEP_CUT_RIPPLE = 16.0     # how long before a log sweep's record ends its cut ripples a band of 1/96 octave by 0.01 dB
+                            # or more: this over the square root of the sweep's rate there (Hz/s) is the time, in s
+
+
+def _sweep_late_cut(meta: dict, fitted: Optional[float], stim_len: int, fs: int, per_octave: int, fade_s: float) -> Optional[dict]:
+    """Where a log sweep's record ended for a device that answers `fitted` frames after the generator (the analyzer's
+    own delay in it): the sweep (signals.log_sweep) is followed by SWEEP_MARGIN silent frames, and the part of it that
+    reaches the input after the record's last frame isn't recorded. None where it all was; else {"hz": the frequency
+    the curve is kept below, "frames": the delay}. The record's hard end ripples the response below where the sweep
+    then was, over a time that shrinks as the sweep's rate grows (a flat device 500 ms late at 48 kHz: 1.8 dB at 6 kHz,
+    0.05 dB at 4.4 kHz, read with no smoothing), less after smoothing and less in the sweep's fade, where it played
+    softer: the curve is kept below that, and a band's width below that again."""
+    if fitted is None or not np.isfinite(fitted):
+        return None
+    length = stim_len - 2 * SWEEP_MARGIN
+    f1, f2 = float(meta["f1"]), float(meta["f2"])
+    if length <= 0 or not 0 < f1 < f2:
+        return None
+    t_end = length + SWEEP_MARGIN - float(fitted)        # the sweep's frame the record's last one heard
+    if t_end >= length:
+        return None
+    t_end = max(t_end, 0.0)
+    k, dur = math.log(f2 / f1), length / fs
+    at = f1 * math.exp(k * t_end / length)                # where the sweep was
+    m = min(int(fade_s * fs), length // 2)
+    soft = 0.5 - 0.5 * math.cos(math.pi * (length - t_end) / m) if 0 < m and length - t_end < m else 1.0
+    ripple = SWEEP_CUT_RIPPLE * math.sqrt(per_octave / 96.0) / math.sqrt(at * k / dur) * soft
+    hz = at * math.exp(-k * ripple / dur) / 2 ** (1.0 / per_octave)
+    return {"hz": hz, "frames": float(fitted)}
+
+
 def analyse_fr(raw: Raw, s: dict) -> dict:
     g = s["fr"]
     fs, meta = raw.fs, raw.meta
@@ -4814,6 +4847,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     # the right input as the reference listens at the device's input whether or not its own output played: it is read
     reads = played + ("R" if g.get("ref") == "Right input" and "R" not in played else "")
     steps = None
+    sweep_late = {}                     # a log sweep's inputs whose device answered the sweep's top after the record ended
     if stepped:
         steps = analyse_steps(raw, {"win": "Hann", "band": "10-24k", "weight": "None"}, "fr", read=reads)
         # a tone that overloaded the input reads the analyzer's clipping, not the device: no point of the curve (a check
@@ -4834,7 +4868,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 fr = M.noise_response(stim, raw.arrays[c].astype(float), fs, int(meta["nfft"]), lo, hi, n_oct,
                                       delay_frames=loop_delay(raw) or 0.0)
             per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames,
-                      "fitted": fr.fitted_delay_frames if np.isfinite(fr.fitted_delay_frames) else None, "gated": False, "coh": fr.coherence.tolist()}
+                      "fitted": fr.fitted_delay_frames if np.isfinite(fr.fitted_delay_frames) else None, "gated": False, "coh": fr.coherence.tolist(),
+                      "averages": fr.averages}
     else:
         n_oct = SMOOTH_PER_OCTAVE[g["smooth"]]
         lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
@@ -4866,6 +4901,22 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                     gp = (np.asarray(gp) - 360.0 * np.asarray(gf) * (z - d0) / fs + 180.0) % 360.0 - 180.0
                     per[c].update(f=gf.tolist(), gain=gg.tolist(), phase=gp.tolist(), fitted=z + gown)
                     gate = {"ms": float(g["gateMs"]), "lowHz": num(float(gf[0]), 3)}
+        # the sweep's tail holds SWEEP_MARGIN silent frames: a device later than that (the analyzer's own delay counted
+        # in) answered the top of the sweep after the recording stopped, and what the curve shows there is the cut, not
+        # the device (a flat device 200 ms late read -3 dB at 14.3 kHz). The bands from a little below where the sweep
+        # was at the record's end (_sweep_late_cut) are left out, and a check says so
+        for c in reads:
+            late = _sweep_late_cut(meta, per[c].get("fitted"), len(stim), fs, n_oct,
+                                   float(meta["fade_s"]) if meta.get("fade_s") is not None else float(g.get("fade") or 0) / 1000.0)
+            if late is None or not _input_heard(raw, c, per[c]):
+                continue
+            keep = [i for i, x in enumerate(per[c]["f"]) if x < late["hz"]]
+            if len(keep) == len(per[c]["f"]):
+                continue
+            for key in ("f", "gain", "phase", "coh"):
+                if per[c].get(key) is not None:
+                    per[c][key] = [per[c][key][i] for i in keep]
+            sweep_late[c] = late
     # a stored loopback calibration and a correction curve from a file, each taken out of the response
     fc = s.get("frCorrection") or {}
     corrected = {"cal": None, "curve": None}
@@ -5178,6 +5229,25 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"{which} left out of the flatness, the verdict and the curve: what it reads is the "
                                                 "analyzer's input clipping, not the device. A higher input range reads it."})
     checks += proof_checks(meta, meas="fr")
+    said = {}
+    for c, late in sweep_late.items():                # a device later than the sweep's tail: its top wasn't recorded
+        own_ms = (late["frames"] - (loop_delay(raw) or 0.0)) / fs * 1000
+        said.setdefault((W.sig(own_ms), W.hz(late["hz"])), []).append(c)
+    for (own, top), cs in said.items():
+        checks.append({"level": "bad", "text": f"{' and '.join('IN ' + c for c in cs)}: the device's delay, {own} ms, with the analyzer's own, is "
+                                               f"longer than the silence after the sweep ({W.sig(SWEEP_MARGIN / fs * 1000)} ms at {W.sig(fs / 1000)} kHz): "
+                                               f"the top of its response arrived after the recording stopped, and the curve is left out above {top}."})
+    if meta["method"] == "Noise":                     # a device so late that the record holds fewer blocks than asked
+        asked = meta.get("navg") or (len(raw.arrays["stim"]) if meta.get("periodic") else None)
+        said = {}
+        for c in played:
+            got = per[c].get("averages")
+            if asked and got is not None and got < asked and heard.get(c, True) and per[c].get("fitted") is not None:
+                own_ms = (per[c]["fitted"] - (loop_delay(raw) or 0.0)) / fs * 1000
+                said.setdefault((W.sig(own_ms), got), []).append(c)
+        for (own, got), cs in said.items():
+            checks.append({"level": "warn", "text": f"{' and '.join('IN ' + c for c in cs)}: a device this late ({own} ms) leaves {got} of the {asked} "
+                                                    "averages in the record: the rest of its response arrived after the recording stopped."})
     if stepped:                                     # where the tones are too far apart to follow the phase between them
         def _hzw(x):
             return f"{x / 1000:.3g} kHz" if x >= 1000 else f"{x:.3g} Hz"
