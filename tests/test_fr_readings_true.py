@@ -652,7 +652,7 @@ def test_a_stepped_response_whose_first_tone_clips_says_it_stopped_and_keeps_no_
     assert any(c["level"] == "bad" and "clipped" in c["text"] for c in r["checks"])
     codes = {f["code"] for f in E.run_flags("fr", r)}
     assert {"stopped", "clipped"} <= codes
-    assert r["summary"].endswith("· stopped early")
+    assert r["summary"] == "Stopped after 0 points: no flatness"          # nothing read, so no flatness
 
 
 def test_a_stepped_response_clipping_part_way_leaves_the_clipped_tone_out_and_names_it():
@@ -675,5 +675,63 @@ def test_a_stepped_response_cancelled_part_way_says_so_in_its_summary():
     raw, r = _stepped(lambda f: np.ones(len(np.asarray(f)), dtype=complex), after=22, level=-10.0)
     assert r["stopped"].startswith("cancelled before step") and not r["overloaded"]
     assert "stopped" in {f["code"] for f in E.run_flags("fr", r)}
-    assert r["summary"].endswith("· stopped early")
+    assert r["summary"].startswith("Stopped after") and r["summary"].endswith("points: no flatness")   # short of the top asked for
     assert not any("outside the sweep" in c["text"] for c in r["checks"])
+
+
+def _stepped_ctl(tmp_path, fake, **session):
+    """A demo controller on the given simulated analyzer, its hookup confirmed, a stepped response asked for (points ISO)."""
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(str(tmp_path / "p"), config_dir=str(tmp_path / "cfg")), demo=True, fake_realtime=False, fake_factory=lambda: fake)
+    c.new_project("P")
+    c.patch_settings({"analyzer": {"settle": 0.1}, "session": session, "fr": {"level": -6.0, "method": "Stepped", "ppo": "ISO", "range": "Auto"}})
+    c.connect()
+    info = c.hookup_info()
+    if not info["confirmed"]:
+        c.confirm_hookup([True] * len(info["checks"]), by="test")
+    return c
+
+
+def test_a_stepped_sweep_its_level_stop_ended_says_so_and_gives_no_flatness(tmp_path):
+    """safety2-13: a 20 dB amplifier into 8 ohm rated 1 W at -6 dBV: the level stop ends the sweep after its first tone.
+    It said 'Flat within ±— dB' over the band with no word of the stop, and blamed the reference being outside the sweep."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False)
+    c = _stepped_ctl(tmp_path, fake, dut="device", device="Amp", load=8.0, loadWatts=1.0)
+    try:
+        assert c.wait_job(c.run("fr")["id"], 180)["state"] == "done"
+        out = c.results("fr")
+        res = out["results"]
+        assert isinstance(res["stopped"], str) and res["stopReason"] == "level"
+        texts = [k["text"] for k in res["checks"]]
+        assert any(k["level"] == "warn" and k["text"].startswith("The sweep stopped early") and "no flatness is given" in k["text"] for k in res["checks"])
+        assert not any("outside the sweep" in t for t in texts)
+        assert res["summary"].startswith("Stopped after 1 point: no flatness") and "Flat within" not in out["headline"]["text"]
+        assert all(res["channels"][ch]["flatMin"] is None and res["channels"][ch]["flatMax"] is None for ch in "LR")
+        c.patch_settings({"limits": {"on": True, "fr": 0.1}})
+        assert c.results("fr")["verdict"] is None
+    finally:
+        c.shutdown()
+
+
+def test_a_stepped_sweep_that_clips_leaves_the_clipped_tone_out_and_says_so():
+    """response2-2: a device flat at low frequencies whose gain rises to 12 dB above a few hundred Hz, 0 dBV on the
+    +6 dBV range: the input clips once the gain has risen and the sweep stops there. The clipped step stays out of the
+    curve, the results say the input overloaded, and no flatness is given for a band it never reached."""
+    shelf = lambda f: 1 + 3 * (1j * f / (1j * f + 500.0))
+    qa = analyzer(Filter(shelf), noise=False)
+    raw, s, r = measure(qa, method="Stepped", ppo="ISO", level=0.0, range=6)
+    clipped = [st["f"] for st in raw.meta["steps"] if st["overloaded"]]
+    assert clipped and r["overloaded"] is True and r["stopped"] and r["stopReason"] == "overload"
+    assert not set(clipped) & set(r["graph"]["L"]["f"]) and len(r["graph"]["L"]["f"]) > 1
+    assert any(k["level"] == "warn" and "clipped the input and" in k["text"] and "left out of the flatness, the verdict and the curve" in k["text"]
+               for k in r["checks"])
+    assert r["summary"].startswith("Stopped after") and r["channels"]["L"]["flatMax"] is None
+
+
+def test_a_full_stepped_loopback_reads_as_before_with_no_stop():
+    qa = analyzer(noise=False)
+    raw, s, r = measure(qa, method="Stepped", ppo="ISO")
+    assert r["stopped"] is None and r["stopReason"] is None and r["overloaded"] is False
+    assert r["summary"].startswith("Flat within ±0.0") and "stopped" not in r["summary"]
+    assert not any("stopped early" in k["text"] for k in r["checks"])

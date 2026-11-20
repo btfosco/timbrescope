@@ -3805,7 +3805,8 @@ def acquire_fr(ctx: Ctx) -> Raw:
         if cancelled and len(res.steps) < KEEP_STEPS:
             raise Cancelled(res.stopped)
         return _stepped_raw("fr", fs, res, dict({"method": "Stepped", "dbv": dbv, "channels": chans, "out_wiring": w["out"],
-                                                 "in_wiring": w["in"], "cancelled": cancelled, "emph": g.get("emph", "None"), "emph_top": g.get("emphTop", "Unlimited")}, **extra))
+                                                 "in_wiring": w["in"], "cancelled": cancelled, "emph": g.get("emph", "None"), "emph_top": g.get("emphTop", "Unlimited"),
+                                                 "stop_reason": res.stop_reason, "asked": [min(pts), max(pts)]}, **extra))
     f1, f2 = float(g["start"]), min(float(g["stop"]), fs * 0.49)
     periodic = g["method"] == "Noise" and g.get("periodic", "Periodic") == "Periodic"
     if periodic:
@@ -5135,6 +5136,24 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         stepFloor = ideal_read.get("stepRiseUs")
         stepOverFloor = ideal_read.get("stepOvershootPct")
     judged = "L" if rel_ref else played                 # the summary and the verdict: the device's response only
+    stopped = meta.get("stopped") if stepped else None
+    stop_cut = None                                     # what a stepped sweep's stop left unread that its points asked for
+    if stopped:
+        asked_hz = meta.get("asked") or [0.0, math.inf]
+        got = [float(x) for c in judged for x in read[c]["f"]]
+        top_hz = max(got) if got else None
+        cut = []
+        if asked_hz[0] <= ref_hz * EDGE_NEAR and asked_hz[1] >= ref_hz / EDGE_NEAR and any(chans[c]["gainRef"] is None for c in judged):
+            cut.append(f"the reference frequency ({_span_words([ref_hz, ref_hz]).split(' – ')[0]})")
+        end_hz = min(float(asked_hz[1]), 20000.0)
+        if top_hz is not None and end_hz >= 20.0 and top_hz * EDGE_NEAR < end_hz:
+            cut.append(f"the top asked for ({_span_words([end_hz, end_hz]).split(' – ')[0]})")
+        if top_hz is None or cut:
+            n_got = len(set(got))
+            stop_cut = {"n": n_got, "read": _span_words([min(got), top_hz]) if n_got > 1 else _span_words([top_hz, top_hz]).split(" – ")[0] if n_got else None,
+                        "short": " and ".join(cut) or "every frequency asked for"}
+            for c in "LR":                              # a flatness over what the stop left is not the band's: none given, nor a verdict
+                chans[c]["flatMin"] = chans[c]["flatMax"] = None
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in judged if chans[c]["flatMin"] is not None]
     spans = [chans[c]["flatSpan"] for c in judged if chans[c].get("flatSpan")]
     flat_span = [max(x[0] for x in spans), min(x[1] for x in spans)] if spans else [20.0, 20000.0]
@@ -5189,7 +5208,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": "The correction curve, on both inputs, cancels in L over R: set it to the input whose path it belongs to."})
     if all(chans[c]["gainRef"] is None for c in played):
         asked = []
-        if stepped and meta.get("stopped"):             # the tones asked for, not those kept, say whether it was inside
+        if stopped:                                     # the tones asked for, not those kept, say whether it was inside
             try:
                 asked = distinct_bins(step_points(g, "fr"), fs, 32768)
             except (MeasureError, KeyError, TypeError, ValueError):
@@ -5200,10 +5219,12 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         else:
             checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
                                                     "nothing to read against."})
-    if stepped and meta.get("stopped"):              # a stepped sweep stopped short (a limit, a cancel): it says why
-        checks.append({"level": "warn", "text": "The sweep stopped early: " + meta["stopped"] + "."})
+    if stopped:                                     # a stepped sweep stopped short (a limit, a cancel): it says why
+        checks.append({"level": "warn", "text": "The sweep stopped early: " + stopped + "."
+                       + (f" {'Only ' + stop_cut['read'] + ' was' if stop_cut['n'] else 'Nothing was'} read, short of {stop_cut['short']}: "
+                          "no flatness is given." if stop_cut else "")})
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
-            "stopped": meta.get("stopped") if stepped else None,
+            "stopped": stopped, "stopReason": meta.get("stop_reason") if stopped else None,
             "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded") or over), "channels": chans,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate, "corrected": corrected,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "periodic": bool(meta.get("periodic")), "sweeps": meta.get("sweeps", 1),
@@ -5219,8 +5240,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
             "referenceMissing": ref_missing,                # why the right input, chosen as the reference, couldn't be: a check says so
             "flatSpan": flat_span,                          # the part of 20 Hz - 20 kHz the flatness read: the sweep may not reach its ends
-            "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span)
-            + (", L over R" if rel_ref else "") + proof_note(meta) + (" · stopped early" if stepped and meta.get("stopped") else ""),
+            "summary": (f"Stopped after {stop_cut['n']} point{'' if stop_cut['n'] == 1 else 's'}: no flatness" if stop_cut else
+                        ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span))
+            + (", L over R" if rel_ref else "")
+            + (f" · stopped early after the {_span_words([max(read[judged[0]]['f']), 0]).split(' – ')[0]} tone" if stopped and not stop_cut and len(read[judged[0]]["f"]) else "")
+            + proof_note(meta),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
             "checks": checks}
 

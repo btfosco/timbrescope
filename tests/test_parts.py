@@ -511,7 +511,8 @@ def test_a_stepped_frequency_response_stopped_by_the_rating_says_so(tmp_path):
     j = c.wait_job(c.run("fr")["id"], 300)
     r = c.results("fr")["results"]
     assert j["state"] == "done" and r.get("stopped") and "this sweep may reach there" in r["stopped"], r.get("stopped")
-    assert any(k["level"] == "warn" and k["text"] == "The sweep stopped early: " + r["stopped"] + "." for k in r["checks"])
+    assert any(k["level"] == "warn" and k["text"].startswith("The sweep stopped early: " + r["stopped"] + ".")
+               and k["text"].endswith(": no flatness is given.") for k in r["checks"])
 
 
 def test_the_parts_list_is_kept_with_the_app_and_gives_a_listed_load_its_rating(tmp_path):
