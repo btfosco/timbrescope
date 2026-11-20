@@ -1819,7 +1819,13 @@ draws `gain` and `phase` on one graph),
 +12.5 dBV on the inputs, above the +9.0 dBV this sweep may reach there, set by the 1 W the 8 Ω load is rated for (2.828 V
 RMS across it)" (the limit named: the load's rating, a divider's limit or the analyzer's inputs' 40 V peak; Crosstalk, CMRR,
 Trend and the level sweep's stops say the same) or "cancelled before step 5 of 31", with a `warn`
-check saying so; null otherwise and for the log sweep and noise),
+check saying so; null otherwise and for the log sweep and noise), `stopReason` (with `stopped`: `cancelled`, `overload`
+or `level`; else null). Where the stop left the reference frequency or the top of the band unread that the points asked
+for would have read, no flatness is given: `flatMin` / `flatMax` are null on both channels, so there is no verdict, the
+summary reads "Stopped after 3 points: no flatness" and the check adds "Only 20.5 Hz – 80 Hz was read, short of the
+reference frequency (1 kHz) and the top asked for (20 kHz): no flatness is given."; the "reference frequency is outside
+the sweep" check is then not given, the stop being the cause. A stop that left them read adds " · stopped early after
+the 20 kHz tone" to the summary.,
 `refHz` (the reference frequency, `fr.normHz`, 1 kHz unless changed: with `fr.norm` `1 kHz`, which reads "relative", the
 graph's gain is against the gain there), `match {at1kDb, bandDevDb, bandMaxDb, bandMaxAt, phase1kDeg, phase10kDeg,
 phase20kDeg, phaseDevDeg, phaseDevAt}` (right against left: level at 1 kHz, `bandDevDb` its largest change from that

@@ -621,3 +621,46 @@ def test_the_csv_with_the_right_input_as_reference_holds_l_over_r(tmp_path):
     k = int(np.argmin(abs(f - 5000.0)))
     truth = 20 * np.log10(abs(dev(np.array([f[k]]))[0])) - 20 * np.log10(abs(dev(np.array([1000.0]))[0]))
     assert float(body[k][1]) == pytest.approx(truth, abs=0.02) and float(body[k][1]) == pytest.approx(-2.84, abs=0.05)
+
+
+def _stepped_ctl(tmp_path, fake, **session):
+    """A demo controller on the given simulated analyzer, its hookup confirmed, a stepped response asked for (points ISO)."""
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(str(tmp_path / "p"), config_dir=str(tmp_path / "cfg")), demo=True, fake_realtime=False, fake_factory=lambda: fake)
+    c.new_project("P")
+    c.patch_settings({"analyzer": {"settle": 0.1}, "session": session, "fr": {"level": -6.0, "method": "Stepped", "ppo": "ISO", "range": "Auto"}})
+    c.connect()
+    info = c.hookup_info()
+    if not info["confirmed"]:
+        c.confirm_hookup([True] * len(info["checks"]), by="test")
+    return c
+
+
+def test_a_stepped_sweep_its_level_stop_ended_says_so_and_gives_no_flatness(tmp_path):
+    """safety2-13: a 20 dB amplifier into 8 ohm rated 1 W at -6 dBV: the level stop ends the sweep after its first tone.
+    It said 'Flat within ±— dB' over the band with no word of the stop, and blamed the reference being outside the sweep."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False)
+    c = _stepped_ctl(tmp_path, fake, dut="device", device="Amp", load=8.0, loadWatts=1.0)
+    try:
+        assert c.wait_job(c.run("fr")["id"], 180)["state"] == "done"
+        out = c.results("fr")
+        res = out["results"]
+        assert isinstance(res["stopped"], str) and res["stopReason"] == "level"
+        texts = [k["text"] for k in res["checks"]]
+        assert any(k["level"] == "warn" and k["text"].startswith("The sweep stopped early") and "no flatness is given" in k["text"] for k in res["checks"])
+        assert not any("outside the sweep" in t for t in texts)
+        assert res["summary"].startswith("Stopped after 1 point: no flatness") and "Flat within" not in out["headline"]["text"]
+        assert all(res["channels"][ch]["flatMin"] is None and res["channels"][ch]["flatMax"] is None for ch in "LR")
+        c.patch_settings({"limits": {"on": True, "fr": 0.1}})
+        assert c.results("fr")["verdict"] is None
+    finally:
+        c.shutdown()
+
+
+def test_a_full_stepped_loopback_reads_as_before_with_no_stop():
+    qa = analyzer(noise=False)
+    raw, s, r = measure(qa, method="Stepped", ppo="ISO")
+    assert r["stopped"] is None and r["stopReason"] is None
+    assert r["summary"].startswith("Flat within ±0.0") and "stopped" not in r["summary"]
+    assert not any("stopped early" in k["text"] for k in r["checks"])
