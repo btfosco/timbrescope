@@ -3010,3 +3010,12 @@ def test_a_simulation_read_against_the_riaa_curve_has_the_curve_taken_out_as_the
         band = [y for x, y in sims[0] if 20 <= x <= 20000]
         assert band and max(abs(y) for y in band) < 0.05, (view, min(band), max(band))
 
+
+def test_a_level_sweep_s_output_level_view_says_against_level_once_reports2_28(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(tvl={"settle": None, "floor": "Off", "show": "Output level"})
+    assert c.run("tvl", wait=True)["state"] == "done"
+    title = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(c.results("tvl"), default=str) + "; QA.S.server.view.page = 'tvl';"
+                " document.getElementById('plot').clientWidth = 0; QA.graph.render('tvl'); return QA.graph.model().title;")
+    assert title == "Output level against level"

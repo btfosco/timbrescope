@@ -818,7 +818,7 @@
     Level: { key: (r, c) => r[c].level, unit: 'dBV', min: 0.05, title: 'Level', hint: 'dBV at the input' },
     // the tone alone (read selectively: it holds down into the noise, where the RMS in the band would flatten), against a slope-1 line
     // through the gain a linear device would have, taken where the sweep is cleanest (results.channels[c].gainRef)
-    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level against level', hint: 'the tone alone, dBV at the inputs, against dBV at the device', chip: 'Dashed: slope 1 through the gain where the sweep is cleanest. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
+    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level', hint: 'the tone alone, dBV at the inputs, against dBV at the device', chip: 'Dashed: slope 1 through the gain where the sweep is cleanest. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
     // the noise read with the tone playing (the residual less the harmonics), as a level, beside the floor with the generator off: a rise
     // with level is noise that comes with the signal (noise modulation: Metzler, AMH pp.130, 136)
     Noise: { key: (r, c) => (r[c].noise === null || r[c].noise === undefined || r[c].fundamental === null || r[c].fundamental === undefined ? null : r[c].fundamental + r[c].noise), unit: 'dBV', min: 6, title: 'Noise with the tone playing', hint: 'dBV in the band, the harmonics left out',
