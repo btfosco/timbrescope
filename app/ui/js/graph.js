@@ -1368,7 +1368,7 @@
     const isRange = (o) => o && ok(o.imd) && ok(o.imdMax) && o.imdMax - o.imd >= 0.5;
     const ranged = rows.some((r) => chans.some((c) => isRange(r[c])));
     const up = (v) => (pct ? v : Math.ceil(v * 10 - 1e-9) / 10);          // a top rounded up, as the readings round it
-    const M = { kind: 'imdsweep', x, y: pct ? pctFit(vals) : fitAxis(vals, 20), xUnit: across ? 'Hz' : d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device', yUnit: pct ? '%' : 'dB', series: [], markers: [] };
+    const M = { kind: 'imdsweep', x, y: pct ? pctFit(vals) : fitAxis(vals, 20), xUnit: across ? 'Hz' : (d ? (d.unit === 'W' ? 'W into ' + d.loadOhms + ' Ω' : 'V out') : 'dBV at the device') + ', peak as a sine', yUnit: pct ? '%' : 'dB', series: [], markers: [] };
     chans.slice().reverse().forEach((c) => {
       if (!chOn(c)) return;
       const pts = (k) => rows.filter((r) => r[c] && ok(r[c][k]) && ok(xOf(r, c))).map((r) => [xOf(r, c), r[c][k]]);

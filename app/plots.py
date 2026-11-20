@@ -575,7 +575,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                             linestyle="dotted", linewidth=1)
         if d:
             ax.set_xscale("log")
-        ax.set_xlabel((("W" if d["unit"] == "W" else "V") + " at the output") if d else "dBV at the device")
+        ax.set_xlabel(((("W" if d["unit"] == "W" else "V") + " at the output") if d else "dBV at the device") + ", peak as a sine")
         ax.set_ylabel("dB")
         title = f"Intermodulation, {results['std']}, against level"
     elif m == "wave":

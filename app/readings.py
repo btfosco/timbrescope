@@ -1085,8 +1085,9 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("thd"), x.get("thdn")]
                 w.writerow(row)
         elif m == "imd":
-            w.writerow(["step", "level at its input dBV", "target at output dBV", "drawn at Hz", "tone 1 Hz", "tone 2 Hz"] + [f"{c} {k}" for c in "LR" for k in
-                       ("level dBV", "volts", "watts", "IMD dB", "IMD at most dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV",
+            # the levels are those of the sine with the same peak (as the readings say): a multitone's true RMS is less
+            w.writerow(["step", "level at its input dBV, peak as a sine", "target at output dBV", "drawn at Hz", "tone 1 Hz", "tone 2 Hz"] + [f"{c} {k}" for c in "LR" for k in
+                       ("level dBV, peak as a sine", "volts, peak as a sine", "watts, peak as a sine", "IMD dB", "IMD at most dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV",
                         "floor, generator off dB")])
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["dbv"], st.get("target"), st.get("f"), st.get("f1", r.get("f1")), st.get("f2", r.get("f2"))]
