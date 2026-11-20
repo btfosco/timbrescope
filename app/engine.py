@@ -3874,6 +3874,7 @@ def acquire_fr(ctx: Ctx) -> Raw:
     return Raw("fr", fs, arrays,
                dict({"method": g["method"], "f1": f1, "f2": f2, "dbv": dbv, "channels": chans, "input_range": qa.input_range,
                      "noise": g["noise"] if g["method"] == "Noise" else None, "nfft": int(g["nfft"]) if g["method"] == "Noise" else None,
+                     "navg": int(g["navg"]) if g["method"] == "Noise" else None,
                      "periodic": periodic,
                      "output_range": qa.output_range, "overloaded": over, "out_wiring": w["out"],
                      "in_wiring": w["in"], "emph": g.get("emph", "None") if g["method"] == "Chirp" else "None",
@@ -4834,7 +4835,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 fr = M.noise_response(stim, raw.arrays[c].astype(float), fs, int(meta["nfft"]), lo, hi, n_oct,
                                       delay_frames=loop_delay(raw) or 0.0)
             per[c] = {"f": fr.f.tolist(), "gain": fr.gain_db.tolist(), "phase": fr.phase_deg.tolist(), "delay": fr.delay_frames,
-                      "fitted": fr.fitted_delay_frames if np.isfinite(fr.fitted_delay_frames) else None, "gated": False, "coh": fr.coherence.tolist()}
+                      "fitted": fr.fitted_delay_frames if np.isfinite(fr.fitted_delay_frames) else None, "gated": False, "coh": fr.coherence.tolist(),
+                      "averages": fr.averages}
     else:
         n_oct = SMOOTH_PER_OCTAVE[g["smooth"]]
         lo, hi = max(meta["f1"] * 1.05, 2.0), meta["f2"] / 1.05
@@ -5178,6 +5180,17 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"{which} left out of the flatness, the verdict and the curve: what it reads is the "
                                                 "analyzer's input clipping, not the device. A higher input range reads it."})
     checks += proof_checks(meta, meas="fr")
+    if meta["method"] == "Noise":                     # a device so late that the record holds fewer blocks than asked
+        asked = meta.get("navg") or (len(raw.arrays["stim"]) if meta.get("periodic") else None)
+        said = {}
+        for c in played:
+            got = per[c].get("averages")
+            if asked and got is not None and got < asked and heard.get(c, True) and per[c].get("fitted") is not None:
+                own_ms = (per[c]["fitted"] - (loop_delay(raw) or 0.0)) / fs * 1000
+                said.setdefault((W.sig(own_ms), got), []).append(c)
+        for (own, got), cs in said.items():
+            checks.append({"level": "warn", "text": f"{' and '.join('IN ' + c for c in cs)}: a device this late ({own} ms) leaves {got} of the {asked} "
+                                                    "averages in the record: the rest of its response arrived after the recording stopped."})
     if stepped:                                     # where the tones are too far apart to follow the phase between them
         def _hzw(x):
             return f"{x / 1000:.3g} kHz" if x >= 1000 else f"{x:.3g} Hz"
