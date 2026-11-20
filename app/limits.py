@@ -221,6 +221,8 @@ def tolerance_used(f: np.ndarray, y: np.ndarray, lo: np.ndarray, hi: np.ndarray)
 
 
 SPAN_STEP = 2 ** (1 / 6)        # a run's end within this ratio of a curve's end (or its own point spacing there) reaches it
+SPAN_MOST = 2 ** (1 / 3)        # ... but never further than this, however coarse its points: a third of an octave (ISO 266's
+                                # third-octave series). A two-point sweep at 200 Hz and 5 kHz counted as reaching 20 Hz and 20 kHz
 
 
 def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
@@ -252,7 +254,10 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
         steps = [st for st in (results.get("steps") or []) if st.get("f")]
         series = {}
         for c in "LR":
-            pts = [(st["f"], st[c]["thdn"]) for st in steps if st.get(c) and st[c].get("thdn") is not None]
+            # each step at its set frequency, the one the curve and the person name (the played one is the FFT bin
+            # nearest it): the step set at 20 Hz played 17.6 Hz bin-centred, fell outside a curve from 20 Hz and went
+            # ungraded, so the curve passed while that step was over it
+            pts = [(_set_hz(st), st[c]["thdn"]) for st in steps if st.get(c) and st[c].get("thdn") is not None]
             if pts:
                 series[c] = (np.array([p[0] for p in pts], dtype=float), np.array([p[1] for p in pts], dtype=float))
     c_from, c_to = curve["points"][0][0], curve["points"][-1][0]
@@ -264,7 +269,7 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
             continue
         k = int(np.argmin(np.where(covered, room, np.inf)))
         fc = f[covered]
-        whole = _reaches(f[np.isfinite(y)], c_from, True) and _reaches(f[np.isfinite(y)], c_to, False)
+        whole = _reaches(f[covered], c_from, True) and _reaches(f[covered], c_to, False)
         inside = bool(room[k] >= 0)
         chans[c] = {"pass": False if not inside else (True if whole else None), "by": E.num(float(room[k]), 3),
                     "at": E.num(float(f[k]), 2), "points": int(covered.sum()), "whole": whole,
@@ -280,16 +285,24 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
             "from": c_from, "to": c_to, "whole": all(ch["whole"] for ch in chans.values())}
 
 
+def _set_hz(st: dict) -> float:
+    """A stepped sweep's step at the frequency it was set to (a run kept without it: as played)."""
+    v = st.get("set")
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else float(st["f"])
+
+
 def _reaches(f: np.ndarray, end: float, low: bool) -> bool:
-    """Whether a run's points (f, those with a reading) reach a curve's end (its first frequency when low, else its
-    last): a point at or beyond it, or the outermost point within the run's own spacing there (the ratio between its two
-    outermost points, at least SPAN_STEP), so a stepped sweep's bin-centred end (17.6 Hz for 20 Hz) or a swept
-    response's last point short of the curve's end by less than its spacing reaches it."""
+    """Whether a run's points graded against a curve (f) reach the curve's end (its first frequency when low, else its
+    last): the outermost one at it, or short of it by no more than the run's own spacing there (the ratio between its
+    two outermost points), at least SPAN_STEP and at most SPAN_MOST, so a swept response's last point short of the
+    curve's end by less than its spacing, or a third-octave sweep's step a third of an octave in, reaches it, and a
+    sweep of 200 Hz and 5 kHz alone reaches neither end of a curve from 20 Hz to 20 kHz. Only points graded count: one
+    beyond the curve's end is not held to it."""
     fs = np.sort(np.asarray(f, dtype=float)[np.asarray(f, dtype=float) > 0])
     if not len(fs):
         return False
     edge, nxt = (fs[0], fs[min(1, len(fs) - 1)]) if low else (fs[-1], fs[max(-2, -len(fs))])
-    step = max(SPAN_STEP, max(edge, nxt) / min(edge, nxt))
+    step = min(SPAN_MOST, max(SPAN_STEP, max(edge, nxt) / min(edge, nxt))) * 1.001
     return bool(edge <= end * step) if low else bool(edge * step >= end)
 
 

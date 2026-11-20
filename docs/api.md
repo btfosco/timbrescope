@@ -2237,7 +2237,8 @@ level where a channel's gain has fallen 1 dB under its largest value at a lower 
 see it), and the figures are then that level's, an upper bound (also where THD's floor hid the target lower down:
 then with `floorDb` and `floorGenDbv` as below, and the check says whether THD passed the target there isn't known). Each channel by its own fall: the steps carry
 `compressed` `{L?, R?}`, the fall in dB of each channel that fell 1 dB or more there (a run kept before this had one
-figure a step, the larger fall, and reads it for both); or `THD floor` (metric THD), with `floorDb` and
+figure a step, the larger fall: read again, each channel's own fall is worked out from its own kept gains, in the order the
+levels were played, and only where neither channel's shows it is the figure read for both); or `THD floor` (metric THD), with `floorDb` and
 `floorGenDbv`: at the highest level read under the target THD was under its floor (no harmonic clear of the noise, or
 none further over it than the floor itself) and that floor lay over the target, so where THD passed the target isn't
 known; the figures are those of the lowest level past the last one read clear under the target whose THD stays over
@@ -2843,9 +2844,11 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   response read against the right input), so a channel that did not play is left out of `values` and fails nothing), `curve` (`{name, pass, channels {L|R:
   {pass, by, at, points, covered {from, to}, whole, used?, usedAt?}}, from, to, whole}`: the least room left inside the
   curve, dB, negative when outside, and where; `from` and `to` the curve's first and last frequencies; `covered` the
-  first and last frequencies of the run graded against it; `whole` true when the run reaches both of the curve's ends,
-  to within its own point spacing there (at least a sixth of an octave), so a stepped sweep's bin-centred first step,
-  17.6 Hz for 20 Hz, reaches a curve from 20 Hz. A channel outside the curve anywhere it was graded has `pass` false;
+  first and last frequencies of the run graded against it (a stepped sweep's steps are graded, and `at` and `covered`
+  given, at the frequencies they were set to: the step set at 20 Hz, played 17.6 Hz bin-centred, is held to the curve
+  at 20 Hz); `whole` true when the run's points graded against the curve reach both of its ends, to within the run's
+  own point spacing there, at least a sixth of an octave and at most a third, so a third-octave sweep from 25 Hz reaches
+  a curve from 20 Hz, and a sweep of 200 Hz and 5 kHz alone, or one step an octave from 31.5 Hz, does not. A channel outside the curve anywhere it was graded has `pass` false;
   one inside it everywhere graded has `pass` true only when `whole`, else `null`: not read in full, the run never
   measured the rest of the curve. The curve's `pass`: false when a channel's is, else `null` when one isn't whole, else
   true) and `marginal`; `pass` is all of them together, and a curve not read in full is no pass: a 500 Hz to 5 kHz sweep
