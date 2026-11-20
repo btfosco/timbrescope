@@ -5241,9 +5241,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in judged if chans[c]["flatMin"] is not None]
     spans = [chans[c]["flatSpan"] for c in judged if chans[c].get("flatSpan")]
     flat_span = [max(x[0] for x in spans), min(x[1] for x in spans)] if spans else [20.0, 20000.0]
-    unheard = {c: _interp(per[c]["f"], per[c]["gain"], 1000.0) for c in played if c in heard and not heard[c]}
+    unheard = {c: _interp(per[c]["f"], per[c]["gain"], 1000.0) for c in reads if c in heard and not heard[c]}
     if rel_ref:                                       # the device's gain is L over R, by the help's own words
-        checks = loopback_check(s, _interp(read["L"]["f"], read["L"].get("gainAbs") or read["L"]["gain"], 1000.0), None, fs, at_hz=1000.0, label="L over R")
+        # but not where IN L heard nothing: L over R is then its noise over the reference, and the line below says so
+        checks = [] if "L" in unheard else \
+            loopback_check(s, _interp(read["L"]["f"], read["L"].get("gainAbs") or read["L"]["gain"], 1000.0), None, fs, at_hz=1000.0, label="L over R")
         checks += loopback_checks(s, {}, None, fs, 1000.0, {c: v for c, v in unheard.items() if c == "L"})
     else:                                             # each channel's own gain against the generator: the path's
         checks = loopback_checks(s, {c: _interp(per[c]["f"], per[c]["gain"], 1000.0) for c in played if len(per[c]["f"]) and c not in unheard},
