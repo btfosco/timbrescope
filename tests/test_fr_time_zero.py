@@ -68,7 +68,7 @@ def test_a_flat_device_2_ms_late_rises_at_the_views_floor_and_dies_away_at_once(
     h = np.asarray(ir["h"], dtype=float)
     t = ir["t0Ms"] + np.arange(len(h)) * ir["dtMs"]
     assert abs(t[int(np.argmax(np.abs(h)))]) <= 0.05
-    assert abs(r["irDeviceMs"] - 2.0) < 0.05 and r["irZeroMs"] > r["irDeviceMs"]
+    assert abs(ch["irDeviceMs"] - 2.0) < 0.05 and ch["irZeroMs"] > ch["irDeviceMs"]
     csd, burst = r["graph"]["csd"]["L"], r["graph"]["burst"]["L"]
     assert abs(csd["times"][12] - 1.0) < 1e-6 and csd["db"][12][column(csd, 5000.0)] < -60
     j = burst["periods"].index(10.0)
@@ -126,3 +126,54 @@ def test_the_harmonics_windows_follow_a_late_device():
     ch = r["channels"]["L"]
     assert ch["sweepThd1k"] is not None and abs(ch["sweepThd1k"] - (-66.2)) < 1.0
     assert ch["sweepH3_1k"] is not None and abs(ch["sweepH3_1k"] - (-74.0)) < 1.0
+
+
+def time_views_settle(r, c):
+    """Channel c's time views read as a flat device's: its rise at the views' floor, its impulse peaking at 0, its
+    waterfall and burst decay gone at once."""
+    ch, ir = r["channels"][c], r["graph"]["ir"][c]
+    assert ch["stepRiseUs"] is not None and abs(ch["stepRiseUs"] / r["stepRiseFloorUs"] - 1) < 0.06, ch["stepRiseUs"]
+    h = np.asarray(ir["h"], dtype=float)
+    t = ir["t0Ms"] + np.arange(len(h)) * ir["dtMs"]
+    assert abs(t[int(np.argmax(np.abs(h)))]) <= 0.05
+    csd, burst = r["graph"]["csd"][c], r["graph"]["burst"][c]
+    assert csd["db"][12][column(csd, 5000.0)] < -60
+    assert burst["db"][burst["periods"].index(10.0)][column(burst, 5000.0)] < -60
+
+
+def test_a_channel_later_than_the_other_has_its_own_time_zero():
+    """Against the generator, L through a flat device 2 ms late and R a straight wire: time 0 was the earlier
+    channel's, so L's step read 'no settled step' and its waterfall stood still. Each now counts from its own, and
+    their timing against each other is the difference of their zeros."""
+    _, r = measure(Filter(None, 0.002), Filter(None), noise=False)
+    for c in "LR":
+        time_views_settle(r, c)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert abs(L["irDeviceMs"] - 2.0) < 0.05 and abs(R["irDeviceMs"]) < 0.05
+    assert abs((L["irZeroMs"] - R["irZeroMs"]) - 2.0) < 0.05
+    assert "irZeroMs" not in r and "irDeviceMs" not in r
+
+
+def test_l_over_r_counts_from_where_the_device_answers():
+    """The right input as the reference, L through a flat device 2 ms late, R the source straight: L over R's zero
+    cancelled, so its views counted from where the signal reaches IN R and the device's response sat 2 ms in."""
+    _, r = measure(Filter(None, 0.002), Filter(None), noise=False, ref="Right input")
+    assert r["reference"] == "Right input"
+    for c in "LR":
+        time_views_settle(r, c)
+    L = r["channels"]["L"]
+    assert L["irZeroMs"] is None and abs(L["irDeviceMs"] - 2.0) < 0.05
+    # and both late by the same: nothing between them
+    _, r2 = measure(Filter(None, 0.002), Filter(None, 0.002), noise=False, ref="Right input")
+    time_views_settle(r2, "L")
+    assert abs(r2["channels"]["L"]["irDeviceMs"]) < 0.05
+
+
+def test_the_harmonics_windows_follow_a_channel_later_than_the_other():
+    """L 140 ms late, R a wire (and the same with the right input as the reference): L's windows sat at R's arrival,
+    and H3 was read as H2 (THD -74 dB, H3 none)."""
+    for kw in ({}, {"ref": "Right input"}):
+        _, r = measure(Filter(None, 0.140), Filter(None), fake_kw={"distortion": (2e-3, 4e-3)}, len=131072, **kw)
+        ch = r["channels"]["L"]
+        assert ch["sweepH2_1k"] is not None and abs(ch["sweepH2_1k"] - (-67.0)) < 1.0, kw
+        assert ch["sweepH3_1k"] is not None and abs(ch["sweepH3_1k"] - (-74.0)) < 1.0, kw
