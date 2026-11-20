@@ -3567,8 +3567,9 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[floa
     left; and the same divided by the external gain (a device's gain typed under Display), which refers it to the
     device's input at 1 kHz only, where that gain is stated (a stage's gain at 100 Hz and 10 kHz is not the 1 kHz
     figure: a phono stage's is 13 dB off either way). `other`: the mains read at the other nominal (the check says so),
-    whose multiples are left out too (the 100 Hz density read the 100 Hz line's skirt)."""
-    out = {"at": {}, "input": {}}
+    whose multiples are left out too (the 100 Hz density read the 100 Hz line's skirt). "atHw" and "inputHw": each
+    figure's 95 % half-width (from the clean bins and the averages), which sets how finely it is printed (density_step)."""
+    out = {"at": {}, "input": {}, "atHw": {}, "inputHw": {}}
     lobe = M._LOBE.get(sp.window, 2)
     mask = _line_skirts(sp, mains or 0.0, f0)
     if other:
@@ -3578,13 +3579,21 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[floa
         key = str(int(f))
         if f >= sp.fs * 0.45:
             continue
-        if m.sum() < DENSITY_CLEAN_BINS:
+        k = int(m.sum())
+        if k < DENSITY_CLEAN_BINS:
             out["at"][key] = None
             out["input"][key] = None
+            out["atHw"][key] = None
+            out["inputHw"][key] = None
             continue
         d = math.sqrt(float(np.median(sp.pwr[m])) / M._median_factor(sp.averages) / sp.bin_hz) * 1e9   # median -> mean
+        # the estimate's 95 % half-width, nV/sqrt(Hz): the median of k bins scatters by noise_rel_sd in power, half
+        # that in amplitude (a handful of bins at one average reads anywhere from 0.7 to 2 times the truth)
+        hw = 1.96 * M.noise_rel_sd(sp.window, k, sp.averages) / 2 * d
         out["at"][key] = num(d, 3)
+        out["atHw"][key] = num(hw, 2)
         out["input"][key] = num(d / 10 ** (ext_gain_db / 20), 3) if ext_gain_db and f == 1000 else None
+        out["inputHw"][key] = num(hw / 10 ** (ext_gain_db / 20), 2) if ext_gain_db and f == 1000 else None
     return out
 
 

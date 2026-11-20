@@ -34,6 +34,22 @@ def _fmt(v, dp=2, unit=""):
     return str(v)
 
 
+def density_text(v, hw=None, unit="nV/√Hz"):
+    """A noise density printed no finer than it is known: rounded to the smallest power of ten at least a tenth of its
+    95 % half-width `hw` (140 for ±87, 142 for ±8); with no half-width (a run kept before it was given), three
+    significant figures. The window's QA.density (tiles.js) is the same rule."""
+    if not isinstance(v, (int, float)) or not math.isfinite(v):
+        return "—"
+    if v == 0:
+        e = 0
+    elif isinstance(hw, (int, float)) and math.isfinite(hw) and hw > 0:
+        e = math.ceil(math.log10(hw / 10) - 1e-9)
+    else:
+        e = math.floor(math.log10(abs(v))) - 2
+    st = 10.0 ** e
+    return _fmt(math.floor(v / st + 0.5) * st, max(0, -e), unit)
+
+
 def _outward(v, dp, up):
     """A bound rounded away from what it bounds (up for "<", down for "more than"), so the figure printed never claims
     more than the bound does: -126.55 is "< -126.5", 110.59 "more than 110.5"."""
@@ -307,7 +323,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         hgr = r.get("harmonicGroup") or [2, 5]
         both(f"THD, H{hgr[0]} to H{hgr[1]}", "thdGroup", 1, "dB")
         both("THD+N as a level", "thdnLevel", 1, "dBV"); both("THD as a level", "thdLevel", 1, "dBV"); both("Noise alone", "noiseLevel", 1, "dBV")
-        rows.append(["Noise density at 1 kHz, tone on"] + [_fmt((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000"), 2, "nV/√Hz") for c in "LR"])
+        rows.append(["Noise density at 1 kHz, tone on"] + [density_text(((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000")),
+                                                                   ((((ch.get(c) or {}).get("density") or {}).get("atHw") or {}).get("1000"))) for c in "LR"])
         both("Wideband RMS", "rmsWide", 1, "dBV"); both("Peak, true (between samples)", "peakV", "sig", "V"); both("  the largest sample", "samplePeakV", "sig", "V")
         both("Crest factor", "crest", 2, "dB")
         # (only where both channels played: a run stored with one channel playing may still hold a match against the
