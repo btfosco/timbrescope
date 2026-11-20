@@ -2697,10 +2697,7 @@ still stand clear after the fit (the mains further off than the search): `hz` th
 skirt reaches (64 bins either side), which are marked `hum: true` with `td`, `even` and `odd` null (and `tdn` and
 `noise` null with the hum left out) and are left out of the band's `td`, `even` and `odd`; its skirt reaches further, so
 `noise`, `noiseDbv` and `imdNoHum` are null (and `imd` with the hum left out), and `imdHum` (and `imd` with the hum
-counted) is the gaps' mean power as they are, the line in them, unless such a line (or one whose level isn't known)
-lies on or beside a tone's bin: found again within 64 bins of its multiple and fitted on the odd gap bins, where its
-power on the tones' bins would leave TD+N more than 1 dB low, `imdHum` (and `imd` with the hum counted) is null and
-`humOnTone` true (a -70 dBV line at 61.6 Hz on 32768 points, within half a bin of a tone, read TD+N 20 dB low); that line's `dbv` and the total are then null, and a check
+counted) is the gaps' mean power as they are, the line in them; that line's `dbv` and the total are then null, and a check
 says so. The graph's view `imd.view`
 `Distortion against frequency`, `GET /api/v1/results/imd/plot.png?view=mtdist`);
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr, ...}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
