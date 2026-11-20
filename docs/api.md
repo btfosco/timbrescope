@@ -2826,9 +2826,11 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   response read against the right input), so a channel that did not play is left out of `values` and fails nothing), `curve` (`{name, pass, channels {L|R:
   {pass, by, at, points, covered {from, to}, whole, used?, usedAt?}}, from, to, whole}`: the least room left inside the
   curve, dB, negative when outside, and where; `from` and `to` the curve's first and last frequencies; `covered` the
-  first and last frequencies of the run graded against it; `whole` true when the run reaches both of the curve's ends,
-  to within its own point spacing there (at least a sixth of an octave), so a stepped sweep's bin-centred first step,
-  17.6 Hz for 20 Hz, reaches a curve from 20 Hz. A channel outside the curve anywhere it was graded has `pass` false;
+  first and last frequencies of the run graded against it (a stepped sweep's steps are graded, and `at` and `covered`
+  given, at the frequencies they were set to: the step set at 20 Hz, played 17.6 Hz bin-centred, is held to the curve
+  at 20 Hz); `whole` true when the run's points graded against the curve reach both of its ends, to within the run's
+  own point spacing there, at least a sixth of an octave and at most a third, so a third-octave sweep from 25 Hz reaches
+  a curve from 20 Hz, and a sweep of 200 Hz and 5 kHz alone, or one step an octave from 31.5 Hz, does not. A channel outside the curve anywhere it was graded has `pass` false;
   one inside it everywhere graded has `pass` true only when `whole`, else `null`: not read in full, the run never
   measured the rest of the curve. The curve's `pass`: false when a channel's is, else `null` when one isn't whole, else
   true) and `marginal`; `pass` is all of them together, and a curve not read in full is no pass: a 500 Hz to 5 kHz sweep

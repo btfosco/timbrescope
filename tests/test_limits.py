@@ -476,3 +476,47 @@ def test_a_limit_curve_on_part_of_a_sweep_says_so_from_a_run_safety2_15(tmp_path
         assert 450 < cov["from"] < 600 and 4000 < cov["to"] < 5500
     finally:
         c.shutdown()
+
+
+def _tvf(points, played=None, thdn=-90.0):
+    played = played or {}
+    return {"channelsPlayed": "LR", "steps": [{"set": f, "f": played.get(f, f), "L": {"thdn": thdn.get(f, -90.0) if isinstance(thdn, dict) else thdn},
+                                               "R": {"thdn": -90.0}} for f in points]}
+
+
+THDN_CURVE = {"name": "THD+N at most -85", "points": [[20.0, None, -85.0], [20000.0, None, -85.0]]}
+
+
+def test_a_coarse_sweep_does_not_reach_ends_it_never_came_near_safety_14_b11_1():
+    """safety-14-b11-1: a stepped sweep of 200 Hz and 5 kHz alone was 'whole' against a curve from 20 Hz to 20 kHz, and
+    passed it ('PASS by 45.7 dB'), the allowance at each end being the run's own spacing (25 times, 4.6 octaves) with no
+    upper limit; the device failed the curve by 2.3 dB at 20.5 Hz. The allowance is at most a third of an octave."""
+    cv = LM.grade_curve("tvf", _tvf([200.0, 5000.0]), THDN_CURVE)
+    assert cv["whole"] is False and cv["pass"] is None
+    assert all(ch["whole"] is False and ch["pass"] is None for ch in cv["channels"].values())
+    v = LM._grade("tvf", dict(_tvf([200.0, 5000.0]), worst={"L": -90.0, "R": -90.0}), {"on": True}, {"curves": {"tvf": THDN_CURVE}})
+    assert v["pass"] is not True and v["curve"]["pass"] is None
+    # one step an octave (gate-b11-n4: counted as reaching up to an octave beyond its last point): 31.5 Hz is no 20 Hz
+    octave = [31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0]
+    cv = LM.grade_curve("tvf", _tvf(octave), THDN_CURVE)
+    assert cv["whole"] is False and cv["pass"] is None
+    # a third-octave sweep from 25 Hz to 16 kHz is within its own spacing of both ends, as before
+    third = [25.0, 31.5, 40.0, 50.0, 1000.0, 10000.0, 12500.0, 16000.0]
+    assert LM.grade_curve("tvf", _tvf(third), THDN_CURVE)["whole"] is True
+    # a swept response's spacing is its own: points 1/48 octave apart reach an end 1/6 octave on (the floor) and no further
+    f = np.geomspace(20 * 2 ** (1 / 6) * 0.999, 20000, 400)
+    assert LM.grade_curve("fr", _hp_response(0.001, f), {"name": "x", "points": [[20.0, -1.0, 1.0], [20000.0, -1.0, 1.0]]})["whole"] is True
+    f = np.geomspace(20 * 2 ** (1 / 4), 20000, 400)
+    assert LM.grade_curve("fr", _hp_response(0.001, f), {"name": "x", "points": [[20.0, -1.0, 1.0], [20000.0, -1.0, 1.0]]})["whole"] is False
+
+
+def test_a_step_is_graded_at_its_set_frequency_sweeps2_12():
+    """sweeps2-12 / gate-b11-n4: the step set at 20 Hz played 17.6 Hz bin-centred, fell outside a curve from 20 Hz and
+    went ungraded, while the run counted as reaching 20 Hz by it: the curve passed with that step 1 dB over it. A step is
+    graded at the frequency it was set to, the one the curve names."""
+    pts = [20.0, 25.0, 31.5, 1000.0, 20000.0]
+    played = {20.0: 17.578, 25.0: 23.438, 31.5: 32.227, 1000.0: 999.0, 20000.0: 20001.0}
+    cv = LM.grade_curve("tvf", _tvf(pts, played, {20.0: -84.0}), THDN_CURVE)
+    assert cv["pass"] is False and cv["whole"] is True
+    L = cv["channels"]["L"]
+    assert L["by"] == pytest.approx(-1.0) and L["at"] == 20.0 and L["points"] == 5 and L["covered"]["from"] == 20.0
