@@ -482,8 +482,9 @@ So a script can measure once and then try every window, band and weighting on th
 setting, then read `GET /results/{m}` again. The run's own record keeps the settings it was taken with.
 
 A band is read no higher than 0.45 × the sample rate. A `Custom` band (`lo`, `hi`) with nothing left under that (21.7 to
-22 kHz at 48 kHz), or whose `hi` is at or below its `lo`, is refused in words naming the band and the rate; the level
-sweep (`tvl`) and the frequency sweep (`tvf`) refuse it before anything plays.
+22 kHz at 48 kHz) is refused in words naming the band and the rate; the level sweep (`tvl`) and the frequency sweep
+(`tvf`) refuse it before anything plays. One whose `hi` is at or below its `lo` is refused when it is set, `400
+invalid_setting` with `key` `hi` ("the band's upper edge must be above its lower edge").
 
 ### The level at the device's output
 
