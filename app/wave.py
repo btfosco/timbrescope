@@ -37,6 +37,11 @@ CEILING_VPP = 2 * math.sqrt(2) * 10 ** (CEILING_DBV / 20)
 RING_FLOOR = 0.005              # ringing smaller than this fraction of the step isn't counted
 SETTLE = 0.01                   # settled: within 1 % of the step
 TILT_MEANINGFUL = 0.002         # a tilt under 0.2 % is the stimulus's own ripple: no low-frequency corner from it
+RISE_FIT = 0.1                  # a rising top is fitted as an exponential only where that misses it by under this
+                                # fraction of the line's squared miss
+RISE_GRID = 0.1                 # a rising top's time constant is looked for down to this fraction of the half period
+RISE_NOISE = 3.0                # ... and only where it is still rising at the next edge by more than this many times
+                                # the fit's rms miss (the noise and ripple it can't explain)
 FLAT_EXCESS = 2.0               # a triangle's peaks flat for this many % of the period more than the stimulus's
 OVERSHOOT_BUDGET = 0.6          # the input-peak guard allows a square's overshoot of this share of the step over the flat top
 PROBE_FRACTION = 0.25           # with the gain unknown, the level is probed at this fraction of itself on the top range first
@@ -124,10 +129,12 @@ def corner_from_tilt(tilt: float, f: float) -> float:
     return f / math.pi * tilt / (1.0 - 0.1 * tilt)
 
 
-def exp_fit(tt: np.ndarray, yy: np.ndarray, half: int) -> Optional[Tuple[float, float, float]]:
+def exp_fit(tt: np.ndarray, yy: np.ndarray, half: int, sign: int = 1) -> Optional[Tuple[float, float, float]]:
     """(A, c, tau in samples) of c + A exp(-(t - t0) / tau) through the flat top's points: tau from a grid, A and c by
     least squares at each. A drooping top is an exponential (a coupling capacitor discharging), and read against a
-    straight line its convex curve showed as overshoot (5.6 % for a 5 Hz corner under a 20 Hz square)."""
+    straight line its convex curve showed as overshoot (5.6 % for a 5 Hz corner under a 20 Hz square). `sign` is the
+    sign A must have: +1 for a droop, -1 for a top that rises towards a higher level (a bass shelf's boost is one);
+    None when the best fit has the other sign."""
     tt = np.asarray(tt, dtype=float)
     yy = np.asarray(yy, dtype=float)
     if len(tt) < 8:
@@ -137,14 +144,16 @@ def exp_fit(tt: np.ndarray, yy: np.ndarray, half: int) -> Optional[Tuple[float, 
         B = np.stack([e, np.ones_like(e)], axis=1)
         coef, *_ = np.linalg.lstsq(B, yy, rcond=None)
         return float(coef[0]), float(coef[1]), float(tau), float(np.sum((yy - B @ coef) ** 2))
-    grid = np.geomspace(0.5 * half, 400 * half, 64)         # a droop: slower than the half period (faster is ringing or settling)
+    # a droop: slower than the half period (faster is ringing or settling); a rise may be faster (a bass shelf's corner
+    # near the square's frequency rises with a time constant of a third of the half period)
+    grid = np.geomspace((0.5 if sign > 0 else RISE_GRID) * half, 400 * half, 64)
     best = min((at(tau) for tau in grid), key=lambda b: b[3])
     for _ in range(3):                                      # then finer, about the best
         step = (grid[1] / grid[0]) ** (1 / 8)
         grid = best[2] * step ** np.arange(-8, 9)
         best = min((at(tau) for tau in grid), key=lambda b: b[3])
-    if best[0] <= 0:
-        return None                                         # not a droop
+    if best[0] * sign <= 0:
+        return None                                         # not a droop (or, with sign -1, not a rise)
     return best[:3]
 
 
@@ -181,52 +190,84 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
     # starts about a rise time before its centre)
     EDGE_WINDOW = int(0.4 * half)                      # an edge's 10 and 90 % crossings are looked for this near its centre
 
-    def curves(p_hi, p_lo, amp, start):
+    def curves(p_hi, p_lo, amp, start, rise_ok=True):
         """The flat tops as functions of time, (top(t), bottom(t)) with the bottom's t unwrapped as lo_t: their lines,
-        or, where the line's tilt says the tops droop, the exponentials fitted to them from `start` (a coupling
-        capacitor's sag is one: past the fitted part the line drifts off it by more than SETTLE at a large tilt, and an
-        edge's levels taken off the line came out a few % short)."""
-        line = (lambda tt: np.polyval(p_hi, tt), lambda tt: np.polyval(p_lo, tt))
-        if (p_lo[0] - p_hi[0]) * half / amp < TILT_MEANINGFUL:
+        or, where the line's tilt says the tops droop or rise, the exponentials fitted to them from `start` (a coupling
+        capacitor's sag is one, a bass shelf's rise another: past the fitted part the line drifts off it by more than
+        SETTLE at a large tilt, so the top read as unsettled, and an edge's levels taken off the line came out a few %
+        short, or for a rising top so far over that the rise itself was read as the edge). The third item says whether
+        they are a rising top's exponentials (never with `rise_ok` False)."""
+        line = (lambda tt: np.polyval(p_hi, tt), lambda tt: np.polyval(p_lo, tt), False)
+        tilt = (p_lo[0] - p_hi[0]) * half / amp
+        if abs(tilt) < TILT_MEANINGFUL or (tilt < 0 and not rise_ok):
             return line
+        sign = 1 if tilt > 0 else -1
         hs = np.arange(e1 + int(start * half), e1 + int(FIT_END * half))
         ls = np.arange(e2 + int(start * half), e2 + int(FIT_END * half))
-        fh = exp_fit(hs, y[hs], half)
-        fl_ = exp_fit(ls, -y[ls % M], half)                     # the bottom droops upward: fitted upside down
+        fh = exp_fit(hs, y[hs], half, sign)
+        fl_ = exp_fit(ls, -y[ls % M], half, sign)               # the bottom mirrors the top: fitted upside down
         if fh is None or fl_ is None:
             return line
-        return (lambda tt: fh[1] + fh[0] * np.exp(-(np.asarray(tt, dtype=float) - hs[0]) / fh[2]),
-                lambda tt: -(fl_[1] + fl_[0] * np.exp(-(np.asarray(tt, dtype=float) - ls[0]) / fl_[2])))
+        c = (lambda tt: fh[1] + fh[0] * np.exp(-(np.asarray(tt, dtype=float) - hs[0]) / fh[2]),
+             lambda tt: -(fl_[1] + fl_[0] * np.exp(-(np.asarray(tt, dtype=float) - ls[0]) / fl_[2])), sign < 0)
+        if sign < 0:
+            # a rise is taken as one only where the exponential follows the top far closer than the line does: ringing
+            # left in the fitted part tilts the line too, and an exponential fitted to its tail, carried back to the
+            # edge, misplaced the edge's level (114 % overshoot read for 61 %)
+            def miss(k):
+                return np.sum((y[hs] - k[0](hs)) ** 2) + np.sum((y[ls % M] - k[1](ls)) ** 2)
+            if not miss(c) < RISE_FIT * miss(line):
+                return line
+            # ... and only where the top is still rising at the next edge by more than the fit's own miss explains, with
+            # a time constant inside exp_fit's grid: a top that has settled by then (a slow low-pass, a fast bass shelf)
+            # is followed in its tail by an exponential that, carried back to the edge, lies far under the real top
+            # (a 50 Hz low-pass under a 10 Hz square read a 4.3 ms rise for 7.0 ms); its level is the settled one
+            noise = RISE_NOISE * math.sqrt(miss(c) / (len(hs) + len(ls)))
+            left = min(abs(fh[0]) * math.exp(-(e1 + half - hs[0]) / fh[2]), abs(fl_[0]) * math.exp(-(e2 + half - ls[0]) / fl_[2]))
+            if not (left > noise and min(fh[2], fl_[2]) >= RISE_GRID * half):
+                return line
+        return c
 
     def edge_levels(c, rising):
-        """The tops where an edge leaves and meets them, (lo, hi): a drooping top's level at the edge, not its middle."""
+        """The tops where an edge leaves and meets them, (lo, hi): a drooping or rising top's level at the edge, not its middle."""
         at = e1 if rising else e2
         return float(c[1](at + M if rising else at)), float(c[0](at))
 
-    c = curves(p_hi, p_lo, amp, FIT_FROM)
-    rise0 = _edge_time(y, *edge_levels(c, True), e1, True, EDGE_WINDOW) or int(0.02 * half)
-    margin = int(min(0.25 * half, 2 * rise0))
-    whole = np.arange(e1, e1 + half - margin)
-    whole_lo = np.arange(e2, e2 + half - margin) % M
-    lo_x = np.where(whole_lo < e1, whole_lo + M, whole_lo)
+    # a rising top's exponential is kept only where the top judged against it settles and its edge is found: carried
+    # back over a time constant near the edge's own (a bass shelf near a 1 kHz square's frequency) it fell below the
+    # wave by the edge and read 4.4 % overshoot on a step that has none, and unsettled; the line is used instead
+    first = (p_hi, p_lo, top, bottom, amp)
+    for rise_ok in (True, False):
+        p_hi, p_lo, top, bottom, amp = first
+        c = curves(p_hi, p_lo, amp, FIT_FROM, rise_ok)
+        rise0 = _edge_time(y, *edge_levels(c, True), e1, True, EDGE_WINDOW)
+        rising = c[2] and rise0 is not None
+        rise0 = rise0 or int(0.02 * half)
+        margin = int(min(0.25 * half, 2 * rise0))
+        whole = np.arange(e1, e1 + half - margin)
+        whole_lo = np.arange(e2, e2 + half - margin) % M
+        lo_x = np.where(whole_lo < e1, whole_lo + M, whole_lo)
 
-    def deviation(c):
-        return y[whole] - c[0](whole), c[1](lo_x) - y[whole_lo]
+        def deviation(c):
+            return y[whole] - c[0](whole), c[1](lo_x) - y[whole_lo]
 
-    def settled_from(dev, amp):
-        """The fraction of the half period after which the deviation stays within SETTLE of the line (1 when it never does)."""
-        big = np.flatnonzero(np.abs(dev) > SETTLE * amp)
-        return (whole[big[-1]] + 1 - e1) / half if big.size else 0.0
+        def settled_from(dev, amp):
+            """The fraction of the half period after which the deviation stays within SETTLE of the line (1 when it never does)."""
+            big = np.flatnonzero(np.abs(dev) > SETTLE * amp)
+            return (whole[big[-1]] + 1 - e1) / half if big.size else 0.0
 
-    dev_hi, dev_lo = deviation(c)
-    at = max(settled_from(dev_hi, amp), settled_from(dev_lo, amp))
-    if FIT_FROM < at <= FIT_END - FIT_LEAST:           # settled later than the fit began: fit again from there
-        p_hi, p_lo = fit(at)
-        top, bottom, amp = tops(p_hi, p_lo)
-        c = curves(p_hi, p_lo, amp, at)
         dev_hi, dev_lo = deviation(c)
         at = max(settled_from(dev_hi, amp), settled_from(dev_lo, amp))
-    settled = bool(at <= FIT_END - FIT_LEAST)
+        if FIT_FROM < at <= FIT_END - FIT_LEAST:           # settled later than the fit began: fit again from there
+            p_hi, p_lo = fit(at)
+            top, bottom, amp = tops(p_hi, p_lo)
+            c = curves(p_hi, p_lo, amp, at, rise_ok)
+            rising = rising or c[2]
+            dev_hi, dev_lo = deviation(c)
+            at = max(settled_from(dev_hi, amp), settled_from(dev_lo, amp))
+        settled = bool(at <= FIT_END - FIT_LEAST)
+        if not (c[2] or rising) or (settled and rising):
+            break
     window = int(min(EDGE_WINDOW, max(20 * rise0, 8)))
     rise = _edge_time(y, *edge_levels(c, True), e1, True, window)
     fall = _edge_time(y, *edge_levels(c, False), e2, False, window)
@@ -330,7 +371,8 @@ def _edge(y: np.ndarray, stim: np.ndarray, a: int, b: int, T: float) -> dict:
 
 
 def _roll_to_edge(y: np.ndarray, shape: str) -> int:
-    """How far to roll y so the rising edge (square) or the minimum (triangle) sits an eighth of the way in."""
+    """How far to roll y so the rising edge (square: where it crosses its middle, or its steepest rise where that
+    crossing isn't on the edge) or the minimum (triangle) sits an eighth of the way in."""
     M = len(y)
     if shape == "Triangle":
         return M // 8 - int(np.argmin(y))
@@ -338,6 +380,16 @@ def _roll_to_edge(y: np.ndarray, shape: str) -> int:
     s = np.sign(y - mid)
     ups = np.flatnonzero((s[:-1] < 0) & (s[1:] >= 0))
     i = int(ups[0]) if ups.size else 0
+    d = np.diff(np.concatenate([y, y[:1]]))
+    if d[i] < 0.5 * d.max():
+        # the middle is crossed after the edge, as the top rises on towards a level well past where the edge left it
+        # (a bass shelf's boost): the edge is the wave's steepest rise, when that comes in the quarter period before
+        # and the wave rises on from it to the crossing without falling back (ringing does, and is left where it is)
+        j = np.arange(i - M // 4, i + 1) % M
+        k = int(np.argmax(d[j]))
+        on = y[j[k:]]
+        if d[j[k]] >= 0.9 * d.max() and np.min(on - np.maximum.accumulate(on)) > -0.02 * (y.max() - y.min()):
+            i = int(j[k])
     return M // 8 - i
 
 
