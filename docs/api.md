@@ -2304,7 +2304,11 @@ when a spectrum is zoomed.
 `PUT /api/v1/runs/{runId}/annotations {annotations: [{view, x, y, text}, ...]}` (at most 40; `view`
 is the label of the view the note belongs to, `x` and `y` are in that view's own units). With `x2` and `y2` as well the
 note is a box from (`x`, `y`) to (`x2`, `y2`). The window numbers a view's notes in order, lists them under the graph,
-and lets a note be dragged; pictures and reports draw them with the same numbers.
+and lets a note be dragged; pictures and reports draw them with the same numbers. A view that picks its unit by the
+signal's size picks it from the run's data alone, the same in the window, the PNG and the report: a waveform, residual
+or hum in V from a peak of 0.5 V, mV from 0.5 mV, else µV; a square wave's time in ms when the period (or the edge's
+span) is 5000 µs or more, else µs; an envelope in seconds past 2000 ms; a transfer curve in ppm of the peak below
+0.05 %; readings over time in minutes past 300 s. So a note or a `zoom` made in one lands at the same place in the others.
 
 ### A generator reference (dBrG)
 
