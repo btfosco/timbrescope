@@ -56,6 +56,32 @@ def test_the_built_in_recipes_are_sound_and_cover_the_kinds_of_device():
     assert mm["steps"][3]["settings"]["tvf"]["emph"] == "RIAA inv" and "shorting plugs" in mm["steps"][1]["ask"] and "attenuator" in mc["needs"]
 
 
+def test_an_about_saying_the_generator_is_shaped_by_inverse_riaa_names_each_sweep_it_leaves_flat():
+    """The audit of 18 Nov 2026 (recipes2-6): the phono recipes' About said that where the generator sweeps it is shaped
+    by the inverse RIAA curve, but the crosstalk step has no such setting and plays the cartridge's 1 kHz level flat at
+    every tone (19 dB more than a cartridge gives at 20 Hz). An About that speaks of the inverse RIAA curve names every
+    step sweeping across the band that isn't so shaped, and says it plays flat."""
+    built = RC.builtin()
+    by = {r["id"]: r for r in built}
+    for rid, level in (("phono-solid", "5 mV"), ("phono-valve", "5 mV"), ("phono-solid-mc", "0.5 mV"), ("phono-valve-mc", "0.5 mV")):
+        about = by[rid]["about"]
+        assert f"the crosstalk step plays {level} flat at every tone" in about, rid
+        assert "Where the generator sweeps it is shaped" not in about, rid
+    seen = 0
+    for r in built:
+        about = r.get("about") or ""
+        if "inverse RIAA" not in about:
+            continue
+        for st in r["steps"]:
+            g = st["settings"].get(st["meas"]) or {}
+            if "start" not in g or "stop" not in g or g.get("emph") == "RIAA inv":
+                continue                            # not a sweep across the band, or one shaped as the About says
+            seen += 1
+            word = st["name"].split(",")[0].lower()
+            assert f"the {word} step plays" in about and "flat at every tone" in about, (r["id"], st["name"])
+    assert seen == 4                                # the four phono recipes' crosstalk steps
+
+
 def test_a_recipe_of_one_s_own_is_checked():
     ok = {"name": "Mine", "steps": [{"meas": "thd"}, {"meas": "thd", "settings": {"thd": {"freq": 50.0}}, "limit": -60, "onFail": "stop"},
                                     {"meas": "tvl", "limit": False, "load": 4, "ask": "Swap", "note": "Bias, mA"}]}
