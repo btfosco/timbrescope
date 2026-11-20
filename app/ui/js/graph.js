@@ -2074,7 +2074,7 @@
     // the page's own limit, then the limits on other readings and the limit curve where there are any
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
     const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
-      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass ? 'held' : 'broken') : '');
+      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full') : '');
     const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit)) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${esc(vText)}</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
     const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Keep saves it as a run">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not kept</span>`
