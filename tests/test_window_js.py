@@ -2986,3 +2986,27 @@ def test_a_limit_curve_the_run_covered_part_of_says_what_it_covered_and_not_read
          "curve": {"name": "Within 1 dB", "pass": None, "whole": False, "from": 20, "to": 20000, "channels": {"L": ch, "R": ch}}, "limitsOn": True}
     html = run(tmp, c, ctl, "QA.S.results.fr = {results: {summary: 'x'}, verdict: " + json.dumps(v) + "}; return QA.pages.moreLimits('fr');")
     assert "L covered 532.7 Hz to 4.78 kHz of 20 Hz to 20 kHz, inside by 0.89 dB" in html and "not read in full" in html and ">PASS<" not in html
+
+
+def test_a_simulation_read_against_the_riaa_curve_has_the_curve_taken_out_as_the_measurement_does_reports2_14(app):
+    """An ideal RIAA stage's AC analysis imported and shown, the response read against the RIAA curve: the measurement is
+    the response less the curve, so the simulation has the curve taken out too and lies flat at 0 dB, in gain and phase."""
+    np = pytest.importorskip("numpy")
+    from qa403 import measure as M
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(fr={"len": 65536, "level": -20.0, "target": "RIAA"})
+    assert c.run("fr", wait=True)["state"] == "done"
+    f = np.geomspace(10, 30000, 61)
+    g, p = M.riaa_response(f)
+    text = "Freq.\tV(out)\n" + "".join(f"{a:.6e}\t({40 + b:.6e}dB,{d:.6e}°)\n" for a, b, d in zip(f, g, p))
+    ref = ctl.import_ltspice(text=text, name="phono stage, as designed")
+    pre = "QA.S.results.fr = " + json.dumps(c.results("fr"), default=str) + "; QA.S.server.view.page = 'fr'; QA.S.refData = {}; QA.S.refData[" \
+        + json.dumps(ref["id"]) + "] = " + json.dumps(ctl.reference(ref["id"])) + "; document.getElementById('plot').clientWidth = 0;"
+    pick = " QA.graph.render('fr'); return QA.graph.model().series.filter(function (s) { return s.dash && s.dash[0] === 7; }).map(function (s) { return s.pts; });"
+    for view in ("Gain", "Phase"):
+        sims = run(tmp, c, ctl, pre + " QA.S.server.settings.fr.view = " + json.dumps(view) + ";" + pick)
+        assert len(sims) == 1
+        band = [y for x, y in sims[0] if 20 <= x <= 20000]
+        assert band and max(abs(y) for y in band) < 0.05, (view, min(band), max(band))
+

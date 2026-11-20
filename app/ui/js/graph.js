@@ -554,14 +554,36 @@
     return M;
   }
 
+  // The RIAA playback curve at f Hz, as qa403/measure.py's riaa_response gives it: gain in dB (0 dB at 1 kHz) and phase in
+  // degrees (the curve's own); `iec` adds the 1976 IEC 7950 µs replay pole
+  function riaa(f, iec) {
+    const h = (w) => {                                   // (1 + jw 318 µs) / ((1 + jw 3180 µs)(1 + jw 75 µs)), as [re, im]
+      const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+      const div = (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+      let r = div([1, w * 318e-6], mul([1, w * 3180e-6], [1, w * 75e-6]));
+      if (iec) r = mul(r, div([0, w * 7950e-6], [1, w * 7950e-6]));
+      return r;
+    };
+    const a = h(2 * Math.PI * f), r = h(2 * Math.PI * 1000);
+    return { gain: 20 * Math.log10(Math.hypot(a[0], a[1]) / Math.hypot(r[0], r[1])), phase: Math.atan2(a[1], a[0]) * 180 / Math.PI };
+  }
+
   // The imported simulations shown, each trace with its colour and, for gain, its offset (its 1 kHz gain when the
-  // measurement is shown against 1 kHz)
-  function refLines(S) {
+  // measurement is shown against 1 kHz). Read against the RIAA curve, the measurement is the response less the curve: the
+  // simulation has the same curve taken out of its gain and phase, so a stage that matches it lies on it.
+  function refLines(S, res) {
     const out = [];
+    const tgt = String((res && res.target) || '');
+    const curve = tgt.indexOf('RIAA') === 0, iec = tgt.indexOf('RIAA + IEC') === 0;
     (QA.S.server.references || []).filter((r) => r.shown && r.kind !== 'tran').forEach((r, k) => {
       const d = QA.S.refData && QA.S.refData[r.id];
       if (!d) return;
-      d.traces.forEach((t, j) => {
+      d.traces.forEach((t0, j) => {
+        let t = t0;
+        if (curve) {
+          const R = t0.f.map((f) => riaa(f, iec));
+          t = Object.assign({}, t0, { gain: t0.gain.map((v, i) => v - R[i].gain), phase: t0.phase ? t0.phase.map((v, i) => ((v - R[i].phase + 180) % 360 + 360) % 360 - 180) : t0.phase });
+        }
         const g1 = interp(t.f, t.gain, S.normHz || 1000, true);
         out.push({ t, color: OVC[(k + j + 2) % 4], off: S.norm === '1 kHz' && g1 !== null ? g1 : 0, label: r.name + ' ' + t.name + (t.step ? ' ' + t.step : '') });
       });
@@ -583,7 +605,7 @@
     const vals = [];
     lines.forEach((l) => l.d.f.forEach((f, i) => { if (f >= 20 && f <= 20000) vals.push(l.d[key][i]); }));
     if (!vals.length) lines.forEach((l) => l.d[key].forEach((v) => vals.push(v)));
-    const refs = refLines(S);                       // simulations count in the axis too, inside the sweep's span
+    const refs = refLines(S, res);                  // simulations count in the axis too, inside the sweep's span
     if (key === 'gain' || key === 'phase') refs.forEach((rl) => rl.t.f.forEach((f, i) => { if (f >= Math.max(20, flo) && f <= Math.min(20000, fhi)) vals.push(key === 'gain' ? rl.t.gain[i] - rl.off : rl.t.phase[i]); }));
     const lim = limitValue('fr');
     const showLim = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() && ok(lim);
