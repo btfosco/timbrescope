@@ -122,9 +122,10 @@ def test_two_cmrr_runs_by_different_methods_say_which_is_which():
     assert row["L"] == ["Balanced source", "IEC 60268-3, 10 Ω imbalance"] and row["deltaL"] is None
 
 
-def test_a_driver_s_frequencies_printed_in_khz_change_by_hertz():
-    """Two drivers on the simulated jig, fs 1202.2 and 1262.4 Hz: the cells print 1.2 kHz and 1.26 kHz, the change is
-    worked out from the values in hertz and printed as such (it read "+60.22 kHz"), and none of the row's words."""
+def test_a_driver_s_frequencies_above_1_khz_print_and_change_in_hertz():
+    """Two drivers on the simulated jig, fs 1202.2 and 1262.4 Hz: the cells print in the row's one unit, 1200 Hz and
+    1260 Hz (they printed 1.2 kHz over a raw value in hertz), the change is worked out from the values in hertz and
+    printed as such (it read "+60.22 kHz"), and none of the row's words."""
     from app import engine as E
     from app import imp as Z
     from app import settings as ST
@@ -141,9 +142,11 @@ def test_a_driver_s_frequencies_printed_in_khz_change_by_hertz():
         s["path"].update(mode="Unbalanced")
         recs.append({"id": f"r000{i}", "created": f"2026-11-18T10:0{i}:00", "name": None, "results": Z.analyse(Z.acquire(E.Ctx(qa, s)), s)})
     rows = {r["reading"]: r for r in CP.table("imp", recs)["rows"]}
-    assert rows["Driver: fs"]["L"][0].startswith("1.2 kHz") and rows["Driver: fs"]["deltaL"] == "+60.2 Hz (+5.0 % relative)"
-    assert rows["Driver: f2"]["deltaL"] == "+80.6 Hz (+5.0 % relative)"
+    assert rows["Driver: fs"]["L"][0].startswith("1200 Hz,") and rows["Driver: fs"]["L"][1].startswith("1260 Hz,")
+    assert rows["Driver: fs"]["deltaL"] == "+60 Hz (+5.0 % relative)"
+    assert rows["Driver: f2"]["L"][0].split(",")[0].endswith(" Hz") and rows["Driver: f2"]["deltaL"].startswith("+81 Hz")
     assert all("|Z|" not in (r["deltaL"] or "") for k, r in rows.items() if k.startswith("Driver"))
+    assert all("k" not in r["L"][i].split(",")[0] for k, r in rows.items() if k.startswith("Driver") for i in (0, 1))
     assert rows["Driver: Re"]["deltaL"] == "+0.0 Ω (+0.0 % relative)"
     assert CP._delta(["880 Hz", "1.02 kHz"]) == "+140 Hz (+15.9 % relative)"          # prefixes apart: one unit
     assert CP._delta(["1.2 kHz", "1.26 kHz"], raw=[1202.2, 1262.4]) == "+60.2 Hz (+5.0 % relative)"
@@ -190,3 +193,34 @@ def test_runs_side_by_side_are_analysed_as_the_page_shows_them(tmp_path):
         assert open(saved["path"], encoding="utf-8").read().startswith('analysis,"As measured')
     finally:
         c.shutdown()
+
+
+def _tweeter(rid, fs):
+    """A run record of a driver whose resonance is above 1 kHz, its parameters read by app.ts from the textbook model's
+    impedance curve (Re 5.6 Ω, Le 30 µH, a resonance of Q 3 at fs)."""
+    import numpy as np
+    from app import ts as TS
+    f = np.geomspace(100, 20000, 400)
+    z = 5.6 + 2j * np.pi * f * 30e-6 + 12.0 / (1 + 1j * 3.0 * (f / fs - fs / f))
+    mag, ph = np.abs(z), np.degrees(np.angle(z))
+    Z = {"z1k": float(np.interp(1000, f, mag)), "phase1k": float(np.interp(1000, f, ph)), "at1k": {"r": 5.6, "lH": 30e-6},
+         "min": {"ohm": float(mag.min()), "hz": float(f[mag.argmin()])}, "max": {"ohm": float(mag.max()), "hz": float(f[mag.argmax()])},
+         "z20": None, "z20k": float(mag[-1])}
+    return {"id": rid, "created": "2026-11-18T10:00:00", "results": {"channels": {"Z": Z}, "rs": 100.0, "ts": TS.readout(f, mag, ph)}}
+
+
+def test_a_raw_value_stands_behind_a_cell_only_in_the_cell_s_own_unit():
+    """fs read 1203.8 and 1254.1 Hz: the cells print 1200 Hz and 1250 Hz (not 1.2 kHz over a raw value in hertz), and the
+    change is +50 Hz (it read "+50.32 kHz"); f2 +66 Hz. A raw value is used only where it is the figure printed."""
+    a, b = _tweeter("r0001", 1200.0), _tweeter("r0002", 1250.0)
+    assert round(a["results"]["ts"]["fs"], 1) == 1203.8 and round(b["results"]["ts"]["fs"], 1) == 1254.1
+    rows = {r["reading"]: r for r in CP.table("imp", [a, b])["rows"]}
+    assert [c.split(",")[0] for c in rows["Driver: fs"]["L"]] == ["1200 Hz", "1250 Hz"]
+    assert rows["Driver: fs"]["deltaL"] == "+50 Hz (+4.2 % relative)"
+    assert rows["Driver: f2"]["deltaL"].startswith("+66 Hz ")
+    assert all(c.split(",")[0].endswith(" Ω") and " k" not in c.split(",")[0] for k in ("Driver: Re", "Driver: Zmax") for c in rows[k]["L"])
+    assert "kHz" not in CP._delta(["1.20 kHz", "1.25 kHz"], raw=[1203.8, 1254.1])
+    assert CP._delta(["1200 Hz", "1250 Hz"], raw=[1203.8, 1254.1]) == "+50 Hz (+4.2 % relative)"   # 3 significant figures: agrees
+    assert CP._delta(["1200 Hz", "1250 Hz"], raw=[1.2038, 1.2541]) == "+50 Hz (+4.2 % relative)"   # raw in kHz: the printed figures
+    assert CP._delta(["-62.3 dB", "-60.1 dB"], raw=[-62.31, -60.14]) == "+2.2 dB"                   # the raw values themselves
+    assert CP._delta(["-62.3 dB", "-60.1 dB"], raw=[-6.23, -60.14]) == "+2.2 dB"                    # one that disagrees: the printed figures
