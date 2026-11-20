@@ -981,3 +981,29 @@ def test_the_search_goes_no_further_on_a_floor_over_the_target_and_says_how_far_
     # the floor's own case (at most a level standing clear of it) says the search climbed on judged by it
     raw, r, s = go(amp(dut_knee=0.75, dut_noise=100e-3), metric="THD", target=0.1)
     assert any("the search climbed on judged by that floor" in k["text"] for k in r["checks"])
+
+
+class _NoiseWithTheSignalOnL:
+    """Noise on IN L in proportion to the signal (k of its RMS, in the 20 kHz band): its THD floor stays over a low target."""
+    def __init__(self, k, seed=1):
+        self.k, self.rng = k, np.random.default_rng(seed)
+
+    def apply(self, v, fs, carry=None, key=""):
+        if key.endswith("IN L"):
+            rms = float(np.sqrt(np.mean(np.asarray(v, float) ** 2)))
+            return v + self.rng.normal(0.0, self.k * rms * np.sqrt((fs / 2) / 19980.0), len(v))
+        return v
+
+
+def test_a_channel_whose_floor_hid_the_target_is_not_said_to_be_spared_when_the_other_channels_search_played_on():
+    """Two channels played, L's THD floor over the target and R clean: the search stops on L's floor, R's own search
+    then climbs on with both outputs playing. L's check said those levels were 'judged by that floor' and that 'The
+    search stopped climbing there rather than drive the device on': neither was true of L, driven on by R's search."""
+    raw, r, s = go(amp(distortion=(2e-5, 0.0), dut_hp=_NoiseWithTheSignalOnL(1e-2)), metric="THD", target=0.1)
+    L, R = r["channels"]["L"], r["channels"]["R"]
+    assert L["why"] == MO.FLOOR_HID and L.get("floorStop") is True and R["bound"] == "eq", (L, R)
+    assert max(st["dbv"] for st in raw.meta["steps"]) > L["floorGenDbv"] + 1.0        # played on, by R's search
+    text = next(k["text"] for k in r["checks"] if k["text"].startswith("IN L: at 1000 Hz THD's floor ("))
+    assert "The search played on to " in text and "driven past where THD passed the target" in text
+    assert "judged by that floor" not in text and "stopped climbing there" not in text, text
+

@@ -1810,7 +1810,7 @@ analysed again),
 anything is worked out, so noise falls 3 dB a doubling; with two or more, `graph.{L,R}.coh` and `cohMean`, `cohMin`,
 `cohMinAt` say how alike the sweeps read in each band, 1 / `sweeps` at the lowest),
 `irEdgeHz` (where the impulse and step views' Gaussian roll-off sits, −3 dB: 0.15 × the rate, or 0.35 × the sweep's top when the sweep stops lower),
-`irZeroMs` and `irDeviceMs` (log sweep only, else null: the time 0 of the impulse, step, waterfall and burst views and of the harmonics' windows, in ms after the generator, and how much of it is past the analyzer's own delay: where the response arrives, the earliest `fittedDelayFrames` of the played inputs that carry the signal, moved from the analyzer's own delay by whole frames; one zero for both channels),
+`irZeroMs` and `irDeviceMs` (log sweep only, else null: the time 0 of the impulse, step, waterfall and burst views and of the harmonics' windows, in ms after the generator, and how much of it is past the analyzer's own delay: where the response arrives, the earliest `fittedDelayFrames` of the played inputs that carry the signal, moved from the analyzer's own delay by whole frames; one zero for both channels read against the generator. With `reference` `Right input` L's views are of L over R, where that zero cancels: they count from where the signal reaches IN R, so a device's own delay shows before its response in them),
 `gate` (`{ms, lowHz}` with `fr.gate` `On`, log sweep only: the response is then worked out from the first `fr.gateMs` of
 the impulse response counted from where the response arrives (the delay found, so a device's own delay or a loudspeaker's distance takes none of the gate), opened a tenth of its length before that and tapered over its last quarter, what is left of the device's delay fitted inside the gate and taken out before the bands are averaged (the device's whole delay is kept in the phase and in `fittedDelayFrames`), and starts at `lowHz`, 1 / the gate, stopping at the sweep's top;
 else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off: the response against the generator with the phase
@@ -1848,7 +1848,7 @@ what is removed from the phase, so a device's own lag shows), from a log sweep `
 read against the step's own top state level, its trend over 1-3 ms extrapolated back to the edge, so a response that
 falls at low frequencies, whose step sags there, reads its sag as `stepSagPct` (by 1-3 ms, percent of the top), not as
 overshoot (IEEE 181); `stepRiseFloorUs` and `stepOvershootFloorPct` at the top level are a flat device's; with `fr.target` `RIAA` the impulse, the step and the waterfall are of the response against the curve, as
-the gain is; with `reference` `Right input` L's step, impulse, waterfall and burst decay are of L over R, R's of the reference against the generator; time 0 is `irZeroMs`, where the response arrives; all three `null` where the step has no settled value to rise to, a response far from flat) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
+the gain is; with `reference` `Right input` L's step, impulse, waterfall and burst decay are of L over R, R's of the reference against the generator; time 0 is `irZeroMs`, where the response arrives, for the views read against the generator, and where the signal reaches IN R for L over R (a late device's response then sits its own delay into the view, and its step may read as not settled); all three `null` where the step has no settled value to rise to, a response far from flat) and `sweepThd1k`, `sweepH2_1k`, `sweepH3_1k`, `sweepThdMax {hz, db}` (harmonics from the sweep itself,
 Farina: each harmonic's impulse response lands ahead of the main one; `graph.harm.{L,R} {f, h2..h5, thd, floor}` in
 dB against what the device put out at the frequency driven, whatever target the response is read against and
 however the sweep was shaped; `null` where a harmonic doesn't stand clear of the noise beside it, by 3 dB in a wide
@@ -2231,7 +2231,8 @@ over the target is no lower bound): the figures are the last level's read clear 
 null with `bound` `none` where none was, and a check says so, with how far the search played past that level; `floorStop`
 true where the search stopped climbing there (its stop `thd floor`: THD its floor alone, that floor over the target, at
 a level past the one the floor would have fallen under the target by, from the first level it lay over it, and one 3 dB
-step more, or risen back over the target above a level read clear under it); or `THD near its floor` (metric THD),
+step more, or risen back over the target above a level read clear under it; with two channels played the other
+channel's own search can still play higher with both outputs on, and the check then makes no such claim); or `THD near its floor` (metric THD),
 with `nearDb`, `nearGenDbv` and `floorDb`: the level read over the target just above the last one read under it had a
 THD floor over the target or less than 10 dB under it, and its THD doesn't stay over the target with ten times that
 floor's power taken off (noise in the harmonics' bins put a THD 4 dB under the target 1.5 dB over it), so where THD

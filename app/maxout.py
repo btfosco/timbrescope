@@ -1066,16 +1066,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     "FFT lowers the floor."})
         elif chans[c].get("why") == FLOOR_HID:
             fl = chans[c].get("floorDb")
-            # how far the search played past that level, judged by the floor: said, as the device may have passed the target
+            # how far the levels played went past that level: said, as the device may have passed the target. With two
+            # channels played the other's own search may have set those levels, so no judge is named, and the sentence
+            # on the search stopping there is given for one channel played alone
             went = max((st["dbv"] for st in steps if st["grp"] == main and st[c] is not None), default=None)
-            past = (f"The search played on to {went:.1f} dBV in judged by that floor, so the device may have been driven "
+            past = (f"The search played on to {went:.1f} dBV in, so the device may have been driven "
                     "past where THD passed the target. ") if went is not None and went > chans[c]["floorGenDbv"] + 0.05 else ""
             checks.append({"level": "warn", "text": f"IN {c}: at {chans[c]['hz']:g} Hz THD's floor ({W.pct_of_db(fl)}) lay above the "
                                                     f"{target:g} % target at the highest level read under it ({chans[c]['floorGenDbv']:.1f} dBV in) "
                                                     "with no harmonic clear of it, so whether THD passed the target there isn't known, "
                                                     "nor is a level read over the target near that floor (noise in the harmonics' bins adds to THD). "
                                                     + past + ("The search stopped climbing there rather than drive the device on without seeing "
-                                                       "where THD passed the target. " if chans[c].get("floorStop") else "")
+                                                       "where THD passed the target. " if chans[c].get("floorStop") and len(played) == 1 else "")
                                                     + ("Its maximum output is more than the figure given, the last level read under the "
                                                        "target, and how much more isn't known" if chans[c].get("dbv") is not None else
                                                        "No level read clear under the target, so its maximum output isn't known")

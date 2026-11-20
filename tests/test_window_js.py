@@ -2726,6 +2726,33 @@ def test_a_stepped_response_on_the_right_channel_alone_counts_its_tones_in_the_c
     assert chip.startswith("Stepped: 12 tones"), chip
 
 
+def test_l_over_rs_time_views_say_they_count_from_where_the_signal_reaches_in_r(app):
+    """With the right input as the reference L's impulse, step, waterfall and burst views are of L over R, where the
+    views' time 0 cancels: they count from where the signal reaches IN R, not from where the response arrives. The
+    hint and the chips said the latter of every trace, untrue for a device that answers late."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(fr={"ref": "Right input", "level": -10.0, "range": 6})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("fr", wait=True)
+    got = c.results("fr")
+    assert got["results"]["reference"] == "Right input" and got["results"]["graph"].get("ir")
+    body = """QA.S.results.fr = %s; QA.S.server.view.page = 'fr'; QA.S.server.settings.fr.view = '%s'; QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); var M = QA.graph.model(); return { hint: M.hint, chip: M.chip };"""
+    for view in ("Impulse", "Step"):
+        hint = run(tmp, c, ctl, body % (json.dumps(got), view))["hint"]
+        assert "L: L over R, time 0 where the signal reaches IN R" in hint, hint
+        assert hint.count("where the response arrives") == 1 and "R: time 0 where the response arrives" in hint, hint
+    water = run(tmp, c, ctl, body % (json.dumps(got), "Waterfall"))
+    assert "L over R" in water["hint"], water
+    assert "after the signal reaches IN R" in water["chip"] and "after the response arrives" not in water["chip"], water
+    got["results"]["reference"] = "Generator"                             # against the generator the words are as they were
+    hint = run(tmp, c, ctl, body % (json.dumps(got), "Impulse"))["hint"]
+    assert hint.startswith("from the log sweep · time 0 where the response arrives") and "IN R" not in hint, hint
+    water = run(tmp, c, ctl, body % (json.dumps(got), "Waterfall"))
+    assert "after the response arrives" in water["chip"] and "IN R" not in water["chip"], water
+
+
 # -- times left that the window counts down itself --------------------------------------------------------------------------
 COUNTDOWN = """
   var T = 1000000, timers = [], ends = 0;
