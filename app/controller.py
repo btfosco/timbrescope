@@ -5611,7 +5611,9 @@ class Controller:
         wiring = ST.wiring(self.settings["path"])["in"]
         base.update({"serial": rec.get("serial") or "", "firmware": rec.get("firmware"), "rate": rec.get("rate"), "wiring": wiring,
                      "demo": bool(rec.get("demo")), "at": _now(), "project": self.session.name if self.session else None,
-                     "projectPath": str(self.session.path) if self.session else None, "recipeRun": job.recipe_run, "runs": {m: r["runId"] for m, r in rows.items()}})
+                     "projectPath": str(self.session.path) if self.session else None, "recipeRun": job.recipe_run, "runs": {m: r["runId"] for m, r in rows.items()},
+                     # when each was made: the runs themselves, wherever their project is copied (run numbers repeat)
+                     "runsAt": {m: self.run_record(r["runId"]).get("createdUtc") for m, r in rows.items()}})
         allb = self.store.baselines()
         allb.setdefault(base["serial"], {})[BL.key(base["rate"], wiring)] = base
         self.store.save_baselines(allb)
@@ -5879,17 +5881,21 @@ class Controller:
                 a = rec.get("analyzer") or {}
                 p = rec["settings"].get("path") or {}
                 who = (a.get("serial") or "", a.get("rate") or res.get("fs"), ST.wiring(rec["settings"]["path"])["in"],
-                       (rec["settings"].get("session") or {}).get("dut"), (float(p.get("extL") or 0.0), float(p.get("extR") or 0.0)))
+                       (rec["settings"].get("session") or {}).get("dut"), (float(p.get("extL") or 0.0), float(p.get("extR") or 0.0)),
+                       rec.get("createdUtc"))
             except Exception:
-                who = ("", None, "", None, (0.0, 0.0))
+                who = ("", None, "", None, (0.0, 0.0), None)
             if len(self._own_who) > 400:
                 self._own_who.clear()
             self._own_who[(where, rid)] = who
         base = self._baseline_of(who[0], who[1], who[2])
         if base is None:
             return None
-        if rid in (base.get("runs") or {}).values():      # the baseline's own runs are it, not above it: in its own project only
-            if base.get("projectPath") is not None:
+        if rid in (base.get("runs") or {}).values():      # the baseline's own runs are it, not above it: those runs only
+            at = base.get("runsAt") or {}
+            if at:                                         # known by when they were made (a Save as copy carries them)
+                home = any(r == rid and at.get(k) and at.get(k) == who[5] for k, r in base["runs"].items())
+            elif base.get("projectPath") is not None:
                 home = base["projectPath"] == where
             else:                                          # a baseline kept before its project's folder was kept with it
                 home = base.get("project") == (self.session.name if self.session else None)

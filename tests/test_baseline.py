@@ -263,6 +263,28 @@ def test_above_the_analyzers_own_follows_the_project_a_run_number_belongs_to(tmp
         c.shutdown()
 
 
+def test_the_baseline_s_own_runs_are_told_by_the_run_itself_not_its_folder(tmp_path):
+    # the baseline's own runs are known by when they were made, not only by their number and project folder: a Save as
+    # copy of the project carries them (still the baseline itself, so no comparison), while another project's runs of the
+    # same numbers are compared
+    c = controller(tmp_path, name="Check")
+    try:
+        run(c, "analyzer", recipe=True)
+        base = c.baseline()["baseline"]
+        rid = base["runs"]["noise"]
+        assert base["runsAt"]["noise"] == c.run_record(rid)["createdUtc"]
+        c.save_project_as("Check copy")
+        assert c.session.name == "Check copy"
+        with c.lock:
+            assert c._own("noise", rid, c.run_results(rid)["results"]) is None
+        c.new_project("Other")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"}})
+        run(c, "noise")
+        assert c.results("noise")["runId"] == "r0001" == rid and c.results("noise")["own"] is not None
+    finally:
+        c.shutdown()
+
+
 def test_crosstalk_against_an_own_loopback_of_bounds_says_could_be_not_is():
     # the analyzer's own loopback read nothing over its noise: its curve is bounds only. A device with a flat -130 dB leak
     # stands within 10 dB of those bounds, and that can't say the points are partly the analyzer's, only that they could be
