@@ -4706,14 +4706,15 @@ def corners(f, gain, against: str = "Passband median", ref_hz: float = 1000.0) -
     return out
 
 
-def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None,
-                   zero_frames: Optional[float] = None) -> Tuple[dict, dict, dict, dict]:
+def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None, zero_frames: Optional[float] = None,
+                   against_R: bool = False) -> Tuple[dict, dict, dict, dict]:
     """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played, time 0 at
     `zero_frames` (where the response arrives: the delay found, so a late device, anything digital or a loudspeaker's
     distance, isn't drawn outside the views and read as never settling; the analyzer's own delay where none is given).
     Where the response is read against the RIAA curve these are too: a phono stage's own step never settles (its bass
     is 40 dB up on its treble), and its rise and overshoot would say nothing; against the curve they say how the stage
-    differs from it. The ungated response kept for the harmonics is the device's own."""
+    differs from it. With `against_R` (the right input as the reference) L's are of L over R, as its readings are, and
+    R's of the reference against the generator. The ungated response kept for the harmonics is the device's own."""
     g = g or {}
     riaa = (lambda f: M.riaa_complex(f, iec=str(g.get("target")).startswith("RIAA + IEC"))) if str(g.get("target", "")).startswith("RIAA") else None
     meta, fs = raw.meta, raw.fs
@@ -4726,6 +4727,14 @@ def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None,
             continue
         y = raw.arrays[c].astype(float)
         against = riaa
+        if against_R and c == "L":
+            # the reference's own transfer function, on the same grid with the same time 0: L divided by it (and by the
+            # curve where the target is RIAA) is the device's response alone, as the readings of L are
+            HR = np.fft.rfft(M.impulse_response(stim, raw.arrays["R"].astype(float), fs, zero, sweep, taper=0.0))
+            if riaa is not None:
+                against = (lambda f, HR=HR: HR * riaa(f))
+            else:
+                against = (lambda f, HR=HR: HR)
         h = M.impulse_response(stim, y, fs, zero, sweep, gauss_f3=ir_edge_hz(fs, meta["f2"]), against=against)
         full = M.impulse_response(stim, y, fs, zero, sweep, against=against)
         ir[c], reads[c], csd[c] = ir_views(h, fs, full, float(g.get("csdSpan", CSD_MS)), float(g.get("csdWin", CSD_END_MS)),
@@ -5072,7 +5081,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                  and np.isfinite(per[c]["fitted"])]
         own = loop_delay(raw) or 0.0
         ir_zero = own + (round(min(found) - own) if found else 0)
-        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero)
+        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero, against_R=rel_ref)
         graph["ir"], graph["csd"], graph["burst"] = ir, csd, burst
         harm = {}
         stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
