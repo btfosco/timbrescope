@@ -37,6 +37,8 @@ CEILING_VPP = 2 * math.sqrt(2) * 10 ** (CEILING_DBV / 20)
 RING_FLOOR = 0.005              # ringing smaller than this fraction of the step isn't counted
 SETTLE = 0.01                   # settled: within 1 % of the step
 TILT_MEANINGFUL = 0.002         # a tilt under 0.2 % is the stimulus's own ripple: no low-frequency corner from it
+RISE_FIT = 0.1                  # a rising top is fitted as an exponential only where that misses it by under this
+                                # fraction of the line's squared miss
 FLAT_EXCESS = 2.0               # a triangle's peaks flat for this many % of the period more than the stimulus's
 OVERSHOOT_BUDGET = 0.6          # the input-peak guard allows a square's overshoot of this share of the step over the flat top
 PROBE_FRACTION = 0.25           # with the gain unknown, the level is probed at this fraction of itself on the top range first
@@ -202,8 +204,17 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
         fl_ = exp_fit(ls, -y[ls % M], half, sign)               # the bottom mirrors the top: fitted upside down
         if fh is None or fl_ is None:
             return line
-        return (lambda tt: fh[1] + fh[0] * np.exp(-(np.asarray(tt, dtype=float) - hs[0]) / fh[2]),
-                lambda tt: -(fl_[1] + fl_[0] * np.exp(-(np.asarray(tt, dtype=float) - ls[0]) / fl_[2])))
+        c = (lambda tt: fh[1] + fh[0] * np.exp(-(np.asarray(tt, dtype=float) - hs[0]) / fh[2]),
+             lambda tt: -(fl_[1] + fl_[0] * np.exp(-(np.asarray(tt, dtype=float) - ls[0]) / fl_[2])))
+        if sign < 0:
+            # a rise is taken as one only where the exponential follows the top far closer than the line does: ringing
+            # left in the fitted part tilts the line too, and an exponential fitted to its tail, carried back to the
+            # edge, misplaced the edge's level (114 % overshoot read for 61 %)
+            def miss(k):
+                return np.sum((y[hs] - k[0](hs)) ** 2) + np.sum((y[ls % M] - k[1](ls)) ** 2)
+            if not miss(c) < RISE_FIT * miss(line):
+                return line
+        return c
 
     def edge_levels(c, rising):
         """The tops where an edge leaves and meets them, (lo, hi): a drooping or rising top's level at the edge, not its middle."""
