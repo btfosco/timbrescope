@@ -607,18 +607,31 @@ def _npr_family(X: np.ndarray, n: int, fs: int, mains: float, notches: list, p_f
         hs = list(range(lo, hi + 1))
         return hs if hs and len(k) - len(hs) >= 4 else []
 
-    def left(f):
+    def left(f, upto=None):
         out = []
-        for k, y, e in sets:
+        for k, y, e in sets[:upto]:
             hs = mults(f, k)
             out.append((float(np.sum(np.abs(_fit_lines(y, k, [h * f / hz for h in hs], n)[1]) ** 2)), len(hs)) if hs else (e, 0))
         return out
     top = max((max(mults(mains, k), default=1) for k, _y, _e in sets), default=1)
     lo, hi = mains * (1 - NPR_MAINS_SPAN), mains * (1 + NPR_MAINS_SPAN)
-    grid = np.linspace(lo, hi, max(3, int(math.ceil((hi - lo) * top / (NPR_FAMILY_STEP * hz))) + 1))
-    costs = [sum(r for r, _m in left(f)) for f in grid]
-    i = int(np.argmin(costs))
-    a_, b_ = grid[max(0, i - 1)], grid[min(len(grid) - 1, i + 1)]
+    tries = max(1.0, (hi - lo) * top / hz) * max(1, len(notches))
+    gate = round(p_false / tries, 15)
+    # on a grid fine enough for the highest multiple of each notch in turn, from the lowest, over the notches so far: a
+    # notch whose lines stand clear narrows the search to a step either side of its best for the next (the 4 kHz notch's
+    # multiples move a bin for every hundredth of a hertz, too fine a grid to lay over the whole span)
+    a_, b_ = lo, hi
+    for i in range(len(sets)):
+        hs = mults(mains, sets[i][0])
+        if not hs:
+            continue
+        grid = np.linspace(a_, b_, max(3, int(math.ceil((b_ - a_) * max(hs) / (NPR_FAMILY_STEP * hz))) + 1))
+        costs = [sum(r for r, _m in left(f, i + 1)) for f in grid]
+        j = int(np.argmin(costs))
+        r, m = left(grid[j], i + 1)[i]
+        e, q = sets[i][2], len(sets[i][0]) - m
+        if m and r > 0 and (e - r) / m / (r / q) > f_gate(gate, m, q):
+            a_, b_ = grid[max(0, j - 1)], grid[min(len(grid) - 1, j + 1)]
     g = (math.sqrt(5) - 1) / 2
     for _i in range(30):
         if b_ - a_ < 1e-7:
@@ -629,24 +642,25 @@ def _npr_family(X: np.ndarray, n: int, fs: int, mains: float, notches: list, p_f
         else:
             a_ = c
     f = (a_ + b_) / 2
-    tries = max(1.0, (hi - lo) * top / hz) * max(1, len(notches))
     clear, rest = [], left(f)
     for (k, _y, e), (r, m) in zip(sets, rest):
         q = len(k) - m
-        clear.append(bool(m and r > 0 and (e - r) / m / (r / q) > f_gate(round(p_false / tries, 15), m, q)))
+        clear.append(bool(m and r > 0 and (e - r) / m / (r / q) > f_gate(gate, m, q)))
     return (f if any(clear) else mains), clear, sum(r for r, _m in rest)
 
 
 def _npr_line_left(R: np.ndarray, n: int, a: int, b: int, p_false: float) -> Optional[float]:
     """NPR: the frequency (bins) of a line still standing in a notch's bins a..b of `R` (the transform with the
-    hum taken out): the one sine that fits them best, its frequency searched across the notch, where it stands clear of
-    what is left by the F gate for `p_false` over four trials a bin (a searched frequency is more than one test); else
-    None."""
+    hum taken out): the one sine that fits them best, its frequency searched within a bin and a half of the notch's
+    strongest pair of bins, where it stands clear of what is left by the F gate for `p_false` over four trials a bin (a
+    searched frequency is more than one test); else None."""
     k = np.arange(a, b + 1)
     if len(k) < 6:
         return None
     y = R[k]
-    nu = _line_search(y, k, float(a), float(b), n)
+    pw = np.abs(y) ** 2
+    top = a + int(np.argmax(pw[:-1] + pw[1:])) + 0.5
+    nu = _line_search(y, k, max(float(a), top - 1.5), min(float(b), top + 1.5), n)
     r0, r1 = float(np.sum(np.abs(y) ** 2)), float(_line_costs(y, k, np.array([nu]), n)[0])
     q = len(k) - 1
     return nu if r1 > 0 and (r0 - r1) / (r1 / q) > f_gate(round(p_false / (4 * len(k)), 15), 1, q) else None
@@ -679,8 +693,10 @@ def _npr_hum(X: np.ndarray, n: int, fs: int, mains: float, notches: list) -> Tup
     for _fc, a, b in notches:
         inn[a:b + 1] = True
     other = E.OTHER_NOMINAL.get(round(float(mains), 6))
-    mains, _clear, rest = _npr_family(X, n, fs, mains, notches, MT_HUM_FALSE)
-    _f, seen_other, rest_other = _npr_family(X, n, fs, other, notches, MT_HUM_FALSE) if other else (None, [], math.inf)
+    # (looked for only where some notch holds a line at all: on a clean device the search costs a second a channel)
+    lined = any(_npr_line_left(X, n, a, b, MT_HUM_FALSE) is not None for _fc, a, b in notches)
+    mains, _clear, rest = _npr_family(X, n, fs, mains, notches, MT_HUM_FALSE) if lined else (mains, [], math.inf)
+    _f, seen_other, rest_other = _npr_family(X, n, fs, other, notches, MT_HUM_FALSE) if other and lined else (None, [], math.inf)
     if any(seen_other) and rest_other < rest:
         mains = nominal                                  # the other mains' family fits the notches better: not this one's
     top = max(b for _fc, _a, b in notches) * hz + mains
