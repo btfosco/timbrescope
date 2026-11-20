@@ -680,8 +680,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 if any(st[c].get("floor") is not None for st in rows):
                     ax.plot(x, [np.nan if st[c].get("floor") is None else st[c]["floor"] for st in rows], color=t["muted"],
                             linestyle="dotted", linewidth=1)
-            elif view == "output":
-                ax.plot(x, [st[c]["level"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
+            elif view == "output":                     # the tone alone, as the window draws it (the level where there is none)
+                ax.plot(x, [nan(st[c].get("fundamental", st[c]["level"])) for st in rows], color=t[c], marker="o", markersize=3,
+                        linewidth=1.3, label="IN " + c)
             elif view == "linearity":
                 ax.plot(x, [nan(st[c].get("linDev")) for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
             elif view == "noise":                      # the noise with the tone playing, as a level, beside the floor
@@ -700,8 +701,14 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             else:
                 ax.plot(x, [st[c]["gain"] for st in rows], color=t[c], marker="o", markersize=3, linewidth=1.3, label="IN " + c)
         xs = [st["dbv"] for st in steps]
-        if view == "output":
-            ax.plot([min(xs), max(xs)], [min(xs), max(xs)], color=t["limit"], linestyle="dashed", linewidth=1)
+        if view == "output":                            # slope 1 through each channel's gain where the sweep is cleanest
+            for c in "RL":
+                g0 = ((results.get("channels") or {}).get(c) or {}).get("gainRef")
+                r0 = next((st for st in steps if st[c] is not None), None)
+                if g0 is None and r0 is not None and r0[c].get("level") is not None:
+                    g0 = r0[c]["level"] - r0["dbv"]
+                if g0 is not None:
+                    ax.plot([min(xs), max(xs)], [min(xs) + g0, max(xs) + g0], color=t[c], linestyle="dashed", linewidth=1)
         elif view == "linearity":
             ax.axhline(0.0, color=t["muted"], linewidth=0.8)
         if by_out:
@@ -719,7 +726,7 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         ax.set_ylabel("dBV" if abs_dist else {"thdn": "dB", "output": "dBV", "gain": "dB", "harmonics": "dBc", "evenodd": "dB",
                                                "linearity": "dB", "noise": "dBV"}[view])
         title = "Stepped level sweep · " + ("THD+N and THD (dashed) as levels" if abs_dist else {
-            "thdn": "THD+N (solid) and THD (dashed)", "output": "output level",
+            "thdn": "THD+N (solid) and THD (dashed)", "output": "output level, the tone alone (dashed: slope 1)",
             "gain": "gain", "harmonics": "H2 (solid) and H3 (dashed)", "evenodd": "even harmonics (solid) and odd (dashed)",
             "linearity": "departure from a straight line", "noise": "noise with the tone playing (dotted: the floor)"}[view])
     if (settings.get(m) or {}).get("dist") == "%" and ((m in ("tvf", "tvl") and view in DIST_VIEWS)

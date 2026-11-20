@@ -107,3 +107,13 @@ def test_distortion_in_dbv_is_drawn_as_levels(tvl, monkeypatch):
     assert got["ylabel"] == "dBV" and "as levels" in got["title"]
     assert any(_same(y, [st["L"]["fundamental"] + st["L"]["thdn"] for st in steps]) for _, y in got["lines"])
 
+
+def test_the_output_level_is_the_tone_alone_with_slope_one_through_each_channel_s_gain(tvl, monkeypatch):
+    c, rid = tvl
+    r = c.run_results(rid)["results"]
+    _, got = _png(monkeypatch, c, rid, "Output level")
+    assert any(_same(y, [st["L"]["fundamental"] for st in r["steps"]]) for _, y in got["lines"])
+    xs = [st["dbv"] for st in r["steps"]]
+    for ch in "LR":
+        g = r["channels"][ch]["gainRef"]
+        assert any(s == "--" and _same(y, [min(xs) + g, max(xs) + g]) for s, y in got["lines"]), ch
