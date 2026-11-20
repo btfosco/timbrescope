@@ -5290,6 +5290,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"{which} left out of the flatness, the verdict and the curve: what it reads is the "
                                                 "analyzer's input clipping, not the device. A higher input range reads it."})
     checks += proof_checks(meta, meas="fr")
+    checks += louder_checks(meta, float(s["noise"]["mains"]))
     said = {}
     for c, late in sweep_late.items():                # a device later than the sweep's tail: its top wasn't recorded
         own_ms = (late["frames"] - (loop_delay(raw) or 0.0)) / fs * 1000
@@ -5518,7 +5519,7 @@ def _stepped_raw(meas: str, fs: int, res, meta: dict) -> Raw:
     if not steps:
         raise MeasureError(res.stopped or "no steps measured")
     meta = dict(meta, steps=steps, stopped=res.stopped, retaken=list(getattr(res, "retaken", None) or []),
-                top_dbv=getattr(res, "top_dbv", None),
+                top_dbv=getattr(res, "top_dbv", None), louder=list(getattr(res, "louder", None) or []),
                 missing=[dict(m, why=W.minus(m["why"])) for m in (getattr(res, "missing", None) or [])])
     if len({len(x) for x in left}) == 1:
         return Raw(meas, fs, {"L": np.stack(left), "R": np.stack(right)}, meta)
@@ -5568,6 +5569,39 @@ def proof_checks(meta: dict, unit: str = "Hz", meas: str = "") -> List[dict]:
             f"{W.retake(len(again), 0)}: {W.where(again, unit)}. The first block didn't hold the tone asked for, or not at the "
             "level the gain so far led to expect; the second, after a longer dwell, did, or read the tone as the first had (the "
             "device's own response: a steep slope, a notch), and is the one kept.")})
+    return checks
+
+
+def louder_checks(meta: dict, mains: float, unit: str = "Hz") -> List[dict]:
+    """A stepped sweep's kept steps whose tone was heard and held under a stronger line (meta's louder, from the sweep's
+    proof): an ok check naming the loudest such line; and a warning where the lines sit on the other mains frequency's
+    multiples and not the project's (50 Hz hum with Mains set to 60, or the reverse), whose hum is then not set aside."""
+    lou = [x for x in (meta.get("louder") or []) if isinstance(x, dict) and x.get("hz") is not None]
+    if not lou:
+        return []
+    key = (lambda x: round(float(x["dbv"]), 4)) if unit == "dBV" else (lambda x: round(float(x["f"]), 3))
+    pts = sorted({key(x) for x in lou})
+    top = max(lou, key=lambda x: x["lineDbv"])
+    where_ = W.where(pts, unit, 3)
+    checks = [{"level": "ok", "text": W.minus(
+        f"At {len(pts)} step{'' if len(pts) == 1 else 's'} ({where_}) another line was stronger than the tone, at its "
+        f"strongest {W.hz(top['hz'])} ({top['lineDbv']:.1f} dBV on IN {top['input']}); the tone was still heard clear of "
+        "the noise beside it, read and kept.")}]
+    other = OTHER_NOMINAL.get(float(mains))
+
+    def on(hz_: float, m: float, b: float) -> bool:
+        h = round(hz_ / m)
+        return 1 <= h <= SW.PROVE_MAINS_ORDERS and abs(hz_ - h * m) <= b
+
+    if other is not None:
+        off = [x for x in lou if on(float(x["hz"]), other, float(x.get("binHz") or 1.0))
+               and not on(float(x["hz"]), float(mains), float(x.get("binHz") or 1.0))]
+        if off:
+            m = max(off, key=lambda x: x["lineDbv"])
+            checks.append({"level": "warn", "text": W.minus(
+                f"The line stronger than the tone, at {W.hz(m['hz'])}, is on {other:g} Hz mains, not the {float(mains):g} Hz "
+                f"the Mains setting gives: if the mains here is {other:g} Hz, set it under Noise & hum (its hum is then set aside, and hum "
+                "checks read the right lines).")})
     return checks
 
 
@@ -5956,7 +5990,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
             + ([{"level": "warn", "text": stopped_check(raw.meta["stopped"])}] if raw.meta.get("stopped") else [])
             + _overload_left_out(steps)
-            + proof_checks(raw.meta, meas="tvf")
+            + proof_checks(raw.meta, meas="tvf") + louder_checks(raw.meta, float(s["noise"]["mains"]))
             + ([{"level": "ok", "text": "The analyzer's own response is taken out of each step's gain and phase: the stored loopback calibration "
                                        f"(run {cal_used.get('runId')}) at this rate and wiring; gainRaw and phaseRaw are the readings as made."}] if cal_used else [])}
 
@@ -6299,6 +6333,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     summary += proof_note(raw.meta, "dBV")
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     checks += proof_checks(raw.meta, "dBV", "tvl")
+    checks += louder_checks(raw.meta, float(s["noise"]["mains"]), "dBV")
     checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
     checks += _stop_reach_checks(g, float(raw.meta.get("f") or g["freq"]), raw.fs)
     checks += _tvl_overload_left_out(steps, drive["unit"] if drive else None)
