@@ -482,8 +482,9 @@ So a script can measure once and then try every window, band and weighting on th
 setting, then read `GET /results/{m}` again. The run's own record keeps the settings it was taken with.
 
 A band is read no higher than 0.45 × the sample rate. A `Custom` band (`lo`, `hi`) with nothing left under that (21.7 to
-22 kHz at 48 kHz), or whose `hi` is at or below its `lo`, is refused in words naming the band and the rate; the level
-sweep (`tvl`) and the frequency sweep (`tvf`) refuse it before anything plays.
+22 kHz at 48 kHz) is refused in words naming the band and the rate; the level sweep (`tvl`) and the frequency sweep
+(`tvf`) refuse it before anything plays. One whose `hi` is at or below its `lo` is refused when it is set, `400
+invalid_setting` with `key` `hi` ("the band's upper edge must be above its lower edge").
 
 ### The level at the device's output
 
@@ -1925,8 +1926,8 @@ level set at the output: at how many steps the output was held within `tolDb` of
 among `steps` but never as held; `capped` the frequencies where the generator reached the ceiling on any reading (a
 later one that came back down too) or was held short of the sweep's limit, `cappedWhy` saying which for each
 (`ceiling`, `limit`: another input, not held, would have passed the load's rating or the inputs' limit at the gain it
-read; a step starts no higher than the gains heard on every input at the step before allow, and a reading found past
-that, a gain risen since, is brought down as soon as it is read, before anything else, whether or not the held input
+read; a step starts no higher than the highest gain heard on any input so far in the sweep allows (a gain that dipped at the
+step before may be back at this one), and a reading found past that, a gain risen past any heard before, is brought down as soon as it is read, before anything else, whether or not the held input
 heard its tone (one that overloaded the input is
 first taken again on a higher range)); `missed` where the output wasn't held in four readings; `lost` where the held input heard no tone on a reading
 (a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator up, so it was
@@ -1978,10 +1979,13 @@ tone expected under the quiet, or with nothing to expect and not heard, is kept 
 standing clear of the noise beside it, is the tone played before (a stale block); a tone expected over the quiet
 fails where another line, clear of the noise, is the strongest and it isn't heard. A tone heard clear of the noise holds
 whatever else is stronger (hum at the other mains frequency, a supply's whine): the point is kept, and an `ok` check
-names the points and the strongest such line ("At 4 steps (−80 dBV, −75 dBV, −70 dBV, …) another line was stronger
-than the tone, at its strongest 49.8 Hz (−60.0 dBV on IN L); ..."), in `tvf`, `tvl` and `fr` stepped; where such a line
-lies within a bin of one of the other mains frequency's first 20 multiples (50 Hz with `noise.mains` 60, or the
-reverse) and not the project's, a `warn` check says so and asks for Mains to be set. The check reads the spectrum the
+names the points and the strongest such line, with the tone's level on the same input beside it ("At 4 steps (−80 dBV,
+−75 dBV, −70 dBV, …) another line was stronger than the tone, at its strongest 49.8 Hz (−60.0 dBV on IN L, where the
+tone read −80.0 dBV); ..."), in `tvf`, `tvl` and `fr` stepped; a level sweep's points are named as its axis names them,
+by the output each aimed at where the level was set at the output ("100 µV, 316 µV"). Where such a line lies within a
+bin of one of the other mains frequency's first 20 multiples (50 Hz with `noise.mains` 60, or the reverse) and not the
+project's, a `warn` check says which multiple it sits on, not that it is mains (a device's own line can sit there too),
+and asks for Mains to be set if it is hum. The check reads the spectrum the
 point is analysed from; nothing more is recorded when it passes. A point that fails is recorded once more, its tone
 played 0.5 s longer first (or the dwell again, where longer). It is kept if the second block holds its tone, or if both
 blocks held the tone, failing only on its level or on how clear it stood, and read it within 1 dB of each other: a
