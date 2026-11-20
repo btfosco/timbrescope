@@ -2795,9 +2795,17 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   reading was a bound under the noise, `< −95 dB`, that settles an at-most rule; a rule grades only the channels the
   measurement's own limit grades, those that played (every channel for noise, pop and wow & flutter; `L` alone for a
   response read against the right input), so a channel that did not play is left out of `values` and fails nothing), `curve` (`{name, pass, channels {L|R:
-  {pass, by, at, points, used?, usedAt?}}, from, to}`: the least room left inside the curve, dB, negative when
-  outside, and where; `from` and `to` the curve's first and last frequencies) and `marginal`; `pass` is all of them
-  together. A response's curve (`fr`) is a tolerance about the reference, 0 dB: `used` is the largest share of it the
+  {pass, by, at, points, covered {from, to}, whole, used?, usedAt?}}, from, to, whole}`: the least room left inside the
+  curve, dB, negative when outside, and where; `from` and `to` the curve's first and last frequencies; `covered` the
+  first and last frequencies of the run graded against it; `whole` true when the run reaches both of the curve's ends,
+  to within its own point spacing there (at least a sixth of an octave), so a stepped sweep's bin-centred first step,
+  17.6 Hz for 20 Hz, reaches a curve from 20 Hz. A channel outside the curve anywhere it was graded has `pass` false;
+  one inside it everywhere graded has `pass` true only when `whole`, else `null`: not read in full, the run never
+  measured the rest of the curve. The curve's `pass`: false when a channel's is, else `null` when one isn't whole, else
+  true) and `marginal`; `pass` is all of them together, and a curve not read in full is no pass: a 500 Hz to 5 kHz sweep
+  against a curve from 20 Hz to 20 kHz has `pass` false and its curve `pass` null, and the window says `covered 532.7 Hz
+  to 4.78 kHz of 20 Hz to 20 kHz` and `not read in full` (a report: `FAIL: the limit curve, not read in full: covered
+  533 Hz to 4.78 kHz of 20 Hz to 20 kHz`). A response's curve (`fr`) is a tolerance about the reference, 0 dB: `used` is the largest share of it the
   response uses, and `usedAt` where. Where a point's band is plainly about the reference (centred on it, ±0.5; closed
   at it on one side, +0 / −1; or open on one side) the share is measured toward the side the response lies on, from
   the reference, so under +0 / −1 dB −0.6 dB is 0.6 used and a reading at the reference uses none, whichever side is

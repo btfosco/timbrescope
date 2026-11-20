@@ -220,10 +220,17 @@ def tolerance_used(f: np.ndarray, y: np.ndarray, lo: np.ndarray, hi: np.ndarray)
     return best, at
 
 
+SPAN_STEP = 2 ** (1 / 6)        # a run's end within this ratio of a curve's end (or its own point spacing there) reaches it
+
+
 def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
-    """The curve held against the run: {"name", "pass", "channels": {c: {"pass", "by", "at", "points"}}}; by: the least
-    room left inside the curve in dB (negative: that far outside), at: where. None when no point of the run lies under
-    the curve. A response's curve (fr) also gives each channel `used`, the largest share of the tolerance about the
+    """The curve held against the run: {"name", "pass", "channels": {c: {"pass", "by", "at", "points", "covered",
+    "whole"}}, "from", "to", "whole"}; by: the least room left inside the curve in dB (negative: that far outside), at:
+    where. None when no point of the run lies under the curve. from, to: the curve's own ends; covered {from, to}: the
+    first and last points of the run graded against it; whole: whether the run reaches both of the curve's ends
+    (_reaches). A channel outside the curve anywhere it was graded fails; one inside it everywhere graded passes only
+    when whole, else its pass is None (not read in full: the run never measured the rest of the curve). The curve's
+    pass: False when a channel fails, else None when one isn't whole, else True. A response's curve (fr) also gives each channel `used`, the largest share of the tolerance about the
     reference it uses (tolerance_used), and `usedAt`, where; null where no point is measured as a tolerance."""
     chans = {}
     played = results.get("channelsPlayed") or "LR"
@@ -248,6 +255,7 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
             pts = [(st["f"], st[c]["thdn"]) for st in steps if st.get(c) and st[c].get("thdn") is not None]
             if pts:
                 series[c] = (np.array([p[0] for p in pts], dtype=float), np.array([p[1] for p in pts], dtype=float))
+    c_from, c_to = curve["points"][0][0], curve["points"][-1][0]
     for c, (f, y) in series.items():
         lo, hi = curve_at(curve["points"], f, 1), curve_at(curve["points"], f, 2)
         room = np.fmin(np.where(np.isnan(lo), np.inf, y - lo), np.where(np.isnan(hi), np.inf, hi - y))
@@ -255,15 +263,34 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
         if not covered.any():
             continue
         k = int(np.argmin(np.where(covered, room, np.inf)))
-        chans[c] = {"pass": bool(room[k] >= 0), "by": E.num(float(room[k]), 3), "at": E.num(float(f[k]), 2), "points": int(covered.sum())}
+        fc = f[covered]
+        whole = _reaches(f[np.isfinite(y)], c_from, True) and _reaches(f[np.isfinite(y)], c_to, False)
+        inside = bool(room[k] >= 0)
+        chans[c] = {"pass": False if not inside else (True if whole else None), "by": E.num(float(room[k]), 3),
+                    "at": E.num(float(f[k]), 2), "points": int(covered.sum()), "whole": whole,
+                    "covered": {"from": E.num(float(fc.min()), 4), "to": E.num(float(fc.max()), 4)}}
         if m == "fr":
             used, at = tolerance_used(f, y, lo, hi)
             chans[c]["used"] = None if used is None else E.num(float(used), 3)
             chans[c]["usedAt"] = None if at is None else E.num(float(at), 2)
     if not chans:
         return None
-    return {"name": curve["name"], "pass": all(ch["pass"] for ch in chans.values()), "channels": chans,
-            "from": curve["points"][0][0], "to": curve["points"][-1][0]}
+    passes = [ch["pass"] for ch in chans.values()]
+    return {"name": curve["name"], "pass": False if False in passes else (None if None in passes else True), "channels": chans,
+            "from": c_from, "to": c_to, "whole": all(ch["whole"] for ch in chans.values())}
+
+
+def _reaches(f: np.ndarray, end: float, low: bool) -> bool:
+    """Whether a run's points (f, those with a reading) reach a curve's end (its first frequency when low, else its
+    last): a point at or beyond it, or the outermost point within the run's own spacing there (the ratio between its two
+    outermost points, at least SPAN_STEP), so a stepped sweep's bin-centred end (17.6 Hz for 20 Hz) or a swept
+    response's last point short of the curve's end by less than its spacing reaches it."""
+    fs = np.sort(np.asarray(f, dtype=float)[np.asarray(f, dtype=float) > 0])
+    if not len(fs):
+        return False
+    edge, nxt = (fs[0], fs[min(1, len(fs) - 1)]) if low else (fs[-1], fs[max(-2, -len(fs))])
+    step = max(SPAN_STEP, max(edge, nxt) / min(edge, nxt))
+    return bool(edge <= end * step) if low else bool(edge * step >= end)
 
 
 def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
@@ -355,13 +382,15 @@ def _grade(m: str, results: Optional[dict], limits: dict, extra: Optional[dict] 
         return None                                    # nothing was graded (no own limit, no rule read, no curve): no verdict, never a pass
     out = dict(v) if v else {"metric": "Limits on readings" if graded else "Limit curve", "limit": None, "values": {}, "perChannel": {}}
     out["own"] = None if v is None else bool(v["pass"])
-    ok = (v is None or v["pass"]) and all(x["ok"] for x in graded) and (curve is None or curve["pass"])
+    # a curve not read in full (its pass None: inside where graded, but the run doesn't reach its ends) is no pass: the
+    # run wasn't held to the whole of it, so the verdict doesn't pass it (the curve itself says not read in full)
+    ok = (v is None or v["pass"]) and all(x["ok"] for x in graded) and (curve is None or curve["pass"] is True)
     per = dict(out.get("perChannel") or {})
     for x in graded:
         for c, p in x["passes"].items():
             per[c] = per.get(c, True) and p
     for c, ch in ((curve or {}).get("channels") or {}).items():
-        per[c] = per.get(c, True) and ch["pass"]
+        per[c] = per.get(c, True) and ch["pass"] is True
     out.update({"pass": ok, "perChannel": per, "more": more, "curve": curve,
                 "marginal": bool(ok and any(x["state"] == "marginal" for x in more))})
     return out

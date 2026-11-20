@@ -410,3 +410,69 @@ def test_a_limit_curve_file_with_decimal_commas_is_read_as_written_or_refused_re
         assert c.more_limits()["curves"]["fr"]["points"][2] == [10000.0, -1.5, -0.5]      # the curve set stays
     finally:
         c.shutdown()
+
+
+def _hp_response(f0: float, f: np.ndarray) -> dict:
+    """A frequency response's results as the analysis gives them: a first-order high-pass at f0 on both channels."""
+    g = list(20 * np.log10(f / np.sqrt(f ** 2 + f0 ** 2)))
+    return {"channelsPlayed": "LR", "refHz": 1000.0, "graph": {c: {"f": list(f), "gain": g} for c in "LR"}}
+
+
+def test_a_limit_curve_passes_only_what_the_run_covered_safety2_15():
+    """safety2-15: a ±1 dB curve from 20 Hz to 20 kHz passed, 'from 20 to 20000', on a 500 Hz to 5 kHz sweep of a device
+    that fails it by 12.5 dB at 21 Hz. The curve now says what the run covered, and a run that doesn't reach its ends
+    is not read in full: no pass, overall or for the curve."""
+    curve = {"name": "Within 1 dB", "points": [[20.0, -1.0, 1.0], [20000.0, -1.0, 1.0]]}
+    part = _hp_response(100.0, np.geomspace(532.654, 4783.447, 77))
+    cv = LM.grade_curve("fr", part, curve)
+    assert cv["pass"] is None and cv["whole"] is False and (cv["from"], cv["to"]) == (20.0, 20000.0)
+    ch = cv["channels"]["L"]
+    assert ch["pass"] is None and ch["whole"] is False and ch["by"] > 0
+    assert ch["covered"]["from"] == pytest.approx(533, rel=2e-3) and ch["covered"]["to"] == pytest.approx(4783, rel=2e-3)
+    v = LM._grade("fr", part, {"on": True}, {"curves": {"fr": curve}})
+    assert v["pass"] is not True and v["perChannel"]["L"] is not True and v["curve"]["pass"] is None
+    # the whole of it, swept: fails as before
+    full = _hp_response(100.0, np.geomspace(21.423, 18885.132, 236))
+    cv = LM.grade_curve("fr", full, curve)
+    assert cv["pass"] is False and cv["whole"] is True and cv["channels"]["L"]["by"] == pytest.approx(-12.53, abs=0.05)
+    # a flat device swept to within its own point spacing of the curve's ends passes as before
+    flat = _hp_response(0.001, np.geomspace(21.423, 18885.132, 236))
+    cv = LM.grade_curve("fr", flat, curve)
+    assert cv["pass"] is True and cv["whole"] is True and LM._grade("fr", flat, {"on": True}, {"curves": {"fr": curve}})["pass"] is True
+    # a stepped sweep whose first step plays bin-centred below the curve's start (17.6 Hz for 20 Hz) reaches it
+    steps = [{"f": f, "L": {"thdn": -80.0}, "R": {"thdn": -80.0}} for f in (17.6, 23.4, 46.9, 99.6, 1000.0, 10002.0, 20003.0)]
+    cv = LM.grade_curve("tvf", {"channelsPlayed": "LR", "steps": steps}, {"name": "x", "points": [[20.0, None, -60.0], [20000.0, None, -60.0]]})
+    assert cv["pass"] is True and cv["whole"] is True and cv["channels"]["L"]["covered"]["from"] == pytest.approx(23.4)
+    # and one stopping a decade short of the curve's end isn't read in full
+    cv = LM.grade_curve("tvf", {"channelsPlayed": "LR", "steps": steps[:5]}, {"name": "x", "points": [[20.0, None, -60.0], [20000.0, None, -60.0]]})
+    assert cv["pass"] is None and cv["whole"] is False
+
+
+def test_a_report_names_a_curve_not_read_in_full_with_what_the_run_covered_safety2_15():
+    from app import report as RP
+    curve = {"name": "Within 1 dB", "points": [[20.0, -1.0, 1.0], [20000.0, -1.0, 1.0]]}
+    v = LM._grade("fr", _hp_response(100.0, np.geomspace(532.654, 4783.447, 77)), {"on": True}, {"curves": {"fr": curve}})
+    g = RP.grade("fr", v)
+    assert g["grade"] == "fail" and RP.CURVE_PART in g["failed"]
+    assert RP._cell_grade(g, 3.0) == "FAIL (the limit curve, not read in full)"
+    assert "the limit curve, not read in full: covered 533 Hz to 4.78 kHz of 20 Hz to 20 kHz" in RP._grade_line(dict(g, runId="r0001", measurement="fr"))
+
+
+def test_a_limit_curve_on_part_of_a_sweep_says_so_from_a_run_safety2_15(tmp_path):
+    from qa403.dut import HighPass
+    from qa403.fake import FakeAnalyzer
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_hp=HighPass(100.0), realtime=False))
+    c.new_project("Limits")
+    c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "device", "device": "Filter"},
+                      "fr": {"level": -20.0, "len": 65536, "range": "Auto", "start": 500.0, "stop": 5000.0}, "limits": {"on": True, "fr": 20.0}})
+    c.connect()
+    try:
+        c.set_limit_curve("fr", {"name": "Within 1 dB", "points": [[20, -1, 1], [20000, -1, 1]]})
+        run(c, "fr")
+        v = c.results("fr")["verdict"]
+        assert v["pass"] is not True and v["curve"]["pass"] is None
+        cov = v["curve"]["channels"]["L"]["covered"]
+        assert 450 < cov["from"] < 600 and 4000 < cov["to"] < 5500
+    finally:
+        c.shutdown()
