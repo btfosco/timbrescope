@@ -116,6 +116,35 @@ def test_a_coil_and_a_capacitor_are_still_named():
     assert a["cF"] == pytest.approx(1e-6, rel=0.01) and a["lH"] is None
 
 
+class TankJig(Jig):
+    """A resistance in series with a parallel resonance (rp, L, C), as a tweeter's or a crossover's: a reactance that is
+    not a series L and C."""
+
+    def __init__(self, rs, re, rp, f0, q):
+        super().__init__(rs)
+        self.re, self.rp = re, rp
+        self.lp = rp / (2 * np.pi * f0 * q)
+        self.cp = 1 / ((2 * np.pi * f0) ** 2 * self.lp)
+
+    def z(self, f):
+        w = 2j * np.pi * np.where(np.asarray(f, dtype=float) > 0, np.asarray(f, dtype=float), 1e-3)
+        return self.re + 1 / (1 / self.rp + 1 / (w * self.lp) + w * self.cp)
+
+
+@pytest.mark.parametrize("re, rp, f0, q", [(4.0, 20.0, 1100.0, 0.5), (4.0, 20.0, 1200.0, 2.0), (4.0, 20.0, 800.0, 2.0), (5.0, 30.0, 1300.0, 4.0)])
+def test_a_resonance_near_1k_reads_its_own_l_or_c(re, rp, f0, q):
+    # X = a w + b / w over a third of an octave was biased for a resonance near 1 kHz, and the bias didn't show in its
+    # error: 1.52 mH read "1.1 mH", 1.84 mH "1.74 mH", 16 µF "20 µF"; the figures kept must hold the true value
+    jig = TankJig(10.0, re, rp, f0, q)
+    x = float(jig.z(np.array([1000.0]))[0].imag)
+    a = sweep(jig)["channels"]["Z"]["at1k"]
+    assert a["x"] == pytest.approx(x, rel=0.005)
+    named, true = (a["lH"], x / (2 * np.pi * 1000)) if x > 0 else (a["cF"], -1 / (2 * np.pi * 1000 * x))
+    assert named is not None
+    figs = len(f"{named:.3e}".split("e")[0].replace(".", "").rstrip("0")) or 1
+    assert named == pytest.approx(float(f"{true:.{figs}g}"), rel=1e-9), (named, true)
+
+
 def test_l_or_c_keeps_only_the_figures_the_reading_holds():
     # three at most, fewer where the last one's step would be finer than a tenth of the 95 % half-width
     assert Z._figures(1.234e-3, 1e-4) == 3
@@ -124,8 +153,37 @@ def test_l_or_c_keeps_only_the_figures_the_reading_holds():
     assert Z._figures(1.234e-3, 0.9) == 1
     a = Z.equivalent(complex(8, 0.0063), 1000.0, (0.0063, 0.0005))  # 1.0 µH within 16 %: two figures
     assert a["lH"] == 1e-6 and a["cF"] is None
-    a = Z.equivalent(complex(8, 0.0063), 1000.0, (0.0063, 0.002))   # within 4 sigma: none
-    assert a["lH"] is None and a["xBoundOhm"] == 0.008
+    a = Z.equivalent(complex(8, 0.0063), 1000.0, (0.0063, 0.002))   # within 4 sigma: none, and the bound is |x| + 4 sigma
+    assert a["lH"] is None and a["xBoundOhm"] == 0.0143
+
+
+def test_the_bound_on_an_unnamed_reactance_holds_the_true_one():
+    # the bound was the gate, 4 sigma, which a reactance a few sigma out lies above whenever its run falls under the gate:
+    # 8 ohm with 3.2 nH (0.0201 mohm at 1 kHz) read "no reactance measurable (|X| < 0.0156 mohm)", and with 9 nH (0.0565
+    # mohm) 4 runs in 24 gave a bound below it; |x| + 4 sigma holds it
+    jig = Jig(100.0, r=8.0, l_h=9e-9)
+    x = float(jig.z(np.array([1000.0]))[0].imag)
+    gated = 0
+    for seed in range(1, 25):
+        a = sweep(jig, "resistor", seed=seed)["channels"]["Z"]["at1k"]
+        if a["lH"] is None:
+            gated += 1
+            assert a["xBoundOhm"] >= x, (seed, a)
+    assert gated
+
+
+def test_r_at_1k_prints_only_the_figures_it_holds():
+    # a capacitor's series R is its noise (about 1e-4 ohm), and the row padded it to four figures, "-0.0007500 Ω": a
+    # step a hundred times finer than a tenth of its 95 % half-width; a resistor's R keeps its four
+    from app.readings import readings_rows
+    for seed in range(1, 5):
+        r = sweep(Jig(1000.0, c_f=1e-6), "capacitor", seed=seed)
+        row = next(x for x in readings_rows("imp", r) if x[0] == "  as R")[1]
+        digits = row.split()[0].lstrip("-").replace(".", "").lstrip("0")
+        assert r["channels"]["Z"]["at1k"]["rFigures"] <= 2 and len(digits) <= 2, (seed, row)
+    r = sweep(Jig(100.0, r=6.0, l_h=1e-3), "coil")
+    assert r["channels"]["Z"]["at1k"]["rFigures"] == 4
+    assert next(x for x in readings_rows("imp", r) if x[0] == "  as R")[1].startswith(("5.99", "6.00"))
 
 
 def test_l_and_c_print_with_the_prefix_settled_after_rounding():

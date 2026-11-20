@@ -1046,17 +1046,21 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         held = {c: float(v["metric"]) for c, v in cf["again"].items() if v.get("metric") is not None}
         worst_held = max(held.values()) if held else None
         at = f"{cf['holdS']:g} s at {cf['level']:+.1f} dBV ({cf['f']:g} Hz)"
+        # the held metric was read as the run was taken, with its band, weighting and window: read now with others, the
+        # result no longer finds what the search did, so the words name the reading they judge
+        as_run = f" (both read with {reread}, as the search ran)" if reread else ""
         if worst_drop is not None and worst_drop >= CONFIRM_DROP_DB:
             checks.append({"level": "warn", "text": f"Held {at} the output had fallen {worst_drop:.2f} dB: "
                                                     "a supply sagging or a stage heating. The maximum found is a short-term figure; hold longer to rate it."})
         if worst_held is not None and worst_held > target_db + CONFIRM_METRIC_DB:
-            checks.append({"level": "warn", "text": f"Held {at} {metric} read {W.pct_of_db(worst_held)} against the {target:g} % found: the held "
-                                                    "maximum is lower than the short-term figure (a supply sagging or a stage heating). Hold each "
-                                                    "level for longer to rate it."})
+            checks.append({"level": "warn", "text": f"Held {at} {metric} read {W.pct_of_db(worst_held)} against the {target:g} % found{as_run}: the held "
+                                                    "maximum is lower than the " + ("level the search found" if reread else "short-term figure")
+                                                    + " (a supply sagging or a stage heating). Hold each level for longer to rate it."})
         elif worst_drop is not None and worst_drop < CONFIRM_DROP_DB:
             checks.append({"level": "ok", "text": f"Confirmed: held {at} the output read within "
                                                   f"{max(abs(v) for v in drops.values()) if drops else 0:.2f} dB of the search's reading"
-                                                  + (f" and {metric} {W.pct_of_db(worst_held)}." if worst_held is not None else ".")})
+                                                  + (f" and {metric} {W.pct_of_db(worst_held)}" + (f" (read with {reread}, as the search ran)" if reread else "")
+                                                     + "." if worst_held is not None else ".")})
     if hold_s <= 0:
         lead = 2 * signals.lead_frames(fs)
         ns = sorted({int(b) for b in (meta.get("blocks") or [int(g["fft"])])})

@@ -482,7 +482,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         one = lambda label, v: rows.append([label, v, ""])            # noqa: E731
         one("|Z| at 1 kHz", _sig(Z.get("z1k"), "Ω")); one("  phase", _fmt(Z.get("phase1k"), 1, "°"))
         a = Z.get("at1k") or {}
-        one("  as R", _sig(a.get("r"), "Ω"))
+        one("  as R", _sig(a.get("r"), "Ω", a.get("rFigures") or 4))    # to the figures it holds: a capacitor's R is noise
         if a.get("lH") or a.get("cF"):                                # to the figures the reading holds, its prefix after rounding
             one("  and L" if a.get("lH") else "  and C", W.si(a["lH"], "H") if a.get("lH") else W.si(a["cF"], "F"))
         else:                                                         # a reactance within its own noise is named neither
