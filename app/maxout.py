@@ -46,6 +46,7 @@ CONFIRM_DROP_DB = 0.5           # ... and says so when the output had fallen thi
 CONFIRM_HOLD_S = 5.0            # the confirmation pass holds the level found at least this long before reading it again (C6)
 CONFIRM_METRIC_DB = 1.0         # ... and the metric held, read again, may stand this far over the target before the level found isn't confirmed
 COMPRESS_DB = 1.0
+OTHER_FIRST_DB = 1.0       # the other channel this far higher at the top when a limit stopped both: the limit was its
 COLLAPSE_DB = E.COLLAPSE_DB     # an output that falls this far while the level rises has collapsed (muting, protection): no crossing
 AT_MOST = ("compression", "THD floor")    # a point's `why` that makes its figure an upper bound on the maximum
 # what a point's figure is (its `bound`): the maximum ("eq"), an upper bound on it ("le": compression, THD's floor), a
@@ -708,6 +709,30 @@ def _acquire_burst(ctx: E.Ctx, raw: E.Raw, gain: float, target_db: float, top: f
         raw.meta["burst_stops"] = bstops
 
 
+def _other_first(pt: dict, c: str, levels: List[Tuple[float, Dict[str, float]]], limit_why: str, ext: Tuple[float, float]) -> None:
+    """Both channels played and the search stopped on a limit (`why` limit_why, or the input range) with channel c under
+    its target: the limit was the other channel's where, at the highest level played, the other stood OTHER_FIRST_DB or
+    more higher (at the device for a limit on its output, at the analyzer's input for the input range). Then c's figure
+    is only more than its last level, and the words say whose limit it was: 'the inputs' limit' for R alone read as R's
+    own inputs reached, 6 dB under it. `levels` is [(generator dBV, {channel: output dBV})]."""
+    if not pt or pt.get("reached") or pt.get("bound") != "ge" or pt.get("why") not in (limit_why, "the input range"):
+        return
+    o = "R" if c == "L" else "L"
+    both = [(g, lv) for g, lv in levels if lv.get(c) is not None and lv.get(o) is not None]
+    if not both:
+        return
+    _, lv = max(both, key=lambda x: x[0])
+    rng = pt["why"] == "the input range"
+    gap = (lv[o] + ext["LR".index(o)] - lv[c] - ext["LR".index(c)]) if rng else lv[o] - lv[c]
+    if gap < OTHER_FIRST_DB:
+        return
+    pt["why"] = f"IN {o} reached its limit first"
+    pt["otherFirst"] = o
+    pt["whyMore"] = (f"the analyzer's input clipped on IN {o} first, {gap:.1f} dB higher than IN {c}" if rng else
+                     f"IN {o} reached {limit_why} first, {gap:.1f} dB higher than IN {c}") + \
+        f", so IN {c}'s own maximum is more than the figure given, how much more isn't known"
+
+
 def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
     """Where the metric rises through the target, between the highest level that read under it and the lowest above
     that which read over: {out, gen} in dBV, log-linear between the two. None if it never does. A row marked "bound"
@@ -949,6 +974,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             row[c] = _point(rows, key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why,
                             **why_of(stops[k] if stops and k < len(stops) else None, c,
                                      floor_stops[k] if floor_stops and k < len(floor_stops) else None))
+        if len(played) == 2:
+            levels = [(st["dbv"], {c: (st[c] or {}).get("level") for c in played}) for st in grp]
+            for c in played:
+                _other_first(row[c], c, levels, limit_why, E.ext_db(s))
         points.append(row)
     main = min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / float(g["freq"])))) if meta["mode"] != "Across frequency" \
         else min(range(len(points)), key=lambda i: abs(math.log(points[i]["f"] / 1000.0)))
@@ -1010,6 +1039,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             p = dict(NO_SIGNAL) if c in (meta.get("burst_silent") or []) else \
                 _point(rows[c], key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why,
                        **why_of(meta.get("burst_stops"), c))
+            if len(played) == 2:
+                _other_first(p, c, [(b["dbv"], {d: (b["reads"].get(d) or {}).get("level") for d in played}) for b in meta["bursts"]],
+                             limit_why, E.ext_db(s))
             if chans[c]["reached"] and p["reached"]:
                 p["headroomDb"] = E.num(p["dbv"] - chans[c]["dbv"], 2)
             if rated is not None and p["reached"]:
