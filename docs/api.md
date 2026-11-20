@@ -1798,7 +1798,7 @@ leaks, every bin is exact), H1 summed over them; a new noise each time lets hum 
 the coherence. It takes about four times as long. Either way the analyzer's delay is taken out first,
 `corrected` (`{cal, curve}`: what was taken out of the response. With `fr.cal` `On`, the stored loopback calibration,
 gain and phase, `{runId, created, rate, wiring}`: store one with `POST /api/v1/fr/calibration {runId?}` from a run of the
-path without the device, forget it with `DELETE`; with `fr.corr` `On`, the correction curve's name, and `curveOn`,
+path without the device, forget it with `DELETE`; the calibration is taken out only over the span it was measured on (its first to its last point, 1 % either side): points of the response beyond it are left out, not shown with the path's own response left in, and a `warn` check names both spans; with `fr.corr` `On`, the correction curve's name, and `curveOn`,
 the inputs it was taken out of (`fr.corrOn`: `Both inputs`, the default, `IN L` or `IN R`); with `fr.ref` `Right input`
 a curve on both inputs cancels in L over R, so `curve` is null, `curveCancelled` holds its name and a check says so; set it with
 `PUT /api/v1/fr/curve` `{points: [[Hz, dB] or [Hz, dB, degrees], ...]}` or `{path}`, clear it with `{points: null}`;

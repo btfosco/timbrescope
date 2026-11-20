@@ -774,3 +774,60 @@ def test_at_192_khz_the_sweeps_shorter_tail_names_the_cut():
     r, late, f, gain = _late_sweep(0.060, rate=192000, len=524288, stop=90000.0)
     assert len(late) == 1 and "10.7 ms at 192 kHz" in late[0]["text"] and "delay, 60 ms" in late[0]["text"]
     assert f.max() < 76000.0 and np.max(np.abs(gain)) < 0.01
+
+
+def _cal_from(qa, s):
+    """A loopback calibration as the app stores one: the path's response against the generator, flat, both channels."""
+    s = ST.validate_patch(s, {"fr": {"norm": "Absolute", "smooth": "24", "cal": "Off", "corr": "Off"}})
+    raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+    r = E.ANALYSE["fr"](raw, s)
+    cal = {"runId": "r0001", "rate": r["fs"], "f": r["graph"]["L"]["f"], "target": "Flat"}
+    for c in "LR":
+        cal[c] = {"gain": r["graph"][c]["gain"], "phase": r["graph"][c]["phase"]}
+    return cal
+
+
+def _path_then_device(rate, cal_fr, run_fr, path, device):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=True)
+    fake.dut_out = PerChannel(Filter(path), Filter(path))
+    qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"analyzer": {"rate": rate}, "fr": dict({"level": -10.0, "range": "Auto"}, **cal_fr)})
+    cal = _cal_from(qa, s)
+    fake.dut_out = PerChannel(Filter(lambda f: path(f) * device(f)), Filter(lambda f: path(f) * device(f)))
+    s = ST.validate_patch(s, {"fr": dict({"cal": "On", "norm": "Absolute"}, **run_fr)})
+    s["frCorrection"] = {"cal": cal}
+    raw = E.ACQUIRE["fr"](E.Ctx(qa, s))
+    return cal, E.ANALYSE["fr"](raw, s)
+
+
+def test_a_stored_calibration_is_taken_out_only_over_the_span_it_was_measured_on():
+    """192 kHz: a pad rolled off at 30 kHz stored as the calibration from a sweep to 23 kHz, then a device put in and
+    swept to 90 kHz. Before, the calibration's last value was held beyond 23 kHz: the device read 1.16 dB low at 30 kHz
+    and 7.25 dB at 80 kHz, under 'less the calibration', with no check. Now the response stops where the calibration
+    does, a check names both spans, and inside it the device comes back true."""
+    pad = lambda f: 0.5 * (1j * np.asarray(f, float) / 5.0) / (1 + 1j * np.asarray(f, float) / 5.0) / (1 + 1j * np.asarray(f, float) / 30000.0)
+    dev = lambda f: 4.0 / (1 + 1j * np.asarray(f, float) / 10000.0)
+    cal, r = _path_then_device(192000, {"len": 524288}, {"stop": 90000.0}, pad, dev)
+    assert r["corrected"]["cal"]["runId"] == "r0001"
+    g = r["graph"]["L"]
+    f, gain = np.array(g["f"]), np.array(g["gain"])
+    assert len(f) > 50 and f[-1] <= cal["f"][-1] * 1.01 and f[-1] <= 23300.0
+    truth = 20 * np.log10(np.abs(dev(f)))
+    assert np.max(np.abs(gain - truth)) < 0.01
+    warn = [c for c in r["checks"] if c["level"] == "warn" and "calibration covers" in c["text"]]
+    assert warn and "this sweep runs" in warn[0]["text"] and "kHz" in warn[0]["text"]
+
+
+def test_a_sweep_starting_below_the_calibration_shows_nothing_below_it():
+    """48 kHz: a calibration from 10 Hz, a sweep from 2 Hz. Before, the device read 7.35 dB low and 42 degrees off at
+    2 Hz, the path's 5 Hz coupling left in. Now no point lies below the calibration's first."""
+    pad = lambda f: 0.5 * (1j * np.asarray(f, float) / 5.0) / (1 + 1j * np.asarray(f, float) / 5.0)
+    dev = lambda f: 4.0 / (1 + 1j * np.asarray(f, float) / 10000.0)
+    cal, r = _path_then_device(48000, {}, {"smooth": "24", "start": 2.0, "stop": 23000.0, "len": 524288}, pad, dev)
+    f = np.array(r["graph"]["L"]["f"])
+    assert len(f) > 50 and f[0] >= cal["f"][0] / 1.01 and f[0] > 9.0
+    gain = np.array(r["graph"]["L"]["gain"])
+    assert np.max(np.abs(gain - 20 * np.log10(np.abs(dev(f))))) < 0.01
+    assert any(c["level"] == "warn" and "calibration covers" in c["text"] for c in r["checks"])
