@@ -183,7 +183,7 @@
     const g = {};
     Object.keys(st.settings[page]).forEach((k) => { if (!sch || !sch[k] || sch[k].kind !== 'view') g[k] = st.settings[page][k]; });
     const pass = st.job && st.job.kind === 'repeat' && st.job.measurements[0] === page ? st.job.cycle : 0;       // each pass of a repeat is new
-    return JSON.stringify([st.project ? st.project.path : '', st.current[page], (st.stamps || {})[page] || 0, g, st.settings.limits, st.settings[page].fscale || 0, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, pass, st.baseline ? st.baseline.at : 0]);
+    return JSON.stringify([st.project ? st.project.path : '', st.current[page], (st.stamps || {})[page] || 0, g, st.settings.limits, st.settings[page].fscale || 0, st.settings.moreLimits || 0, st.settings.speaker ? st.settings.speaker.name + st.settings.speaker.points.length : 0, st.settings.session.dut, (st.settings.noise || {}).mains || 0, pass, st.baseline ? st.baseline.at : 0]);
   };
   // The page's results for a measurement are fresh when they were fetched for the run on show and today's settings: only
   // then do the film strip and the navigator take the run's figure and verdict from them (C2).
