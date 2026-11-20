@@ -109,6 +109,28 @@ def test_a_resistor_s_reactance_noise_is_named_neither_l_nor_c(rs, part):
         assert ["  and L or C", f"none measurable (|X| < {Z.W.ohms(a['xBoundOhm'])})", ""] in readings_rows("imp", r)
 
 
+@pytest.mark.parametrize("stop", [1000.0, 1030.0])
+def test_a_sweep_stopping_at_1k_still_names_the_coil(stop):
+    """loads-f06-b10-1: a sweep stopping at or just past 1 kHz reads 1 kHz at the curve's end, so the fit's points lay on
+    one side only, fewer than 8 within a twelfth of an octave: no L, no C, no bound and no reason, where a sweep to 1010 Hz
+    named 1 mH. The fit reaches further in on that side, to the same width in all."""
+    r = sweep(Jig(100.0, r=6.0, l_h=1e-3), start=10.0, stop=stop)
+    a = r["channels"]["Z"]["at1k"]
+    assert a["lH"] == pytest.approx(1e-3, rel=0.02) and a["cF"] is None and a.get("xWhy") is None, a
+    assert r["summary"].split(" · ")[0].endswith(", 1 mH"), r["summary"]
+
+
+def test_a_sweep_too_short_near_1k_to_fit_the_reactance_says_so():
+    """A sweep from 960 Hz to 1.1 kHz reads 1 kHz with too few points to fit its reactance: no L, no C and no bound, and
+    it said nothing of why (a bare dash in the row and the tile)."""
+    from app.readings import readings_rows
+    r = sweep(Jig(100.0, r=6.0, l_h=1e-3), start=960.0, stop=1100.0)
+    a = r["channels"]["Z"]["at1k"]
+    assert a["lH"] is None and a["cF"] is None and a["xBoundOhm"] is None and a["xWhy"] == "too few points near 1 kHz", a
+    assert "no reactance read (too few points near 1 kHz: a wider sweep reads it)" in r["summary"].split(" · ")[0]
+    assert ["  and L or C", "not read (too few points near 1 kHz)", ""] in readings_rows("imp", r)
+
+
 def test_a_coil_and_a_capacitor_are_still_named():
     a = sweep(Jig(100.0, r=6.0, l_h=1e-3))["channels"]["Z"]["at1k"]
     assert a["lH"] == pytest.approx(1e-3, rel=0.01) and a["cF"] is None and a["xBoundOhm"] is None

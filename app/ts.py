@@ -209,7 +209,8 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
     """The driver's parameters from one impedance curve (frequencies, |Z| in ohms, phase in degrees), as an Impedance
     result's `ts`. re: the DC resistance as measured (ohms; None or 0: the lowest |Z| is taken). sd_cm2: the cone's
     effective area. mass_g: the mass added to the cone for this run (0: free air). free: for a run with a mass, the
-    free-air run it pairs with, {"id", "fs"} (fs None: that run shows no resonance), or None when there is none.
+    free-air run it pairs with, {"id", "fs", "why"} (fs None: that run gave none, `why` its readout's reason where it
+    gave one, else it shows no resonance), or None when there is none.
 
     None when the curve shows no driver's resonance and nothing about a driver was typed (a resistor, a capacitor, a
     transformer's winding: nothing to say); {"found": False, "why"} when something was typed and there is none, or when
@@ -276,6 +277,11 @@ def readout(f, mag, phase_deg, re: Optional[float] = None, sd_cm2: float = 0.0, 
         if free is None:
             out["unpaired"] = ("No Impedance run before this one was made without an added mass: measure the driver in free "
                                "air first (Added mass 0), then with the mass.")
+        elif not ffs and free.get("why"):
+            # refused for its own reason (a typed Re over its lowest |Z|): not 'shows no resonance', which it may well show
+            why = str(free["why"])                     # its first sentence: the rest is that run's remedy, and this a tile's foot
+            first = why[:next((i + 1 for i in range(len(why) - 2) if why[i:i + 2] == ". " and why[i + 2].isupper()), len(why))]
+            out["unpaired"] = f"Run {free.get('id')}, the free-air run before this one, gave no fs to pair with: {first}"
         elif not ffs:
             out["unpaired"] = f"Run {free.get('id')}, the free-air run before this one, shows no resonance to pair with."
         elif (ffs / fs) ** 2 - 1 < MIN_SHIFT:

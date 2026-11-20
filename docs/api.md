@@ -2075,17 +2075,21 @@ through a jig (`session.dut = "jig"`, its series resistor `session.rs`; unbalanc
 log sweep on OUT L alone, IN L before the resistor and IN R after it, `Z = rs x V(R) / (V(L) - V(R))`, the analyzer's
 input (`imp.rin`, 100 kΩ) taken off. Refused before anything plays without the jig (`400 imp_setup`); with the jig
 named, every other tone is refused (`409 jig_connected`). Results: `rs`, `part`, `inputOhms`, `channels.Z {z20, z1k,
-phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, rFigures, x, lH, cF, xBoundOhm}}`, `graph {f, mag, phase, r, x}` and `ts`. Not in sequences.
+phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, rFigures, x, lH, cF, xBoundOhm, xWhy?}}`, `graph {f, mag, phase, r, x}` and `ts`. Not in sequences.
 `z20`, `z1k` and `z20k` are read at their frequency, or at the curve's end where it stops up to 5 % short of it, and are
 `null` further out: a sweep that doesn't reach 1 kHz has `z1k`, `phase1k` and `at1k` `null` (its summary says "1 kHz
 not in it"), never the end's value. `at1k` is the part there as a resistance `r` in series with a reactance `x` (ohms),
 given as an inductance `lH` (henries) or a capacitance `cF` (farads) by its sign only where it stands clear of its own
 noise: `x` is a quadratic in log frequency fitted to the finest curve's points within a twelfth of an octave either
-side (a local curve, not a model of the part, so a resonance near 1 kHz reads true), and must be more than 4 standard
+side (a local curve, not a model of the part, so a resonance near 1 kHz reads true; where the curve's end cuts that
+span, as when 1 kHz is read at its end, the points reach a sixth of an octave in from it), and must be more than 4 standard
 errors of that fit from zero (a resistor names neither in under 0.1 % of runs). Otherwise `lH` and
 `cF` are `null` and `xBoundOhm` is a bound on the reactance, `|x|` plus those 4 standard errors (the gate alone is
 no bound: a reactance a few standard errors out falls under it in some runs; the summary: "no reactance measurable
-(|X| < …)"); it is `null` where an L or a C is named. `lH` and `cF` carry three significant figures at most,
+(|X| < …)"); it is `null` where an L or a C is named. Where fewer than 8 points lie in that span (a sweep spanning
+less than about a twelfth of an octave near 1 kHz) no fit is made: `lH`, `cF` and `xBoundOhm` are all `null` and
+`xWhy` says why, `too few points near 1 kHz` (the summary: "no reactance read (too few points near 1 kHz: a wider
+sweep reads it)"); `xWhy` is absent otherwise. `lH` and `cF` carry three significant figures at most,
 fewer where the fit's 95 % half-width is wider than ten times the last one's step. `r` is rounded to the step it holds (none finer than a tenth of
 its 95 % half-width, from the same local fit of the resistance) and `rFigures` is how many significant figures that
 leaves, four at most (the rows and tiles print that many: a capacitor's R is its noise, `-0.0008` ohm, one figure).
@@ -2118,7 +2122,8 @@ Impedance run of the project before it made without a mass (worked out again whe
 `freeFs` (that run's fs, Hz), `mms` (g) = M / ((freeFs / fs)² − 1), `cms` (mm/N) = 1 / ((2π freeFs)² mms), and `vas`
 (litres) = ρ c² Sd² cms with `sdCm2` (`imp.sd`, cm²) and the air at 20 °C, 1013 hPa (ρ 1.204 kg/m³, c 343 m/s), `null`
 until `imp.sd` is typed. Not paired (`pairedWith` null), `unpaired` says why: no free-air run before it, one that shows
-no resonance, or a mass that moved fs by under 1 %. The summary adds `fs …, Qts … as a driver in free air` (Qts left out where it is `null`; on an added-mass run
+no resonance, one whose readout was refused for another reason (a typed `imp.re` over its lowest |Z|: `unpaired` then
+gives the first sentence of that run's reason), or a mass that moved fs by under 1 %. The summary adds `fs …, Qts … as a driver in free air` (Qts left out where it is `null`; on an added-mass run
 `fs … and Qts … with 10 g, Vas …`, both with the mass on); the readings add a
 `Driver: …` row for each figure, its method beside it. The settings, each 0 until typed: `imp.re` (Ω, the DC resistance
 as measured) and `imp.sd` (cm², the cone's effective area) are analysis settings, so the run on show is read again with
@@ -2214,7 +2219,9 @@ input overloaded at the next level: a check gives the last clean output and asks
 collapsed`, with `collapse {genDbv, fromDbv, toDbv}` (the level it fell at, from and to what output) and a check; `not
 reached as read now`, with `whyMore` `not at the levels tried, read with the band, weighting and window set now; the
 search ran with …` (the search crossed the target as it read the levels, the run's `read_as` naming its band, weighting
-and window, and the run read again with others doesn't); `over the target at every level
+and window, and the run read again with others doesn't); `held where IN L's search stopped` (its stop `held`), with
+`whyMore` naming the level: the other channel's search had stopped on its THD floor (`floorStop` below) and this one's,
+both outputs playing, went no higher, so its figures are the last level's read under the target, `bound` `ge`; `over the target at every level
 tried` (the summary then gives no figure), `compression`, with `compressedDb`: the search also stops at the first
 level where a channel's gain has fallen 1 dB under its largest value at a lower level at that frequency (the device compressing or clipping where the metric can't
 see it), and the figures are then that level's, an upper bound (also where THD's floor hid the target lower down:
@@ -2231,8 +2238,10 @@ over the target is no lower bound): the figures are the last level's read clear 
 null with `bound` `none` where none was, and a check says so, with how far the search played past that level; `floorStop`
 true where the search stopped climbing there (its stop `thd floor`: THD its floor alone, that floor over the target, at
 a level past the one the floor would have fallen under the target by, from the first level it lay over it, and one 3 dB
-step more, or risen back over the target above a level read clear under it; with two channels played the other
-channel's own search can still play higher with both outputs on, and the check then makes no such claim); or `THD near its floor` (metric THD),
+step more, or risen back over the target above a level read clear under it; both outputs play in each channel's own
+search, so the other channel's search goes no higher than that level, and the run's `floor_stops`, by frequency,
+`{L?: dBV, R?: dBV}`, records where each channel's search stopped so; a run kept before that, two channels played, has no
+`floorStop`, as the other channel's search may have played higher); or `THD near its floor` (metric THD),
 with `nearDb`, `nearGenDbv` and `floorDb`: the level read over the target just above the last one read under it had a
 THD floor over the target or less than 10 dB under it, and its THD doesn't stay over the target with ten times that
 floor's power taken off (noise in the harmonics' bins put a THD 4 dB under the target 1.5 dB over it), so where THD
