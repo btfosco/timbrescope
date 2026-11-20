@@ -636,13 +636,16 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             return rec, lvl, retried, reg, tries, settled, spread
 
         def _held_tones(rec, lvl):
-            """Per measured input: does this reading hold its tone (prove_tone: heard, and no other line the strongest)?"""
+            """Per measured input: does this reading hold its tone (prove_tone: heard, and no other line the strongest)?
+            A tone heard under a louder line holds for a step's proof (the line is named), but not here: a reading may
+            move the generator up only where its own tone is the strongest line, since a block that still holds part of
+            the tone before, or a line of the device's own, reads low at the tone asked for."""
             got = {}
             for c in channels:
                 sp = step_spectrum(rec.left if c == "L" else rec.right, rec.fs, nk, averages, window_name)
                 p = prove_tone(sp, rec.tone_hz, lvl + ref.get(c, (g_ref,))[0], level_test=False,
                                mains_hz=(prove or {}).get("mains"), floor=floor.get(c))
-                got[c] = p.heard and p.why is None
+                got[c] = p.heard and p.why is None and p.line_hz is None
             return got
 
         def read(rec, lvl):
