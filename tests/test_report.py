@@ -929,7 +929,7 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     assert "FAIL (THD+N ≤ −150 dB)" in text and "PASS" not in text
     assert "Analysed again on " in text and "as the window shows it" in text
     rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
-    assert rows["analysis"].startswith("Analysed again on ") and rows["band"] == "20-80k" and rows["weighting"] == "A"
+    assert rows["analysis"].startswith("Analysed again on ") and rows["band"] == "20-80k, 20 Hz to 21.6 kHz" and rows["weighting"] == "A"   # the band as read: cut at 48 kHz
     # as measured: the figures, verdict, settings and view of the time, and it says so
     res, got = pages(monkeypatch, ctl, "both", scope="shown", analysis="measured")
     assert res["analysis"] == "measured" and res["views"] == {rid: ["spectrum"]}
@@ -937,7 +937,7 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     text = " ".join(t[2] for p in got for t in p[0])
     assert "As measured: analysed and graded on " in text and "FAIL" not in text
     rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
-    assert rows["analysis"].startswith("As measured") and rows["band"] != "20-80k"
+    assert rows["analysis"].startswith("As measured") and rows["band"] == "20-20k, 20 Hz to 20 kHz"
     # a run not on show is analysed again too, as the window shows it opened (or laid over its graph)
     rid2 = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
     res = RP.make_report(ctl, "pdf", [rid, rid2])
