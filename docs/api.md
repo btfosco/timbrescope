@@ -1620,7 +1620,9 @@ Frequency response's and Level & distortion's loopback check reads each channel 
 where their gains (Level & distortion's at its tone) agree within 0.1 dB (and, for Frequency response, their delays
 within a frame), else a line for each, `IN L: ` and `IN R: ` before it, never a mean of two that differ; an input that
 reads no signal is said so (`IN R reads no signal (-110 dB against the generator at 1 kHz: its own noise) ...`) and
-left out of the gain and the delay. With the right input as the reference the check quotes the device's gain, L over R
+left out of the gain and the delay (the words name the delay only where one is checked: a log sweep's or the noise
+method's against the generator). Level & distortion's input reads no signal where its tone stands no more than 10 dB
+over its noise, as `run_flags` tests it. With the right input as the reference the check quotes the device's gain, L over R
 (`L over R at 1 kHz: +16.41 dB.`), except where IN L reads no signal: then only that is said. With the right input as
 the reference both inputs are read whichever outputs play (IN R at the device's input, IN L at its output), so L over R
 is formed with only the right output playing too.

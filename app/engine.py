@@ -1666,7 +1666,8 @@ def loopback_checks(settings: dict, gains: Dict[str, Optional[float]], delays: O
     for c in sorted(unheard or {}):
         v = (unheard or {})[c]
         fig = f" ({float(f'{v:.3g}'):+g} dB against the generator{_at_words(at_hz)}: its own noise)" if v is not None and math.isfinite(v) else ""
-        out.append({"level": "warn", "text": f"IN {c} reads no signal{fig}, so the gain and delay checks leave it out: is its cable in?"})
+        left = "gain and delay checks leave" if delays is not None else "gain check leaves"      # no delay checked: none named
+        out.append({"level": "warn", "text": f"IN {c} reads no signal{fig}, so the {left} it out: is its cable in?"})
     return out
 
 
@@ -2715,7 +2716,11 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # each played input's own gain against the generator: one line where they agree, else one each, never a mean of two
     # that differ (20 dB and 0 dB read "+10.00 dB", which neither channel has)
     gains = {c: chans[c]["gain"] for c in meta.get("channels") or "" if chans[c]["gain"] is not None}
-    checks = loopback_checks(s, gains, None, fs, round(float(f0), 1) if gains and f0 else None)
+    # an input whose tone stands no more than 10 dB over its noise (run_flags' test) heard nothing: its 'gain' is its noise against
+    # the generator, said as such, never as the device's gain
+    unheard = {c: v for c, v in gains.items() if chans[c].get("fundamental") is not None and isinstance(chans[c].get("noiseLevel"), (int, float))
+               and chans[c]["fundamental"] <= chans[c]["noiseLevel"] + HEARD_TONE_CLEAR_DB}
+    checks = loopback_checks(s, gains, None, fs, round(float(f0), 1) if gains and f0 else None, unheard)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     elif meta.get("reranged"):

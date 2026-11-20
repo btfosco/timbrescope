@@ -501,6 +501,22 @@ def test_a_dead_left_input_against_the_right_reference_quotes_no_l_over_r_gain()
             assert any(t.startswith("IN L reads no signal") for t in texts), (method, dut, texts)
 
 
+def test_level_and_distortion_says_a_dead_input_reads_no_signal_not_the_devices_gain():
+    """response-f02-b12-2: both outputs playing, IN R on nothing: 'IN R: the device's gain at 1 kHz: -131.12 dB', its
+    own noise against the generator quoted as a gain."""
+    for dut in ("none", "device"):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": None}, noise=True)
+        qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+        qa.connect()
+        qa.arm(0.0, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"thd": {"level": -20.0, "range": 6}, "session": {"dut": dut, "device": "x"}})
+        r = E.ANALYSE["thd"](E.ACQUIRE["thd"](E.Ctx(qa, s)), s)
+        texts = [c["text"] for c in r["checks"]]
+        assert not any(t.startswith("IN R: ") or "-131" in t.split("(")[0] for t in texts), (dut, texts)
+        assert any(t.startswith("IN R reads no signal") and "gain check leaves it out" in t for t in texts), (dut, texts)
+        assert not any("delay" in t for t in texts if t.startswith("IN R reads no signal")), texts
+
+
 def test_level_and_distortion_s_loopback_check_never_quotes_a_mean_no_channel_has():
     """integ-b5-1 / response2-20: L at +20 dB and R at 0 dB read 'The device's gain at 1 kHz: +10.00 dB'."""
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=True)
