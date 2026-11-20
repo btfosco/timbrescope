@@ -2618,9 +2618,15 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             spt = sp
         else:
             spn = spt = sp
-        r = M.analyse_tone_spectrum(spt, f0, lo, hi, wt, maxh, harm_hi, **tone_kw)
-        rh = M.analyse_tone_spectrum(spt, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"])
-        rn = M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi, **tone_kw) if (sync or leaky) else r
+        # each harmonic gated for the whole measurement (reports2-26): both channels, and as many harmonics as the
+        # more of THD's and the table's, so the two agree and noise alone shows one in at most 1 run in 1000
+        rh = M.analyse_tone_spectrum(spt, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"], family=2)
+        r = M.analyse_tone_spectrum(spt, f0, lo, hi, wt, maxh, harm_hi, family=2, tried=rh.harmonics_tried, **tone_kw)
+        if r.harmonics_tried > rh.harmonics_tried:     # THD over the band sought more (a low tone): the table's gate follows
+            rh = M.analyse_tone_spectrum(spt, f0, lo, fs / 2 * 0.999, "none", HARMONICS_LISTED, gated=tone_kw["gated"], family=2,
+                                         tried=r.harmonics_tried)
+        rn = (M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi, family=2, tried=rh.harmonics_tried, **tone_kw)
+              if (sync or leaky) else r)
         fund = r.fundamental_dbv
         misfit[c] = rn.leakage_misfit if rn.leakage_misfit is not None and abs(rn.leakage_misfit) > M.LEAK_MISFIT else None
         floors = dict(rh.harmonic_floors_dbc)
@@ -5582,10 +5588,15 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
             if resample:                              # a tone from outside: onto a bin, no window (tvf.fit)
                 sp_r, fitd = resampled_reading([x - x.mean()], fs, float(st["f"]), window=win)
                 fitd["window"] = g["win"]
-                r = M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10)
+                r = M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard))
                 row["fit"] = fitd
+                sure = (M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard) * len(raw.meta["steps"]))
+                        if kind == "tvf" else None)
             else:
-                r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt, max_harmonic=10)
+                r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
+                                    max_harmonic=10, family=len(heard))
+                sure = (SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
+                                        max_harmonic=10, family=len(heard) * len(raw.meta["steps"])) if kind == "tvf" else None)
             ph = None if raw.meta.get("outside") else phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
@@ -5607,6 +5618,10 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
                       "even": harmonic_groups(hs)["even"], "odd": harmonic_groups(hs)["odd"]}
+            if sure is not None:
+                # each step's harmonics are gated for its channels; the sweep's worst-of readings take only those that
+                # clear the gate for every channel and step together (analyse_tvf), or one step in a hundred showed noise
+                row[c]["_sure"] = [[h, num(v, 2)] for h, v in sure.harmonics_dbc]
             fl = (floor_for(floors, st) or {}).get(c)
             if fl is not None and math.isfinite(fl) and math.isfinite(r.fundamental_dbv):
                 # the generator-off noise on this step's range, against its tone: the lowest THD+N it could read
@@ -5627,19 +5642,22 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     fs_ = np.array([rows[i]["f"] for i in order], dtype=float)      # typed high to low, or an outside source's tones in the
     gs = np.array([rows[i][c]["gain"] for i in order], dtype=float)   # order heard, read 10 dB wrong before
     top = fs_.max() * 1.05
-    for st in rows:
-        total, n = 0.0, 0
-        each = {}
-        for h, v in st[c].get("hAll") or []:
+    def corrected(st, hs):
+        total, each = 0.0, {}
+        for h, v in hs or []:
             fh = h * st["f"]
             if v is None or not math.isfinite(v) or fh > top:
                 continue
             corr = float(np.interp(math.log(fh), np.log(fs_), gs)) - st[c]["gain"]
             total += 10 ** ((v - corr) / 10)
             each[h] = v - corr
-            n += 1
-        st[c]["thdNorm"] = num(10 * math.log10(total), 3) if n and total > 0 else None
+        return (num(10 * math.log10(total), 3) if each and total > 0 else None), each
+
+    for st in rows:
+        st[c]["thdNorm"], each = corrected(st, st[c].get("hAll"))
         st[c]["hNorm"] = [num(each.get(h), 2) for h in (2, 3, 4, 5)]      # H2..H5, each corrected the same way
+        if "_sure" in st[c]:                     # the same from the harmonics the sweep as a whole vouches for (analyse_steps)
+            st[c]["_thdNormSure"] = corrected(st, st[c]["_sure"])[0]
 
 
 def _overload_left_out(steps: List[dict]) -> List[dict]:
@@ -5676,12 +5694,20 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         worst = max(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
         best = min(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
         gains = [st[c]["gain"] for st in sound]
-        norm = [st for st in sound if st[c].get("thdNorm") is not None]
-        wn = max(norm, key=lambda st: st[c]["thdNorm"]) if norm else None
+        # the worst of the steps' normalised THD from the harmonics that clear the gate for the whole sweep: the worst of
+        # eleven steps took noise for a harmonic in 7 sweeps of 10 from steps each gated for themselves (reports2-26)
+        key = "_thdNormSure" if any("_thdNormSure" in st[c] for st in sound) else "thdNorm"
+        norm = [st for st in sound if st[c].get(key) is not None]
+        wn = max(norm, key=lambda st: st[c][key]) if norm else None
         chans[c] = {"worstThdn": worst[c]["thdn"], "worstAt": worst["f"], "bestThdn": best[c]["thdn"], "bestAt": best["f"],
-                    "worstThdNorm": wn[c]["thdNorm"] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
+                    "worstThdNorm": wn[c][key] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
                     "gainMin": num(min(gains)), "gainMax": num(max(gains)), "phaseFirst": rows[0][c]["phase"],
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
+    for st in steps:                             # the sweep-wide harmonics served the summaries only
+        for c in "LR":
+            if st.get(c):
+                st[c].pop("_sure", None)
+                st[c].pop("_thdNormSure", None)
     worst = [chans[c]["worstThdn"] for c in played if chans.get(c) and chans[c]["worstThdn"] is not None]
     cal_used = cal if (cal and not outside) else None
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,

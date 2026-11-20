@@ -39,7 +39,7 @@ def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win
     hz = (k + M._peak_offset(sp.amp, k)) * sp.bin_hz
     if f0 is None and hz > 0:
         hz = M.tone_frequency(x - dc, fs, hz)           # refined (the interpolated peak is biased by up to 204 ppm through a flat top)
-    r = M.analyse_tone_spectrum(sp, f0 if f0 is not None else float(sp.f[k]), lo, hi, wt, 10)
+    r = M.analyse_tone_spectrum(sp, f0 if f0 is not None else float(sp.f[k]), lo, hi, wt, 10, family=2)   # both inputs are read
 
     def fin(v):
         return float(v) if v is not None and math.isfinite(v) else float("nan")

@@ -367,3 +367,49 @@ def test_the_sweeps_harmonic_gate_leaves_a_wire_flat_in_phase_at_the_bottom():
     fd = M.frequency_response(block, yd, FS, 10.5, 23000 / 1.05, 24, delay_frames=d, sweep=(10.0, 23000.0, n - 4096))
     band = (fd.f > 20) & (fd.f < 200)
     assert np.ptp(fd.gain_db[band]) < 0.03
+
+
+def test_the_harmonic_gate_shares_one_measurement_in_1000_over_every_harmonic_position_and_channel():
+    # reports2-26: each harmonic was gated at 1 % on its own, so over H2 to H20 and two channels a clean tone printed a
+    # THD from a lone harmonic in 1 run of 5. The gate is now the FAMILY_FALSE quantile shared over them all.
+    n = 8192
+    f = centred(1000, n)
+    rng = np.random.default_rng(7)
+    sp = M.spectrum(sine(f, -6.0, n) + 1e-6 * rng.standard_normal(n), FS)
+    r = M.analyse_tone_spectrum(sp, f, max_harmonic=10, family=2, tried=19)
+    assert M.FAMILY_FALSE == 0.001 and r.harmonics_tried == 9
+    lobe = M._LOBE["hann"]
+    nu = M.lobe_dof("hann", 2 * lobe + 1, 1)
+    s = M.noise_rel_sd("hann", 32, 1)
+    want = M.ratio_gate(round(M.FAMILY_FALSE / (1 * 19 * 2), 12), round(nu, 6), round(s, 6))
+    assert M.harmonic_gate(1, lobe, 1 * 19 * 2, false=M.FAMILY_FALSE) == pytest.approx(want)
+    assert M.ratio_tail(want, nu, s) == pytest.approx(M.FAMILY_FALSE / 38, rel=1e-3)
+
+
+def test_noise_alone_shows_a_harmonic_in_hardly_any_clean_measurement():
+    # a clean tone, one Hann spectrum of 8192 per channel, both channels: at 1 % a harmonic, 1 measurement in 5 showed
+    # one; seeded, so the count is fixed
+    n = 8192
+    f = centred(1000, n)
+    rng = np.random.default_rng(2026)
+    shown = 0
+    for _ in range(400):
+        seen = False
+        for _ch in range(2):
+            sp = M.spectrum(sine(f, -6.0, n, rng.uniform(0, 6)) + 1e-6 * rng.standard_normal(n), FS)
+            rh = M.analyse_tone_spectrum(sp, f, 20, FS / 2 * 0.999, "none", 20, family=2)
+            r = M.analyse_tone_spectrum(sp, f, max_harmonic=10, family=2, tried=rh.harmonics_tried)
+            seen |= np.isfinite(r.thd_db) or any(np.isfinite(v) for _, v in rh.harmonics_dbc)
+        shown += seen
+    assert shown <= 2
+
+
+def test_a_real_harmonic_near_the_floor_still_reads_through_the_stricter_gate():
+    # H3 at -90 dBc on a -6 dBV tone, FFT 32768: the gate costs sensitivity only near the floor
+    n = 32768
+    f = centred(1000, n)
+    rng = np.random.default_rng(3)
+    x = sine(f, -6.0, n) + sine(3 * f, -96.0, n, 1.1) + 1e-6 * rng.standard_normal(n)
+    r = M.analyse_tone_spectrum(M.spectrum(x, FS), f, max_harmonic=10, family=2, tried=19)
+    h = dict(r.harmonics_dbc)
+    assert h[3] == pytest.approx(-90.0, abs=0.5) and r.thd_db == pytest.approx(-90.0, abs=0.5)
