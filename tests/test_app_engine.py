@@ -1160,6 +1160,19 @@ def readings_rows_for(r):
 
 
 @pytest.mark.parametrize("meas", ["tvf", "tvl"])
+def test_a_sweep_whose_band_lies_above_the_rate_is_refused_before_anything_plays(qa, meas):
+    """sweeps2-25: a Custom band of 21.7 to 22 kHz at 48 kHz played every step, then failed in the analysis ('attempt to
+    get argmax of an empty sequence'). It is refused first, in words naming the band and the rate."""
+    s = cfg(tvf={"pts": "Custom", "list": "100, 1k", "settle": None, "band": "Custom", "lo": 21700.0, "hi": 22000.0},
+            tvl={"from": -30.0, "to": -20.0, "step": 10.0, "band": "Custom", "lo": 21700.0, "hi": 22000.0})
+    streams = qa.transport.streams
+    with pytest.raises(E.MeasureError) as e:
+        E.ACQUIRE[meas](E.Ctx(qa, s))
+    assert qa.transport.streams == streams                                # nothing played
+    assert "21.7 to 22 kHz" in str(e.value) and "48 kHz" in str(e.value)
+
+
+@pytest.mark.parametrize("meas", ["tvf", "tvl"])
 def test_the_sweeps_floors_take_the_projects_weighting_curve(qa, meas):
     """sweeps2-3: with Weighting User, or With the user curve On, both sweeps played every step and then failed with
     'The User weighting has no curve' though one was imported: the floors were read without the project's curve."""

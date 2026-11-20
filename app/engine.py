@@ -100,8 +100,15 @@ BAND_TOP = 0.45                    # a band is read no higher than this fraction
 
 def band_of(g: dict, fs: int) -> Tuple[float, float]:
     b = g.get("band", "20-20k")
-    lo, hi = BAND_EDGES.get(b, (g.get("lo", 20.0), g.get("hi", 20000.0)))
-    hi = min(hi, BAND_TOP * fs)                        # 0.999 x Nyquist ran through the converter's transition band
+    lo, want = BAND_EDGES.get(b, (g.get("lo", 20.0), g.get("hi", 20000.0)))
+    hi = min(want, BAND_TOP * fs)                      # 0.999 x Nyquist ran through the converter's transition band
+    if lo >= hi:                                       # an empty band: no analysis can read it, so it is refused in words
+        asked = f"The band asked for, {W.hz(lo).replace(' kHz', '') if lo >= 1000 and want >= 1000 else W.hz(lo)} to {W.hz(want)}"
+        if want <= lo:
+            raise MeasureError(f"{asked}, ends at or below where it starts: set Band to above Band from.")
+        need = next((r for r in (96000, 192000) if BAND_TOP * r > lo), None)
+        raise MeasureError(f"{asked}, lies above {W.hz(hi)}, the most this rate reads ({BAND_TOP:g} × {W.hz(fs)}): "
+                           f"choose a band under it" + (f", or {need // 1000} kHz." if need else "."))
     return float(lo), float(hi)
 
 
@@ -5550,6 +5557,7 @@ REGULATE_TRIES = 4                 # ... in at most this many readings a step
 def acquire_tvf(ctx: Ctx) -> Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["tvf"], wiring(s["path"])
+    band_of(g, qa.sample_rate)                         # a band the analysis can't read is refused before anything plays
     if g.get("source") == "Outside source":            # a record, CD, tape or DAC plays the tones: listen for them
         return _outside.acquire(ctx)
     top = qa.sample_rate * 0.45
@@ -5582,6 +5590,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
 def acquire_tvl(ctx: Ctx) -> Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["tvl"], wiring(s["path"])
+    band_of(g, qa.sample_rate)                         # a band the analysis can't read is refused before the probe plays
     chans = w["channels"]
     f = float(g["freq"])
     drive = drive_of("tvl", s)

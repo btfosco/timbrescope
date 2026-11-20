@@ -481,6 +481,10 @@ while one runs, and the quarter of an hour counts from when a try can first be m
 So a script can measure once and then try every window, band and weighting on the same data: set the analysis
 setting, then read `GET /results/{m}` again. The run's own record keeps the settings it was taken with.
 
+A band is read no higher than 0.45 × the sample rate. A `Custom` band (`lo`, `hi`) with nothing left under that (21.7 to
+22 kHz at 48 kHz), or whose `hi` is at or below its `lo`, is refused in words naming the band and the rate; the level
+sweep (`tvl`) and the frequency sweep (`tvf`) refuse it before anything plays.
+
 ### The level at the device's output
 
 `thd`, `fr`, `tvf`, `xtalk`, `zout` and `imd` have `drive` (`"Generator"`, `"Output volts"` or `"Output watts"`) with
