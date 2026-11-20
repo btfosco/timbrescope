@@ -1666,7 +1666,8 @@ def loopback_checks(settings: dict, gains: Dict[str, Optional[float]], delays: O
     for c in sorted(unheard or {}):
         v = (unheard or {})[c]
         fig = f" ({float(f'{v:.3g}'):+g} dB against the generator{_at_words(at_hz)}: its own noise)" if v is not None and math.isfinite(v) else ""
-        out.append({"level": "warn", "text": f"IN {c} reads no signal{fig}, so the gain and delay checks leave it out: is its cable in?"})
+        left = "gain and delay checks leave" if delays is not None else "gain check leaves"      # no delay checked: none named
+        out.append({"level": "warn", "text": f"IN {c} reads no signal{fig}, so the {left} it out: is its cable in?"})
     return out
 
 
@@ -2502,7 +2503,7 @@ def transfer_graph(xs: Dict[str, np.ndarray], f0: float, fs: int) -> Optional[di
 # for a response its gain, flatness, phase, delays and corners) would be noise and crosstalk over a stimulus it never
 # had. They read None (a dash, 'not playing') on every page and in every export; its plain levels (level, wideband RMS,
 # peaks, noise alone, its density, DC, spurs) stand, because they are so.
-TONE_RELATIVE = ("gain", "thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel",
+TONE_RELATIVE = ("gain", "thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel",
                  "phase", "polarity", "made", "fundamental", "volts", "watts", "snrMeasured", "ein", "dynamicRange", "dynamicRangeRef",
                  "leakageDbc")
 FR_RELATIVE = ("gain1k", "gainRef", "flatMin", "flatMax", "flatSpan", "phase20", "phase20k", "gd20us", "pd20kUs", "corners",
@@ -2662,7 +2663,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         mains_c = mains_seen[c][0] or float(s["noise"]["mains"])
         sp_list = spurs(spn, f0, mains_c)
         chans[c] = {"spurs": sp_list, "made": thdn_made_of(spn, rn, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(rn.thdn_db, 3),
-                    "thdFloor": num(r.thd_floor_db, 2),       # the harmonics' floors summed: THD is under this when none stands clear
+                    "thdFloor": num(r.thd_floor_db, 2),       # the harmonics' floors summed: the noise THD is read against
+                    "thdBound": num(r.thd_bound_db, 2),       # the most the harmonics could hold unseen: THD is under this when none stands clear
                     "snr": num(rn.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
                     "polarity": polarity_of(ph), "oob": out_of_band(spn, hi, f0, mains_c),
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
@@ -2715,7 +2717,11 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # each played input's own gain against the generator: one line where they agree, else one each, never a mean of two
     # that differ (20 dB and 0 dB read "+10.00 dB", which neither channel has)
     gains = {c: chans[c]["gain"] for c in meta.get("channels") or "" if chans[c]["gain"] is not None}
-    checks = loopback_checks(s, gains, None, fs, round(float(f0), 1) if gains and f0 else None)
+    # an input whose tone stands no more than 10 dB over its noise (run_flags' test) heard nothing: its 'gain' is its noise against
+    # the generator, said as such, never as the device's gain
+    unheard = {c: v for c, v in gains.items() if chans[c].get("fundamental") is not None and isinstance(chans[c].get("noiseLevel"), (int, float))
+               and chans[c]["fundamental"] <= chans[c]["noiseLevel"] + HEARD_TONE_CLEAR_DB}
+    checks = loopback_checks(s, gains, None, fs, round(float(f0), 1) if gains and f0 else None, unheard)
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     elif meta.get("reranged"):
@@ -3567,8 +3573,9 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[floa
     left; and the same divided by the external gain (a device's gain typed under Display), which refers it to the
     device's input at 1 kHz only, where that gain is stated (a stage's gain at 100 Hz and 10 kHz is not the 1 kHz
     figure: a phono stage's is 13 dB off either way). `other`: the mains read at the other nominal (the check says so),
-    whose multiples are left out too (the 100 Hz density read the 100 Hz line's skirt)."""
-    out = {"at": {}, "input": {}}
+    whose multiples are left out too (the 100 Hz density read the 100 Hz line's skirt). "atHw" and "inputHw": each
+    figure's 95 % half-width (from the clean bins and the averages), which sets how finely it is printed (density_step)."""
+    out = {"at": {}, "input": {}, "atHw": {}, "inputHw": {}}
     lobe = M._LOBE.get(sp.window, 2)
     mask = _line_skirts(sp, mains or 0.0, f0)
     if other:
@@ -3578,13 +3585,21 @@ def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[floa
         key = str(int(f))
         if f >= sp.fs * 0.45:
             continue
-        if m.sum() < DENSITY_CLEAN_BINS:
+        k = int(m.sum())
+        if k < DENSITY_CLEAN_BINS:
             out["at"][key] = None
             out["input"][key] = None
+            out["atHw"][key] = None
+            out["inputHw"][key] = None
             continue
         d = math.sqrt(float(np.median(sp.pwr[m])) / M._median_factor(sp.averages) / sp.bin_hz) * 1e9   # median -> mean
+        # the estimate's 95 % half-width, nV/sqrt(Hz): the median of k bins scatters by noise_rel_sd in power, half
+        # that in amplitude (a handful of bins at one average reads anywhere from 0.7 to 2 times the truth)
+        hw = 1.96 * M.noise_rel_sd(sp.window, k, sp.averages) / 2 * d
         out["at"][key] = num(d, 3)
+        out["atHw"][key] = num(hw, 2)
         out["input"][key] = num(d / 10 ** (ext_gain_db / 20), 3) if ext_gain_db and f == 1000 else None
+        out["inputHw"][key] = num(hw / 10 ** (ext_gain_db / 20), 2) if ext_gain_db and f == 1000 else None
     return out
 
 
@@ -4872,6 +4887,31 @@ def _cal_span(cal: dict) -> Tuple[float, float]:
     return float(cal["f"][0]) / 1.01, float(cal["f"][-1]) * 1.01
 
 
+def _common_points(fa, fb) -> Tuple[List[int], List[int]]:
+    """The indices into fa and fb of the frequencies both hold. The two inputs are read on one grid, but each can lose
+    points of its own (a late device's cut, a calibration of one input only), and L over R or the pair's match is then
+    formed where both were read, not refused."""
+    fa, fb = np.asarray(fa, dtype=float), np.asarray(fb, dtype=float)
+    ia, ib = [], []
+    if not len(fa) or not len(fb):
+        return ia, ib
+    order = np.argsort(fb)
+    for i, x in enumerate(fa):
+        k = int(np.searchsorted(fb[order], x))
+        for j in (k - 1, k):
+            if 0 <= j < len(fb) and abs(fb[order[j]] - x) <= 1e-9 * max(abs(x), 1.0):
+                ia.append(i)
+                ib.append(int(order[j]))
+                break
+    return ia, ib
+
+
+def _points_of(p: dict, idx: List[int]) -> dict:
+    """A channel's response kept at the points idx: every per-point list with it."""
+    n = len(p["f"])
+    return dict(p, **{k: [v[i] for i in idx] for k, v in p.items() if isinstance(v, list) and len(v) == n})
+
+
 def analyse_fr(raw: Raw, s: dict) -> dict:
     g = s["fr"]
     fs, meta = raw.fs, raw.meta
@@ -4959,6 +4999,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     cal, curve = (fc.get("cal") if g.get("cal") == "On" else None), (fc.get("curve") if g.get("corr") == "On" else None)
     # the inputs whose path the curve belongs to: on both, it cancels out of L over R
     curve_on = {"IN L": "L", "IN R": "R"}.get(g.get("corrOn"), "LR")
+    cal_emptied = set()                 # the inputs read, every point of which lay beyond the calibration's span
     for c in "LR":
         p = per[c]
         if not len(p["f"]):
@@ -4975,6 +5016,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                 for k, v in list(p.items()):
                     if isinstance(v, list) and len(v) == len(f_run):
                         p[k] = [v[i] for i in keep]
+            if not keep and c in reads:
+                cal_emptied.add(c)
             if len(p["f"]):
                 gg, pp = M.subtract_curve(p["f"], p["gain"], p["phase"], cal["f"], cal[c]["gain"], cal[c]["phase"])
                 p.update(gain=gg.tolist(), phase=pp.tolist())
@@ -5017,25 +5060,37 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     # each input read is tested for the signal before it is divided by or quoted: a dead reference (nothing on IN R)
     # made every reading L over the right input's noise
     heard = {c: _input_heard(raw, c, per[c], steps) for c in "LR" if c in reads and len(per[c]["f"])}
+    # L over R and the pair's match are formed at the frequencies both inputs were read at: a late device's cut or a
+    # calibration of one input leaves one with fewer points, and L over R was refused for it (the check then asked about
+    # the wiring, which was right)
+    iL, iR = _common_points(fL, fR)
+    pL, pR = _points_of(per["L"], iL), _points_of(per["R"], iR)
+    fC = pL["f"]
     ref_missing = ref_why = None
+    ref_wiring = True                   # whether the wiring is the likely reason, and the check asks about it
     if rel_ref:
-        if not len(fR):
+        if not len(fR) and "R" in cal_emptied:
+            if len(fL):                                # IN R was read, but nothing of it lies within the calibration's span
+                ref_missing, ref_wiring = "the calibration covers none of IN R's frequencies", False
+                ref_why = ref_missing
+            # neither input has a point within it: nothing was read, and the calibration's check says why
+        elif not len(fR):
             ref_missing = ref_why = "IN R wasn't read"
         elif not heard.get("R", True):
             r1 = _interp(fR, per["R"].get("gainAbs") or per["R"]["gain"], 1000.0)
             ref_missing = "IN R reads no signal"
             ref_why = ref_missing + (f" ({float(f'{r1:.3g}'):+g} dB against the generator at 1 kHz: its own noise)" if r1 is not None else "")
-        elif not (len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR)):
+        elif len(fL) and not iL:
             ref_missing = ref_why = "the two inputs weren't read at the same frequencies"
     if rel_ref and ref_missing is None:
-        dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
-        dp = (np.array(per["L"]["phase"]) - np.array(per["R"]["phase"]) + 180.0) % 360.0 - 180.0
-        if riaa:                                      # both had the curve taken out: put it back into the ratio
-            rg, rp = M.riaa_response(fL, iec=riaa_iec)
+        dg = np.array(pL["gain"], dtype=float) - np.array(pR["gain"], dtype=float)
+        dp = (np.array(pL["phase"], dtype=float) - np.array(pR["phase"], dtype=float) + 180.0) % 360.0 - 180.0
+        if riaa and len(fC):                          # both had the curve taken out: put it back into the ratio
+            rg, rp = M.riaa_response(fC, iec=riaa_iec)
             dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
         # the delay the device adds is what L's fit holds over R's; the analyzer's own is the path's, as it was
-        read["L"] = dict(per["L"], gain=dg.tolist(), phase=dp.tolist(), gainRaw=per["L"].get("gainRaw"),
-                         gainAbs=(np.array(per["L"]["gainAbs"]) - np.array(per["R"]["gainAbs"])).tolist(),
+        read["L"] = dict(pL, gain=dg.tolist(), phase=dp.tolist(), gainRaw=pL.get("gainRaw"),
+                         gainAbs=(np.array(pL.get("gainAbs") or [], dtype=float) - np.array(pR.get("gainAbs") or [], dtype=float)).tolist(),
                          fitted=((per["L"]["delay"] or 0.0) + (per["L"]["fitted"] - per["R"]["fitted"])) if per["L"].get("fitted") is not None and per["R"].get("fitted") is not None else None)
     else:
         rel_ref = False
@@ -5090,31 +5145,34 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     # an input the generator didn't play into has no response; the right input as the reference keeps its own, where it
     # carries the signal (one that reads none is its own noise against the generator: a check says so)
     # nor L over R, the device's own curve, where IN L heard the signal whichever output fed the device
-    blank_unplayed(chans, played + ("R" if "R" in reads and heard.get("R") else "") + ("L" if rel_ref and heard.get("L") else ""), fr=True)
+    # (the channels whose readings are given, `channelsRead`: the window's tiles, the readings rows and the time views
+    # go by these, so an L over R the headline and the verdict quote isn't shown as 'not playing')
+    shown = "".join(c for c in "LR" if c in played or (c == "R" and "R" in reads and heard.get("R")) or (c == "L" and rel_ref and heard.get("L")))
+    blank_unplayed(chans, shown, fr=True)
     rel = None
     # the pair's match and the phase between them only where both channels played (or R is the reference): with one
     # channel the other input holds crosstalk and noise, and a 'match' against it is no figure of the device
     pair = rel_ref or ("L" in played and "R" in played)
-    if pair and len(fL) == len(fR) and len(fL) > 0 and np.allclose(fL, fR):
-        dg = np.array(per["L"]["gain"]) - np.array(per["R"]["gain"])
+    if pair and len(fC) > 0:
+        dg = np.array(pL["gain"]) - np.array(pR["gain"])
         # wrapped to +/-180, as the readings' are: a raw difference of two wrapped phases read +359.75 degrees for -0.25
-        dp = (np.array(per["L"]["phase"]) - np.array(per["R"]["phase"]) + 180.0) % 360.0 - 180.0
+        dp = (np.array(pL["phase"]) - np.array(pR["phase"]) + 180.0) % 360.0 - 180.0
         if rel_ref and riaa:                           # the L/R graph is the response: against the target, as the readings are
-            rg, rp = M.riaa_response(fL, iec=riaa_iec)
+            rg, rp = M.riaa_response(fC, iec=riaa_iec)
             dg, dp = dg - rg, (dp - rp + 180.0) % 360.0 - 180.0
-        rel = {"f": fL, "gain": dg.tolist(), "phase": dp.tolist()}
-        r1 = _interp(fL, dg, 1000.0)
+        rel = {"f": fC, "gain": dg.tolist(), "phase": dp.tolist()}
+        r1 = _interp(fC, dg, 1000.0)
         # over the band's points and its ends where they are read between two near points (_edge_values), as the marks
         # at 20 Hz and 20 kHz are: the graph's last point inside can sit well short of 20 kHz
         # (a point just past an end, within EDGE_NEAR, counts as at it only where the end itself isn't read between two)
-        edges = _edge_values(fL, dg)
+        edges = _edge_values(fC, dg)
 
         def inside(f):
             return 20 <= f <= 20000 or (_in_band(f) and (20.0 if f < 20 else 20000.0) not in edges)
-        dev = ([abs(v - r1) for f, v in zip(fL, dg) if inside(f)] + [abs(v - r1) for v in edges.values()]) if r1 is not None else []
+        dev = ([abs(v - r1) for f, v in zip(fC, dg) if inside(f)] + [abs(v - r1) for v in edges.values()]) if r1 is not None else []
         # the largest difference itself, R-L with its sign, and where: a constant imbalance has no change from 1 kHz
         # (bandDevDb 0) but differs by its whole size across the band
-        inb = [(f, -v) for f, v in zip(fL, dg) if inside(f)] + [(e, -v) for e, v in edges.items()]
+        inb = [(f, -v) for f, v in zip(fC, dg) if inside(f)] + [(e, -v) for e, v in edges.items()]
         big = max(inb, key=lambda x: abs(x[1])) if inb else None
         match = {"at1kDb": num(-r1 if r1 is not None else None), "bandDevDb": num(max(dev) if dev else None),
                  "bandMaxDb": num(big[1]) if big else None, "bandMaxAt": num(big[0], 4) if big else None}
@@ -5123,8 +5181,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         rp = (-dp + 180.0) % 360.0 - 180.0
         # a stepped sweep's tones: read as each channel's phase is (_phase_at), the delay between the channels found
         # from the tones and taken out first, so a device with its own delay doesn't alias between them
-        rpp = {"f": fL, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
-        inb = [(f, v) for f, v in zip(fL, rp) if inside(f)]
+        rpp = {"f": fC, "phase": rp.tolist(), "fitted": None, "sparse": stepped}
+        inb = [(f, v) for f, v in zip(fC, rp) if inside(f)]
         for e in edges:                 # the band's ends, read as the marks are, where the gap rule allows
             pe = _phase_at(rpp, e)
             if pe is not None:
@@ -5189,13 +5247,16 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         # (an input that doesn't carry the signal). Their timing against each other is said as a figure (the graph's
         # hint), not shown as a shifted trace. Moved from the analyzer's own by whole frames, so the views keep its
         # sampling grid, as the flat device's floor is read on (a fraction of a frame moved a 51 us rise, 2.5 frames
-        # at 48 kHz, by 4 us). L over R starts where the device answers: L's arrival over R's, in whole frames
+        # at 48 kHz, by 4 us). L over R starts where the device answers: L's arrival over R's, in whole frames. Of every
+        # channel whose readings are given (`shown`), not only those that played: the reference's arrival is found
+        # whichever output fed it, and L over R is the device's whichever output fed the device
         own = loop_delay(raw) or 0.0
-        found = {c: float(per[c]["fitted"]) for c in played if heard.get(c) and per[c].get("fitted") is not None
+        found = {c: float(per[c]["fitted"]) for c in shown if heard.get(c) and per[c].get("fitted") is not None
                  and np.isfinite(per[c]["fitted"])}
-        ir_zero = {c: own + (round(found[c] - own) if c in found else 0) for c in "LR" if c in played}
+        ir_zero = {c: own + (round(found[c] - own) if c in found else 0) for c in "LR" if c in shown}
         ref_lag = (round(found["L"] - found["R"]) if rel_ref and "L" in found and "R" in found else None)
-        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
+        # (its own name: `reads`, the inputs read, is what the unheard check below goes over)
+        ir, ir_reads, csd, burst = _analyse_fr_ir(raw, shown, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
         for c in ir_zero:
             if rel_ref and c == "L":
                 # L over R: no time after the generator; how far after the signal reaches IN R the device answers
@@ -5209,7 +5270,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         ideal = M.impulse_response(stim, stim, fs, 0.0, None, taper=0.0)      # a perfect wire: the sweep's own leavings
         # the shape the sweep was played with, its cap too (left out, a capped curve's harmonics were corrected as if unlimited)
         meta_emph = {"emph": meta.get("emph") or "None", "emphTop": meta.get("emph_top") or "Unlimited"}
-        for c, r in reads.items():
+        for c, r in ir_reads.items():
             h_full = r.pop("_ungated")
             # against the device's gain as it was measured, before a calibration, a correction curve or a target curve
             # was taken out of the response (each of those moved every harmonic by its own gain)
@@ -5265,6 +5326,17 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             for c in "LR":                              # a flatness over what the stop left is not the band's: none given, nor a verdict
                 chans[c]["flatMin"] = chans[c]["flatMax"] = None
     devs = [max(abs(chans[c]["flatMin"] or 0), abs(chans[c]["flatMax"] or 0)) for c in judged if chans[c]["flatMin"] is not None]
+    # no point of the response kept (a calibration whose span the run doesn't reach, every tone clipped): the summary
+    # names no band, and the graphs say why in place of a drawing
+    nothing_read = None
+    if not any(len(read[c]["f"]) for c in judged) and not stop_cut:
+        if cal_emptied and cal and len(cal.get("f") or []) >= 2:
+            nothing_read = (f"Nothing read: the calibration covers {_span_words([float(cal['f'][0]), float(cal['f'][-1])])}, "
+                            "and no frequency of this run lies within it")
+        elif stepped and steps and all(st.get("overloaded") for st in steps):
+            nothing_read = "Nothing read: every tone clipped the input"
+        else:
+            nothing_read = "Nothing read: no point of the response was kept"
     spans = [chans[c]["flatSpan"] for c in judged if chans[c].get("flatSpan")]
     flat_span = [max(x[0] for x in spans), min(x[1] for x in spans)] if spans else [20.0, 20000.0]
     unheard = {c: _interp(per[c]["f"], per[c]["gain"], 1000.0) for c in reads if c in heard and not heard[c]}
@@ -5279,7 +5351,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                  {c: v for c, v in unheard.items() if not (c == "R" and ref_missing)})    # the reference's own check says it
     if ref_missing:                                   # first: every reading below is of something else than was asked
         checks.insert(0, {"level": "bad", "text": f"Reference: Right input, but {ref_why}: L over R can't be formed, so the readings are of L against the generator"
-                                                  + (" and the loop's margins aren't given" if g.get("loop") == "On" else "") + ". Is IN R on the device's input?"})
+                                                  + (" and the loop's margins aren't given" if g.get("loop") == "On" else "") + "."
+                                                  + (" Is IN R on the device's input?" if ref_wiring else "")})
     checks += corrected.pop("calChecks", None) or []
     over = [st["f"] for st in steps if st.get("overloaded")] if stepped else []
     if meta.get("overloaded") or (over and len(over) == len(steps)):
@@ -5338,7 +5411,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": "Correction is on but no curve is imported."})
     elif corrected.get("curveCancelled"):
         checks.append({"level": "warn", "text": "The correction curve, on both inputs, cancels in L over R: set it to the input whose path it belongs to."})
-    if all(chans[c]["gainRef"] is None for c in played):
+    if all(chans[c]["gainRef"] is None for c in played) and not (nothing_read and cal_emptied):
         asked = []
         if stopped:                                     # the tones asked for, not those kept, say whether it was inside
             try:
@@ -5355,7 +5428,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": "The sweep stopped early: " + stopped + "."
                        + (f" {'Only ' + stop_cut['read'] + ' was' if stop_cut['n'] else 'Nothing was'} read, short of {stop_cut['short']}: "
                           "no flatness is given." if stop_cut else "")})
-    return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
+    return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "channelsRead": shown, "refHz": ref_hz,
             "stopped": stopped, "stopReason": meta.get("stop_reason") if stopped else None,
             "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded") or over), "channels": chans,
             # a stepped sweep's tones played, and of them those that clipped the input (no point of the curve)
@@ -5371,9 +5444,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
             "referenceMissing": ref_missing,                # why the right input, chosen as the reference, couldn't be: a check says so
             "flatSpan": flat_span,                          # the part of 20 Hz - 20 kHz the flatness read: the sweep may not reach its ends
-            "summary": (f"Stopped after {stop_cut['n']} point{'' if stop_cut['n'] == 1 else 's'}: no flatness" if stop_cut else
+            "nothingRead": nothing_read,                    # why the response holds no point (the summary says it): None when it holds some
+            "summary": (f"Stopped after {stop_cut['n']} point{'' if stop_cut['n'] == 1 else 's'}: no flatness" if stop_cut else nothing_read if nothing_read else
                         ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span))
-            + (", L over R" if rel_ref else "")
+            + (", L over R" if rel_ref and not nothing_read else "")
             + (f" · stopped early after the {_span_words([max(read[judged[0]]['f']), 0]).split(' – ')[0]} tone" if stopped and not stop_cut and len(read[judged[0]]["f"]) else "")
             + proof_note(meta),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
@@ -5574,19 +5648,27 @@ def proof_checks(meta: dict, unit: str = "Hz", meas: str = "") -> List[dict]:
 
 def louder_checks(meta: dict, mains: float, unit: str = "Hz") -> List[dict]:
     """A stepped sweep's kept steps whose tone was heard and held under a stronger line (meta's louder, from the sweep's
-    proof): an ok check naming the loudest such line; and a warning where the lines sit on the other mains frequency's
-    multiples and not the project's (50 Hz hum with Mains set to 60, or the reverse), whose hum is then not set aside."""
+    proof): an ok check naming the loudest such line, with the tone's level on the same input beside it; and a warning
+    where the lines sit on the other mains frequency's multiples and not the project's (50 Hz hum with Mains set to 60,
+    or the reverse), whose hum is then not set aside. The warning says where the line sits, not that it is mains: a
+    device's own line (a whistle at 450 Hz) can sit on a multiple too. A level sweep's steps are named as the page's
+    axis and the retake notes name them: where the level was set at the output, by the output each step aimed at."""
     lou = [x for x in (meta.get("louder") or []) if isinstance(x, dict) and x.get("hz") is not None]
     if not lou:
         return []
     key = (lambda x: round(float(x["dbv"]), 4)) if unit == "dBV" else (lambda x: round(float(x["f"]), 3))
     pts = sorted({key(x) for x in lou})
     top = max(lou, key=lambda x: x["lineDbv"])
+    if unit == "dBV":
+        # by the output aimed at where the drive is in volts or watts, else the level at the device (retake_points' words)
+        pts = W.retake_points({"drive": meta.get("drive"), "steps": meta.get("steps"), "retaken": pts}, "dBV")[0]
     where_ = W.where(pts, unit, 3)
+    tone = (f", where the tone read {float(top['toneDbv']):.1f} dBV" if isinstance(top.get("toneDbv"), (int, float))
+            and math.isfinite(top["toneDbv"]) else "")
     checks = [{"level": "ok", "text": W.minus(
         f"At {len(pts)} step{'' if len(pts) == 1 else 's'} ({where_}) another line was stronger than the tone, at its "
-        f"strongest {W.hz(top['hz'])} ({top['lineDbv']:.1f} dBV on IN {top['input']}); the tone was still heard clear of "
-        "the noise beside it, read and kept.")}]
+        f"strongest {W.hz(top['hz'])} ({top['lineDbv']:.1f} dBV on IN {top['input']}{tone}); the tone was still heard clear "
+        "of the noise beside it, read and kept.")}]
     other = OTHER_NOMINAL.get(float(mains))
 
     def on(hz_: float, m: float, b: float) -> bool:
@@ -5598,10 +5680,12 @@ def louder_checks(meta: dict, mains: float, unit: str = "Hz") -> List[dict]:
                and not on(float(x["hz"]), float(mains), float(x.get("binHz") or 1.0))]
         if off:
             m = max(off, key=lambda x: x["lineDbv"])
+            n = int(round(float(m["hz"]) / other))
+            at = f"{other:g} Hz" if n == 1 else f"the {_ordinal(n)} multiple of {other:g} Hz"
             checks.append({"level": "warn", "text": W.minus(
-                f"The line stronger than the tone, at {W.hz(m['hz'])}, is on {other:g} Hz mains, not the {float(mains):g} Hz "
-                f"the Mains setting gives: if the mains here is {other:g} Hz, set it under Noise & hum (its hum is then set aside, and hum "
-                "checks read the right lines).")})
+                f"The line stronger than the tone, at {W.hz(m['hz'])}, sits on {at}, the other mains frequency, not on a "
+                f"multiple of the {float(mains):g} Hz the Mains setting gives: if it is hum and the mains here is {other:g} Hz, "
+                f"set Mains to {other:g} Hz under Noise & hum (its hum is then set aside, and hum checks read the right lines).")})
     return checks
 
 
@@ -5874,7 +5958,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD, THD+N and SNR read nothing
-                      "thdFloor": num(r.thd_floor_db, 2),
+                      "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
                       "even": harmonic_groups(hs)["even"], "odd": harmonic_groups(hs)["odd"]}
@@ -6600,7 +6684,8 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
     worstMax): graded by the top where that is under the limit, by the seen sum where that is over it, and left
     ungraded where the limit lies between, with words saying so. A sweep read all below the noise stays ungraded. An NPR
     a hum line fills (nprAtLeast: the IMD at most its figure) passes where that is under the limit and is ungraded
-    where it is over."""
+    where it is over; so does an NPR sweep whose worst is such a bound (worstAtMost), but that it fails where a step read
+    as a figure (worstSeen) is already over the limit."""
     r = ((results or {}).get("channels") or {}).get(c) or {}
     single = results.get("mode") == "Single"
     lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
@@ -6612,6 +6697,14 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
             return lo, None
         return None, (f"{c}: a hum line fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
                       f"it reaches the {-lim:g} dB limit can't be told, so {c} is not graded.")
+    if not single and r.get("worstAtMost") and lo is not None:
+        # an NPR sweep whose worst step is such a bound: the worst IMD at most its figure, at least the worst figure read
+        if lo <= lim:
+            return lo, None
+        if r.get("worstSeen") is not None and r["worstSeen"] > lim:
+            return r["worstSeen"], None
+        return None, (f"{c}: a hum line fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
+                      f"{lo:.1f} dB: whether the worst reaches the {lim:g} dB limit can't be told, so {c} is not graded.")
     if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
         return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
     up = math.ceil(hi * 10 - 1e-9) / 10

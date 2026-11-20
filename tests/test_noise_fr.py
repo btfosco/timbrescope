@@ -172,3 +172,48 @@ def test_random_noise_follows_a_device_late_by_more_than_half_a_block():
     assert abs(ch["gain1k"]) < 0.1 and ch["cohMean"] > 0.95 and abs(ch["extraDelayUs"] - 200000.0) < 50
     # the 9600 frames it is late take one of the 16 blocks out of the record: a check says so
     assert any("IN L and IN R: a device this late (200 ms) leaves 15 of the 16 averages" in k["text"] for k in r["checks"])
+
+
+def _lr4(fc):
+    """A Linkwitz-Riley 4th-order low-pass (a crossover's output): a response spread out in time."""
+    def H(f):
+        s = 1j * np.asarray(f, dtype=float) / fc
+        return (1 / (1 + np.sqrt(2) * s + s ** 2)) ** 2
+    return H
+
+
+class _Device:
+    def __init__(self, H):
+        self.H = H
+
+    def apply(self, v, fs, carry=None, key=""):
+        v = np.asarray(v, dtype=float)
+        n = len(v)
+        size = 1 << int(np.ceil(np.log2(2 * n)))
+        return np.fft.irfft(np.fft.rfft(v, size) * self.H(np.fft.rfftfreq(size, 1.0 / fs)), size)[:n]
+
+
+@pytest.mark.parametrize("fc", [100.0, 2000.0])
+def test_each_method_gives_a_spread_response_the_same_delay_its_impulse_responses_peak(fc):
+    """response-06-b11-1: the noise methods gave the delay as the cross-correlation's peak plus a slope fit, the log
+    sweep as the impulse response's peak plus a fraction: an LR4 100 Hz low-pass read 2.2 ms by periodic noise, 4.6 ms
+    by random noise and 4.6 ms by the sweep (an LR4 2 kHz: 75, 75 and 223 us). One definition now, the sweep's: each
+    reads within a frame of the impulse response's own peak."""
+    fs = 48000
+    H = _lr4(fc)
+    n = 1 << 20
+    h = np.fft.irfft(H(np.fft.rfftfreq(n, 1 / fs)), n)
+    truth = np.argmax(np.abs(h[: n // 2])) / fs * 1e6
+    got = {}
+    for name, patch in (("sweep", {}), ("periodic", {"method": "Noise", "periodic": "Periodic"}), ("random", {"method": "Noise", "periodic": "Random"})):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=True)
+        fake.dut_out = _Device(H)
+        qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+        qa.connect()
+        qa.arm(0.0, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"fr": dict({"level": -10.0, "range": 6, "norm": "Absolute"}, **patch)})
+        r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+        got[name] = r["channels"]["L"]["extraDelayUs"]
+    frame = 1e6 / fs
+    assert all(abs(v - truth) < 1.5 * frame for v in got.values()), (truth, got)
+    assert max(got.values()) - min(got.values()) < 1.5 * frame, got

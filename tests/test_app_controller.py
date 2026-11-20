@@ -4330,3 +4330,69 @@ def test_wow_and_flutter_stopped_part_way_is_kept_stopped_with_no_verdict(tmp_pa
         assert shown["results"]["stopped"] is None and shown["verdict"] is not None and shown["verdict"]["pass"]
     finally:
         c.shutdown()
+
+
+# -- live follows Round to the FFT, reads an off-bin tone as a run does, and a restart starts the peak hold again
+# (state2-16, state2-17) ----------------------------------------------------------------------------------------------
+def _live_thd(c, n=4, timeout=30.0):
+    seq0 = c.live.seq
+    assert _until(lambda: c.live is not None and c.live.seq >= seq0 + n, timeout)
+    with c.lock:
+        return c.live_latest(0)
+
+
+def test_round_to_the_fft_changed_while_live_restarts_it_at_the_frequency_typed(tmp_path):
+    """state2-16: Round to the FFT set Off while live did nothing: the page said 1000.0 Hz while 1001.95 Hz played."""
+    c = _on_loopback(tmp_path, realtime=16)
+    try:
+        c.patch_settings({"thd": {"fft": 8192, "level": -10.0, "freq": 1000.0, "round": "On"}})
+        c.live_start("thd")
+        assert abs(_live_thd(c)["tone"]["hz"] - 1001.9531) < 0.01
+        assert c.patch_settings({"thd": {"round": "Off"}}).get("liveStopped") is None
+        res = _live_thd(c)
+        assert res["tone"]["hz"] == 1000.0 and c.live.session.round_to_bin is False
+        c.live_stop()
+    finally:
+        c.shutdown()
+
+
+def test_a_live_tone_off_the_bins_is_resampled_as_a_run_reads_it(tmp_path):
+    """state2-16: live started with Round Off read the tone through the window (THD a dash) where a run resampled it."""
+    c = _on_loopback(tmp_path, realtime=16)
+    try:
+        c.patch_settings({"thd": {"freq": 1000.0, "level": -10.0, "fft": 32768, "avg": 8, "round": "Off",
+                                  "liveHop": "Every block"}})
+        run = finish(c, c.run("thd"))
+        assert run["state"] == "done"
+        ran = c.results("thd")["results"]
+        assert ran["fit"]["how"] == "Resampled" and ran["channels"]["L"]["thdFloor"] is not None
+        c.live_start("thd")
+        assert _until(lambda: c.live.seq >= 2 and len(c.live.blocks) == c.live.blocks.maxlen, 60)
+        res = _live_thd(c, 2, 60)
+        assert res["fit"]["how"] == "Resampled"
+        for k in ("thd", "thdFloor", "thdn"):         # THD a figure or a bound below the floor, as the run reads it
+            a_, b_ = res["channels"]["L"][k], ran["channels"]["L"][k]
+            assert (a_ is None) == (b_ is None) and (a_ is None or abs(a_ - b_) < 1.0), (k, a_, b_)
+        c.live_stop()
+    finally:
+        c.shutdown()
+
+
+def test_a_restart_of_live_starts_the_peak_hold_again(tmp_path):
+    """state2-17: the signal turned off while live restarted it with the old tone's peak hold still over the spectrum."""
+    c = _on_loopback(tmp_path, realtime=16)
+    try:
+        c.patch_settings({"thd": {"fft": 8192, "level": -10.0, "freq": 1000.0, "peak": "On"}})
+        c.live_start("thd")
+        sp = _live_thd(c, 6)["graph"]["spectrum"]
+        assert max(sp["Lpk"]) > -200                  # tenths of a dB: the tone's peak, at -10 dBV
+        off = [ch for ch in ST.SCHEMA["thd"]["wave"].choices if str(ch).startswith("Off")][0]
+        c.patch_settings({"thd": {"wave": off}})
+        res = _live_thd(c, 6)
+        sp = res["graph"]["spectrum"]
+        assert res["tone"] is None
+        pk = max(sp.get("Lpk") or sp["Lmx"])
+        assert pk < -1000 and pk - max(sp["Lmx"]) < 60    # the noise's peaks, a few dB over one block's: no tone left
+        c.live_stop()
+    finally:
+        c.shutdown()

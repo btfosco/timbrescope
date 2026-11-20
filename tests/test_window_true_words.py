@@ -216,7 +216,8 @@ def test_with_external_gain_the_noise_density_s_large_figure_is_the_input_referr
     d = r["results"]["channels"]["L"]["density"]
     t = tiles(tmp, c, ctl, "noise", r)["Noise density at 1 kHz"]
     assert t[1].startswith("Input-referred")
-    assert t[0][0] == f"L {d['input']['1000']:.2f} nV/√Hz {d['at']['1000']:.2f} at the output", t
+    from app.readings import density_text            # each figure as finely as it is known (reports2-25)
+    assert t[0][0] == f"L {density_text(d['input']['1000'], d['inputHw']['1000'])} {density_text(d['at']['1000'], d['atHw']['1000'], '')} at the output", t
 
 
 def test_a_crosstalk_sweep_s_run_line_says_a_sweep_not_tones(app):

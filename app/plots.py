@@ -296,6 +296,12 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                               f", from the {tk.lower()} crossing of {w['trig']['level']:g} V on IN {w['trig']['ch']}" if tk in ("Rising", "Falling") and w["trig"]["found"] else ""))
         ax.set_ylabel(unit)
         title += " · waveform"
+    elif m == "fr" and results.get("nothingRead") and view in ("gain", "phase", "bode", "gd", "pd", "harmonics", "nyquist", "nichols", "coherence"):
+        # no point of the response was kept: no drawing, and why in its place (the time views keep the impulse response)
+        ax.set_yticks([])
+        ax.set_xticks([])
+        ax.text(0.5, 0.5, results["nothingRead"] + ".", transform=ax.transAxes, ha="center", va="center", color=t["muted"], fontsize=9, wrap=True)
+        title += " · " + {v: k for k, v in FR_VIEWS.items()}.get(view, view).lower()
     elif m == "fr" and view == "bode":
         # gain against the left scale, solid; phase against a second scale on the right, dashed
         lp = bool(results.get("loop") and g.get("loop"))
@@ -831,7 +837,7 @@ def _draw_fr_more(ax, t, results: dict, g: dict, view: str) -> str:
         empty = not any(v is not None for d in hm.values() if d for key in ("thd", "h2", "h3") for v in (d.get(key) or []))
         for c in "RL":
             d = hm.get(c)
-            if not d:
+            if not d or not d.get("f"):
                 continue
             f = d["f"]
             lo, hi = f[0] if lo is None else min(lo, f[0]), f[-1] if hi is None else max(hi, f[-1])

@@ -413,3 +413,26 @@ def test_a_real_harmonic_near_the_floor_still_reads_through_the_stricter_gate():
     r = M.analyse_tone_spectrum(M.spectrum(x, FS), f, max_harmonic=10, family=2, tried=19)
     h = dict(r.harmonics_dbc)
     assert h[3] == pytest.approx(-90.0, abs=0.5) and r.thd_db == pytest.approx(-90.0, abs=0.5)
+
+
+def test_thd_read_as_under_a_bound_is_under_it_when_harmonics_hide_between_their_floor_and_the_gate():
+    # sweeps2-16: '< X' printed the harmonics' floors summed, while a harmonic counts only over gate x its floor, so a
+    # 5 kHz tone with H2 and H3 at 2.2 and 2.0 times the noise in their lobes read '< X' with the truth over X every time
+    # (by 2.7 dB at the median). The bound (thd_bound_db) is now what the harmonics could hold and still read as they did.
+    import math
+    n, f0, sigma = 32768, FS * 3413 / 32768, 1e-6
+    lobe_noise = 5 * sigma ** 2 / (n / 2) * 1.5
+    a = math.sqrt(2) * 10 ** (-10 / 20)
+    h2, h3 = math.sqrt(2 * 2.2 * lobe_noise), math.sqrt(2 * 2.0 * lobe_noise)
+    truth = 10 * math.log10((h2 ** 2 + h3 ** 2) / a ** 2)
+    t = np.arange(n) / FS
+    under = broken = 0
+    for seed in range(150):
+        rng = np.random.default_rng(seed)
+        x = (a * np.sin(2 * np.pi * f0 * t) + h2 * np.sin(2 * np.pi * 2 * f0 * t + 1.0)
+             + h3 * np.sin(2 * np.pi * 3 * f0 * t + 2.0) + rng.normal(0, sigma, n))
+        r = M.analyse_tone(x, FS, f0, max_harmonic=10)
+        if not math.isfinite(r.thd_db):
+            under += 1
+            broken += truth > r.thd_bound_db
+    assert under > 30 and broken == 0

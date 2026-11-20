@@ -542,7 +542,8 @@ def test_a_level_sweep_keeps_steps_heard_under_hum_at_the_other_mains_and_says_t
     assert not any("left out" in t for t in texts) and "left out" not in r["summary"]
     assert any(t.startswith("At 4 steps (−80 dBV, −75 dBV, −70 dBV, …) another line was stronger than the tone, at its "
                             "strongest 49.8 Hz") for t in texts)
-    assert any("is on 50 Hz mains, not the 60 Hz the Mains setting gives" in t for t in texts)
+    assert any("sits on 50 Hz, the other mains frequency, not on a multiple of the 60 Hz the Mains setting gives: if it is "
+               "hum and the mains here is 50 Hz, set Mains to 50 Hz" in t for t in texts)
     # with Mains set right the hum is set aside: every step kept, nothing said of it
     r = _run("tvl", _hum_bench(hum=[(50.0, 1e-3), (100.0, 3e-4)]), cfg(tvl=sweep, noise={"mains": 50}))
     assert len(r["steps"]) == 9 and not r["missing"]
@@ -558,3 +559,29 @@ def test_a_frequency_sweep_keeps_its_steps_under_a_supplys_whine_and_names_it():
     said = [c for c in r["checks"] if "stronger than the tone" in c["text"]]
     assert len(said) == 1 and said[0]["level"] == "ok" and "31 kHz" in said[0]["text"]
     assert not any("Mains setting" in c["text"] for c in r["checks"])
+
+
+def test_a_lone_line_on_the_other_mains_multiple_is_not_called_mains():
+    # a device's own 450 Hz line (the 9th multiple of 50 Hz, none at 50 Hz itself) on a 60 Hz bench was said to be "on
+    # 50 Hz mains", and the advice was to set Mains to 50: where the line sits is said, and the advice holds only if it is hum
+    sweep = {"from": -80.0, "to": -50.0, "step": 10.0, "floor": "Off"}
+    r = _run("tvl", _hum_bench(hum=[(450.0, 1e-3)]), cfg(tvl=sweep))
+    texts = [c["text"] for c in r["checks"]]
+    assert any("another line was stronger than the tone" in t and "450 Hz" in t for t in texts)
+    assert not any("is on 50 Hz mains" in t for t in texts)
+    assert any("sits on the 9th multiple of 50 Hz, the other mains frequency, not on a multiple of the 60 Hz the Mains "
+               "setting gives: if it is hum and the mains here is 50 Hz" in t for t in texts)
+
+
+def test_a_level_sweep_set_at_the_output_names_its_louder_steps_as_its_axis_does():
+    # 100 uV to 10 mV at the output of a 20 dB device, 1 mV of 50 Hz hum: the steps under the hum were named by the
+    # generator's level ("-100 dBV, -90 dBV") beside the line's level at the input (-60 dBV), 40 dB apart where the line
+    # stood 20 dB over the tone; they are named by the output aimed at, as the axis and the retake notes name them, and the
+    # tone's level at the input is given beside the line's
+    sweep = {"drive": "Output volts", "fromV": 1e-4, "toV": 0.01, "step": 10.0, "floor": "Off"}
+    r = _run("tvl", _hum_bench(hum=[(50.0, 1e-3)], dut_gain_db=20.0), cfg(tvl=sweep))
+    said = [c["text"] for c in r["checks"] if "another line was stronger than the tone" in c["text"]]
+    assert len(said) == 1
+    assert said[0].startswith("At 2 steps (100 µV, 316 µV) another line was stronger than the tone"), said[0]
+    assert "dBV on IN" in said[0] and "where the tone read −80.0 dBV" in said[0], said[0]
+    assert "−100 dBV" not in said[0]

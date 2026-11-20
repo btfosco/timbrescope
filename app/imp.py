@@ -92,9 +92,12 @@ def _local_fit(f, y, at: float):
     alone half the points fell short of 8, and a sweep stopping at 1 kHz named no L or C where one a little longer did.
     Read so near one end of its span, a quadratic is as far off as the curve departs from one there, which its residuals
     understate (a tank's -14.9 ohm read -18.1 ohm, 2 standard errors off): there a cubic over the same points is read
-    instead (-15.4 ohm), its error taking in how far the quadratic reads from it. None where `at` lies outside the
-    points: carried past its last point the quadratic read that tank -25.2 ohm, 6.5 standard errors off, and nothing
-    in the error showed it."""
+    instead (-15.4 ohm), its error taking in how far the quadratic reads from it and how far the cubic misses the two
+    points nearest `at`: through a resonance the cubic is as far off as the curve departs from one, and the quadratic
+    with it, so neither its residuals nor the quadratic showed it (a tank's 4.96 ohm at the curve's first band read
+    2.74 ohm with an error of 0.54, and '400 uH' was named for 756 uH); the points either side of `at` hold the curve
+    there to their noise, and the cubic missed them by 2.1 ohm. None where `at` lies outside the points: carried past
+    its last point the quadratic read that tank -25.2 ohm, 6.5 standard errors off, and nothing in the error showed it."""
     f, y = np.asarray(f, dtype=float), np.asarray(y, dtype=float)
     if not len(f):
         return None
@@ -115,11 +118,13 @@ def _local_fit(f, y, at: float):
         coef, *_ = np.linalg.lstsq(A, y[sel], rcond=None)
         res = y[sel] - A @ coef
         cov = float(res @ res) / (n - deg - 1) * np.linalg.inv(A.T @ A)
-        return float(coef[0]), math.sqrt(max(float(cov[0, 0]), 0.0))   # at t = 0: the constant term
-    v, se = fit(2)
-    if cut:                            # one-sided: the cubic, and how far the quadratic stood from it in its error
-        v3, se3 = fit(3)
-        v, se = v3, math.hypot(se3, v3 - v)
+        return float(coef[0]), math.sqrt(max(float(cov[0, 0]), 0.0)), res   # at t = 0: the constant term
+    v, se, _ = fit(2)
+    if cut:
+        # one-sided: the cubic, with how far the quadratic stood from it and how far it misses the points nearest `at`
+        v3, se3, res3 = fit(3)
+        miss = float(np.abs(res3[np.argsort(np.abs(t))[:2]]).max())
+        v, se = v3, math.hypot(math.hypot(se3, v3 - v), miss)
     return v, se
 
 

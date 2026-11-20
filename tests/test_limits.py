@@ -130,8 +130,8 @@ def test_rules_grade_on_raw_values_and_bounds_a109():
     """A109: -79.96 dB printed as -80.0 passed 'at most -80'; a '<' bound was 'not read'."""
     from app import limits as LM
     from app import readings as RD
-    res = {"meas": "thd", "channels": {"L": {"level": -10.0, "fundamental": -10.0, "gain": 0.0, "thd": None, "thdFloor": -95.0, "thdn": -79.96, "snr": 80.0},
-                                       "R": {"level": -10.0, "fundamental": -10.0, "gain": 0.0, "thd": -90.0, "thdFloor": None, "thdn": -80.04, "snr": 80.0}},
+    res = {"meas": "thd", "channels": {"L": {"level": -10.0, "fundamental": -10.0, "gain": 0.0, "thd": None, "thdFloor": -105.0, "thdBound": -95.0, "thdn": -79.96, "snr": 80.0},
+                                       "R": {"level": -10.0, "fundamental": -10.0, "gain": 0.0, "thd": -90.0, "thdFloor": None, "thdBound": None, "thdn": -80.04, "snr": 80.0}},
            "tone": {"hz": 1000.0, "dbv": -10.0, "channels": "LR"}, "channelsPlayed": "LR"}
     rows = RD.readings_rows("thd", res)
     raw = RD.last_raw()

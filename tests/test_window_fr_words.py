@@ -4,6 +4,7 @@ target's deviation and its IEC variant, and the noise method's delay (it is meas
 import copy
 import json
 
+import numpy as np
 import pytest
 
 from tests.test_window_js import app, bench, run  # noqa: F401  (the fixture, used by name)
@@ -106,3 +107,27 @@ def test_with_one_channel_playing_the_window_shows_no_channel_match_or_phase_bet
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _tiles(tmp, c, ctl, a)["tiles"]))
     assert "Phase between the channels" not in t and "116.9" not in t and "179.3" not in t
     assert "Needs both channels" in t
+
+
+def test_every_response_view_of_a_run_that_read_nothing_says_why(app):  # noqa: F811
+    """gate-b11-n1: a calibration the run doesn't reach leaves the response with no point. The harmonics view built its
+    axis from a first frequency that wasn't there (NaN). Now each frequency view draws nothing and says why, the time
+    views keep the impulse response, and none raises."""
+    from app import plots
+    from tests.test_fr_readings_true import _path_then_device
+    c, ctl, tmp = app
+    path = lambda f: 0.5 * np.ones_like(np.asarray(f, float), dtype=complex)  # noqa: E731
+    _, res = _path_then_device(48000, {"start": 20.0, "stop": 200.0}, {"start": 1000.0, "stop": 20000.0}, path, path)
+    assert res["nothingRead"] and not res["graph"]["L"]["f"]
+    views = list(plots.FR_VIEWS)
+    js = ("QA.S.results.fr = { runId: 'r0002', results: " + json.dumps(res) + " }; QA.S.server.view.page = 'fr';"
+          " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0;"
+          " return " + json.dumps(views) + ".map(function (v) { QA.S.server.settings.fr.view = v; QA.graph.render('fr');"
+          " var M = QA.graph.model(); return [v, M ? M.kind : null, M && M.x ? [M.x.lo, M.x.hi] : null, document.getElementById('plotEmpty').innerHTML]; });")
+    got = run(tmp, c, ctl, js)
+    for v, kind, x, said in got:
+        if plots.FR_VIEWS[v] in ("gain", "phase", "bode", "gd", "pd", "harmonics", "nyquist", "nichols", "coherence"):
+            assert kind is None and "Nothing read: the calibration covers 21.4 Hz" in said, (v, kind, said)
+        else:
+            assert kind is not None, v
+        assert x is None or all(isinstance(e, (int, float)) for e in x), (v, x)

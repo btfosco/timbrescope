@@ -2986,3 +2986,72 @@ def test_a_limit_curve_the_run_covered_part_of_says_what_it_covered_and_not_read
          "curve": {"name": "Within 1 dB", "pass": None, "whole": False, "from": 20, "to": 20000, "channels": {"L": ch, "R": ch}}, "limitsOn": True}
     html = run(tmp, c, ctl, "QA.S.results.fr = {results: {summary: 'x'}, verdict: " + json.dumps(v) + "}; return QA.pages.moreLimits('fr');")
     assert "L covered 532.7 Hz to 4.78 kHz of 20 Hz to 20 kHz, inside by 0.89 dB" in html and "not read in full" in html and ">PASS<" not in html
+
+
+def test_a_simulation_read_against_the_riaa_curve_has_the_curve_taken_out_as_the_measurement_does_reports2_14(app):
+    """An ideal RIAA stage's AC analysis imported and shown, the response read against the RIAA curve: the measurement is
+    the response less the curve, so the simulation has the curve taken out too and lies flat at 0 dB, in gain and phase."""
+    np = pytest.importorskip("numpy")
+    from qa403 import measure as M
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(fr={"len": 65536, "level": -20.0, "target": "RIAA"})
+    assert c.run("fr", wait=True)["state"] == "done"
+    f = np.geomspace(10, 30000, 61)
+    g, p = M.riaa_response(f)
+    text = "Freq.\tV(out)\n" + "".join(f"{a:.6e}\t({40 + b:.6e}dB,{d:.6e}°)\n" for a, b, d in zip(f, g, p))
+    ref = ctl.import_ltspice(text=text, name="phono stage, as designed")
+    pre = "QA.S.results.fr = " + json.dumps(c.results("fr"), default=str) + "; QA.S.server.view.page = 'fr'; QA.S.refData = {}; QA.S.refData[" \
+        + json.dumps(ref["id"]) + "] = " + json.dumps(ctl.reference(ref["id"])) + "; document.getElementById('plot').clientWidth = 0;"
+    pick = " QA.graph.render('fr'); return QA.graph.model().series.filter(function (s) { return s.dash && s.dash[0] === 7; }).map(function (s) { return s.pts; });"
+    for view in ("Gain", "Phase"):
+        sims = run(tmp, c, ctl, pre + " QA.S.server.settings.fr.view = " + json.dumps(view) + ";" + pick)
+        assert len(sims) == 1
+        band = [y for x, y in sims[0] if 20 <= x <= 20000]
+        assert band and max(abs(y) for y in band) < 0.05, (view, min(band), max(band))
+
+
+def test_a_level_sweep_s_output_level_view_says_against_level_once_reports2_28(app):
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(tvl={"settle": None, "floor": "Off", "show": "Output level"})
+    assert c.run("tvl", wait=True)["state"] == "done"
+    title = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(c.results("tvl"), default=str) + "; QA.S.server.view.page = 'tvl';"
+                " document.getElementById('plot').clientWidth = 0; QA.graph.render('tvl'); return QA.graph.model().title;")
+    assert title == "Output level against level"
+
+
+def _tile(html, label):
+    """One tile's html, by its label."""
+    return next(t for t in re.split(r'<div class="tile(?=[ "])', html)[1:] if re.search(r'<div class="tile-head"><span>' + re.escape(label) + '</span>', t))
+
+
+def test_the_noise_density_tiles_print_no_finer_than_the_reading_resolves(app):
+    """Audit reports2-25: the density at 1 kHz read 99 to 300 nV/√Hz over runs of one noise (FFT 8192, one average) and
+    was printed to 0.1. The tiles round each figure to the smallest power of ten at least a tenth of its 95 % half-width,
+    the same rule as the readings (readings.density_text); a run kept without the half-width, to three figures."""
+    from app.readings import density_text
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.set(analyzer={"settle": 0.1}, thd={"fft": 8192, "xtalk": "Off"}, noise={"fft": 8192, "avg": 1})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("thd", wait=True)
+    c.run("noise", wait=True)
+    cases = [[141.7, 87.0], [141.7, 8.0], [141.7, 0.8], [141.7, None], [14.17, None], [8.123, 0.5], [1234.5, 300.0], [None, 3.0], [99.96, 10.0]]
+    got = run(tmp, c, ctl, "return " + json.dumps(cases) + ".map(function (a) { return QA.density(a[0], a[1]); });")
+    assert got == [density_text(v, hw, "") for v, hw in cases] and got[:3] == ["140", "142", "141.7"]
+    nz, th = c.results("noise"), c.results("thd")
+    for ch in (nz["results"]["channels"]["L"], th["results"]["channels"]["L"]):
+        ch["density"] = {"at": {"100": 260.4, "1000": 141.7, "10000": 139.2}, "input": {"1000": None, "100": None, "10000": None},
+                         "atHw": {"100": 150.0, "1000": 87.0, "10000": 9.0}, "inputHw": {"1000": None, "100": None, "10000": None}}
+    body = "QA.S.results.thd = %s; QA.S.results.noise = %s; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };"
+    ans = run(tmp, c, ctl, body % (json.dumps(th), json.dumps(nz)))
+    t = _tile(ans["noise"], "Noise density at 1 kHz")
+    assert ">140<" in t and "141.7" not in t and "at 100 Hz 300 · at 10 kHz 139" in t, t
+    assert "· 140 nV/√Hz" in _tile(ans["thd"], "Residual levels")
+    # an older run without the half-widths: three figures
+    for ch in (nz["results"]["channels"]["L"], th["results"]["channels"]["L"]):
+        del ch["density"]["atHw"], ch["density"]["inputHw"]
+    ans = run(tmp, c, ctl, body % (json.dumps(th), json.dumps(nz)))
+    assert ">142<" in _tile(ans["noise"], "Noise density at 1 kHz") and "· 142 nV/√Hz" in _tile(ans["thd"], "Residual levels")

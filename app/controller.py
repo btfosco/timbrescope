@@ -496,6 +496,10 @@ class LiveBench:
         return float(g["freq"]), float(g["level"]), w["channels"]
 
     def _start(self) -> None:
+        # live started again (a new FFT size, the signal turned on or off, a new target): the blocks go, and with them
+        # the comparison in _read that starts the peak hold again, so it starts again here
+        self.reset_peak()
+        self.meta = {}
         s = self.settings
         g = s[self.meas]
         fft = int(g["fft"])
@@ -703,7 +707,9 @@ class LiveBench:
                              "overloaded": clipped > 0, "overloaded_blocks": clipped,
                              "fft": len(blk.left), "avg": len(self.blocks), "block_starts": [b[2] for b in self.blocks],
                              "phase0": self.blocks[0][3], "out_wiring": blk.output_wiring, "in_wiring": blk.input_wiring,
-                             "drive": self.drive, "load_ohms": E.load_ohms(self.settings)}
+                             "drive": self.drive, "load_ohms": E.load_ohms(self.settings),
+                             # a tone played as typed (Round to the FFT Off) falls between bins: read by resampling it, as a run is
+                             "exact": bool(blk.tone_hz is not None and not getattr(session, "round_to_bin", True))}
                 try:
                     res = self.analyse(self.ctl.settings)
                 except Exception as e:
@@ -886,7 +892,9 @@ class LiveBench:
             return ("the hookup changed (the load's rating, the attenuator after the outputs, the gain before the inputs or "
                     "the ceiling): confirm the hookup and start again")
         driven = lambda st: self._tone(st) is not None and st["thd"].get("drive", "Generator") != "Generator"  # noqa: E731
-        restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop") if k in g0) or old["analyzer"] != new["analyzer"]
+        # Round to the FFT too: the session plays the tone on a bin or exactly as typed from its start, so a change
+        # restarts it (the page said 1000.0 Hz while 1001.95 Hz played)
+        restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop", "round") if k in g0) or old["analyzer"] != new["analyzer"]
         if self.meas == "thd" and (driven(old) or driven(new)) and E.drive_key("thd", old) != E.drive_key("thd", new):
             restart = True                         # a new target at the output: probe again
         if restart:
@@ -5611,7 +5619,9 @@ class Controller:
         wiring = ST.wiring(self.settings["path"])["in"]
         base.update({"serial": rec.get("serial") or "", "firmware": rec.get("firmware"), "rate": rec.get("rate"), "wiring": wiring,
                      "demo": bool(rec.get("demo")), "at": _now(), "project": self.session.name if self.session else None,
-                     "projectPath": str(self.session.path) if self.session else None, "recipeRun": job.recipe_run, "runs": {m: r["runId"] for m, r in rows.items()}})
+                     "projectPath": str(self.session.path) if self.session else None, "recipeRun": job.recipe_run, "runs": {m: r["runId"] for m, r in rows.items()},
+                     # when each was made: the runs themselves, wherever their project is copied (run numbers repeat)
+                     "runsAt": {m: self.run_record(r["runId"]).get("createdUtc") for m, r in rows.items()}})
         allb = self.store.baselines()
         allb.setdefault(base["serial"], {})[BL.key(base["rate"], wiring)] = base
         self.store.save_baselines(allb)
@@ -5879,17 +5889,21 @@ class Controller:
                 a = rec.get("analyzer") or {}
                 p = rec["settings"].get("path") or {}
                 who = (a.get("serial") or "", a.get("rate") or res.get("fs"), ST.wiring(rec["settings"]["path"])["in"],
-                       (rec["settings"].get("session") or {}).get("dut"), (float(p.get("extL") or 0.0), float(p.get("extR") or 0.0)))
+                       (rec["settings"].get("session") or {}).get("dut"), (float(p.get("extL") or 0.0), float(p.get("extR") or 0.0)),
+                       rec.get("createdUtc"))
             except Exception:
-                who = ("", None, "", None, (0.0, 0.0))
+                who = ("", None, "", None, (0.0, 0.0), None)
             if len(self._own_who) > 400:
                 self._own_who.clear()
             self._own_who[(where, rid)] = who
         base = self._baseline_of(who[0], who[1], who[2])
         if base is None:
             return None
-        if rid in (base.get("runs") or {}).values():      # the baseline's own runs are it, not above it: in its own project only
-            if base.get("projectPath") is not None:
+        if rid in (base.get("runs") or {}).values():      # the baseline's own runs are it, not above it: those runs only
+            at = base.get("runsAt") or {}
+            if at:                                         # known by when they were made (a Save as copy carries them)
+                home = any(r == rid and at.get(k) and at.get(k) == who[5] for k, r in base["runs"].items())
+            elif base.get("projectPath") is not None:
                 home = base["projectPath"] == where
             else:                                          # a baseline kept before its project's folder was kept with it
                 home = base.get("project") == (self.session.name if self.session else None)

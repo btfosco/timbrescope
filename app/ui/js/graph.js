@@ -528,7 +528,7 @@
   // faint; the floor grey.
   function sweepHarmModel(res) {
     const H = res.graph.harm || {};
-    const chans = ['L', 'R'].filter((c) => H[c] && chOn(c));
+    const chans = ['L', 'R'].filter((c) => H[c] && H[c].f && H[c].f.length && chOn(c));      // a channel with no point read has no axis to give
     if (!chans.length) return null;
     const f = H[chans[0]].f;
     const vals = [];
@@ -554,14 +554,36 @@
     return M;
   }
 
+  // The RIAA playback curve at f Hz, as qa403/measure.py's riaa_response gives it: gain in dB (0 dB at 1 kHz) and phase in
+  // degrees (the curve's own); `iec` adds the 1976 IEC 7950 µs replay pole
+  function riaa(f, iec) {
+    const h = (w) => {                                   // (1 + jw 318 µs) / ((1 + jw 3180 µs)(1 + jw 75 µs)), as [re, im]
+      const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+      const div = (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+      let r = div([1, w * 318e-6], mul([1, w * 3180e-6], [1, w * 75e-6]));
+      if (iec) r = mul(r, div([0, w * 7950e-6], [1, w * 7950e-6]));
+      return r;
+    };
+    const a = h(2 * Math.PI * f), r = h(2 * Math.PI * 1000);
+    return { gain: 20 * Math.log10(Math.hypot(a[0], a[1]) / Math.hypot(r[0], r[1])), phase: Math.atan2(a[1], a[0]) * 180 / Math.PI };
+  }
+
   // The imported simulations shown, each trace with its colour and, for gain, its offset (its 1 kHz gain when the
-  // measurement is shown against 1 kHz)
-  function refLines(S) {
+  // measurement is shown against 1 kHz). Read against the RIAA curve, the measurement is the response less the curve: the
+  // simulation has the same curve taken out of its gain and phase, so a stage that matches it lies on it.
+  function refLines(S, res) {
     const out = [];
+    const tgt = String((res && res.target) || '');
+    const curve = tgt.indexOf('RIAA') === 0, iec = tgt.indexOf('RIAA + IEC') === 0;
     (QA.S.server.references || []).filter((r) => r.shown && r.kind !== 'tran').forEach((r, k) => {
       const d = QA.S.refData && QA.S.refData[r.id];
       if (!d) return;
-      d.traces.forEach((t, j) => {
+      d.traces.forEach((t0, j) => {
+        let t = t0;
+        if (curve) {
+          const R = t0.f.map((f) => riaa(f, iec));
+          t = Object.assign({}, t0, { gain: t0.gain.map((v, i) => v - R[i].gain), phase: t0.phase ? t0.phase.map((v, i) => ((v - R[i].phase + 180) % 360 + 360) % 360 - 180) : t0.phase });
+        }
         const g1 = interp(t.f, t.gain, S.normHz || 1000, true);
         out.push({ t, color: OVC[(k + j + 2) % 4], off: S.norm === '1 kHz' && g1 !== null ? g1 : 0, label: r.name + ' ' + t.name + (t.step ? ' ' + t.step : '') });
       });
@@ -583,7 +605,7 @@
     const vals = [];
     lines.forEach((l) => l.d.f.forEach((f, i) => { if (f >= 20 && f <= 20000) vals.push(l.d[key][i]); }));
     if (!vals.length) lines.forEach((l) => l.d[key].forEach((v) => vals.push(v)));
-    const refs = refLines(S);                       // simulations count in the axis too, inside the sweep's span
+    const refs = refLines(S, res);                  // simulations count in the axis too, inside the sweep's span
     if (key === 'gain' || key === 'phase') refs.forEach((rl) => rl.t.f.forEach((f, i) => { if (f >= Math.max(20, flo) && f <= Math.min(20000, fhi)) vals.push(key === 'gain' ? rl.t.gain[i] - rl.off : rl.t.phase[i]); }));
     const lim = limitValue('fr');
     const showLim = S.view === 'Gain' && S.norm === '1 kHz' && !rel && limitsShown() && ok(lim);
@@ -796,7 +818,7 @@
     Level: { key: (r, c) => r[c].level, unit: 'dBV', min: 0.05, title: 'Level', hint: 'dBV at the input' },
     // the tone alone (read selectively: it holds down into the noise, where the RMS in the band would flatten), against a slope-1 line
     // through the gain a linear device would have, taken where the sweep is cleanest (results.channels[c].gainRef)
-    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level against level', hint: 'the tone alone, dBV at the inputs, against dBV at the device', chip: 'Dashed: slope 1 through the gain where the sweep is cleanest. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
+    'Output level': { key: (r, c) => (r[c].fundamental === undefined ? r[c].level : r[c].fundamental), unit: 'dBV out', min: 10, title: 'Output level', hint: 'the tone alone, dBV at the inputs, against dBV at the device', chip: 'Dashed: slope 1 through the gain where the sweep is cleanest. A device that compresses bends below it near the top; one that clips flattens; noise doesn’t bend it, since the tone is read alone.' },
     // the noise read with the tone playing (the residual less the harmonics), as a level, beside the floor with the generator off: a rise
     // with level is noise that comes with the signal (noise modulation: Metzler, AMH pp.130, 136)
     Noise: { key: (r, c) => (r[c].noise === null || r[c].noise === undefined || r[c].fundamental === null || r[c].fundamental === undefined ? null : r[c].fundamental + r[c].noise), unit: 'dBV', min: 6, title: 'Noise with the tone playing', hint: 'dBV in the band, the harmonics left out',
@@ -1705,6 +1727,8 @@
     if (page === 'noise' && S.view === 'Spectrogram') return spectroModel(res);
     if (QA.isThd(page) && S.view === 'Spectrogram') return res.graph && res.graph.spectrogram ? spectroModel(res) : null;
     if (QA.isThd(page) || page === 'noise') return own(spectrumModel(page, res, S, ovs));
+    // no point of the response kept (a calibration the run doesn't reach): no frequency view; needs() says why
+    if (page === 'fr' && res.nothingRead && FR_FREQ_VIEWS.indexOf(S.view) >= 0) return null;
     if (page === 'fr' && (S.view === 'Impulse' || S.view === 'Step')) return res.graph.ir ? irModel(res, S) : null;
     if (page === 'fr' && S.view === 'Waterfall') return res.graph.csd ? csdModel(res) : null;
     if (page === 'fr' && S.view === 'Burst decay') return res.graph.burst ? csdModel(res, true) : null;
@@ -1728,6 +1752,7 @@
     return own(steppedModel(page, res, S, ovs));
   }
   const own = (M) => { if (M) M.ownOverlays = true; return M; };       // this model drew its overlays itself
+  const FR_FREQ_VIEWS = ['Gain', 'Phase', 'Bode', 'Group delay', 'Phase delay', 'Harmonics', 'Nyquist', 'Nichols', 'Coherence'];
 
   // -- drawing ------------------------------------------------------------------------------------------------------------------
   let lastKey = null, M = null, box = { w: 0, h: 0 };
@@ -2152,6 +2177,8 @@
   // What a view needs that the run on show doesn't have
   function needs(page) {
     const v = (QA.settings()[page] || {}).view;
+    const frRes = page === 'fr' && QA.S.results.fr && QA.S.results.fr.results;
+    if (frRes && frRes.nothingRead && FR_FREQ_VIEWS.indexOf(v) >= 0) return frRes.nothingRead + '.';
     if (page === 'fr' && v === 'Coherence') return 'Coherence needs the noise method, or two or more log sweeps to compare: set either under Generator and press Run.';
     if (page === 'noise' && v === 'Spectrogram') return 'The spectrogram needs 4 averages or more: each block is one row. Set Averages under Analysis and press Run.';
     if (page === 'fr' && ['Impulse', 'Step', 'Waterfall', 'Burst decay', 'Harmonics'].indexOf(v) >= 0) return v + ' needs the log sweep: choose Log sweep under Generator and press Run.';

@@ -34,6 +34,22 @@ def _fmt(v, dp=2, unit=""):
     return str(v)
 
 
+def density_text(v, hw=None, unit="nV/√Hz"):
+    """A noise density printed no finer than it is known: rounded to the smallest power of ten at least a tenth of its
+    95 % half-width `hw` (140 for ±87, 142 for ±8); with no half-width (a run kept before it was given), three
+    significant figures. The window's QA.density (tiles.js) is the same rule."""
+    if not isinstance(v, (int, float)) or not math.isfinite(v):
+        return "—"
+    if v == 0:
+        e = 0
+    elif isinstance(hw, (int, float)) and math.isfinite(hw) and hw > 0:
+        e = math.ceil(math.log10(hw / 10) - 1e-9)
+    else:
+        e = math.floor(math.log10(abs(v))) - 2
+    st = 10.0 ** e
+    return _fmt(math.floor(v / st + 0.5) * st, max(0, -e), unit)
+
+
 def _outward(v, dp, up):
     """A bound rounded away from what it bounds (up for "<", down for "more than"), so the figure printed never claims
     more than the bound does: -126.55 is "< -126.5", 110.59 "more than 110.5"."""
@@ -269,7 +285,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         if d or r.get("loadOhms"):
             both("Output, volts RMS", "volts", "sig", "V")
         both("Fundamental", "fundamental", 1, "dBV"); both("Gain", "gain", 3, "dB")
-        rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdFloor"], 1, "dB") + ", no harmonic above the noise") if x.get("thdFloor") is not None else "—")
+        rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
@@ -307,7 +323,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         hgr = r.get("harmonicGroup") or [2, 5]
         both(f"THD, H{hgr[0]} to H{hgr[1]}", "thdGroup", 1, "dB")
         both("THD+N as a level", "thdnLevel", 1, "dBV"); both("THD as a level", "thdLevel", 1, "dBV"); both("Noise alone", "noiseLevel", 1, "dBV")
-        rows.append(["Noise density at 1 kHz, tone on"] + [_fmt((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000"), 2, "nV/√Hz") for c in "LR"])
+        rows.append(["Noise density at 1 kHz, tone on"] + [density_text(((((ch.get(c) or {}).get("density") or {}).get("at") or {}).get("1000")),
+                                                                   ((((ch.get(c) or {}).get("density") or {}).get("atHw") or {}).get("1000"))) for c in "LR"])
         both("Wideband RMS", "rmsWide", 1, "dBV"); both("Peak, true (between samples)", "peakV", "sig", "V"); both("  the largest sample", "samplePeakV", "sig", "V")
         both("Crest factor", "crest", 2, "dB")
         # (only where both channels played: a run stored with one channel playing may still hold a match against the
@@ -362,7 +379,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     elif m == "fr":
         # a channel the generator didn't play into has no gain, bandwidth, delay or phase: a dash under it in every row
         # (the right input as the reference is read, against the generator, whether or not R played)
-        played = (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
+        # (channelsRead: those, and L over R wherever IN L heard the device, whichever output fed it; a run kept before
+        # it was given: those that played, and the reference)
+        played = r.get("channelsRead") or (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
         ch = {c: ch.get(c) if c in played else None for c in "LR"}
         ref = _hz(r.get("refHz") or 1000.0)
         both("Gain at 1 kHz", "gain1k", 3, "dB")
@@ -691,6 +710,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 x = ch.get(c) or {}
                 v, top = x.get("worst"), x.get("worstMax") if x.get("worstMax") is not None else x.get("unseenBound")
                 _keep(rows, "Worst IMD", c, v)
+                if v is not None and x.get("worstAtMost"):
+                    # NPR: a hum line fills the worst step's notch: at most that (a bound, graded only where it settles)
+                    cells.append("< " + _fmt(_outward(v, 1, True), 1, "dB") + ", a hum line in a notch")
+                    continue
                 cells.append(_fmt(v, 1, "dB") + (f" (< {_fmt(_outward(top, 1, True), 1, 'dB')} with what is under the noise)" if top is not None and top - v >= 0.5 else "")
                              if v is not None else ("< " + _fmt(_outward(top, 1, True), 1, "dB") + ", below the noise") if top is not None else "—")
             rows.append(["Worst IMD"] + cells)
@@ -702,7 +725,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 x = ch.get(c) or {}
                 _keep(rows, "Best IMD", c, x.get("best"))
                 cells.append(_fmt(x["best"], 1, "dB") if x.get("best") is not None else
-                             ("< " + _fmt(_outward(x["bestUnder"], 1, True), 1, "dB") + ", some products under the noise") if x.get("bestUnder") is not None else "—")
+                             ("< " + _fmt(_outward(x["bestUnder"], 1, True), 1, "dB") + (", a hum line in a notch" if x.get("bestAtMost") else ", some products under the noise")) if x.get("bestUnder") is not None else "—")
             rows.append(["Best IMD"] + cells)
         if r.get("mode") == "Frequency":
             worst_imd(); both("  at", "worstAt", 0, "Hz"); best_imd()
@@ -1216,7 +1239,7 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
             # every frequency either channel was read at; a channel the generator didn't play into has no response, and
             # one that wasn't read has no points: their cells are left empty (the right input as the reference is read
             # whether or not it played)
-            shown = (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
+            shown = r.get("channelsRead") or (r.get("channelsPlayed") or "LR") + ("R" if r.get("reference") == "Right input" else "")
             at = {c: {fq: i for i, fq in enumerate((g.get(c) or {}).get("f") or [])} if c in shown else {} for c in "LR"}
             on_l = {fq: i for i, fq in enumerate((g.get("L") or {}).get("f") or [])}
             for fq in sorted(set(at["L"]) | set(at["R"])):

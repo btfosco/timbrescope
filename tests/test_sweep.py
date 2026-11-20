@@ -513,3 +513,21 @@ def test_a_stepped_sweep_of_a_clean_device_gives_no_worst_thd():
         r = E.ANALYSE["tvf"](E.ACQUIRE["tvf"](E.Ctx(q, s)), s)
         assert all(r["channels"][c]["worstThdNorm"] is None for c in "LR")
         assert not any("_sure" in st[c] or "_thdNormSure" in st[c] for st in r["steps"] for c in "LR" if st[c])
+
+
+def test_thd_under_a_bound_is_given_as_the_bound_the_gate_supports_not_the_floors_summed():
+    # sweeps2-16: 'THD at the first step: < X' and Level & distortion's '< X' printed the harmonics' floors summed,
+    # which a harmonic between its floor and the gate (not counted) stands over. The steps and the readings carry
+    # thdBound, the most the harmonics could hold unseen, and the '<' is that.
+    from app import readings as RD
+    E, ST, q = _clean_amp()
+    s = ST.validate_patch(ST.defaults(), {"tvf": {"pts": "1", "fft": 8192, "level": -20.0}})
+    r = E.ANALYSE["tvf"](E.ACQUIRE["tvf"](E.Ctx(q, s)), s)
+    under = [st[c] for st in r["steps"] for c in "LR" if st[c] and st[c]["thd"] is None and st[c]["thdFloor"] is not None]
+    assert len(under) >= 10 and all(x["thdBound"] is not None and x["thdBound"] > x["thdFloor"] + 5 for x in under)
+    s = ST.validate_patch(ST.defaults(), {"thd": {"level": -20.0, "fft": 8192, "xtalk": "Off"}})
+    res = E.ANALYSE["thd"](E.ACQUIRE["thd"](E.Ctx(q, s)), s)
+    L = res["channels"]["L"]
+    assert L["thd"] is None and L["thdBound"] > L["thdFloor"] + 5
+    row = next(rw for rw in RD.readings_rows("thd", res) if rw[0] == "THD")
+    assert row[1] == "< %.1f dB, no harmonic above the noise" % L["thdBound"]

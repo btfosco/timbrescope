@@ -419,8 +419,9 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     muting relay, a sense lead off) leaves it where it is, or brings it down where another input heard its tone past
     stop_level_dbv; the step's `regulated` says `lost` either way, and `lostLast` where it was the reading that ended
     the take (its proof then takes it again or leaves it out; one brought down is read again). No move takes
-    any input whose tone stands clear past stop_level_dbv at the gain it just read, no step starts past it at the gains
-    last heard on each input, and a reading past it at the gains it read (one whose gain rose since the step before,
+    any input whose tone stands clear past stop_level_dbv at the gain it just read, no step starts past it at the highest
+    gain any input has read so far in the sweep (gain_guess_db among them), and a reading past it at the gains it read
+    (one whose gain rose past that,
     its held input's tone heard or not) is brought down to it before anything else (`why` "limit"); `ceilingTries`
     counts the readings played at the ceiling, a later one that came back too.
     prove: {"mains": Hz, "gainHz": where gain_guess_db was measured, or None where it is only a guess}: each step proves
@@ -462,6 +463,15 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     before = float(prove["gainHz"]) if prove is not None and prove.get("gainHz") else None   # the tone played last
     held_gain = float(gain_guess_db)                 # regulate: the held input's gain at the last step kept that heard its tone
     heard_gain: Dict[str, float] = {}                # regulate: per input, its gain at the last step kept that heard its tone
+    # regulate: the highest gain any input has read with its tone heard so far in the sweep (at first the gain it was
+    # given): a step starts no higher than that allows under the stop level, since a gain that dipped at the step before
+    # (a notch, a resonance's far side) may be back at this one
+    gain_most = [float(gain_guess_db)]
+
+    def most(*gains):
+        for v in gains:
+            if v is not None and math.isfinite(v):
+                gain_most[0] = max(gain_most[0], float(v))
     gain_hz = float(prove["gainHz"]) if prove is not None and prove.get("gainHz") else None
     # the highest level any block read on a measured input, dBV at the device, the sweep's and this step's: every block
     # played reached the device's load, kept or not
@@ -486,12 +496,13 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             g_ref = ref[channels[0]][0] if channels[0] in ref else held_gain
             if k > 0:
                 # start where that step needed: the same output, so the generator less its gain; never higher than the
-                # gains last heard on every measured input allow under the stop level (a channel not held whose gain is
-                # higher, as at a step held short by it, would otherwise take its first reading past the load's rating)
+                # highest gain heard on any measured input so far in the sweep allows under the stop level (a channel not
+                # held whose gain is higher, as at a step held short by it, or a gain that dipped at the step before and
+                # is back at this one, would otherwise take its first reading past the load's rating)
                 lvl = min(regulate["target"] - g_ref, qa.ceiling_dbv)
                 if stop_level_dbv is not None:
                     known = [ref[c][0] if c in ref else heard_gain[c] for c in channels if c in ref or c in heard_gain]
-                    lvl = min(lvl, stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - max(known + [g_ref]))
+                    lvl = min(lvl, stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - max(known + [g_ref, gain_most[0]]))
         if stop_level_dbv is not None:
             # The level at the inputs this step should reach, from the step before (the first: the gain guess), at the
             # level it will start at (a regulated step's: where the step before was held, not the plan's)
@@ -553,6 +564,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         # never past what the gains just read allow: every input whose tone stands clear kept under the
                         # sweep's stop level (the inputs' limit, the load's rating), a channel not held too
                         gains = [o - lvl for c, o in zip(channels, outs) if heard[c]]
+                        most(*gains)
                         top = stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - max(gains) if gains else None
                     over = top is not None and lvl > top + 1e-6 and (
                         reg["tries"] < regulate["tries"]
@@ -707,8 +719,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                    f"{SIGHT_DB:g} dB under its level first to read the gain there"), "overload"
                 break
             gains = {c: o - sl for c, o in zip(channels, _fundamentals(srec, channels))}
+            if regulate is not None:
+                held_here = _held_tones(srec, sl)
+                most(*(gains[c] for c in channels if held_here[c]))
             start = lvl
-            if regulate is not None and _held_tones(srec, sl)[channels[0]]:
+            if regulate is not None and held_here[channels[0]]:
                 # held: down to where the gain read there brings the held input to its target, never up past the plan's
                 # level (a gate or an expander shut 20 dB down reads a gain too low; the moves that follow go up on
                 # readings at the level played, each bounded by the limit). A reading that heard no tone leaves the plan's.
@@ -791,6 +806,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         for c in channels:
             if (proofs[c].heard if c in proofs else prove is None):
                 heard_gain[c] = readings[c].gain_db    # where the sweep proves nothing, every input's gain as read
+                most(readings[c].gain_db)
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
                           readings, rec.overloaded, retried, tries, settled,
                           (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages, reg,
