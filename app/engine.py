@@ -6512,10 +6512,20 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
     """(the figure an IMD channel is graded by, or None; the words when it can't be graded). A reading with products
     under the noise lies between the seen sum (imd, a sweep's worst) and the most those products can add (imdMax,
     worstMax): graded by the top where that is under the limit, by the seen sum where that is over it, and left
-    ungraded where the limit lies between, with words saying so. A sweep read all below the noise stays ungraded."""
+    ungraded where the limit lies between, with words saying so. A sweep read all below the noise stays ungraded. An NPR
+    a hum line fills (nprAtLeast: the IMD at most its figure) passes where that is under the limit and is ungraded
+    where it is over."""
     r = ((results or {}).get("channels") or {}).get(c) or {}
     single = results.get("mode") == "Single"
     lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
+    if single and r.get("nprAtLeast") and lo is not None and r.get("npr") is not None:
+        # NPR where a hum line fills the worst notch: the NPR is at least the figure (the IMD, -NPR, at most its own), so it
+        # passes where that is already under the limit and can't be graded where it is over ('NPR > 48.5 dB' failed an
+        # 80 dB limit though the device may well pass it)
+        if lo <= lim:
+            return lo, None
+        return None, (f"{c}: a hum line fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
+                      f"it reaches the {-lim:g} dB limit can't be told, so {c} is not graded.")
     if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
         return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
     up = math.ceil(hi * 10 - 1e-9) / 10

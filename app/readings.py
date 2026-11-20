@@ -790,6 +790,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 hummed = any(x.get("nprAtLeast") for x in cells)
                 rows.append([f"  notch at {_hz(nt['hz'])}" + (" (a hum line in it)" if hummed else "")]
                             + [("> " if x.get("nprAtLeast") and x.get("npr") is not None else "") + _fmt(x.get("npr"), 1, "dB") for x in cells])
+            # the notches a hum line was taken out of (in them or beside them), read without it
+            outs = [[nt for nt in ((ch.get(c) or {}).get("notches") or []) if nt.get("humIn") and not nt.get("nprAtLeast")] for c in "LR"]
+            if any(outs):
+                rows.append(["  hum taken out of the notch at"] + [", ".join(_hz(nt["hz"]) for nt in o) if o else "—" for o in outs])
             both("RMS level", "rms", 1, "dBV")
         else:
             # a reading below the noise is "<" the bound it is under, as the tiles show it: the IMD under its bound, and
