@@ -4203,3 +4203,32 @@ def test_weighting_and_correction_files_with_decimal_commas_are_read_as_written_
     # commas between whole numbers still separate, with a decimal point elsewhere in the file
     (tmp_path / "w2.csv").write_text("20,-50\n1000 0.0\n20000,-9\n")
     assert ctl.set_user_weighting(path=str(tmp_path / "w2.csv"))["userWeighting"]["points"] == [[20.0, -50.0], [1000.0, 0.0], [20000.0, -9.0]]
+
+
+@pytest.mark.parametrize("m,patch", [("tvf", {}), ("tvl", {}), ("imd", {"mode": "Sweep"})])
+def test_a_stop_during_the_noise_floor_keeps_the_sweep_cut_short(tmp_path, m, patch):
+    """state2-8: a Stop while a stepped sweep read its noise floor, every step measured, threw the whole sweep away. It
+    is kept, as a Stop part-way is: on show, stopped ("cancelled …"), no verdict, and no floor (a pair read so far would
+    stand in for the others' output ranges)."""
+    c = _on_loopback(tmp_path, realtime=4)
+    try:
+        if patch:
+            c.patch_settings({m: patch})
+            confirm(c)
+        job = c.run(m)
+        assert _until(lambda: "Noise floor" in (c.job.step.get("message") or "") or c.job.state != "running", 120)
+        assert c.job.state == "running"
+        c.cancel_job(job["id"])
+        j = c.wait_job(job["id"], 120)
+        assert j["state"] == "cancelled" and len(j["runIds"]) == 1, j
+        shown = c.results(m)
+        assert shown["runId"] == j["runIds"][0] and shown["verdict"] is None
+        res = shown["results"]
+        assert res["stopped"].startswith("cancelled") and "noise floor" in res["stopped"]
+        assert "fL" not in c.session.raw(j["runIds"][0]).arrays
+        texts = [ch["text"] for ch in res["checks"]]
+        assert any("noise floor" in t for t in texts) and not any("stopped early" in t.lower() for t in texts)
+        assert not any("missing" in t.lower() for t in texts)
+    finally:
+        c.shutdown()
+

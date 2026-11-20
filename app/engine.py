@@ -5383,6 +5383,17 @@ def step_preview(raw: Raw, i: int, win: str = "Hann") -> dict:
             "spectrum": spectrum_graph(sps, raw.fs), "waveform": scope_graph(xs, raw.fs, f0)}
 
 
+FLOOR_CANCELLED = "cancelled during the noise floor: every step was measured, the floor is left out"
+
+
+def stopped_check(stopped: str) -> str:
+    """A stepped sweep's stop as its check says it: "The sweep stopped early: …", or, for a Stop in the noise floor
+    after every step was measured, that alone (the sweep itself wasn't cut short)."""
+    if stopped == FLOOR_CANCELLED:
+        return "Stopped during the noise floor: every step was measured, the floor is left out."
+    return "The sweep stopped early: " + stopped + "."
+
+
 def add_floor(ctx: Ctx, raw: Raw, n: int) -> Raw:
     """After a sweep: the generator off, one block on each input range the sweep used ("fL", "fR", in the order of
     meta floor_ranges), for the noise-floor trace."""
@@ -5405,6 +5416,13 @@ def add_floor(ctx: Ctx, raw: Raw, n: int) -> Raw:
             rec = qa.record(n)
             fl.append(rec.left.astype(np.float32))
             fr.append(rec.right.astype(np.float32))
+        ctx.check()                                    # a Stop during the last block: as during any other
+    except Cancelled:
+        # a Stop with every step in hand keeps the sweep, cut short and with no verdict, as a Stop part-way does; the floor
+        # pairs read so far are left out too: a missing pair would borrow another output range's floor, 5 to 14 dB off
+        raw.meta["cancelled"] = True
+        raw.meta["stopped"] = FLOOR_CANCELLED
+        return raw
     finally:
         qa.output_pin = pin
     raw.arrays["fL"], raw.arrays["fR"] = np.stack(fl), np.stack(fr)
@@ -5903,7 +5921,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta, _limit_words(s))
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
-            + ([{"level": "warn", "text": "The sweep stopped early: " + raw.meta["stopped"] + "."}] if raw.meta.get("stopped") else [])
+            + ([{"level": "warn", "text": stopped_check(raw.meta["stopped"])}] if raw.meta.get("stopped") else [])
             + _overload_left_out(steps)
             + proof_checks(raw.meta, meas="tvf")
             + ([{"level": "ok", "text": "The analyzer's own response is taken out of each step's gain and phase: the stored loopback calibration "

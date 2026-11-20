@@ -1984,7 +1984,9 @@ nothing was retaken, and in runs kept before this existed.
 
 A stepped sweep (`tvf`, `tvl`, `fr` stepped, `imd` swept) cancelled with two steps or more measured is kept: the run
 is saved with what it measured, `stopped` reading `cancelled before step k of n` (or `cancelled during step k of n`,
-where Stop came while step k was being taken: that step is left out), and the job still ends `cancelled`
+where Stop came while step k was being taken: that step is left out, or `cancelled during the noise floor: every step
+was measured, the floor is left out`, where Stop came during the generator-off floor pass after the last step: the run
+has no floor, since a pair of ranges not read would borrow another output range's floor), and the job still ends `cancelled`
 with the run in its `runIds`. Such a run has no verdict, in any job (a measurement, a sequence, a repeat, a recipe's
 step): `verdict` is null in its record, in `GET /results/{m}` while it is on show and in `GET /runs/{id}/results`, so it
 never counts as passed. The view setting `dist` (`dB`, `%`; in `tvf`, `tvl` and `imd`) labels the distortion views' axis in percent on a log scale, in the
