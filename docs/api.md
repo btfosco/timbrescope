@@ -2575,9 +2575,9 @@ the words, and with limits on a check says so. A sweep read all below the noise 
 alone: the verdict's `shown {L, R}` (where a channel's reading isn't its value) gives each graded channel's reading as the
 readings show it, `[imd, imdMax]` (`[worst, worstMax]`) where those under the noise can add 0.5 dB or more, else `[imd]`;
 the report's grade line and series table and the readings command say that, a range with its top rounded up.
-`Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, each on a bin twice an odd number, Newman phases, crest factor
-10 to 14 dB with the FFT size and rate) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
-block and are read with a rectangular window; results add `preRollS` (how long the signal played before the block read: 2.5 s, or the unit's own settling up to 8 s), `crestDb` (the crest factor as played) and, for Multitone, `tonesN`. Per channel, `level` is the sine with the
+`Multitone` (31 tones a third of an octave apart, 20 Hz to 20 kHz, or 61 or 121 with `imd.mtDensity` 6 or 12, each on a bin twice an odd number, Newman phases, crest factor
+10 to 15 dB with the FFT size, rate and density) and `NPR` (pink noise with notches a sixth of an octave wide at 250 Hz, 1 and 4 kHz) repeat once per
+block and are read with a rectangular window; results add `preRollS` (how long the signal played before the block read: 2.5 s, or the unit's own settling up to 8 s), `crestDb` (the crest factor as played) and, for Multitone, `tonesN` and `mtDensity` (the tones to an octave as played, 3 for a run from before the setting); `f1` and `f2` are then the lowest and highest tone as played. Per channel, `level` is the sine with the
 output's own peak, the played tones (or noise) rebuilt from the block (a device's phase and response change the crest
 factor: 0.8 dB through a one-pole all-pass at 1 kHz), and `rms` their RMS; DIM's `level` is read the same way, from the
 square's harmonics and the sine.
@@ -2597,7 +2597,7 @@ tone before it (`lo`) to the tone after (`hi`), against that tone alone (`hz` th
 band and reference of IEC 60268-21's relative multi-tone distortion as Klippel's manual of it gives them, `tdn` that
 figure (every gap bin in the band, summed as the mean per bin times the band's gap bins, with the hum as `imd.mtHum`
 says), `td`, `even`, `odd` and `noise` read as a stretch's are but over the band and against the tone, gated across the
-bands. The bands overlap and don't add up; against one of 31 equal tones a figure reads about 15 dB (10 log 31) higher
+bands. The bands overlap and don't add up; against one of 31 equal tones a figure reads about 15 dB (10 log 31; 10 log of the count at another density) higher
 than against their total, and a band is twice a stretch. `imd.mtRef` (a view setting, Multitone at one level): `All the
 tones` (the default) draws `segments` in the Distortion against frequency view, `Each tone` draws `bands` (with `tdn`
 as a thin line), and the readings name the worst of whichever is shown. `hum {dbv, db, pm, lines [{hz, dbv}]}`:
@@ -2684,6 +2684,16 @@ the band with the generator off, dB), `noiseOff` (dBV) and `humOff` (dBV, null w
 (the multiples of `noise.mains` that stand clear, as the noise measurement finds them), counted in `noiseOff` and so in
 `snr` with `imd.mtHum` `Included`, taken out of them with `Left out`, as it is in the gaps with the tones playing.
 
+- `imd.mtDensity` (Multitone): tones to an octave, `3` (the default: 31 tones, the signal played before the setting, bit
+  for bit), `6` (61) or `12` (121), 20 Hz to 20 kHz. Three is the usual minimum for a sparse multitone (Klippel's manual
+  for IEC 60268-21's multi-tone distortion: at least 3 to an octave, better 12). Every tone stays on a bin twice an odd
+  number, equal in level, Newman phases; at the same level (a peak) each of more tones plays lower and the RMS follows
+  the crest factor, which `crestDb` gives, and the load's rating and the ceilings are held to the signal as played.
+  Neighbouring tones are 4 bins apart at the least: where the bins put a tone's target at or below the tone before (at
+  48 kHz: never at 3, an FFT under 64k at 6, under 128k at 12) the lowest tones fall in equal steps of 4 bins, and a check says
+  up to where and the FFT size that keeps the spacing. The
+  gates on `td`, `even`, `odd` and the stretches count every stretch, so their false-alarm rate holds at any density. A
+  run setting: stored in the run's plan, so a run is read again as it was played.
 - `imd.mtHum` (Multitone): `Included` (the default) or `Left out`, whether the device's hum lines count in TD+N, the
   noise read with the tones playing and the SNR. Included, as THD+N counts everything but the tone inside its band and
   as other analyzers' multitone TD+N does: the figure to compare with them. Left out: for hum from the bench (a ground
