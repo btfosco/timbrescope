@@ -5095,7 +5095,10 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     # an input the generator didn't play into has no response; the right input as the reference keeps its own, where it
     # carries the signal (one that reads none is its own noise against the generator: a check says so)
     # nor L over R, the device's own curve, where IN L heard the signal whichever output fed the device
-    blank_unplayed(chans, played + ("R" if "R" in reads and heard.get("R") else "") + ("L" if rel_ref and heard.get("L") else ""), fr=True)
+    # (the channels whose readings are given, `channelsRead`: the window's tiles, the readings rows and the time views
+    # go by these, so an L over R the headline and the verdict quote isn't shown as 'not playing')
+    shown = "".join(c for c in "LR" if c in played or (c == "R" and "R" in reads and heard.get("R")) or (c == "L" and rel_ref and heard.get("L")))
+    blank_unplayed(chans, shown, fr=True)
     rel = None
     # the pair's match and the phase between them only where both channels played (or R is the reference): with one
     # channel the other input holds crosstalk and noise, and a 'match' against it is no figure of the device
@@ -5194,14 +5197,16 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         # (an input that doesn't carry the signal). Their timing against each other is said as a figure (the graph's
         # hint), not shown as a shifted trace. Moved from the analyzer's own by whole frames, so the views keep its
         # sampling grid, as the flat device's floor is read on (a fraction of a frame moved a 51 us rise, 2.5 frames
-        # at 48 kHz, by 4 us). L over R starts where the device answers: L's arrival over R's, in whole frames
+        # at 48 kHz, by 4 us). L over R starts where the device answers: L's arrival over R's, in whole frames. Of every
+        # channel whose readings are given (`shown`), not only those that played: the reference's arrival is found
+        # whichever output fed it, and L over R is the device's whichever output fed the device
         own = loop_delay(raw) or 0.0
-        found = {c: float(per[c]["fitted"]) for c in played if heard.get(c) and per[c].get("fitted") is not None
+        found = {c: float(per[c]["fitted"]) for c in shown if heard.get(c) and per[c].get("fitted") is not None
                  and np.isfinite(per[c]["fitted"])}
-        ir_zero = {c: own + (round(found[c] - own) if c in found else 0) for c in "LR" if c in played}
+        ir_zero = {c: own + (round(found[c] - own) if c in found else 0) for c in "LR" if c in shown}
         ref_lag = (round(found["L"] - found["R"]) if rel_ref and "L" in found and "R" in found else None)
         # (its own name: `reads`, the inputs read, is what the unheard check below goes over)
-        ir, ir_reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
+        ir, ir_reads, csd, burst = _analyse_fr_ir(raw, shown, g, ir_zero, against_R=rel_ref, ref_lag=ref_lag)
         for c in ir_zero:
             if rel_ref and c == "L":
                 # L over R: no time after the generator; how far after the signal reaches IN R the device answers
@@ -5361,7 +5366,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": "The sweep stopped early: " + stopped + "."
                        + (f" {'Only ' + stop_cut['read'] + ' was' if stop_cut['n'] else 'Nothing was'} read, short of {stop_cut['short']}: "
                           "no flatness is given." if stop_cut else "")})
-    return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
+    return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "channelsRead": shown, "refHz": ref_hz,
             "stopped": stopped, "stopReason": meta.get("stop_reason") if stopped else None,
             "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded") or over), "channels": chans,
             # a stepped sweep's tones played, and of them those that clipped the input (no point of the curve)

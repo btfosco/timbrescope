@@ -378,7 +378,9 @@
     },
     fr(res, S, v) {
       const C = res ? res.channels : null;
-      const pl = played(res);
+      // the channels whose readings the run gives: those that played, the right input as the reference, and L over R
+      // wherever IN L heard the device, whichever output fed it (a run kept before: those that played)
+      const pl = (res && res.channelsRead) || played(res);
       const lr = (fn, unit, subFn, verdict) => ['L', 'R'].map((c) => {
         const on = C && pl.indexOf(c) >= 0;
         return row(c, on ? fn(c) : DASH, unit, on && subFn ? subFn(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
