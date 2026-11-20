@@ -886,7 +886,9 @@ class LiveBench:
             return ("the hookup changed (the load's rating, the attenuator after the outputs, the gain before the inputs or "
                     "the ceiling): confirm the hookup and start again")
         driven = lambda st: self._tone(st) is not None and st["thd"].get("drive", "Generator") != "Generator"  # noqa: E731
-        restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop") if k in g0) or old["analyzer"] != new["analyzer"]
+        # Round to the FFT too: the session plays the tone on a bin or exactly as typed from its start, so a change
+        # restarts it (the page said 1000.0 Hz while 1001.95 Hz played)
+        restart = any(g0[k] != g1[k] for k in ("fft", "wave", "liveHop", "round") if k in g0) or old["analyzer"] != new["analyzer"]
         if self.meas == "thd" and (driven(old) or driven(new)) and E.drive_key("thd", old) != E.drive_key("thd", new):
             restart = True                         # a new target at the output: probe again
         if restart:

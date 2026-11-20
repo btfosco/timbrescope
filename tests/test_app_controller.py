@@ -4330,3 +4330,27 @@ def test_wow_and_flutter_stopped_part_way_is_kept_stopped_with_no_verdict(tmp_pa
         assert shown["results"]["stopped"] is None and shown["verdict"] is not None and shown["verdict"]["pass"]
     finally:
         c.shutdown()
+
+
+# -- live follows Round to the FFT, reads an off-bin tone as a run does, and a restart starts the peak hold again
+# (state2-16, state2-17) ----------------------------------------------------------------------------------------------
+def _live_thd(c, n=4, timeout=30.0):
+    seq0 = c.live.seq
+    assert _until(lambda: c.live is not None and c.live.seq >= seq0 + n, timeout)
+    with c.lock:
+        return c.live_latest(0)
+
+
+def test_round_to_the_fft_changed_while_live_restarts_it_at_the_frequency_typed(tmp_path):
+    """state2-16: Round to the FFT set Off while live did nothing: the page said 1000.0 Hz while 1001.95 Hz played."""
+    c = _on_loopback(tmp_path, realtime=16)
+    try:
+        c.patch_settings({"thd": {"fft": 8192, "level": -10.0, "freq": 1000.0, "round": "On"}})
+        c.live_start("thd")
+        assert abs(_live_thd(c)["tone"]["hz"] - 1001.9531) < 0.01
+        assert c.patch_settings({"thd": {"round": "Off"}}).get("liveStopped") is None
+        res = _live_thd(c)
+        assert res["tone"]["hz"] == 1000.0 and c.live.session.round_to_bin is False
+        c.live_stop()
+    finally:
+        c.shutdown()
