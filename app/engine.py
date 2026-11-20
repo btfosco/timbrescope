@@ -4801,8 +4801,11 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     steps = None
     if stepped:
         steps = analyse_steps(raw, {"win": "Hann", "band": "10-24k", "weight": "None"}, "fr", read=reads)
+        # a tone that overloaded the input reads the analyzer's clipping, not the device: no point of the curve (a check
+        # says so); when every tone did, no point at all
+        sound = [st for st in steps if not st.get("overloaded")]
         for c in "LR":
-            pts = [st for st in steps if st[c] is not None]
+            pts = [st for st in sound if st[c] is not None]
             per[c] = {"f": [st["f"] for st in pts], "gain": [st[c]["gain"] for st in pts], "phase": [st[c]["phase"] if st[c]["phase"] is not None else 0.0 for st in pts],
                       "delay": loop_delay(raw), "fitted": None, "sparse": True}
     elif meta["method"] == "Noise":
@@ -5117,8 +5120,14 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
         checks.insert(0, {"level": "bad", "text": f"Reference: Right input, but {ref_why}: L over R can't be formed, so the readings are of L against the generator"
                                                   + (" and the loop's margins aren't given" if g.get("loop") == "On" else "") + ". Is IN R on the device's input?"})
     checks += corrected.pop("calChecks", None) or []
-    if meta.get("overloaded"):
+    over = [st["f"] for st in steps if st.get("overloaded")] if stepped else []
+    if meta.get("overloaded") or (over and len(over) == len(steps)):
         checks.append({"level": "bad", "text": "The input clipped during the sweep: choose a higher input range."})
+    elif over:                                      # the tones that clipped, left out of the curve
+        which = f"The tone at {W.hz(over[0])} clipped the input and is" if len(over) == 1 else \
+            f"The {len(over)} tones from {W.hz(min(over))} clipped the input and are"
+        checks.append({"level": "warn", "text": f"{which} left out of the flatness, the verdict and the curve: what it reads is the "
+                                                "analyzer's input clipping, not the device. A higher input range reads it."})
     checks += proof_checks(meta, meas="fr")
     if stepped:                                     # where the tones are too far apart to follow the phase between them
         def _hzw(x):
@@ -5149,13 +5158,23 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     elif corrected.get("curveCancelled"):
         checks.append({"level": "warn", "text": "The correction curve, on both inputs, cancels in L over R: set it to the input whose path it belongs to."})
     if all(chans[c]["gainRef"] is None for c in played):
-        checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
-                                                "nothing to read against."})
+        asked = []
+        if stepped and meta.get("stopped"):             # the tones asked for, not those kept, say whether it was inside
+            try:
+                asked = distinct_bins(step_points(g, "fr"), fs, 32768)
+            except (MeasureError, KeyError, TypeError, ValueError):
+                asked = []
+        if asked and min(asked) * 0.999 <= ref_hz <= max(asked) * 1.001:
+            checks.append({"level": "warn", "text": f"The sweep stopped before the reference frequency, {ref_hz:g} Hz: flatness has "
+                                                    "nothing to read against."})
+        else:
+            checks.append({"level": "warn", "text": f"The reference frequency, {ref_hz:g} Hz, is outside the sweep: flatness has "
+                                                    "nothing to read against."})
     if stepped and meta.get("stopped"):              # a stepped sweep stopped short (a limit, a cancel): it says why
         checks.append({"level": "warn", "text": "The sweep stopped early: " + meta["stopped"] + "."})
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
             "stopped": meta.get("stopped") if stepped else None,
-            "inputRange": meta.get("input_range"), "overloaded": meta.get("overloaded", False), "channels": chans,
+            "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded") or over), "channels": chans,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate, "corrected": corrected,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "periodic": bool(meta.get("periodic")), "sweeps": meta.get("sweeps", 1),
             "stimulusRmsDbv": meta.get("stim_rms_dbv"),      # the level sets the stimulus's peak (as a sine's); this is its RMS
@@ -5168,7 +5187,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "referenceMissing": ref_missing,                # why the right input, chosen as the reference, couldn't be: a check says so
             "flatSpan": flat_span,                          # the part of 20 Hz - 20 kHz the flatness read: the sweep may not reach its ends
             "summary": ("Within ±" if riaa else "Flat within ±") + (f"{max(devs):.3f}" if devs else "—") + " dB" + ((" of the RIAA + IEC curve" if riaa_iec else " of the RIAA curve") if riaa else "") + ", " + _span_words(flat_span)
-            + (", L over R" if rel_ref else "") + proof_note(meta),
+            + (", L over R" if rel_ref else "") + proof_note(meta) + (" · stopped early" if stepped and meta.get("stopped") else ""),
             "retaken": list(meta.get("retaken") or []), "missing": list(meta.get("missing") or []),
             "checks": checks}
 
