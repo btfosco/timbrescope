@@ -1357,6 +1357,29 @@ def _xcorr_lag(x: np.ndarray, y: np.ndarray, most: int) -> int:
     return int(np.argmax(np.abs(r)))
 
 
+def _peak_frames(H: np.ndarray, f: np.ndarray, fs: int, strong: np.ndarray) -> float:
+    """The delay a response H (on an rfft grid, of an even block) holds, defined as frequency_response's fit is: whole
+    frames from its impulse response's peak, signed within the block, then the fraction from the phase slope between
+    100 Hz and 10 kHz where it is under a frame. A response spread out in time (a low-pass) has no single delay: its
+    peak, its start and its group delay at a frequency differ; the noise methods and the log sweep name the same one,
+    so the same device reads the same delay by each (a slope fit read an LR4 100 Hz low-pass as 2.2 ms by periodic
+    noise and 4.6 ms by random noise; its impulse response peaks at 4.6 ms)."""
+    H = np.where(strong, H, 0)
+    n = 2 * (len(H) - 1)
+    if n < 2 or not np.any(strong):
+        return 0.0
+    h = np.fft.irfft(H, n)
+    k = int(np.argmax(np.abs(h)))
+    if k > n // 2:
+        k -= n
+    fit = strong & (f >= 100) & (f <= min(10000, 0.4 * fs))
+    if fit.sum() > 10:
+        frac = _slope_frames(f[fit], np.unwrap(np.angle(H[fit] * np.exp(2j * np.pi * f[fit] * k / fs))), fs)
+        if abs(frac) < 1:
+            return k + frac
+    return float(k)
+
+
 def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: int, f_lo: float = 20.0,
                    f_hi: float = 20000.0, per_octave: int = 24, delay_frames: float = 0.0) -> FrequencyResponse:
     """Gain, phase and coherence of `response` against a noise `stimulus`, as a two-channel FFT analyzer finds them:
@@ -1410,6 +1433,8 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
     # frequency afterwards. The record bounds the delay: at least one block must remain once it is lined up.
     lag = _xcorr_lag(x[:n], y[:n], n - nfft)
     gxx, gyy, gxy = spectra(lag)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        peak = lag + _peak_frames(gxy / np.maximum(gxx, 1e-300), f, fs, gxx > gxx.max() * 1e-6)
     rest = slope(gxx, gxy)
     # once lined up, what is left is a fraction of a frame: a slope steeper than this is noise's, and a device never
     # answers before it is driven
@@ -1433,7 +1458,8 @@ def noise_response(stimulus: np.ndarray, response: np.ndarray, fs: int, nfft: in
         gain.append(20 * np.log10(max(abs(h), 1e-30)))
         phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
         cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
-    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + own, False,
+    # the delay reported is the impulse response's peak, as the log sweep's (own, the slope's, only lines the bands up)
+    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + peak, False,
                              np.clip(np.array(cohs), 0.0, 1.0), used)
 
 
@@ -1479,6 +1505,8 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
         gyy += np.abs(Y) ** 2
         gxy += np.conj(X) * Y
     gxy = gxy * np.exp(2j * np.pi * f * (frac + back) / fs)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        peak = lag + _peak_frames(gxy / np.maximum(gxx, 1e-300), f, fs, gxx > gxx.max() * 1e-6)
     fit = (gxx > gxx.max() * 1e-6) & (f >= 100) & (f <= min(10000, 0.4 * fs))
     rest = 0.0
     if fit.sum() > 10:
@@ -1502,7 +1530,7 @@ def periodic_noise_response(noises: np.ndarray, response: np.ndarray, fs: int, f
         gain.append(20 * np.log10(max(abs(h), 1e-30)))
         phase.append(_wrap_deg(np.degrees(np.angle(h)) - 360.0 * fc * own / fs))
         cohs.append(float(np.sum(coh[sel] * gxx[sel]) / np.sum(gxx[sel])))
-    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + own, False,
+    return FrequencyResponse(np.array(centres), np.array(gain), np.array(phase), float(delay_frames), float(delay_frames) + peak, False,
                              np.clip(np.array(cohs), 0.0, 1.0), count)
 
 
