@@ -956,6 +956,24 @@ def test_undo_and_redo_put_back_what_the_noise_limit_was_set_as_with_it(tmp_path
     c.shutdown()
 
 
+def test_closing_a_project_keeps_what_its_noise_limit_was_set_as_with_the_settings_carried_on(tmp_path):
+    """The settings stay on when a project is closed, and with them what its noise limit was set as: an S/N floor of
+    90 dB, the grade switched to the level by hand, the project closed and a new one made from there: a level step that
+    leaves its limit to the project reads No limit, never "noise at most 90 dBV"."""
+    c = _demo(tmp_path, dut="none")
+    c.patch_settings({"noise": {"grade": "S/N against the reference", "snrRef": 0.0}})
+    c.patch_settings({"limits": {"noise": 90.0, "on": True}})
+    c.patch_settings({"noise": {"grade": "Level"}})
+    c.close_project()
+    c.new_project("Next", {"dut": "none"})
+    c.patch_settings({"limits": {"on": True}})                            # limits start off in a new project
+    confirm(c)
+    assert c.get_settings()["noise"]["grade"] == "Level" and c.get_settings()["limits"]["noise"] == 90.0
+    lvl = c.save_recipe({"name": "Level", "steps": [{"name": "Noise level", "meas": "noise", "settings": {"noise": {"grade": "Level"}}}]})
+    j, _x = through(c, c.run_recipe(lvl["id"], show=False))
+    assert j["results"][0]["verdict"] is None
+    c.shutdown()
+
 
 def test_the_change_summary_marks_no_effect_only_where_the_step_s_own_settings_make_it_so():
     """'No effect as set' is said where it is known: a step that starts from the app's defaults, or one whose own settings

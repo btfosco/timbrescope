@@ -8036,6 +8036,10 @@ class Controller:
         self._stop_live_and_idle(None)
         self._save_log_now()                           # the project being left: its log lines in its file before it goes
         a_old = dict(self.settings["analyzer"])
+        if sess is None and self.session is not None:
+            # closed: the settings stay on, and with them what the noise limit was set as (a floor or a ceiling)
+            self._noise_limit_as()
+            self._no_project["noiseLimitAs"] = dict(self.session.data["noiseLimitAs"])
         self.session = sess
         self.job = None                                # the job that ended was the last project's: its card isn't this one's
         left = []
