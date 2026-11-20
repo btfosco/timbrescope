@@ -2082,8 +2082,12 @@ phase1k, z20k, min {hz, ohm}, max {hz, ohm}, at1k {r, rFigures, x, lH, cF, xBoun
 not in it"), never the end's value. `at1k` is the part there as a resistance `r` in series with a reactance `x` (ohms),
 given as an inductance `lH` (henries) or a capacitance `cF` (farads) by its sign only where it stands clear of its own
 noise: `x` is a quadratic in log frequency fitted to the finest curve's points within a twelfth of an octave either
-side (a local curve, not a model of the part, so a resonance near 1 kHz reads true; where the curve's end cuts that
-span, as when 1 kHz is read at its end, the points reach a sixth of an octave in from it), and must be more than 4 standard
+side (a local curve, not a model of the part, so a resonance near 1 kHz reads true). Where the curve's end cuts that
+span, as when 1 kHz is read at its end, the points reach a sixth of an octave in from it, and since a quadratic read
+so near one end of its points is as far off as the curve departs from one there, `x` is then a cubic over the same
+points, its standard error taking in how far the quadratic reads from it; the finest curve then reaches as far as the
+graph's curve does, so the fit is read among its points, never carried past them (carried 1/64 octave past its last
+point it named a tank's 10.8 µF "6.4 µF"). `x` must be more than 4 standard
 errors of that fit from zero (a resistor names neither in under 0.1 % of runs). Otherwise `lH` and
 `cF` are `null` and `xBoundOhm` is a bound on the reactance, `|x|` plus those 4 standard errors (the gate alone is
 no bound: a reactance a few standard errors out falls under it in some runs; the summary: "no reactance measurable
@@ -2242,7 +2246,12 @@ a level past the one the floor would have fallen under the target by, from the f
 step more, or risen back over the target above a level read clear under it; both outputs play in each channel's own
 search, so the other channel's search goes no higher than that level, and the run's `floor_stops`, by frequency,
 `{L?: dBV, R?: dBV}`, records where each channel's search stopped so; a run kept before that, two channels played, has no
-`floorStop`, as the other channel's search may have played higher); or `THD near its floor` (metric THD),
+`floorStop`, as the other channel's search may have played higher); `heldPast` `{channel, genDbv}` where, both channels
+played, the other channel (`channel`) had reached the target at `genDbv` and this channel's own search went no further
+than one 3 dB step past that level, its THD its floor alone there and that floor over the target (its stop `held`; the
+run's `held_past`, by frequency, `{L?: [channel, dBV]}`), and the check says so: a channel with a harmonic clear of its
+floor there climbs on to its own crossing (a run so held, read again with another band, weighting or window where it
+isn't under its floor, reads `held past where IN R crossed` (or `IN L`), with `whyMore` naming the level); or `THD near its floor` (metric THD),
 with `nearDb`, `nearGenDbv` and `floorDb`: the level read over the target just above the last one read under it had a
 THD floor over the target or less than 10 dB under it, and its THD doesn't stay over the target with ten times that
 floor's power taken off (noise in the harmonics' bins put a THD 4 dB under the target 1.5 dB over it), so where THD
