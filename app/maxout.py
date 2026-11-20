@@ -889,6 +889,17 @@ def _other_first(pt: dict, c: str, levels: List[Tuple[float, Dict[str, float]]],
         f", so IN {c}'s own maximum is more than the figure given, how much more isn't known"
 
 
+def _other_fell(seq: List[dict], c: str) -> Optional[Tuple[str, float, float]]:
+    """Where, among one search's steps `seq` (dicts with "dbv" and "compressed" as _own_falls left them), the gain fell for
+    the other channel and not for c: (that channel, dBV, dB) at the lowest such level, or None."""
+    o = "R" if c == "L" else "L"
+    hit = [st for st in seq if isinstance(st.get("compressed"), dict) and c not in st["compressed"] and st["compressed"].get(o)]
+    if not hit:
+        return None
+    st = min(hit, key=lambda st: st["dbv"])
+    return o, float(st["dbv"]), float(st["compressed"][o])
+
+
 def _crossing(rows: List[dict], key: str, target_db: float) -> Optional[dict]:
     """Where the metric rises through the target, between the highest level that read under it and the lowest above
     that which read over: {out, gen} in dBV, log-linear between the two. None if it never does. A row marked "bound"
@@ -971,7 +982,7 @@ def _collapse(rows: List[dict], key: str, target_db: float) -> Optional[Tuple[di
 def _point(rows: List[dict], key: str, target_db: float, load: float, top: float, limit_why: str = "the inputs' limit",
            stop: Optional[str] = None, recorded: bool = False, top_why: Optional[str] = None, reread: Optional[str] = None,
            held: Optional[Tuple[str, float]] = None, floor_at: Optional[float] = None, alone: bool = True,
-           past: Optional[Tuple[str, float]] = None) -> dict:
+           past: Optional[Tuple[str, float]] = None, other_fell: Optional[Tuple[str, float, float]] = None) -> dict:
     """One channel at one frequency: the maximum output, or how far it got, with its `bound` (BOUNDS). A row with
     "compressed" set is a level where the gain had fallen COMPRESS_DB under its largest: the search stopped there, and the
     maximum is at most that. A row with "overloaded" set is the analyzer's input clipping, not the device: left out. A
@@ -982,7 +993,9 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
     level this channel's own search stopped at on its floor (the run's floor_stops; None in a run kept before), and
     `alone` whether it was played alone: a floor stop is said to have held only where nothing played above it. `past`
     (channel, dBV): with its stop "held", the other channel that had crossed the target and the level it crossed at,
-    this one's search held one step past it on its THD floor alone (the run's held_past)."""
+    this one's search held one step past it on its THD floor alone (the run's held_past). `other_fell` (channel, dBV,
+    dB): in a run kept before the stop was recorded, the other channel's own gain fall (_own_falls) at that level, where
+    that search, judging both by the larger fall, stopped (_other_fell)."""
     went = max((r["gen"] for r in rows), default=None)       # the highest level played, as this channel read it
     clipped = any(r.get("overloaded") for r in rows)
     rows = [r for r in rows if not r.get("overloaded")]
@@ -1068,8 +1081,18 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
         why = "over the target at every level tried"
     elif stop == "overload" or (clipped and not recorded):
         why = "the input range"                    # the analyzer's input clipped at the next level: not the device
+    elif not recorded and best["gen"] >= top - 0.05:
+        why = "the generator's limit"              # a run kept before the stop was recorded
+    elif not recorded and other_fell:
+        # a run kept before: its search stopped where the other channel's gain fell (the step's one compression figure,
+        # the larger drop, stopped both), not on a limit ('IN L reached the inputs' limit first' where L stood 8 dB under it)
+        why = f"stopped where IN {other_fell[0]}'s gain fell"
+        o, me = other_fell[0], "L" if other_fell[0] == "R" else "R"
+        more = (f"the search stopped at {other_fell[1]:.1f} dBV in, where IN {o}'s gain fell {other_fell[2]:.1f} dB "
+                f"(IN {me}'s had not): in a run kept from before each channel's search went on alone, that stopped both; "
+                f"IN {me}'s own maximum is more than the figure given, how much more isn't known")
     elif not recorded:
-        why = "the generator's limit" if best["gen"] >= top - 0.05 else limit_why     # a run kept before the stop was recorded
+        why = limit_why                            # a run kept before the stop was recorded: guessed from the levels
     elif stop == "ceiling":
         why, more = (top_why.split(",")[0], top_why) if top_why else ("the generator's limit", None)
     elif stop == "level":
@@ -1150,7 +1173,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             row[c] = _point(rows, key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why,
                             **why_of(stops[k] if stops and k < len(stops) else None, c,
                                      floor_stops[k] if floor_stops and k < len(floor_stops) else None,
-                                     held_past[k] if held_past and k < len(held_past) else None))
+                                     held_past[k] if held_past and k < len(held_past) else None),
+                            other_fell=_other_fell(grp, c) if len(played) == 2 else None)
         if len(played) == 2:
             levels = [(st["dbv"], {c: (st[c] or {}).get("level") for c in played}) for st in grp]
             for c in played:
@@ -1223,7 +1247,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         for c in played:
             p = dict(NO_SIGNAL) if c in (meta.get("burst_silent") or []) else \
                 _point(rows[c], key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why,
-                       **why_of(meta.get("burst_stops"), c, meta.get("burst_floor_stops"), meta.get("burst_held_past")))
+                       **why_of(meta.get("burst_stops"), c, meta.get("burst_floor_stops"), meta.get("burst_held_past")),
+                       other_fell=_other_fell(kept, c) if len(played) == 2 else None)
             if len(played) == 2:
                 _other_first(p, c, [(b["dbv"], {d: (b["reads"].get(d) or {}).get("level") for d in played}) for b in meta["bursts"]],
                              limit_why, E.ext_db(s))
