@@ -249,3 +249,20 @@ def test_a_hum_whose_level_isnt_known_is_a_dash_and_said():
     assert any("the hum's level isn't known" in c["text"] for c in r["checks"]), [c["text"] for c in r["checks"]]
     o = _demo("Push-pull amp", 1, fft=32768, mtHum="Left out")
     assert o["channels"]["L"]["noise"] is not None and o["channels"]["L"]["hum"]["dbv"] is None
+
+
+def test_a_stretch_that_loses_product_bins_beside_a_line_gives_no_products():
+    """The demo single-ended amp, seed 1: the bins beside its 60 and 120 Hz lines that the fit can't read (80 to 84, 162
+    to 167) hold products, and the stretches 51 to 63 Hz and 101 to 127 Hz, summed over the bins left, read -85.4 and
+    -75.8 dB against -78.6 and -73.5 without the hum. Now their products are a dash, the stretch marked as beside the hum,
+    and every other stretch reads as without the hum."""
+    from qa403.dut import demo_fake_kwargs
+    kw, _ = demo_fake_kwargs("Single-ended amp")
+    r = _run(dict(kw, seed=1), level=-20.0, mtExtra="Off")
+    c = _run(dict(kw, seed=1, hum=[]), level=-20.0, mtExtra="Off")
+    for a, b in zip(r["channels"]["L"]["segments"], c["channels"]["L"]["segments"]):
+        if a["lo"] < 60.0 < a["hi"] or a["lo"] < 120.0 < a["hi"]:
+            assert a.get("hum") and a["td"] is None and a["even"] is None, a
+        elif a["hi"] < 1000.0:
+            assert not a.get("hum") and (a["td"] is None) == (b["td"] is None), (a, b)
+            assert a["td"] is None or abs(a["td"] - b["td"]) < 0.5, (a, b)

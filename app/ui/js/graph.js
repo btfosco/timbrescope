@@ -1337,14 +1337,14 @@
       const parts = [{ t: (per ? 'The tone at ' + QA.hzShort(segs[i].hz) + ', ' : '') + QA.hzShort(segs[i].lo) + ' to ' + QA.hzShort(segs[i].hi), head: true }];
       chans.forEach((c) => {
         const s = C[c][key][i];
-        if (s && chOn(c)) parts.push({ t: c + (per ? ' all but the tones ' + (ok(s.tdn) ? m(s.tdn, 1) + ' dB' : '—') + ' ·' : '') + ' products ' + (ok(s.td) ? m(s.td, 1) + ' dB' : 'below the noise') + ' · even ' + (ok(s.even) ? m(s.even, 1) : '—') + ' · odd ' + (ok(s.odd) ? m(s.odd, 1) : '—') + ' · noise ' + (ok(s.noise) ? m(s.noise, 1) : '—'), color: chColor(c) });
+        if (s && chOn(c)) parts.push({ t: c + (per ? ' all but the tones ' + (ok(s.tdn) ? m(s.tdn, 1) + ' dB' : '—') + ' ·' : '') + ' products ' + (ok(s.td) ? m(s.td, 1) + ' dB' : s.hum ? 'not read, beside a hum line' : 'below the noise') + ' · even ' + (ok(s.even) ? m(s.even, 1) : '—') + ' · odd ' + (ok(s.odd) ? m(s.odd, 1) : '—') + ' · noise ' + (ok(s.noise) ? m(s.noise, 1) : '—'), color: chColor(c) });
       });
       return { x: segs[i].hz, parts };
     };
     M.title = 'Multitone distortion against frequency';
     M.hint = per ? 'dB against the tone in each band · each tone’s band, from the tone before it to the tone after, at the tone · log frequency'
       : 'dB against the tones’ total · each stretch between two tones, at its centre · log frequency';
-    M.chip = (per ? 'Thin solid: all but the tones' + (humIn ? ', as IEC 60268-21 gives it' : ', the hum left out') + ' · ' : '') + 'Solid: the products, the noise taken off · dashed: even orders · dotted: odd orders · faint dots: the noise in the same ' + (per ? 'band' : 'stretch') + ' · a gap: under the noise';
+    M.chip = (per ? 'Thin solid: all but the tones' + (humIn ? ', as IEC 60268-21 gives it' : ', the hum left out') + ' · ' : '') + 'Solid: the products, the noise taken off · dashed: even orders · dotted: odd orders · faint dots: the noise in the same ' + (per ? 'band' : 'stretch') + ' · a gap: under the noise, or beside a hum line';
     return M;
   }
 

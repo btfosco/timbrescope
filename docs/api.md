@@ -2615,7 +2615,7 @@ within 2 of it hold (the other lines taken off), the middle of that counted and 
 would then be over 3 dB, `unread` is true: `dbv`, `db` and `pm` are null, and so are `noise` and `noiseDbv` with the hum
 counted, and the `tdn` and `noise` of the stretch holding such a line; `imd` (with the hum) is then the gaps' mean power
 as they are, the hum in them, and a check says so. The few bins beside a line
-where the fit's variance is over 5 % of the noise's are left out of every figure. `humLeft [{hz, lo, hi}]`: lines that
+where the fit's variance is over 5 % of the noise's are left out of every figure; a stretch that loses product bins that way has `td` null, `even` or `odd` null where it lost bins of that kind, and `hum: true` (its products are summed over the bins they land on, so those on the bins left out would be lost). `humLeft [{hz, lo, hi}]`: lines that
 still stand clear after the fit (the mains further off than the search): `hz` the multiple, `lo`, `hi` the stretches its
 skirt reaches (64 bins either side), which are marked `hum: true` with `td`, `even` and `odd` null (and `tdn` and
 `noise` null with the hum left out) and are left out of the band's `td`, `even`, `odd` and noise (and of `imd` with the

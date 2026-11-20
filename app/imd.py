@@ -188,7 +188,8 @@ def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2, hum_bi
     split by order; null when not clear or with no such bin). `hum_bins`: a mask of the bins a hum line that couldn't be
     taken out reaches (hum_out); a stretch holding any has td, even and odd null and "hum" true (and tdn and noise null
     too with `hum_in` false: they hold it). `skip`: a mask of bins left out of every figure (beside a hum line taken out,
-    where its fit is too unsure to read products or noise). `hum`: the hum lines taken out, [(bin, volts squared)]: with
+    where its fit is too unsure to read products or noise); a stretch with product bins among them has td null, and even
+    or odd null where it lost bins of that kind, and "hum" true (the products there aren't all read). `hum`: the hum lines taken out, [(bin, volts squared)]: with
     `hum_in` each is counted in the tdn and noise of the stretch it lies in, as TD+N counts it (a line whose level isn't
     known, volts squared None: those are then null).
     `per_tone`: each tone but the first and last read over its band from the tone before it to the tone after (its two
@@ -199,6 +200,9 @@ def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2, hum_bi
     "hz" is the tone's frequency and "tone" its level (dBV). The bands overlap: they don't add up as the stretches do."""
     ks = [int(k) for k in ks]
     gaps = [np.arange(a + 1, b) for a, b in zip(ks[:-1], ks[1:])]
+    # the product bins left out (beside a hum line taken out): products are summed over the bins they can occupy, and
+    # those on a bin left out are lost (the stretch beside a 60 Hz line read 7 dB low), so a figure missing any is null
+    lost = [g[skip[g] & (g % 2 == 0)] if skip is not None else g[:0] for g in gaps]
     if skip is not None:
         gaps = [g[~skip[g]] for g in gaps]
     quiet = [g[g % 2 == 1] for g in gaps]
@@ -238,11 +242,14 @@ def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2, hum_bi
             if not hum_in:
                 row["tdn"] = row["noise"] = None          # and the hum is in what is left: not to be left out of it here
         elif len(prod):
+            gone = np.concatenate(lost[i:j])
+            if len(gone):
+                row["hum"] = True               # products beside a hum line, on bins its fit can't read: not all told here
             mp = float(p[prod].mean())
-            if mp > _mt_gate(n_tests, len(prod), len(q)) * nq:
+            if mp > _mt_gate(n_tests, len(prod), len(q)) * nq and not len(gone):
                 row["td"] = db((mp - nq) * len(prod))
-            for key, bins in (("even", ev), ("odd", od)):
-                if len(bins) and float(p[bins].mean()) > _mt_gate(n_tests, len(bins), len(q)) * nq:
+            for key, bins, r4 in (("even", ev, 0), ("odd", od, 2)):
+                if len(bins) and float(p[bins].mean()) > _mt_gate(n_tests, len(bins), len(q)) * nq and not (gone % 4 == r4).any():
                     row[key] = db(float(p[bins].sum()) - nq * len(bins))
         out.append(row)
     return out
