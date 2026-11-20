@@ -1984,7 +1984,8 @@ names the points and the strongest such line, with the tone's level on the same 
 tone read −80.0 dBV); ..."), in `tvf`, `tvl` and `fr` stepped; a level sweep's points are named as its axis names them,
 by the output each aimed at where the level was set at the output ("100 µV, 316 µV"). Where such a line lies within a
 bin of one of the other mains frequency's first 20 multiples (50 Hz with `noise.mains` 60, or the reverse) and not the
-project's, a `warn` check says so and asks for Mains to be set. The check reads the spectrum the
+project's, a `warn` check says which multiple it sits on, not that it is mains (a device's own line can sit there too),
+and asks for Mains to be set if it is hum. The check reads the spectrum the
 point is analysed from; nothing more is recorded when it passes. A point that fails is recorded once more, its tone
 played 0.5 s longer first (or the dwell again, where longer). It is kept if the second block holds its tone, or if both
 blocks held the tone, failing only on its level or on how clear it stood, and read it within 1 dB of each other: a
