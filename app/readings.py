@@ -752,6 +752,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                         return "—"
                     if (ch.get(c) or {}).get("humLeft"):
                         return "— (a line couldn't be taken out)"
+                    if h.get("unread"):
+                        return "— (a line's level not known)"
                     if h.get("dbv") is None:
                         return "none above the noise"
                     # within this of the figure 19 times in 20, the fit's own uncertainty (the frequency and level go together)

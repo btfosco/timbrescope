@@ -2615,14 +2615,22 @@ stretches', never hold it) and, with `imd.mtHum` `Included`, counted back in `im
 `tdn` and `noise` of the stretch each line lies in. Each multiple of
 `noise.mains` up to 3 kHz whose odd bins stand clear of those round it (noise alone passes less than once in 1000
 measurements, every multiple counted) is fitted by least squares with the rectangular window's exact kernel, its
-frequency searched within 0.5 Hz times the multiple; `dbv` the lines' total (dBV, null when none stands clear), `db`
+frequency searched within 0.5 Hz times the multiple (on a grid of a quarter bin, the deepest dip then refined: the fit's cost has a dip about every 2 bins); `dbv` the lines' total (dBV, null when none stands clear), `db`
 against the tones' total, `pm` the fit's own uncertainty of `dbv` (dB, two standard deviations: from the odd bins alone a
-line's frequency and level go together), `lines` each line's fitted frequency and level. The few bins beside a line
-where the fit's variance is over 5 % of the noise's are left out of every figure. `humLeft [{hz, lo, hi}]`: lines that
+line's frequency and level go together), `lines` each line's fitted frequency and level. A line within a few hundredths
+of a bin of an even bin falls almost wholly on it, and the odd bins hardly see it: where its own level is wider than 2 dB
+either way (two standard deviations) its `dbv` is null and its power is taken as between nothing and twice what the bins
+within 2 of it hold (the other lines taken off), the middle of that counted and its half-range added to `pm`. Where `pm`
+would then be over 2 dB, `unread` is true: `dbv`, `db` and `pm` are null, and so are `noise` and `noiseDbv` with the hum
+counted, and the `tdn` and `noise` of the stretch holding such a line; `imd` (with the hum) is then the gaps' mean power
+as they are, the hum in them, and a check says so. The few bins beside a line
+where the fit's variance is over 5 % of the noise's are left out of every figure; a stretch that loses product bins that way has `td` null, `even` or `odd` null where it lost bins of that kind, and `hum: true` (its products are summed over the bins they land on, so those on the bins left out would be lost). `humLeft [{hz, lo, hi}]`: lines that
 still stand clear after the fit (the mains further off than the search): `hz` the multiple, `lo`, `hi` the stretches its
 skirt reaches (64 bins either side), which are marked `hum: true` with `td`, `even` and `odd` null (and `tdn` and
-`noise` null with the hum left out) and are left out of the band's `td`, `even`, `odd` and noise (and of `imd` with the
-hum left out; `imd` holds that line with it counted); that line's `dbv` and the total are then null, and a check says so. The graph's view `imd.view`
+`noise` null with the hum left out) and are left out of the band's `td`, `even` and `odd`; its skirt reaches further, so
+`noise`, `noiseDbv` and `imdNoHum` are null (and `imd` with the hum left out), and `imdHum` (and `imd` with the hum
+counted) is the gaps' mean power as they are, the line in them; that line's `dbv` and the total are then null, and a check
+says so. The graph's view `imd.view`
 `Distortion against frequency`, `GET /api/v1/results/imd/plot.png?view=mtdist`);
 NPR: `npr` (dB, the worst notch), `notches [{hz, npr, ...}]`, `rms`, and `imd` = −`npr` (so sweeps and limits read it as
 distortion). With `noise.mains` set, the device's hum lines in the notches (a line isn't periodic in the block: its skirt fills a notch and reaches the others) are fitted on the notches' own bins, which hold nothing played, by least squares with the rectangular window's exact kernel (each multiple tested as for Multitone's hum, below), and taken out of every bin; a multiple outside a notch but within four notch widths of it is fitted at its nominal frequency on that notch's bins and taken out where the fit stands clear of what is left (noise alone passes less than once in 1000 measurements). A notch with a line taken out is read from all its bins but those where the fit is unsure (`mainsBinsOut` counts them); with none, the bins within 4 of a mains multiple are left out (`mainsBinsOut`). Per notch, `humIn` true where a line was in or beside it, `humDbv` the level of the lines taken out (dBV, else null). Where a line still stands (its bins within 4 of a multiple 10 dB over the rest after that, or a line the fit left), `nprAtLeast` is true, `humHz` names the multiple, and `npr` is a bound: the NPR is at least that, the hum filling the notch, not distortion; the summary, readings and tiles show it with ">" and a warn check names the line. The channel's `nprAtLeast` and, for sweeps, `imdAtMost` are true where the worst notch is such a bound (the IMD, −NPR, is then at most the figure). `humUnknown` is true where every bin of a notch lies within 4 of a multiple (250 Hz at 192 kHz on 32768 points with 50 Hz mains): all its bins are read (`mainsBinsOut` 0) and a warn check names an FFT size that leaves bins clear; `d2`, `d3`, `floor`, `tone1`, `tone2` are null for both.
