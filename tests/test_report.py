@@ -929,7 +929,7 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     assert "FAIL (THD+N ≤ −150 dB)" in text and "PASS" not in text
     assert "Analysed again on " in text and "as the window shows it" in text
     rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
-    assert rows["analysis"].startswith("Analysed again on ") and rows["band"] == "20-80k" and rows["weighting"] == "A"
+    assert rows["analysis"].startswith("Analysed again on ") and rows["band"] == "20-80k, 20 Hz to 21.6 kHz" and rows["weighting"] == "A"   # the band as read: cut at 48 kHz
     # as measured: the figures, verdict, settings and view of the time, and it says so
     res, got = pages(monkeypatch, ctl, "both", scope="shown", analysis="measured")
     assert res["analysis"] == "measured" and res["views"] == {rid: ["spectrum"]}
@@ -937,7 +937,7 @@ def test_a_report_gives_its_runs_as_the_window_shows_them_or_as_measured_and_say
     text = " ".join(t[2] for p in got for t in p[0])
     assert "As measured: analysed and graded on " in text and "FAIL" not in text
     rows = dict((r[0], r[1]) for r in csv.reader(open(next(f for f in res["files"] if f.endswith(".csv")), encoding="utf-8")) if len(r) > 1)
-    assert rows["analysis"].startswith("As measured") and rows["band"] != "20-80k"
+    assert rows["analysis"].startswith("As measured") and rows["band"] == "20-20k, 20 Hz to 20 kHz"
     # a run not on show is analysed again too, as the window shows it opened (or laid over its graph)
     rid2 = ctl.wait_job(ctl.run("thd")["id"], 180)["runIds"][-1]
     res = RP.make_report(ctl, "pdf", [rid, rid2])
@@ -1107,6 +1107,29 @@ def test_a_response_s_csv_names_what_its_gain_is_against_and_the_size_row_is_nam
     from app.readings import _size_row
     assert _size_row("fr", {"method": "Stepped", "len": 65536, "nfft": 8192, "view": "Gain"}) == (None, None)
     assert _size_row("thd", {"fft": 8192}) == ("FFT size", 8192) and _size_row("wave", {"fft": 4096}) == ("Block", 4096)
+
+
+def test_a_run_s_csv_names_its_band_s_edges_the_user_curve_and_an_adaptive_sweep_s_sizes(ctl):
+    """Audit reports2-15 and reports2-23: the details give a band's edges beside its setting's name and the user's own
+    weighting curve by its name when it was on; an adaptive sweep gives the range of its steps' own FFT sizes, and each
+    step's size is in its row."""
+    confirm(ctl)
+
+    def details(rid):
+        rows = list(csv.reader(ctl.run_csv(rid).splitlines()))
+        return {r[0]: r[1] for r in rows[1:rows.index([])] if len(r) > 1}, rows
+    ctl.set_user_weighting("my curve", [[20, -20.0], [1000, 0.0], [20000, -20.0]])
+    ctl.patch_settings({"noise": {"band": "Custom", "lo": 400.0, "hi": 8000.0, "weightUser": "On"}})
+    d, _ = details(ctl.wait_job(ctl.run("noise")["id"], 180)["runIds"][-1])
+    assert d["band"] == "Custom, 400 Hz to 8 kHz" and d["weighting"] == 'None, with the user curve "my curve"'
+    ctl.patch_settings({"noise": {"band": "20-20k", "weightUser": "Off", "weight": "A"}})
+    d, _ = details(ctl.wait_job(ctl.run("noise")["id"], 180)["runIds"][-1])
+    assert d["band"] == "20-20k, 20 Hz to 20 kHz" and d["weighting"] == "A"
+    ctl.patch_settings({"tvf": {"pts": "1", "fft": 8192, "fftMode": "Adaptive", "level": -30.0}})
+    d, rows = details(ctl.wait_job(ctl.run("tvf")["id"], 300)["runIds"][-1])
+    assert d["FFT size per step"] == "adaptive, 8192 to 131072"
+    k = next(i for i, r in enumerate(rows) if r and r[0] == "step")
+    assert rows[k][-1] == "FFT size" and {int(r[-1]) for r in rows[k + 1:] if r and r[0].isdigit()} == {8192, 16384, 32768, 65536, 131072}
 
 
 def test_a_response_s_csv_read_against_the_riaa_curve_says_the_curve_s_delay_is_out_of_its_group_delay(ctl):
