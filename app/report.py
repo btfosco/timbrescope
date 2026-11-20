@@ -261,7 +261,10 @@ def _pick(ctl, run_ids, scope) -> List[str]:
 def _views_for(m: str, settings: dict, views) -> List[str]:
     """The views of a run a report draws: the one its settings show (the default, "shown"), every one ("all"), or the
     ones named ({measurement: [view]}, by the plot's name or the setting's label; a plain list: wherever they apply)."""
-    own = plots.default_view(m, settings)
+    try:
+        own = plots.default_view(m, settings)
+    except ValueError as e:                            # a view with no plot: said, not drawn as another
+        raise ApiError(400, "bad_view", f"{ST.TITLES[m]}: {e}") from None
     if views in (None, "", "shown"):
         return [own]
     if views == "all":
