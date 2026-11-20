@@ -707,6 +707,7 @@ class ToneResult:
     residual_dbv: float = float("nan")     # the residuals as levels, whatever `ref` the ratios are against: THD+N's (weighted as it is),
     distortion_dbv: float = float("nan")   # the harmonics THD counts,
     noise_dbv: float = float("nan")        # and the SNR's noise (NaN where the ratio reads nothing)
+    harmonics_tried: int = 0               # how many harmonics were sought (each gated for the whole family: analyse_tone_spectrum)
     harmonics_unread: bool = False         # the tone is so few bins up that H2's lobe overlaps its own: THD, THD+N, SNR read nothing
     leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over leak_trust() times what it left, or its model missed (below)
     leakage_misfit: Optional[float] = None  # how far the leakage model missed the bins it was fitted to (leak_misfit); None: no model, or too few bins to tell
@@ -726,7 +727,7 @@ def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float 
     """THD: harmonics 2, 3 ... up to `max_harmonic` and `harm_hi` (default 0.45 fs: everything the analyzer captures,
     whatever the band), each found within 2 bins of h times the measured fundamental and summed over its main lobe,
     less the noise expected there (the median of the bins either side): the floor doesn't count as distortion, and a
-    harmonic less than 3 dB above it reads nothing (-inf). THD+N: everything in the band outside the fundamental's
+    harmonic not clear of it by the gate (analyse_tone_spectrum) reads nothing (-inf). THD+N: everything in the band outside the fundamental's
     notch (+/-10 Hz or its main lobe, whichever is wider; for a tone between bins, as far as its leakage stands out of
     the floor, at most a quarter octave), against the fundamental. SNR: the same without the harmonics. `lo` and `hi`
     are the band filters (for example 22 Hz and 22 kHz). Weighting "A" or "C" applies to the noise only (THD+N and
@@ -783,6 +784,7 @@ def leak_misfit(pwr: np.ndarray, leak: np.ndarray, fit_bins: np.ndarray, average
         return None
     return float(np.median((pwr[m] - leak[m]) / leak[m]))
 HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
+FAMILY_FALSE = 0.001                   # THD's harmonics: noise alone makes one in no more than this share of measurements
 
 
 def z_of(p: float) -> float:
@@ -998,8 +1000,15 @@ def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_
 
 def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 20000.0, weighting: str = "none",
                           max_harmonic: Optional[int] = None, harm_hi: Optional[float] = None,
-                          notch_width: str = "lobe", ref: str = "fundamental", gated: bool = True) -> ToneResult:
-    """analyse_tone on a spectrum already taken, for example an averaged one (average_spectra)."""
+                          notch_width: str = "lobe", ref: str = "fundamental", gated: bool = True, family: int = 1,
+                          tried: Optional[int] = None) -> ToneResult:
+    """analyse_tone on a spectrum already taken, for example an averaged one (average_spectra).
+
+    A harmonic counts where noise alone would stand that far over its floor in no more than FAMILY_FALSE of
+    measurements: the rate shared (Bonferroni) over the positions searched for each harmonic, the harmonics sought (at
+    least `tried`, where the caller shows more from the same spectrum) and the `family` of spectra the measurement reads
+    together (its channels, a sweep's steps). At 1 % a harmonic, over H2 to H10 and two channels, a clean tone printed
+    a THD from a lone H4 or H5 in 1 run of 5 at FFT 8192, and 7 stepped sweeps of 10 printed one."""
     window_name = s.window
     lobe = _LOBE[window_name]
     sw = s
@@ -1066,7 +1075,8 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         half = min(half, max((lobe + 1) * s.bin_hz, f_fund - (lobe + 1) * s.bin_hz))
     wgain = sw.pwr / np.where(s.pwr > 0, s.pwr, 1.0)            # the weighting's gain per bin (1 unweighted)
     hp_w = hp * wgain
-    gate = harmonic_gate(s.averages, lobe, 1 if exact else 5, window_name=s.window)
+    family_size = (1 if exact else 5) * max(len(orders), int(tried or 0), 1) * max(int(family), 1)
+    gate = harmonic_gate(s.averages, lobe, family_size, false=FAMILY_FALSE, window_name=s.window)
     # what the leakage model may be out by, as a share of the leakage: its usual error, what it was seen to miss the
     # bins it was fitted to by, or for a tone between bins with too few of those to tell, the whole of it
     model_err = LEAK_MODEL_ERR
@@ -1158,7 +1168,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       harmonic_floors_dbc=[(h, db_power(nz / p1)) for h, nz in floors], leakage_dbc=leak_dbc,
                       thd_floor_db=db_power(sum(nz for _, nz in floors) / p1) if floors and p1 > 0 and sum(nz for _, nz in floors) > 0 else None,
                       notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))),
-                      leakage_over=leak_over, harmonics_unread=unread, leakage_misfit=misfit,
+                      leakage_over=leak_over, harmonics_unread=unread, leakage_misfit=misfit, harmonics_tried=len(orders),
                       residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
                       distortion_dbv=db_power(ph) if not unread else float("nan"),
                       noise_dbv=db_power(rest_w - ph_w) if snr_ok else float("nan"))

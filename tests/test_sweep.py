@@ -479,3 +479,37 @@ def test_a_level_stop_names_the_limit_that_set_it():
     qa3, _ = armed(dut_gain_db=20.0)
     res3 = S.level_sweep(qa3, [-30.0, -20.0, -10.0], 1000.0, n=8192, stop_level_dbv=9.0, gain_guess_db=20.0)
     assert res3.stopped.endswith("this sweep may reach there"), res3.stopped
+
+
+def _clean_amp():
+    """A simulated amplifier with no distortion built in (20 dB of gain, clipping far above the level played): any THD
+    figure it gets is noise taken for a harmonic. The simulator's noise is seeded, so the counts are fixed."""
+    from app import engine as E
+    from app import settings as ST
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=40.0, dut_knee=0.9)
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(10.0, output="balanced")
+    return E, ST, q
+
+
+def test_level_and_distortion_on_a_clean_tone_seldom_takes_noise_for_a_harmonic():
+    # reports2-26: FFT 8192, one block: 8 runs of 40 printed a THD from a lone H4, H5 or H7 (-136 to -139 dB)
+    E, ST, q = _clean_amp()
+    s = ST.validate_patch(ST.defaults(), {"thd": {"level": -20.0, "fft": 8192, "xtalk": "Off"}})
+    shown = 0
+    for _ in range(200):
+        r = E.ANALYSE["thd"](E.ACQUIRE["thd"](E.Ctx(q, s)), s)
+        shown += any(r["channels"][c].get("thd") is not None
+                     or any(h.get("dbc") is not None for h in r["channels"][c]["harmonics"]) for c in "LR")
+    assert shown <= 1
+
+
+def test_a_stepped_sweep_of_a_clean_device_gives_no_worst_thd():
+    # reports2-26: 21 sweeps of 30 printed a 'Worst THD, normalised' (such as -137.9 dB) from one step's noise
+    E, ST, q = _clean_amp()
+    s = ST.validate_patch(ST.defaults(), {"tvf": {"pts": "1", "fft": 8192, "level": -20.0}})
+    for _ in range(30):
+        r = E.ANALYSE["tvf"](E.ACQUIRE["tvf"](E.Ctx(q, s)), s)
+        assert all(r["channels"][c]["worstThdNorm"] is None for c in "LR")
+        assert not any("_sure" in st[c] or "_thdNormSure" in st[c] for st in r["steps"] for c in "LR" if st[c])
