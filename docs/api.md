@@ -2078,11 +2078,11 @@ level): the second plays only the tones the first kept, and a tone the second le
 `shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
 peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output, from a sine probe of the
 gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
-is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %, of the step between the tops' levels where the edge leaves and meets them, so a drooping top's sag is not read as the edge; null where a crossing isn't found near the edge), `lfCornerHz` (from the tilt, as below; on a drooping top the overshoot is read against an exponential fitted to it; several low corners read about their sum), `topRises`,
+is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a square `riseUs`, `fallUs` (10-90 %, of the step between the tops' levels where the edge leaves and meets them, so a drooping top's sag, or the rise of a top still rising at the next edge, is not read as the edge; a top that settles before the next edge is read from its settled level; null where a crossing isn't found near the edge), `lfCornerHz` (from the tilt, as below; on a drooping top the overshoot is read against an exponential fitted to it; several low corners read about their sum), `topRises`,
 `overshootPct`, `undershootPct` (against the flat top's own line, fitted from where the output has settled, `fitFrom`
 as a fraction of the half period, and read over the whole half period), `ringKhz` and `settleUs` (to 1 %; null with
 `settleBeyondUs`, the half period, and `settled` false when the output was still outside 1 % at the next edge: tilt
-and the corner are then null too), `topRises` (a flat top rising towards the next edge: no corner is read from it), `tiltPct` (each
+and the corner are then null too), `topRises` (a flat top rising towards the next edge: no corner is read from it; one still rising at the next edge by more than the fit's own miss is judged settled against the exponential fitted to it, as a drooping top is), `tiltPct` (each
 flat top's sag against half the step, the stimulus's own shape taken off; null when the period is too short for a flat
 top) and `lfCornerHz` (the tilt t inverted, f / π · t / (1 − 0.1 t): π fL / f ≈ tilt, the sag's curve allowed for; null under 0.2 %), `slewVus` (the fastest slope, V/µs: the slew rate when
 it no longer grows with level) with `slewRiseVus` and `slewFallVus`; for a triangle `linearityPct`, `symmetryPct`,

@@ -263,3 +263,166 @@ def test_an_edge_slower_than_its_window_reads_a_dash():
     lo, hi = float(y.min()), float(y.max())
     assert W._edge_time(y, lo, hi, M // 8, True, 5) is None
     assert W._edge_time(y, lo, hi, M // 8, True, M // 5) * T / M == pytest.approx(2.2 / (2 * math.pi * 200.0), rel=0.05)
+
+
+def bass_shelf(fc, gain):
+    """A first-order low shelf: gain `gain` below fc, 1 well above it (a bass boost: the flat top rises)."""
+    return lambda f: (gain + 1j * f / fc) / (1 + 1j * f / fc)
+
+
+def shelf_period(f, fs, H):
+    """One period through H at the resolution analyse gives a square at f and fs."""
+    n = 65536
+    k = int(round(f * n / fs))
+    A = W._harmonics(W.stimulus_block("Square", k, n, fs, 1.0), k)
+    hs = np.arange(1, len(A) + 1) * k * fs / n
+    T = 1 / (k * fs / n)
+    y = W._period(A * H(hs), W._points(T, fs))
+    return np.roll(y, W._roll_to_edge(y, "Square")), T
+
+
+def test_a_rising_top_reads_its_tilt_and_its_edge():
+    """A 10 Hz square through a x2 bass shelf at 3 Hz read 'tilt — %' and was warned unsettled ('a lower square
+    frequency gives it room'), and at 5 Hz it read 'rise 2160.5 µs' for a 47 µs edge: the rising top was judged
+    against a straight line, which its exponential leaves by more than 1 % before the next edge, and the edge's 90 %
+    level was taken off that line, above where the edge meets the top. A rising top is now an exponential too."""
+    class Boost:
+        def __init__(self, fc, gain):
+            from qa403.dut import HighPass
+            self.hp, self.g = HighPass(fc), gain
+
+        def apply(self, v, fs, carry=None, key=""):
+            return self.g * np.asarray(v, float) - (self.g - 1) * self.hp.apply(v, fs, carry, key)
+    s = ST.defaults()
+    s["wave"].update(shape="Square", freq=10.0, drive="Generator", vpp=1.0, fft=65536, avg=4)
+    for fc, tilt in ((3.0, -70.0), (5.0, -84.2)):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_hp=Boost(fc, 2.0))
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        edge = r["stimulus"]["riseUs"]
+        for c in "LR":
+            ch = r["channels"][c]
+            assert ch["settled"] and ch["topRises"] is True, (fc, c, ch)
+            assert ch["tiltPct"] == pytest.approx(tilt, abs=1.0), (fc, c, ch["tiltPct"])
+            assert ch["riseUs"] == pytest.approx(edge, rel=0.05), (fc, c, ch["riseUs"])
+            assert ch["fallUs"] == pytest.approx(edge, rel=0.05), (fc, c, ch["fallUs"])
+            assert ch["lfCornerHz"] is None
+        assert not [x for x in r.get("checks", []) if "still more than 1 %" in x["text"]]
+        assert [x for x in r.get("checks", []) if "rises towards the next edge" in x["text"]]
+    for f, fs, fc in ((100, 48000, 50.0), (10, 192000, 5.0), (20, 48000, 3.0)):
+        flat = W.analyse_square(*shelf_period(f, fs, lambda x: np.ones_like(x, dtype=complex)))
+        r = W.analyse_square(*shelf_period(f, fs, bass_shelf(fc, 2.0)))
+        assert r["settled"] and r["topRises"] is True and r["tiltPct"] < -10, (f, fs, fc, r)
+        assert r["riseUs"] == pytest.approx(flat["riseUs"], rel=0.05), (f, fs, fc, r["riseUs"])
+
+
+def test_a_top_that_rises_past_the_middle_is_still_placed_by_its_edge():
+    """A square whose edge stops short of the wave's middle and whose top rises on through it (a x3 bass shelf at half
+    the square's frequency) was placed by where it crosses the middle, well after the edge: the next edge then came
+    before the half period was out, and it read unsettled with no tilt and 'rise 550 µs' for a 47 µs edge. The edge is
+    now placed at its steepest rise when the middle's crossing isn't on it."""
+    for f, fs, fc, gain in ((10, 48000, 5.0, 3.0), (10, 48000, 10.0, 2.5), (100, 48000, 100.0, 3.0), (10, 192000, 5.0, 3.0)):
+        flat = W.analyse_square(*shelf_period(f, fs, lambda x: np.ones_like(x, dtype=complex)))
+        r = W.analyse_square(*shelf_period(f, fs, bass_shelf(fc, gain)))
+        assert r["settled"] and r["topRises"] is True and r["tiltPct"] < -50, (f, fs, fc, gain, r)
+        assert r["riseUs"] == pytest.approx(flat["riseUs"], rel=0.06), (f, fs, fc, gain, r["riseUs"])
+        assert r["fallUs"] == pytest.approx(flat["riseUs"], rel=0.06), (f, fs, fc, gain, r["fallUs"])
+    # a wave whose steepest rise isn't before the middle's crossing (a square through a narrow band: near a sine) stays put
+    y, T = shelf_period(10000, 192000, lambda x: (1 / (1 - (x / 20000) ** 2 + 1j * x / 20000 / 2.0)) * (1j * x / 5000 / (1 + 1j * x / 5000)))
+    mid = (y.max() + y.min()) / 2
+    assert y[len(y) // 8 - 1] < mid <= y[len(y) // 8 + 1]
+
+
+def low_pass(fc, Q=None):
+    """A first-order low-pass at fc, or with Q a second-order one (Q 0.5: critically damped)."""
+    if Q is None:
+        return lambda f: 1 / (1 + 1j * f / fc)
+    return lambda f: 1 / (1 - (f / fc) ** 2 + 1j * f / fc / Q)
+
+
+def step_rise_us(y, T):
+    """10-90 % time of the whole step from where the bottom ends to where the top ends (tops settled by then), in µs."""
+    M = len(y)
+    e1, half = M // 8, M // 2
+    lo, hi = float(y[e1 - M // 64]), float(y[e1 + half - M // 64])
+    seg = y[e1 - M // 64:e1 + half - M // 64]
+    a = np.flatnonzero(seg >= lo + 0.1 * (hi - lo))[0]
+    b = np.flatnonzero(seg >= lo + 0.9 * (hi - lo))[0]
+    return (b - a) * T / M * 1e6
+
+
+def test_a_top_settled_before_the_next_edge_is_read_from_its_settled_level():
+    """A top that rises only while it settles (a slow low-pass, a bass shelf well above the square's frequency) was
+    fitted with a rising exponential that followed its tail: carried back to the edge it lay far under the real top, so
+    a 50 Hz low-pass under a 10 Hz square read a 4.3 ms rise for 7.0 ms (and a 1 kHz square through a bass shelf at
+    1-2 kHz read 2.5-4.4 % overshoot on a monotone step and 'unsettled'). The rising fit is used only where the top is
+    still rising at the next edge by more than the fit's own miss, and holds to the edge; otherwise the settled level."""
+    for f, fs in ((10, 48000), (100, 48000), (20, 48000), (10, 192000)):
+        for m in (5, 10):
+            r = W.analyse_square(*shelf_period(f, fs, low_pass(m * f)))
+            assert r["riseUs"] == pytest.approx(2.197e6 / (2 * math.pi * m * f), rel=0.02), (f, fs, m, r["riseUs"])
+        r = W.analyse_square(*shelf_period(f, fs, low_pass(5 * f, 0.5)))
+        assert r["riseUs"] == pytest.approx(3.358e6 / (2 * math.pi * 5 * f), rel=0.03), (f, fs, r["riseUs"])
+        flat = W.analyse_square(*shelf_period(f, fs, lambda x: np.ones_like(x, dtype=complex)))
+        # a x2 bass shelf at 5 f settles well before the next edge: the whole step's rise, monotone, tilt read
+        y, T = shelf_period(f, fs, bass_shelf(5 * f, 2.0))
+        r = W.analyse_square(y, T)
+        assert r["settled"] and r["topRises"] is True and r["tiltPct"] is not None, (f, fs, r)
+        assert r["riseUs"] == pytest.approx(step_rise_us(y, T), rel=0.02), (f, fs, r["riseUs"], step_rise_us(y, T))
+        assert r["overshootPct"] < flat["overshootPct"] + 0.05, (f, fs, r["overshootPct"])
+        # ... and at 1 and 2 f it still rises at the next edge: the edge is the stimulus's own, no overshoot added
+        for m in (1, 2):
+            r = W.analyse_square(*shelf_period(f, fs, bass_shelf(m * f, 2.0)))
+            assert r["settled"] and r["topRises"] is True and r["tiltPct"] < -10, (f, fs, m, r)
+            assert r["riseUs"] == pytest.approx(flat["riseUs"], rel=0.06), (f, fs, m, r["riseUs"])
+            assert r["overshootPct"] < flat["overshootPct"] + 0.05, (f, fs, m, r["overshootPct"])
+
+
+def test_a_bass_shelf_near_a_1khz_square_reads_no_overshoot_and_settles():
+    """A 1 kHz square through a x2 bass shelf at 2 kHz (or 1 kHz) read 'overshoot 4.4 %' (2.5 %) on a step that is
+    monotone, and the warning that it was still more than 1 % from its flat top at the next edge: the rising
+    exponential, with a time constant near the edge's own, fell below the wave by the edge."""
+    from qa403.dut import HighPass
+
+    class Boost:
+        def __init__(self, fc, gain):
+            self.hp, self.g = HighPass(fc), gain
+
+        def apply(self, v, fs, carry=None, key=""):
+            return self.g * np.asarray(v, float) - (self.g - 1) * self.hp.apply(v, fs, carry, key)
+    s = ST.defaults()
+    s["wave"].update(shape="Square", freq=1000.0, drive="Generator", vpp=1.0, fft=65536, avg=4)
+    for fc in (2000.0, 1000.0):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_hp=Boost(fc, 2.0))
+        qa = QA403(fake, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        for c in "LR":
+            ch = r["channels"][c]
+            assert ch["settled"] and ch["topRises"] is True and ch["tiltPct"] < -10, (fc, c, ch)
+            assert ch["riseUs"] is not None and ch["overshootPct"] < 1.0, (fc, c, ch)
+        assert not [x for x in r.get("checks", []) if "still more than 1 %" in x["text"]], fc
+
+
+def test_noise_on_a_flat_top_is_not_read_as_a_rise(monkeypatch):
+    """A flat device with noise: its tilt may come out a little negative, but no rising exponential is fitted to the
+    noise; the readings are the straight line's."""
+    rng = np.random.default_rng(7)
+    y0, T = shelf_period(100, 48000, lambda x: np.ones_like(x, dtype=complex))
+    tried = 0
+    for _ in range(12):
+        y = y0 + rng.normal(0, 0.02, len(y0))
+        r = W.analyse_square(y, T)
+        real = W.exp_fit
+        calls = []
+        monkeypatch.setattr(W, "exp_fit", lambda tt, yy, half, sign=1: calls.append(sign) or real(tt, yy, half, sign))
+        W.analyse_square(y, T)
+        monkeypatch.setattr(W, "exp_fit", lambda tt, yy, half, sign=1: None if sign < 0 else real(tt, yy, half, sign))
+        line = W.analyse_square(y, T)
+        monkeypatch.setattr(W, "exp_fit", real)
+        tried += -1 in calls
+        assert r == line
+    assert tried, "no seed tilted the line enough to try a rising fit"
