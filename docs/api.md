@@ -2979,7 +2979,14 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   the run as the window shows it, analysed again with the analysis settings and limits in force; `?analysis=measured`
   as it was made; its `analysis` row says which. The details name the size the run was read with by its setting
   (`FFT size`, `FFT size per step`, a sweep's `Length`, a block's `Block`; none where none applies, as a stepped
-  response); a response's say what its gain is against (`gain against`: the gain at `fr.normHz`, 0 dB there, which its
+  response; a frequency sweep with `tvf.fftMode` `Adaptive` gives the range of its steps' own sizes, `adaptive, 8192
+  to 131072`, and every stepped sweep's table has each step's `FFT size` as its last column), the band by its setting
+  and its edges as read (`Custom, 400 Hz to 8 kHz`), and the weighting with the user's curve by its name when
+  `weightUser` is on (`None, with the user curve "my curve"`). Intermodulation's levels are those of the sine with
+  the same peak, and its columns say so (`level at its input dBV, peak as a sine`, `L level dBV, peak as a sine`,
+  `L volts, peak as a sine`, `L watts, peak as a sine`; a multitone's true power is several times less). A frequency
+  sweep from an outside source leaves `level at its input dBV` empty (nothing played) and heads each tone's level
+  against the reference tone `L level against the tone at 1 kHz dB` in place of `L gain dB`. A response's say what its gain is against (`gain against`: the gain at `fr.normHz`, 0 dB there, which its
   gain columns' heading names, `L gain dB against 1 kHz`, or the generator), naming what the analysis took out of it
   first (the loopback calibration, a correction curve, the RIAA curve: read against the curve, the column is how far
   the device departs from it, and a `phase` row says the curve's phase is out of the phase too, and so its group

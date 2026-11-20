@@ -939,9 +939,47 @@ def _csv_hz(f) -> str:
     return W.hz(float(f)).replace(W.MINUS, "-")
 
 
-def _size_row(m: str, g: dict) -> tuple:
+def _band_words(g: dict, r: Optional[dict] = None) -> Optional[str]:
+    """The band a run was read in: the setting's name and its edges, as the results give them (cut where the sample
+    rate cuts them), else as the settings give them."""
+    name = g.get("band")
+    if name is None:                                   # no band setting: none to name
+        return None
+    b = (r or {}).get("band")
+    if not (isinstance(b, (list, tuple)) and len(b) == 2):
+        from .engine import BAND_EDGES
+        b = BAND_EDGES.get(name, (g.get("lo", 20.0), g.get("hi", 20000.0)))
+    try:
+        edges = f"{_csv_hz(b[0])} to {_csv_hz(b[1])}"
+    except (TypeError, ValueError):
+        return name
+    return f"{name}, {edges}" if name else edges
+
+
+def _weighting_words(rec: dict, g: dict, r: Optional[dict] = None) -> Optional[str]:
+    """The weighting a run was read with, with the user's own curve and its name when it was on."""
+    r = r or {}
+    if g.get("weight") is None:                        # no weighting setting: none to name
+        return None
+    w = r.get("weighting") or g.get("weight")
+    user = r["weightingUser"] if "weightingUser" in r else g.get("weightUser") == "On"
+    name = ((rec.get("settings") or {}).get("userWeighting") or {}).get("name") or "User"
+    if w == "User":
+        return f'User, the curve "{name}"'
+    return f'{w}, with the user curve "{name}"' if user else w
+
+
+def _size_row(m: str, g: dict, r: Optional[dict] = None) -> tuple:
     """(label, value) of the size the run was read with, by the setting's own name (FFT size, FFT size per step, Length,
-    Block): the first of them that applies to the run's settings (a stepped response has none); (None, None) else."""
+    Block): the first of them that applies to the run's settings (a stepped response has none); (None, None) else. An
+    adaptive frequency sweep gives the range of its steps' own sizes."""
+    if m == "tvf" and g.get("fftMode") == "Adaptive":
+        sizes = sorted({st.get("fft") for st in ((r or {}).get("steps") or []) if st.get("fft")})
+        f = (ST.SCHEMA.get(m) or {}).get("fft")
+        label = f.label if f is not None else "FFT size per step"
+        if sizes:
+            return label, f"adaptive, {sizes[0]} to {sizes[-1]}" if len(sizes) > 1 else f"adaptive, {sizes[0]}"
+        return label, "adaptive"
     for key in ("fft", "len", "nfft"):
         f = (ST.SCHEMA.get(m) or {}).get(key)
         if f is None or g.get(key) in (None, ""):
@@ -1010,8 +1048,8 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                            ("gain before IN L / IN R dB", ext), ("level reading as the window shows it", shown),
                            ("analyzer", _describe_analyzer(a) if a else None),
                            ("sample rate Hz", a.get("rate")),
-                           _size_row(m, g), ("window", g.get("win")),
-                           ("band", g.get("band")), ("weighting", g.get("weight")),
+                           _size_row(m, g, r), ("window", g.get("win")),
+                           ("band", _band_words(g, r)), ("weighting", _weighting_words(rec, g, r)),
                            ("load ohms", r.get("loadOhms")), ("level", drive_line(r)),
                            ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None),
                            *(_fr_rows(g, r) if m == "fr" else [])):
@@ -1029,14 +1067,14 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
             w.writerow(["step", "set", "frequency Hz", "level at its input dBV", "target at output dBV", "input range"] +
                        [f"{c} {k}" for c in "LR" for k in ("level dBV", "volts", "watts", gain, "phase deg", "THD dB",
                                                            "THD+N dB", "SNR dB", "even dB", "odd dB",
-                                                           "floor, generator off dB")])
+                                                           "floor, generator off dB")] + ["FFT size"])
             for i, st in enumerate(r["steps"], 1):
                 row = [i, st["set"], st["f"], None if ext else st["dbv"], st.get("target"), st["inputRange"]]
                 for c in "LR":
                     x = st[c] or {}
                     row += [x.get("level"), x.get("volts"), x.get("watts"), x.get("gain"), x.get("phase"), x.get("thd"),
                             x.get("thdn"), x.get("snr"), x.get("even"), x.get("odd"), x.get("floor")]
-                w.writerow(row)
+                w.writerow(row + [st.get("fft")])
         elif m == "imp":
             g = r["graph"]
             w.writerow(["frequency Hz", "|Z| ohm", "phase deg", "R ohm", "X ohm"])
