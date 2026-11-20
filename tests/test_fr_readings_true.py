@@ -735,3 +735,42 @@ def test_a_full_stepped_loopback_reads_as_before_with_no_stop():
     assert r["stopped"] is None and r["stopReason"] is None and r["overloaded"] is False
     assert r["summary"].startswith("Flat within ±0.0") and "stopped" not in r["summary"]
     assert not any("stopped early" in k["text"] for k in r["checks"])
+
+
+def _late_sweep(delay_s, rate=48000, **fr):
+    """A flat device `delay_s` late by the log sweep (the page's default length and band unless given)."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=False)
+    fake.dut_out = PerChannel(Filter(lambda f: np.ones_like(f, dtype=complex), delay_s=delay_s), None)
+    fake.dut_out.right = fake.dut_out.left
+    qa = QA403(fake, sample_rate=rate, settle_s=0.0, relock_s=0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(0.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"analyzer": {"rate": rate}, "fr": dict({"level": -10.0, "range": 6}, **fr)})
+    r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+    late = [k for k in r["checks"] if "silence after the sweep" in k["text"]]
+    f, gain = np.array(r["graph"]["L"]["f"]), np.array(r["graph"]["L"]["gain"])
+    return r, late, f, gain - r["channels"]["L"]["gain1k"]
+
+
+@pytest.mark.parametrize("delay_ms, below", [(100, 19300.0), (200, 14100.0)])
+def test_a_device_later_than_the_sweeps_tail_loses_its_top_with_a_word(delay_ms, below):
+    """response2-5: the sweep is followed by 2048 silent frames (42.7 ms at 48 kHz): what a device later than that
+    answers to the sweep's top arrives after the recording stops. The curve is left out there and a check says from
+    where; below it the flat device reads flat (100 ms late read -22.6 dB at 20 kHz, 200 ms -3 dB at 14.3 kHz)."""
+    r, late, f, gain = _late_sweep(delay_ms / 1000.0)
+    assert len(late) == 1 and late[0]["level"] == "bad" and f"delay, {delay_ms} ms" in late[0]["text"] and "IN L and IN R" in late[0]["text"]
+    assert "42.7 ms at 48 kHz" in late[0]["text"] and "left out above" in late[0]["text"]
+    assert f.max() < below and np.max(np.abs(gain)) < 0.01
+    assert r["channels"]["L"]["corners"]["hi3"]["beyond"] is True
+
+
+def test_a_device_inside_the_sweeps_tail_reads_whole_and_flat():
+    r, late, f, gain = _late_sweep(0.020)
+    assert not late and f.max() > 21000.0 and np.max(np.abs(gain)) < 0.01
+    assert abs(r["channels"]["L"]["extraDelayUs"] - 20000.0) < 5
+
+
+def test_at_192_khz_the_sweeps_shorter_tail_names_the_cut():
+    r, late, f, gain = _late_sweep(0.060, rate=192000, len=524288, stop=90000.0)
+    assert len(late) == 1 and "10.7 ms at 192 kHz" in late[0]["text"] and "delay, 60 ms" in late[0]["text"]
+    assert f.max() < 76000.0 and np.max(np.abs(gain)) < 0.01
