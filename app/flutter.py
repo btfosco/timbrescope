@@ -457,10 +457,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": f"The analyzer played {carrier:g} Hz swinging ±{meta['depth']:g} % at {meta['rate']:g} Hz: "
                                               f"a check reads about {wdep * factor:.3g} % {'unweighted' if unw else 'weighted'} as the {how.split(', ', 1)[-1]} "
                                               f"({'a sine’s ' + format(factor, '.3g') + ' of its peak' if key.endswith('Peak') else 'a sine’s RMS'}), {wdep / math.sqrt(2):.3g} % as RMS."})
+    stopped = "cancelled" if meta.get("cancelled") else None
+    if stopped:                                        # a Stop: what was read is kept, with no verdict (as pop, trend and gen)
+        read_s = len(raw.arrays["L"]) / fs
+        counted = min((float(chans[c]["seconds"]) for c in heard if chans[c].get("seconds") is not None), default=None)
+        checks.append({"level": "warn", "text": f"Stopped early: {read_s:.3g} s of the {float(meta.get('asked') or g['duration']):.3g} s asked were read"
+                                                + (f" ({counted:.3g} s counted)" if counted is not None else "") + "; no verdict."
+                                                + (" AES6 asks for 5 s or more of measuring time: this reading is short of it."
+                                                   if counted is None or counted < 5 else "")})
     # reported with the sign, as AES6-2008 clause 5 has it: a peak, not a peak-to-peak, value
     summary = ("W&F ±" + " / ±".join("—" if not chans[c] else pct_text(chans[c]["reading"]) for c in "LR") + f" % ({std}, {how})"
                if heard else "No test tone found")
     return {"meas": "wf", "fs": fs, "carrier": carrier, "nominal": nominal, "standard": std, "how": how, "plays": bool(meta.get("plays")),
             "peak": g.get("peak", "2σ (95th percentile)"), "peakHow": PEAK_WORDS[peak], "split": g.get("split", "Flutter to 200 Hz (IEC, AMH)"), "flutterBand": list(fband),
             "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded")), "channels": chans,
-            "graph": graph, "summary": summary, "checks": checks}
+            "graph": graph, "summary": summary, "checks": checks, "stopped": stopped}

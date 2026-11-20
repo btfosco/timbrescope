@@ -4232,3 +4232,29 @@ def test_a_stop_during_the_noise_floor_keeps_the_sweep_cut_short(tmp_path, m, pa
     finally:
         c.shutdown()
 
+
+def test_wow_and_flutter_stopped_part_way_is_kept_stopped_with_no_verdict(tmp_path):
+    """state2-5: a Stop a few seconds into wow & flutter was graded Pass on show with no word of the stop. It is
+    stopped, ungraded, and says what was read; a whole run keeps its verdict."""
+    c = _on_loopback(tmp_path, realtime=8)
+    try:
+        c.patch_settings({"limits": {"on": True, "wf": 0.1}, "wf": {"source": "The analyzer", "duration": 30.0, "depth": 0.05, "rate": 4.0}})
+        confirm(c)
+        job = c.run("wf")
+        assert _until(lambda: "Listening" in (c.job.step.get("message") or ""), 60)
+        time.sleep(4.0 / 8)
+        c.cancel_job(job["id"])
+        j = c.wait_job(job["id"], 120)
+        assert j["state"] == "cancelled" and len(j["runIds"]) == 1
+        shown = c.results("wf")
+        assert shown["verdict"] is None and shown["results"]["stopped"] == "cancelled"
+        said = [ch["text"] for ch in shown["results"]["checks"] if ch["text"].startswith("Stopped early")]
+        assert len(said) == 1 and "of the 30 s asked were read" in said[0] and "AES6" in said[0]
+        c.patch_settings({"wf": {"duration": 8.0}})
+        confirm(c)
+        j = c.wait_job(c.run("wf")["id"], 120)
+        assert j["state"] == "done"
+        shown = c.results("wf")
+        assert shown["results"]["stopped"] is None and shown["verdict"] is not None and shown["verdict"]["pass"]
+    finally:
+        c.shutdown()

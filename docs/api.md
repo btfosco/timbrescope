@@ -2510,6 +2510,10 @@ unweighted peak. Checked against NAB (3 kHz) and DIN (3.15 kHz) calibration reco
 and 1.0 %: within 0.4 %.
 `graph` per channel: `dt`, `weighted`, `unweighted` (the departure against time, %, at most about 2000 points) and
 `spectrum {f, pct}`. Views (`wf.view`): `"Deviation"`, `"Spectrum"`. Verdict: `reading` against `limits.wf` (%).
+`stopped` is `"cancelled"` for a run stopped early (null otherwise): what was recorded is kept and the job ends
+cancelled, the run has no verdict (in its record, in `GET /results/wf` while it is on show and in `GET /runs/{id}/results`),
+and a check says "Stopped early: 4.27 s of the 30 s asked were read (2.67 s counted); no verdict.", adding that AES6 asks
+for 5 s or more of measuring time where fewer were counted.
 
 ### Readings over time (`trend`)
 
