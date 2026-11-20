@@ -2772,6 +2772,30 @@ def test_the_time_views_words_name_each_traces_own_time_zero(app):
     assert "the impulse response’s time 0" in words("Waterfall")["chip"]
 
 
+def test_a_stepped_response_whose_tones_clipped_says_so_in_the_chip(app):
+    """response-04: when the first tone clipped the graph was empty and its chip read 'Stepped: 0 tones, dots at
+    each'; with one of 16 clipped it read '15 tones'. The chip counts the tones drawn against those played, and why."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(fr={"method": "Stepped", "ppo": "1", "level": -10.0, "range": 6})
+    c.run("fr", wait=True)
+    got = c.results("fr")
+    res = got["results"]
+    n = len(res["graph"]["L"]["f"])
+    assert res["tonesPlayed"] == n and res["tonesClipped"] == 0
+    body = """QA.S.results.fr = %s; QA.S.server.view.page = 'fr'; QA.report = function (where, e) { throw e; };
+      document.getElementById('plot').clientWidth = 0; QA.graph.render('fr'); return QA.graph.model().chip;"""
+    chip = lambda: run(tmp, c, ctl, body % json.dumps(got), ui={"view": "Gain"})
+    assert chip().startswith("Stepped: %d tones, dots at each" % n)
+    res["tonesPlayed"], res["tonesClipped"] = n + 1, 1                 # one more played, and it clipped
+    assert chip().startswith("Stepped: %d of %d tones drawn (1 clipped the input), dots at each" % (n, n + 1))
+    for c_ in ("L", "R"):                                              # the first tone clipped: nothing drawn
+        for k in ("f", "gain", "phase", "gd", "pd"):
+            res["graph"][c_][k] = []
+    res["tonesPlayed"], res["tonesClipped"] = 1, 1
+    assert chip().startswith("Stepped: none of 1 tone drawn (it clipped the input)"), chip()
+
+
 # -- times left that the window counts down itself --------------------------------------------------------------------------
 COUNTDOWN = """
   var T = 1000000, timers = [], ends = 0;

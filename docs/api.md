@@ -1810,6 +1810,7 @@ analysed again),
 anything is worked out, so noise falls 3 dB a doubling; with two or more, `graph.{L,R}.coh` and `cohMean`, `cohMin`,
 `cohMinAt` say how alike the sweeps read in each band, 1 / `sweeps` at the lowest),
 `irEdgeHz` (where the impulse and step views' Gaussian roll-off sits, −3 dB: 0.15 × the rate, or 0.35 × the sweep's top when the sweep stops lower),
+`tonesPlayed` and `tonesClipped` (stepped only, else null: the tones played and, of them, those that clipped the input and are no point of the curve; the graph's chip counts the tones drawn against the tones played and says why fewer were),
 `gate` (`{ms, lowHz}` with `fr.gate` `On`, log sweep only: the response is then worked out from the first `fr.gateMs` of
 the impulse response counted from where the response arrives (the delay found, so a device's own delay or a loudspeaker's distance takes none of the gate), opened a tenth of its length before that and tapered over its last quarter, what is left of the device's delay fitted inside the gate and taken out before the bands are averaged (the device's whole delay is kept in the phase and in `fittedDelayFrames`), and starts at `lowHz`, 1 / the gate, stopping at the sweep's top;
 else null), `graph.plane` (`{L, R: {label, f, gain, phase}}` with Loop gain off: the response against the generator with the phase

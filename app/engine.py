@@ -5344,6 +5344,8 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
     return {"meas": "fr", "fs": fs, "method": meta["method"], "level": meta["dbv"], "channelsPlayed": played, "refHz": ref_hz,
             "stopped": stopped, "stopReason": meta.get("stop_reason") if stopped else None,
             "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded") or over), "channels": chans,
+            # a stepped sweep's tones played, and of them those that clipped the input (no point of the curve)
+            "tonesPlayed": len(steps) if stepped else None, "tonesClipped": len(over) if stepped else None,
             "match": match, "loop": loop, "graph": graph, "smoothing": g["smooth"] if not stepped else None, "gate": gate, "corrected": corrected,
             "noise": meta.get("noise"), "nfft": meta.get("nfft"), "periodic": bool(meta.get("periodic")), "sweeps": meta.get("sweeps", 1),
             "stimulusRmsDbv": meta.get("stim_rms_dbv"),      # the level sets the stimulus's peak (as a sine's); this is its RMS
