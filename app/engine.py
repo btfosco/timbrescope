@@ -2503,7 +2503,7 @@ def transfer_graph(xs: Dict[str, np.ndarray], f0: float, fs: int) -> Optional[di
 # for a response its gain, flatness, phase, delays and corners) would be noise and crosstalk over a stimulus it never
 # had. They read None (a dash, 'not playing') on every page and in every export; its plain levels (level, wideband RMS,
 # peaks, noise alone, its density, DC, spurs) stand, because they are so.
-TONE_RELATIVE = ("gain", "thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel",
+TONE_RELATIVE = ("gain", "thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel",
                  "phase", "polarity", "made", "fundamental", "volts", "watts", "snrMeasured", "ein", "dynamicRange", "dynamicRangeRef",
                  "leakageDbc")
 FR_RELATIVE = ("gain1k", "gainRef", "flatMin", "flatMax", "flatSpan", "phase20", "phase20k", "gd20us", "pd20kUs", "corners",
@@ -2663,7 +2663,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         mains_c = mains_seen[c][0] or float(s["noise"]["mains"])
         sp_list = spurs(spn, f0, mains_c)
         chans[c] = {"spurs": sp_list, "made": thdn_made_of(spn, rn, f0, float(s["noise"]["mains"]), lo, hi, wt), "level": num(r.level_dbv), "fundamental": num(fund), "thd": num(r.thd_db, 3), "thdn": num(rn.thdn_db, 3),
-                    "thdFloor": num(r.thd_floor_db, 2),       # the harmonics' floors summed: THD is under this when none stands clear
+                    "thdFloor": num(r.thd_floor_db, 2),       # the harmonics' floors summed: the noise THD is read against
+                    "thdBound": num(r.thd_bound_db, 2),       # the most the harmonics could hold unseen: THD is under this when none stands clear
                     "snr": num(rn.snr_db, 3), "peakHz": num(r.freq_hz, 3), "harmonics": harm, "phase": num(ph, 4),
                     "polarity": polarity_of(ph), "oob": out_of_band(spn, hi, f0, mains_c),
                     # SINAD: the tone against everything else, THD+N upside down; ENOB: the bits an ideal converter
@@ -5957,7 +5958,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD, THD+N and SNR read nothing
-                      "thdFloor": num(r.thd_floor_db, 2),
+                      "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
                       "even": harmonic_groups(hs)["even"], "odd": harmonic_groups(hs)["odd"]}

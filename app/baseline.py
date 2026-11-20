@@ -96,8 +96,8 @@ def marks(steps: Dict[str, dict]) -> List[dict]:
     for c, ch in (thd.get("channels") or {}).items():
         for k, sk, what in (("thd", "thdDb", "THD"), ("thdn", "thdnDb", "THD+N")):
             v, bound = ch.get(k), False
-            if v is None and k == "thd" and ch.get("thdFloor") is not None:
-                v, bound = ch["thdFloor"], True                   # no harmonic stood clear: THD is under this bound
+            if v is None and k == "thd" and ch.get("thdBound") is not None:
+                v, bound = ch["thdBound"], True                   # no harmonic stood clear: THD is under this bound
             if v is not None:
                 out.append({"what": f"{what} {c}", "read": v, "bound": bound, "spec": SPEC[sk], "unit": "dB", "pass": v <= SPEC[sk] + SPEC_TOL_DB})
     return out

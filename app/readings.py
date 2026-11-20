@@ -285,7 +285,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         if d or r.get("loadOhms"):
             both("Output, volts RMS", "volts", "sig", "V")
         both("Fundamental", "fundamental", 1, "dBV"); both("Gain", "gain", 3, "dB")
-        rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdFloor"], 1, "dB") + ", no harmonic above the noise") if x.get("thdFloor") is not None else "—")
+        rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
