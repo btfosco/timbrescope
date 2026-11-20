@@ -4706,27 +4706,32 @@ def corners(f, gain, against: str = "Passband median", ref_hz: float = 1000.0) -
     return out
 
 
-def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None) -> Tuple[dict, dict, dict, dict]:
-    """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played. Where the
-    response is read against the RIAA curve these are too: a phono stage's own step never settles (its bass is 40 dB
-    up on its treble), and its rise and overshoot would say nothing; against the curve they say how the stage differs
-    from it. The ungated response kept for the harmonics is the device's own."""
+def _analyse_fr_ir(raw: Raw, played: str, g: Optional[dict] = None,
+                   zero_frames: Optional[float] = None) -> Tuple[dict, dict, dict, dict]:
+    """The log sweep's impulse response, step response, waterfall and burst decay, per channel that played, time 0 at
+    `zero_frames` (where the response arrives: the delay found, so a late device, anything digital or a loudspeaker's
+    distance, isn't drawn outside the views and read as never settling; the analyzer's own delay where none is given).
+    Where the response is read against the RIAA curve these are too: a phono stage's own step never settles (its bass
+    is 40 dB up on its treble), and its rise and overshoot would say nothing; against the curve they say how the stage
+    differs from it. The ungated response kept for the harmonics is the device's own."""
     g = g or {}
-    against = (lambda f: M.riaa_complex(f, iec=str(g.get("target")).startswith("RIAA + IEC"))) if str(g.get("target", "")).startswith("RIAA") else None
+    riaa = (lambda f: M.riaa_complex(f, iec=str(g.get("target")).startswith("RIAA + IEC"))) if str(g.get("target", "")).startswith("RIAA") else None
     meta, fs = raw.meta, raw.fs
     stim = raw.arrays["stim"].astype(float)
     sweep = (meta["f1"], meta["f2"], len(stim) - 2 * SWEEP_MARGIN)
+    zero = float(zero_frames) if zero_frames is not None and np.isfinite(zero_frames) else (loop_delay(raw) or 0.0)
     ir, reads, csd, burst = {}, {}, {}, {}
     for c in "LR":
         if c not in played:
             continue
         y = raw.arrays[c].astype(float)
-        h = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, gauss_f3=ir_edge_hz(fs, meta["f2"]), against=against)
-        full = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, sweep, against=against)
+        against = riaa
+        h = M.impulse_response(stim, y, fs, zero, sweep, gauss_f3=ir_edge_hz(fs, meta["f2"]), against=against)
+        full = M.impulse_response(stim, y, fs, zero, sweep, against=against)
         ir[c], reads[c], csd[c] = ir_views(h, fs, full, float(g.get("csdSpan", CSD_MS)), float(g.get("csdWin", CSD_END_MS)),
                                            int(g.get("csdSlices", CSD_SLICES)))
         burst[c] = burst_decay(full, fs, int(g.get("burstPeriods", 20)))
-        reads[c]["_ungated"] = M.impulse_response(stim, y, fs, loop_delay(raw) or 0.0, None, taper=0.0)
+        reads[c]["_ungated"] = M.impulse_response(stim, y, fs, zero, None, taper=0.0)
     return ir, reads, csd, burst
 
 
@@ -5057,8 +5062,17 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             graph["loop"][c] = {"f": [round(float(v), 3) for v in p["f"]], "gain": [round(float(v), 4) for v in p["gain"]],
                                 "phase": [round(float(v), 3) for v in ph]}
     stepFloor = stepOverFloor = None
+    ir_zero = None
     if meta["method"] == "Chirp":
-        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g)
+        # the time views' zero: where the response arrives, the earliest delay found among the played inputs that
+        # carry the signal, one for both so their relative timing still shows; the analyzer's own where none was found.
+        # Moved from the analyzer's own by whole frames, so the views keep its sampling grid, as the flat device's floor
+        # is read on (a fraction of a frame moved a 51 us rise, 2.5 frames at 48 kHz, by 4 us)
+        found = [float(per[c]["fitted"]) for c in played if heard.get(c) and per[c].get("fitted") is not None
+                 and np.isfinite(per[c]["fitted"])]
+        own = loop_delay(raw) or 0.0
+        ir_zero = own + (round(min(found) - own) if found else 0)
+        ir, reads, csd, burst = _analyse_fr_ir(raw, played, g, ir_zero)
         graph["ir"], graph["csd"], graph["burst"] = ir, csd, burst
         harm = {}
         stim_len = (len(raw.arrays["stim"]) - 2 * SWEEP_MARGIN) / fs
@@ -5163,6 +5177,9 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
             "stepRiseFloorUs": stepFloor if not stepped else None,
             "irEdgeHz": num(ir_edge_hz(fs, meta.get("f2")), 1) if not stepped else None,     # the impulse and step views' Gaussian, -3 dB
+            # the impulse, step, waterfall and burst views' time 0 (ms after the generator), and how much of it is the device's
+            "irZeroMs": num(ir_zero / fs * 1000, 5) if ir_zero is not None else None,
+            "irDeviceMs": num((ir_zero - (loop_delay(raw) or 0.0)) / fs * 1000, 4) if ir_zero is not None else None,
             "stepOvershootFloorPct": stepOverFloor if not stepped else None,
             "target": (g.get("target") or "RIAA") if riaa else "Flat", "emphasis": meta.get("emph") or "None", "emphasisTop": meta.get("emph_top") or "Unlimited",
             "reference": "Right input" if rel_ref else "Generator",     # what the left channel's readings are against
