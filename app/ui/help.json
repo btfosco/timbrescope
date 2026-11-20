@@ -368,7 +368,7 @@
   "mains": {
    "title": "Mains frequency",
    "paras": [
-    "Which frequency the hum lines are looked for at: 60 Hz in North America, 50 Hz in most other places, with its second and third harmonics. The mains frequency and its third harmonic (50 and 150 Hz, or 60 and 180 Hz) usually point to magnetic pickup or a ground loop; twice the mains frequency (100 or 120 Hz) to ripple from a full-wave rectifier."
+    "Which frequency the hum lines are looked for at: 60 Hz in North America, 50 Hz in most other places, with its second and third harmonics. The mains frequency and its third harmonic (50 and 150 Hz, or 60 and 180 Hz) usually point to magnetic pickup or a ground loop; twice the mains frequency (100 or 120 Hz) to ripple from a full-wave rectifier. It is the bench’s, for every page: changed, the runs on show are worked out again with it."
    ]
   },
   "snrref": {

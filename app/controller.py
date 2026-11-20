@@ -1620,7 +1620,7 @@ class Controller:
                     self.error = "Live stopped: " + stop_reason
                     self._log("live", self.error)
             for m in ST.MEASUREMENTS:                   # analysis settings: work the run on show out again
-                if self.current[m] and (self._analysis_changed(m, old, new) or old[m].get("fscale") != new[m].get("fscale")):
+                if self.current[m] and self._analysis_changed(m, old, new):
                     self._reanalyse(m)                 # (the spectrum's columns are made for its frequency axis: log or linear)
             self._save_settings()
             self._bump()
@@ -1712,8 +1712,26 @@ class Controller:
             out["path"] = dict(new_p["path"])
         return out
 
+    # what each measurement's analysis reads of ANALYSIS_EXTRAS (_analysis_settings gives them all; these read them)
+    EXTRAS_READ = {"frCorrection": ("fr", "tvf", "tvl"), "speaker": ("zout",)}
+
     def _analysis_changed(self, m: str, old: dict, new: dict) -> bool:
-        return any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]
+        """Whether a run of m analysed with `new` can read otherwise than with `old`: everything _analysis_settings takes
+        from the settings in force is an input, the page's analysis settings, its frequency axis (the spectrum's columns
+        are made for it), the limits, the bench's mains frequency (every run is analysed with today's) and what rides
+        beside the settings that m reads (the user weighting curve where m weights with it, in either)."""
+        if any(old[m][k] != new[m][k] for k, f in ST.SCHEMA[m].items() if f.kind == "analysis") or old["limits"] != new["limits"]:
+            return True
+        if (old.get(m) or {}).get("fscale") != (new.get(m) or {}).get("fscale"):
+            return True
+        if (old.get("noise") or {}).get("mains") != (new.get("noise") or {}).get("mains"):
+            return True
+        for k, ms in self.EXTRAS_READ.items():
+            if m in ms and old.get(k) != new.get(k):
+                return True
+        if old.get("userWeighting") != new.get("userWeighting"):
+            return any((s.get(m) or {}).get("weight") == "User" or (s.get(m) or {}).get("weightUser") == "On" for s in (old, new))
+        return False
 
     def _noise_limit_as(self, retag: bool = False, save: bool = False) -> bool:
         """What the project's noise limit was set as (the lock held): True a level in dBV, False an S/N floor in dB. It is

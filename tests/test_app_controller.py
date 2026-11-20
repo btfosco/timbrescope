@@ -4026,6 +4026,97 @@ def test_a_curve_taken_through_with_the_user_curve_is_worked_out_again_when_the_
     assert _noise_l(ctl) == pytest.approx(was, abs=0.2) and tvl() == pytest.approx(was_tvl, abs=0.2)
 
 
+def test_the_mains_frequency_changed_works_out_again_the_runs_on_show_of_every_page(tmp_path):
+    """state2-6: Mains changed on Noise & hum left a Level & distortion run on show read against the old mains (its hum
+    lines plain 'spur', THD+N made of noise), though the same run opened again reads them as the mains'."""
+    from qa403.fake import FakeAnalyzer
+    hum = [(50.0, 300e-6), (100.0, 500e-6), (150.0, 200e-6), (250.0, 100e-6)]
+    c = Controller(Store(tmp_path), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=False, hum=hum))
+    try:
+        c.new_project("Mains")
+        c.patch_settings(QUICK)
+        c.patch_settings({"noise": {"mains": 60}, "thd": {"fft": 65536, "avg": 4, "level": -10.0}})
+        c.connect()
+        confirm(c)
+        finish(c, c.run("thd"))
+        ch = c.results("thd")["results"]["channels"]["L"]
+        assert ch["made"]["share"]["hum"] < 0.5
+        stamp = c.state()["stamps"]["thd"]
+        c.patch_settings({"noise": {"mains": 50}})
+        assert c.state()["stamps"]["thd"] > stamp
+        ch = c.results("thd")["results"]["channels"]["L"]
+        what = {round(s["hz"]): s.get("what") for s in ch["spurs"]}
+        assert [what.get(f) for f in (50, 100, 150, 250)] == ["mains × 1", "mains × 2", "mains × 3", "mains × 5"], what
+        assert ch["made"]["share"]["hum"] > 0.99
+    finally:
+        c.shutdown()
+
+
+def test_a_setup_bringing_a_response_correction_works_the_response_on_show_out_again_and_is_kept(ctl):
+    """state2-7: a setup carrying a correction curve and a weighting curve, and no plain setting other than the
+    project's, left the runs on show as they were and the project file without them."""
+    ctl.set_user_weighting("Flat", [[10.0, 0.0], [100000.0, 0.0]])
+    ctl.patch_settings({"fr": {"corr": "On", "norm": "Absolute"}, "noise": {"weight": "User"}})
+    confirm(ctl)
+    finish(ctl, ctl.run("fr"))
+    finish(ctl, ctl.run("noise"))
+
+    def gain():
+        g = ctl.results("fr")["results"]["graph"]["L"]
+        return g["gain"][min(range(len(g["f"])), key=lambda k: abs(g["f"][k] - 1000))]
+    was_fr, was_noise = gain(), _noise_l(ctl)
+    setup = ctl.setup()
+    setup["frCorrection"] = {"curve": {"name": "Mic", "points": [[10.0, 6.0], [100000.0, 6.0]]}}
+    setup["userWeighting"] = {"name": "Minus 20", "points": [[10.0, -20.0], [100000.0, -20.0]]}
+    assert ctl.apply_setup(setup)["changed"] == 0
+    assert gain() == pytest.approx(was_fr - 6.0, abs=0.05)
+    assert ctl.results("fr")["results"]["corrected"]["curve"] == "Mic"
+    assert _noise_l(ctl) == pytest.approx(was_noise - 20.0, abs=0.2)
+    import json
+    from pathlib import Path
+    kept = json.loads((Path(ctl.session.path) / "project.json").read_text())["settings"]
+    assert kept["frCorrection"]["curve"]["name"] == "Mic" and kept["userWeighting"]["name"] == "Minus 20"
+
+
+def test_a_user_curve_set_works_out_again_a_response_sweep_taken_with_the_user_curve(ctl):
+    """state2-7: a stepped response sweep with With the user curve On reads the curve: one set works it out again."""
+    ctl.set_user_weighting("Flat", [[10.0, 0.0], [100000.0, 0.0]])
+    ctl.patch_settings({"tvf": {"weightUser": "On"}})
+    confirm(ctl)
+    finish(ctl, ctl.run("tvf"))
+    stamp = ctl.state()["stamps"]["tvf"]
+    ctl.set_user_weighting("Minus 20", [[10.0, -20.0], [100000.0, -20.0]])
+    assert ctl.state()["stamps"]["tvf"] > stamp
+
+
+def test_whether_analysis_differs_counts_every_input_taken_from_the_settings_in_force(ctl):
+    """state2-6, state2-7: the mains, the frequency axis and what rides beside the settings are analysis inputs, for the
+    pages that read them (a run kept at a job's end is worked out again with today's where one differs)."""
+    s = copy.deepcopy(ctl.settings)
+
+    def moved(m, **kw):
+        t = copy.deepcopy(s)
+        for k, v in kw.items():
+            g, _, key = k.partition("__")
+            if key:
+                t[g][key] = v
+            else:
+                t[g] = v
+        return ctl._analysis_changed(m, s, t)
+    assert not moved("thd")
+    for m in ("thd", "noise", "imd", "tvf"):
+        assert moved(m, noise__mains=50 if s["noise"]["mains"] != 50 else 60), m
+    assert moved("thd", thd__fscale="Linear" if s["thd"]["fscale"] == "Log" else "Log")
+    corr = {"curve": {"name": "Mic", "points": [[10.0, 6.0], [100000.0, 6.0]]}}
+    assert moved("fr", frCorrection=corr) and moved("tvf", frCorrection=corr) and not moved("thd", frCorrection=corr)
+    uw = {"name": "U", "points": [[10.0, -20.0], [100000.0, -20.0]]}
+    assert not moved("noise", userWeighting=uw)
+    s["noise"]["weight"] = "User"
+    assert moved("noise", userWeighting=uw)
+    assert moved("zout", speaker={"name": "S", "points": [[20.0, 8.0], [20000.0, 8.0]]}) and not moved("thd", speaker={"name": "S"})
+
+
 def test_what_a_setup_carries_beside_the_settings_is_checked_and_a_damaged_project_still_opens(tmp_path):
     """api2-8: a setup's weighting curve and response correction were taken unchecked; one NaN had GET /state answer 500
     for good, also after the project was opened again."""
