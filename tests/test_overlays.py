@@ -183,6 +183,20 @@ def test_a_zoom_in_cuts_an_overlay_no_more_than_the_main_run(tmp):
         c.shutdown()
 
 
+def test_a_sweep_zoomed_between_two_steps_keeps_an_overlay_whose_line_crosses_the_zoom(tmp):
+    """A stepped sweep at octave points zoomed between two of its steps: no point of either run lies within the zoom,
+    but both lines cross it, so an identical re-run laid on is drawn just as the main run is, and not said to be cut."""
+    c = make(tmp, amp(), settings={"tvf": {"pts": "1", "fft": 8192, "level": -20.0}})
+    try:
+        s1, s2 = run(c, "tvf"), run(c, "tvf")
+        out = c.export_png(s2, None, "Gain", overlays=[s1], stamp=True, zoom={"x0": 1300.0, "x1": 2400.0})
+        assert out["overlays"]["drawn"] == [s1] and not out["overlays"]["leftOut"] and "cut" not in out["overlays"], out
+        out = c.export_png(s2, None, "Gain", overlays=[s1], zoom={"x0": 1300.0, "x1": 2400.0, "y0": 40.0, "y1": 50.0})
+        assert out["overlays"]["drawn"] == [] and out["overlays"]["leftOut"][0]["why"].startswith("none of it"), out
+    finally:
+        c.shutdown()
+
+
 def test_a_transfer_curve_in_percent_laid_on_one_in_ppm(tmp, monkeypatch):
     c = make(tmp, lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.0, 0.002)),
              {"dut": "device", "device": "A line stage"}, {"thd": {"fft": 32768, "view": "Transfer", "level": 0.0}})
