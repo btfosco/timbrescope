@@ -2992,7 +2992,8 @@ While live, settings act at once: a new level ramps over 10 ms, a new frequency 
 pauses the stream for a moment, an analysis setting is applied to the next result (or at once, under a new `seq`).
 A new `fft`, `liveHop`, signal (`thd.wave`) or Round to the FFT (`thd.round`) restarts live, so the tone plays on a bin or
 exactly as typed as the settings say; a tone played as typed falls between bins and is read by resampling it
-(`thd.fit`), as a single run reads it. The average restarts whenever the tone or the range changes. A change of wiring, channels, what's connected or its load
+(`thd.fit`), as a single run reads it, each block of the average resampled once (at the largest FFT sizes live then
+updates less often than on a bin). The average restarts whenever the tone or the range changes. A change of wiring, channels, what's connected or its load
 stops live, as does any other change the hookup check covers (the attenuator after the outputs, the gain before the
 inputs, a raised ceiling); and live never starts a tone without the hookup confirmed for the settings it restarts with
 (a listen-only Level & distortion turned to a sine, say). A change that connects the analyzer again (`analyzer.rate`,
