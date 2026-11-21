@@ -2068,6 +2068,43 @@ def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(a
     assert "R−L — no reading Needs both channels playing" in mt and "dB +" not in mt
 
 
+def test_the_polarity_tile_gives_the_delay_caveat_for_an_inverted_channel(app):
+    """channels2-6: one tone can't tell an inversion from a delay of half a cycle, yet the tile gave its 'no delay'
+    caveat only under Unclear."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(thd={"fft": 8192, "xtalk": "Off"})
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    r = thd["results"]
+    assert r["tone"]["channels"] == "LR"
+    r["channels"]["L"].update(phase=-177.8, polarity="inverted")
+    r["channels"]["R"].update(phase=2.3, polarity="same")
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+    pol = text[text.find("Polarity"):text.find("Gain and phase")]
+    assert "L Inverted" in pol and "R Normal" in pol
+    assert "Assumes the device adds no delay of its own (half a cycle at 1 kHz is 500 µs)" in pol, pol
+
+
+def test_in_live_mode_with_both_channels_playing_the_crosstalk_tile_says_live_doesn_t_measure_it(app):
+    """channels2-21: in live mode, both channels playing, the Crosstalk tile said 'Needs both channels playing'."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(thd={"fft": 8192, "xtalk": "Off"})
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    r = thd["results"]
+    assert r["tone"]["channels"] == "LR"
+    r["live"] = {"seq": 1, "index": 0, "averaged": 1, "of": 1, "segment": 1, "peakBlocks": 1}
+    r["crosstalk"] = None
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+    i = text.find("Crosstalk L→R")
+    xt = text[i:i + 200]
+    assert "Needs both channels playing" not in xt and "L→R — not measured live" in xt and "Not measured live" in xt, xt
+
+
 def test_a_maximum_output_over_the_target_at_every_level_shows_a_dash_and_why(app):
     c, ctl, tmp = app
     bench(c, ctl)

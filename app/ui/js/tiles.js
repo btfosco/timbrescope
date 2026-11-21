@@ -410,8 +410,10 @@
       if (!res || tone) {
         const POL = { same: 'Normal', inverted: 'Inverted', unclear: 'Unclear' };
         if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? 'phase ' + sg(C[c].phase, 1) + '°' : tone.channels.indexOf(c) < 0 ? 'not playing' : '', C[c] && C[c].polarity === 'inverted' && !!C.L.polarity && !!C.R.polarity && C.L.polarity !== C.R.polarity)),
-          ['L', 'R'].some((c) => C[c] && C[c].polarity === 'unclear') ? 'Assumes the device adds no delay of its own (half a cycle at 1 kHz is 0.5 ms) · From the tone’s phase against the generator: near 0° is normal, near 180° inverted. This phase is near neither, so one tone can’t say'
-            : (C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ · ' : '') + 'From the tone’s phase against the generator: near 0° is normal, near 180° inverted'));
+          // one tone can't tell an inversion from a delay of half a cycle: the caveat whenever a channel reads other than normal
+          (['L', 'R'].some((c) => C[c] && (C[c].polarity === 'unclear' || C[c].polarity === 'inverted')) ? 'Assumes the device adds no delay of its own' + ((f) => (ok(f) && f > 0 ? ' (half a cycle at ' + QA.hzShort(f) + ' is ' + QA.si(+(1 / (2 * f)).toPrecision(2), 's') + ')' : ''))(ok(tone.hz) ? tone.hz : res.fundamentalHz) + ' · ' : '')
+            + (C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ · ' : '') + 'From the tone’s phase against the generator: near 0° is normal, near 180° inverted'
+            + (['L', 'R'].some((c) => C[c] && C[c].polarity === 'unclear') ? '. This phase is near neither, so one tone can’t say' : '')));
         tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
           const x = C ? C[c] : null;
           const on = res && tone.channels.indexOf(c) >= 0;
@@ -421,8 +423,8 @@
         // no match unless both channels played (the server gives none: the silent input holds only noise)
         tiles.push(tile('Channel match', 'match', [row('R−L', res && res.match ? sg(res.match.db, 3) : DASH, 'dB', res && res.match && res.match.deg !== null ? sg(res.match.deg, 3) + '°' : '')], res ? (res.match ? 'At ' + QA.hzShort(res.fundamentalHz) : 'Needs both channels playing') : ''));
         const x = res && res.crosstalk;
-        tiles.push(tile('Crosstalk', 'xtalk', ['L→R', 'R→L'].map((lbl, i) => { const v = x ? (i ? x.RL : x.LR) : null, fl = x ? (i ? x.floorRL : x.floorLR) : null, dp = x ? (i ? x.dpRL : x.dpLR) : null; return row(lbl, x ? (ok(v) ? m(v, ok(dp) ? dp : 1) : ok(fl) ? lt(outward(fl, 0, true), 0) : DASH) : DASH, 'dB', x ? (ok(v) ? (i ? '' : 'at ' + QA.hzShort(res.fundamentalHz)) : 'below the listening input’s noise') : res ? (S.xtalk === 'Off' ? 'disabled' : 'not measured') : ''); }),
-          x ? 'Each output alone; the other input listens' : res ? (S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : 'Needs both channels playing') : ''));
+        tiles.push(tile('Crosstalk', 'xtalk', ['L→R', 'R→L'].map((lbl, i) => { const v = x ? (i ? x.RL : x.LR) : null, fl = x ? (i ? x.floorRL : x.floorLR) : null, dp = x ? (i ? x.dpRL : x.dpLR) : null; return row(lbl, x ? (ok(v) ? m(v, ok(dp) ? dp : 1) : ok(fl) ? lt(outward(fl, 0, true), 0) : DASH) : DASH, 'dB', x ? (ok(v) ? (i ? '' : 'at ' + QA.hzShort(res.fundamentalHz)) : 'below the listening input’s noise') : res ? (res.live ? 'not measured live' : tone.channels === 'LR' && S.xtalk === 'Off' ? 'disabled' : 'not measured') : ''); }),
+          x ? 'Each output alone; the other input listens' : res ? (res.live ? 'Not measured live: a run (Once) plays each output alone for it' : tone.channels !== 'LR' ? 'Needs both channels playing' : S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : '') : ''));
       }
       return tiles;
     },
