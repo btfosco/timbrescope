@@ -3386,3 +3386,23 @@ def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text,
               " var r = QA.S.server.runs.find(function (x) { return x.id === QA.S.results.thd.runId; });"
               " r.flags = [{ level: 'warn', code: 'check', text: " + json.dumps(text) + " }]; return QA.pages.runLine('thd');")
     assert said in ans, ans
+
+
+def test_the_recovery_tile_times_a_quiet_tone_slow_to_return_though_the_burst_is_hardly_squashed(app):
+    """A burst played untouched, the quiet tone after it muted 40 dB for 150 ms: the tile reads the return time, not
+    'Burst squashed by 0.00 dB'."""
+    import numpy as np
+    from app import recovery as RV
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    spc, on, period = 48, 10, 1000
+    k = np.arange(131072)
+    cyc = (k // spc) % period
+    t_after = ((k % (period * spc)) - on * spc) / 48.0
+    g = np.where(cyc < on, 1.0, 0.1 * np.where(t_after < 150.0, 0.01, 1.0))
+    x = 0.4472 * g * np.sin(2 * np.pi * k / spc) + np.random.default_rng(1).normal(0, 2e-6, len(k))
+    thd["results"]["recovery"] = RV.analyse({"L": x[None, :], "R": x[None, :]}, 48000, 1000.0, on, period, 20.0, "LR")
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")))
+    assert "Back within 1 dB after" in t and "Burst squashed by" not in t and " 150 ms" in t and "dip −40.0 dB" in t.replace("-", "−"), t
