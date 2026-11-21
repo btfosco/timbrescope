@@ -25,7 +25,9 @@ def amp():
 def ctl(tmp_path):
     c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, fake_factory=amp)
     c.new_project("Report tests", {"dut": "device", "device": "An amplifier", "load": 8.0, "rated": 6.0})
-    c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "xtalk": "Off"}, "fr": {"len": 65536}, "noise": {"fft": 8192}})
+    # (a range that reads the 20 dB amplifier's output: at the default +6 dBV the analyzer's input clips, and a clipped run's
+    # readings are the analyzer's, not the device's)
+    c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"fft": 8192, "xtalk": "Off", "range": 24}, "fr": {"len": 65536}, "noise": {"fft": 8192}})
     c.connect()
     yield c
     c.shutdown()
