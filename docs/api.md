@@ -2093,7 +2093,7 @@ is the fastest any device can read), and per channel `vpp`, `gainDb`, then for a
 `overshootPct`, `undershootPct` (against the flat top's own line, fitted from where the output has settled, `fitFrom`
 as a fraction of the half period, and read over the whole half period), `ringKhz` and `settleUs` (to 1 %; null with
 `settleBeyondUs`, the half period, and `settled` false when the output was still outside 1 % at the next edge: tilt
-and the corner are then null too), `topRises` (a flat top rising towards the next edge: no corner is read from it; one still rising at the next edge by more than the fit's own miss is judged settled against the exponential fitted to it, as a drooping top is), `tiltPct` (each
+and the corner are then null too), `topRises` (a flat top rising towards the next edge: no corner is read from it; one still rising at the next edge by more than the fit's own miss is judged settled against the exponential fitted to it, as a drooping top is, the fit ending short of the next edge's run-up), `tiltPct` (each
 flat top's sag against half the step, the stimulus's own shape taken off; null when the period is too short for a flat
 top) and `lfCornerHz` (the tilt t inverted, f / π · t / (1 − 0.1 t): π fL / f ≈ tilt, the sag's curve allowed for; null under 0.2 %), `slewVus` (the fastest slope, V/µs: the slew rate when
 it no longer grows with level) with `slewRiseVus` and `slewFallVus`; for a triangle `linearityPct`, `symmetryPct`,
