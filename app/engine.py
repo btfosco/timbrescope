@@ -3684,7 +3684,9 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         mains_here = found[c] or float(g["mains"])
         mains_used[c] = mains_here
         lines = hum_lines(sp, mains_here)
-        big = max(lines, key=lambda l: l["dbv"] if l["dbv"] is not None else -999) if lines else None
+        # the largest line that stands clear; none where none does (the largest of three noise readings said "+5.7 dB
+        # above the noise" on noise alone)
+        big = max((l for l in lines if l["clear"]), key=lambda l: l["dbv"], default=None)
         hs = hum_split(sp, mains_here, lo, hi, wt)
         hums[c] = hs
         total = 10 ** (rms / 10)
