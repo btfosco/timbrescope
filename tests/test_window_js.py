@@ -3409,3 +3409,13 @@ def test_a_figure_through_the_user_curve_names_it_wherever_its_weighting_is_name
                   + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
         assert title in ans["noise"], (wt, user)
         assert "20 Hz – 20 kHz" + foot in ans["thd"], (wt, user)
+    c.set(thd={"weight": "None", "weightUser": "Off"}, noise={"weightUser": "Off", "detector": "Quasi-peak", "units": "dBu", "fft": 32768, "avg": 4})
+    c.run("noise", wait=True)
+    for wt, unit in (("None", "dBu"), ("A", "dBu"), ("ARM", "dBu"), ("468", "dBqps")):
+        c.set(noise={"weight": wt})
+        noise = c.results("noise")
+        t = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; return QA.tiles('noise');")
+        assert "quasi-peak" in t and ("dBqps" in t) == (unit == "dBqps"), wt
+        from app import readings as RD
+        labels = [r[0].strip() for r in RD.readings_rows("noise", noise["results"], c.settings()["noise"])]
+        assert "in " + unit in labels, (wt, labels)                     # the readings, as the tile

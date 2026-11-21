@@ -418,7 +418,7 @@
           lr3((c) => {
             const d = C[c].detected; if (d === null || d === undefined) return QA.fmtLevel(C[c].rms, S, res, 'noise');
             const f = QA.fmtLevel(d, S, res, 'noise'), hi = res.qpRead === 'Highest';
-            if (res.detector === 'Quasi-peak' && f[1] === 'dBu') f[1] = 'dBqps';     // BS.468-4 states quasi-peak readings re 0.775 V as dBqps
+            if (res.detector === 'Quasi-peak' && f[1] === 'dBu' && res.weighting === '468' && res.weightingUser !== true) f[1] = 'dBqps';     // BS.468-4 section 3: its own weighting and meter, re 0.775 V, are dBqps; any other weighting stays dBu, quasi-peak in the title
             const other = res.detector === 'Quasi-peak' ? (hi ? C[c].detectedMean : C[c].detectedHighest) : null;     // the quasi-peak's other reading beside it
             return [f[0], f[1], 'RMS ' + m(C[c].rms, 1) + (other !== null && other !== undefined ? ' · ' + (hi ? 'mean ' : 'highest ') + m(other, 1) : '') + ' dBV'];
           }, v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),

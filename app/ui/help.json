@@ -344,7 +344,7 @@
    "paras": [
     "dBV: dB against 1 V RMS. dBu: against 0.775 V (1 mW into 600 Ω), the pro-audio habit; 0 dBV is +2.2 dBu. V: volts RMS. dBr: against a reference you choose, so readings say how far above or below it you are. The graph follows dBV, dBu and dBr; with V it stays in dBV.",
     "W: the power the level would put into the load named on the Project page, V² over R (an 8 Ω load: 0 dBV is 125 mW). The spectrum reads in dBW, dB against 1 W into that load: an amplifier’s hum at −90 dBW is a nanowatt. It needs a load; with none named it shows dashes.",
-    "With the Quasi-peak detector, the dBu reading is labelled dBqps: ITU-R BS.468-4 states quasi-peak noise against 0.775 V as dBqps, and the figure is the same."
+    "With the Quasi-peak detector and the ITU-R 468 weighting (and no user curve on top), the dBu reading is labelled dBqps: ITU-R BS.468-4 states noise read through its own weighting and quasi-peak meter against 0.775 V as dBqps, and the figure is the same. Through any other weighting, or none, a quasi-peak reading stays dBu, with quasi-peak in the tile’s title: dBqps is no unit of those."
    ]
   },
   "dbr": {
