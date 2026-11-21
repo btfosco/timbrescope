@@ -98,9 +98,10 @@
   const UNREAD = 'too few bins up: a larger FFT reads it';      // the tone so low in the FFT that H2's lobe overlaps its own
   const SPREADS = 'the tone spreads too far: a smaller FFT reads it';   // a wandering tone's harmonics reach halfway to each other (spreadCrowded)
   const LEAKS = 'the window leaks too much here';               // the tone's leakage stood too far over what it left (measure.leak_trust)
-  const NOSIG = 'no signal found';
+  const NOSIG = 'no signal found';                              // listening by the strongest peak, and none stood clear of the noise
+  const TONELESS = 'no tone in this signal';                    // the generator played a noise or a file: nothing to read against a tone
   // the Signal generator's signal is not one steady tone (gen.analyse): the readings against one are a dash, and why
-  const notTone = (res) => (res && res.toneless ? 'no tone in the signal' : res && res.notOneTone ? 'not one steady tone' : null);                              // listening by the strongest peak, and none stood clear of the noise
+  const notTone = (res) => (res && res.toneless ? TONELESS : res && res.notOneTone ? 'not one steady tone' : null);
   let notRun = false;                                      // the page has no run to show: every dash on it says so
   let fetching = false;                                    // it has one, whose results haven't come yet
   let unread = false;                                      // it has one, whose results couldn't be read
@@ -173,7 +174,7 @@
     const pct = (x) => (x >= 0.995 ? '100' : x < 0.005 ? '<1' : m(100 * x, 0));
     const rows = ['L', 'R'].map((c) => {
       const d = C && C[c] ? C[c].made : null;
-      if (!d) return row(c, DASH, '', idle && idle(c) ? 'not playing' : (notTone(res) || ''));
+      if (!d) return row(c, DASH, '', idle && idle(c) ? 'not playing' : C && C[c] && C[c].noSignal ? NOSIG : (notTone(res) || ''));
       const names = d.humCoarse || d.humOther ? MADE_COARSE : MADE;
       const rest = Object.keys(names).filter((k) => k !== d.most).map((k) => names[k] + '\u00a0' + pct(d.share[k]) + '\u00a0%').join(' · ');     // a share never splits from its %
       return row(c, pct(d.share[d.most]), '%', names[d.most] + ' · ' + rest);
@@ -361,6 +362,10 @@
       const lr3 = (fn, verdict) => ['L', 'R'].map((c) => { const t = C ? fn(c) : [DASH, '', '']; return row(c, t[0], t[1], t[2], failOf(verdict, c)); });
       const lr = (fn, unit, subFn) => ['L', 'R'].map((c) => row(c, C ? fn(c) : DASH, unit, C && subFn ? subFn(c) : ''));
       const eg = S.extGain ? ' · input-referred' : '';
+      // a noise or a file the generator played: no tone, so every reading against one is a dash for that reason (NT); an
+      // input that held little of what was played (a lead out) says so under its level
+      const toneless = !!(res && res.toneless);
+      const fewBack = (c) => toneless && ok(C[c].repeats) && C[c].repeats < 50;
       // a channel the generator didn't play into: its distortion, THD+N, SNR and SINAD are a dash, and the reason is that, not the noise
       const pl = (res && res.signal && res.signal.channels) || played(res), idle = (c) => !!res && !!(tone || res.signal) && pl.indexOf(c) < 0, NP = [DASH, '', 'not playing'];
       const NT = notTone(res) ? [DASH, '', notTone(res)] : null;
@@ -372,8 +377,8 @@
         return atLeast(t, PER[t[1]] ? Math.pow(10, x / (S.units === 'W' ? 10 : 20)) * PER[t[1]] : x);
       };
       const tiles = [
-        tile('Level', 'level', lr3((c) => (clipped ? clipLevel(C[c].level) : QA.fmtLevel(C[c].level, S, res, 'thd'))), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.noSignal ? 'Listen only: no tone stands clear of the noise' : res.signal && (res.toneless || !ok(res.fundamentalHz)) ? 'What came back' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz))) + eg : 'Run to measure'),
-        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', C[c].spreadCrowded ? SPREADS : UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
+        tile('Level', 'level', lr3((c) => (clipped ? clipLevel(C[c].level) : fewBack(c) ? ((t) => [t[0], t[1], (t[2] ? t[2] + ' · ' : '') + 'little of the noise played'])(QA.fmtLevel(C[c].level, S, res, 'thd')) : QA.fmtLevel(C[c].level, S, res, 'thd'))), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.noSignal ? 'Listen only: no tone stands clear of the noise' : toneless ? 'What came back: everything in the band, no tone in it' : res.signal && !ok(res.fundamentalHz) ? 'What came back' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz))) + eg : 'Run to measure'),
+        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', C[c].spreadCrowded ? SPREADS : UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (toneless ? 'No tone in this signal' : res.noSignal ? 'No signal found: no harmonics to count' : top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
         madeTile(res, C, idle),
         tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtOf(res) + notchText(res) : '', { verdict: v, menus: menus('thd', S) }),
         ownTile(),
@@ -382,8 +387,8 @@
           atInputs(S, 'Generator off' + (C.L.ein !== null ? ' · input noise ' + m(C.L.ein, 1) + ' / ' + m(C.R.ein, 1) + ' dBV' : '') + ' · DR: the tone 60 dB down, measured from the tone’s own level, not the device’s maximum'))] : []),
         tile('Even, odd and group', 'harm_groups', ['L', 'R'].map((c) => { if (!C) return row(c, DASH, '', '');
           const ev = C[c].thdEven, od = C[c].thdOdd, gr = C[c].thdGroup, grp = 'H' + res.harmonicGroup[0] + '–H' + res.harmonicGroup[1] + ' ';
-          return ev === null && od === null ? row(c, DASH, '', idle(c) ? 'not playing' : NT ? NT[2] : 'both ' + BELOW) : row(c, (ev === null ? DASH : m(ev, 1)) + ' / ' + (od === null ? DASH : m(od, 1)), 'dB', grp + (gr === null ? BELOW : m(gr, 1) + ' dB')); }),
-          res ? 'Even harmonics / odd harmonics, against the tone · —: ' + BELOW : ''),
+          return ev === null && od === null ? row(c, DASH, '', idle(c) ? 'not playing' : NT ? NT[2] : C[c].noSignal ? NOSIG : 'both ' + BELOW) : row(c, (ev === null ? DASH : m(ev, 1)) + ' / ' + (od === null ? DASH : m(od, 1)), 'dB', grp + (gr === null ? BELOW : m(gr, 1) + ' dB')); }),
+          res ? (toneless ? 'No tone in this signal' : res.noSignal ? 'No signal found: no harmonics to count' : 'Even harmonics / odd harmonics, against the tone · —: ' + BELOW) : ''),
         tile('Residual levels', 'residual_levels', lr((c) => m(C[c].thdnLevel, 1), 'dBV', (c) => NT ? NT[2] : 'noise ' + m(C[c].noiseLevel, 1) + (C[c].density && C[c].density.at['1000'] !== undefined ? ' · ' + QA.density(C[c].density.at['1000'], (C[c].density.atHw || {})['1000']) + ' nV/√Hz' : '')), atInputs(S, res ? 'THD+N as a level · the noise alone, and its density at 1 kHz' : '')),
         recoveryTile(res),
         attackTile(res),

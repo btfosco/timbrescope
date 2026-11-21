@@ -373,3 +373,25 @@ def test_noise_names_no_noise_alone_no_density_and_no_strongest_line():
         for c in "LR":
             assert r["channels"][c]["noiseLevel"] is None and r["channels"][c]["density"] is None, (n, c)
             assert r["channels"][c]["level"] is not None
+
+
+def test_a_noise_that_did_not_come_back_is_said():
+    """api-07-b16-1: white noise at -29 dBV RMS played into IN L with IN R's lead out read IN R at -117 dBV, its own
+    floor, with nothing said. A noise loops once a block, so what came back of it repeats from block to block and the
+    input's own noise doesn't: the share that repeats is given, and an input with little of it is said, in the checks
+    and the readings."""
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": None}), relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    for kind, avg in (("White noise", 1), ("Pink noise", 2)):
+        _, r, _ = play(qa, signal=kind, level=-20.0, avg=avg)
+        L, R = r["channels"]["L"], r["channels"]["R"]
+        assert L["repeats"] > 99 and R["repeats"] < 5, (L["repeats"], R["repeats"])
+        warn = [c["text"] for c in r["checks"] if c["level"] == "warn"]
+        assert len(warn) == 1 and warn[0].startswith("IN R: little of the noise played came back") and "dBV" in warn[0], warn
+        rows = {row[0]: row[1:] for row in readings_rows("gen", r)}
+        assert rows["Level"][1].endswith("(little of the noise played)") and "little" not in rows["Level"][0]
+        assert rows["THD+N"] == ["— (no tone in this signal)"] * 2 and rows["SNR"] == ["— (no tone in this signal)"] * 2
+    # both leads in: nothing said
+    _, r, _ = play(bench(), signal="White noise", level=-20.0)
+    assert all(r["channels"][c]["repeats"] > 99 for c in "LR") and not [c for c in r["checks"] if c["level"] == "warn"]

@@ -366,15 +366,30 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
-        if r.get("notchNominalHz") is not None and any(((ch.get(c) or {}).get("notchHz") or 0) > r["notchNominalHz"] * 1.001 for c in "LR"):
+        # a notch is of THD+N and SNR: where neither is given (no signal found, no tone) it says nothing
+        notch = {c: x.get("notchHz") if (x := ch.get(c) or {}).get("thdn") is not None or x.get("snr") is not None else None for c in "LR"}
+        if r.get("notchNominalHz") is not None and any((notch[c] or 0) > r["notchNominalHz"] * 1.001 for c in "LR"):
             # widened past the one stated, where the tone's leakage stands over the noise: what THD+N and SNR leave out
-            rows.append(["THD+N notch, either side"] + [_fmt((ch.get(c) or {}).get("notchHz"), 1, "Hz") for c in "LR"])
+            rows.append(["THD+N notch, either side"] + [_fmt(notch[c], 1, "Hz") for c in "LR"])
         # listening by the strongest peak, and none stood clear of the noise: nothing to read against a tone, and why
         for row in rows:
             if row[0] in ("Fundamental", "THD", "THD+N", "SNR") and len(row) == 3:
                 for i, c in enumerate("LR"):
                     if (ch.get(c) or {}).get("noSignal") and row[1 + i] == "—":
                         row[1 + i] = "— (no signal found)"
+        # a noise or a file the generator played: no tone to read these against, on the channels it played
+        if r.get("toneless"):
+            from .gen import REPEATS_LOW
+            on = (r.get("signal") or {}).get("channels") or "LR"
+            for row in rows:
+                if row[0] in ("Fundamental", "Gain", "THD", "THD+N", "SNR") and len(row) == 3:
+                    for i, c in enumerate("LR"):
+                        if c in on and row[1 + i] == "—":
+                            row[1 + i] = "— (no tone in this signal)"
+                if row[0] == "Level" and len(row) == 3:
+                    for i, c in enumerate("LR"):
+                        if c in on and (rp := (ch.get(c) or {}).get("repeats")) is not None and rp < 100.0 * REPEATS_LOW and row[1 + i] != "—":
+                            row[1 + i] += " (little of the noise played)"
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
             words = {"same": "normal", "inverted": "inverted", "unclear": "unclear at this frequency"}
             rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])
