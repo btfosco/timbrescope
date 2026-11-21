@@ -1031,7 +1031,7 @@
   "wave_level": {
    "title": "Level, peak to peak",
    "paras": [
-    "Square and triangle levels are peak to peak, as on a scope. The ceiling is a peak: 0 dBV is 1.414 V peak, so 2.83 V peak to peak at the device at most for a level typed here. Set by Volts out, a sine probe reads the device’s gain first, as for the other measurements, and the generator may then go as high as the project’s ceiling.",
+    "Square and triangle levels are peak to peak, as on a scope: the level read is the output period’s own peak to peak, overshoot and sag included. A square’s gain beside it is that of the step between its flat tops at their middles, so neither overshoot nor tilt counts in it. The ceiling is a peak: 0 dBV is 1.414 V peak, so 2.83 V peak to peak at the device at most for a level typed here. Set by Volts out, a sine probe reads the device’s gain first, as for the other measurements, and the generator may then go as high as the project’s ceiling.",
     "The inputs take 40 V peak; a square’s overshoot is a share of the whole step, so the flat top is held to 25 V peak at the inputs (60 % of overshoot budgeted), whatever sets the level. For a high-level ringing test into a capacitive load, put a divider before the inputs and name it under Display: External gain."
    ]
   },

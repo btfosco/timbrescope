@@ -216,7 +216,8 @@ def test_the_period_view_scales_the_stimulus_by_the_flat_tops_gain():
     r = W.analyse(raw_through("Square", 500, 192000, 65536, lambda f: f0 ** 2 / (f0 ** 2 - f ** 2 + 2j * z * f0 * f)), ST.defaults())
     g = r["graph"]
     assert r["channels"]["L"]["overshootPct"] > 30
-    assert g["stimScale"] == pytest.approx(r["channels"]["L"]["vpp"] / r["stimulus"]["vpp"], rel=1e-4)
+    assert g["stimScale"] == pytest.approx(r["channels"]["L"]["stepV"] / r["stimulus"]["stepV"], rel=1e-4)
+    assert r["channels"]["L"]["vpp"] > 1.3 * r["channels"]["L"]["stepV"]        # the peak to peak takes in the overshoot
     assert g["stimScale"] == pytest.approx(10 ** (r["channels"]["L"]["gainDb"] / 20), rel=1e-3) and g["stimScale"] < 1.01
     # the report's picture draws it so: its dashed line peaks at the flat top, under the output's overshoot
     pytest.importorskip("matplotlib")
@@ -426,3 +427,47 @@ def test_noise_on_a_flat_top_is_not_read_as_a_rise(monkeypatch):
         tried += -1 in calls
         assert r == line
     assert tried, "no seed tilted the line enough to try a rising fit"
+
+
+@pytest.fixture
+def demo_ctl(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    made = []
+
+    def make(device):
+        c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+        made.append(c)
+        c.new_project("Wave")
+        c.patch_settings({"analyzer": {"demoDevice": device, "settle": 0.1}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        return c
+    yield make
+    for c in made:
+        c.shutdown()
+
+
+def _run_wave(c, f):
+    c.patch_settings({"wave": {"shape": "Square", "freq": f, "fft": 131072, "avg": 2, "vpp": 0.5}})
+    j = c.wait_job(c.run("wave")["id"], 300)
+    assert j["state"] == "done", j.get("error")
+    return c.results("wave")["results"]
+
+
+def test_the_level_is_the_period_peak_to_peak_and_the_gain_the_step(demo_ctl):
+    """'Level, peak to peak' held the step between the flat tops' middles: 0.451 V for a 10 Hz square whose period, on
+    the app's own graph, spans 0.719 V. It is the peak to peak; the gain is still the step's."""
+    from app import readings as RD
+    r = _run_wave(demo_ctl("Line stage"), 10.0)
+    g = r["graph"]
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["vpp"] == pytest.approx(max(g[c]) - min(g[c]), rel=0.02)
+        assert ch["vpp"] == pytest.approx(0.719, rel=0.02)
+        assert ch["stepV"] == pytest.approx(0.451, rel=0.02)
+        assert ch["gainDb"] == pytest.approx(20 * math.log10(ch["stepV"] / r["stimulus"]["stepV"]), abs=0.01)
+        assert ch["gainDb"] == pytest.approx(-0.89, abs=0.05)
+    assert g["stimScale"] == pytest.approx(r["channels"]["L"]["stepV"] / r["stimulus"]["stepV"], rel=1e-4)
+    row = [x for x in RD.readings_rows("wave", r) if x[0] == "Level, peak to peak"][0]
+    assert row[1].startswith("0.719") or row[1].startswith("0.72")
