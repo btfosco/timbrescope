@@ -683,7 +683,7 @@
         // a direction not graded (its driven input held no tone, or the sweep's response came past its gate): a dash
         const unread = D && res.channels && res.channels[c] && !ok(res.channels[c].worst) && !ok(res.channels[c].under) && (D[d].unheard || []).length;
         if (unread) return row(lbl, DASH, '', D[d].unheard.length === (D[d].f || []).length ? 'not read: no tone on the driven input' : 'not read above 100 Hz: see the checks', failOf(v, c));
-        return row(lbl, D ? (w ? (w.bound ? lt(outward(w.db, 0, true), 0) : m(w.db, ok(w.dp) ? w.dp : 1)) : lt(outward(ok(D[d].boundMax) ? D[d].boundMax : D[d].floorBest, 0, true), 0)) : DASH, 'dB', D ? (w ? 'at ' + QA.hzShort(w.hz) + (w.bound ? ' · a bound: an uncounted tone could hold this much' : '') : BELOW + ' everywhere') : '', failOf(v, c));
+        return row(lbl, D ? (w ? (w.bound ? lt(outward(w.db, 0, true), 0) : m(w.db, ok(w.dp) ? w.dp : 1)) : lt(outward(ok(D[d].boundMax) ? D[d].boundMax : D[d].floorBest, 0, true), 0)) : DASH, 'dB', D ? (w ? (w.nearFloor ? 'near the floor: ' + (w.counted > 1 ? 'the largest of ' + w.counted + ' readings, ±2 dB each' : 'one reading, ±2 dB') : 'at ' + QA.hzShort(w.hz) + (w.bound ? ' · a bound: an uncounted tone could hold this much' : '')) : BELOW + ' everywhere') : '', failOf(v, c));
       });
       return [
         tile('Worst', 'xtalk', worstRows, res ? 'The most of one channel in the other' : 'Run to measure', { verdict: v }),

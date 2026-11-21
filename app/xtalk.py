@@ -535,7 +535,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # the worst: the worse of the worst counted reading and the highest uncounted bound, and which it is
         wi = int(np.argmax([v if v is not None else -999 for v in db])) if vals else None
         bi = int(np.argmax([b if (v is None and b is not None) else -999 for v, b in zip(db, bound)])) if unc else None
-        if wi is not None and (bi is None or db[wi] >= bound[bi]):
+        near = None                                    # tone by tone: the worst counted reading's 99.9 % upper edge, near its floor
+        if wi is not None and not swept and dps[wi] == 0:
+            # it stands under PRECISE_DB over its floor, where each reading scatters about +/-2 dB: the largest of them is
+            # the truth plus the largest noise excursion (on a flat leak 12 dB over the floor, 1.5 dB high, at a frequency
+            # that is only where the noise added). It is given as a bound at its upper 99.9 % edge, whole dB rounded up:
+            # the lobe's noise at most need (one test) x the floor, added in amplitude (no tone stood over it in 1 in 1000)
+            fc, pd, pv, nv = readings[wi][:4]
+            q = _need(floor_bins(fc, fs, raw.arrays[drv + vic].shape[1]), 1)
+            near = float(math.ceil(M.db_power((math.sqrt(pv) + math.sqrt(q * nv)) ** 2 / pd) - 1e-9))
+        if near is not None and (bi is None or near >= bound[bi]):
+            worst = {"hz": f[wi], "db": near, "bound": True, "nearFloor": True, "reading": db[wi], "counted": len(vals)}
+        elif wi is not None and near is None and (bi is None or db[wi] >= bound[bi]):
             worst = {"hz": f[wi], "db": db[wi], "bound": False, "dp": dps[wi]}
         elif wi is not None or ((lone_f or hummed or off) and bi is not None):
             # something counted, but an uncounted tone's bound stands higher; or nothing counted, but a band stood over
@@ -639,6 +650,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         hz = float(f"{w['hz']:.3g}")                               # 20.5 Hz is said in hertz, 12.6 kHz in kilohertz
         where = f"{hz / 1000:g} kHz" if hz >= 1000 else f"{hz:g} Hz"
         # a bound in whole dB, rounded up (outward); a reading to the places it carries
+        if w.get("nearFloor"):
+            # the largest of readings near the floor: a bound at its upper edge, and no one tone named
+            k = w.get("counted") or 1
+            return (f"< {_up(w['db'])} dB (near the floor: "
+                    + (f"the largest of {k} readings, each" if k > 1 else "one reading,") + " within about ±2 dB)")
         return (f"< {_up(w['db'])} dB at {where} (a bound: nothing counted stands over it)" if w["bound"]
                 else f"{w['db']:.{w.get('dp', 1)}f} dB at {where}")
     def under(d):

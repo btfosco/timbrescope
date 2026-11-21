@@ -2231,7 +2231,13 @@ tones played: `ISO`'s two-thirds of an octave stop at 16 kHz), and, tone by tone
 last tones, which the result's `ends {lo, hi}` names as set (the readings' and the window's top end is `atHi`, named for it; a sweep has
 neither); `worst {hz, db, bound}` is the worse of the worst
 counted reading and the highest uncounted bound (`bound` says which; with nothing counted it is `null`, below the noise, unless a band stood clear
-alone, when it is that highest bound). Per channel `worst` (L: L→R, R:
+alone, when it is that highest bound). Tone by tone, where the worst counted reading stands under 17 dB over its floor (`dp` 0) it is not given
+as a figure: the largest of many readings that each scatter about ±2 dB is the leak plus the largest noise excursion (a flat leak 12 dB over
+the floor read 1.5 dB high, at the tone where the noise added). `worst` is then `{hz, db, bound: true, nearFloor: true, reading, counted}`:
+`db` the reading's upper 99.9 % edge (the lobe's noise at its 99.9 % point, `_need` for one test, added in amplitude: the truth stood at or under
+it in every one of 800 directions at 12 dB over), whole dB rounded up, `reading` the reading itself, `counted` the readings counted; the
+summary and readings say "< -130 dB (near the floor: the largest of 15 readings, each within about ±2 dB)", the readings' "worst at" row "near
+the floor, no one tone", and `channels` grades the bound (`worstIsBound` true). It is still the worse of that and the highest uncounted bound. Per channel `worst` (L: L→R, R:
 R→L; `worstIsBound`) for the verdict against `limits.xtalk`, and `under` (the highest bound) where nothing counted; both `null` for a direction not
 read, which the verdict leaves out. The check that the channels are separated better than the analyzer can read is given only where every tone of
 both directions was heard and nothing counted or stood clear alone. Tone by tone with the level set at the device's output, each tone proves itself on
