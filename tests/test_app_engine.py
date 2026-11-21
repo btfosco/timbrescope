@@ -1771,3 +1771,25 @@ def test_thd_states_how_far_it_counts_and_what_lies_past_the_table():
     assert all(h["dbc"] is None for h in L["harmonics"])                 # the table's H2 to H20 hold none of it
     r10 = E.analyse_thd(raw, ST.validate_patch(cfg(thd={"level": 0.0, "fft": 32768, "harm": "Band", "freq": 100}), {"thd": {"harm": "H10"}}))
     assert r10["channels"]["L"]["thdTop"] == 10 and r10["channels"]["L"]["thdAboveListed"] is None
+
+
+def test_noise_alone_and_the_noise_share_leave_out_every_harmonic_in_the_band():
+    """A clip's odd harmonics to H19 at 1 kHz, noise -116.7 dBV: with Harmonics counted H10 or H5, 'Noise alone' read
+    -79.4 / -72.4 dBV and the noise 1 % / 5 % of THD+N, as H11 to H19 counted as noise. The noise reads -116.7 dBV."""
+    fs, fft = 48000, 131072
+    f0 = round(1000 * fft / fs) * fs / fft
+    t = np.arange(fft) / fs
+    x = np.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3)
+    for h in range(3, 20, 2):
+        x = x + np.sqrt(2) * 10 ** ((-60.0 - 40 * math.log10(h / 3)) / 20) * np.sin(2 * np.pi * h * f0 * t + 0.2 * h)
+    rng = np.random.default_rng(3)
+    sd = 10 ** (-116.7 / 20) * math.sqrt((fs / 2) / 19980.0)
+    blocks = {c: (x + rng.normal(0.0, sd, fft)).reshape(1, fft).astype(np.float32) for c in "LR"}
+    meta = {"tone": True, "f": f0, "dbv": 0.0, "channels": "LR", "fft": fft, "avg": 1, "out_wiring": "balanced",
+            "in_wiring": "balanced", "exact": False, "drive": None, "load_ohms": 0.0, "ext_db": [0.0, 0.0], "input_range": 6,
+            "output_range": 8, "overloaded": False, "block_starts": [0]}
+    raw = E.Raw("thd", fs, blocks, meta)
+    for harm in ("H10", "H5"):
+        L = E.analyse_thd(raw, cfg(thd={"fft": fft, "harm": harm, "xtalk": "Off"}))["channels"]["L"]
+        assert L["snr"] == pytest.approx(116.7, abs=0.5) and L["noiseLevel"] == pytest.approx(-116.7, abs=0.5), harm
+        assert L["made"]["share"]["noise"] < 0.02, harm

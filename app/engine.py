@@ -2931,8 +2931,12 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                 f"model. {how}".rstrip()})
     unread = [c for c in "LR" if chans[c].get("harmonicsUnread")]
     if unread:
-        checks.append({"level": "warn", "text": f"The tone ({float(f0):.3g} Hz) is so few FFT bins up that its second harmonic's lobe overlaps its "
-                                                "own: THD, THD+N and SNR can't be read. A larger FFT reads them."})
+        # two causes: H2's lobe overlaps the tone's (THD+N can't be read either: any notch takes part of H2), or the
+        # harmonics' lobes fill the bins between them, leaving no floor to read any of them against (THD+N still reads)
+        what = "THD, THD+N and SNR" if any(chans[c].get("thdn") is None for c in unread) else "THD and SNR"
+        checks.append({"level": "warn", "text": f"The tone ({float(f0):.3g} Hz) is so few FFT bins up that its harmonics can't be told apart: "
+                                                "its second harmonic's lobe overlaps its own, or its harmonics' lobes fill the bins between "
+                                                f"them. {what} can't be read. A larger FFT reads them."})
     release_s = None
     if "rlL" in raw.arrays:
         # the attenuator's release, timed: how long after leaving the +42 dBV range the tone read right on this range
@@ -6215,7 +6219,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(gain_c, 5),
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
-                      "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD, THD+N and SNR read nothing
+                      "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD and SNR read nothing (THD+N too where H2 overlaps the tone)
                       "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
