@@ -3466,3 +3466,23 @@ def test_the_generator_s_tiles_for_a_burst_and_for_noise_are_dashes_that_say_why
     assert not re.search(r"SNR \S* L −?\d", t) and "nV/√Hz" not in t, t
     assert "strongest line" not in ans["noise"] and "What came back" in ans["noise"] and "no tone in the signal" in ans["noise"]
     assert "nV/√Hz" not in ans["noise"]
+
+
+def test_the_recovery_tile_times_a_quiet_tone_slow_to_return_though_the_burst_is_hardly_squashed(app):
+    """A burst played untouched, the quiet tone after it muted 40 dB for 150 ms: the tile reads the return time, not
+    'Burst squashed by 0.00 dB'."""
+    import numpy as np
+    from app import recovery as RV
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    spc, on, period = 48, 10, 1000
+    k = np.arange(131072)
+    cyc = (k // spc) % period
+    t_after = ((k % (period * spc)) - on * spc) / 48.0
+    g = np.where(cyc < on, 1.0, 0.1 * np.where(t_after < 150.0, 0.01, 1.0))
+    x = 0.4472 * g * np.sin(2 * np.pi * k / spc) + np.random.default_rng(1).normal(0, 2e-6, len(k))
+    thd["results"]["recovery"] = RV.analyse({"L": x[None, :], "R": x[None, :]}, 48000, 1000.0, on, period, 20.0, "LR")
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")))
+    assert "Back within 1 dB after" in t and "Burst squashed by" not in t and " 150 ms" in t and "dip −40.0 dB" in t.replace("-", "−"), t

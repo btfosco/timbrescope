@@ -223,7 +223,15 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
                 "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
                 "overloaded": True, "squashed": True}
     worst = max(timed.values(), key=lambda ch: ch["recoveryMs"])
-    if comp < 0.5:
+    # the quiet tone's return is read from its own timing, not from the compression: a device that mutes, gates with a
+    # hold or blocks after the burst while hardly squashing it is timed too (it read 'there at once' at 150 ms muted)
+    slow = comp < 0.5 and (worst["recoveryMs"] > 2 * ms or any(abs(ch["dip"]) > WITHIN_DB for ch in timed.values()))
+    if slow:
+        text = ((f"The burst isn't squashed (it stands {worst['stands']:.2f} dB over the quiet tone, as played: {down_db:g} dB)" if comp < 0.1 else
+                 f"The burst is hardly squashed ({comp:.2f} dB: it stands {worst['stands']:.2f} dB over the quiet tone, played {down_db:g} dB)")
+                + f", but the quiet tone takes {worst['recoveryMs']:.0f} ms to come back within 1 dB after it (deepest {worst['dip']:+.1f} dB, "
+                f"{worst['dipMs']:.0f} ms after the burst): muting or gating with a hold, or blocking with little compression.")
+    elif comp < 0.5:
         text = (f"Not overloaded: the burst stands {worst['stands']:.2f} dB over the quiet tone, as played ({down_db:g} dB), and the quiet "
                 "tone is there at once. For its recovery, raise the level until the burst is squashed.")
     else:
@@ -238,4 +246,4 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
         text += " The other channel's burst is squashed flat to the quiet tone: nothing to time there."
     return {"downDb": float(down_db), "onMs": round(on * ms, 3), "periodMs": round(period * ms, 3), "cycleMs": round(ms, 5), "rule": rule, "ruleName": RULE_NAMES.get(rule, rule),
             "channels": chans, "graph": dict(graph, ms=[round(i * ms, 4) for i in range(period)], on=on), "text": text,
-            "overloaded": comp >= 0.5, "squashed": False}
+            "overloaded": comp >= 0.5, "squashed": False, "slowReturn": bool(slow)}

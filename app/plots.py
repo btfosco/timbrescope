@@ -1085,7 +1085,7 @@ def _draw_recovery(ax, t, results: dict) -> str:
     ax.set_xlabel("ms from the burst's start")
     ax.set_ylabel("dB against the settled quiet tone")
     ax.legend(loc="best", fontsize=7, frameon=False)
-    return "Signal generator · recovery after the burst" + ("" if rv.get("overloaded") else " (not overloaded)")
+    return "Signal generator · recovery after the burst" + ("" if rv.get("overloaded") else " (the quiet tone slow to return)" if rv.get("slowReturn") else " (not overloaded)")
 
 
 BRAND_BLUE = "#1B64D8"             # the logo's square, as on the app's icon

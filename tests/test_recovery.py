@@ -178,3 +178,37 @@ def test_a_gain_coming_back_puts_no_shift_on_the_mean():
         ch = RV.analyse({"L": thrown[None, :]}, fs, f, on, period, 20.0, "L")["channels"]["L"]
         # read from the second cycle after the burst (the first holds the edge), its middle 1.5 cycles in
         assert ch["baselineV"] == pytest.approx(0.005 * math.exp(-1.5 * spc / fs / 0.05), rel=0.05) and ch["baselineMs"] is not None
+
+
+def _hardly_squashed(burst_gain_db, mute_db, mute_ms, back_tau_ms=0.0, n=131072, noise=2e-6, seed=1):
+    """1 kHz at 48 kHz, 10 cycles on in every 1000, 20 dB down between; the burst squashed by -burst_gain_db, and the
+    quiet tone after it down mute_db for mute_ms, then coming back with back_tau_ms."""
+    spc, on, period, down = 48, 10, 1000, 20.0
+    k = np.arange(n + period * spc)
+    cyc = (k // spc) % period
+    t_after = ((k % (period * spc)) - on * spc) / 48000 * 1000.0
+    env = np.where(cyc < on, 10 ** (burst_gain_db / 20), 10 ** (-down / 20))
+    quiet = cyc >= on
+    g = np.ones(len(k))
+    g[quiet & (t_after < mute_ms)] = 10 ** (mute_db / 20)
+    if back_tau_ms > 0:
+        rec = quiet & (t_after >= mute_ms)
+        g[rec] = 10 ** (mute_db * np.exp(-(t_after[rec] - mute_ms) / back_tau_ms) / 20)
+    x = 0.4472 * env * g * np.sin(2 * np.pi * k / spc) + np.random.default_rng(seed).normal(0, noise, len(k))
+    x = x[:n]
+    return RV.analyse({"L": x[None, :], "R": x[None, :]}, 48000, 1000.0, on, period, down, "LR")
+
+
+def test_a_quiet_tone_slow_to_return_is_timed_though_the_burst_is_hardly_squashed():
+    # muted 40 dB for 150 ms after an untouched burst: it read 'Not overloaded ... the quiet tone is there at once'
+    r = _hardly_squashed(0.0, -40.0, 150.0)
+    assert r["slowReturn"] is True and r["overloaded"] is False and "there at once" not in r["text"]
+    assert "150 ms" in r["text"] and "-40.0 dB" in r["text"] and "isn't squashed" in r["text"]
+    for kw, ms in ((dict(burst_gain_db=-0.3, mute_db=-20.0, mute_ms=40.0), "40 ms"),
+                   (dict(burst_gain_db=-0.4, mute_db=-12.0, mute_ms=5.0, back_tau_ms=80.0), "203 ms")):
+        r = _hardly_squashed(**kw)
+        assert r["slowReturn"] is True and r["overloaded"] is False and "there at once" not in r["text"], r["text"]
+        assert ms in r["text"] and "hardly squashed" in r["text"]
+    # a clean device: there at once, as before
+    r = _hardly_squashed(0.0, 0.0, 0.0)
+    assert r["slowReturn"] is False and r["overloaded"] is False and "there at once" in r["text"]
