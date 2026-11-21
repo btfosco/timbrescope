@@ -14,7 +14,7 @@ N = 16384
 F_TYPED = 40.0
 
 
-def sweep(noise_of_level, f=40.0, levels=range(-40, 1, 5), avg=4, h3=-80.0):
+def sweep(noise_of_level, f=40.0, levels=range(-40, 1, 5), avg=4, h3=-80.0, range_of_level=lambda lv: 0):
     """A level sweep's raw record: each step the tone (bin-centred), its third harmonic, and white noise whose level
     the function gives against the step's level."""
     fb = round(f / (FS / N)) * FS / N
@@ -25,7 +25,7 @@ def sweep(noise_of_level, f=40.0, levels=range(-40, 1, 5), avg=4, h3=-80.0):
         a = math.sqrt(2) * 10 ** (lv / 20)
         x = a * np.sin(2 * np.pi * fb * t) + a * 10 ** (h3 / 20) * np.sin(2 * np.pi * 3 * fb * t)
         x = x + rng.normal(0, 10 ** (noise_of_level(lv) / 20), len(t))
-        steps.append(SW.Step(set_value=float(lv), freq_hz=fb, level_dbv=float(lv), input_range=0, output_range=None, readings={},
+        steps.append(SW.Step(set_value=float(lv), freq_hz=fb, level_dbv=float(lv), input_range=range_of_level(lv), output_range=None, readings={},
                              raw=(x, x, 0), n=N, averages=avg))
     # meta f is the frequency as typed, each step's its own as played (bin-centred), as acquire_tvl records them
     return E._stepped_raw("tvl", FS, SW.SweepResult("level", steps), {"f": float(F_TYPED), "channels": "LR", "drive": None}), fb
@@ -98,3 +98,28 @@ def test_a_band_keeps_its_noise_with_a_low_tone_s_harmonics_taken_out(avg):
             on[fc].append(10 ** (b[k] / 10))
     for fc in on:
         assert 10 * math.log10(np.mean(on[fc]) / np.mean(off[fc])) == pytest.approx(0.0, abs=0.3 if avg == 1 else 0.2)
+
+
+def test_a_sweep_across_input_ranges_keeps_the_spread_but_judges_nothing_against_chance():
+    """window2-3: Auto moved up a range near the top, and the analyzer's own floor moved about 6 dB with it. The noise that
+    moved is the analyzer's, not the device's: the spread stays as data, but no 'over chance' figure is given, and the check
+    leads with what happened (the run line shows its first clause)."""
+    # the floor steps 6 dB with the range, as the analyzer's does
+    raw, fb = sweep(lambda lv: -100.0 + (6.0 if lv > -10 else 0.0), range_of_level=lambda lv: 6 if lv > -10 else 0)
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"freq": fb, "from": -40, "to": 0, "step": 5, "fft": N, "avg": 4}})
+    r = E.analyse_tvl(raw, s)
+    nm = r["noiseMod"]
+    assert nm["ranges"] == [0, 6] and nm["rangesChanged"] is True
+    w = nm["L"]["worst"]
+    assert w["db"] == pytest.approx(6.0, abs=1.2) and w["excessDb"] is None and w["judged"] is False
+    chk = [k for k in r["checks"] if "input range changed" in k["text"]]
+    assert len(chk) == 1 and chk[0]["text"].startswith("The input range changed over the sweep (+0, +6 dBV): ")
+    from app import readings
+    rows = readings.readings_rows("tvl", r)
+    excess = next(row for row in rows if "more than chance" in row[0])
+    why = next(row for row in rows if "isn't judged" in row[0])
+    assert excess[1:] == ["—", "—"] and why[1].startswith("the input range changed (+0, +6 dBV)")
+    # one range: judged as before
+    raw, fb = sweep(lambda lv: -100.0)
+    nm = E.analyse_tvl(raw, s)["noiseMod"]
+    assert nm["rangesChanged"] is False and nm["L"]["worst"]["excessDb"] is not None and "judged" not in nm["L"]["worst"]

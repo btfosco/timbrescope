@@ -405,7 +405,9 @@
     };
     M.title = 'Noise modulation';
     M.hint = 'dBV in each third octave against frequency, the tone and its harmonics left out · one curve a step, fainter for quieter';
-    M.chip = 'Levels ' + m(Math.min.apply(null, nm.levels), 1) + ' to ' + m(Math.max.apply(null, nm.levels), 1) + ' dBV · ' + nm.levels.length + ' steps';
+    M.chip = 'Levels ' + m(Math.min.apply(null, nm.levels), 1) + ' to ' + m(Math.max.apply(null, nm.levels), 1) + ' dBV · ' + nm.levels.length + ' steps'
+      // the analyzer's own floor moved with the range, about 6 dB a range: the bands' movement isn't the device's alone
+      + (nm.rangesChanged ? ' · input range changed: the analyzer’s floor moved with it' : '');
     return M;
   }
 
@@ -2202,7 +2204,16 @@
     if (page === 'maxout' && v === 'Burst waveform') return 'The burst waveform needs the Burst mode: choose it under Search and press Run.';
     if (page === 'zout' && QA.S.results.zout && QA.S.results.zout.results && QA.S.results.zout.results.side === 'input' && ['Into a loudspeaker', 'Damping factor'].indexOf((QA.settings().zout || {}).show) >= 0) return 'This view needs an output impedance: the run on show measured the input’s. Impedance, Phase and R and X show it.';
     if (page === 'zout' && (QA.settings().zout || {}).show === 'Into a loudspeaker') return (QA.settings().zout.spk === 'Imported' && !QA.settings().speaker) ? 'This needs your loudspeaker’s impedance, and none has been imported: import a file or use an Impedance run, under Readings.' : 'This needs a loudspeaker chosen under Readings (Response into a loudspeaker): it is worked out from this run, nothing is played.';
-    if (QA.isThd(page) && v === 'Spectrogram') return QA.S.live && QA.S.live.measurement === page ? (QA.S.live.stopped ? 'The spectrogram of a block is worked out for runs, not for live mode’s view: press Run, or Keep and then Run.' : 'The spectrogram of a block is worked out for runs: stop Live and press Run.') : 'The spectrogram needs a run whose block holds two frames or more: press Run (a larger FFT size, or a shorter Spectrogram frame under Analysis).';
+    if (QA.isThd(page) && v === 'Spectrogram') {
+      if (QA.S.live && QA.S.live.measurement === page) return QA.S.live.stopped ? 'The spectrogram of a block is worked out for runs, not for live mode’s view: press Run, or Keep.' : 'The spectrogram of a block is worked out for runs, not for live mode’s updates: press Keep, or stop Live and press Run.';
+      // the block's frames, from the run itself (sample rate over bin width): the size is blamed only when it is the cause
+      const R = QA.S.results[page] && QA.S.results[page].results;
+      const sp = R && R.graph && R.graph.spectrum;
+      const frames = sp && sp.binHz && R.fs ? Math.round(R.fs / sp.binHz) : null;
+      const frame = +((QA.settings()[page] || {}).sgFrame) || 2048;
+      if (frames != null && frames >= 2 * frame) return 'The spectrogram of a block was not worked out for this run: press Run.';
+      return 'The spectrogram needs a run whose block holds two frames or more: press Run (a larger FFT size, or a shorter Spectrogram frame under Analysis).';
+    }
     if (QA.isThd(page) && v === 'Transfer') return 'The transfer curve needs a tone whose frequency the app knows: play one from the generator, or type the fundamental under Analysis.';
     if (page === 'gen' && v === 'Recovery') return 'Recovery needs a burst with a quieter tone between bursts, and a block that holds at least two burst periods (a larger FFT size, or fewer cycles in the period).';
     if (page === 'fr' && (v === 'Nyquist' || v === 'Nichols')) return v + ' has nothing to draw for this run. Press Run.';

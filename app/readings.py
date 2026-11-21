@@ -708,6 +708,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                     x = ((ch.get(c) or {}).get(key) or {}).get(stat)
                     return _fmt(None if x is None else x * scale, dp, unit if stat not in ("span", "step") or unit != "dBV" else "dB")
                 rows.append([f"{label}, {what}", v("L"), v("R")])
+            if key == "thd":                        # the readings with nothing above the floor, left out of the figures above
+                rows.append(["THD, readings below the floor"] + [str(((ch.get(c) or {}).get(key) or {}).get("belowFloor", 0))
+                                                                 if (ch.get(c) or {}).get(key) else "—" for c in "LR"])
     elif m == "maxout":
         tgt = f"{r['target']:g} % {r['metric']}"
 
@@ -780,11 +783,11 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if not v:
                 return "—"
             # a reading to the places it carries (whole dB near its floor); every bound in whole dB, rounded up
-            if v.get("db") is not None and v.get("nearFloor"):
-                # the largest of readings near their floor: a bound at its upper edge (xtalk.analyse), no one tone
-                k = v.get("counted") or 1
-                return ("< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (near the floor: "
-                        + (f"the largest of {k} readings, each" if k > 1 else "one reading,") + " within about ±2 dB)")
+            if v.get("db") is not None and (v.get("noneClear") or v.get("nearFloor")):
+                # the largest of readings none of which stands clear of the rest: a bound at its upper edge
+                # (xtalk.analyse), no one tone
+                from . import xtalk as XT
+                return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (" + XT.none_clear_words(v) + ")"
             if v.get("db") is not None and v.get("bound"):
                 return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (a bound: nothing counted stands over it)"
             if v.get("db") is not None:
@@ -801,11 +804,12 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             rows.append([label + ", L→R / R→L", x("LR", key), x("RL", key)])
         def worst_at(d):
             w = (D.get(d) or {}).get("worst") or {}
-            # near the floor the largest reading's tone is only where the noise added: no one tone is named
-            return None if w.get("nearFloor") else w.get("hz")
+            # where no one reading stands clear, the largest reading's tone is only where the noise added: none is named
+            return None if (w.get("noneClear") or w.get("nearFloor")) else w.get("hz")
         for c, d in (("L", "LR"), ("R", "RL")):
             _keep(rows, "  worst at", c, worst_at(d))
         rows.append(["  worst at"] + [("near the floor, no one tone" if ((D.get(d) or {}).get("worst") or {}).get("nearFloor")
+                                       else "no one tone stands clear" if ((D.get(d) or {}).get("worst") or {}).get("noneClear")
                                        else _cell(worst_at(d), 0, "Hz")) for d in ("LR", "RL")])
     elif m == "imd":
         def worst_imd():
@@ -1041,6 +1045,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         rows.append(["  what chance alone would move it (99 in 100 sweeps stay under)"] + [(f"{nm[c]['worst']['chanceDb']:.2f} dB" if nm.get(c) and nm[c].get("worst") else "—") for c in "LR"])
         rows.append(["  what chance allows the worst of the bands counted"] + [(f"{nm[c]['worst']['chanceWorstDb']:.2f} dB" if nm.get(c) and nm[c].get("worst") and nm[c]["worst"].get("chanceWorstDb") is not None else "—") for c in "LR"])
         rows.append(["  the worst band over that: the modulation that is more than chance"] + [(f"{nm[c]['worst']['excessDb']:+.2f} dB" if nm.get(c) and nm[c].get("worst") and nm[c]["worst"].get("excessDb") is not None else "—") for c in "LR"])
+        if nm.get("rangesChanged"):
+            # the analyzer's own floor stepped with the range, about 6 dB a range: the spread isn't the device's alone
+            why = "the input range changed (" + ", ".join(f"{r:+d}" for r in nm.get("ranges") or []) + " dBV): the analyzer's floor moved with it"
+            rows.append(["  why that isn't judged"] + [why if nm.get(c) and nm[c].get("worst") else "—" for c in "LR"])
         rows.append(["  bands counted from"] + [(_hz(nm[c]["from"]) if nm.get(c) and nm[c].get("from") else "—") for c in "LR"])
     if m == "tvl":
         from .dynamics import text as dyn_text

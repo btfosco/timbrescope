@@ -241,7 +241,9 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
     (_reaches). A channel outside the curve anywhere it was graded fails; one inside it everywhere graded passes only
     when whole, else its pass is None (not read in full: the run never measured the rest of the curve). The curve's
     pass: False when a channel fails, else None when one isn't whole, else True. A response's curve (fr) also gives each channel `used`, the largest share of the tolerance about the
-    reference it uses (tolerance_used), and `usedAt`, where; null where no point is measured as a tolerance."""
+    reference it uses (tolerance_used), and `usedAt`, where; null where no point is measured as a tolerance. A stepped
+    sweep is graded at its steps' set frequencies, and gives each channel and the curve `ungraded`: the set frequencies
+    inside the curve's span with no THD+N figure there (a dash), not graded and so not covered by a pass."""
     chans = {}
     played = results.get("channelsPlayed") or "LR"
     if m == "fr":
@@ -269,6 +271,13 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
             if pts:
                 series[c] = (np.array([p[0] for p in pts], dtype=float), np.array([p[1] for p in pts], dtype=float))
     c_from, c_to = curve["points"][0][0], curve["points"][-1][0]
+    ungraded = {}
+    if m != "fr":
+        # a step set inside the curve's span with no THD+N figure there (a dash: too few bins up, or nothing read) is not
+        # graded, and said so, so a pass is never read as covering it
+        for c in series:
+            ungraded[c] = sorted({_set_hz(st) for st in steps if (st.get(c) or {}).get("thdn") is None
+                                  and c_from * 0.999 <= _set_hz(st) <= c_to * 1.001})
     for c, (f, y) in series.items():
         lo, hi = curve_at(curve["points"], f, 1), curve_at(curve["points"], f, 2)
         room = np.fmin(np.where(np.isnan(lo), np.inf, y - lo), np.where(np.isnan(hi), np.inf, hi - y))
@@ -286,11 +295,16 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
             used, at = tolerance_used(f, y, lo, hi)
             chans[c]["used"] = None if used is None else E.num(float(used), 3)
             chans[c]["usedAt"] = None if at is None else E.num(float(at), 2)
+        else:
+            chans[c]["ungraded"] = [E.num(h, 4) for h in ungraded.get(c, [])]
     if not chans:
         return None
     passes = [ch["pass"] for ch in chans.values()]
-    return {"name": curve["name"], "pass": False if False in passes else (None if None in passes else True), "channels": chans,
-            "from": c_from, "to": c_to, "whole": all(ch["whole"] for ch in chans.values())}
+    out = {"name": curve["name"], "pass": False if False in passes else (None if None in passes else True), "channels": chans,
+           "from": c_from, "to": c_to, "whole": all(ch["whole"] for ch in chans.values())}
+    if m != "fr":
+        out["ungraded"] = sorted({h for ch in chans.values() for h in ch["ungraded"]})
+    return out
 
 
 def _set_hz(st: dict) -> float:

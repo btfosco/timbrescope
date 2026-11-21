@@ -112,6 +112,14 @@ def band_of(g: dict, fs: int) -> Tuple[float, float]:
     return float(lo), float(hi)
 
 
+def band_has_bins(g: dict, fs: int, n: int) -> None:
+    """A Custom band holding no bin centre at the run's own FFT size and rate (a kept run analysed with today's band)
+    is refused in the words the setting is refused in, rather than read from nothing."""
+    words = ST.empty_band_words(g, fs, n)
+    if words:
+        raise MeasureError(words[0].upper() + words[1:] + ".")
+
+
 def band_checks(g: dict, fs: int) -> List[dict]:
     """A band asked for beyond what the sample rate captures is cut there: said, with the rate that reaches it."""
     b = g.get("band", "20-20k")
@@ -737,7 +745,7 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
                         round(M.noise_rel_sd(sp.window, SPUR_BLOCK, m_avg), 6))
     ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(gate))]
     if f0:
-        hs = np.arange(1, int(top / f0) + 1) * f0
+        hs = np.arange(1, max(1, int(top / f0)) + 1) * f0     # the fundamental always, above 0.45 x the rate too
         near = np.min(np.abs(sp.f[ks][:, None] - hs[None, :]), axis=1) <= (lobe + 2) * bin_hz if len(ks) else np.array([], bool)
         ks = ks[~near] if len(ks) else ks
     ks = sorted(ks, key=lambda i: -amp[i])[:SPUR_COUNT]
@@ -998,21 +1006,30 @@ def notch_hz(fs: int, n: int, win: str) -> float:
     return max(10.0, (M._LOBE.get(win, 2) + 1) * fs / n)
 
 
-def hum_checks(f0: Optional[float], mains: float, notch: float = HUM_HIDE_HZ, harm: float = HUM_HARM_HZ) -> List[dict]:
+def hum_checks(f0: Optional[float], mains: float, notch: float = HUM_HIDE_HZ, harm: float = HUM_HARM_HZ,
+               top: Optional[float] = None) -> List[dict]:
     """A tone on the mains or one of its first multiples hides any hum there inside THD+N's notch, and THD+N reads low;
     a harmonic of the tone on one reads the hum as distortion. "Stay well away from the 50 Hz, 100 Hz, and 150 Hz
     area" (Metzler, Audio Measurement Handbook, p.25). `notch`: the run's own notch half-width (notch_hz: 17.6 Hz at
-    48 kHz on 8k, 35 at 96 kHz; a fixed 12 Hz missed those), `harm`: how near a harmonic reads a line (two bins)."""
+    48 kHz on 8k, 35 at 96 kHz; a fixed 12 Hz missed those), `harm`: how near a harmonic reads a line (two bins),
+    `top`: the highest frequency the run reads (0.45 x the rate), when known. The frequency suggested instead is 20 Hz or
+    more and under `top`; where the notch is so wide that none within 75 Hz is clear of every multiple (FFT 4096 at
+    48 kHz, or 8192 with the wide windows), the check says so and that a larger FFT narrows the notch."""
     if not f0:
         return []
     out = []
     n = mains_hit(f0, mains, notch)
     if n:
-        clear = next(f for f in (f0 + d * s for d in range(15, 80, 5) for s in (1, -1)) if mains_hit(f, mains, notch) is None
-                     and all(mains_hit(k * f, mains, harm) is None for k in (2, 3)))
+        clear = next((f for f in (f0 + d * s for d in range(15, 80, 5) for s in (1, -1))
+                      if f >= 20.0 and (top is None or f < top)
+                      # every multiple, not the nearest alone: a notch wider than half the mains reaches past the next one
+                      and all(abs(f - m * mains) > notch for m in range(1, HUM_ORDERS + 1))
+                      and all(mains_hit(k * f, mains, harm) is None for k in (2, 3))), None)
         out.append({"level": "warn", "text": f"The tone at {f0:.4g} Hz sits on the mains" + ("" if n == 1 else f"' {_ordinal(n)} multiple")
                                              + f" ({n * mains:g} Hz): any hum there is taken out with the tone, and THD+N reads low. "
-                                             f"{clear:.4g} Hz would count it."})
+                                             + (f"{clear:.4g} Hz would count it." if clear is not None else
+                                                f"No frequency within 75 Hz is clear of the mains' multiples at this FFT size "
+                                                f"(the notch is {notch:.3g} Hz either side of the tone): a larger FFT narrows it.")})
     hits = [(k, mains_hit(k * f0, mains, harm)) for k in (2, 3)]
     hits = [(k, m) for k, m in hits if m]
     if hits and not n:
@@ -1203,16 +1220,22 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
                 out.append({"level": "warn", "text": f"{which(odd_n, 'third')} the band's top, {W.hz(reach)}: THD counts it there, THD+N leaves it out, "
                                                      "so THD+N there shows even-order distortion only."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
-    no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and (st[c].get("harmonicsUnread") or (
-        st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c])) for c in played))
+    def unread(st, c):
+        return st.get(c) and (st[c].get("harmonicsUnread") or (
+            st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c]))
+    low = [st for st in steps if st["f"] < 1000 and any(unread(st, c) for c in played)]
+    no_thd = len(low)
+    # two causes (as analyse_thd's own check says): H2's lobe overlaps the tone's, and THD+N can't be read either; or
+    # the harmonics' lobes fill the bins between them, and THD+N still reads. THD+N is named only where a step lacks it
+    what = "THD, THD+N or SNR" if any(st[c].get("thdn") is None for st in low for c in played if unread(st, c)) else "THD or SNR"
     if no_thd and level_sweep:
         f = steps[0]["f"]
         out.append({"level": "warn", "text": f"The {W.hz(f)} tone is too few FFT bins up to tell harmonics from it, so "
                                              + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have")
-                                             + " THD, THD+N or SNR: a larger FFT size per step reads them."})
+                                             + f" {what}: a larger FFT size per step reads them."})
     elif no_thd:
         out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too few FFT bins up to tell harmonics from the "
-                                             f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no THD, THD+N or SNR: a larger FFT per step, or "
+                                             f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no {what}: a larger FFT per step, or "
                                              "an adaptive size, fixes that."})
     return out
 
@@ -2615,6 +2638,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
+    band_has_bins(g, fs, int(raw.arrays["L"].shape[1]))
+    if g["fund"] == "Typed" and float(g["fundHz"]) >= fs / 2:
+        raise MeasureError(f"The fundamental typed, {W.hz(float(g['fundHz']))}, is above what this run captures "
+                           f"(half its {W.hz(fs)} rate): type one below {W.hz(0.95 * fs / 2)}.")
     wt = weighting_of(g, s)
     maxh = {"H5": 5, "H10": 10}.get(g["harm"])
     harm_hi = hi if g["harm"] == "Band" else None      # H5 / H10: as far as the analyzer captures, not just the band
@@ -2845,7 +2872,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": f"A peak the first look missed clipped the input; the reading was taken again "
                                               f"{meta['reranged']} range{'s' if meta['reranged'] > 1 else ''} up, on +{meta['input_range']} dBV."})
     if tone:
-        checks += hum_checks(meta.get("f"), float(s["noise"]["mains"]), notch_hz(fs, int(raw.arrays["L"].shape[1]), win), 2.0 * fs / raw.arrays["L"].shape[1])
+        checks += hum_checks(meta.get("f"), float(s["noise"]["mains"]), notch_hz(fs, int(raw.arrays["L"].shape[1]), win), 2.0 * fs / raw.arrays["L"].shape[1], 0.45 * fs)
     checks += other_mains_check(chans, mains_seen, float(s["noise"]["mains"]), f0, lo, hi, wt)
     checks += band_checks(g, fs)
     checks += out_of_band_checks(chans)
@@ -2931,8 +2958,12 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                 f"model. {how}".rstrip()})
     unread = [c for c in "LR" if chans[c].get("harmonicsUnread")]
     if unread:
-        checks.append({"level": "warn", "text": f"The tone ({float(f0):.3g} Hz) is so few FFT bins up that its second harmonic's lobe overlaps its "
-                                                "own: THD, THD+N and SNR can't be read. A larger FFT reads them."})
+        # two causes: H2's lobe overlaps the tone's (THD+N can't be read either: any notch takes part of H2), or the
+        # harmonics' lobes fill the bins between them, leaving no floor to read any of them against (THD+N still reads)
+        what = "THD, THD+N and SNR" if any(chans[c].get("thdn") is None for c in unread) else "THD and SNR"
+        checks.append({"level": "warn", "text": f"The tone ({float(f0):.3g} Hz) is so few FFT bins up that its harmonics can't be told apart: "
+                                                "its second harmonic's lobe overlaps its own, or its harmonics' lobes fill the bins between "
+                                                f"them. {what} can't be read. A larger FFT reads them."})
     release_s = None
     if "rlL" in raw.arrays:
         # the attenuator's release, timed: how long after leaving the +42 dBV range the tone read right on this range
@@ -2981,9 +3012,12 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                               float(g.get("trigV", 0.0)), g.get("trigCh", "L")),
                       "transfer": transfer_graph(first, f0, fs) if (tone or meta.get("f")) and f0 else None,
                       "envelope": envelope_graph({c: raw.arrays[c][newest] for c in "LR"}, fs, f0),
-                      # short FFTs through the first block; not in live mode, where every block would carry it
-                      "spectrogram": None if meta.get("live") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
-            "summary": "No signal found" if no_signal else W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR" if c in shown) + " dB"
+                      # short FFTs through the first block; not for live mode's streaming updates, where every block
+                      # would carry it (a run kept from live has its own)
+                      "spectrogram": None if meta.get("streaming") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
+            # a clipped input: every figure is the analyzer's clipped input, its gain and level only lower bounds, so the
+            # summary (the run list, the film strip, the log, a recipe's step) gives none of them as the device's
+            "summary": "The input clipped: no reading of the device's" if meta.get("overloaded") else "No signal found" if no_signal else W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR" if c in shown) + " dB"
                                + (" · gain " + " / ".join(W.fixed(chans[c].get("gain"), 1, signed=True) for c in "LR" if c in shown) + " dB"
                                   if (s.get("session") or {}).get("dut") == "device" and any(chans[c].get("gain") is not None for c in "LR") else "")),
             "checks": checks}
@@ -3902,6 +3936,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     fs = raw.fs
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
+    band_has_bins(g, fs, int(raw.arrays["L"].shape[1]))
     wt = weighting_of(g, s)
     sps, chans, hums = {}, {}, {}
     short = []                                             # channels whose record was too short for the quasi-peak meter
@@ -4040,7 +4075,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                   + snr_ref_words(float(g.get("snrRef") or 0.0), rated_dbv(s), rated_text(s)) + " · noise ")
                  if g.get("grade") == "S/N against the reference" else "Noise ")
                 + ({"Quasi-peak": "(quasi-peak) ", "Average": "(average) "}.get(g.get("detector"), "") if all(chans[c].get("detected") is not None for c in "LR") else "")
-                + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
+                + " / ".join("—" if (v := chans[c]['detected'] if chans[c].get('detected') is not None else chans[c].get('rms')) is None
+                             else f"{v:.1f}" for c in "LR") + " dBV"
                 + (", " + noise_input_text(s) if noise_input_text(s) else "")),
             "checks": mains_checks + ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
             + ([{"level": "warn", "text": f"The quasi-peak meter needs 2 s of continuous record and this run's longest holds "
@@ -5593,7 +5629,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                  None if stepped else {c: per[c].get("fitted") for c in played}, fs, 1000.0,
                                  {c: v for c, v in unheard.items() if not (c == "R" and ref_missing)})    # the reference's own check says it
     if ref_missing:                                   # first: every reading below is of something else than was asked
-        checks.insert(0, {"level": "bad", "text": f"Reference: Right input, but {ref_why}: L over R can't be formed, so the readings are of L against the generator"
+        checks.insert(0, {"level": "bad", "text": f"L over R can't be formed: Reference is Right input, but {ref_why}, so the readings are of L against the generator"
                                                   + (" and the loop's margins aren't given" if g.get("loop") == "On" else "") + "."
                                                   + (" Is IN R on the device's input?" if ref_wiring else "")})
     checks += corrected.pop("calChecks", None) or []
@@ -6212,7 +6248,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(gain_c, 5),
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
-                      "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD, THD+N and SNR read nothing
+                      "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD and SNR read nothing (THD+N too where H2 overlaps the tone)
                       "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
@@ -6491,14 +6527,16 @@ def noise_modulation(raw: Raw, steps: List[dict], g: dict, played: str) -> Optio
     channel the spread of each band over the steps (highest less lowest, dB), what chance alone would spread it by
     (nm_chance: the 99th percentile of that spread for steady noise, from the band's sigma, 4.34 sqrt(kurtosis / bins)
     dB, the window's n sum w^4 / (sum w^2)^2 over the bins read), the band that spread most among those where chance
-    stays under NM_CHANCE_DB, and how far that beats what chance allows the worst of them all (excessDb). None for fewer
-    than two steps."""
+    stays under NM_CHANCE_DB, and how far that beats what chance allows the worst of them all (excessDb). Where the input
+    range changed over the steps (rangesChanged) the analyzer's own floor moved with it, so excessDb is None and the worst
+    band is marked judged false. None for fewer than two steps."""
     if len(steps) < 2:
         return None
     f0 = float(raw.meta.get("f") or 0.0)
     win = WINDOW_KEYS.get(g.get("win", "Hann"), "hann")
     out = {"f": list(NM_BANDS), "levels": [st["dbv"] for st in steps], "chanceDb": NM_CHANCE_DB,
            "ranges": sorted({int(st["inputRange"]) for st in steps if st.get("inputRange") is not None})}
+    out["rangesChanged"] = len(out["ranges"]) > 1
     kurt = _window_kurtosis(win)
     for c in "LR":
         if c not in played:
@@ -6529,6 +6567,10 @@ def noise_modulation(raw: Raw, steps: List[dict], g: dict, played: str) -> Optio
             _, chance_worst = nm_chance([sigma[b] if b in ok else None for b in range(len(NM_BANDS))], n_steps)
             worst = {"db": spread[w], "hz": NM_BANDS[w], "chanceDb": chance[w], "chanceWorstDb": chance_worst,
                      "excessDb": num(spread[w] - chance_worst, 2) if chance_worst is not None else None}
+            if out["rangesChanged"]:
+                # the analyzer's own floor stepped with the range, about 6 dB a range: the spread is no longer the device's
+                # alone, so it isn't judged against chance (the spread stays, as data)
+                worst["excessDb"], worst["judged"] = None, False
         out[c] = {"bands": rows, "spread": spread, "bins": bins, "chance": chance, "worst": worst,
                   "from": NM_BANDS[ok[0]] if ok else None}
     return out
@@ -6814,9 +6856,10 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                        "the step that stopped the sweep, the refining steps over the stop limit aside."})
     nm = noise_modulation(raw, steps, g, played)
     if nm and len(nm["ranges"]) > 1:
-        checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
-                       + " dBV), and the analyzer's own noise floor moves with it, about 6 dB a range: that reads as noise modulation. "
-                       "For this view, set Input range to the one the loudest step needs, for every step."})
+        checks.append({"level": "warn", "text": "The input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
+                       + " dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation, "
+                       "so the Noise modulation view's figure isn't judged against chance. For that view, set Input range to the one "
+                       "the loudest step needs, for every step."})
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
@@ -7139,6 +7182,30 @@ def imd_shown(results: dict, c: str) -> list:
     return [lo, hi] if lo is not None and hi is not None and hi - lo >= I.RANGE_DB else [lo]
 
 
+def xtalk_judged(results: dict, c: str, lim: float):
+    """(value, why, at_least) a Crosstalk channel is graded by against a limit of lim dB. A figure is graded as it reads.
+    A bound (the worst given as '<': an uncounted tone's, readings none of which stands clear of the rest, or under the
+    noise everywhere) proves a pass only where it is within the limit, and a fail only where the worst is already known
+    to be over it (worstAtLeast, the highest counted reading's lower 99.9 % edge: the value is then only what the worst
+    is at least); between the two the channel is not graded and `why` says so. A bound graded as a figure failed a flat
+    leak 5 dB under the limit in 40 runs of 40 (its upper edge, whole dB rounded up, straddled the limit)."""
+    r = ((results or {}).get("channels") or {}).get(c) or {}
+    v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
+    if v is None:
+        return None, None, False
+    if r.get("worst") is not None and not r.get("worstIsBound"):
+        return v, None, False
+    if v <= lim:
+        return v, None, False
+    lo = r.get("worstAtLeast")
+    if lo is not None and lo > lim:
+        return lo, None, True
+    way = {"L": "L→R", "R": "R→L"}.get(c, c)
+    return None, (f"{c}: the worst crosstalk {way} is only known to be under {math.ceil(v - 1e-9):.0f} dB"
+                  + (f" and at least {math.floor(lo * 10 + 1e-9) / 10:.1f} dB" if lo is not None else "")
+                  + f": whether it is under the {lim:g} dB limit can't be told, so {c} is not graded."), False
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -7154,9 +7221,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     rel_ref = meas == "fr" and results.get("reference") == "Right input"
     played = graded_channels(meas, results)
     vals = {}
-    unsure: Dict[str, str] = {}                       # IMD: channels whose range straddles the limit, with the words
+    unsure: Dict[str, str] = {}                       # IMD, Crosstalk: channels whose range straddles the limit, with the words
     shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
-    least: Dict[str, bool] = {}                       # IMD: channels whose value is a lower bound (imd_at_least)
+    least: Dict[str, bool] = {}                       # IMD, Crosstalk: channels whose value is a lower bound (imd_at_least, xtalk_judged)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -7183,7 +7250,11 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             elif v is not None:
                 shown[c] = imd_shown(results, c)
         elif meas == "xtalk":
-            v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
+            v, why, at_least = xtalk_judged(results, c, float(lim))
+            if why:
+                unsure[c] = why
+            if at_least:
+                least[c] = True                       # the worst is only known to be at least this (worstAtLeast)
         elif meas == "pop":
             v = abs(r["peakV"]) if r.get("peakV") is not None else None
         elif meas == "wf":

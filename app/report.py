@@ -239,7 +239,7 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
             "curveUsed": None if curve_used is None else round(curve_used, 3), "tight": tight, "marginalOff": off,
             "inMargin": [] if off or not passed else inside,
             "curveBy": None if tightest is None else round(float(tightest["by"]), 3), "curveAt": None if tightest is None else tightest.get("at"),
-            "curveCovered": covered,
+            "curveCovered": covered, "curveUngraded": list((curve or {}).get("ungraded") or []),
             "more": sum(1 for x in (verdict.get("more") or []) if x.get("ok") is not None),
             "morePassed": sum(1 for x in (verdict.get("more") or []) if x.get("ok"))}
 
@@ -1195,8 +1195,11 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
         by, near = ", ".join(near) + (f"; {kept}" if kept else ""), []
     passes = g["grade"] == "marginal" and by.startswith("by")
     by = (('passes ' + by) if passes else by) + "".join(f"; also {x}" for x in near)
+    # a step inside the limit curve's span with no THD+N figure was not graded: said, so a pass isn't read as covering it
+    ug = g.get("curveUngraded") or []
+    skip = f"  (limit curve not graded at {', '.join(W.hz(h) for h in ug)}: no THD+N reading there)" if ug else ""
     return W.minus(f"{g['runId']}  {what}  ·  {own}  ·  {word}{':' if by and not by.startswith(('by', 'passes by')) else ''} "
-                   f"{by}").rstrip() + (f" ({'; '.join(why)})" if why else "") + more
+                   f"{by}").rstrip() + (f" ({'; '.join(why)})" if why else "") + more + skip
 
 
 def _failed_words(what: str, g: dict) -> str:

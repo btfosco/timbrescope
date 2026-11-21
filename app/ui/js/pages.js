@@ -268,7 +268,14 @@
       parts.push('Repeat · ' + (pass ? 'pass ' + pass + ', ' : '') + 'not kept yet');
       parts.push(sess.dut === 'device' ? (sess.device || 'device') : sess.dut === 'jig' ? (sess.device || 'the part') + ' on the impedance jig' : 'loopback check');
     }
-    if ((run.flags || []).length) parts.push('suspect: ' + QA.lowerFirst(run.flags[0].text.replace(/(: |\. |\.$).*$/, '')));    // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case
+    if ((run.flags || []).length) {
+      // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A
+      // check that leads with its channel ('IN L: at 8000 Hz the gain had fallen ...') keeps the channel and the clause after
+      // it: cut at the tag, the line read 'suspect: IN L'
+      const t = run.flags[0].text, tag = /^IN [LR]: /.exec(t);
+      const clause = (x) => QA.lowerFirst(x.replace(/(: |\. |\.$).*$/, ''));
+      parts.push('suspect: ' + (tag ? tag[0].slice(0, -2) + ', ' + clause(t.slice(tag[0].length)) : clause(t)));
+    }
     if (run.wiring) parts.push(run.wiring);
     const rd = res.drive;
     const lvText = (dbv) => (rd ? rd.text + ' out (' + m(dbv, 2) + ' dBV in)' : m(dbv, 1) + ' dBV');
@@ -570,7 +577,9 @@
         + (cg ? ' · ' + ['L', 'R'].filter((c) => cg.channels[c]).map((c) => { const ch = cg.channels[c], cov = ch.covered;
           // a run that doesn't reach the curve's ends was held to part of it only: the part it covered, and not read in full
           return c + (ch.pass === null && cov ? ' covered ' + esc(QA.hzShort(cov.from)) + ' to ' + esc(QA.hzShort(cov.to)) + ' of ' + esc(QA.hzShort(cg.from)) + ' to ' + esc(QA.hzShort(cg.to)) + ',' : '')
-            + (ch.by >= 0 ? ' inside by ' + m(ch.by, 2) : ' outside by ' + m(-ch.by, 2)) + ' dB at ' + esc(QA.hzShort(ch.at)); }).join(' · ') : '');
+            + (ch.by >= 0 ? ' inside by ' + m(ch.by, 2) : ' outside by ' + m(-ch.by, 2)) + ' dB at ' + esc(QA.hzShort(ch.at)); }).join(' · ')
+          // a step inside the curve's span with no THD+N figure wasn't graded: said, so a pass isn't read as covering it
+          + (cg.ungraded && cg.ungraded.length ? ' · not graded at ' + cg.ungraded.map((h) => esc(QA.hzShort(h))).join(', ') + ': no THD+N reading there' : '') : '');
       cv = `<div class="hrow" style="margin-top: 10px; gap: 10px"><b style="font-weight: 600">Limit curve</b>${QA.infoBtn('limit_curve', 'About limit curves')}<span class="num muted">${how}</span>${v && v.curve ? (v.curve.pass === null ? '<span class="muted">not read in full</span>' : `<span class="verdict ${v.curve.pass ? 'pass' : 'fail'}">${v.curve.pass ? 'PASS' : 'FAIL'}</span>`) : ''}<span class="grow"></span>`
         + `<button type="button" class="tool" data-act="curve-edit" title="The curve as a table of points, to type or change by hand">${curve ? 'Edit points' : 'Make one by hand'}</button><button type="button" class="tool" data-act="curve-import" title="A text file: Hz, lowest, highest on each line">Import…</button>${curve ? '<button type="button" class="tool" data-act="curve-remove">Remove</button>' : ''}</div>`;
       const ed = QA.S.ui.curveEdit && QA.S.ui.curveEdit.page === page ? QA.S.ui.curveEdit : null;

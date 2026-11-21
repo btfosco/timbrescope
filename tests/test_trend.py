@@ -152,3 +152,64 @@ def test_a_stream_that_passes_the_inputs_limit_ends_the_run_saying_why():
                                                      "the outputs were silenced.")
     assert len(peaks) == 2 and min(peaks) > 44.0, words           # 44.7 V steady; the step itself rings higher
     assert not qa.armed and qa.input_over is not None and qa._live is None and len(seen) < 10
+
+
+def _clean_run(every, seed, duration=60.0, **fake):
+    qa = bench(seed=seed, **fake)
+    s = ST.validate_patch(ST.defaults(), {"trend": {"signal": "Tone", "freq": 1000.0, "level": -10.0, "duration": duration,
+                                                    "every": every, "fft": 8192, "range": 6}})
+    return TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
+
+
+def test_an_intervals_thd_is_gated_for_all_its_blocks():
+    """time2-25: an interval's THD is the worst of its blocks, each read with the gate for one: on a straight cable a
+    reading every 10 s gave a THD figure 7 times in 7. The gate is now shared over the interval's blocks."""
+    for seed in (7, 8, 9):
+        r = _clean_run(10, seed)
+        L = r["channels"]["L"]["thd"]
+        assert all(v is None for v in r["graph"]["L"]["thd"]), seed          # no harmonic: no THD figure
+        assert L["belowFloor"] == r["points"] and L["max"] is None
+    # a reading every block keeps its gate at 0.1 % a reading
+    figures = readings = 0
+    for seed in (7, 8, 9):
+        r = _clean_run(0, seed, duration=20.0)
+        figures += sum(v is not None for v in r["graph"]["L"]["thd"])
+        readings += r["points"]
+        assert r["channels"]["L"]["thd"]["belowFloor"] + sum(v is not None for v in r["graph"]["L"]["thd"]) == r["points"]
+    assert figures <= 2 and readings > 300
+    # a real harmonic is still read, in every reading
+    r = _clean_run(10, 7, distortion=(0.0, 2.2e-3))
+    thd = r["graph"]["L"]["thd"]
+    each = _clean_run(0, 7, duration=3.0, distortion=(0.0, 2.2e-3))["graph"]["L"]["thd"]      # the same H3, block by block
+    assert all(v is not None for v in each) and -81 < np.mean(each) < -78
+    assert all(v is not None for v in thd) and np.allclose(thd, np.mean(each), atol=0.2), thd
+    assert r["channels"]["L"]["thd"]["belowFloor"] == 0
+
+
+def test_thd_with_nothing_above_the_floor_is_counted():
+    """time2-26: a reading with nothing above the floor was stored as NaN and never counted (belowFloor always 0)."""
+    fs, n = 48000, 8192
+    rng = np.random.default_rng(4)
+    f0 = 1001.953125
+    t = np.arange(n) / fs
+    cols = {c + k: [] for c in "LR" for k in TR.KEYS}
+    for i in range(12):
+        x = 0.3 * np.sin(2 * np.pi * f0 * t) + rng.normal(0, 3e-6, n)
+        if i % 12 in (0, 2, 5, 8, 11):                  # five readings with a real second harmonic at -80 dB
+            x = x + 3e-5 * np.sin(2 * np.pi * 2 * f0 * t)
+        r = TR._read(x, fs, f0, 20.0, 20000.0, "hann", "none")
+        for c in "LR":
+            for k in TR.KEYS:
+                cols[c + k].append(r[k])
+    assert sum(np.isneginf(cols["Lthd"])) == 7 and not np.isnan(cols["Lthd"]).any()
+    arrays = {"t": np.arange(12) * n / fs}
+    arrays.update({k: np.asarray(v, dtype=float) for k, v in cols.items()})
+    raw = E.Raw("trend", fs, arrays, {"signal": "Tone", "f": f0, "dbv": -10.0, "channels": "LR", "fft": n, "every": 0.0, "duration": 2.0,
+                                      "input_range": 6, "overloaded": 0, "cancelled": False, "band": [20.0, 20000.0], "weighting": "None",
+                                      "window": "Hann", "out_wiring": "x", "in_wiring": "x", "load_ohms": 0.0})
+    res = TR.analyse(raw, ST.defaults())
+    st = res["channels"]["L"]["thd"]
+    assert st["belowFloor"] == 7 and st["first"] == pytest.approx(-80.0, abs=0.2)
+    assert sum(v is not None for v in res["graph"]["L"]["thd"]) == 5          # the rest are None in the series (and the CSV)
+    rows = readings_rows("trend", res)
+    assert ["THD, readings below the floor", "7", "7"] in rows

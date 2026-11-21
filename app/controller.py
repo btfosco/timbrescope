@@ -711,12 +711,16 @@ class LiveBench:
                              "fft": len(blk.left), "avg": len(self.blocks), "block_starts": [b[2] for b in self.blocks],
                              "phase0": self.blocks[0][3], "out_wiring": blk.output_wiring, "in_wiring": blk.input_wiring,
                              "drive": self.drive, "load_ohms": E.load_ohms(self.settings),
+                             # the gain before IN L, IN R the driver divided the blocks by (set_bench), as a run's meta
+                             # carries it: without it a kept run said nothing sat before the inputs and judged near-clip
+                             # against the device-side level
+                             "ext_db": [float(x) for x in getattr(self.qa, "ext_db", None) or E.ext_db(self.settings)],
                              # a tone played as typed (Round to the FFT Off) falls between bins: read by resampling it, as a run is
                              "exact": bool(blk.tone_hz is not None and not getattr(session, "round_to_bin", True))}
                 try:
                     res = self.analyse(self.ctl.settings)
                 except Exception as e:
-                    self.error = f"analysis failed: {e}"
+                    self.error = f"analysis failed: {str(e) or type(e).__name__}"
                     self.ctl._bump()
                     continue
                 self.seq += 1
@@ -881,8 +885,11 @@ class LiveBench:
         return raw
 
     def analyse(self, settings: dict) -> dict:
-        """As a single run is analysed, the after-run checks included (the load's rating, the inputs' peak)."""
-        return E.ANALYSE[self.meas](self.raw(), settings)
+        """As a single run is analysed, the after-run checks included (the load's rating, the inputs' peak). A streaming
+        update: it skips the block spectrogram, which a kept run (live_keep analyses its own raw) works out."""
+        raw = self.raw()
+        raw.meta["streaming"] = True
+        return E.ANALYSE[self.meas](raw, settings)
 
     def apply(self, old: dict, new: dict) -> Optional[str]:
         """Apply a settings change while live. Returns why live had to stop, if it did."""
@@ -915,6 +922,10 @@ class LiveBench:
             self.session.set_tone(*tone1)
         if g0["range"] != g1["range"] and g1["range"] != "Auto" and self.session is not None:
             self.session.set_input_range(int(g1["range"]))
+        if g0.get("liveSettle") != g1.get("liveSettle") and self.session is not None:
+            # at once, as the help promises of live's settings (it reached the session only when the session was made);
+            # a session the probe makes later reads the latest settings itself
+            self.session.settle_s = float(g1.get("liveSettle", 0) or 0)
         self.settings = copy.deepcopy(new)
         if self.blocks:
             try:
@@ -1006,9 +1017,11 @@ class Controller:
                 self.session.log_later = self._save_log_soon
             except (KeyError, SessionUnreadable) as e:
                 self._log("project", f"Couldn't open {project}: {e}")
+        left = []                                      # what the project opened at launch carried that couldn't be used
         if self.session is not None:
             self.settings = self._no_384(self._merge_defaults(self.session.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = bool(demo)
+            left = self._left_out(self.session.data.get("settings") or {})   # logged, as when one is opened later
         self.qa: Optional[QA403] = None
         self.current: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
         self._stamps: Dict[str, int] = {}
@@ -1046,7 +1059,7 @@ class Controller:
         # has taken its place (_freeze_live)
         self.frozen: Optional[dict] = None
         self.idle = None
-        self.error: Optional[str] = None
+        self.error: Optional[str] = self._left_out_said(left)      # said in the window too, not only in the log
         self._connect_said: Optional[str] = None         # what the last Connect that failed said (kept across a project change)
         for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
             self.current[r["meas"]] = r["id"]
@@ -4793,13 +4806,18 @@ class Controller:
         last Level & distortion step (gainDb: dB, the mean of the channels played; gainTopDb: the channel with more,
         which a level set at the output is reached by). In a run at every level, the last one of any round: a Level &
         distortion step that doesn't follow the level runs in the first round only. `upto`: as round `upto` had it (its
-        own last one, else one of a round before it), for a step referred to that round's level after the rounds."""
+        own last one, else one of a round before it), for a step referred to that round's level after the rounds. A last
+        one whose input clipped gives none (gainClipped: True): a clipped tone reads less than the device gave, so its
+        gain is only a lower bound, and a level worked out from it would come out louder than meant."""
         out: dict = {}
         rows = job.results if upto is None else [r for r in job.results if int(r.get("pass", 0)) <= upto]
         for r in reversed(rows):
             if r.get("measurement") == "thd" and r.get("runId"):
                 try:
                     res = self.run_record(r["runId"])["results"]
+                    if res.get("overloaded") is True:
+                        out["gainClipped"] = True
+                        break
                     played = E.graded_channels("thd", res)     # an input the generator didn't play into reads no gain
                     gains = [ch["gain"] for c, ch in (res.get("channels") or {}).items() if c in played and ch and ch.get("gain") is not None]
                     if gains:
@@ -4967,13 +4985,15 @@ class Controller:
     def _gain_read(m: str, raw: E.Raw, results: dict) -> Optional[dict]:
         """The gain a run read, for _gain_so_far: {hz, gain} (the frequency it was read at; dB, the channel with more), from
         its probe where its level was set at the device's output, else from a Level & distortion run's own reading at its
-        tone; None where it read none."""
+        tone; None where it read none. A run whose input clipped reads no gain of its own (a clipped tone reads less than
+        the device gave: a lower bound, which would make a later level louder than meant); its probe, read on a range that
+        didn't clip, still does."""
         d = results.get("drive") or raw.meta.get("drive")
         if isinstance(d, dict) and isinstance(d.get("gainDb"), dict) and d.get("probeHz"):
             gains = [float(g) for g in d["gainDb"].values() if g is not None]
             if gains:
                 return {"hz": float(d["probeHz"]), "gain": max(gains)}
-        if m == "thd" and raw.meta.get("tone") and raw.meta.get("f"):
+        if m == "thd" and raw.meta.get("tone") and raw.meta.get("f") and results.get("overloaded") is not True:
             played = E.graded_channels("thd", results)
             gains = [float(ch["gain"]) for c, ch in (results.get("channels") or {}).items() if c in played and ch and ch.get("gain") is not None]
             if gains:
@@ -6652,7 +6672,7 @@ class Controller:
                 meas, raw = lv.meas, lv.raw()
                 raw.meta["analyzer"] = self.analyzer_record()
                 snap = copy.deepcopy(self.settings)
-                results = lv.analyse(snap)
+                results = E.ANALYSE[meas](raw, snap)   # as a run: the block spectrogram too (a streaming update skips it)
             elif lv is None and fz is not None:
                 meas, raw = fz["meas"], self._frozen_raw(fz)
                 snap = copy.deepcopy(fz["settings"])
@@ -7105,7 +7125,7 @@ class Controller:
             self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, rid))
         except Exception as e:
             self._results[m] = None
-            self.error = f"Couldn't analyse {rid} again: {e}"
+            self.error = f"Couldn't analyse {rid} again: {str(e) or type(e).__name__}"
 
     def _analysis_settings(self, m: str, rid: str) -> dict:
         """The run's own acquisition settings (its Project page too: the rated output, load and device it was made with,
@@ -7472,8 +7492,8 @@ class Controller:
     def _checked_extras(cls, src: dict) -> tuple:
         """What rides beside the settings (userWeighting, frCorrection, moreLimits) in a setup, a template or a project
         file, each passed through the same checks as PUT /weighting, PUT /fr/curve and the limit routes: ({key: value
-        checked, None where src has it as none}, [what was refused and why]). A key src doesn't carry as a dict is left
-        out of the first, so the caller keeps what it has."""
+        checked}, [what was refused and why]). A key src doesn't carry as a dict is left out of the first, so the caller
+        keeps what it has; one it carries as anything but a dict or null is refused, and said, with the rest."""
         out, refused = {}, []
         uw = src.get("userWeighting")
         if isinstance(uw, dict):
@@ -7482,6 +7502,8 @@ class Controller:
                                         "points": cls._weighting_points(uw.get("points"))}
             except ApiError as e:
                 refused.append(f"userWeighting: {e.message}")
+        elif uw is not None:                           # null is no curve; anything else not an object is refused and said
+            refused.append("userWeighting: {name?, points: [[Hz, dB], ...]}.")
         fc = src.get("frCorrection")
         if isinstance(fc, dict):
             new, ok = {}, True
@@ -7504,6 +7526,8 @@ class Controller:
                     refused.append(f"frCorrection.curve: {e.message}")
             if ok:
                 out["frCorrection"] = new
+        elif fc is not None:
+            refused.append("frCorrection: {cal?, curve?}.")
         ml = src.get("moreLimits")
         if isinstance(ml, dict):
             # each limit and each limit curve on its own: one that fails its check is left out and named, the others
@@ -7530,6 +7554,8 @@ class Controller:
                 out["moreLimits"] = kept
             else:
                 refused.append("limits on readings: {rules: [...], curves: {fr?, tvf?}}")
+        elif ml is not None:
+            refused.append("limits on readings: {rules: [...], curves: {fr?, tvf?}}")
         return out, refused
 
     @staticmethod
@@ -8171,9 +8197,7 @@ class Controller:
             demo = self.settings["analyzer"]["demo"]
             self.settings = self._no_384(self._merge_defaults(sess.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = demo
-            left = self._checked_extras(sess.data.get("settings") or {})[1]
-            for why in left:
-                self._log("project", f"Left out of the project's settings, as it couldn't be used: {why}")
+            left = self._left_out(sess.data.get("settings") or {})
         self.current = {m: None for m in ST.MEASUREMENTS}
         for r in sess.runs if sess else []:
             self.current[r["meas"]] = r["id"]
@@ -8190,9 +8214,24 @@ class Controller:
             self.error = None
         self._analyzer_follows(a_old)                  # first: connecting again at the project's rate clears the error
         if left and self.error is None:                # said in the window too, not only in the log
-            self.error = (f"Left out of this project's settings, as {'it' if len(left) == 1 else 'they'} couldn't be used: "
-                          + "; ".join(x.rstrip(".") for x in left) + ".")
+            self.error = self._left_out_said(left)
         self._bump()
+
+    def _left_out(self, saved: dict) -> list:
+        """What a project's settings carry beside the settings that _merge_defaults left out, as it failed its check:
+        each logged, at start-up as when a project is opened later. The reasons, for _left_out_said."""
+        left = self._checked_extras(saved)[1]
+        for why in left:
+            self._log("project", f"Left out of the project's settings, as it couldn't be used: {why}")
+        return left
+
+    @staticmethod
+    def _left_out_said(left: list) -> Optional[str]:
+        """The error line naming what _left_out found (None where nothing was left out)."""
+        if not left:
+            return None
+        return (f"Left out of this project's settings, as {'it' if len(left) == 1 else 'they'} couldn't be used: "
+                + "; ".join(x.rstrip(".") for x in left) + ".")
 
     def _error_is_analyzers(self) -> bool:
         """(the lock held) The error on show says why the analyzer isn't connected (a Connect that failed, or one lost
@@ -8284,10 +8323,20 @@ class Controller:
                 for k in (ml_in.get("curves") or {}):
                     if k not in ml_new["curves"] and k in (was.get("curves") or {}):
                         ml_new["curves"][k] = copy.deepcopy(was["curves"][k])
-                if len(ml_new["rules"]) != len(ml_in.get("rules") or []):
+                n_in, n_ok = len(ml_in.get("rules") or []), len(ml_new["rules"])
+                if n_ok != n_in:
                     ml_new["rules"] = copy.deepcopy(was.get("rules") or [])
-                    ignored.append("limits on readings: the setup's limits on readings were not applied, as one couldn't "
-                                   "be used: the ones in force stay")
+                    why = []
+                    if n_in > LM.MAX_RULES:
+                        # _checked_extras' "at most N are kept" holds where a project opens with its first N; here none
+                        # of the list is kept, so that line goes and this one says why
+                        cut = f"limits on readings: limits {LM.MAX_RULES + 1} to {n_in}: at most {LM.MAX_RULES} are kept"
+                        ignored = [x for x in ignored if x != cut]
+                        why.append(f"it holds {n_in}, more than the {LM.MAX_RULES} a list can")
+                    if n_ok < min(n_in, LM.MAX_RULES):  # one of those checked was refused (and is named above)
+                        why.append("one couldn't be used")
+                    ignored.append("limits on readings: the setup's limits on readings were not applied, as "
+                                   + " and ".join(why) + ": the ones in force stay")
             for k, v in checked.items():
                 self.settings[k] = v
             moved = {k for k in checked if checked[k] != extras.get(k)}

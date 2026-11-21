@@ -948,6 +948,33 @@ def _pct(p: float) -> str:
     return "under 0.1 %" if 0 < p < 0.1 else f"{p:.1g} %" if p < 1 else f"{min(p, 99.0) if p < 100 else 100:.0f} %"
 
 
+def _strokes_within(xs, ys, xl, yl, xlog: bool, ylog: bool) -> int:
+    """How many of a line's strokes (from one finite point to the next, straight as drawn on the axes' scales) pass
+    through the box xl × yl: a sparse run, a stepped sweep's, can cross a zoom between two points with none inside."""
+    def t(v, lim, log):
+        v, lo, hi = np.asarray(v, dtype=float), min(lim), max(lim)
+        if log:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                v = np.where(v > 0, np.log10(np.where(v > 0, v, 1.0)), np.nan)
+            lo, hi = (np.log10(lo) if lo > 0 else -np.inf), (np.log10(hi) if hi > 0 else -np.inf)
+        return v, lo, hi
+    x, x0, x1 = t(xs, xl, xlog)
+    y, y0, y1 = t(ys, yl, ylog)
+    if len(x) < 2:
+        return 0
+    ax_, ay_, bx, by = x[:-1], y[:-1], x[1:], y[1:]
+    ok = np.isfinite(ax_) & np.isfinite(ay_) & np.isfinite(bx) & np.isfinite(by)
+    lo_t, hi_t = np.zeros(len(ax_)), np.ones(len(ax_))      # Liang–Barsky: the part of each stroke within the box
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for p, q in ((-(bx - ax_), ax_ - x0), (bx - ax_, x1 - ax_), (-(by - ay_), ay_ - y0), (by - ay_, y1 - ay_)):
+            par = p == 0
+            ok &= ~(par & (q < 0))
+            r = np.where(par, 0.0, q / np.where(par, 1.0, p))
+            lo_t = np.where(~par & (p < 0), np.maximum(lo_t, r), lo_t)
+            hi_t = np.where(~par & (p > 0), np.minimum(hi_t, r), hi_t)
+    return int((ok & (lo_t <= hi_t)).sum())
+
+
 def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str], theme: str,
                   main: Optional[dict] = None, own: Optional[tuple] = None) -> list:
     """Earlier runs laid on the graph just drawn: [(label, results)], at most four. Each is drawn off-screen as the
@@ -988,7 +1015,7 @@ def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str
             if ky is None or ax2.get_yscale() != ax.get_yscale():
                 out.append((label, False, f"in {ax2.get_ylabel() or 'no unit'} where this graph is in {ax.get_ylabel() or 'no unit'}"))
                 continue
-            first, mine, n_in, n_all, j_in, j_across = True, [], 0, 0, 0, 0
+            first, mine, n_in, n_all, j_in, j_across, strokes = True, [], 0, 0, 0, 0, 0
             for ln in ax2.lines:
                 lab = str(ln.get_label() or "")
                 if lab.startswith("_") or lab == "stimulus, scaled":
@@ -1012,12 +1039,14 @@ def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str
                     j_ac = fin & (xs >= min(jx)) & (xs <= max(jx))
                     j_across += int(j_ac.sum())
                     j_in += int((j_ac & (ys >= min(jy)) & (ys <= max(jy))).sum())
+                    strokes += _strokes_within(xs, ys, xl, yl, ax.get_xscale() == "log", ax.get_yscale() == "log")
             if first:
                 out.append((label, False, "this view has no lines to lay on"))
-            elif n_all and (n_in < 2 or j_in < j_across / 2):
-                for ln in mine:                        # a few strokes of it at most: nothing to read, so not laid on
+            elif n_all and (not strokes or j_in < j_across / 2):
+                for ln in mine:                        # not a stroke of it within the scales drawn, or most off them
                     ln.remove()
-                out.append((label, False, "none of it falls within this graph's scales" if not n_in else
+                out.append((label, False, "none of it falls within this graph's scales" if not n_in and not strokes else
+                            "only its line between two points crosses this graph's scales" if not n_in else
                             f"only {_pct(100.0 * n_in / n_all)} of it falls within this graph's scales"))
             else:
                 out.append((label, True, f"cut at this graph's edges, {_pct(100.0 * (n_all - n_in) / n_all)} of it outside"

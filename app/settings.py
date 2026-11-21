@@ -835,6 +835,22 @@ def validate_patch(settings: dict, patch: dict, rate: Optional[int] = None) -> d
 LEAKY_WINDOWS = ("Rectangle", "Bartlett", "Hamming", "Hann", "Flat top")   # their skirts read a tone between bins as noise
 
 
+def empty_band_words(g: dict, fs: float, n: Optional[int] = None) -> Optional[str]:
+    """A Custom band that holds no FFT bin centre at the group's FFT size (or `n`, a run's own) and the rate: the words
+    that refuse it (no reading can be taken from a band with nothing in it), else None."""
+    if g.get("band") != "Custom" or not g.get("lo", 0) < g.get("hi", 0):
+        return None
+    n = int(n or g.get("fft") or 0)
+    if n <= 0 or not fs:
+        return None
+    step = fs / n
+    lo, hi = float(g["lo"]), min(float(g["hi"]), fs / 2)
+    if math.ceil(lo / step - 1e-9) * step <= hi + 1e-9:
+        return None
+    return (f"the band {lo:g}–{float(g['hi']):g} Hz holds no FFT bin at {n} points ({step:.3g} Hz apart): "
+            "widen it or choose a larger FFT")
+
+
 def check_consistency(s: dict, rate: Optional[int] = None) -> None:
     if s["analyzer"]["rate"] == 384000 and s["analyzer"].get("capture384") != "On":
         raise SettingsError("analyzer", "rate", "384 kHz is capture only and off until 384 kHz capture is turned on (analyzer.capture384)")
@@ -847,6 +863,12 @@ def check_consistency(s: dict, rate: Optional[int] = None) -> None:
                                               "phase in every block, and averaging the blocks in time would cancel it")
     if s["thd"]["wave"] == "Sine" and s["thd"]["freq"] >= nyq * 0.95:
         raise SettingsError("thd", "freq", f"below {nyq * 0.95:g} Hz at this sample rate")
+    if s["thd"]["fund"] == "Typed" and s["thd"]["fundHz"] >= nyq * 0.95:
+        raise SettingsError("thd", "fundHz", f"below {nyq * 0.95:g} Hz at this sample rate")
+    for g in ("thd", "noise"):
+        words = empty_band_words(s[g], 2 * nyq)
+        if words:
+            raise SettingsError(g, "lo", words)
     gn = s["gen"]
     if gn["signal"] not in ("White noise", "Pink noise", "File") and gn["freq"] >= nyq * 0.9:
         raise SettingsError("gen", "freq", f"below {nyq * 0.9:g} Hz at this sample rate")

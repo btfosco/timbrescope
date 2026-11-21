@@ -815,6 +815,9 @@ def _resolve(value: Any, settings: dict, prior: Optional[dict], unit: Optional[s
             gain = (prior or {}).get("gainDb")
             if gain is None:
                 if "else" not in fg:
+                    if (prior or {}).get("gainClipped"):
+                        raise RecipeError("this step needs the device's gain, and the Level & distortion step before it clipped "
+                                          "the analyzer's input: its gain is only a lower bound, so it isn't known")
                     raise RecipeError("this step needs the device's gain from a Level & distortion step before it")
                 return _resolve(fg["else"], settings, prior, unit, label)
             return round(20 * math.log10(float(_resolve(fg["mv"], settings, prior, "mV")) / 1000.0) + float(gain), 3)

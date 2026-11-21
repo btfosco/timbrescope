@@ -421,6 +421,16 @@ def _up(v: float) -> str:
     return "0" if t == "-0" else t
 
 
+def none_clear_words(w: dict) -> str:
+    """The words beside a worst given as a bound because no one reading stands clear of the rest (noneClear): near the
+    floor, each reading scatters about +/-2 dB; higher, by the worst reading's own spread."""
+    k = w.get("counted") or 1
+    most = f"the largest of {k} readings, each" if k > 1 else "one reading,"
+    if w.get("nearFloor") or w.get("spread") is None:
+        return f"near the floor: {most} within about ±2 dB"
+    return f"no one tone stands clear: {most} within about ±{w['spread']:.1f} dB"
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     out: Dict[str, dict] = {}
@@ -535,17 +545,40 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # the worst: the worse of the worst counted reading and the highest uncounted bound, and which it is
         wi = int(np.argmax([v if v is not None else -999 for v in db])) if vals else None
         bi = int(np.argmax([b if (v is None and b is not None) else -999 for v, b in zip(db, bound)])) if unc else None
-        near = None                                    # tone by tone: the worst counted reading's 99.9 % upper edge, near its floor
-        if wi is not None and not swept and dps[wi] == 0:
-            # it stands under PRECISE_DB over its floor, where each reading scatters about +/-2 dB: the largest of them is
-            # the truth plus the largest noise excursion (on a flat leak 12 dB over the floor, 1.5 dB high, at a frequency
-            # that is only where the noise added). It is given as a bound at its upper 99.9 % edge, whole dB rounded up:
-            # the lobe's noise at most need (one test) x the floor, added in amplitude (no tone stood over it in 1 in 1000)
-            fc, pd, pv, nv = readings[wi][:4]
-            q = _need(floor_bins(fc, fs, raw.arrays[drv + vic].shape[1]), 1)
-            near = float(math.ceil(M.db_power((math.sqrt(pv) + math.sqrt(q * nv)) ** 2 / pd) - 1e-9))
+        near = None                                    # tone by tone: the counted readings' 99.9 % upper edge, where no one stands clear
+        least = None                                   # what the worst is at least: the highest counted reading's lower edge
+        spread = None                                  # the worst reading's own 95 % scatter, dB
+        if wi is not None and not swept:
+            m = raw.arrays[drv + vic].shape[1]
+            cnt = [i for i, v in enumerate(db) if v is not None]
+
+            def edge(i, tests, sign):
+                """Tone i's reading with the lobe's noise at its 99.9 % point (need for `tests` tones) added (sign +1)
+                or taken off (-1) in amplitude, dB re its driven tone (None where taking it off leaves nothing)."""
+                fc, pd, pv, nv = readings[i][:4]
+                a = math.sqrt(pv) + sign * math.sqrt(_need(floor_bins(fc, fs, m), tests) * nv)
+                return M.db_power(a * a / pd) if a > 0 else None
+            up1 = {i: edge(i, 1, 1) for i in cnt}
+            upn = {i: edge(i, len(cnt), 1) for i in cnt}
+            lon = {i: edge(i, len(cnt), -1) for i in cnt}
+            least = max((x for x in lon.values() if x is not None), default=None)
+            pv, nv = readings[wi][2:4]
+            # the worst reading's own 95 % scatter: the lobe's noise in phase with the leak, 1.96 sd, in amplitude
+            spread = 20 * math.log10(1 + 1.96 * math.sqrt(nv / (2 * pv))) if pv > 0 else math.inf
+            # the worst stands clear where its lower edge is over every other reading's upper edge (all the tones at once:
+            # noise alone breaks that once in 1000 runs): no other tone can be the worst
+            alone = lon[wi] is not None and all(upn[j] < lon[wi] for j in cnt if j != wi)
+            if dps[wi] == 0 or (not alone and spread >= 0.05):
+                # the largest of readings that each scatter (about +/-2 dB under PRECISE_DB over their floor) is the leak
+                # plus the largest noise excursion: on a flat leak 12 dB over the floor 1.5 dB high, 15 dB over 1.2 dB,
+                # 20 dB over 0.6 dB, at a frequency that is only where the noise added. Given as a bound: the highest of
+                # the readings' upper 99.9 % edges (each the lobe's noise at most need (one test) x the floor, added in
+                # amplitude), whole dB rounded up. A worst that stands clear of the rest, or whose own 95 % scatter is
+                # under what it is printed to (0.05 dB, about 47 dB over its floor), is no such maximum: given as it reads
+                near = float(math.ceil(max(up1.values()) - 1e-9))
         if near is not None and (bi is None or near >= bound[bi]):
-            worst = {"hz": f[wi], "db": near, "bound": True, "nearFloor": True, "reading": db[wi], "counted": len(vals)}
+            worst = {"hz": f[wi], "db": near, "bound": True, "noneClear": True, "nearFloor": dps[wi] == 0,
+                     "spread": E.num(math.ceil(spread * 10 - 1e-9) / 10, 1), "reading": db[wi], "counted": len(vals)}
         elif wi is not None and near is None and (bi is None or db[wi] >= bound[bi]):
             worst = {"hz": f[wi], "db": db[wi], "bound": False, "dp": dps[wi]}
         elif wi is not None or ((lone_f or hummed or off) and bi is not None):
@@ -562,7 +595,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             if f[i] in unheard:
                 return None                            # its driven input held no tone: not read
             return {"hz": f[i], "db": None, "floor": bound[i], "bound": True}
+        if swept:
+            least = max(vals) if vals else None         # a band's reading is no maximum of scattered tones: as it reads
         out[drv + vic] = {"f": f, "db": db, "floor": floor, "bound": bound, "driven": levels,
+                          # the least the worst can be: the highest counted reading's lower 99.9 % edge (all the tones at
+                          # once), a band's own reading by sweep; None with nothing counted
+                          "worstAtLeast": E.num(least, 2) if least is not None else None,
                           "dp": dps,                   # per tone, the places its reading is printed to (None: not counted)
                           "at1k": at(1000.0), "at10k": at(10000.0), "at20k": at(20000.0),
                           # tone by tone: the series' first and last tones, named by the result's ends
@@ -616,7 +654,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     f"nothing is said of {way} there."})
     for d in unread:
         # the direction's worst and highest bound would be over what was read, not the band: neither is given
-        out[d]["worst"], out[d]["boundMax"] = None, None
+        out[d]["worst"], out[d]["boundMax"], out[d]["worstAtLeast"] = None, None, None
     lone = sum(len(out[d]["lone"]) for d in ("LR", "RL"))
     if lone:
         checks.append({"level": "warn", "text": f"{lone} band{'s' if lone > 1 else ''} stood over the floor with no neighbour that did: given "
@@ -650,11 +688,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         hz = float(f"{w['hz']:.3g}")                               # 20.5 Hz is said in hertz, 12.6 kHz in kilohertz
         where = f"{hz / 1000:g} kHz" if hz >= 1000 else f"{hz:g} Hz"
         # a bound in whole dB, rounded up (outward); a reading to the places it carries
-        if w.get("nearFloor"):
-            # the largest of readings near the floor: a bound at its upper edge, and no one tone named
-            k = w.get("counted") or 1
-            return (f"< {_up(w['db'])} dB (near the floor: "
-                    + (f"the largest of {k} readings, each" if k > 1 else "one reading,") + " within about ±2 dB)")
+        if w.get("noneClear") or w.get("nearFloor"):
+            # the largest of readings none of which stands clear of the rest: a bound at its upper edge, no one tone named
+            return f"< {_up(w['db'])} dB ({none_clear_words(w)})"
         return (f"< {_up(w['db'])} dB at {where} (a bound: nothing counted stands over it)" if w["bound"]
                 else f"{w['db']:.{w.get('dp', 1)}f} dB at {where}")
     def under(d):
@@ -668,6 +704,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": E.W.minus(
             f"R→L: the level set at the device's output, {dr.get('text', '')}, was not reached on the right output: it read "
             f"{dr.get('achievedDbv'):+.2f} dBV, {abs(dr['shortDb']):.2f} dB {'short' if dr['shortDb'] > 0 else 'over'}.")})
+    lims = s.get("limits") or {}
+    if lims.get("on") and lims.get("xtalk") is not None:
+        # a bound that straddles the limit settles nothing: the verdict leaves that channel ungraded
+        # (engine.xtalk_judged), and says why here
+        for c, d in (("L", "LR"), ("R", "RL")):
+            if d in unread:
+                continue
+            w = out[d]["worst"]
+            why = E.xtalk_judged({"channels": {c: {"worst": (w or {}).get("db"), "worstIsBound": bool((w or {}).get("bound")),
+                                                   "under": under(d), "worstAtLeast": out[d]["worstAtLeast"]}}},
+                                 c, float(lims["xtalk"]))[1]
+            if why:
+                checks.append({"level": "warn", "text": why})
     checks += E.proof_checks(meta, meas="xtalk")
     return {"meas": "xtalk", "fs": fs, "method": "Sweep" if swept else "Stepped", "restS": meta.get("restS"),
             "level": meta["dbv"], "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None,
@@ -684,5 +733,5 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # counted, the crosstalk is below the highest bound
             # (a direction whose driven input held no tone, or by sweep none above 100 Hz, is not graded: None both)
             "channels": {c: {"worst": (out[d]["worst"] or {}).get("db"), "worstIsBound": bool((out[d]["worst"] or {}).get("bound")),
-                             "under": under(d)}
+                             "under": under(d), "worstAtLeast": out[d]["worstAtLeast"]}
                          for c, d in (("L", "LR"), ("R", "RL"))}}

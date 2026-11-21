@@ -1,5 +1,6 @@
 import copy
 import math
+import re
 
 import numpy as np
 import pytest
@@ -1771,3 +1772,116 @@ def test_thd_states_how_far_it_counts_and_what_lies_past_the_table():
     assert all(h["dbc"] is None for h in L["harmonics"])                 # the table's H2 to H20 hold none of it
     r10 = E.analyse_thd(raw, ST.validate_patch(cfg(thd={"level": 0.0, "fft": 32768, "harm": "Band", "freq": 100}), {"thd": {"harm": "H10"}}))
     assert r10["channels"]["L"]["thdTop"] == 10 and r10["channels"]["L"]["thdAboveListed"] is None
+
+
+def test_hum_check_on_a_wide_notch_says_none_is_clear_and_suggests_no_tone_under_20_hz():
+    """tones2-4: a tone on the mains with the notch at half the mains' spacing or more (FFT 4096 with a 100 Hz tone)
+    raised StopIteration, and the run failed; a 46.9 Hz tone was told 11.88 Hz (or 6.88 Hz) would count the hum."""
+    out = E.hum_checks(100.0, 60.0, 35.2, 2 * 48000 / 4096)
+    assert len(out) == 1 and "No frequency within 75 Hz is clear" in out[0]["text"] and "larger FFT" in out[0]["text"]
+    for mains in (50.0, 60.0):
+        for n in (4096, 8192, 16384, 32768):
+            for win in ("hann", "blackmanharris", "flattop"):
+                for c in E.hum_checks(46.875, mains, E.notch_hz(48000, n, win), 2 * 48000 / n, 0.45 * 48000):
+                    m = re.search(r"([\d.]+) Hz would count it", c["text"])
+                    if m:
+                        f = float(m.group(1))
+                        assert f >= 20.0 and all(abs(f - k * mains) > E.notch_hz(48000, n, win) for k in range(1, 7))
+
+
+def _hum_qa(hum, seed):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed, hum=hum)
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    return q
+
+
+def test_a_tone_above_0_45_of_the_rate_with_hum_at_the_inputs_runs():
+    """tones2-5: a tone of 22 kHz at 48 kHz (the Frequency setting allows up to 22.8 kHz) left no harmonic to take out of
+    the spurs, and any hum line standing clear failed the run with 'zero-size array to reduction operation minimum'."""
+    for seed in (1, 2, 3):
+        raw, r = run(_hum_qa([(60.0, 10e-6)], seed), "thd", cfg(thd={"fft": 32768, "freq": 22000.0, "level": -6.0, "range": 6, "xtalk": "Off"}))
+        assert r["tone"]["hz"] == pytest.approx(22000.0, abs=3)
+        assert all(sp["hz"] < 0.45 * 48000 for c in "LR" for sp in r["channels"][c].get("spurs") or [])
+
+
+def _thd_record(fs, fft, f0=1000.0):
+    rng = np.random.default_rng(1)
+    t = np.arange(fft) / fs
+    f0 = round(f0 * fft / fs) * fs / fft
+    x = [(0.5 * math.sqrt(2) * np.sin(2 * np.pi * f0 * t) + rng.normal(0, 1e-6, fft)).reshape(1, fft).astype(np.float32) for _ in "LR"]
+    meta = {"tone": True, "f": f0, "dbv": 20 * math.log10(0.5), "channels": "LR", "fft": fft, "avg": 1, "out_wiring": "balanced",
+            "in_wiring": "balanced", "exact": False, "drive": None, "load_ohms": 0.0, "ext_db": [0.0, 0.0], "input_range": 6,
+            "output_range": 8, "overloaded": False, "block_starts": [0]}
+    return E.Raw("thd", fs, {"L": x[0], "R": x[1]}, meta)
+
+
+def _today(rate=48000, **groups):
+    """Settings as a kept run is analysed with today's analysis settings: not checked against the run's own rate or size."""
+    s = cfg(thd={"xtalk": "Off"})
+    s["analyzer"]["rate"] = rate
+    for g, kv in groups.items():
+        s[g].update(kv)
+    return s
+
+
+def test_a_typed_fundamental_near_or_past_nyquist_and_an_empty_band_say_why():
+    """tones2-5, tones2-25: a Typed fundamental at 22 kHz or 23.99 kHz (48 kHz) or 90 kHz (192 kHz) failed in spurs(); at
+    30 kHz (48 kHz) it indexed past the spectrum; a Custom band 100-120 Hz at FFT 1024 (bins 46.9 Hz apart) failed with
+    argmax of an empty sequence (Level & distortion) or formatting None (Noise & hum). The first now read; the others are
+    refused in words."""
+    raw = _thd_record(48000, 32768)
+    for f in (22000.0, 23990.0):
+        assert E.analyse_thd(raw, _today(thd={"fft": 32768, "fund": "Typed", "fundHz": f}))["summary"]
+    assert E.analyse_thd(_thd_record(192000, 32768), _today(192000, thd={"fft": 32768, "fund": "Typed", "fundHz": 90000.0}))["summary"]
+    with pytest.raises(E.MeasureError, match="above what this run captures"):
+        E.analyse_thd(raw, _today(thd={"fft": 32768, "fund": "Typed", "fundHz": 30000.0}))
+    with pytest.raises(E.MeasureError, match="holds no FFT bin at 1024 points"):
+        E.analyse_thd(_thd_record(48000, 1024), _today(thd={"fft": 1024, "band": "Custom", "lo": 100.0, "hi": 120.0}))
+    rng = np.random.default_rng(2)
+    nz = {c: rng.normal(0, 1e-6, (4, 1024)).astype(np.float32) for c in "LR"}
+    nraw = E.Raw("noise", 48000, nz, {"input_range": 0, "fft": 1024, "avg": 4, "overloaded": False, "block_starts": [i * 1024 for i in range(4)],
+                                      "block_segments": [0] * 4, "in_wiring": "balanced", "load_ohms": 0.0})
+    with pytest.raises(E.MeasureError, match="holds no FFT bin at 1024 points"):
+        E.analyse_noise(nraw, _today(noise={"fft": 1024, "avg": 4, "band": "Custom", "lo": 100.0, "hi": 120.0}))
+    assert E.analyse_noise(nraw, _today(noise={"fft": 1024, "avg": 4, "band": "Custom", "lo": 100.0, "hi": 150.0}))["summary"]
+
+
+def test_noise_alone_and_the_noise_share_leave_out_every_harmonic_in_the_band():
+    """A clip's odd harmonics to H19 at 1 kHz, noise -116.7 dBV: with Harmonics counted H10 or H5, 'Noise alone' read
+    -79.4 / -72.4 dBV and the noise 1 % / 5 % of THD+N, as H11 to H19 counted as noise. The noise reads -116.7 dBV."""
+    fs, fft = 48000, 131072
+    f0 = round(1000 * fft / fs) * fs / fft
+    t = np.arange(fft) / fs
+    x = np.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3)
+    for h in range(3, 20, 2):
+        x = x + np.sqrt(2) * 10 ** ((-60.0 - 40 * math.log10(h / 3)) / 20) * np.sin(2 * np.pi * h * f0 * t + 0.2 * h)
+    rng = np.random.default_rng(3)
+    sd = 10 ** (-116.7 / 20) * math.sqrt((fs / 2) / 19980.0)
+    blocks = {c: (x + rng.normal(0.0, sd, fft)).reshape(1, fft).astype(np.float32) for c in "LR"}
+    meta = {"tone": True, "f": f0, "dbv": 0.0, "channels": "LR", "fft": fft, "avg": 1, "out_wiring": "balanced",
+            "in_wiring": "balanced", "exact": False, "drive": None, "load_ohms": 0.0, "ext_db": [0.0, 0.0], "input_range": 6,
+            "output_range": 8, "overloaded": False, "block_starts": [0]}
+    raw = E.Raw("thd", fs, blocks, meta)
+    for harm in ("H10", "H5"):
+        L = E.analyse_thd(raw, cfg(thd={"fft": fft, "harm": harm, "xtalk": "Off"}))["channels"]["L"]
+        assert L["snr"] == pytest.approx(116.7, abs=0.5) and L["noiseLevel"] == pytest.approx(-116.7, abs=0.5), harm
+        assert L["made"]["share"]["noise"] < 0.02, harm
+
+
+def test_a_sweep_whose_harmonics_are_crowded_keeps_thd_n_and_its_check_doesnt_deny_it(qa):
+    """A tone a few bins up through a wide window: the harmonics' lobes fill the bins between them, so THD and SNR can't
+    be read, but THD+N still is. The sweep's check said 'no step has THD, THD+N or SNR' beside steps that showed a THD+N
+    figure and a summary that quoted the worst. It names THD+N only where a step lacks it."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(tvl={"freq": 11 * 48000 / 8192, "from": -30.0, "to": -10.0, "step": 10.0, "floor": "Off", "fft": 8192, "win": "Kaiser 14"})
+    raw, r = run(q, "tvl", s)
+    assert all(st["L"]["thdn"] is not None and st["L"]["thd"] is None and st["L"].get("harmonicsUnread") for st in r["steps"]), r["steps"]
+    said = [c["text"] for c in r["checks"]]
+    assert any("so no step has THD or SNR: a larger FFT size per step reads them." in t for t in said), said
+    assert not any("THD+N or SNR" in t for t in said), said
+    q.close()

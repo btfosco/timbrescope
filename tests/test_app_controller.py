@@ -4002,6 +4002,49 @@ def test_a_project_at_another_rate_still_says_in_the_window_what_was_left_out(ct
     assert ".." not in err and ".;" not in err and err.endswith(".")
 
 
+def test_a_damaged_project_opened_at_start_up_says_what_was_left_out(tmp_path):
+    """api-05-b6-2: the project opened at start-up (Controller(project=...), as openLastAtStart opens it) dropped a
+    weighting curve and a limit that failed their checks with no log line and nothing in the window."""
+    import json as _json
+    store = Store(tmp_path / "data", config_dir=tmp_path / "cfg")
+    c = Controller(store, demo=True, fake_realtime=False)
+    c.new_project("Damaged")
+    path = c.session.path
+    c.close_project()
+    c.shutdown()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["userWeighting"] = {"name": "Mine", "points": [[20, float("nan")], [1000, 0], [20000, -10]]}
+    data["settings"]["moreLimits"] = {"rules": [{"meas": "thd", "reading": "THD", "channel": "LR", "max": "lots"}],
+                                      "curves": {}}
+    f.write_text(_json.dumps(data))
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, project=str(path))
+    try:
+        assert c.session is not None and c.settings.get("userWeighting") is None
+        said = [e["text"] for e in c.log() if e["text"].startswith("Left out of the project's settings")]
+        assert any("userWeighting" in t for t in said) and any("Limit 1" in t for t in said)
+        err = c.state()["error"]
+        assert err and err.startswith("Left out of this project's settings, as they couldn't be used: ")
+        assert "userWeighting" in err and "Limit 1" in err
+    finally:
+        c.shutdown()
+
+
+def test_a_setup_s_curve_or_limits_that_are_not_an_object_are_listed_as_ignored(ctl):
+    """api-05-b6-3: a setup whose frCorrection, userWeighting or moreLimits was neither an object nor null (5, a bare
+    list of points) was left out in silence: 200 with ignored [] said it had all been taken."""
+    for key, value, said in (("frCorrection", 5, "frCorrection: "),
+                             ("userWeighting", [[20, 0], [20000, 0]], "userWeighting: "),
+                             ("moreLimits", [], "limits on readings: ")):
+        su = ctl.setup()
+        su[key] = value
+        r = ctl.apply_setup(su)
+        assert any(x.startswith(said) for x in r["ignored"]), (key, r["ignored"])
+    su = ctl.setup()
+    su["userWeighting"] = su["frCorrection"] = su["moreLimits"] = None     # null: no curve, left alone in silence
+    assert ctl.apply_setup(su)["ignored"] == []
+
+
 def test_a_setup_s_refused_limit_or_limit_curve_leaves_the_one_in_force(ctl):
     """api-f02-b7-1: a setup whose limit curve, or one of its limits on readings, failed its check took the one in force
     with it: frequency response runs were then graded against no curve, and a setup whose only limit was refused left
@@ -4030,6 +4073,28 @@ def test_a_setup_s_refused_limit_or_limit_curve_leaves_the_one_in_force(ctl):
     su["moreLimits"] = {"rules": [good1], "curves": {}}
     assert ctl.apply_setup(su)["ignored"] == []
     assert len(ctl.settings["moreLimits"]["rules"]) == 1 and ctl.settings["moreLimits"]["curves"] == {}
+
+
+def test_a_setup_with_too_many_limits_on_readings_says_none_were_kept(ctl):
+    """api-f04-b8-1: a setup with 61 good limits on readings was told 'limits 61 to 61: at most 60 are kept' and 'as one
+    couldn't be used', though none was applied (the list in force stays) and none failed its check."""
+    good1 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -200.0}
+    good2 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": -400.0}
+    g3 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": 0.0}
+    bad = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": 5, "max": 1}
+    ctl.set_limit_rules([good1, good2])
+    su = ctl.setup()
+    su["moreLimits"] = {"rules": [g3] * 61, "curves": {}}
+    ign = [x for x in ctl.apply_setup(su)["ignored"] if x.startswith("limits on readings")]
+    assert ign == ["limits on readings: the setup's limits on readings were not applied, as it holds 61, more than "
+                   "the 60 a list can: the ones in force stay"]
+    assert [(x["min"], x["max"]) for x in ctl.settings["moreLimits"]["rules"]] == [(None, -200.0), (-400.0, None)]
+    # too many and one of them refused: both reasons, the refused one named
+    su["moreLimits"] = {"rules": [g3, bad] + [g3] * 60, "curves": {}}
+    ign = [x for x in ctl.apply_setup(su)["ignored"] if x.startswith("limits on readings")]
+    assert not any("are kept" in x for x in ign) and any(x.startswith("limits on readings: Limit 2") for x in ign)
+    assert ign[-1].endswith("as it holds 62, more than the 60 a list can and one couldn't be used: the ones in force stay")
+    assert len(ctl.settings["moreLimits"]["rules"]) == 2
 
 
 def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
@@ -4536,5 +4601,98 @@ def test_a_step_that_stops_on_a_fail_stops_where_it_couldnt_be_graded(tmp_path, 
                                        "to stop at a step that fails.")
         j = run("Carries on", None)
         assert [r["name"] for r in j["results"]] == ["First", "Louder"] and j["results"][0]["verdict"] is None
+    finally:
+        c.shutdown()
+
+
+@pytest.mark.parametrize("fft,win", [(4096, "Hann"), (8192, "Blackman-Harris")])
+def test_a_low_tone_on_a_short_fft_runs_and_keeps_its_results_under_a_wide_window(tmp_path, fft, win):
+    """tones2-4: a 100 Hz tone at FFT 4096 (or 8192 with a wide window) failed with 'StopIteration' (the hum check found
+    no clear frequency to suggest); a good 8192 run lost its results when the window changed to Blackman-Harris."""
+    c = _on_loopback(tmp_path)
+    try:
+        c.patch_settings({"thd": {"fft": fft, "freq": 100.0, "win": win, "level": -6.0, "range": 6, "xtalk": "Off"}})
+        j = c.wait_job(c.run("thd")["id"], 60)
+        assert j["state"] == "done", j.get("error")
+        r = c.results("thd")["results"]
+        assert r is not None and any("larger FFT" in ch["text"] for ch in r["checks"])
+        if win == "Blackman-Harris":
+            c.patch_settings({"thd": {"win": "Hann"}})
+            assert c.wait_job(c.run("thd")["id"], 60)["state"] == "done"
+            c.patch_settings({"thd": {"win": "Blackman-Harris"}})                  # analysis: the run on show is read again
+            assert (c.results("thd")["results"] or {}).get("window") == "Blackman-Harris"
+    finally:
+        c.shutdown()
+
+
+def test_a_live_analysis_error_with_no_message_names_its_kind(ctl, monkeypatch):
+    """tones2-4: live showed 'analysis failed: ' with nothing after it for an exception with no message."""
+    from app import engine as E
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192}})
+    def boom(raw, s):
+        raise StopIteration()
+    monkeypatch.setitem(E.ANALYSE, "thd", boom)
+    ctl.live_start("thd")
+    assert _until(lambda: ctl.live is not None and ctl.live.error, 10)
+    assert ctl.live.error == "analysis failed: StopIteration"
+    ctl.live_stop()
+
+
+def test_a_clipped_level_and_distortion_step_hands_no_gain_on(tmp_path):
+    """gate-b16-n1: a 20 dB device clipping the +6 dBV range reads a gain of 14.4 dB (a clipped tone reads less than the
+    device gave: a lower bound). A step that carried on handed that gain to the steps after it as the job's gain
+    (job.gains, for a later step's fit; fromGain's output, which then came out lower than the device gives; a level
+    worked out from such a gain comes out louder than meant). A clipped run hands no gain on: a step needing one says
+    it isn't known."""
+    from qa403.fake import FakeAnalyzer
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
+    try:
+        c.new_project("Clip")
+        c.patch_settings({"analyzer": {"settle": 0.1}})
+        c.connect()
+        rid = c.save_recipe({"name": "Clips, then the SNR", "steps": [
+            {"meas": "thd", "name": "First", "settings": {"thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}}},
+            {"meas": "noise", "name": "SNR", "settings": {"noise": {"snrRef": {"fromGain": {"mv": 5}}}}}]})["id"]
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
+        j = c.run_recipe(rid, show=False)
+        for _ in range(20):
+            j = c.wait_job(j["id"], 120)
+            if j["state"] != "waiting":
+                break
+            c.continue_job(j["id"], by="the test")
+        assert c.run_record(j["results"][0]["runId"])["results"]["overloaded"] is True
+        assert c.jobs[j["id"]].gains == []                          # nothing read for a later step's fit (_gain_so_far)
+        assert [r["name"] for r in j["results"]] == ["First"], [r["name"] for r in j["results"]]     # the SNR step couldn't run
+        why = c.recipe_runs()[-1]["steps"][1]["why"]
+        assert "clipped the analyzer's input: its gain is only a lower bound, so it isn't known" in why, why
+    finally:
+        c.shutdown()
+
+
+def test_a_clipped_level_and_distortion_run_s_summary_gives_no_figure_of_the_device_s(tmp_path):
+    """gate-b16-n1: the summary of a run whose input clipped ('THD+N −11.4 / −11.4 dB · gain +14.4 dB' for a 20 dB device
+    on the +6 dBV range) gave the analyzer's clipped figures as the device's in the run list, the film strip, the log
+    and a recipe's step. It says the input clipped and gives none; an unclipped run keeps its figures."""
+    from qa403.fake import FakeAnalyzer
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
+    try:
+        c.new_project("Clip")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}})
+        c.connect()
+        confirm(c)
+        finish(c, c.run("thd"))
+        r = c.results("thd")
+        assert r["results"]["overloaded"] is True
+        assert r["results"]["summary"] == c.runs()[-1]["summary"] == "The input clipped: no reading of the device's"
+        assert [e["text"] for e in c.log() if e.get("run") == r["runId"] and e["kind"] == "run"] == [
+            "Level & distortion: The input clipped: no reading of the device's"]
+        c.patch_settings({"thd": {"range": 30}})
+        confirm(c)
+        finish(c, c.run("thd"))
+        r = c.results("thd")
+        assert r["results"]["overloaded"] is False and r["results"]["summary"].startswith("THD+N ")
     finally:
         c.shutdown()

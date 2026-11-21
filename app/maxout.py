@@ -1410,9 +1410,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     "noise): is that channel connected and working?"})
     reach = meta.get("reach_hz")
     if meta.get("skipped"):
-        checks.append({"level": "warn", "text": "Left out: " + ", ".join(f"{f:g} Hz" for f in meta["skipped"]) + f": the second harmonic lies beyond "
-                                                f"the reach of {metric} ({reach:g} Hz), so distortion there can't be seen. 96 or 192 kHz with the "
-                                                "20-30k or 20-80k band reaches it."})
+        checks.append({"level": "warn", "text": ", ".join(f"{f:g} Hz" for f in meta["skipped"]) + (" was" if len(meta["skipped"]) == 1 else " were")
+                                                + f" left out: the second harmonic lies beyond the reach of {metric} ({reach:g} Hz), so "
+                                                "distortion there can't be seen. 96 or 192 kHz with the 20-30k or 20-80k band reaches it."})
     if meta.get("blind_odd"):
         fo = meta["blind_odd"]
         checks.append({"level": "warn", "text": (f"At {fo[0]:g} Hz" if len(fo) == 1 else f"At {len(fo)} frequencies from {min(fo):g} Hz")
