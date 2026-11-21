@@ -2623,7 +2623,15 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # fall too slowly for the leakage to be taken off (THD+N read 46 dB high).
     window_between = between and fit["how"] == "Window"
     leaky = win in LEAKY_FOR_NOISE or (window_between and win in LEAKY_BETWEEN)
-    for c in "LR":
+    # A tone between bins read by Window, found as the strongest peak (or typed): the fundamental handed on is the bin's
+    # centre (or a parabola's guess), a fraction of a bin off, and the harmonics' frequencies, the spurs' exclusions and
+    # the phases with it (1001.953 Hz for a 1003.7 Hz tone at 8k). The leakage model refines the offset: the channel that
+    # carries the tone is read first and its refined frequency is the one used from there on. The analyzer's own tone
+    # (Round to the FFT Off) is where it was played.
+    refine_f0 = bool(window_between and f0 and not (g["fund"] == "Generator" and meta.get("f")))
+    k_f0 = int(round(float(f0 or 0.0) / sps["L"].bin_hz))
+    order = sorted("LR", key=lambda c: -float(sps[c].amp[max(k_f0 - 2, 0):k_f0 + 3].max())) if refine_f0 else list("LR")
+    for c in order:
         sp = sps[c]
         blocks = raw.arrays[c].astype(float)      # this channel's own (they were the right input's for both: the phases, the
         #                                           peaks and the wideband level of the left were read from the right)
@@ -2657,6 +2665,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                          tried=r.harmonics_tried)
         rn = (M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi, family=2, tried=rh.harmonics_tried, **tone_kw)
               if (sync or leaky) else r)
+        if refine_f0:
+            refine_f0 = False
+            if math.isfinite(r.fund_hz) and abs(r.fund_hz - f0) <= spt.bin_hz:
+                f0 = float(r.fund_hz)
         fund = r.fundamental_dbv
         misfit[c] = rn.leakage_misfit if rn.leakage_misfit is not None and abs(rn.leakage_misfit) > M.LEAK_MISFIT else None
         floors = dict(rh.harmonic_floors_dbc)

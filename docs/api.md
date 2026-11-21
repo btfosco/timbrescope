@@ -1694,11 +1694,15 @@ How these are worked out:
   over the run of bins either side of the tone where it stands ten times over the floor (at most a quarter octave each
   side; a gap narrower than the main lobe doesn't end the run, a stray bin further off never widens it) and the rest of
   it taken off the bins outside (the tone's offset read from the window's own shape, the phase of its mirror image at -f
-  fitted), and the harmonics are read from the spectrum less it. Per channel
+  fitted), and the harmonics are read from the spectrum less it. Each harmonic counted leaves its own skirt past its
+  lobe the same way: modelled at h times the refined frequency, scaled to what its lobe holds, and taken off with the
+  fundamental's (it was read as noise: SNR 53 dB for a true 110.7 with H2 at -20 dBc through Hann). Per channel
   `notchHz` is the notch's half-width used (Hz) and the top-level `notchNominalHz` the one stated (±10 Hz or the main
   lobe and a bin); where `notchHz` is wider, an ok check says how far and that anything within it (sidebands, hum beside
   the tone) is in neither THD+N nor SNR, the THD+N tile's foot adds the notch and the readings a `THD+N notch` row.
-  Per channel `leakageDbc` says how much was in the band (null when
+  `fundamentalHz` (and the harmonics' `hz`, the spurs, the out-of-band check and the phases) is the model's refined
+  frequency where the tone was found as the strongest peak or typed and read by Window, not the bin's centre (within
+  0.005 bin). Per channel `leakageDbc` says how much was in the band, the harmonics' skirts with the tone's (null when
   none), and a check warns when it comes within 10 dB of the THD+N or the SNR's noise. For a tone between bins, where
   the leakage taken off stands too far over what it leaves for the window's model to be trusted, or the model missed
   the bins it was fitted to (see `leakageOver`), THD+N or SNR (whichever) is null and `leakageOver` true, with a check
