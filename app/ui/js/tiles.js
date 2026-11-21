@@ -882,12 +882,23 @@
         tile('At −40 dBV (10 mV)', 'at40', at(-40)),
         dynTile(res),
         nmTile(res),
-        tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Against the gain where the sweep is cleanest, across all ' + steps.length + ' levels' + (C && C.L && C.L.departureAt !== undefined && C.L.departureAt !== null ? ' · the largest at ' + m(C.L.departureAt, 1) + ' dBV' : '') : ''),
+        tile('Gain, largest change', 'gainlvl', depRows(C, pl, true), res ? 'Against the gain where the sweep is cleanest, across all ' + steps.length + ' levels' : ''),
         tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.sweepTime('tvl', S, plan)))],
           [unsettledFoot(res), planFoot(res, S)].filter(Boolean).join(' · ')),
       ];
     },
   };
+
+  // A level sweep's largest gain change, per channel, to 0.01 dB (its steps read their gain to 0.1 dB, 95 %), each with
+  // its own level where `at` (by input level, not set at the output); a dash where every step's tone was in the noise
+  function depRows(C, pl, at) {
+    return ['L', 'R'].map((c) => {
+      const x = C && C[c] && pl.indexOf(c) >= 0 ? C[c] : null;
+      if (!x) return row(c, DASH, '', C && pl.indexOf(c) < 0 ? 'not playing' : '');
+      if (x.gainDeparture === null || x.gainDeparture === undefined) return row(c, DASH, '', x.departureLeftOut ? 'every step in the noise' : '');
+      return row(c, sg(x.gainDeparture, 2), 'dB', at && x.departureAt !== null && x.departureAt !== undefined ? 'at ' + m(x.departureAt, 1) + ' dBV' : '');
+    });
+  }
 
   // A level sweep set at the device's output: where THD+N rises through 1, 3 and 10 %, in watts or volts out.
   function tvlByOutput(res, S, v, settings, d) {
@@ -913,7 +924,7 @@
       tile('THD+N at ' + one, 'thdnone', lr((c) => [m(C[c].thdnAtOne, 1), C[c].thdnAtOne === null ? '' : 'dB'], (c) => (C[c].thdnAtOne === null ? 'outside the sweep' : QA.pct(C[c].thdnAtOne))), U === 'W' ? 'Into ' + (d.loadOhms || d.R) + ' Ω' : 'At the output'),
       tile('Worst THD+N', 'worst', lr((c) => [m(C[c].worstTopThdn, 1), 'dB'], (c) => QA.pct(C[c].worstTopThdn), v), res && res.stopReason === 'thdn' ? 'Short of the step that stopped the sweep' : (C && (C.L || C.R) && (C.L || C.R).worstTopWindow ? 'Over ' + (C.L || C.R).worstTopWindow : 'Every step'), { verdict: v }),
       tile('Largest output', 'maxout', lr((c) => parts(C[c].maxOut)), res && d.gainDb ? 'Gain at the probe ' + Object.keys(d.gainDb).map((c) => sg(d.gainDb[c], 2)).join(' / ') + ' dB' : ''),
-      tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 3) : DASH, 'dB', '')), res ? 'Against the gain where the sweep is cleanest: compression shows below 0' : ''),
+      tile('Gain, largest change', 'gainlvl', depRows(C, pl, false), res ? 'Against the gain where the sweep is cleanest: compression shows below 0' : ''),
       dynTile(res),
       nmTile(res),
       tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.sweepTime('tvl', S, plan)) + ' at most')],
