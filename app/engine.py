@@ -6039,6 +6039,10 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
     load = float(raw.meta.get("load_ohms") or 0.0)
     floors = sweep_floors(raw, lo, hi, win, wt)
     resample = bool(raw.meta.get("outside")) and g.get("fit", "Resample") == "Resample"
+    def every_hi(f0: float) -> float:
+        # where the SNR's harmonics are sought to: every one in the band, and H2 to H10 to the analyzer's reach as THD's
+        return max(hi, min(10 * f0, 0.45 * fs))
+
     out = []
     for i, st in enumerate(raw.meta["steps"]):
         row = {"set": st["set"], "f": num(st["f"], 4), "dbv": st["dbv"], "inputRange": st["input_range"],
@@ -6055,21 +6059,28 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                 sp_r, fitd = resampled_reading([x - x.mean()], fs, float(st["f"]), window=win)
                 fitd["window"] = g["win"]
                 r = M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard))
+                r_all = M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, None, every_hi(float(fitd["toneHz"])),
+                                                family=len(heard))
                 row["fit"] = fitd
                 sure = (M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard) * len(raw.meta["steps"]))
                         if kind == "tvf" else None)
             else:
                 r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
                                     max_harmonic=10, family=len(heard))
+                r_all = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
+                                        max_harmonic=None, harm_hi=every_hi(float(st["f"])), family=len(heard))
                 sure = (SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
                                         max_harmonic=10, family=len(heard) * len(raw.meta["steps"])) if kind == "tvf" else None)
             ph = None if raw.meta.get("outside") else phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
             high = [10 ** (v / 10) for h, v in hs if h >= 6 and v is not None and math.isfinite(v)]
-            # the noise alone, against the tone: the band's residual less the harmonics that lie in it, which is what the
-            # SNR is made of (THD+N less THD went wrong once THD counted harmonics above the band)
-            noise = -r.snr_db if r.snr_db is not None and math.isfinite(r.snr_db) and r.snr_db < 250 else None
+            # the noise alone, against the tone: the band's residual less every harmonic that lies in it, which is what
+            # the SNR is made of (THD+N less THD went wrong once THD counted harmonics above the band). THD counts H2 to H10;
+            # the SNR leaves out all of them in the band (r_all): with only H2 to H10 out, a clipping device's H11 and up
+            # read as noise rising 48 dB with the level, and the SNR 58.9 dB for a true 106.3
+            snr = r_all.snr_db
+            noise = -snr if snr is not None and math.isfinite(snr) and snr < 250 else None
             gain_c, ph_c = r.fundamental_dbv - (st["dbv"] or 0.0), ph
             if cal and cal.get(c):
                 cg, cp = M.subtract_curve([st["f"]], [gain_c], [ph if ph is not None else 0.0], cal["f"], cal[c]["gain"], cal[c]["phase"])
@@ -6078,7 +6089,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                 row["calibrated"] = True
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(gain_c, 5),
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
-                      "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
+                      "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD, THD+N and SNR read nothing
                       "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,

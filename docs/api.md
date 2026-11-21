@@ -1919,7 +1919,7 @@ and the earlier ones become the overlays of the measurement's graph. `avg` (1 to
 power; `tvf.fftMode` `Adaptive` doubles the FFT size for the low steps until the tone sits on bin 32 or higher (256k at
 most). `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,
 averages, L, R, calibrated}` with per channel `{level, fundamental, gain, phase, gainRaw, phaseRaw, thd, thdn, snr, h: [H2..H5 dBc], h6p
-(H6 and up, summed), noise (THD+N less THD, in dB against the tone), hAll: [[h, dBc], ...], even, odd (the even and
+(H6 to H10, summed), noise (-SNR: the noise in the band against the tone, every harmonic in the band left out, where THD counts H2 to H10), hAll: [[h, dBc], ...], even, odd (the even and
 the odd harmonics summed), thdFloor, thdBound (as Level & distortion's: THD is under `thdBound` where `thd` is null), floor, floorLevel (with `floor` On: the noise read with the generator off on this step's
 input range, in dB against the step's tone and in dBV), volts, watts}` (`gain` and `phase` have the stored loopback
 calibration taken out where one is stored for this rate and wiring, `calibrated` true and the top-level `calibration`
