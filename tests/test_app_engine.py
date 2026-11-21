@@ -218,6 +218,26 @@ def test_a_level_sweep_says_when_its_stop_cant_see_the_tones_third_harmonic(qa):
     assert not [c for c in r["checks"] if "stop couldn't" in c["text"]], r["checks"]
 
 
+def test_a_level_sweep_whose_tone_is_too_few_bins_up_says_so_and_names_the_tone_played(qa):
+    """sweeps2-9: a level sweep set at 20 Hz at 192 kHz on 32768 points plays 17.58 Hz, on bin 3: no step can read a
+    harmonic, so every THD, THD+N and SNR is a dash and the summary 'worst THD+N —', with not a word why; and the hum
+    check named the typed tone's H3 (60 Hz) on the mains, when the tone played has its H3 at 52.7 Hz."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.02, 0.0))
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced", sample_rate=192000)
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(tvl={"freq": 20.0, "from": -20.0, "to": -10.0, "step": 10.0, "floor": "Off", "fft": 32768}, analyzer={"rate": 192000})
+    raw, r = run(q, "tvl", s)
+    assert r["freq"] == 20.0 and r["freqPlayed"] == pytest.approx(17.578, abs=0.01)
+    assert all(st["L"]["thdn"] is None for st in r["steps"])
+    said = [c["text"] for c in r["checks"]]
+    assert ("The 17.6 Hz tone is too few FFT bins up to tell harmonics from it, so no step has THD, THD+N or SNR: a larger "
+            "FFT size per step reads them.") in said, said
+    assert not any("60 Hz)" in t for t in said), said
+    assert any(f["text"].startswith("The 17.6 Hz tone is too few") for f in E.run_flags("tvl", r))
+    q.close()
+
+
 def test_step_points():
     s = ST.defaults()
     assert len(E.step_points(s["tvf"], "tvf")) == 31

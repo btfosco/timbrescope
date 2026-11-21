@@ -166,6 +166,32 @@ def test_a_frequency_sweep_s_steps_foot_says_settled_only_when_its_steps_did(app
     assert tiles(tmp, c, ctl, "tvf", r)["Steps"][1].startswith("Every step settled")
 
 
+def test_a_tone_too_few_bins_up_reads_no_harmonic_looked_for_and_the_level_sweep_names_the_tone_played(app):
+    """sweeps2-9: at 192 kHz on 32768 points a step set at 20 Hz plays 17.58 Hz, on bin 3, where no harmonic can be looked
+    for: the frequency sweep's 'THD at the first step' said 'no harmonic above the noise', and the level sweep's tiles
+    'At 20 Hz'. sweeps2-14: the level sweep's Steps foot said nothing of steps that never settled."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP, distortion=(0.02, 0.0))
+    c.connect(demo=True, rate=192000)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+    c.set(tvf={"pts": "Custom", "list": "20, 1k", "level": -10.0, "floor": "Off", "settle": None, "fft": 32768})
+    c.run("tvf", wait=True)
+    r = c.results("tvf")
+    assert r["results"]["fs"] == 192000 and r["results"]["steps"][0]["L"]["harmonicsUnread"]
+    rows, foot = tiles(tmp, c, ctl, "tvf", r)["THD at the first step"]
+    assert not any("no harmonic above the noise" in x for x in rows), rows
+    assert rows[0].startswith("L —") and "too few bins up" in rows[0], rows
+    c.set(tvl={"freq": 20.0, "from": -20.0, "to": -10.0, "step": 10.0, "floor": "Off", "fft": 32768})
+    c.run("tvl", wait=True)
+    r = c.results("tvl")
+    t = tiles(tmp, c, ctl, "tvl", r)
+    assert t["THD+N at 0 dBV"][1].startswith("At 17.6 Hz (set 20 Hz)"), t["THD+N at 0 dBV"]
+    assert t["Steps"][1] == "10 dB apart · 17.6 Hz (set 20 Hz)", t["Steps"]
+    r["results"]["steps"][0]["settled"] = False                      # a step that never settled, as a drifting device gives
+    t = tiles(tmp, c, ctl, "tvl", r)
+    assert t["Steps"][1].startswith("1 never settled · "), t["Steps"]
+
+
 # a canvas that takes every call, so the graph can be drawn and its model read
 GRAPH = """var __stub = new Proxy({}, { get: function (t, k) { if (k in t) return t[k]; if (k === 'width') return 10; return function () { return __stub; }; }, set: function (t, k, v) { t[k] = v; return true; } });
 window.getComputedStyle = function () { return { getPropertyValue: function () { return "#888"; } }; }; window.devicePixelRatio = 1;

@@ -2043,7 +2043,7 @@ the steps from −20 to 0 dBV (`worstTopWindow` says so, or `the whole sweep` wh
 metric names the same); `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn, at}}` is the nearest step's, `at` false where that step isn't within half a dB of the nominal level (the table then says where). Either way a step whose input
 overloaded is left out of `worstTopThdn`, `thdnAt`, `outAt`, `thdnAtOne`, `maxOut` and `gainDeparture` (what it reads is
 the analyzer's input clipping, not the device; a check says which, and the table keeps it), unless every step
-overloaded; and a sweep set at the output that stopped on an overload refines none of its marks. `tvf` has `level`; `tvl` has `freq`, and the run's own plan: `stepDb` (the step, dB; null for a Custom list) and `stopAt` (the THD+N stop, % or `Off`), as the run was made whatever the page's settings are now. `spread` (with settling: how far apart, in dB, the
+overloaded; and a sweep set at the output that stopped on an overload refines none of its marks. `tvf` has `level`; `tvl` has `freq` (as set) and `freqPlayed` (the tone every step played, the FFT bin nearest `freq`: 17.58 Hz for 20 Hz at 192 kHz on 32768 points; its hum, harmonic-reach and too-few-bins checks are about this tone), and the run's own plan: `stepDb` (the step, dB; null for a Custom list) and `stopAt` (the THD+N stop, % or `Off`), as the run was made whatever the page's settings are now. `spread` (with settling: how far apart, in dB, the
 step's readings were, the largest on any input; the last try is kept, or with `settleOn` `Keep the median try` the try
 nearest the tries' median)
 

@@ -6434,12 +6434,17 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     checks += proof_checks(raw.meta, "dBV", "tvl")
     checks += louder_checks(raw.meta, float(s["noise"]["mains"]), "dBV")
-    checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
+    # the tone as played (every step, refining ones too, plays the one bin nearest the frequency set: 17.6 Hz for 20 Hz
+    # at 192 kHz on 32768 points), which the hum and reach checks are about, not the frequency typed
+    f_played = float(steps[0]["f"]) if steps else float(raw.meta.get("f") or g["freq"])
+    mains = float(s["noise"]["mains"])
+    n0 = int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"])
+    checks += hum_checks(f_played, mains, notch_hz(raw.fs, n0, WINDOW_KEYS[g["win"]]))
     # steps that never settled, and a tone too few bins up for any harmonic (and so THD, THD+N or SNR) to be read: the
-    # frequency sweep's own checks, worded for one tone
-    checks += _sweep_checks(steps, played, float(s["noise"]["mains"]), None, None, settle_on=g.get("settleOn", "Keep the last"),
-                            level_sweep=True, generator=bool(drive))
-    checks += _stop_reach_checks(g, float(raw.meta.get("f") or g["freq"]), raw.fs)
+    # frequency sweep's own checks, worded for one tone; the harmonics' reach is the level sweep's own (_stop_reach_checks)
+    checks += _sweep_checks(steps, played, mains, None, None, settle_on=g.get("settleOn", "Keep the last"), level_sweep=True,
+                            generator=bool(drive))
+    checks += _stop_reach_checks(g, f_played, raw.fs)
     checks += _tvl_overload_left_out(steps, drive["unit"] if drive else None)
     bare = [c for c in played if drive and chans.get(c) and chans[c]["worstTopThdn"] is None]
     if bare:
@@ -6450,7 +6455,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
                        + " dBV), and the analyzer's own noise floor moves with it, about 6 dB a range: that reads as noise modulation. "
                        "For this view, set Input range to the one the loudest step needs, for every step."})
-    return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
+    return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
             "stepDb": None if g.get("plan") == "Custom" else float(g["step"]), "stopAt": g["stopAt"],
