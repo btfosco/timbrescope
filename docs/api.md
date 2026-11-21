@@ -2438,9 +2438,12 @@ under its sweep across frequency; a level sweep with no load on a watts axis; a 
 whole recording, the bands or the spectrogram) is left out: the PNG's legend and stamp don't name it, a line along its
 bottom says `not laid on: <run>, <why>` (runs left out for one reason named together, `r0001 and r0002, <why>`), and
 the answer carries `overlays {drawn: [runId], leftOut: [{id, why}]}`. The scales stay the main run's (with a `zoom`,
-the zoomed ones: overlays are judged against the scales the picture has): a run none of which falls across them, or under half of which (where it falls across them) lies within them, is left out the same way
-(`only 0.5 % of it falls within this graph's scales`); one partly outside them is drawn, cut at the edges, named along
-the bottom with `cut at this graph's edges, <share> of it outside`, and listed in `overlays.cut: [{id, why}]` as well
+the zoomed ones, and a run is judged against the span of the zoom and the main run's own scales together, so a zoom in
+cuts an overlay no more than it cuts the main run and a zoom out can hold one the main run's scales cut): a run less
+than two points of which fall within the scales drawn, or under half of which (where it falls across the span judged)
+lies within that span, is left out the same way (`only 0.5 % of it falls within this graph's scales`, the share within
+the scales drawn); one that runs off the span judged is drawn, cut at the edges, named along
+the bottom with `cut at this graph's edges, <share> of it outside` (the share outside the scales drawn), and listed in `overlays.cut: [{id, why}]` as well
 as in `drawn` (`cut` is there only when one is). The bottom lines wrap to the room right of the Timbrescope mark. The
 report says `Laid on it:` only of the runs drawn (each cut at the edges followed by `(cut at this graph's edges, …)`),
 and `Not laid on it: <run> (<why>)` of the others.
@@ -2667,7 +2670,7 @@ that is over it; where the limit lies between the two, that channel is not grade
 the words, and with limits on a check says so. A sweep read all below the noise is not graded. NPR at one level where a
 hum line fills the worst notch (`nprAtLeast`: the IMD, −NPR, at most its figure) passes where that figure already meets
 the limit, and is otherwise not graded, with the words in `unsure` and the check, as above; an NPR sweep whose worst is
-such a bound (`worstAtMost`) likewise, but that it fails where `worstSeen` is already over the limit. Multitone TD+N not given (`imdNotGiven`) is not graded, with the words in `unsure` and the check; a sweep with steps not given (`notGivenSteps`) fails where `worstSeen` is already over the limit and is otherwise not graded likewise. Where a sweep's channel is graded by `worstSeen` (that, or an NPR sweep's `worstAtMost` failing on it), its value is only what the worst is at least: the verdict's `lowerBound {L, R}` (true for such a channel; left out with none) says so, it has no `shown` entry, and the report's grade line and series table and the readings command print it as "at least −60.4 dB", the margin "by at least 9.6 dB". A rule on `Worst IMD` (`moreLimits.rules`) reads the dash's "at least" figure the same way: its `max` fails where `worstSeen` is already over it, its `min` (with no `max`) passes where `worstSeen` already meets it, else the rule is not read; such a rule's entry in `more` has `bounds` and `least` true for that channel. A graded channel's
+such a bound (`worstAtMost`) likewise, but that it fails where `worstSeen` is already over the limit. Multitone TD+N not given (`imdNotGiven`) is not graded, with the words in `unsure` and the check; a sweep with steps not given (`notGivenSteps`) fails where `worstSeen` is already over the limit and is otherwise not graded likewise. Where a sweep's channel is graded by `worstSeen` (that, or an NPR sweep's `worstAtMost` failing on it), its value is only what the worst is at least: the verdict's `lowerBound {L, R}` (true for such a channel; left out with none) says so, it has no `shown` entry, and the report's grade line and series table and the readings command print it as "at least −60.4 dB", the margin "by at least 9.6 dB" (said so wherever any graded channel is such a bound, even where the other channel's figure is the worse: the bound channel's worst may be higher still). A rule on `Worst IMD` (`moreLimits.rules`) reads the dash's "at least" figure the same way: its `max` fails where `worstSeen` is already over it, its `min` (with no `max`) passes where `worstSeen` already meets it, else the rule is not read; such a rule's entry in `more` has `bounds` and `least` true for that channel. A graded channel's
 `values` entry is the figure it is graded by, which for a reading with products under the noise is no reading to print
 alone: the verdict's `shown {L, R}` (where a channel's reading isn't its value) gives each graded channel's reading as the
 readings show it, `[imd, imdMax]` (`[worst, worstMax]`) where those under the noise can add 0.5 dB or more, else `[imd]`;
@@ -3176,7 +3179,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 - `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?, zoom?, title?, stamp?}`
   → `{path, bytes, overlays?: {drawn, leftOut: [{id, why}], cut?: [{id, why}]}}` (see [Overlays and exported pictures](#overlays-and-exported-pictures)):
   the graph saved in the project's `reports/graphs/` folder, with its notes, as
-  `<run>_<measurement>_<view>_<theme>.png`, with `_with_<run>_<run>` naming the overlays drawn on it (not those left out); `bw` is black and white with the right
+  `<run>_<measurement>_<view>_<theme>.png`, with `_with_<run>_<run>` naming the overlays drawn on it and `_without_<run>_<run>` those asked for but left out (so a picture whose overlays were all left out doesn't take the plain export's name); `bw` is black and white with the right
   channel dashed. `view` is a PNG view name or the setting's label; one that is neither is refused (400 `bad_view`,
   naming the views taken), never drawn as another view. A report's views are refused the same way.
 - `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,
