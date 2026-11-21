@@ -611,6 +611,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             return "more than " + _fmt(_outward(x.get("floor"), 0, False) if key != "worst" else None, 0, "dB")
         # a rejection to the places it carries (whole dB near the floor); every bound in whole dB, rounded down
         rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else "more than " + _fmt(_outward(x.get("floorWorst"), 0, False), 0, "dB") if not x.get("worst") else
+                                         ("more than " + _fmt(_outward(x["worst"]["db"], 0, False), 0, "dB") + " (near the floor: "
+                                          + (f"the lowest of {x['worst'].get('counted')} readings, each" if (x["worst"].get("counted") or 1) > 1 else "one reading,")
+                                          + " within about ±2 dB)") if x["worst"].get("nearFloor") else
                                          ("more than " + _fmt(_outward(x["worst"]["db"], 0, False), 0, "dB") + " at " + _hz3(x["worst"]["hz"]) + " (a bound)") if x["worst"].get("bound")
                                          else (_fmt(x["worst"]["db"], x["worst"].get("dp", 1), "dB") + " at " + _hz3(x["worst"]["hz"])))(ch.get(c)) for c in "LR"])
         for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
