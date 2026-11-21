@@ -1845,8 +1845,8 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
     fig.text(0.08, 0.95, f"{ST.TITLES[m]}: {len(recs)} runs together", fontsize=14, weight="bold")
 
     def say(drawn, left):
-        """The sentence over the graph: only the runs drawn are said to be laid on it (the dry pass draws nothing, and
-        names them all, the room the sentence takes)."""
+        """The sentence over the graph: only the runs drawn are said to be laid on it, each cut at the graph's edges
+        said to be (the dry pass draws nothing, and names them all, the room the sentence takes)."""
         line = f"Drawn as itself: {_run_label(main)}." + (" Laid on it: " + ", ".join(drawn) + "." if drawn else "")
         line += (" Not laid on it: " + "; ".join(f"{lab} ({why})" for lab, why in left) + "." if left else "")
         return _wrap(line + (f" The newest five of {len(recs)}." if len(recs) > 5 else ""), RIGHT - LEFT, 8.5)
@@ -1861,7 +1861,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
             done = plots.draw_overlays(ax, m, [(_run_name(r), r["results"]) for r in earlier], main["settings"], view, theme,
                                        main=main["results"])
             for r, (_, ok, why) in zip(earlier, done):
-                (drawn.append(_run_label(r)) if ok else left.append((_run_label(r), why)))
+                (drawn.append(_run_label(r) + (f" ({why})" if why else "")) if ok else left.append((_run_label(r), why)))
             if ax.get_legend_handles_labels()[1]:
                 ax.legend(loc="best", fontsize=7, frameon=False)
             title = ax.get_title(loc="left")

@@ -40,11 +40,14 @@ TILT_MEANINGFUL = 0.002         # a tilt under 0.2 % is the stimulus's own rippl
 RISE_FIT = 0.1                  # a rising top is fitted as an exponential only where that misses it by under this
                                 # fraction of the line's squared miss
 RISE_GRID = 0.1                 # a rising top's time constant is looked for down to this fraction of the half period
+RISE_RUNUP = 2.0                # ... fitted only up to this many times the step over its steepest slope before the next edge
 RISE_NOISE = 3.0                # ... and only where it is still rising at the next edge by more than this many times
                                 # the fit's rms miss (the noise and ripple it can't explain)
 FLAT_EXCESS = 2.0               # a triangle's peaks flat for this many % of the period more than the stimulus's
 OVERSHOOT_BUDGET = 0.6          # the input-peak guard allows a square's overshoot of this share of the step over the flat top
 PROBE_FRACTION = 0.25           # with the gain unknown, the level is probed at this fraction of itself on the top range first
+CAME_BACK = 100.0               # the fundamental's bin this many times the noise's power beside it (20 dB) or the channel
+                                # reads no wave: noise alone essentially never passes, and every figure read from it was noise
 
 
 def max_freq(fs: int) -> float:
@@ -77,6 +80,20 @@ def _harmonics(x: np.ndarray, k: int) -> np.ndarray:
     X = np.fft.rfft(x - x.mean())
     hs = np.arange(1, (n // 2) // k + 1)
     return X[hs * k] * 2 / n
+
+
+def _came_back(blocks: np.ndarray, k: int) -> bool:
+    """Whether the wave came back on a channel: its fundamental's bin (k) over CAME_BACK times the noise beside it,
+    each a power averaged over the blocks (the noise: the median bin from k/2 to 3k/2 but the fundamental's own three;
+    the 11 bins above it when k is small)."""
+    p_k, noise = 0.0, 0.0
+    for b in blocks:
+        X = np.abs(np.fft.rfft(np.asarray(b, dtype=float) - float(np.mean(b)))) ** 2
+        j = np.arange(k + 2, k + 13) if k < 6 else np.array([i for i in range(max(2, k // 2), k + k // 2 + 1) if abs(i - k) > 1])
+        j = j[j < len(X)]
+        p_k += float(X[k])
+        noise += float(np.median(X[j])) if j.size else 0.0
+    return p_k > CAME_BACK * noise
 
 
 def _period(A: np.ndarray, points: int = PERIOD_POINTS) -> np.ndarray:
@@ -183,12 +200,17 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
 
     p_hi, p_lo = fit(FIT_FROM)
     top, bottom, amp = tops(p_hi, p_lo)
-    out = {"vpp": float(amp)}
+    # 'vpp' is the period's own peak to peak, as a scope reads it; 'stepV' the step between the flat tops at their middles
+    # (the level the gain is read from): on a sagging top the two differ, and the row named peak to peak held the step
+    # (0.451 V for a 0.719 V peak to peak through a 3 Hz corner under a 10 Hz square)
+    vpp = float(y.max() - y.min())
+    out = {"vpp": vpp, "stepV": float(amp)}
     if not amp > 0:
         return out
     # the whole half period after the rising edge, short of the next edge's own run-up (an edge is band-limited, so it
     # starts about a rise time before its centre)
     EDGE_WINDOW = int(0.4 * half)                      # an edge's 10 and 90 % crossings are looked for this near its centre
+    steep = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]])))))   # steepest step between points: an edge is about the step over it wide
 
     def curves(p_hi, p_lo, amp, start, rise_ok=True):
         """The flat tops as functions of time, (top(t), bottom(t)) with the bottom's t unwrapped as lo_t: their lines,
@@ -202,8 +224,18 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
         if abs(tilt) < TILT_MEANINGFUL or (tilt < 0 and not rise_ok):
             return line
         sign = 1 if tilt > 0 else -1
-        hs = np.arange(e1 + int(start * half), e1 + int(FIT_END * half))
-        ls = np.arange(e2 + int(start * half), e2 + int(FIT_END * half))
+        end = FIT_END
+        if sign < 0:
+            # a rising top is fitted short of the next edge's run-up (a band-limited edge starts a few of its own widths
+            # before its centre): at 1 kHz on 48 kHz it reaches into the last tenth of the half period, and pulled down
+            # there the exponential's time constant came out 10 % short, so carried back it lay under the wave at the
+            # edge and its gap read as overshoot (1.6 % on a monotone step), or the rise was refused and the top's own
+            # rise read as the edge (169 us for 45 us)
+            end = min(FIT_END, 1.0 - RISE_RUNUP * amp / max(steep, 1e-300) / half)
+            if end - start < FIT_LEAST:
+                return line
+        hs = np.arange(e1 + int(start * half), e1 + int(end * half))
+        ls = np.arange(e2 + int(start * half), e2 + int(end * half))
         fh = exp_fit(hs, y[hs], half, sign)
         fl_ = exp_fit(ls, -y[ls % M], half, sign)               # the bottom mirrors the top: fitted upside down
         if fh is None or fl_ is None:
@@ -269,20 +301,28 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
         if not (c[2] or rising) or (settled and rising):
             break
     window = int(min(EDGE_WINDOW, max(20 * rise0, 8)))
-    rise = _edge_time(y, *edge_levels(c, True), e1, True, window)
-    fall = _edge_time(y, *edge_levels(c, False), e2, False, window)
+    lv_r, lv_f = edge_levels(c, True), edge_levels(c, False)
+    rise = _edge_time(y, *lv_r, e1, True, window)
+    fall = _edge_time(y, *lv_f, e2, False, window)
+    # what follows an edge is a share of that edge's own step, between the tops where it leaves and meets them: against
+    # the step at the tops' middles, smaller under a sag, a 15 kHz resonance's 9.6 % overshoot read 11.3 % and its
+    # settling 153 us for 113 under a 20 Hz corner, and the stimulus's own edge 'settled' 16 us late
+    step_r = lv_r[1] - lv_r[0] if lv_r[1] - lv_r[0] > 0 else amp
+    step_f = lv_f[1] - lv_f[0] if lv_f[1] - lv_f[0] > 0 else amp
     # Overshoot: the largest excursion past the flat top's own line (so tilt doesn't count), anywhere in the half period
     k = int(np.argmax(dev_hi))
-    over = max(0.0, float(dev_hi[k]) / amp)
-    under = max(0.0, float(dev_lo.max()) / amp)
+    over = max(0.0, float(dev_hi[k]) / step_r)
+    under = max(0.0, float(dev_lo.max()) / step_f)
     # Ringing: extrema of the deviation after the overshoot's peak, while they stay above the floor
     ring_hz, settle = None, None
     d = dev_hi[k:]
-    ext = [i for i in range(1, len(d) - 1) if (d[i] - d[i - 1]) * (d[i + 1] - d[i]) < 0 and abs(d[i]) > RING_FLOOR * amp]
-    if len(ext) >= 2:
+    ext = [i for i in range(1, len(d) - 1) if (d[i] - d[i - 1]) * (d[i + 1] - d[i]) < 0 and abs(d[i]) > RING_FLOOR * step_r]
+    # a ring crosses its settled level: its extrema alternate about the top's curve; bumps all on one side (a sag's
+    # curve against a line, ripple riding on it) are not ringing
+    if len(ext) >= 2 and any(d[i] * d[j] < 0 for i, j in zip(ext, ext[1:])):
         ring_hz = 1.0 / (2 * float(np.mean(np.diff(ext))) * dt)
-    mid = _cross(y, bottom + amp / 2, e1 - half // 4, +1)
-    big = np.flatnonzero(np.abs(dev_hi) > SETTLE * amp)
+    mid = _cross(y, (lv_r[0] + lv_r[1]) / 2, e1 - half // 4, +1)
+    big = np.flatnonzero(np.abs(dev_hi) > SETTLE * step_r)
     if settled and mid is not None and big.size:
         settle = max(0.0, (whole[big[-1]] - mid) * dt)
     elif settled and mid is not None:
@@ -305,13 +345,13 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
             corner = 1.0 / (2 * math.pi * tau)
             model_hi = fh[1] + fh[0] * np.exp(-(whole - hi_seg[0]) / fh[2])
             model_lo = -(fl_[1] + fl_[0] * np.exp(-(lo_x - lo_seg[0]) / fl_[2]))
-            over = max(0.0, float(np.max(y[whole] - model_hi)) / amp)
-            under = max(0.0, float(np.max(model_lo - y[whole_lo])) / amp)
+            over = max(0.0, float(np.max(y[whole] - model_hi)) / step_r)
+            under = max(0.0, float(np.max(model_lo - y[whole_lo])) / step_f)
         else:
             corner = corner_from_tilt(tilt, 1.0 / T)
     slew = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]]))))) / dt
     d = np.diff(np.concatenate([y, y[:1]])) / dt
-    return {"slewRiseVus": float(np.max(d)) / 1e6, "slewFallVus": float(np.max(-d)) / 1e6, "vpp": float(amp), "riseUs": None if rise is None else rise * dt * 1e6, "fallUs": None if fall is None else fall * dt * 1e6,
+    return {"slewRiseVus": float(np.max(d)) / 1e6, "slewFallVus": float(np.max(-d)) / 1e6, "vpp": vpp, "stepV": float(amp), "riseUs": None if rise is None else rise * dt * 1e6, "fallUs": None if fall is None else fall * dt * 1e6,
             "overshootPct": 100 * over, "undershootPct": 100 * under, "ringKhz": None if ring_hz is None else ring_hz / 1000,
             "settleUs": None if settle is None else settle * 1e6, "settleBeyondUs": None if settled else half * dt * 1e6,
             "settled": bool(settled), "fitFrom": float(at if at > FIT_FROM else FIT_FROM),
@@ -541,15 +581,29 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     chans: Dict[str, Optional[dict]] = {}
     graph = {"T": T, "points": PERIOD_POINTS, "stim": [E.num(v, 6) for v in _decimate(stim, PERIOD_POINTS)], "edges": {}}
     windows = {"rise": _edge_window(stim, M // 8, T, rise_s), "fall": _edge_window(stim, M // 8 + M // 2, T, rise_s)}
+    A_stim = _harmonics(raw.arrays["stim"].astype(float), k)
+    own = E.loop_delay(raw) or 0.0
     for c in "LR":
         if c not in played:
             chans[c] = None
             continue
+        if not _came_back(raw.arrays[c], k):
+            # nothing came back above the noise: no figure is read from it (noise read a 0.4 µs rise and a 2439 %
+            # overshoot, and failed the limit), its trace isn't drawn, and the verdict leaves it out
+            chans[c] = dict({key: None for key in ref}, gainDb=None, polarity=None, phaseDeg=None, noSignal=True)
+            continue
         A = np.mean([_harmonics(b.astype(float), k) for b in raw.arrays[c]], axis=0)
+        # which way up: the fundamental's phase against the stimulus's, the analyzer's own delay taken off (each
+        # channel's period is lined up on its own rising edge below, which throws that away)
+        phase = (math.degrees(np.angle(A[0] / A_stim[0])) + 360.0 * f * own / fs + 180.0) % 360.0 - 180.0 if abs(A_stim[0]) > 0 and abs(A[0]) > 0 else None
         y = _period(A, M)
         y = np.roll(y, _roll_to_edge(y, shape))
         r = ana(y, T)
-        r["gainDb"] = 20 * math.log10(r["vpp"] / ref["vpp"]) if r.get("vpp", 0) > 0 and ref.get("vpp", 0) > 0 else None
+        # a square's gain is that of the step between its flat tops ('stepV'), not of its peak to peak, which takes in
+        # overshoot and sag; a triangle's is its peak to peak
+        lev = "stepV" if shape == "Square" else "vpp"
+        r["gainDb"] = 20 * math.log10(r[lev] / ref[lev]) if r.get(lev, 0) > 0 and ref.get(lev, 0) > 0 else None
+        r["phaseDeg"], r["polarity"] = phase, E.polarity_of(phase)
         if shape == "Square":
             # The device's own tilt: what the stimulus's shape alone reads is taken off; with too short a flat top to
             # tell a sag from the edges, none.
@@ -563,23 +617,32 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         graph[c] = [E.num(v, 6) for v in _decimate(y, PERIOD_POINTS)]
         # the stimulus drawn scaled by the device's gain at the flat tops, in every view: scaled by the peak to peak, the
         # period view put the stimulus's flat top on the overshoot's peak (1.72 x for a 36 % overshoot)
-        if graph.get("stimScale") is None and ref.get("vpp") and r.get("vpp"):
-            graph["stimScale"] = E.num(r["vpp"] / ref["vpp"], 6)
+        if graph.get("stimScale") is None and ref.get(lev) and r.get(lev):
+            graph["stimScale"] = E.num(r[lev] / ref[lev], 6)
         for name, (a, b) in windows.items():
-            e = _edge(y, stim * (r["vpp"] / ref["vpp"] if ref.get("vpp") else 1.0), a, b, T)
+            e = _edge(y, stim * (r[lev] / ref[lev] if ref.get(lev) else 1.0), a, b, T)
             graph["edges"].setdefault(name, {"t0Us": e["t0Us"], "dtUs": e["dtUs"], "stim": e["stim"]})[c] = e["y"]
     checks = []
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    for c in played:
+        if (chans.get(c) or {}).get("noSignal"):
+            checks.append({"level": "bad", "text": f"IN {c} reads no {shape.lower()}: nothing came back above the noise. Is it connected?"})
+        elif (chans.get(c) or {}).get("polarity") == "inverted":
+            checks.append({"level": "ok", "text": f"IN {c} is inverted: its output falls where the stimulus rises. Each trace is drawn lined up on "
+                                                  "its own rising edge, so the graph doesn't show it."})
     if shape == "Square":
         # odd harmonics below 1 kHz within a bin of a mains multiple: hum there is reduced by the averaging, not removed
         mains = float((s.get("noise") or {}).get("mains") or 0.0)
         bin_hz = fs / raw.arrays["L"].shape[1]
         hit = [h for h in range(1, int(1000.0 / f) + 1, 2) if mains and E.mains_hit(h * f, mains, bin_hz, 60)]
         if hit:
+            # the remedy found for this run (a fixed "a 40 or 50 Hz square reads it clean" was said to 40 and 50 Hz squares)
+            other = _off_mains_square(f, mains, fs, raw.arrays["L"].shape[1])
             checks.append({"level": "warn", "text": f"The square's harmonic{'s' if len(hit) > 1 else ''} {', '.join(f'{h} ({h * f:.4g} Hz)' for h in hit[:4])} "
                                                     f"sit{'' if len(hit) > 1 else 's'} within a bin of a multiple of the mains ({mains:g} Hz): hum there is "
-                                                    "reduced by the averaging, not removed, and reads into the tilt. A 40 or 50 Hz square, off the multiples, reads it clean."})
+                                                    "reduced by the averaging, not removed, and reads into the tilt. "
+                                                    + (f"A {other:g} Hz square misses them at this FFT size." if other else "A larger FFT size narrows the bins.")})
     if shape == "Square" and ref.get("riseUs"):
         checks.append({"level": "ok", "text": f"The stimulus's own edges rise in {ref['riseUs']:.1f} µs at {fs // 1000} kHz: the "
                                               "device can't read faster than that, and the overshoot is its response to that edge, not to a "
@@ -614,6 +677,20 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "overloaded": meta.get("overloaded"), "averages": int(raw.arrays["L"].shape[0]),
             "stimulus": {key: (E.num(v, 5) if isinstance(v, float) else v) for key, v in ref.items()},
             "channels": chans, "graph": graph, "summary": summary, "checks": checks}
+
+
+def _off_mains_square(f: float, mains: float, fs: int, n: int) -> Optional[int]:
+    """The whole-hertz square frequency nearest f (from 0.7 f to 1.4 f), other than f's own bin, whose odd harmonics up to
+    1 kHz all miss every multiple of the mains by more than a bin at this rate and block (as it plays, bin-centred);
+    None if none does."""
+    bin_hz = fs / n
+    for x in sorted(range(int(math.ceil(0.7 * f)), int(1.4 * f) + 1), key=lambda x: (abs(x - f), x)):
+        g = signals.bin_centred(float(x), fs, n)
+        if abs(g - f) < bin_hz / 2 or g > max_freq(fs):
+            continue
+        if not any(E.mains_hit(h * g, mains, bin_hz, 60) for h in range(1, int(1000.0 / g) + 1, 2)):
+            return x
+    return None
 
 
 def _fmt(v, dp):

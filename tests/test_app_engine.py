@@ -218,6 +218,54 @@ def test_a_level_sweep_says_when_its_stop_cant_see_the_tones_third_harmonic(qa):
     assert not [c for c in r["checks"] if "stop couldn't" in c["text"]], r["checks"]
 
 
+def test_a_level_sweep_whose_tone_is_too_few_bins_up_says_so_and_names_the_tone_played(qa):
+    """sweeps2-9: a level sweep set at 20 Hz at 192 kHz on 32768 points plays 17.58 Hz, on bin 3: no step can read a
+    harmonic, so every THD, THD+N and SNR is a dash and the summary 'worst THD+N —', with not a word why; and the hum
+    check named the typed tone's H3 (60 Hz) on the mains, when the tone played has its H3 at 52.7 Hz."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.02, 0.0))
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced", sample_rate=192000)
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(tvl={"freq": 20.0, "from": -20.0, "to": -10.0, "step": 10.0, "floor": "Off", "fft": 32768}, analyzer={"rate": 192000})
+    raw, r = run(q, "tvl", s)
+    assert r["freq"] == 20.0 and r["freqPlayed"] == pytest.approx(17.578, abs=0.01)
+    assert all(st["L"]["thdn"] is None for st in r["steps"])
+    said = [c["text"] for c in r["checks"]]
+    assert ("The 17.6 Hz tone is too few FFT bins up to tell harmonics from it, so no step has THD, THD+N or SNR: a larger "
+            "FFT size per step reads them.") in said, said
+    assert not any("60 Hz)" in t for t in said), said
+    assert any(f["text"].startswith("The 17.6 Hz tone is too few") for f in E.run_flags("tvl", r))
+    q.close()
+
+
+def test_a_level_sweep_says_when_its_tone_s_harmonic_lies_beyond_the_band_but_in_thd_s_reach(qa):
+    """sweeps2-13: at 10 kHz and 96 kHz in the 20 Hz - 20 kHz band, H3 (30 kHz) is in THD (to 43.2 kHz) and out of THD+N:
+    THD read -28.7 dB beside THD+N -51.4 dB, and help st_freq said 'The sweep warns at such steps' while it didn't. Said
+    with and without the stop, and the band that takes it in."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced", sample_rate=96000)
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(tvl={"freq": 10000.0, "from": -30.0, "to": -20.0, "step": 10.0, "floor": "Off", "fft": 8192}, analyzer={"rate": 96000})
+    head = ("The 10 kHz tone's third harmonic, 30 kHz, lies beyond the band's top, 20 kHz: THD counts it (to 43.2 kHz), THD+N "
+            "leaves it out. The 20-30k or 20-80k band takes it into THD+N.")
+    raw, r = run(q, "tvl", s)
+    assert [c["text"] for c in r["checks"] if "harmonic" in c["text"]] == [head], r["checks"]
+    raw, r = run(q, "tvl", ST.validate_patch(s, {"tvl": {"stopAt": 1}}))
+    assert [c["text"] for c in r["checks"] if "harmonic" in c["text"]] == [head + " The stop watches THD too."], r["checks"]
+    raw, r = run(q, "tvl", ST.validate_patch(s, {"tvl": {"band": "20-80k"}}))
+    assert not [c for c in r["checks"] if "harmonic" in c["text"]], r["checks"]
+    q.close()
+
+
+def test_a_level_sweep_without_a_stop_still_says_its_harmonic_is_past_every_figure(qa):
+    s = cfg(tvl={"freq": 8000.0, "from": -40, "to": -30, "step": 10, "fft": 8192, "floor": "Off"})
+    raw, r = run(qa, "tvl", s)
+    assert [c["text"] for c in r["checks"] if "harmonic" in c["text"]] == [
+        "The 8 kHz tone's third harmonic, 24 kHz, lies beyond 21.6 kHz, the reach of THD and THD+N at this rate: symmetrical "
+        "clipping can't be seen there, only even-order distortion. 96 kHz reaches it."], r["checks"]
+
+
 def test_step_points():
     s = ST.defaults()
     assert len(E.step_points(s["tvf"], "tvf")) == 31
@@ -1519,3 +1567,61 @@ def test_a_response_gives_an_input_the_generator_did_not_play_no_gain_flatness_o
     plots.draw(ax, "fr", dict(r2, graph={k: v for k, v in r2["graph"].items() if k != "rel"}), s2, "gain")
     assert "IN R" in [ln.get_label() for ln in ax.lines]
     plt.close(fig)
+
+
+def test_best_thdn_is_taken_from_steps_that_see_their_second_harmonic():
+    """sweeps2-17: a device with -52.8 dB THD at every frequency read 'Best THD+N -106.7 dB at 16 kHz', where H2 is above
+    the 20 kHz band and THD+N is the noise alone; and a step whose H2 lobe crosses the band's top reads a part of it."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.01, 0.01))
+    q = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=48000)
+    q.connect()
+    q.arm(ST.CEILING_DBV, output="balanced")
+    _, r = run(q, "tvf", cfg(tvf={"level": -10.0, "settle": None, "floor": "Off"}))
+    top = r["band"][1]
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["bestThdn"] > -56 and 2 * ch["bestAt"] < top and ch["bestBlind"] is False, ch
+    # only steps whose harmonics are above the band: the best is shown, and marked
+    _, r = run(q, "tvf", cfg(tvf={"level": -10.0, "settle": None, "floor": "Off", "start": 12500.0, "stop": 20000.0}))
+    assert r["channels"]["L"]["bestBlind"] is True and r["channels"]["L"]["bestThdn"] < -80
+    # H2 of a 9999 Hz step is just inside the band, its lobe across the top: listed with the steps THD+N can't see whole
+    _, r = run(q, "tvf", cfg(tvf={"level": -10.0, "settle": None, "floor": "Off", "pts": "Custom", "list": "1000, 9999", "fft": 32768}))
+    st = r["steps"][-1]
+    assert 2 * st["f"] <= top
+    reach = [x["text"] for x in r["checks"] if "the band's top" in x["text"]]
+    assert reach and "at or beyond" in reach[0] and "a part of it" in reach[0], [x["text"] for x in r["checks"]]
+
+
+def _tone_raw(fft, f0, v_rms, seed, exact=False, fs=48000, floor_dbv=-116.7):
+    """A clean tone at f0 in white noise of floor_dbv over 20 Hz - 20 kHz, both channels, one block."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(fft) / fs
+    arr = {}
+    for c in "LR":
+        x = v_rms * math.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3) + rng.normal(0.0, 10 ** (floor_dbv / 20) * math.sqrt((fs / 2) / 19980.0), fft)
+        arr[c] = x.reshape(1, fft).astype(np.float32)
+    meta = {"tone": True, "f": f0, "dbv": 20 * math.log10(v_rms), "channels": "LR", "fft": fft, "avg": 1, "out_wiring": "balanced",
+            "in_wiring": "balanced", "exact": exact, "drive": None, "load_ohms": 0.0, "ext_db": [0.0, 0.0], "input_range": 6,
+            "output_range": 8, "overloaded": False, "block_starts": [0]}
+    return E.Raw("thd", fs, arr, meta)
+
+
+def test_the_density_with_the_tone_on_is_the_noise_or_a_dash_never_the_tone_s_skirt():
+    """tones2-9: the 1 kHz density 'with the tone on' read the tone's own skirt: 53 nV/rtHz for 10.3 through Kaiser 14 on
+    a bin, 580 through Hann for a tone between bins read by Window (a line's skirt was masked 32 bins out at most, and
+    judged against a ring beside it that was itself skirt). Now the noise within 15 %, or a dash where the skirt fills
+    the third octave."""
+    from qa403 import signals
+    fs, fft = 48000, 32768
+    truth = 10 ** (-116.7 / 20) / math.sqrt(19980) * 1e9
+    for seed in range(3):
+        raw = _tone_raw(fft, signals.bin_centred(1000.0, fs, fft), 1.0, 20 + seed)
+        d = E.analyse_thd(raw, cfg(thd={"fft": fft, "win": "Kaiser 14", "xtalk": "Off"}))["channels"]["L"]["density"]["at"]["1000"]
+        assert d is None or d == pytest.approx(truth, rel=0.15), ("Kaiser 14 on a bin", seed, d)
+        raw = _tone_raw(fft, 1000.3, 1.0, 40 + seed, exact=True)
+        r = E.analyse_thd(raw, cfg(thd={"fft": fft, "win": "Hann", "xtalk": "Off", "fit": "Window", "round": "Off", "freq": 1000.3}))
+        assert r["fit"]["how"] == "Window"
+        d = r["channels"]["L"]["density"]["at"]["1000"]
+        assert d is None or d == pytest.approx(truth, rel=0.15), ("Hann between bins", seed, d)
+        # the noise away from the tone still reads
+        assert r["channels"]["L"]["density"]["at"]["10000"] == pytest.approx(truth, rel=0.15)

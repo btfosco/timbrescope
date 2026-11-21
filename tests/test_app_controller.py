@@ -4269,12 +4269,54 @@ def test_weighting_and_correction_files_with_decimal_commas_are_read_as_written_
     for put in (ctl.set_user_weighting, ctl.set_fr_curve):
         with pytest.raises(ApiError) as e:
             put(path=str(tmp_path / "mixed.csv"))
-        assert e.value.status == 400 and e.value.code == "bad_curve" and "Line 3 holds 4 numbers" in e.value.message
+        assert e.value.status == 400 and e.value.code == "bad_curve" and "Line 3 has a decimal comma" in e.value.message
     assert ctl.settings["userWeighting"]["points"][1] == [31.5, -39.4]
     assert ctl.settings["frCorrection"]["curve"]["points"][0] == [20.0, -1.25]
     # commas between whole numbers still separate, with a decimal point elsewhere in the file
     (tmp_path / "w2.csv").write_text("20,-50\n1000 0.0\n20000,-9\n")
     assert ctl.set_user_weighting(path=str(tmp_path / "w2.csv"))["userWeighting"]["points"] == [[20.0, -50.0], [1000.0, 0.0], [20000.0, -9.0]]
+
+
+def test_curve_files_with_two_decimal_marks_are_refused_and_quoted_cells_read_reports_f03(ctl, tmp_path):
+    """reports-05-b9-1, gate-b9-n5: a decimal comma on some lines of a file with decimal points was read as two numbers
+    where a 2-column line then held 3 (-1 dB and 25 degrees for -1.25 dB). Refused, naming the line, whatever the count.
+    reports-05-b9-2: a weighting file with every cell quoted was refused as having no points; it is read."""
+    (tmp_path / "w.csv").write_text('"Hz","dB"\n"20","-50.5"\n"1000","0.0"\n"20000","-9.3"\n')
+    assert ctl.set_user_weighting(path=str(tmp_path / "w.csv"))["userWeighting"]["points"] == \
+        [[20.0, -50.5], [1000.0, 0.0], [20000.0, -9.3]]
+    (tmp_path / "c.txt").write_text("20\t-1.25\n1000\t0.0\n")
+    ctl.set_fr_curve(path=str(tmp_path / "c.txt"))
+    cases = {"tab.txt": ("20\t-1,25\n1000\t0.0\n20000\t2,5\n", "Line 1 has a decimal comma"),
+             "semi.csv": ("20;-50.5\n31,5;-39\n1000;0\n", "Line 2 has a decimal comma"),
+             "thousands.csv": ("20;-1,25\n10.000;0,75\n", "Line 1 has a decimal comma"),
+             "space.txt": ("20 -50.5\n31 -39,4\n1000 0\n", "Line 2 has a decimal comma"),
+             "commas.csv": ("20,-50.5\n31,5,-39.4\n1000,0.0\n", "Line 2 has 3 fields"),
+             # the quotes are what keep a comma inside a cell from being a separator: with them taken out first, a
+             # spreadsheet's export with decimal commas was read as other numbers (20 Hz, -1 dB, 25 degrees)
+             "quoted.csv": ('"Hz","dB"\n"20","-1,25"\n"1000","0,0"\n"20000","2,5"\n', 'Line 2 has a comma inside a quoted number ("-1,25")'),
+             "partly.csv": ('Hz,dB\n20,-1\n1000,0\n20000,"2,5"\n', 'Line 4 has a comma inside a quoted number ("2,5")'),
+             "thousand.csv": ('20,-1.5\n"1,000",0.0\n', 'Line 2 has a comma inside a quoted number ("1,000")')}
+    for name, (text, words) in cases.items():
+        (tmp_path / name).write_text(text)
+        for put in (ctl.set_user_weighting, ctl.set_fr_curve):
+            with pytest.raises(ApiError) as e:
+                put(path=str(tmp_path / name))
+            assert e.value.status == 400 and e.value.code == "bad_curve" and words in e.value.message, (name, put)
+    assert ctl.settings["userWeighting"]["points"][0] == [20.0, -50.5]           # the curves set stay
+    from app import limits as LM
+    for text in ('Hz,highest\n20,"0,5"\n1000,"0,5"\n', 'Hz,lowest,highest\n20,"-0,5","0,5"\n1000,"-0,5","0,5"\n'):
+        with pytest.raises(LM.LimitError) as e:
+            LM.parse_curve_text(text)
+        assert "Line 2 has a comma inside a quoted number" in str(e.value)
+    assert LM.parse_curve_text('"Hz","lowest","highest"\n"20","-0.5","0.5"\n"1000","-0.5","0.5"\n')    # plain quoted cells are read
+    assert ctl.settings["frCorrection"]["curve"]["points"][0] == [20.0, -1.25]
+    # a microphone file's quoted note is still skipped, and commas that separate are still read as separators
+    (tmp_path / "mic.txt").write_text('"Sens Factor =-1.378dB, AGain =18dB"\n20.000\t-1.250\n1000.000\t0.000\n')
+    ctl.set_fr_curve(path=str(tmp_path / "mic.txt"))
+    assert ctl.settings["frCorrection"]["curve"]["points"] == [[20.0, -1.25], [1000.0, 0.0]]
+    (tmp_path / "plain.csv").write_text("20, -1, 3\n1000,0, 0\n20000,2.5,1\n")
+    ctl.set_fr_curve(path=str(tmp_path / "plain.csv"))
+    assert ctl.settings["frCorrection"]["curve"]["points"] == [[20.0, -1.0, 3.0], [1000.0, 0.0, 0.0], [20000.0, 2.5, 1.0]]
 
 
 @pytest.mark.parametrize("m,patch", [("tvf", {}), ("tvl", {}), ("imd", {"mode": "Sweep"})])

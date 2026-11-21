@@ -4,7 +4,10 @@ A file saved where the comma is the decimal mark ("31,5;-39,4", "20,00<tab>-1,25
 mark: when no line holds a decimal point, some number holds a comma between digits, and every line separates its fields
 some other way (a semicolon, a tab or a space). Otherwise a comma separates fields, as in "20,-1,1". The rule is the one
 the loudspeaker impedance import (speaker.parse_text) uses. A line that still yields more numbers than the file's
-columns is refused by the caller (too_many), never taken as other numbers."""
+columns is refused by the caller (too_many), never taken as other numbers. The decimal mark and the separator are decided
+once for the whole file: in a file read with decimal points, a line with a comma between digits that can't be a separator
+there (the line also has a semicolon or a tab, or a space inside a comma-separated field), or a comma-separated file whose
+lines hold different numbers of fields where some comma stands between digits, is refused, naming the line (mixed)."""
 from __future__ import annotations
 
 import re
@@ -30,6 +33,58 @@ def decimal_comma(lines: List[str]) -> bool:
     if not body or any("." in ln for ln in body) or not any(re.search(r"\d,\d", ln) for ln in body):
         return False
     return all(re.search(r"[;\t]", ln) or re.search(r"\S\s+\S", ln) for ln in body)
+
+
+def unquote(line: str) -> str:
+    """A line with its double quotes taken out, as a spreadsheet's export quotes each cell ("20","-50.5"). Only after
+    quoted_comma has passed the file: the quotes are what keep a comma inside a cell from being a separator."""
+    return line.replace('"', "")
+
+
+def quoted_comma(lines: List[str]) -> Optional[str]:
+    """Words refusing the first data line (from 1) with a comma between digits inside a quoted cell ("-1,25", "1,000"),
+    or None. Quotes round a cell with a comma in it are a spreadsheet's way of saying the comma is not a separator: a
+    decimal comma, or a thousands separator, which can't be told apart. With the quotes taken out it would be read as a
+    separator and the line as other numbers, so the file is refused."""
+    for n, ln in enumerate(lines, 1):
+        s = _clean(ln)
+        if '"' not in s or s.startswith(("#", ";", "*")) or not is_data(unquote(s)):
+            continue
+        for cell in re.findall(r'"([^"]*)"', s):
+            if re.search(r"\d,\d", cell):
+                return (f"Line {n} has a comma inside a quoted number (\"{cell}\"): a decimal comma and a thousands "
+                        f"separator can't be told apart there, so nothing was taken from the file. Write the numbers "
+                        f"without quotes, with decimal points.")
+    return None
+
+
+def _comma_fields(line: str) -> List[str]:
+    return [c.strip() for c in _clean(line).split(",")]
+
+
+def mixed(rows: List[tuple], dc: bool) -> Optional[str]:
+    """Words refusing the first data line (n, line) that doesn't fit the file's decimal mark and separator, or None when
+    every line fits. Read with decimal commas (dc) every line fits. Read with decimal points, a comma between digits has
+    to be a separator: a line where it can't be (the line also has a semicolon or a tab, or a field between its commas
+    holds a space between two numbers) is written with a decimal comma; and in a file with a comma between digits, a
+    line with another number of fields than the commonest may be one ("31,5,-39.4" against "20,-50.5")."""
+    if dc:
+        return None
+    marked = [(n, ln) for n, ln in rows if re.search(r"\d,\d", _clean(ln))]
+    if not marked:
+        return None
+    for n, ln in marked:
+        s = _clean(ln)
+        if re.search(r"[;\t]", s) or any(re.search(r"\S\s+\S", c) for c in _comma_fields(s)):
+            return (f"Line {n} has a decimal comma where the file's other numbers have decimal points: nothing was taken "
+                    f"from the file. Write every number one way.")
+    counts = [len(fields(ln, False)) for _, ln in rows]
+    common = max(set(counts), key=counts.count)
+    for (n, ln), k in zip(rows, counts):
+        if k != common:
+            return (f"Line {n} has {k} fields where the file's other lines have {common} (is a decimal comma written "
+                    f"where the others have decimal points?): nothing was taken from the file.")
+    return None
 
 
 def _decimal(line: str, dc: bool) -> str:

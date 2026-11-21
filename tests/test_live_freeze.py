@@ -137,3 +137,20 @@ def test_nothing_is_held_when_live_stopped_before_its_first_block(ctl):
     with pytest.raises(ApiError) as e:
         ctl.live_keep()
     assert e.value.code == "nothing_live"
+
+
+def test_a_restart_the_hookup_refuses_holds_the_view_as_it_was_and_keep_keeps_it(ctl):
+    # listening only (no tone, so no hookup needed), then the signal turned on with no hookup confirmed: the restart is
+    # refused before anything plays and live stops with its view held. The held view's blocks keep the meta that says
+    # how they were read (no tone), so Keep, which it offers, keeps them
+    off = [w for w in __import__("app.settings", fromlist=["x"]).SCHEMA["thd"]["wave"].choices if str(w).startswith("Off")][0]
+    ctl.patch_settings({"thd": {"wave": off}})
+    ctl.revoke_hookup()
+    live_until(ctl, "thd")
+    r = ctl.patch_settings({"thd": {"wave": "Sine"}})
+    assert "hookup isn't confirmed" in (r.get("liveStopped") or "")
+    assert ctl.live is None and ctl.frozen_info()["canKeep"]
+    assert ctl.frozen["meta"].get("live") and ctl.frozen["meta"]["tone"] is False, ctl.frozen["meta"]
+    info = ctl.live_keep()
+    assert info["id"] == "r0001" and ctl.frozen is None
+    assert ctl.results("thd")["runId"] == "r0001"

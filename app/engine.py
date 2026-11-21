@@ -689,7 +689,8 @@ def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: st
 
 
 SPUR_ABOVE_DB = 10.0               # a peak counts as a spur at least this far above the floor around it, and far enough
-SPUR_FALSE = 0.05                  # that noise alone would make one that high only once in 20 spectra (see spurs)
+SPUR_FALSE = 0.0005                # that noise alone would make one that high in one spectrum in 2000: one measurement in 1000
+                                   # over its two channels (see spurs)
 SPUR_COUNT = 10
 SPUR_MAINS_TOP = 50                # mains multiples named up to this one (3 kHz at 60 Hz)
 SPUR_BLOCK = 64                    # the floor: the median of each 64-bin block
@@ -700,9 +701,11 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
     the hum was read: measured where it stands clear, so both tiles name the same lines), a power supply's whine,
     interference. Local maxima well over the floor around them (the mean noise per bin, from the median of their
     64-bin block), from `lo` to 0.45 x the rate, largest first. "Well over": SPUR_ABOVE_DB, or more
-    where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra:
-    about 12.5 dB for one 64k Hann spectrum, 10 dB once a few are averaged (the floor estimate's own scatter is in
-    the quantile: measure.ratio_gate). `other`: the mains as read at the other nominal, where the signal shows its
+    where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra
+    (one measurement in 1000 over its two channels; asked of ratio_gate measure.TAIL_ALLOWANCE times smaller, for
+    the tail it under-rates): about 14.2 dB for one 64k Hann spectrum, 10 dB once a few are
+    averaged (the floor estimate's own scatter is in the quantile: measure.ratio_gate). At 1 in 20 spectra a clean
+    tone listed a spur in 13 % of runs. `other`: the mains as read at the other nominal, where the signal shows its
     lines and none of the project's (the check says so): its multiples are named as mains too, with that nominal, never
     "spur"."""
     amp = sp.amp
@@ -730,7 +733,7 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
     # went unlisted
     corr = sum(M.bin_correlation(sp.window, d) ** 2 for d in range(0, 9)) * 2 - 1
     searched = max(1.0, float(in_range.sum()) / corr)         # every bin in range can throw the peak, not only today's maxima
-    gate = M.ratio_gate(round(SPUR_FALSE / searched, 14), round(M.lobe_dof(sp.window, 1, m_avg), 6),
+    gate = M.ratio_gate(round(SPUR_FALSE / M.TAIL_ALLOWANCE / searched, 14), round(M.lobe_dof(sp.window, 1, m_avg), 6),
                         round(M.noise_rel_sd(sp.window, SPUR_BLOCK, m_avg), 6))
     ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(gate))]
     if f0:
@@ -1121,7 +1124,11 @@ def _steps(n: int, what: str = "") -> str:
 
 
 def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None, reach: Optional[float] = None,
-                  thd_reach: Optional[float] = None, settle_on: str = "Keep the last") -> List[dict]:
+                  thd_reach: Optional[float] = None, settle_on: str = "Keep the last", fs: Optional[int] = None,
+                  win: str = "Hann", fft: int = 0, level_sweep: bool = False, generator: bool = False) -> List[dict]:
+    """A stepped sweep's checks: steps that never settled, harmonics beyond the figures' reach, steps too few bins up to
+    read harmonics. level_sweep: the steps all play one tone, and are told apart by their levels (dBV, the generator's
+    when generator), so the words name the levels and the one tone."""
     out = []
     loose = [st for st in steps if st["settled"] is False]
     if loose:
@@ -1130,7 +1137,14 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         # tone and the hum, slower than a reading, that never settles (Metzler, AMH p.57)
         spreads = [st.get("spread") for st in loose if st.get("spread") is not None]
         kept = "the try nearest their median is kept" if str(settle_on).startswith("Keep the median") else "the last is kept"
-        text = (f"{_steps(len(loose))} never settled" + (f": their readings were up to {W.sig(max(spreads), 2)} dB apart, and {kept}" if spreads else "")
+        where = ""
+        lv = sorted({st["dbv"] for st in loose if st.get("dbv") is not None}) if level_sweep else []
+        if lv:                                     # a level sweep: which levels, up to four named, else their span
+            fx = lambda x: W.fixed(x, 1)                                         # noqa: E731
+            named = (fx(lv[0]) if len(lv) == 1 else ", ".join(fx(x) for x in lv[:-1]) + " and " + fx(lv[-1]) if len(lv) <= 4
+                     else f"{fx(lv[0])} to {fx(lv[-1])}")
+            where = f" ({'the generator ' if generator else ''}{'from' if len(lv) > 4 else 'at'} {named} dBV)"
+        text = (f"{_steps(len(loose))} never settled" + where + (f": their readings were up to {W.sig(max(spreads), 2)} dB apart, and {kept}" if spreads else "")
                 + ".")
         beat = [st for st in loose if mains and mains_hit(st["f"], mains, 5.0, 10)]
         if beat:
@@ -1146,17 +1160,20 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         top = reach if thd_reach is None else max(reach, thd_reach)
         lone = top > reach + 1.0                                  # the figures reach apart: say which misses what
 
-        def which(fs_, k, bounded=False):
+        def which(fs_, k, bounded=False, edge=False):
             n = len(fs_)
             where = (f"from {W.hz(min(fs_))} to {W.hz(max(fs_))}" if n > 1 else f"at {W.hz(fs_[0])}") if bounded else f"from {W.hz(min(fs_))} up"
-            return f"{_steps(n)} {where} {'have their' if n > 1 else 'has its'} {k} harmonic beyond"
+            return f"{_steps(n)} {where} {'have their' if n > 1 else 'has its'} {k} harmonic {'at or beyond' if edge else 'beyond'}"
 
         def bands(f2):
             # the bands that take a harmonic at f2 into THD+N at this rate
             ok = [b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= f2 and top >= f2]
             return "the " + " or ".join(ok) + " band" if ok else ""
+        # H2 counts as past the band's top once its lobe crosses it: THD+N then reads a part of it (fs given)
+        past = (lambda st: h2_past_band(st, fs, reach, win, fft)) if fs else (lambda st: 2 * st["f"] > reach)
         deaf = [st["f"] for st in steps if 2 * st["f"] > top]
-        deaf_n = [st["f"] for st in steps if 2 * st["f"] > reach and 2 * st["f"] <= top] if lone else []
+        deaf_n = [st["f"] for st in steps if past(st) and 2 * st["f"] <= top] if lone or fs else []
+        edge = any(2 * f <= reach for f in deaf_n)          # a lobe across the top: THD+N has a part of it
         if deaf:
             # the rate and band named take in the highest listed step's H2, not only the lowest's (the 20-30k band was
             # named for steps whose H2 reached 40 kHz)
@@ -1175,8 +1192,8 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
                 if wide:
                     to = max(f for f in deaf_n if 2 * f <= min(BAND_EDGES[wide][1], top))
                     tail = f" The {wide} band takes it into THD+N for the steps to {W.hz(to)}."
-            out.append({"level": "warn", "text": f"{which(deaf_n, 'second', bool(deaf))} the band's top, {W.hz(reach)}: THD counts it there (to {W.hz(top)}), "
-                                                 "THD+N leaves it out." + tail})
+            out.append({"level": "warn", "text": f"{which(deaf_n, 'second', bool(deaf), edge)} the band's top, {W.hz(reach)}: THD counts it there (to {W.hz(top)}), "
+                                                 + ("THD+N leaves it out, or reads only a part of it." if edge else "THD+N leaves it out.") + tail})
         if not deaf and not deaf_n:
             odd = [st["f"] for st in steps if 3 * st["f"] > top >= 2 * st["f"]]
             odd_n = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"] and 3 * st["f"] <= top] if lone else []
@@ -1188,7 +1205,12 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and (st[c].get("harmonicsUnread") or (
         st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c])) for c in played))
-    if no_thd:
+    if no_thd and level_sweep:
+        f = steps[0]["f"]
+        out.append({"level": "warn", "text": f"The {W.hz(f)} tone is too few FFT bins up to tell harmonics from it, so "
+                                             + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have")
+                                             + " THD, THD+N or SNR: a larger FFT size per step reads them."})
+    elif no_thd:
         out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too few FFT bins up to tell harmonics from the "
                                              f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no THD, THD+N or SNR: a larger FFT per step, or "
                                              "an adaptive size, fixes that."})
@@ -3058,8 +3080,9 @@ def release_time(x: np.ndarray, fs: int, offset_s: float = 0.0) -> Optional[floa
     return float(offset_s + i * w / fs)
 
 
-HUM_FALSE = 0.01                   # a line counts as hum where noise alone would give one this seldom, per spectrum (the ring's
-                                   # own scatter is in the gate: measure.ratio_gate; checked on noise, 1 in 100 spectra)
+HUM_FALSE = 0.0005                 # a line counts as hum where noise alone would give one this seldom, per spectrum: one
+                                   # measurement in 1000 over its two channels (the ring's own scatter is in the gate:
+                                   # measure.ratio_gate; at 1 in 100 noise alone gave a hum line in 0.3 to 1.25 % of spectra)
 HUM_POSITIONS = 60                 # ... spread over at least this many multiples, so the first three read as the full set would
 RING_OUT_BINS = 24                 # the noise beside a line: from just past its lobe out to this many bins (or 30 Hz) either side
 
@@ -3072,8 +3095,16 @@ def _mains_mask(sp: M.Spectrum, mains: float, half: float, f0: Optional[float] =
         mask |= (k >= 1) & (np.abs(sp.f - k * mains) <= half)
     if f0:
         k = np.round(sp.f / f0)
-        mask |= (k >= 1) & (np.abs(sp.f - k * f0) <= 2 * half)
+        mask |= (k >= 1) & (np.abs(sp.f - k * f0) <= _tone_reach(sp, half))
     return mask
+
+
+def _tone_reach(sp: M.Spectrum, half: float) -> float:
+    """How far from a tone (or a harmonic) a mains multiple is left out, Hz: its search (`half`) and the lobe summed round
+    the bin found there (a lobe either side) must not reach the tone's own main lobe (a lobe and a bin beyond). At 2 x
+    half, Flat top at 32768 points found "mains x 17" at 1020 Hz on a clean 1 kHz tone: the tone's lobe edge."""
+    lobe = M._LOBE.get(sp.window, 2)
+    return half + (2 * lobe + 1) * sp.bin_hz
 
 
 def _searched(sp: M.Spectrum, half: float) -> float:
@@ -3180,7 +3211,7 @@ def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
         ln = _line_at(sp, h * mains, lobe, mask, half)
         if ln is None:
             continue                                   # the bins too coarse to read a ring beside it
-        gate = M.harmonic_gate(sp.averages, lobe, HUM_POSITIONS * _searched(sp, half), HUM_FALSE, sp.window, ln["ring"])
+        gate = M.harmonic_gate(sp.averages, lobe, HUM_POSITIONS * _searched(sp, half), HUM_FALSE / M.TAIL_ALLOWANCE, sp.window, ln["ring"])
         clear = ln["ratio"] >= gate and ln["dbv"] is not None
         out.append({"hz": h * mains, "dbv": num(ln["dbv"], 2) if clear else None, "above": num(10 * math.log10(max(ln["ratio"], 1e-9)), 2), "clear": clear})
     return out
@@ -3242,6 +3273,14 @@ HUM_TOP_HZ = 3000.0          # mains multiples are looked for up to here (a rect
 HUM_FOLD_POINTS = 480        # points across the two mains cycles of the hum's waveform
 
 
+def _lobe_share(sp: M.Spectrum, k: int, a: int, b: int) -> float:
+    """The share of a line's power that falls in bins a to b-1 round its peak bin k, from the window's own spectrum at
+    the line's offset between the bins (the whole line puts enbw bins' worth over all the bins)."""
+    u = M.tone_offset(sp.amp, k, sp.window)
+    inside = sum(M._kernel(sp.window, j - k - u) ** 2 for j in range(a, b))
+    return min(1.0, max(0.5, inside / M.enbw(sp.window)))
+
+
 def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: Optional[float] = None) -> dict:
     """The part of a band's power that is hum: every multiple of the mains up to 3 kHz whose line stands clear of the
     noise around it, each line's power less the noise under it, weighted as the band is. f0: a tone being measured,
@@ -3262,7 +3301,7 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
     while n * mains <= min(hi, HUM_TOP_HZ, sp.f[-1] - 40.0):
         f = n * mains
         n += 1
-        if f < lo or (f0 and abs(f / f0 - round(f / f0)) * f0 <= 2 * half and round(f / f0) >= 1):
+        if f < lo or (f0 and abs(f / f0 - round(f / f0)) * f0 <= _tone_reach(sp, half) and round(f / f0) >= 1):
             continue
         multiples.append((n - 1, f))
     # a line counts where its lobe power clears the noise estimated beside it by the quantile for the averages, the
@@ -3277,7 +3316,7 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
         out["tested"] += 1
         # the gate for this line's own ring (its width sets the floor estimate's scatter), HUM_FALSE spread over the
         # multiples tested
-        gate = M.harmonic_gate(sp.averages, lobe, max(HUM_POSITIONS, len(multiples)) * _searched(sp, half), HUM_FALSE, sp.window, ln["ring"])
+        gate = M.harmonic_gate(sp.averages, lobe, max(HUM_POSITIONS, len(multiples)) * _searched(sp, half), HUM_FALSE / M.TAIL_ALLOWANCE, sp.window, ln["ring"])
         if ln["ratio"] < gate or ln["p"] <= 0:
             continue
         a, b = ln["lobe"]
@@ -3285,12 +3324,17 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
         pw = float((sp.pwr[a:b] * g[a:b]).sum()) - float(g[a:b].sum()) * floor_bin     # weighted as the band is
         if pw <= 0:
             continue
-        out["lines"].append({"n": m, "hz": num(f, 2), "dbv": num(ln["dbv"], 2), "above": num(10 * math.log10(ln["ratio"]), 1), "p": ln["p"]})
+        # the line's power outside its lobe, as the window spreads it (the mains is never on a bin: through Hann up to
+        # -33 dB of the line, through Rectangle a sixth of it), so the hum is the whole line and none of it is hiss
+        scale = 1.0 / _lobe_share(sp, ln["k"], a, b)
+        p = ln["p"] * scale
+        pw *= scale
+        out["lines"].append({"n": m, "hz": num(f, 2), "dbv": num(M.dbv(math.sqrt(p)), 2), "above": num(10 * math.log10(ln["ratio"]), 1), "p": p})
         out["power"] += pw
-        out["unweighted"] += ln["p"]
-        out["odd" if m % 2 else "even"] += ln["p"]       # the make-up is judged unweighted (A-weighting hid the mains itself)
+        out["unweighted"] += p
+        out["odd" if m % 2 else "even"] += p             # the make-up is judged unweighted (A-weighting hid the mains itself)
         if m >= 7:
-            out["high"] += ln["p"]
+            out["high"] += p
     out["coarse"] = out["tested"] == 0 and unread > 0    # the bins too coarse to read a ring beside any multiple
     return out
 
@@ -3537,32 +3581,106 @@ DENSITY_AT = (100.0, 1000.0, 10000.0)
 DENSITY_CLEAN_BINS = 6             # a density point needs this many bins of plain noise in its third octave
 
 
+FLOOR_BLOCK = 64                   # the noise floor under the lines: the median of each block of this many bins, lines left out
+SKIRT_OVER = 0.1                   # a line's skirt is masked out to where it falls under this share of the floor there
+
+
+def _block_floor(sp: M.Spectrum, mask: np.ndarray) -> Optional[np.ndarray]:
+    """The mean noise power per bin under every bin: each FLOOR_BLOCK-bin block's median over the bins `mask` leaves
+    (over the median factor for the averages), between blocks' centres interpolated; a block with under a quarter of its
+    bins left is read from its neighbours. None where no block is left to read."""
+    n = len(sp.pwr)
+    B = FLOOR_BLOCK
+    nb = -(-n // B)
+    p = np.full(nb * B, np.nan)
+    p[:n] = np.where(mask, np.nan, sp.pwr)
+    p = p.reshape(nb, B)
+    good = np.sum(~np.isnan(p), axis=1) >= B // 4
+    if not good.any():
+        return None
+    med = np.array([np.nanmedian(row) for row in p[good]])
+    centres = (np.flatnonzero(good) * B + (B - 1) / 2.0)
+    return np.interp(np.arange(n), centres, med) / M._median_factor(sp.averages)
+
+
 def _line_skirts(sp: M.Spectrum, mains: float, f0: Optional[float] = None, top_hz: float = 3000.0) -> np.ndarray:
-    """The bins a line's leakage reaches: every mains multiple (to top_hz) and harmonic of f0, each masked out to where
-    its window's skirt falls under a third of the noise beside it (a line 40 dB over the floor reaches 5 Hann bins
-    out), at least its lobe. For reading noise between lines."""
+    """The bins a line's leakage reaches: every mains multiple (to top_hz) and harmonic of f0, its lobe, and every bin
+    where the lines' modelled skirts together (each the window's own spectrum at the line's offset between the bins,
+    scaled to its peak, its image at the negative frequency with it) stand over SKIRT_OVER of the noise floor there,
+    however far that is. The floor is read from the blocks' medians with the lines (and then their skirts) left out, so
+    a skirt that fills the bins beside its line is judged against the noise past it, not against itself (a ring 8 to 48
+    bins out was skirt, and a 32-bin cap left a tone between bins lifting the 1 kHz density to 580 nV/rtHz for 10.3).
+    For reading noise between lines."""
     lobe = M._LOBE.get(sp.window, 2)
-    mask = np.zeros(len(sp.f), dtype=bool)
+    n = len(sp.pwr)
     lines = []
     if mains:
-        lines += [n * mains for n in range(1, int(top_hz / mains) + 1)]
+        lines += [k * mains for k in range(1, int(top_hz / mains) + 1)]
     if f0:
         lines += [h * f0 for h in range(1, int(0.45 * sp.fs / f0) + 1)]
+    peaks = []
+    lobes = np.zeros(n, dtype=bool)
+    lobes[:lobe + 1] = True                               # DC's own lobe
     for f in lines:
         k0 = int(round(f / sp.bin_hz))
-        a, b = max(k0 - lobe, 1), min(k0 + lobe + 1, len(sp.pwr))
+        a, b = max(k0 - lobe, 1), min(k0 + lobe + 1, n)
         if b <= a:
             continue
         k = a + int(np.argmax(sp.pwr[a:b]))
-        ring = np.concatenate([sp.pwr[max(k - 48, 1):max(k - 8, 1)], sp.pwr[k + 9:k + 49]])    # beside the line, its own skirt left out
-        floor = float(np.median(ring)) / M._median_factor(sp.averages) if len(ring) else 0.0
-        ratio = float(sp.pwr[k]) / floor if floor > 0 else 1.0
-        frac = abs(M._peak_offset(sp.amp, k))             # a line between bins leaks far more than one on a bin
-        r = lobe + 1
-        while r < 32 and float(max(M.leakage(sp.window, r - frac), M.leakage(sp.window, r + frac))) ** 2 * ratio > 0.1:
-            r += 1
-        mask[max(k - r, 0):k + r + 1] = True
+        peaks.append(k)
+        lobes[max(k - lobe, 0):k + lobe + 1] = True
+    floor = _block_floor(sp, lobes)
+    if floor is None:
+        return np.ones(n, dtype=bool)
+    # the skirts of the lines that stand over the floor (a line under it has none worth a bin)
+    skirt = np.zeros(n)
+    idx = np.arange(n)
+    for k in peaks:
+        if float(sp.pwr[k]) <= 10.0 * float(floor[k]):
+            continue
+        frac = abs(M.tone_offset(sp.amp, k, sp.window))
+        peak = float(sp.pwr[k]) / max(float(M.leakage(sp.window, frac)) ** 2, 1e-12)      # the line's power on a bin
+
+        def leak(d):
+            return np.maximum(M.leakage(sp.window, d - frac), M.leakage(sp.window, d + frac))
+
+        # the line and its image both leak (far from a low line, through Rectangle, the two together are four times
+        # the line's own skirt): bin i is |i - k| from the line and i + k from its image
+        skirt += (leak(np.abs(idx - k)) + leak(idx + k)) ** 2 * peak
+    mask = lobes.copy()
+    for _ in range(4):                                    # the floor read again with the skirts left out, till it holds
+        new = lobes | (skirt > SKIRT_OVER * floor)
+        if np.array_equal(new, mask) and _ > 0:
+            break
+        mask = new
+        floor = _block_floor(sp, mask)
+        if floor is None:
+            return np.ones(n, dtype=bool)
     return mask
+
+
+HISS_MASKED_MAX = 0.5               # the hiss is read where no more than this share of the band's bins lies under a line's skirt
+
+
+def hiss_between(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str) -> Tuple[Optional[float], bool]:
+    """The hiss: the band's power, weighted, with every mains multiple's lobe and skirt (as far as each reaches over the
+    floor, _line_skirts) taken out and the noise floor under them (the blocks' medians around) put in their place. Taken
+    as the band less the hum it left each line's skirt past its lobe in the hiss (6 to 26 dB high through Hann with a
+    strong hum, 31 through Rectangle). (power V^2 or None, covered): None and True where the skirts cover over
+    HISS_MASKED_MAX of the band, so there is too little floor left to read it."""
+    g = M.weighting_gain(wt, sp.f)
+    band = (sp.f >= lo) & (sp.f <= hi)
+    if not band.any():
+        return None, False
+    mask = _line_skirts(sp, mains, None, HUM_TOP_HZ) if mains else np.zeros(len(sp.f), dtype=bool)
+    under = band & mask
+    if under.sum() > HISS_MASKED_MAX * band.sum():
+        return None, True
+    floor = _block_floor(sp, mask)
+    if floor is None:
+        return None, True
+    clear = band & ~mask
+    return float((sp.pwr * g)[clear].sum() + (floor * g)[under].sum()), False
 
 
 def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[float] = None, f0: Optional[float] = None,
@@ -3684,11 +3802,13 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         mains_here = found[c] or float(g["mains"])
         mains_used[c] = mains_here
         lines = hum_lines(sp, mains_here)
-        big = max(lines, key=lambda l: l["dbv"] if l["dbv"] is not None else -999) if lines else None
+        # the largest line that stands clear; none where none does (the largest of three noise readings said "+5.7 dB
+        # above the noise" on noise alone)
+        big = max((l for l in lines if l["clear"]), key=lambda l: l["dbv"], default=None)
         hs = hum_split(sp, mains_here, lo, hi, wt)
         hums[c] = hs
         total = 10 ** (rms / 10)
-        hiss = max(total - hs["power"], total * 1e-6)
+        hiss, covered = hiss_between(sp, mains_here, lo, hi, wt) if not hs.get("coarse") else (total, False)
         dets = noise_detected(blocks, fs, lo, hi, wt, g.get("detector", "RMS"), starts, segments)
         det = dets.get(g.get("qpRead", "Mean") if g.get("detector") == "Quasi-peak" else "Mean")
         read = det if det is not None else rms             # the figure the SNRs are taken from: the chosen meter's
@@ -3703,7 +3823,9 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                               "noHum": num(_band_rms(sp, 400.0, min(20000.0, fs / 2), "none"), 2),
                               "wide": num(_band_rms(sp, 10.0, wide_hi, "none"), 2)},
                     # hum: every multiple of the mains that stands clear, together; hiss: the rest of the band
-                    "hum": num(M.db_power(hs["power"]), 2) if hs["power"] > 0 else None, "hiss": num(M.db_power(hiss), 2),
+                    "hum": num(M.db_power(hs["power"]), 2) if hs["power"] > 0 else None, "hiss": num(M.db_power(hiss), 2) if hiss else None,
+                    # why the hiss is a dash: the hum's skirts through this window cover the band
+                    "hissCovered": bool(covered),
                     "humShare": num(hs["power"] / total, 4) if total > 0 else None, "humLines": hs["lines"],
                     # a kind only where hum is a real share of the band, or a line stands well clear: a hair of hum on hiss says nothing
                     "humKind": hum_kind(hs) if (total > 0 and hs["power"] / total >= 0.1) or any(l["above"] >= 15 for l in hs["lines"]) else None,
@@ -5978,7 +6100,8 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     """Frequency-normalised THD for each step: every harmonic raised (or lowered) by how much less (more) gain the
     device has at the harmonic's frequency than at the tone's, from the sweep's own gain curve, so a roll-off above the
     band (an output transformer's) doesn't flatter the distortion of the high tones. Harmonics above the sweep's top
-    have no gain to correct by and aren't counted; a step with none left reads None."""
+    have no gain to correct by and aren't counted, nor those on a mains multiple (hMains, harmonics_on_mains); a step
+    with none left reads None."""
     rows = [st for st in steps if st[c] is not None and st[c]["gain"] is not None and not st.get("overloaded")]   # a clipped input's gain isn't the device's
     if len(rows) < 2:
         return
@@ -5988,9 +6111,10 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     top = fs_.max() * 1.05
     def corrected(st, hs):
         total, each = 0.0, {}
+        hum = set(st[c].get("hMains") or [])    # on a mains multiple: the hum there isn't the device's distortion
         for h, v in hs or []:
             fh = h * st["f"]
-            if v is None or not math.isfinite(v) or fh > top:
+            if v is None or not math.isfinite(v) or fh > top or h in hum:
                 continue
             corr = float(np.interp(math.log(fh), np.log(fs_), gs)) - st[c]["gain"]
             total += 10 ** ((v - corr) / 10)
@@ -6014,6 +6138,59 @@ def _overload_left_out(steps: List[dict]) -> List[dict]:
                                       "what it reads is the analyzer's input clipping, not the device. The table keeps it."}]
 
 
+def harmonics_on_mains(steps: List[dict], fs: int, mains: float, win: str, fft: int) -> None:
+    """Each step's counted harmonics that fall on a mains multiple (to SW.PROVE_MAINS_ORDERS), stored as st[c]["hMains"]
+    (only where there are any): the harmonic is searched for over 2 bins either side of where it should be and read over
+    its window's lobe, so a hum line within 2 + 2 lobes of bins is read with it (H3, H6 and H9 of a 20.5 Hz tone read
+    60, 120 and 180 Hz of hum as -59 dB of THD on an amplifier whose own was -104)."""
+    if not mains:
+        return
+    lobe = M._LOBE.get(WINDOW_KEYS.get(win, win), 2)
+    for st in steps:
+        within = (2 + 2 * lobe) * fs / float(st.get("fft") or fft)
+        for c in "LR":
+            x = st.get(c)
+            if not x:
+                continue
+            hit = []
+            for h, v in x.get("hAll") or []:
+                if v is None or not math.isfinite(v):
+                    continue
+                n = int(round(h * st["f"] / mains))
+                if 1 <= n <= SW.PROVE_MAINS_ORDERS and abs(h * st["f"] - n * mains) <= within:
+                    hit.append(h)
+            if hit:
+                x["hMains"] = hit
+
+
+def h2_past_band(st: dict, fs: int, top: float, win: str, fft: int) -> bool:
+    """Whether a step's H2 is not wholly inside the band: its window's lobe and a bin more reach past the band's top,
+    so THD+N counts none or only a part of it (at 10.0005 kHz with the band to 20 kHz: -59.7 dB, between -53.0 with H2
+    and -106.7 without)."""
+    lobe = M._LOBE.get(WINDOW_KEYS.get(win, win), 2)
+    return 2 * st["f"] + (lobe + 1) * fs / float(st.get("fft") or fft) > top
+
+
+def _thd_without(x: dict) -> Optional[float]:
+    """A step's THD from its counted harmonics less those on the mains (hMains); None with none left."""
+    hum = set(x.get("hMains") or [])
+    p = sum(10 ** (v / 10) for h, v in x.get("hAll") or [] if h not in hum and v is not None and math.isfinite(v))
+    return num(10 * math.log10(p), 3) if p > 0 else None
+
+
+def harmonic_hum_checks(steps: List[dict], played: str) -> List[dict]:
+    """The frequency sweep's twin of the level sweep's 'H3 falls on the mains': the steps whose counted harmonics fall on
+    a mains multiple (hMains), where hum reads as distortion in THD."""
+    on = [st for st in steps if any((st.get(c) or {}).get("hMains") for c in played)]
+    if not on:
+        return []
+    hs = sorted({h for c in played for h in (on[0].get(c) or {}).get("hMains") or []})
+    names = ", ".join(f"H{h}" for h in hs)
+    return [{"level": "warn", "text": f"At {W.where([st['f'] for st in on])} the tone's harmonics fall on the mains' multiples ({names} at "
+                                      f"{W.hz(on[0]['f'])}): if there is hum, THD there reads it as distortion. THD at the first step and "
+                                      "the worst normalised THD leave those harmonics out; the table keeps THD as measured."}]
+
+
 def analyse_tvf(raw: Raw, s: dict) -> dict:
     g = s["tvf"]
     cal = steps_calibration((s.get("frCorrection") or {}).get("cal"), raw)
@@ -6021,6 +6198,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
     played = raw.meta.get("channels") or "LR"
     outside = raw.meta.get("outside")
     ref = _outside.rebase(steps, played, float(g.get("ref") or 1000.0)) if outside else None
+    harmonics_on_mains(steps, raw.fs, float(s["noise"]["mains"]), g["win"], int(g["fft"]))
     for c in played:
         if outside:
             continue                                   # an outside source's 'gain' is its own recorded level curve, not the device's
@@ -6036,17 +6214,22 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         sound = [st for st in rows if not st.get("overloaded")] or rows
         read = [st for st in sound if st[c]["thdn"] is not None] or None     # a step whose THD+N reads nothing (a dash) isn't the worst
         worst = max(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
-        best = min(read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
+        # the best only from steps whose H2, its whole lobe, is inside the band: above, THD+N is the noise alone (16 kHz read
+        # -106.7 dB on a device with -52.8 dB of THD at every frequency)
+        seen = [st for st in read or [] if not h2_past_band(st, raw.fs, band_of(g, raw.fs)[1], g["win"], int(g["fft"]))]
+        best = min(seen or read, key=lambda st: st[c]["thdn"]) if read else {c: {"thdn": None}, "f": None}
         gains = [st[c]["gain"] for st in sound]
         # the worst of the steps' normalised THD from the harmonics that clear the gate for the whole sweep: the worst of
         # eleven steps took noise for a harmonic in 7 sweeps of 10 from steps each gated for themselves (reports2-26)
         key = "_thdNormSure" if any("_thdNormSure" in st[c] for st in sound) else "thdNorm"
         norm = [st for st in sound if st[c].get(key) is not None]
         wn = max(norm, key=lambda st: st[c][key]) if norm else None
+        left_out = rows[0][c].get("hMains")       # the first step's harmonics on the mains: its hum, not distortion
         chans[c] = {"worstThdn": worst[c]["thdn"], "worstAt": worst["f"], "bestThdn": best[c]["thdn"], "bestAt": best["f"],
                     "worstThdNorm": wn[c][key] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
                     "gainMin": num(min(gains)), "gainMax": num(max(gains)), "phaseFirst": rows[0][c]["phase"],
-                    "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
+                    "phaseLast": rows[-1][c]["phase"], "thdFirst": _thd_without(rows[0][c]) if left_out else rows[0][c]["thd"],
+                    "thdFirstLeftOut": list(left_out) if left_out else None, "bestBlind": bool(read) and not seen}
     for st in steps:                             # the sweep-wide harmonics served the summaries only
         for c in "LR":
             if st.get(c):
@@ -6068,7 +6251,8 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                                           "the block, spread over the band. Hann or Blackman-Harris leak nothing of a tone on a bin and still taper them."}]
                if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
             + _sweep_checks(steps, played, float(s["noise"]["mains"]), band_of(g, raw.fs)[1], 0.45 * raw.fs,
-                            settle_on=g.get("settleOn", "Keep the last"))
+                            settle_on=g.get("settleOn", "Keep the last"), fs=raw.fs, win=g["win"], fft=int(g["fft"]))
+            + harmonic_hum_checks(steps, played)
             + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta, _limit_words(s))
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
@@ -6277,21 +6461,31 @@ def linear_reference(rows: List[dict], c: str) -> float:
     return float(np.median([st[c]["gain"] for st in pick]))
 
 
-def _stop_reach_checks(g: dict, f: float, fs: float) -> List[dict]:
-    """A level sweep's THD+N stop watches THD+N and THD, which see harmonics to 0.45 fs at most: a tone whose second or
-    third harmonic lies past that (8 kHz at 48 kHz: H3 at 24 kHz) can be driven into symmetrical clipping unseen. Said,
-    with the rate that reaches it."""
-    if g.get("stopAt", "Off") == "Off":
-        return []
+def _stop_reach_checks(g: dict, f: float, fs: float, band_top: Optional[float] = None) -> List[dict]:
+    """A level sweep's tone whose second or third harmonic lies out of reach, stop or no stop. THD sees harmonics to
+    0.45 fs at most, THD+N to the band's top. Past 0.45 fs (8 kHz at 48 kHz: H3 at 24 kHz) neither sees it, and the THD+N
+    stop could drive symmetrical clipping unseen: said, with the rate that reaches it. Past the band's top alone (10 kHz
+    in 20 Hz - 20 kHz: H3 at 30 kHz) THD counts it and THD+N leaves it out: said, with the band that takes it in."""
+    stop = g.get("stopAt", "Off") != "Off"
     top = 0.45 * fs
     k = 2 if 2 * f > top else 3 if 3 * f > top else None
+    if k is not None:
+        rate = next((r for r in (96000, 192000) if r > fs and 0.45 * r >= k * f), None)
+        seen = "distortion" if k == 2 else "symmetrical clipping, only even-order distortion"
+        unseen = "distortion there can't be seen" if k == 2 else "symmetrical clipping can't be seen there, only even-order distortion"
+        return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
+                                          f"reach of THD and THD+N at this rate: " + (f"the THD+N stop couldn't see {seen}." if stop else f"{unseen}.")
+                                          + (f" {rate // 1000} kHz reaches it." if rate else "")}]
+    if band_top is None or band_top >= top:
+        return []
+    k = 2 if 2 * f > band_top else 3 if 3 * f > band_top else None
     if k is None:
         return []
-    rate = next((r for r in (96000, 192000) if r > fs and 0.45 * r >= k * f), None)
-    seen = "distortion" if k == 2 else "symmetrical clipping, only even-order distortion"
-    return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
-                                      f"reach of THD and THD+N at this rate: the THD+N stop couldn't see {seen}."
-                                      + (f" {rate // 1000} kHz reaches it." if rate else "")}]
+    ok = [b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= k * f and BAND_EDGES[b][1] > band_top]
+    return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond the band's top, "
+                                      f"{W.hz(band_top)}: THD counts it (to {W.hz(top)}), THD+N leaves it out."
+                                      + (f" The {' or '.join(ok)} band takes it into THD+N." if ok else "")
+                                      + (" The stop watches THD too." if stop else "")}]
 
 
 def _tvl_overload_left_out(steps: List[dict], unit: Optional[str]) -> List[dict]:
@@ -6418,8 +6612,17 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     checks += proof_checks(raw.meta, "dBV", "tvl")
     checks += louder_checks(raw.meta, float(s["noise"]["mains"]), "dBV")
-    checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
-    checks += _stop_reach_checks(g, float(raw.meta.get("f") or g["freq"]), raw.fs)
+    # the tone as played (every step, refining ones too, plays the one bin nearest the frequency set: 17.6 Hz for 20 Hz
+    # at 192 kHz on 32768 points), which the hum and reach checks are about, not the frequency typed
+    f_played = float(steps[0]["f"]) if steps else float(raw.meta.get("f") or g["freq"])
+    mains = float(s["noise"]["mains"])
+    n0 = int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"])
+    checks += hum_checks(f_played, mains, notch_hz(raw.fs, n0, WINDOW_KEYS[g["win"]]))
+    # steps that never settled, and a tone too few bins up for any harmonic (and so THD, THD+N or SNR) to be read: the
+    # frequency sweep's own checks, worded for one tone; the harmonics' reach is the level sweep's own (_stop_reach_checks)
+    checks += _sweep_checks(steps, played, mains, None, None, settle_on=g.get("settleOn", "Keep the last"), level_sweep=True,
+                            generator=bool(drive))
+    checks += _stop_reach_checks(g, f_played, raw.fs, band_of(g, raw.fs)[1])
     checks += _tvl_overload_left_out(steps, drive["unit"] if drive else None)
     bare = [c for c in played if drive and chans.get(c) and chans[c]["worstTopThdn"] is None]
     if bare:
@@ -6430,7 +6633,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
                        + " dBV), and the analyzer's own noise floor moves with it, about 6 dB a range: that reads as noise modulation. "
                        "For this view, set Input range to the one the loudest step needs, for every step."})
-    return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
+    return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
             "stepDb": None if g.get("plan") == "Custom" else float(g["step"]), "stopAt": g["stopAt"],
@@ -6685,10 +6888,23 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
     ungraded where the limit lies between, with words saying so. A sweep read all below the noise stays ungraded. An NPR
     a hum line fills (nprAtLeast: the IMD at most its figure) passes where that is under the limit and is ungraded
     where it is over; so does an NPR sweep whose worst is such a bound (worstAtMost), but that it fails where a step read
-    as a figure (worstSeen) is already over the limit."""
+    as a figure (worstSeen) is already over the limit. A Multitone TD+N not given (imdNotGiven) isn't graded; a sweep with
+    such steps (notGivenSteps) fails where a step given (worstSeen) is already over the limit, and is otherwise not graded."""
     r = ((results or {}).get("channels") or {}).get(c) or {}
     single = results.get("mode") == "Single"
     lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
+    from . import imd as I
+    if single and r.get("imdNotGiven"):
+        # Multitone TD+N not given (a hum line on a tone's bin): nothing to grade, and the words say why
+        return None, f"{c}: TD+N isn't given ({I.not_given_words(r['imdNotGiven'])}), so {c} is not graded."
+    if not single and r.get("notGivenSteps"):
+        # a sweep with such steps: the worst is at least the worst given, so a limit that is already under it fails; else
+        # whether the steps not given reach it can't be told (they are the quiet ones, where the hum is largest)
+        if r.get("worstSeen") is not None and r["worstSeen"] > lim:
+            return r["worstSeen"], None
+        n = r["notGivenSteps"]
+        return None, (f"{c}: TD+N isn't given at {n} step{'s' if n > 1 else ''} of the sweep ({I.not_given_words(r.get('notGivenWhy'))}): "
+                      f"whether the worst is under the {lim:g} dB limit can't be told, so {c} is not graded.")
     if single and r.get("nprAtLeast") and lo is not None and r.get("npr") is not None:
         # NPR where a hum line fills the worst notch: the NPR is at least the figure (the IMD, -NPR, at most its own), so it
         # passes where that is already under the limit and can't be graded where it is over ('NPR > 48.5 dB' failed an

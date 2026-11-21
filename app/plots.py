@@ -938,14 +938,21 @@ def _scale(from_label: str, to_label: str) -> Optional[float]:
     return None
 
 
+def _pct(p: float) -> str:
+    """A share for a note: '0.4 %', '12 %', 'under 0.1 %'."""
+    return "under 0.1 %" if 0 < p < 0.1 else f"{p:.1g} %" if p < 1 else f"{min(p, 99.0) if p < 100 else 100:.0f} %"
+
+
 def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str], theme: str,
                   main: Optional[dict] = None) -> list:
     """Earlier runs laid on the graph just drawn: [(label, results)], at most four. Each is drawn off-screen as the
     run itself would be (a level sweep against the main run's x quantity: main, the main run's results), converted
     into the main graph's units (mV onto µV, minutes onto seconds, % onto ppm) and its lines copied over in the
     overlay's own colour and dashes (the left channel the stronger line). A run whose axes can't be put in the main's
-    (another kind of run, another x quantity, a view with no lines) is left out. The axes stay the main run's.
-    Returns [(label, drawn, why)]: why says what kept a run off (empty when it was drawn)."""
+    (another kind of run, another x quantity, a view with no lines) is left out. The axes stay the main run's: a run
+    none of which falls across them, or most of which (where it falls across them) is above or below them, can't be
+    read there and is left out too; one partly outside is drawn, cut at the edges, and said to be.
+    Returns [(label, drawn, why)]: why says what kept a run off, or, drawn, that it is cut at the edges (else empty)."""
     cols = OVERLAY_COLOURS.get(theme, OVERLAY_COLOURS["light"])
     xl, yl = ax.get_xlim(), ax.get_ylim()
     s2 = settings
@@ -969,7 +976,7 @@ def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str
             if ky is None or ax2.get_yscale() != ax.get_yscale():
                 out.append((label, False, f"in {ax2.get_ylabel() or 'no unit'} where this graph is in {ax.get_ylabel() or 'no unit'}"))
                 continue
-            first = True
+            first, mine, n_in, n_across, n_all = True, [], 0, 0, 0
             for ln in ax2.lines:
                 lab = str(ln.get_label() or "")
                 if lab.startswith("_") or lab == "stimulus, scaled":
@@ -981,10 +988,25 @@ def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str
                 if not len(x) or not len(y):          # (a legend's key drawn with no data: the multitone view's)
                     continue
                 right = lab.startswith("IN R") or lab.startswith("R→") or lab.endswith("OUT R")
-                ax.plot(x * kx, y * ky, color=cols[k % 4], linestyle=OVERLAY_DASHES[k % 4], linewidth=0.8 if right else 1.1,
-                        alpha=0.55 if right else 1.0, label=(f"{label}" if first else None), zorder=1.5)
+                mine += ax.plot(x * kx, y * ky, color=cols[k % 4], linestyle=OVERLAY_DASHES[k % 4], linewidth=0.8 if right else 1.1,
+                                alpha=0.55 if right else 1.0, label=(f"{label}" if first else None), zorder=1.5)
                 first = False
-            out.append((label, not first, "" if not first else "this view has no lines to lay on"))
+                if len(x) == len(y):                   # how much of it the main run's scales hold
+                    xs, ys = x * kx, y * ky
+                    fin = np.isfinite(xs) & np.isfinite(ys)
+                    across = fin & (xs >= min(xl)) & (xs <= max(xl))
+                    n_all, n_across = n_all + int(fin.sum()), n_across + int(across.sum())
+                    n_in += int((across & (ys >= min(yl)) & (ys <= max(yl))).sum())
+            if first:
+                out.append((label, False, "this view has no lines to lay on"))
+            elif n_all and (n_in < 2 or n_in < n_across / 2):
+                for ln in mine:                        # a few strokes of it at most: nothing to read, so not laid on
+                    ln.remove()
+                out.append((label, False, "none of it falls within this graph's scales" if not n_in else
+                            f"only {_pct(100.0 * n_in / n_all)} of it falls within this graph's scales"))
+            else:
+                out.append((label, True, f"cut at this graph's edges, {_pct(100.0 * (n_all - n_in) / n_all)} of it outside"
+                            if n_in < n_all else ""))
         finally:
             plt.close(fig2)
     ax.set_xlim(xl)
@@ -1048,6 +1070,66 @@ def brand(fig, theme: str = "light", x: float = 0.0, y: float = 0.0, anchor: str
     ax.text(logo + gap + w1 + size * 0.06, base, "scope", fontproperties=light, fontsize=size, color=t["text"], va="baseline", ha="left")
 
 
+STAMP_PT = 6.5                                     # the PNG's bottom line, in points
+STAMP_ROW = STAMP_PT * 1.25 * 150 / 72               # a row of it, in pixels at 150 dpi
+
+
+def _names(labels: list) -> str:
+    """'r0001', 'r0001 and r0002', 'r0001, r0002 and r0003'."""
+    return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1]
+
+
+def _overlay_notes(done: list) -> list:
+    """What a picture says along its bottom of draw_overlays' [(label, drawn, why)]: the runs not laid on, those with one
+    reason together ('not laid on: r0001 and r0002, why'), and each drawn run cut at the edges."""
+    left = {}
+    for lab, ok, why in done:
+        if not ok:
+            left.setdefault(why, []).append(lab)
+    out = ["not laid on: " + "; ".join(f"{_names(labs)}, {why}" for why, labs in left.items())] if left else []
+    return out + [f"{lab} {why}" for lab, ok, why in done if ok and why]
+
+
+def _text_px(text: str, size: float, prop=None) -> float:
+    """The width of a line of text as drawn at size points, in pixels at 150 dpi."""
+    from matplotlib.backends.backend_agg import RendererAgg
+    from matplotlib.font_manager import FontProperties
+    if not text.strip():
+        return 0.0
+    fp = (prop or FontProperties()).copy()
+    fp.set_size(size)
+    return RendererAgg(100, 100, 150).get_text_width_height_descent(text, fp, ismath=False)[0]
+
+
+def _wrap_px(text: str, size: float, room: float) -> list:
+    """Text broken at spaces into lines no wider than room pixels (a word wider than that alone on its line)."""
+    out, cur = [], ""
+    for word in str(text).split():
+        cand = (cur + " " + word) if cur else word
+        if cur and _text_px(cand, size) > room:
+            out.append(cur)
+            cur = word
+        else:
+            cur = cand
+    return out + ([cur] if cur else [])
+
+
+def _fit_px(line: str, size: float, room: float) -> str:
+    """The last line of a note that has run out of room: what fits of it, ending '…'."""
+    while line and _text_px(line + " …", size) > room:
+        line = line.rsplit(" ", 1)[0] if " " in line else line[:-1]
+    return line + " …"
+
+
+def _brand_px(size: float) -> float:
+    """How far the maker's mark reaches from its left end, in pixels at 150 dpi, as brand() draws it at size."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
+    w1 = TextPath((0, 0), "Timbre", size=size, prop=FontProperties(family=BRAND_FONTS, weight="bold")).get_extents().width
+    w2 = _text_px("scope", size, FontProperties(family=BRAND_FONTS, weight="normal"))
+    return (size * 1.5 + size * 0.5 + w1 + size * 0.06) * 150 / 72 + w2
+
+
 def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None, width: int = 1200, height: int = 520,
                theme: str = "light", annotations: Optional[list] = None, overlays: Optional[list] = None,
                zoom: Optional[dict] = None, title: Optional[str] = None, stamp=None,
@@ -1055,7 +1137,8 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
     """overlays: [(label, results)] of earlier runs to lay on it; zoom: {x0, x1, y0, y1} in the axes' own units (any
     missing: as drawn); title: instead of the graph's own; stamp: a line along the bottom (date, run, project), or a
     function of the overlays' labels that were drawn giving that line. An overlay that can't be drawn in this graph's
-    units and x quantity is left out of the legend and named along the bottom; overlays_out, a list, is given
+    units and x quantity, or that falls almost wholly outside its scales, is left out of the legend and named along the
+    bottom (one cut at the edges is named there too), wrapped clear of the mark; overlays_out, a list, is given
     draw_overlays' [(label, drawn, why)]."""
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
     t = THEMES.get(theme, THEMES["light"])
@@ -1068,8 +1151,8 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
             overlays_out.extend(done)
         if callable(stamp):
             stamp = stamp([lab for lab, ok, _ in done if ok])
-        left = [f"{lab}, {why}" for lab, ok, why in done if not ok]
-        stamp = " · ".join(([str(stamp)[:300]] if stamp else []) + (["not laid on: " + "; ".join(left)] if left else []))
+        stamp = str(stamp)[:300] if stamp else ""
+        notes = _overlay_notes(done)
         if overlays:
             if ax.get_legend() is not None or ax.get_legend_handles_labels()[1]:
                 leg = ax.legend(loc="best", fontsize=7, frameon=False)
@@ -1083,10 +1166,17 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
                 ax.set_ylim(float(z["y0"]), float(z["y1"]))
         if title:
             ax.set_title(str(title)[:200], color=t["text"], fontsize=10, loc="left")
-        if stamp:
-            fig.text(0.995, 0.012, stamp[:900], ha="right", va="bottom", fontsize=6.5, color=t["muted"])
-        # the bottom margin is the mark's and the stamp's: the logo and name at the left, the date and run at the right
-        strip = 24.0 / height
+        # the bottom margin is the mark's and the stamp's: the logo and name at the left, the date and run at the right,
+        # and over them what of the overlays wasn't laid on or is cut, wrapped to the room right of the mark
+        room = width * 0.995 - 10.0 - _brand_px(9.0) - 16.0
+        lines = _wrap_px(" · ".join(([stamp] if stamp else []) + notes), STAMP_PT, room)
+        rows = min(len(lines), max(1, int((height * 0.3) // STAMP_ROW)))
+        if rows < len(lines):                          # more than a third of the picture's height: say less, and say so
+            lines = lines[:rows - 1] + [_fit_px(lines[rows - 1], STAMP_PT, room)]
+        if lines:
+            fig.text(0.995, 4.0 / height, "\n".join(lines), ha="right", va="bottom", fontsize=STAMP_PT, color=t["muted"],
+                     multialignment="right", linespacing=1.25)
+        strip = max(24.0, 8.0 + STAMP_ROW * len(lines)) / height
         fig.tight_layout(rect=(0, strip, 1, 1))
         brand(fig, theme, x=10.0 / width, y=4.0 / height, anchor="left", size=9.0)
         buf = io.BytesIO()

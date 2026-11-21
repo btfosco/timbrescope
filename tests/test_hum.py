@@ -348,7 +348,10 @@ def test_the_noise_density_is_printed_no_finer_than_the_reading_resolves(tmp_pat
         assert truth == pytest.approx(141.7, abs=1.0)
         for v, hw, _ in got:
             assert hw > 0 and _step(density_text(v, hw)) >= hw / 10 - 1e-9, (v, hw, density_text(v, hw))
-        assert sum(abs(v - truth) <= hw for v, hw, _ in got) >= 22
+        # about 95 % within: 112 and 114 of 120 runs with the skirts masked to the floor and to the ring beside each
+        # line, so 21 of these 24 is within the binomial's own scatter (the mask now keeps the noise-only multiples'
+        # neighbours, more bins, a narrower half-width)
+        assert sum(abs(v - truth) <= hw for v, hw, _ in got) >= 21
         c.patch_settings({"noise": {"fft": 32768, "avg": 8}})
         d = _density_run(c, "noise")["channels"]["L"]["density"]
         assert 1.0 <= d["atHw"]["1000"] < 10.0 and _step(density_text(d["at"]["1000"], d["atHw"]["1000"])) == 1.0
@@ -360,3 +363,78 @@ def test_the_noise_density_is_printed_no_finer_than_the_reading_resolves(tmp_pat
         assert row[1] == density_text(d["at"]["1000"], d["atHw"]["1000"]) and _step(row[1]) >= d["atHw"]["1000"] / 10
     finally:
         c.shutdown()
+
+
+def test_spurs_and_hum_lines_from_noise_alone_are_held_to_one_measurement_in_1000():
+    """tones2-13: Other peaks listed a spur in 4.5 to 5 % of clean spectra (gated at 1 in 20 spectra) and hum_split a
+    hum line in 0.5 % (1 in 100), against ruling 4's 0.1 % a measurement; both are now one in 2000 spectra, the two
+    channels sharing 0.1 %. A clean bin-centred 1 kHz tone at 0 dBV over -116.7 dBV of noise, and the noise alone, FFT
+    32768: seeded, so the counts are fixed."""
+    n = N
+    f0 = round(1000.0 / (FS / n)) * FS / n
+    t = np.arange(n) / FS
+    tone = np.sqrt(2) * np.sin(2 * np.pi * f0 * t)
+    spur_tone = spur_noise = hum = 0
+    for seed in range(400):
+        nz = _white(np.random.default_rng(1000 + seed), n)
+        sp_t = M.spectrum((tone + nz).astype(np.float32).astype(float), FS, "hann")
+        sp_n = M.spectrum(nz.astype(np.float32).astype(float), FS, "hann")
+        spur_tone += len(E.spurs(sp_t, f0, 60.0)) > 0
+        spur_noise += len(E.spurs(sp_n, None, 60.0)) > 0
+        hum += len(E.hum_split(sp_n, 60.0, 20.0, 20000.0, "none")["lines"]) > 0
+    assert spur_tone <= 2 and spur_noise <= 2 and hum <= 2, (spur_tone, spur_noise, hum)
+    # a line 16 dB over a bin's noise on one spectrum is still listed
+    sp = M.spectrum(_white(np.random.default_rng(5), n) + 10 ** (-116.7 / 20) * np.sqrt((FS / 2) / 19980.0) * np.sqrt(2 * 1.5 / (n / 2)) * 10 ** (16 / 20) * np.sqrt(2)
+                    * np.sin(2 * np.pi * 5000.0 * t), FS, "hann")
+    assert any(abs(s["hz"] - 5000.0) < 5 for s in E.spurs(sp, None, 60.0))
+
+
+def _noise_raw(fft, avg, lines, floor_dbv=-110.0, seed=7):
+    rng = np.random.default_rng(seed)
+    n = fft * avg
+    t = np.arange(n) / FS
+    arr = {}
+    for k, c in enumerate("LR"):
+        x = _white(rng, n, floor_dbv)
+        for f, v in lines:
+            x = x + v * np.sqrt(2) * np.sin(2 * np.pi * f * t + 0.3 + 0.7 * k)
+        arr[c] = x.reshape(avg, fft).astype(np.float32)
+    meta = {"input_range": 0, "fft": fft, "avg": avg, "overloaded": False, "block_starts": [i * fft for i in range(avg)],
+            "block_segments": [0] * avg, "in_wiring": "balanced", "load_ohms": 0.0}
+    return E.Raw("noise", FS, arr, meta)
+
+
+def test_the_hiss_beside_a_strong_hum_is_the_hiss_not_the_hum_s_skirt():
+    """tones2-3: hiss built in at -110.0 dBV, hum at 59.97, 60.02 or 50.03 Hz (never on a bin) with its 2nd and 3rd
+    multiples. Hiss was the band less the hum's lobes, so each line's skirt past its lobe read as hiss (Hann: 6 to 26 dB
+    high, Rectangle 31) and the figure was held 60 dB under the total. Now: within 0.5 dB through the low-skirt windows;
+    through Rectangle and Bartlett within a dB or a dash with the reason; the 100 Hz density within 15 % (or its own
+    stated half-width) or a dash."""
+    truth_d = 10 ** (-110.0 / 20) / np.sqrt(19980) * 1e9
+    cases = [(32768, 1, "Hann"), (32768, 4, "Hann"), (131072, 1, "Hann"), (32768, 4, "Blackman-Harris"), (32768, 4, "Kaiser 14"),
+             (32768, 4, "Rectangle"), (32768, 4, "Bartlett")]
+    covered = 0
+    for hum_dbv in (-60.0, -50.0):                     # -58.7 and -48.7 dBV with the 2nd and 3rd
+        v = 10 ** (hum_dbv / 20)
+        for mains in (59.97, 60.02, 50.03):
+            lines = [(mains, v), (2 * mains, 0.5 * v), (3 * mains, 0.3 * v)]
+            hum_true = 10 * np.log10(sum(a * a for _, a in lines))
+            for fft, avg, win in cases:
+                s = ST.validate_patch(ST.defaults(), {"noise": {"fft": fft, "avg": avg, "mains": 50 if mains < 55 else 60, "win": win}})
+                r = E.analyse_noise(_noise_raw(fft, avg, lines), s)
+                L = r["channels"]["L"]
+                why = (hum_dbv, mains, fft, avg, win, L["hiss"], L["hum"])
+                assert L["hum"] == pytest.approx(hum_true, abs=0.1), why
+                if win in ("Rectangle", "Bartlett"):
+                    assert (L["hiss"] is None and L["hissCovered"]) or abs(L["hiss"] + 110.0) <= 1.0, why
+                    if L["hiss"] is None:
+                        covered += 1
+                        row = {row[0]: row[1:] for row in readings_rows("noise", r)}["Hiss (the rest)"]
+                        assert row[0].startswith("— (the hum’s skirts through this window cover the band"), row
+                else:
+                    assert L["hiss"] is not None and abs(L["hiss"] + 110.0) <= 0.5, why
+                # the 100 Hz figure: within 15 %, or within the 95 % half-width it gives itself (16 bins in a third of
+                # an octave at one average scatter by a quarter with no hum at all), or a dash
+                d, hw = L["density"]["at"]["100"], L["density"]["atHw"]["100"]
+                assert d is None or abs(d - truth_d) <= max(0.15 * truth_d, hw), (why, d, hw, truth_d)
+    assert covered >= 1                                 # Rectangle at -48.7 dBV: the skirts cover the band

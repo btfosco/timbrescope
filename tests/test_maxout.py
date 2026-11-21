@@ -1280,3 +1280,41 @@ def test_a_run_kept_with_one_compression_figure_names_no_limit_for_the_channel_w
     assert MO._point(rows, "thd", -40.0, 8.0, 0.0)["why"] == "the inputs' limit"
     assert MO._point(rows, "thd", -40.0, 8.0, 0.0, other_fell=("L", -17.0, 1.3))["why"] == "stopped where IN L's gain fell"
     assert MO._point(rows, "thd", -40.0, 8.0, -17.0, other_fell=("L", -17.0, 1.3))["why"] == "the generator's limit"
+
+
+class _SagOnL(FakeAnalyzer):
+    """IN L's gain falls 1.3 dB, with no distortion, once OUT L's peak passes `peak` V; IN R stays flat."""
+    peak = 0.14
+
+    def _process(self, out, delay, started, frames_before, rng):
+        from qa403 import protocol as P
+        l, r_ = P.deinterleave_out(out)
+        if np.max(np.abs(l)) > self.peak:
+            out = P.interleave_out(l * 10 ** (-1.3 / 20), r_)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+@pytest.mark.parametrize("mode,peak", [("One frequency", 0.14), ("Burst", 0.6)])
+def test_a_run_kept_with_each_channels_own_fall_and_no_stops_names_this_channels_own_reason(mode, peak):
+    """safety-f11-b13-1: a run kept with each channel's compression its own (IN R's search going on alone after IN L's
+    gain fell) but no stops recorded. IN R went on to the load's 2 W rating, yet read again it gave 'stopped where IN L's
+    gain fell ... that stopped both', some 12 dB under where it stopped: a step kept per channel isn't one figure split
+    by _own_falls, and this channel played above it. Its reason is the load's rating, as the run said. In the burst L's
+    gain falls at the level where R reached the rating: kept per channel, it didn't stop R either."""
+    import copy
+    fake = _SagOnL(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=13.5, dut_knee=0.9)
+    fake.peak = peak
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    raw, r, s = go_session(qa, {"loadWatts": 2.0}, startLevel=-30.0, top=0.0, mode=mode)
+    old = copy.deepcopy(raw)
+    for k in ("stops", "floor_stops", "held_past", "burst_stops", "burst_floor_stops", "burst_held_past"):
+        old.meta.pop(k, None)
+    seq = old.meta["bursts"] if mode == "Burst" else old.meta["steps"]
+    assert any(isinstance(m.get("compressed"), dict) and set(m["compressed"]) == {"L"} for m in seq), seq
+    r2 = MO.analyse(old, s)
+    R = r2["channels"]["R"]["burst"] if mode == "Burst" else r2["channels"]["R"]
+    assert R["why"] == "the load's rating" and R["bound"] == "ge" and not R["reached"], R
+    assert "gain fell" not in (R.get("whyMore") or "")
+    assert not any("IN R" in k["text"] and "gain fell" in k["text"] for k in r2["checks"]), r2["checks"]

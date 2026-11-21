@@ -109,11 +109,42 @@ def test_hum_laid_on_hum_is_drawn_in_the_main_run_s_unit(tmp, monkeypatch):
         c.disconnect()
         c.connect()
         r2 = run(c, "noise")                           # 0.3 mV RMS: drawn in µV
+        pg = together(monkeypatch, c, [r2, r1])                                      # 0.3 mV laid on the mV axis of 3 mV
+        assert pg["says"].startswith(f"Drawn as itself: {r1}. Laid on it: {r2}.")
+        assert peak(overlay_lines(pg, r2)) == pytest.approx(0.425, rel=0.02)         # mV, not 425
+    finally:
+        c.shutdown()
+
+
+def test_a_run_mostly_off_the_main_run_s_scales_is_not_said_to_be_laid_on(tmp, monkeypatch):
+    """3 mV of hum (±4250 µV, converted) on the ±470 µV axis of 0.3 mV: a few steep strokes near its zero crossings were
+    drawn and the run named as laid on; it is left out, and the page, the PNG and the export's answer say why."""
+    hums, k = [3e-3, 0.3e-3], {"i": 0}
+    c = make(tmp, lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(60.0, hums[k["i"]])]),
+             {"dut": "device", "device": "A line stage"}, {"noise": {"fft": 32768, "view": "Hum", "avg": 2}})
+    try:
+        r1 = run(c, "noise")
+        k["i"] = 1
+        c.disconnect()
+        c.connect()
+        r2 = run(c, "noise")
         pg = together(monkeypatch, c, [r1, r2])
-        assert pg["says"].startswith(f"Drawn as itself: {r2}. Laid on it: {r1}.")
-        assert peak(overlay_lines(pg, r1)) == pytest.approx(4250, rel=0.02)          # µV, not 4.25
-        pg = together(monkeypatch, c, [r2, r1])                                      # the other way round: on a mV axis
-        assert peak(overlay_lines(pg, r2)) == pytest.approx(0.425, rel=0.02)
+        assert pg["says"].startswith(f"Drawn as itself: {r2}. Not laid on it: {r1} (only ")
+        assert "of it falls within this graph's scales)" in pg["says"] and "Laid on it" not in pg["says"]
+        assert not overlay_lines(pg, r1) and r1 not in pg["legend"]
+        texts = {}
+        save = matplotlib.figure.Figure.savefig
+
+        def spy(fig, *a, **kw):
+            texts["all"] = [t.get_text() for t in fig.texts]
+            texts["legend"] = [t.get_text() for t in fig.axes[0].get_legend().get_texts()] if fig.axes[0].get_legend() else []
+            return save(fig, *a, **kw)
+        monkeypatch.setattr(matplotlib.figure.Figure, "savefig", spy)
+        out = c.export_png(r2, None, None, overlays=[r1], stamp=True)
+        assert out["overlays"]["drawn"] == [] and out["overlays"]["leftOut"][0]["id"] == r1
+        assert "falls within this graph's scales" in out["overlays"]["leftOut"][0]["why"]
+        stamp = next(t for t in texts["all"] if r2 in t)
+        assert f"+ {r1}" not in stamp and f"not laid on: {r1}, only" in stamp.replace("\n", " ") and r1 not in texts["legend"]
     finally:
         c.shutdown()
 
@@ -125,9 +156,12 @@ def test_a_transfer_curve_in_percent_laid_on_one_in_ppm(tmp, monkeypatch):
         r1 = run(c, "thd")                             # 0.0996 % of the peak at 0 dBV
         c.patch_settings({"thd": {"level": -40.0}})
         r2 = run(c, "thd")                             # parts per million at -40 dBV
-        pct = max(abs(v) for v in c.run_record(r1)["results"]["graph"]["transfer"]["L"]["up"] if v is not None)
-        pg = together(monkeypatch, c, [r1, r2])
-        assert peak(overlay_lines(pg, r1)) == pytest.approx(pct * 1e4, rel=0.02) and pct * 1e4 > 900
+        tr = c.run_record(r2)["results"]["graph"]["transfer"]
+        ppm = max(abs(v) for ch in ("L", "R") for h in ("up", "down") for v in tr[ch][h] if v is not None)
+        c.open_run(r1)
+        pg = together(monkeypatch, c, [r2, r1])        # the ppm run on the % axis: converted to %, both halves
+        assert pg["says"].startswith(f"Drawn as itself: {r1}. Laid on it: {r2}.")
+        assert peak(overlay_lines(pg, r2)) == pytest.approx(ppm, rel=0.02) and ppm < 0.01 and len(overlay_lines(pg, r2)) == 4
     finally:
         c.shutdown()
 
@@ -140,6 +174,11 @@ def test_a_long_trend_in_minutes_laid_on_one_in_seconds(tmp, monkeypatch):
         r2 = run(c, "trend")
         pg = together(monkeypatch, c, [r1, r2])
         assert max(float(np.nanmax(x)) for x, _ in overlay_lines(pg, r1)) == pytest.approx(320, rel=0.02)
+        # past the 120 s run's scale: drawn, cut at the edge, and said to be
+        assert pg["says"].startswith(f"Drawn as itself: {r2}. Laid on it: {r1} (cut at this graph's edges, ")
+        out = c.export_png(r2, None, None, overlays=[r1], stamp=True)
+        assert out["overlays"]["drawn"] == [r1] and out["overlays"]["cut"][0]["id"] == r1
+        assert out["overlays"]["cut"][0]["why"].startswith("cut at this graph's edges, ") and out["overlays"]["cut"][0]["why"].endswith(" % of it outside")
         c.open_run(r1)
         pg = together(monkeypatch, c, [r2, r1])
         assert max(float(np.nanmax(x)) for x, _ in overlay_lines(pg, r2)) == pytest.approx(2.0, rel=0.02)
@@ -221,5 +260,38 @@ def test_a_run_of_another_kind_is_left_out_and_named_and_the_png_says_so(tmp, mo
         stamp = next(t for t in texts["all"] if r3 in t)
         assert f"{r3} + {r1} · Overlay tests" in stamp and f"+ {r2}" not in stamp and f"not laid on: {r2}," in stamp
         assert r1 in texts["legend"] and r2 not in texts["legend"]
+    finally:
+        c.shutdown()
+
+
+def test_the_png_s_note_of_runs_left_out_wraps_clear_of_the_mark(tmp, monkeypatch):
+    """Four Maximum output searches asked under its sweep across frequency: the note of what was left out ran off the
+    picture's left edge and over the mark as one line of 335 characters. Each reason is said once for the runs it
+    holds, and the bottom lines all lie between the mark and the right edge."""
+    c = make(tmp, amp(), {"dut": "device", "device": "An amplifier", "load": 8.0, "rated": 6.0, "loadWatts": 50.0},
+             {"maxout": {"fft": 8192, "pts": "1"}})
+    try:
+        srch = [run(c, "maxout") for _ in range(4)]
+        c.patch_settings({"maxout": {"mode": "Across frequency", "start": 100.0, "stop": 5000.0}})
+        main = run(c, "maxout")
+        got = {}
+        save = matplotlib.figure.Figure.savefig
+
+        def spy(fig, *a, **kw):
+            r = fig.canvas.get_renderer()
+            got["texts"] = [(t.get_text(), fig.transFigure.inverted().transform(t.get_window_extent(r))) for t in fig.texts]
+            mark = [a for a in fig.axes if not a.axison]
+            got["mark"] = max(fig.transFigure.inverted().transform(tx.get_window_extent(r))[1][0] for a in mark for tx in a.texts)
+            return save(fig, *a, **kw)
+        monkeypatch.setattr(matplotlib.figure.Figure, "savefig", spy)
+        for width in (1200, 600, 300):
+            out = c.export_png(main, None, None, overlays=srch, stamp=True, width=width, height=520)
+            assert [o["id"] for o in out["overlays"]["leftOut"]] == srch
+            txt, bb = next((t, b) for t, b in got["texts"] if main in t)
+            assert bb[0][0] > got["mark"] and bb[1][0] <= 1.0, (width, bb, got["mark"])
+            flat = " ".join(txt.split())
+            if width >= 600:
+                assert f"not laid on: {srch[0]}, {srch[1]}, {srch[2]} and {srch[3]}, drawn against " in flat
+                assert flat.count("drawn against") == 1
     finally:
         c.shutdown()

@@ -496,10 +496,6 @@ class LiveBench:
         return float(g["freq"]), float(g["level"]), w["channels"]
 
     def _start(self) -> None:
-        # live started again (a new FFT size, the signal turned on or off, a new target): the blocks go, and with them
-        # the comparison in _read that starts the peak hold again, so it starts again here
-        self.reset_peak()
-        self.meta = {}
         s = self.settings
         g = s[self.meas]
         fft = int(g["fft"])
@@ -513,6 +509,13 @@ class LiveBench:
         if tone and not self.ctl.hookup_holds(s):     # a restart (a new FFT size, the signal turned on) included
             raise E.MeasureError("the hookup isn't confirmed for these settings: confirm it and start again")
         drive = E.drive_of(self.meas, s) if tone else None       # raises MeasureError before anything plays
+        # live started again (a new FFT size, the signal turned on or off, a new target): the blocks go, and with them
+        # the comparison in _read that starts the peak hold again, so it starts again here. Only once the checks above
+        # have passed, and the blocks with their meta together: a restart they refuse leaves the view held as it was,
+        # its blocks with the meta that says how they were read, so Keep still keeps it
+        self.reset_peak()
+        self.meta = {}
+        self.blocks = collections.deque(maxlen=self._keep(g))
         kw = {}
         if tone:
             self.qa.arm(E.arm_dbv(self.meas, s), output=ST.wiring(s["path"])["out"], channels=self.ctl.hookup_outputs(s))
@@ -521,7 +524,6 @@ class LiveBench:
         E.set_bench(self.qa, s)
         _reach_reset(self.qa)                          # what live reaches from here, the probe included (raw(), analyse)
         self._over_before = getattr(self.qa, "input_over", None)     # a stop from before (listening only): not this session's
-        self.blocks = collections.deque(maxlen=self._keep(g))
         self._cancel = threading.Event()
         if drive:
             # Set at the output: probe the gain first (single acquisitions, on the reader thread so the window carries
@@ -6880,6 +6882,9 @@ class Controller:
         if ovs:
             answer["overlays"] = {"drawn": [i for i, (_, ok, _w) in zip(ids, done) if ok],
                                   "leftOut": [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if not ok]}
+            cut = [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if ok and why]
+            if cut:                                    # drawn, but partly off the main run's scales
+                answer["overlays"]["cut"] = cut
         return answer
 
     # -- a run's recording as a WAV file -------------------------------------------------------------------------------
@@ -7486,13 +7491,20 @@ class Controller:
 
     @staticmethod
     def _curve_file_points(text: str, counts: tuple, what: str) -> list:
-        """The points of a curve file of `counts` columns (Hz first): lines starting #, ;, * or a quote and headings are
-        skipped; a file written with decimal commas is read as such (textnums); a line with another count of numbers is
-        400 bad_curve, never taken as other numbers."""
+        """The points of a curve file of `counts` columns (Hz first): double quotes round cells are taken out, then lines
+        starting #, ;, * and headings (a quoted note such as a microphone file's first line among them) are skipped; a
+        file written with decimal commas is read as such (textnums); a line written with the other decimal mark, or with
+        another count of numbers, is 400 bad_curve, never taken as other numbers."""
         from . import textnums as TN
-        rows = [(n, ln) for n, ln in enumerate(text.splitlines(), 1)
-                if not ln.lstrip().startswith(("#", ";", "*", '"')) and TN.is_data(ln)]
+        why = TN.quoted_comma(text.splitlines())      # before the quotes go: a comma inside a quoted cell is no separator
+        if why:
+            raise ApiError(400, "bad_curve", why)
+        rows = [(n, TN.unquote(ln)) for n, ln in enumerate(text.splitlines(), 1)]
+        rows = [(n, ln) for n, ln in rows if not ln.lstrip().startswith(("#", ";", "*")) and TN.is_data(ln)]
         dc = TN.decimal_comma([ln for _, ln in rows])
+        why = TN.mixed(rows, dc)
+        if why:
+            raise ApiError(400, "bad_curve", why)
         points = []
         for n, ln in rows:
             nums = TN.numbers(ln, dc)
@@ -7505,7 +7517,7 @@ class Controller:
 
     def set_user_weighting(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
         """The project's own weighting curve: [[Hz, dB], ...], or a text file of two columns (Hz, dB; headings and
-        lines starting #, ;, * or a quote skipped; decimal commas read as such). None clears it."""
+        lines starting #, ;, * and headings skipped, quotes round cells taken out; decimal commas read as such). None clears it."""
         if path:
             p = Path(str(path)).expanduser()
             try:
@@ -7794,7 +7806,7 @@ class Controller:
 
     def set_fr_curve(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
         """The project's correction curve: [[Hz, dB] or [Hz, dB, degrees], ...], or a text file of two or three columns
-        (lines starting #, ;, * or a quote skipped; decimal commas read as such). None clears it."""
+        (lines starting #, ;, * and headings skipped, quotes round cells taken out; decimal commas read as such). None clears it."""
         if path:
             p = Path(str(path)).expanduser()
             try:
@@ -8123,6 +8135,9 @@ class Controller:
             self.current[r["meas"]] = r["id"]
         self._results = Shown(self._stamps, ST.MEASUREMENTS)
         self.overlays = {m: [] for m in ST.MEASUREMENTS}
+        # who measured each run (see _own): a project deleted and made again at the same folder numbers its runs from
+        # r0001 again, so what was known of the last project's runs is not this one's
+        self._own_who = {}
         self._undo, self._redo = [], []                # another project: its settings have no history here
         self.recipe_set = {}
         self.hookup = None

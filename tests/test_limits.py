@@ -410,7 +410,7 @@ def test_a_limit_curve_file_with_decimal_commas_is_read_as_written_or_refused_re
     # decimal points on one line, decimal commas on another: refused with the line named, not guessed
     with pytest.raises(LM.LimitError) as e:
         LM.parse_curve_text("Hz;lowest;highest\n20;-1.5;1.5\n1000;-0,5;0,5\n")
-    assert "Line 3 holds 5 numbers" in str(e.value)
+    assert "Line 3 has a decimal comma" in str(e.value)
     # the verdict: a curve the flat loopback misses (at most -0.5 dB from 10 kHz) fails from the file as typed
     c = controller(tmp_path)
     try:
@@ -429,6 +429,20 @@ def test_a_limit_curve_file_with_decimal_commas_is_read_as_written_or_refused_re
         assert c.more_limits()["curves"]["fr"]["points"][2] == [10000.0, -1.5, -0.5]      # the curve set stays
     finally:
         c.shutdown()
+
+
+def test_a_limit_curve_file_with_two_decimal_marks_is_refused_reports_f03():
+    """reports-05-b9-1: '20<tab>0,5' among lines with decimal points was taken as lowest 0, highest +5 dB at 20 Hz (two
+    numbers and a third make a legal line). Refused, naming the line; quoted cells are read, not skipped as headings."""
+    for text, words in (("20\t0,5\n1000\t0.5\n", "Line 1 has a decimal comma"),
+                        ("20;-0.5;0.5\n31,5;-1;1\n", "Line 2 has a decimal comma"),
+                        ("20,-0.5,0.5\n31,5,-1,1\n1000,-0.5,0.5\n", "Line 2 has 4 fields")):
+        with pytest.raises(LM.LimitError) as e:
+            LM.parse_curve_text(text)
+        assert words in str(e.value), text
+    assert LM.parse_curve_text('"Hz","lowest","highest"\n"20","-0.5","0.5"\n"1000","","0.5"\n') == \
+        [[20.0, -0.5, 0.5], [1000.0, None, 0.5]]
+    assert LM.parse_curve_text("20,-1,1\n1000,0,0.5\n") == [[20.0, -1.0, 1.0], [1000.0, 0.0, 0.5]]
 
 
 def _hp_response(f0: float, f: np.ndarray) -> dict:

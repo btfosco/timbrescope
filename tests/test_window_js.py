@@ -1041,6 +1041,33 @@ def test_imd_tiles_give_a_range_and_a_best_under_a_bound(app):
     assert "with what is under the noise: &lt; 0.0158" in t
 
 
+def test_multitone_td_n_not_given_is_said_in_the_tiles_never_below_the_noise(app):
+    """gate-b13-n1: TD+N not given (a hum line on a tone's bin) went through the tiles' val(null) and read 'below the
+    noise', and a sweep's 'Worst IMD', 'Best IMD', 'At the last step' and 'Where IMD reaches 1 %' said the same or 'over 1 %
+    from the first step'. Each now says it isn't given and why; the worst says the least it is."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "Multitone", "fft": 32768, "mtExtra": "Off"})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    res = got["results"]
+    for ch in res["channels"].values():
+        ch.update(imd=None, imdHum=None, humOnTone=True, imdNotGiven="humOnTone")
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
+    td = t[t.index("TD+N"):t.index("Even and odd orders")]
+    assert "a hum line on or beside a tone’s bin" in td and "below the noise" not in td, td
+    res["mode"] = "Sweep"
+    for ch in res["channels"].values():
+        ch.update(worst=None, best=None, bestUnder=None, worstMax=None, unseenBound=None, worstSeen=-60.4, notGivenSteps=4,
+                  notGivenWhy="humOnTone", levelAt1pct=None, levelAt1pctWhy="notGiven")
+    res["steps"] = res["steps"] * 2
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
+    assert "below the noise" not in t and "over 1 % from the first step" not in t, t
+    assert t.count("not given at 4 steps: a hum line on or beside a tone’s bin · at least -60.4 dB") == 2
+    assert t.count("not read: TD+N not given at a step it may lie at") == 2
+    assert t.count("not given: a hum line on or beside a tone’s bin") == 2
+
+
 def test_the_imd_sweep_graph_says_a_step_read_as_a_range_as_that_range(app):
     """imd2-8 (the graph): the sweep's points and its cursor gave the seen sum alone ('L IMD -117.1') where the products
     under the noise put the step's IMD up to -106.5 dB. The cursor says the range, the top rounded up; a faint line
@@ -1982,6 +2009,26 @@ def test_the_level_sweep_s_own_limit_in_the_limits_view_names_the_window_its_ver
     assert "Worst THD+N at most" in t and "dBV" not in t, t
 
 
+def test_with_one_channel_playing_the_distortion_tiles_say_not_playing_reports_f03(app):
+    """reports-04-b9-1: the unplayed channel's THD read '— no harmonic above the noise', its THD+N '— nothing to count in
+    the band', SNR and made-of '— no reading', even and odd '— both below the noise': none the reason. They say not
+    playing, on Level & distortion and on the Signal generator."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(path={"chan": "Left"}, thd={"fft": 16384}, gen={"fft": 8192, "duration": 1.0})
+    for m in ("thd", "gen"):
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run(m, wait=True)
+        ans = run(tmp, c, ctl, "QA.S.results." + m + " = " + json.dumps(c.results(m)) + "; return QA.tiles('" + m + "');")
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+        for name in ("THD", "THD+N is made of", "THD+N", "SNR", "Even, odd and group", "SINAD and ENOB"):
+            i = text.find(" " + name + " L ")
+            assert i >= 0, (m, name, text)
+            assert re.match(r" R — not playing", text[text.find(" R ", i):]), (m, name, text[i:i + 160])
+        for words in ("no harmonic above the noise", "nothing to count in the band", "both below the noise", "— bits"):
+            assert "R — " + words not in text, (m, words)
+
+
 def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(app):
     """channels-2: the silent input's polarity read 'Inverted · the two channels differ' and the match -154 dB."""
     c, ctl, tmp = app
@@ -2339,7 +2386,8 @@ def test_a_run_laid_on_the_waveform_or_hum_is_drawn_in_the_unit_of_the_run_on_sh
             big["graph"]["transfer"][ch][h] = [0.2 * math.sin(i / 7.0) for i in range(len(tr["x"]))]
     c.set(thd={"view": "Transfer"})
     ans = _laid(tmp, c, ctl, "thd", loud, {"r0089": big})
-    assert ans["yUnit"] == "ppm of the peak" and len(_ov(ans)) == 2
+    # both halves of each channel, the coming-down one as well as the going-up one (only the going-up one before)
+    assert ans["yUnit"] == "ppm of the peak" and len(_ov(ans)) == 4
     assert all(s["ymax"] == pytest.approx(1e4 * max(big["graph"]["transfer"]["L"]["up"]), rel=1e-6) for s in _ov(ans))
     # Hum: 3 mV RMS laid on 0.3 mV RMS, on the µV axis at about 4243 (each run its own unit before: 4.24)
     c.set(noise={"fft": 8192, "view": "Hum"})
@@ -3055,3 +3103,33 @@ def test_the_noise_density_tiles_print_no_finer_than_the_reading_resolves(app):
         del ch["density"]["atHw"], ch["density"]["inputHw"]
     ans = run(tmp, c, ctl, body % (json.dumps(th), json.dumps(nz)))
     assert ">142<" in _tile(ans["noise"], "Noise density at 1 kHz") and "· 142 nV/√Hz" in _tile(ans["thd"], "Residual levels")
+
+
+def test_the_largest_hum_line_tile_with_no_line_clear_says_none_found_not_a_figure_from_noise(app):
+    """tones2-27: on white noise alone the tile read '— at 60 Hz' and 'above the noise by -2.6 / +5.7 dB' (the largest of
+    three noise readings). With no line standing clear it says no hum line was found, and a dash for how far above."""
+    import numpy as np
+    from app import engine as E
+    from app import settings as ST
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 32768})
+    c.run("noise", wait=True)
+    blob = c.results("noise")
+    s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 32768, "avg": 1}})
+    fft = 32768
+    for seed in (1, 2):
+        rng = np.random.default_rng(seed)
+        arr = {ch: rng.normal(0.0, 1e-5, fft).reshape(1, fft).astype(np.float32) for ch in "LR"}
+        meta = {"input_range": 0, "fft": fft, "avg": 1, "overloaded": False, "block_starts": [0], "block_segments": [0],
+                "in_wiring": "balanced", "load_ohms": 0.0}
+        res = E.analyse_noise(E.Raw("noise", 48000, arr, meta), s)
+        assert all(not l["clear"] for c_ in "LR" for l in res["channels"][c_]["lines"])
+        assert res["channels"]["L"]["biggestLine"] is None and res["channels"]["R"]["biggestLine"] is None
+        blob["results"] = dict(blob["results"], channels={k: dict(blob["results"]["channels"][k], **res["channels"][k]) for k in "LR"})
+        t = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(blob) + "; QA.S.server.view.page = 'noise'; return QA.tiles('noise');")
+        t = re.sub(r"<[^>]+>", " ", t)
+        i = t.index("Largest hum line")
+        tile = t[i:i + 400]
+        assert "no hum line found" in tile and "at 60 Hz" not in tile, tile
+        assert re.search(r"above the noise by\s+—\s*/\s*—\s*dB", tile), tile

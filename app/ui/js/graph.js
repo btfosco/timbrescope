@@ -1011,7 +1011,7 @@
     };
     M.title = res.shape + ' wave, ' + (S.view === 'One period' ? 'one period' : S.view.toLowerCase());
     M.hint = 'volts against time · averaged over ' + res.averages + ' block' + (res.averages === 1 ? '' : 's');
-    M.chip = 'Dashed: the stimulus, scaled to the output · ' + QA.hzShort(res.freq);
+    M.chip = 'Dashed: the stimulus, scaled to the output · each trace lined up on its own rising edge (its delay and polarity aren’t drawn) · ' + QA.hzShort(res.freq);
     return M;
   }
 
@@ -1162,7 +1162,8 @@
     const big = Math.max.apply(null, vals.map(Math.abs)), k = big < 0.05 ? 1e4 : 1, unit = big < 0.05 ? 'ppm of the peak' : '% of the peak';
     const M = { kind: 'transfer', x: linAxis(-100, 100, 25, sgFmt), y: fitAxis(vals.map((v) => v * k), big < 0.05 ? 2 : 0.01, { fmt: sgFmt }), xUnit: '% of the tone’s peak', yUnit: unit, series: [], markers: [] };
     M.series.push({ type: 'line', pts: [[-100, 0], [100, 0]], color: '--text-3', width: 1, dash: [3, 4] });
-    chans.slice().reverse().forEach((c) => { if (chOn(c)) { M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].down[i]) ? g[c].down[i] * k : null]), color: chColor(c), width: 1.2, dash: [5, 4] }); M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].up[i]) ? g[c].up[i] * k : null]), color: chColor(c), width: 1.6 }); } });
+    // both halves are data (data: c): a run laid on this one is drawn by both, as the report draws it
+    chans.slice().reverse().forEach((c) => { if (chOn(c)) { M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].down[i]) ? g[c].down[i] * k : null]), color: chColor(c), width: 1.2, dash: [5, 4], data: c }); M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].up[i]) ? g[c].up[i] * k : null]), color: chColor(c), width: 1.6, data: c }); } });
     M.cursor = (t) => {
       const x = M.x.inv(Math.min(1, Math.max(0, t)));
       let i = 0;
@@ -1445,7 +1446,7 @@
       let best = rows[0];
       rows.forEach((r) => { const v = xOf(r, c0), b = xOf(best, c0); if (ok(v) && (!ok(b) || Math.abs((d || across ? Math.log(v / xv) : v - xv)) < Math.abs((d || across ? Math.log(b / xv) : b - xv)))) best = r; });
       const parts = [{ t: across ? QA.hzShort(best.f1) + ' and ' + QA.hzShort(best.f2) : (d ? (d.unit === 'W' ? QA.wParts(best[c0].watts).join(' ') : QA.vParts(best[c0].volts).join(' ')) + ' out · ' : '') + sg(best.dbv, 1) + ' dBV in', head: true }];
-      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (isRange(o) ? dv(o.imd, 1) + ' to ' + dv(up(o.imdMax), 1) : ok(o.imd) ? dv(o.imd, 1) : 'below the noise') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
+      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (isRange(o) ? dv(o.imd, 1) + ' to ' + dv(up(o.imdMax), 1) : ok(o.imd) ? dv(o.imd, 1) : o.imdNotGiven ? 'not given' : 'below the noise') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
       return { x: xOf(best, c0), parts };
     };
     M.title = res.std + ' IMD against ' + (across ? 'frequency' : d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');

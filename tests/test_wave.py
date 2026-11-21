@@ -216,7 +216,8 @@ def test_the_period_view_scales_the_stimulus_by_the_flat_tops_gain():
     r = W.analyse(raw_through("Square", 500, 192000, 65536, lambda f: f0 ** 2 / (f0 ** 2 - f ** 2 + 2j * z * f0 * f)), ST.defaults())
     g = r["graph"]
     assert r["channels"]["L"]["overshootPct"] > 30
-    assert g["stimScale"] == pytest.approx(r["channels"]["L"]["vpp"] / r["stimulus"]["vpp"], rel=1e-4)
+    assert g["stimScale"] == pytest.approx(r["channels"]["L"]["stepV"] / r["stimulus"]["stepV"], rel=1e-4)
+    assert r["channels"]["L"]["vpp"] > 1.3 * r["channels"]["L"]["stepV"]        # the peak to peak takes in the overshoot
     assert g["stimScale"] == pytest.approx(10 ** (r["channels"]["L"]["gainDb"] / 20), rel=1e-3) and g["stimScale"] < 1.01
     # the report's picture draws it so: its dashed line peaks at the flat top, under the output's overshoot
     pytest.importorskip("matplotlib")
@@ -394,7 +395,7 @@ def test_a_bass_shelf_near_a_1khz_square_reads_no_overshoot_and_settles():
             return self.g * np.asarray(v, float) - (self.g - 1) * self.hp.apply(v, fs, carry, key)
     s = ST.defaults()
     s["wave"].update(shape="Square", freq=1000.0, drive="Generator", vpp=1.0, fft=65536, avg=4)
-    for fc in (2000.0, 1000.0):
+    for fc in (2000.0, 1000.0, 800.0, 700.0):
         fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_hp=Boost(fc, 2.0))
         qa = QA403(fake, relock_s=0)
         qa.connect()
@@ -403,8 +404,37 @@ def test_a_bass_shelf_near_a_1khz_square_reads_no_overshoot_and_settles():
         for c in "LR":
             ch = r["channels"][c]
             assert ch["settled"] and ch["topRises"] is True and ch["tiltPct"] < -10, (fc, c, ch)
-            assert ch["riseUs"] is not None and ch["overshootPct"] < 1.0, (fc, c, ch)
+            assert ch["riseUs"] is not None and ch["overshootPct"] < 0.2, (fc, c, ch)
+            # the edge is the stimulus's own, a little quicker for the shelf's jump: never the top's rise (169 us)
+            assert ch["riseUs"] == pytest.approx(r["stimulus"]["riseUs"], rel=0.15), (fc, c, ch["riseUs"])
         assert not [x for x in r.get("checks", []) if "still more than 1 %" in x["text"]], fc
+
+
+def test_a_rising_top_is_fitted_short_of_the_next_edge():
+    """A 1 kHz square on 48 kHz through a x2 bass shelf at 0.5-0.8 of its frequency read 1.0-1.9 % overshoot on a
+    monotone step, and at 1-2 times it the top's own rise as the edge (168 us for 45 us): the next edge's run-up reached
+    into the rising top's fit and shortened its time constant. Against the exact curve (the shelf's own time constant,
+    fitted over the top and carried back) the rise is the edge's and the overshoot the stimulus's."""
+    f, fs = 1000, 48000
+    flat = W.analyse_square(*shelf_period(f, fs, lambda x: np.ones_like(x, dtype=complex)))
+    for rel in (0.5, 0.6, 0.7, 0.8, 1.0, 1.5, 2.0):
+        y, T = shelf_period(f, fs, bass_shelf(rel * f, 2.0))
+        M = len(y)
+        half, e1, e2 = M // 2, M // 8, M // 8 + M // 2
+        tau = 1 / (2 * math.pi * rel * f) / (T / M)
+
+        def carried(start, edge):
+            """The top after `start` fitted with the shelf's own time constant, carried to `edge`."""
+            tt = np.arange(start + int(0.3 * half), start + int(0.7 * half))
+            e = np.exp(-(tt - tt[0]) / tau)
+            c, *_ = np.linalg.lstsq(np.stack([e, np.ones_like(e)], 1), y[tt % M], rcond=None)
+            return c[1] + c[0] * math.exp(-(edge - tt[0]) / tau)
+        top, bottom = carried(e1, e1), carried(e2, e1 + M)
+        true_rise = W._edge_time(y, bottom, top, e1, True, int(0.4 * half)) * T / M * 1e6
+        r = W.analyse_square(y, T)
+        assert r["settled"] and r["topRises"] is True, (rel, r)
+        assert r["riseUs"] == pytest.approx(true_rise, rel=0.03), (rel, r["riseUs"], true_rise)
+        assert r["overshootPct"] < flat["overshootPct"] + 0.15, (rel, r["overshootPct"])
 
 
 def test_noise_on_a_flat_top_is_not_read_as_a_rise(monkeypatch):
@@ -426,3 +456,198 @@ def test_noise_on_a_flat_top_is_not_read_as_a_rise(monkeypatch):
         tried += -1 in calls
         assert r == line
     assert tried, "no seed tilted the line enough to try a rising fit"
+
+
+def _through_at_app_resolution(f, fs, n, H):
+    """One period of the square through H, at the resolution analyse reads it."""
+    k = int(round(f * n / fs))
+    T = n / (k * fs)
+    A = W._harmonics(W.stimulus_block("Square", k, n, fs, 1.0), k)
+    y = W._period(A * H(np.arange(1, len(A) + 1) * k * fs / n), W._points(T, fs))
+    return np.roll(y, W._roll_to_edge(y, "Square")), T
+
+
+def test_a_first_order_high_pass_adds_no_edge_time_no_ringing_and_no_settling():
+    """A first-order high-pass under a low square read its sag as the edge (13.8 ms for a 47 us edge), its convex curve
+    against a straight line as ringing at the stimulus's band-limit ripple, and settled late against the step at the
+    tops' middles. It adds nothing to the edge: every figure is the stimulus's own."""
+    fs, n = 48000, 131072
+    for f, fl in ((10, 3.0), (40, 8.0), (50, 20.0)):
+        y0, T = _through_at_app_resolution(f, fs, n, lambda x: np.ones_like(x, dtype=complex))
+        ref = W.analyse_square(y0, T)
+        y, T = _through_at_app_resolution(f, fs, n, lambda x: 1j * x / (1j * x + fl))
+        r = W.analyse_square(y, T)
+        assert r["tiltPct"] > 50, (f, fl)
+        assert r["riseUs"] == pytest.approx(ref["riseUs"], rel=0.05), (f, fl)
+        assert r["fallUs"] == pytest.approx(ref["riseUs"], rel=0.05), (f, fl)
+        assert r["ringKhz"] is None, (f, fl, r["ringKhz"])
+        assert r["settleUs"] <= ref["settleUs"] + 10, (f, fl, r["settleUs"], ref["settleUs"])
+
+
+def test_a_resonance_reads_the_same_under_a_sag():
+    """A 15 kHz resonance (Q 2) read 11.3 % overshoot and settled in 153 us under a 20 Hz corner, 9.6 % and 113 us
+    without: what follows an edge is a share of that edge's own step, not of the step at the tops' middles."""
+    fs, n = 48000, 131072
+    lp = lambda x: 1 / (1 - (x / 15000) ** 2 + 1j * x / (15000 * 2.0))                     # noqa: E731
+    y, T = _through_at_app_resolution(50, fs, n, lp)
+    flat = W.analyse_square(y, T)
+    assert flat["ringKhz"] == pytest.approx(15 * math.sqrt(1 - 1 / 16), rel=0.1)
+    assert flat["overshootPct"] == pytest.approx(9.6, abs=0.3)
+    for fl in (5.0, 20.0):
+        y, T = _through_at_app_resolution(50, fs, n, lambda x: lp(x) * 1j * x / (1j * x + fl))
+        r = W.analyse_square(y, T)
+        assert r["ringKhz"] == pytest.approx(15 * math.sqrt(1 - 1 / 16), rel=0.1), fl
+        assert r["overshootPct"] == pytest.approx(flat["overshootPct"], abs=0.2), fl
+        assert r["settleUs"] == pytest.approx(flat["settleUs"], abs=10), fl
+
+
+def test_bumps_all_on_one_side_of_the_top_are_not_ringing():
+    """A ring crosses its settled level: two bumps over the floor on the same side of the top (an echo, ripple riding on
+    a curve) were counted as ringing."""
+    fs, n = 192000, 65536
+    y, T = _through_at_app_resolution(500, fs, n, lambda x: np.ones_like(x, dtype=complex))
+    M = len(y)
+    t = np.arange(M)
+    w = M / 400
+    for at, sign in ((M // 8, 1), (M // 8 + M // 2, -1)):
+        for d in (0.04, 0.08, 0.12):
+            y = y + sign * 0.03 * np.exp(-0.5 * ((t - at - d * M) / w) ** 2)
+    r = W.analyse_square(y, T)
+    assert r["overshootPct"] > 1
+    assert r["ringKhz"] is None
+
+
+@pytest.fixture
+def demo_ctl(tmp_path):
+    from app.controller import Controller
+    from app.store import Store
+    made = []
+
+    def make(device):
+        c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+        made.append(c)
+        c.new_project("Wave")
+        c.patch_settings({"analyzer": {"demoDevice": device, "settle": 0.1}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        return c
+    yield make
+    for c in made:
+        c.shutdown()
+
+
+def _run_wave(c, f):
+    c.patch_settings({"wave": {"shape": "Square", "freq": f, "fft": 131072, "avg": 2, "vpp": 0.5}})
+    j = c.wait_job(c.run("wave")["id"], 300)
+    assert j["state"] == "done", j.get("error")
+    return c.results("wave")["results"]
+
+
+def test_the_level_is_the_period_peak_to_peak_and_the_gain_the_step(demo_ctl):
+    """'Level, peak to peak' held the step between the flat tops' middles: 0.451 V for a 10 Hz square whose period, on
+    the app's own graph, spans 0.719 V. It is the peak to peak; the gain is still the step's."""
+    from app import readings as RD
+    r = _run_wave(demo_ctl("Line stage"), 10.0)
+    g = r["graph"]
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["vpp"] == pytest.approx(max(g[c]) - min(g[c]), rel=0.02)
+        assert ch["vpp"] == pytest.approx(0.719, rel=0.02)
+        assert ch["stepV"] == pytest.approx(0.451, rel=0.02)
+        assert ch["gainDb"] == pytest.approx(20 * math.log10(ch["stepV"] / r["stimulus"]["stepV"]), abs=0.01)
+        assert ch["gainDb"] == pytest.approx(-0.89, abs=0.05)
+        assert ch["riseUs"] == pytest.approx(r["stimulus"]["riseUs"], rel=0.05) and ch["ringKhz"] is None
+    assert g["stimScale"] == pytest.approx(r["channels"]["L"]["stepV"] / r["stimulus"]["stepV"], rel=1e-4)
+    row = [x for x in RD.readings_rows("wave", r) if x[0] == "Level, peak to peak"][0]
+    assert row[1].startswith("0.719") or row[1].startswith("0.72")
+
+
+def test_the_push_pull_demo_amp_does_not_ring(demo_ctl):
+    """The demo's push-pull amp (first-order corners only) read 'Ringing 23.93 kHz' under a 40 Hz square."""
+    r = _run_wave(demo_ctl("Push-pull amp"), 40.0)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["ringKhz"] is None
+        assert ch["riseUs"] == pytest.approx(r["stimulus"]["riseUs"], rel=0.05)
+        assert ch["settleUs"] <= r["stimulus"]["settleUs"] + 10
+
+
+def bench(wiring, **kw):
+    """A QA403 on a FakeAnalyzer wired as `wiring`, armed at the ceiling for the default settings' path."""
+    fake = FakeAnalyzer(wiring=wiring, **kw)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    w = ST.wiring(ST.defaults()["path"])
+    qa.arm(ST.CEILING_DBV, output=w["out"])
+    qa.input_wiring = w["in"]
+    return fake, qa
+
+
+@pytest.mark.parametrize("shape", ["Square", "Triangle"])
+def test_an_input_nothing_came_back_on_reads_no_figure(shape):
+    """Inputs not connected, a 1 kHz square read 'rise 0.4 µs', 'overshoot 2439 %' from the noise and failed the limit;
+    a triangle 'linearity error 38 %'. An input the wave didn't come back on reads no figure, a check names it and the
+    verdict leaves it out; a connected one beside it reads as before."""
+    figures = ("vpp", "gainDb", "riseUs", "overshootPct", "ringKhz", "tiltPct") if shape == "Square" else ("vpp", "gainDb", "linearityPct", "symmetryPct", "flatPct")
+    for wiring, gone in (({"IN L": None, "IN R": None}, "LR"), ({"IN L": "OUT L±", "IN R": None}, "R")):
+        s = ST.defaults()
+        s["wave"].update(shape=shape, freq=1000.0, vpp=1.0, fft=32768, avg=2, range="Auto")
+        fake, qa = bench(wiring, seed=3)
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        for c in "LR":
+            ch = r["channels"][c]
+            if c in gone:
+                assert ch["noSignal"] and all(ch[k] is None for k in figures) and ch["polarity"] is None
+                assert any(k["level"] == "bad" and k["text"].startswith(f"IN {c} reads no {shape.lower()}") for k in r["checks"])
+                assert not any(k["text"].startswith(f"IN {c}: the output was still") for k in r["checks"])
+                assert c not in r["graph"]
+            else:
+                assert not ch.get("noSignal") and ch["vpp"] == pytest.approx(1.0, rel=0.01) and ch["gainDb"] == pytest.approx(0.0, abs=0.05)
+                assert ch["polarity"] == "same"
+        v = E.verdict("wave", r, {"wave": 10.0})
+        if shape == "Triangle" or gone == "LR":
+            assert v is None
+        else:
+            assert v["pass"] and set(v["values"]) == {"L"}
+        assert "—" in r["summary"]
+
+
+def test_an_inverting_device_reads_inverted():
+    """Through a device of gain -1 the period graph and every reading were a cable's, the stimulus overlaid in phase:
+    nothing said the output was upside down. The fundamental's phase against the stimulus says so."""
+    from app import readings as RD
+    for invert in (False, True):
+        s = ST.defaults()
+        s["wave"].update(shape="Square", freq=1000.0, vpp=1.0, fft=32768, avg=2, range="Auto")
+        fake, qa = bench({"IN L": "OUT L", "IN R": "OUT R"})
+        if invert:
+            fake.dut_gain = -1.0
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        pol = "inverted" if invert else "same"
+        assert all(r["channels"][c]["polarity"] == pol for c in "LR")
+        said = [k["text"] for k in r["checks"] if "is inverted" in k["text"]]
+        assert len(said) == (2 if invert else 0)
+        assert all("doesn't show it" in t for t in said)
+        assert (["Polarity", "Inverted", "Inverted"] if invert else ["Polarity", "Normal", "Normal"]) in RD.readings_rows("wave", r)
+
+
+def test_the_mains_advice_is_built_from_the_run():
+    """Mains 60 Hz, a 40 Hz square on a 131072 block, and mains 50 Hz, a 50 Hz square, were told 'A 40 or 50 Hz square,
+    off the multiples, reads it clean': the very square they were running. The advice names another frequency, one
+    whose odd harmonics up to 1 kHz miss every mains multiple by more than a bin at this rate and block."""
+    import re
+    for mains, f, n in ((60.0, 40.0, 131072), (50.0, 50.0, 65536), (50.0, 50.0, 131072)):
+        s = ST.defaults()
+        s["wave"].update(shape="Square", freq=f, vpp=0.5, fft=n, avg=1, range="Auto")
+        s["noise"]["mains"] = mains
+        fake, qa = bench({"IN L": "OUT L", "IN R": "OUT R"})
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        said = [k["text"] for k in r["checks"] if "multiple of the mains" in k["text"]]
+        assert said and "40 or 50 Hz" not in said[0]
+        m = re.search(r"A (\d+) Hz square misses them at this FFT size\.", said[0])
+        assert m, said[0]
+        g = signals.bin_centred(float(m.group(1)), qa.sample_rate, n)
+        assert abs(g - r["freq"]) > qa.sample_rate / n / 2
+        assert not any(E.mains_hit(h * g, mains, qa.sample_rate / n, 60) for h in range(1, int(1000.0 / g) + 1, 2))
+    # none to be found: the advice is the block size, not a frequency
+    assert W._off_mains_square(60.0, 60.0, 48000, 2048) is None
