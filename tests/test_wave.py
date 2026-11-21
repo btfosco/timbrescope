@@ -394,7 +394,7 @@ def test_a_bass_shelf_near_a_1khz_square_reads_no_overshoot_and_settles():
             return self.g * np.asarray(v, float) - (self.g - 1) * self.hp.apply(v, fs, carry, key)
     s = ST.defaults()
     s["wave"].update(shape="Square", freq=1000.0, drive="Generator", vpp=1.0, fft=65536, avg=4)
-    for fc in (2000.0, 1000.0):
+    for fc in (2000.0, 1000.0, 800.0, 700.0):
         fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_hp=Boost(fc, 2.0))
         qa = QA403(fake, relock_s=0)
         qa.connect()
@@ -403,8 +403,37 @@ def test_a_bass_shelf_near_a_1khz_square_reads_no_overshoot_and_settles():
         for c in "LR":
             ch = r["channels"][c]
             assert ch["settled"] and ch["topRises"] is True and ch["tiltPct"] < -10, (fc, c, ch)
-            assert ch["riseUs"] is not None and ch["overshootPct"] < 1.0, (fc, c, ch)
+            assert ch["riseUs"] is not None and ch["overshootPct"] < 0.2, (fc, c, ch)
+            # the edge is the stimulus's own, a little quicker for the shelf's jump: never the top's rise (169 us)
+            assert ch["riseUs"] == pytest.approx(r["stimulus"]["riseUs"], rel=0.15), (fc, c, ch["riseUs"])
         assert not [x for x in r.get("checks", []) if "still more than 1 %" in x["text"]], fc
+
+
+def test_a_rising_top_is_fitted_short_of_the_next_edge():
+    """A 1 kHz square on 48 kHz through a x2 bass shelf at 0.5-0.8 of its frequency read 1.0-1.9 % overshoot on a
+    monotone step, and at 1-2 times it the top's own rise as the edge (168 us for 45 us): the next edge's run-up reached
+    into the rising top's fit and shortened its time constant. Against the exact curve (the shelf's own time constant,
+    fitted over the top and carried back) the rise is the edge's and the overshoot the stimulus's."""
+    f, fs = 1000, 48000
+    flat = W.analyse_square(*shelf_period(f, fs, lambda x: np.ones_like(x, dtype=complex)))
+    for rel in (0.5, 0.6, 0.7, 0.8, 1.0, 1.5, 2.0):
+        y, T = shelf_period(f, fs, bass_shelf(rel * f, 2.0))
+        M = len(y)
+        half, e1, e2 = M // 2, M // 8, M // 8 + M // 2
+        tau = 1 / (2 * math.pi * rel * f) / (T / M)
+
+        def carried(start, edge):
+            """The top after `start` fitted with the shelf's own time constant, carried to `edge`."""
+            tt = np.arange(start + int(0.3 * half), start + int(0.7 * half))
+            e = np.exp(-(tt - tt[0]) / tau)
+            c, *_ = np.linalg.lstsq(np.stack([e, np.ones_like(e)], 1), y[tt % M], rcond=None)
+            return c[1] + c[0] * math.exp(-(edge - tt[0]) / tau)
+        top, bottom = carried(e1, e1), carried(e2, e1 + M)
+        true_rise = W._edge_time(y, bottom, top, e1, True, int(0.4 * half)) * T / M * 1e6
+        r = W.analyse_square(y, T)
+        assert r["settled"] and r["topRises"] is True, (rel, r)
+        assert r["riseUs"] == pytest.approx(true_rise, rel=0.03), (rel, r["riseUs"], true_rise)
+        assert r["overshootPct"] < flat["overshootPct"] + 0.15, (rel, r["overshootPct"])
 
 
 def test_noise_on_a_flat_top_is_not_read_as_a_rise(monkeypatch):

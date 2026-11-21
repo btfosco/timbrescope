@@ -40,6 +40,7 @@ TILT_MEANINGFUL = 0.002         # a tilt under 0.2 % is the stimulus's own rippl
 RISE_FIT = 0.1                  # a rising top is fitted as an exponential only where that misses it by under this
                                 # fraction of the line's squared miss
 RISE_GRID = 0.1                 # a rising top's time constant is looked for down to this fraction of the half period
+RISE_RUNUP = 2.0                # ... fitted only up to this many times the step over its steepest slope before the next edge
 RISE_NOISE = 3.0                # ... and only where it is still rising at the next edge by more than this many times
                                 # the fit's rms miss (the noise and ripple it can't explain)
 FLAT_EXCESS = 2.0               # a triangle's peaks flat for this many % of the period more than the stimulus's
@@ -189,6 +190,7 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
     # the whole half period after the rising edge, short of the next edge's own run-up (an edge is band-limited, so it
     # starts about a rise time before its centre)
     EDGE_WINDOW = int(0.4 * half)                      # an edge's 10 and 90 % crossings are looked for this near its centre
+    steep = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]])))))   # steepest step between points: an edge is about the step over it wide
 
     def curves(p_hi, p_lo, amp, start, rise_ok=True):
         """The flat tops as functions of time, (top(t), bottom(t)) with the bottom's t unwrapped as lo_t: their lines,
@@ -202,8 +204,18 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
         if abs(tilt) < TILT_MEANINGFUL or (tilt < 0 and not rise_ok):
             return line
         sign = 1 if tilt > 0 else -1
-        hs = np.arange(e1 + int(start * half), e1 + int(FIT_END * half))
-        ls = np.arange(e2 + int(start * half), e2 + int(FIT_END * half))
+        end = FIT_END
+        if sign < 0:
+            # a rising top is fitted short of the next edge's run-up (a band-limited edge starts a few of its own widths
+            # before its centre): at 1 kHz on 48 kHz it reaches into the last tenth of the half period, and pulled down
+            # there the exponential's time constant came out 10 % short, so carried back it lay under the wave at the
+            # edge and its gap read as overshoot (1.6 % on a monotone step), or the rise was refused and the top's own
+            # rise read as the edge (169 us for 45 us)
+            end = min(FIT_END, 1.0 - RISE_RUNUP * amp / max(steep, 1e-300) / half)
+            if end - start < FIT_LEAST:
+                return line
+        hs = np.arange(e1 + int(start * half), e1 + int(end * half))
+        ls = np.arange(e2 + int(start * half), e2 + int(end * half))
         fh = exp_fit(hs, y[hs], half, sign)
         fl_ = exp_fit(ls, -y[ls % M], half, sign)               # the bottom mirrors the top: fitted upside down
         if fh is None or fl_ is None:
