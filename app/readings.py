@@ -147,6 +147,17 @@ def _cell(v, dp, unit: str) -> str:
     return _fmt(v, 2 if dp == "sig" else dp, unit)
 
 
+def _not_given_sweep(x: dict, best: bool = False) -> str:
+    """A Multitone sweep's worst or best where TD+N isn't given at some steps (notGivenSteps): not known; the worst is
+    at least the worst given."""
+    from . import imd as I
+    n = x["notGivenSteps"]
+    lead = f"— (not given at {n} step{'s' if n > 1 else ''}: {I.not_given_words(x.get('notGivenWhy'))}"
+    if not best and x.get("worstSeen") is not None:
+        return lead + f"; at least {_fmt(x['worstSeen'], 1, 'dB')})"
+    return lead + ")"
+
+
 def _keep(rows: list, label: str, c: str, v) -> None:
     """The raw value behind the next row's cell for channel c, for rules and runs side by side."""
     if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
@@ -710,6 +721,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 x = ch.get(c) or {}
                 v, top = x.get("worst"), x.get("worstMax") if x.get("worstMax") is not None else x.get("unseenBound")
                 _keep(rows, "Worst IMD", c, v)
+                if x.get("notGivenSteps"):
+                    # Multitone: TD+N not given at some steps: the worst isn't known, only at least the worst given
+                    cells.append(_not_given_sweep(x))
+                    continue
                 if v is not None and x.get("worstAtMost"):
                     # NPR: a hum line fills the worst step's notch: at most that (a bound, graded only where it settles)
                     cells.append("< " + _fmt(_outward(v, 1, True), 1, "dB") + ", a hum line in a notch")
@@ -724,6 +739,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             for c in "LR":
                 x = ch.get(c) or {}
                 _keep(rows, "Best IMD", c, x.get("best"))
+                if x.get("notGivenSteps"):
+                    cells.append(_not_given_sweep(x, best=True))
+                    continue
                 cells.append(_fmt(x["best"], 1, "dB") if x.get("best") is not None else
                              ("< " + _fmt(_outward(x["bestUnder"], 1, True), 1, "dB") + (", a hum line in a notch" if x.get("bestAtMost") else ", some products under the noise")) if x.get("bestUnder") is not None else "—")
             rows.append(["Best IMD"] + cells)
@@ -735,6 +753,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 # a point refined to 0.1 dB: one decimal; the two steps either side where no line joins them
                 x, why = (ch.get(c) or {}).get("levelAt1pct"), (ch.get(c) or {}).get("levelAt1pctWhy")
                 if not x:
+                    if why == "notGiven":
+                        return "— (not read: TD+N isn’t given at a step it may lie at)"
                     return "— (over 1 % from the first step)" if why == "over" else "—"
                 if x.get("between"):
                     a, b = (e["dbv"] for e in x["between"])
@@ -745,6 +765,12 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         std = r.get("std")
         if std == "Multitone":
             both("TD+N" + (" at the last step" if r.get("mode") == "Sweep" else ""), "imd", 2, "dB")
+            # (not given: the dash says why, never taken for below the noise)
+            from . import imd as I
+            for c in "LR":
+                why = I.not_given_words((ch.get(c) or {}).get("imdNotGiven"))
+                if why and rows[-1][1 + "LR".index(c)] == "—":
+                    rows[-1][1 + "LR".index(c)] = f"— (not given: {why})"
             if r.get("tonesN"):
                 # imd.mtDensity: the tones as played (a run from before the setting played three to an octave), the band
                 # from the lowest tone to the highest
@@ -814,7 +840,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             for i, nt in enumerate(((ch.get("L") or ch.get("R") or {}).get("notches")) or []):
                 cells = [(((ch.get(c) or {}).get("notches") or [{}] * 3)[i] or {}) for c in "LR"]
                 hummed = any(x.get("nprAtLeast") for x in cells)
-                rows.append([f"  notch at {_hz(nt['hz'])}" + (" (a hum line in it)" if hummed else "")]
+                # (a line standing on its own, which may not be hum: lineAlone)
+                alone = hummed and all(x.get("lineAlone") for x in cells if x.get("nprAtLeast"))
+                rows.append([f"  notch at {_hz(nt['hz'])}" + ((" (a line in it)" if alone else " (a hum line in it)") if hummed else "")]
                             + [("> " if x.get("nprAtLeast") and x.get("npr") is not None else "") + _fmt(x.get("npr"), 1, "dB") for x in cells])
             # the notches a hum line was taken out of (in them or beside them), read without it
             outs = [[nt for nt in ((ch.get(c) or {}).get("notches") or []) if nt.get("humIn") and not nt.get("nprAtLeast")] for c in "LR"]
@@ -1182,7 +1210,12 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                     # the IMD is the products seen: with some under the noise it is the least the step's IMD can be, and
                     # beside it the most (imdMax: those under the noise at their gates; nothing seen, the bound)
                     top = x.get("imdMax") if x.get("imdMax") is not None else x.get("imd")
-                    row += [x.get(k) for k in ("level", "volts", "watts", "imd")] + [top] + [x.get(k) for k in ("d2", "d3", "tone1", "tone2", "floorOff")]
+                    # (Multitone TD+N not given: the cell says so, not blank as a step below the noise is)
+                    ng = x.get("imdNotGiven")
+                    if ng:
+                        from . import imd as I
+                        ng = "not given (" + I.not_given_words(ng) + ")"
+                    row += [x.get(k) for k in ("level", "volts", "watts")] + [ng or x.get("imd")] + [ng or top] + [x.get(k) for k in ("d2", "d3", "tone1", "tone2", "floorOff")]
                 w.writerow(row)
             last = r["steps"][-1] if r["steps"] else {}
             segs = {c: ((r.get("channels") or {}).get(c) or {}).get("segments") for c in "LR"}

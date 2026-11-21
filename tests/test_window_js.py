@@ -1041,6 +1041,33 @@ def test_imd_tiles_give_a_range_and_a_best_under_a_bound(app):
     assert "with what is under the noise: &lt; 0.0158" in t
 
 
+def test_multitone_td_n_not_given_is_said_in_the_tiles_never_below_the_noise(app):
+    """gate-b13-n1: TD+N not given (a hum line on a tone's bin) went through the tiles' val(null) and read 'below the
+    noise', and a sweep's 'Worst IMD', 'Best IMD', 'At the last step' and 'Where IMD reaches 1 %' said the same or 'over 1 %
+    from the first step'. Each now says it isn't given and why; the worst says the least it is."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "Multitone", "fft": 32768, "mtExtra": "Off"})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    res = got["results"]
+    for ch in res["channels"].values():
+        ch.update(imd=None, imdHum=None, humOnTone=True, imdNotGiven="humOnTone")
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
+    td = t[t.index("TD+N"):t.index("Even and odd orders")]
+    assert "a hum line on or beside a tone’s bin" in td and "below the noise" not in td, td
+    res["mode"] = "Sweep"
+    for ch in res["channels"].values():
+        ch.update(worst=None, best=None, bestUnder=None, worstMax=None, unseenBound=None, worstSeen=-60.4, notGivenSteps=4,
+                  notGivenWhy="humOnTone", levelAt1pct=None, levelAt1pctWhy="notGiven")
+    res["steps"] = res["steps"] * 2
+    t = run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');").replace("−", "-").replace("\xa0", " ")
+    assert "below the noise" not in t and "over 1 % from the first step" not in t, t
+    assert t.count("not given at 4 steps: a hum line on or beside a tone’s bin · at least -60.4 dB") == 2
+    assert t.count("not read: TD+N not given at a step it may lie at") == 2
+    assert t.count("not given: a hum line on or beside a tone’s bin") == 2
+
+
 def test_the_imd_sweep_graph_says_a_step_read_as_a_range_as_that_range(app):
     """imd2-8 (the graph): the sweep's points and its cursor gave the seen sum alone ('L IMD -117.1') where the products
     under the noise put the step's IMD up to -106.5 dB. The cursor says the range, the top rounded up; a faint line
