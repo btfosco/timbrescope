@@ -248,8 +248,9 @@ def test_a_level_sweep_says_when_its_tone_s_harmonic_lies_beyond_the_band_but_in
     q.connect()
     q.arm(0.0, output="balanced")
     s = cfg(tvl={"freq": 10000.0, "from": -30.0, "to": -20.0, "step": 10.0, "floor": "Off", "fft": 8192}, analyzer={"rate": 96000})
-    head = ("The 10 kHz tone's third harmonic, 30 kHz, lies beyond the band's top, 20 kHz: THD counts it (to 43.2 kHz), THD+N "
-            "leaves it out. The 20-30k or 20-80k band takes it into THD+N.")
+    # the tone plays at 9996.1 Hz: H2's lobe (19992 Hz, a bin from the top at 8192 points) crosses the top, and H3 is past it
+    head = ("The 10 kHz tone's second harmonic sits on the band's top, 20 kHz: THD counts it (to 43.2 kHz), THD+N reads only "
+            "a part of it and leaves out those above it. The 20-30k or 20-80k band takes it into THD+N.")
     raw, r = run(q, "tvl", s)
     assert [c["text"] for c in r["checks"] if "harmonic" in c["text"]] == [head], r["checks"]
     raw, r = run(q, "tvl", ST.validate_patch(s, {"tvl": {"stopAt": 1}}))
@@ -257,6 +258,20 @@ def test_a_level_sweep_says_when_its_tone_s_harmonic_lies_beyond_the_band_but_in
     raw, r = run(q, "tvl", ST.validate_patch(s, {"tvl": {"band": "20-80k"}}))
     assert not [c for c in r["checks"] if "harmonic" in c["text"]], r["checks"]
     q.close()
+
+
+def test_a_level_sweep_says_thdn_reads_a_part_of_a_harmonic_on_the_band_top():
+    """sweeps-07-b14-1: at 192 kHz and 32768 points the 10 kHz tone plays at 10001.95 Hz; its H2 (20.004 kHz) straddles the
+    20 kHz top and THD+N read -44.8 dB of it (-37.0 with all of it, about -113 without), while the check said '20 kHz lies
+    beyond the band's top, 20 kHz ... THD+N leaves it out' and named H2 alone, H3 at 30 kHz being past it too."""
+    g = {"stopAt": "Off", "win": "Hann", "fft": 32768}
+    out = [c["text"] for c in E._stop_reach_checks(g, 10001.9531, 192000, 20000.0, 32768)]
+    assert out == ["The 10 kHz tone's second harmonic sits on the band's top, 20 kHz: THD counts it (to 86.4 kHz), THD+N reads "
+                   "only a part of it and leaves out those above it. The 20-30k or 20-80k band takes it into THD+N."], out
+    out = [c["text"] for c in E._stop_reach_checks(g, 11997.0703, 96000, 20000.0, 32768)]      # wholly past: H2 and up
+    assert out == ["The 12 kHz tone's second harmonic, 24 kHz, and those above it lie beyond the band's top, 20 kHz: THD counts "
+                   "them (to 43.2 kHz), THD+N leaves them out. The 20-30k or 20-80k band takes it into THD+N."], out
+    assert E._stop_reach_checks(g, 5000.0, 96000, 20000.0, 32768) == []
 
 
 def test_a_level_sweep_without_a_stop_still_says_its_harmonic_is_past_every_figure(qa):
@@ -1652,12 +1667,17 @@ def test_best_thdn_is_taken_from_steps_that_see_their_second_harmonic():
     # only steps whose harmonics are above the band: the best is shown, and marked
     _, r = run(q, "tvf", cfg(tvf={"level": -10.0, "settle": None, "floor": "Off", "start": 12500.0, "stop": 20000.0}))
     assert r["channels"]["L"]["bestBlind"] is True and r["channels"]["L"]["bestThdn"] < -80
+    # gate-b14-n2: the readings (and the report, which prints them) say so too, not a bare figure
+    from app import readings as RD
+    rows = RD.readings_rows("tvf", r)
+    i = [row[0] for row in rows].index("Best THD+N")
+    assert rows[i + 1][0] == "  at" and rows[i + 2] == ["  what it reads"] + ["noise only: its harmonics are above the band"] * 2, rows[i:i + 3]
     # H2 of a 9999 Hz step is just inside the band, its lobe across the top: listed with the steps THD+N can't see whole
     _, r = run(q, "tvf", cfg(tvf={"level": -10.0, "settle": None, "floor": "Off", "pts": "Custom", "list": "1000, 9999", "fft": 32768}))
     st = r["steps"][-1]
     assert 2 * st["f"] <= top
     reach = [x["text"] for x in r["checks"] if "the band's top" in x["text"]]
-    assert reach and "at or beyond" in reach[0] and "a part of it" in reach[0], [x["text"] for x in r["checks"]]
+    assert reach and "harmonic on the band's top" in reach[0] and "THD+N reads only a part of it" in reach[0], [x["text"] for x in r["checks"]]
 
 
 def _tone_raw(fft, f0, v_rms, seed, exact=False, fs=48000, floor_dbv=-116.7):

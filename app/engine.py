@@ -1180,7 +1180,7 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         def which(fs_, k, bounded=False, edge=False):
             n = len(fs_)
             where = (f"from {W.hz(min(fs_))} to {W.hz(max(fs_))}" if n > 1 else f"at {W.hz(fs_[0])}") if bounded else f"from {W.hz(min(fs_))} up"
-            return f"{_steps(n)} {where} {'have their' if n > 1 else 'has its'} {k} harmonic {'at or beyond' if edge else 'beyond'}"
+            return f"{_steps(n)} {where} {'have their' if n > 1 else 'has its'} {k} harmonic {'on' if edge == 'on' else 'at or beyond' if edge else 'beyond'}"
 
         def bands(f2):
             # the bands that take a harmonic at f2 into THD+N at this rate
@@ -1190,7 +1190,11 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         past = (lambda st: h2_past_band(st, fs, reach, win, fft)) if fs else (lambda st: 2 * st["f"] > reach)
         deaf = [st["f"] for st in steps if 2 * st["f"] > top]
         deaf_n = [st["f"] for st in steps if past(st) and 2 * st["f"] <= top] if lone or fs else []
-        edge = any(2 * f <= reach for f in deaf_n)          # a lobe across the top: THD+N has a part of it
+        # a lobe across the top, on either side of it (H2 of 10.0005 kHz at 20.001 kHz still has a part inside): THD+N has
+        # a part of it
+        lobe_ = M._LOBE.get(WINDOW_KEYS.get(win, win), 2)
+        part = [st["f"] for st in steps if fs and st["f"] in deaf_n and 2 * st["f"] - (lobe_ + 1) * fs / float(st.get("fft") or fft) <= reach]
+        edge = "on" if part and len(part) == len(deaf_n) else bool(part)
         if deaf:
             # the rate and band named take in the highest listed step's H2, not only the lowest's (the 20-30k band was
             # named for steps whose H2 reached 40 kHz)
@@ -1210,7 +1214,8 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
                     to = max(f for f in deaf_n if 2 * f <= min(BAND_EDGES[wide][1], top))
                     tail = f" The {wide} band takes it into THD+N for the steps to {W.hz(to)}."
             out.append({"level": "warn", "text": f"{which(deaf_n, 'second', bool(deaf), edge)} the band's top, {W.hz(reach)}: THD counts it there (to {W.hz(top)}), "
-                                                 + ("THD+N leaves it out, or reads only a part of it." if edge else "THD+N leaves it out.") + tail})
+                                                 + ("THD+N reads only a part of it." if edge == "on" else "THD+N leaves it out, or reads only a part of it." if edge
+                                                    else "THD+N leaves it out.") + tail})
         if not deaf and not deaf_n:
             odd = [st["f"] for st in steps if 3 * st["f"] > top >= 2 * st["f"]]
             odd_n = [st["f"] for st in steps if 3 * st["f"] > reach >= 2 * st["f"] and 3 * st["f"] <= top] if lone else []
@@ -6732,11 +6737,14 @@ def linear_reference(rows: List[dict], c: str) -> float:
     return float(np.median([st[c]["gain"] for st in pick]))
 
 
-def _stop_reach_checks(g: dict, f: float, fs: float, band_top: Optional[float] = None) -> List[dict]:
+def _stop_reach_checks(g: dict, f: float, fs: float, band_top: Optional[float] = None, fft: Optional[int] = None) -> List[dict]:
     """A level sweep's tone whose second or third harmonic lies out of reach, stop or no stop. THD sees harmonics to
     0.45 fs at most, THD+N to the band's top. Past 0.45 fs (8 kHz at 48 kHz: H3 at 24 kHz) neither sees it, and the THD+N
     stop could drive symmetrical clipping unseen: said, with the rate that reaches it. Past the band's top alone (10 kHz
-    in 20 Hz - 20 kHz: H3 at 30 kHz) THD counts it and THD+N leaves it out: said, with the band that takes it in."""
+    in 20 Hz - 20 kHz: H3 at 30 kHz) THD counts it and THD+N leaves it out: said, with the band that takes it in, and
+    with the harmonics above it, which THD+N leaves out too. A harmonic whose window lobe and a bin more (fft, the steps'
+    size) cross the band's top is on it: THD+N reads a part of it (H2 of 10.002 kHz at 192 kHz read -44.8 dB of THD+N,
+    between -37.0 with it and about -113 without, where the check said THD+N left it out)."""
     stop = g.get("stopAt", "Off") != "Off"
     top = 0.45 * fs
     k = 2 if 2 * f > top else 3 if 3 * f > top else None
@@ -6749,13 +6757,19 @@ def _stop_reach_checks(g: dict, f: float, fs: float, band_top: Optional[float] =
                                           + (f" {rate // 1000} kHz reaches it." if rate else "")}]
     if band_top is None or band_top >= top:
         return []
-    k = 2 if 2 * f > band_top else 3 if 3 * f > band_top else None
+    n = int(fft or g.get("fft") or 0)
+    spill = (M._LOBE.get(WINDOW_KEYS.get(g.get("win", "Hann"), "hann"), 2) + 1) * fs / n if n else 0.0
+    k = 2 if 2 * f + spill > band_top else 3 if 3 * f + spill > band_top else None
     if k is None:
         return []
-    ok = [b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= k * f and BAND_EDGES[b][1] > band_top]
-    return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond the band's top, "
-                                      f"{W.hz(band_top)}: THD counts it (to {W.hz(top)}), THD+N leaves it out."
-                                      + (f" The {' or '.join(ok)} band takes it into THD+N." if ok else "")
+    ok = [b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= k * f + spill and BAND_EDGES[b][1] > band_top]
+    if k * f - spill <= band_top:                  # its lobe across the top: a part of it is in THD+N
+        what = (f"The {W.hz(f)} tone's {_ordinal(k)} harmonic sits on the band's top, {W.hz(band_top)}: THD counts it (to {W.hz(top)}), "
+                "THD+N reads only a part of it and leaves out those above it.")
+    else:
+        what = (f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, and those above it lie beyond the band's top, "
+                f"{W.hz(band_top)}: THD counts them (to {W.hz(top)}), THD+N leaves them out.")
+    return [{"level": "warn", "text": what + (f" The {' or '.join(ok)} band takes it into THD+N." if ok else "")
                                       + (" The stop watches THD too." if stop else "")}]
 
 
@@ -6934,7 +6948,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     # frequency sweep's own checks, worded for one tone; the harmonics' reach is the level sweep's own (_stop_reach_checks)
     checks += _sweep_checks(steps, played, mains, None, None, settle_on=g.get("settleOn", "Keep the last"), level_sweep=True,
                             generator=bool(drive))
-    checks += _stop_reach_checks(g, f_played, raw.fs, band_of(g, raw.fs)[1])
+    checks += _stop_reach_checks(g, f_played, raw.fs, band_of(g, raw.fs)[1], n0)
     checks += _tvl_overload_left_out(steps, drive["unit"] if drive else None)
     checks += _tvl_departure_left_out({c: left_out.get(c, 0) for c in played if chans.get(c)},
                                       {c: chans[c]["gainDeparture"] is None for c in played if chans.get(c)})

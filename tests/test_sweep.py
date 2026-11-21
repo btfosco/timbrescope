@@ -295,6 +295,23 @@ def test_the_reach_check_tells_thd_from_thdn():
                    "so THD+N there shows even-order distortion only."], out
 
 
+def test_the_reach_check_says_thdn_reads_a_part_of_an_h2_just_past_the_band_top():
+    """sweeps2-17-again: the 10.0005 kHz ISO step's H2 (20.001 kHz) sits just past the 20 kHz top, its lobe across it:
+    THD+N read -59.7 dB, a sixth of H2's power, and the check said 'beyond the band's top ... THD+N leaves it out'."""
+    from app import engine as E
+    st = lambda f: {"f": f, "fft": 32768, "settled": None, "L": {"thd": -53.0, "thdn": -59.7}}          # noqa: E731
+    out = [c["text"] for c in E._sweep_checks([st(5000.0), st(10000.49)], "L", 60.0, 20000.0, 21600.0, fs=48000, win="Hann", fft=32768)
+           if "harmonic" in c["text"]]
+    assert out == ["1 step from 10 kHz up has its second harmonic on the band's top, 20 kHz: THD counts it there (to 21.6 kHz), "
+                   "THD+N reads only a part of it. The 20-30k or 20-80k band takes it into THD+N."], out
+    out = [c["text"] for c in E._sweep_checks([st(10000.49), st(10019.53)], "L", 60.0, 20000.0, 21600.0, fs=48000, win="Hann", fft=32768)
+           if "harmonic" in c["text"]]
+    assert "at or beyond the band's top" in out[0] and "THD+N leaves it out, or reads only a part of it." in out[0], out
+    out = [c["text"] for c in E._sweep_checks([st(10019.53)], "L", 60.0, 20000.0, 21600.0, fs=48000, win="Hann", fft=32768)
+           if "harmonic" in c["text"]]
+    assert "harmonic beyond the band's top" in out[0] and "THD+N leaves it out." in out[0], out
+
+
 def test_the_level_stop_says_where_its_level_is():
     """Behind a 20 dB divider the readings are at the device's output, 20 dB above the analyzer's inputs: the stop said
     '+51.0 dBV on the inputs' when the inputs would get +31.0 dBV. Both are said; with nothing before the inputs, one."""
