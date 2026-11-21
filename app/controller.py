@@ -496,10 +496,6 @@ class LiveBench:
         return float(g["freq"]), float(g["level"]), w["channels"]
 
     def _start(self) -> None:
-        # live started again (a new FFT size, the signal turned on or off, a new target): the blocks go, and with them
-        # the comparison in _read that starts the peak hold again, so it starts again here
-        self.reset_peak()
-        self.meta = {}
         s = self.settings
         g = s[self.meas]
         fft = int(g["fft"])
@@ -513,6 +509,13 @@ class LiveBench:
         if tone and not self.ctl.hookup_holds(s):     # a restart (a new FFT size, the signal turned on) included
             raise E.MeasureError("the hookup isn't confirmed for these settings: confirm it and start again")
         drive = E.drive_of(self.meas, s) if tone else None       # raises MeasureError before anything plays
+        # live started again (a new FFT size, the signal turned on or off, a new target): the blocks go, and with them
+        # the comparison in _read that starts the peak hold again, so it starts again here. Only once the checks above
+        # have passed, and the blocks with their meta together: a restart they refuse leaves the view held as it was,
+        # its blocks with the meta that says how they were read, so Keep still keeps it
+        self.reset_peak()
+        self.meta = {}
+        self.blocks = collections.deque(maxlen=self._keep(g))
         kw = {}
         if tone:
             self.qa.arm(E.arm_dbv(self.meas, s), output=ST.wiring(s["path"])["out"], channels=self.ctl.hookup_outputs(s))
@@ -521,7 +524,6 @@ class LiveBench:
         E.set_bench(self.qa, s)
         _reach_reset(self.qa)                          # what live reaches from here, the probe included (raw(), analyse)
         self._over_before = getattr(self.qa, "input_over", None)     # a stop from before (listening only): not this session's
-        self.blocks = collections.deque(maxlen=self._keep(g))
         self._cancel = threading.Event()
         if drive:
             # Set at the output: probe the gain first (single acquisitions, on the reader thread so the window carries
@@ -8130,6 +8132,9 @@ class Controller:
             self.current[r["meas"]] = r["id"]
         self._results = Shown(self._stamps, ST.MEASUREMENTS)
         self.overlays = {m: [] for m in ST.MEASUREMENTS}
+        # who measured each run (see _own): a project deleted and made again at the same folder numbers its runs from
+        # r0001 again, so what was known of the last project's runs is not this one's
+        self._own_who = {}
         self._undo, self._redo = [], []                # another project: its settings have no history here
         self.recipe_set = {}
         self.hookup = None

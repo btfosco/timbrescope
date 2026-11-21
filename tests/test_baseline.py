@@ -285,6 +285,32 @@ def test_the_baseline_s_own_runs_are_told_by_the_run_itself_not_its_folder(tmp_p
         c.shutdown()
 
 
+def test_a_project_made_again_at_the_same_folder_is_not_judged_by_the_deleted_one_s_runs(tmp_path):
+    # who measured a run is kept by project folder and run number: a project deleted and made again at the same folder
+    # numbers its runs from r0001 again, so its r0001 (behind a -20 dB divider) is judged by its own gain, not the
+    # deleted project's r0001 (none), which would read the analyzer's own floor as 20 dB above it
+    c = controller(tmp_path, name="Base")
+    try:
+        run(c, "analyzer", recipe=True)
+
+        def noise_in_x(ext):
+            c.new_project("X")
+            c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"},
+                              "noise": {"floors": "Off", "avg": 4}, "path": {"extL": ext, "extR": ext}})
+            run(c, "noise")
+            r = c.results("noise")
+            return str(c.session.path), r["runId"], r["own"]
+        where, rid, own = noise_in_x(0.0)
+        assert rid == "r0001" and own is not None and own["channels"]["L"]["above"] < 1, own
+        c.delete_project("X")
+        where2, rid2, own2 = noise_in_x(-20.0)
+        assert (where2, rid2) == (where, rid)
+        assert own2["channels"]["L"]["above"] < 1 and "can't be told" in own2["text"], own2
+        assert own2["channels"]["L"]["own"] == pytest.approx(own["channels"]["L"]["own"] + 20.0, abs=0.5), (own, own2)
+    finally:
+        c.shutdown()
+
+
 def test_crosstalk_against_an_own_loopback_of_bounds_says_could_be_not_is():
     # the analyzer's own loopback read nothing over its noise: its curve is bounds only. A device with a flat -130 dB leak
     # stands within 10 dB of those bounds, and that can't say the points are partly the analyzer's, only that they could be
