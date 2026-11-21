@@ -3444,3 +3444,25 @@ def test_the_normalised_views_cursor_names_a_harmonic_left_out_for_hum(app):
     h = out["Harmonics, normalised"]
     assert "L H2 -53.0, H3 —, H4 —, H5 — · H3 left out: hum on the mains" in h[0], h
     assert "L H2 -53.0, H3 -66.0" in h[1] and "left out" not in h[1], h
+
+
+def test_the_generator_s_tiles_for_a_burst_and_for_noise_are_dashes_that_say_why(app):
+    """time2-17, time2-18: a burst through a cable showed THD+N '199.55 %' and SNR '-6.0 dB'; noise had its Level tile
+    name 'the strongest line'. The readings against a tone are dashes with the reason, and noise names no line."""
+    c, ctl, tmp = app
+    c.new_project("Window")
+    c.set(analyzer={"settle": 0.1}, gen={"fft": 32768, "duration": 1.0, "avg": 1, "signal": "Burst", "on": 10, "period": 1000, "down": "Silent"})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("gen", wait=True)
+    burst = c.results("gen")
+    c.set(gen={"signal": "White noise"})
+    c.run("gen", wait=True)
+    noise = c.results("gen")
+    ans = {k: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.gen = " + json.dumps(r) + "; return QA.tiles('gen');")))
+           for k, r in (("burst", burst), ("noise", noise))}
+    t = ans["burst"]
+    assert "not one steady tone" in t and "%" not in t.split("THD+N")[1].split("SNR")[0].replace("Shares of its power", "")
+    assert not re.search(r"SNR \S* L −?\d", t) and "nV/√Hz" not in t, t
+    assert "strongest line" not in ans["noise"] and "What came back" in ans["noise"] and "no tone in the signal" in ans["noise"]
+    assert "nV/√Hz" not in ans["noise"]

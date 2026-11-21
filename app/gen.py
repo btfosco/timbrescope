@@ -186,6 +186,10 @@ def as_thd(s: dict) -> dict:
     return dict(s, thd=thd)
 
 
+# the signals of several lines or a changing envelope: not one steady tone, so no reading against one (analyse)
+NOT_ONE_TONE = ("Two tones", "AM", "FM", "Burst")
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta = raw.meta
     r = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, meta), as_thd(s))
@@ -232,13 +236,42 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             ch = r["channels"].get(c)
             if ch:
                 ch.pop("noSignal", None)
-                for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made"):
+                # (the noise alone and its density too: the whole band is the signal, and the level gives it)
+                for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made",
+                          "noiseLevel", "density"):
                     ch[k] = None
                 ch["harmonics"] = []
+        # no strongest line is named: a random bin of the noise is no frequency of the signal's
+        r["fundamentalHz"] = None
         r["summary"] = f"Played {meta['text']} at {level_text(r['signal'])} for {meta.get('played_s', 0):g} s · back " + " / ".join(
             f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
         r.setdefault("checks", []).append({"level": "ok", "text": "No tone in this signal: THD, THD+N and SNR don't apply, so they are left blank; the level, "
                                                                    "the wideband reading, the crest factor and the spectrum stand."})
+    # a signal of several lines or a changing envelope (two tones, AM, FM, a burst) is not one steady tone: the second
+    # tone reads as a harmonic, the modulation's sidebands as hum or noise, a burst's quiet part as the noise, and the
+    # median cycle (the two peaks) is the quiet part or the trough. Only the level, the wideband reading, the true peak,
+    # the crest factor, the spectrum and the frequency stand (and a burst's recovery, below)
+    if meta["signal"] in NOT_ONE_TONE:
+        r["notOneTone"] = True
+        # it was played and came back: the strongest peak standing low over a burst's spread spectrum is no 'no signal'
+        r["noSignal"] = False
+        r["checks"] = [k for k in r.get("checks", []) if not k["text"].startswith("No tone stands clear of the noise in the band")]
+        median_cycle = meta["signal"] in ("Burst", "AM")
+        for c in "LR":
+            ch = r["channels"].get(c)
+            if ch:
+                ch.pop("noSignal", None)
+                for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "made",
+                          "spurs", "noiseLevel", "density", "leakageDbc") + (("peakPos", "peakNeg", "asym") if median_cycle else ()):
+                    if k in ch:
+                        ch[k] = None
+                ch["harmonics"] = []
+                ch["leakageOver"] = ch["harmonicsUnread"] = False
+        what = {"Burst": "A burst", "AM": "An AM tone", "FM": "An FM tone", "Two tones": "Two tones"}[meta["signal"]]
+        r.setdefault("checks", []).append({"level": "ok", "text": f"{what} {'are' if meta['signal'] == 'Two tones' else 'is'} not one steady tone: THD, THD+N, SNR, SINAD, "
+                                                                   "the noise and its make-up don't apply, so they are left blank"
+                                                                   + (" (and the two peaks, which are read from the median cycle)" if median_cycle else "")
+                                                                   + "; the level, the wideband reading, the true peak, the crest factor and the spectrum stand."})
     r["stopped"] = "cancelled" if meta.get("cancelled") else None
     # a burst with a quieter tone between: what the device does after being driven hard (recovery.py)
     r["recovery"] = None
