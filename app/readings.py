@@ -367,6 +367,12 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         if r.get("notchNominalHz") is not None and any(((ch.get(c) or {}).get("notchHz") or 0) > r["notchNominalHz"] * 1.001 for c in "LR"):
             # widened past the one stated, where the tone's leakage stands over the noise: what THD+N and SNR leave out
             rows.append(["THD+N notch, either side"] + [_fmt((ch.get(c) or {}).get("notchHz"), 1, "Hz") for c in "LR"])
+        # listening by the strongest peak, and none stood clear of the noise: nothing to read against a tone, and why
+        for row in rows:
+            if row[0] in ("Fundamental", "THD", "THD+N", "SNR") and len(row) == 3:
+                for i, c in enumerate("LR"):
+                    if (ch.get(c) or {}).get("noSignal") and row[1 + i] == "—":
+                        row[1 + i] = "— (no signal found)"
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
             words = {"same": "normal", "inverted": "inverted", "unclear": "unclear at this frequency"}
             rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])

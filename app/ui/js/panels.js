@@ -327,7 +327,7 @@
       const fund = T.fund;
       const res = results;
       const f0 = res && res.tone ? res.tone.hz : null;
-      const fundHint = fund === 'Generator' ? 'The tone the outputs play' + (f0 ? ', ' + QA.hz(f0) : '') + '.' : fund === 'Strongest peak' ? 'Whatever is largest in the band' + (res ? ': ' + QA.hz(res.fundamentalHz) : '') + '.' : 'Uses ' + QA.hzShort(T.fundHz) + '.';
+      const fundHint = fund === 'Generator' ? 'The tone the outputs play' + (f0 ? ', ' + QA.hz(f0) : '') + '.' : fund === 'Strongest peak' ? 'Whatever is largest in the band' + (res ? (res.noSignal ? ': nothing stood clear of the noise' : ': ' + QA.hz(res.fundamentalHz)) : '') + '.' : 'Uses ' + QA.hzShort(T.fundHz) + '.';
       const topHere = QA.harmTopOf(T.harm, bandTop, c.rate, f0 || fr), hHere = hText(topHere);
       const harmHint = (T.harm === 'Band' ? 'Every harmonic below the top of the band: ' + hHere + ' here.'
         : (topHere >= 2 ? hHere : 'To ' + T.harm + ' (here nothing: H2 is above ' + hStop + ')') + (T.harm === 'H5' ? ', as some datasheets do, wherever they fall.' : ', as far as the analyzer captures, whatever the band.')) + ' Noise in a harmonic’s bins isn’t counted.';
