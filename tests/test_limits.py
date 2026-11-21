@@ -568,3 +568,58 @@ def test_a_step_is_graded_at_its_set_frequency_sweeps2_12():
     assert cv["pass"] is False and cv["whole"] is True
     L = cv["channels"]["L"]
     assert L["by"] == pytest.approx(-1.0) and L["at"] == 20.0 and L["points"] == 5 and L["covered"]["from"] == 20.0
+
+
+def _tvf_run(fs, fft, curve, **tvf):
+    """A frequency sweep of a device with a 100 Hz high-pass (its THD+N worst at the bottom) on the simulated analyzer,
+    graded against a THD+N curve."""
+    from app import engine as E
+    from app import settings as ST
+    from qa403 import QA403
+    from qa403.dut import HighPass
+    from qa403.fake import FakeAnalyzer
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_hp=HighPass(100.0), dut_noise=2e-5)
+    qa = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=fs)
+    qa.connect()
+    try:
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        s = ST.defaults()
+        s = ST.validate_patch(s, {"tvf": dict({"settle": None, "floor": "Off", "level": -20.0, "fft": fft}, **tvf)})
+        s = ST.validate_patch(s, {"analyzer": {"rate": fs}})
+        r = E.ANALYSE["tvf"](E.ACQUIRE["tvf"](E.Ctx(qa, s)), s)
+    finally:
+        qa.close()
+    return r, LM.grade("tvf", r, {"tvf": None}, {"curves": {"tvf": LM.check_curve("tvf", curve)}})
+
+
+def test_a_step_set_at_a_curve_s_first_point_and_played_on_the_bin_below_is_graded_sweeps2_12():
+    """sweeps2-12 on the merge: a curve from 30 Hz, the sweep's step set at 30 Hz played on the bin below (29.3 Hz at
+    96 kHz with 32768 points) and read: it was left out of the curve ('graded 3 of 4') and the curve passed while that
+    step was over it. It is graded at its set frequency."""
+    r, v = _tvf_run(96000, 32768, {"name": "Spec", "points": [[30, -65.0], [20000, -65.0]]}, pts="Custom", list="30, 100, 1k, 10k")
+    first = r["steps"][0]
+    assert first["set"] == 30 and first["f"] < 30 and first["L"]["thdn"] is not None and first["L"]["thdn"] > -65.0
+    L = v["curve"]["channels"]["L"]
+    assert L["points"] == 4 and L["at"] == 30.0 and L["by"] < 0 and v["curve"]["pass"] is False
+    assert v["curve"]["ungraded"] == [] and L["ungraded"] == []
+
+
+def test_a_step_inside_a_curve_with_no_thdn_figure_is_named_ungraded_sweeps2_12():
+    """sweeps2-12: a step set inside a curve's span whose THD+N reads a dash (at 192 kHz with 32768 points the 20 Hz step
+    plays on bin 3, too few up to read) was silently not graded, so the curve's pass read as covering it. The curve names
+    it ungraded, each channel and the curve as a whole."""
+    r, v = _tvf_run(192000, 32768, {"name": "Spec", "points": [[20, -60.0], [20000, -60.0]]})
+    first = r["steps"][0]
+    assert first["set"] == 20 and first["L"]["thdn"] is None
+    cv = v["curve"]
+    dashed = [float(st["set"]) for st in r["steps"] if st["L"]["thdn"] is None]       # 20 Hz, and 25 Hz on bin 4
+    assert dashed[0] == 20.0 and cv["ungraded"] == dashed and cv["channels"]["L"]["ungraded"] == dashed
+    assert cv["channels"]["L"]["points"] == len(r["steps"]) - len(dashed)
+    # a step outside the curve's span is not the curve's to grade, so not named; a curve whose every step read is silent
+    cv = LM.grade_curve("tvf", _tvf([10.0, 20.0, 1000.0, 20000.0], thdn={10.0: None, 20.0: -90.0}), THDN_CURVE)
+    assert cv["ungraded"] == [] and cv["channels"]["L"]["ungraded"] == []
+    cv = LM.grade_curve("tvf", _tvf([20.0, 1000.0, 20000.0], thdn={20.0: None, 1000.0: -90.0, 20000.0: -90.0}), THDN_CURVE)
+    assert cv["ungraded"] == [20.0] and cv["channels"]["R"]["ungraded"] == []
+    # a response's curve has no steps: no such list
+    assert "ungraded" not in (LM.grade_curve("fr", {"channelsPlayed": "L", "graph": {"L": {"f": [20.0, 1000.0, 20000.0], "gain": [0.0, 0.0, 0.0]}}},
+                                             {"name": "x", "points": [[20.0, -1.0, 1.0], [20000.0, -1.0, 1.0]]}) or {})

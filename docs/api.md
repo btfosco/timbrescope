@@ -2959,11 +2959,14 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   that channel isn't read for it; a rule grades only the channels the
   measurement's own limit grades, those that played (every channel for noise, pop and wow & flutter; `L` alone for a
   response read against the right input), so a channel that did not play is left out of `values` and fails nothing), `curve` (`{name, pass, channels {L|R:
-  {pass, by, at, points, covered {from, to}, whole, used?, usedAt?}}, from, to, whole}`: the least room left inside the
-  curve, dB, negative when outside, and where; `from` and `to` the curve's first and last frequencies; `covered` the
-  first and last frequencies of the run graded against it (a stepped sweep's steps are graded, and `at` and `covered`
-  given, at the frequencies they were set to: the step set at 20 Hz, played 17.6 Hz bin-centred, is held to the curve
-  at 20 Hz); `whole` true when the run's points graded against the curve reach both of its ends, to within the run's
+  {pass, by, at, points, covered {from, to}, whole, ungraded?, used?, usedAt?}}, from, to, whole, ungraded?}`: the least
+  room left inside the curve, dB, negative when outside, and where; `from` and `to` the curve's first and last
+  frequencies; `covered` the first and last frequencies of the run graded against it (a stepped sweep's steps are
+  graded, and `at` and `covered` given, at the frequencies they were set to: the step set at 20 Hz, played 17.6 Hz
+  bin-centred, is held to the curve at 20 Hz); `ungraded` (a stepped sweep's curve, each channel and the curve as a
+  whole) the set frequencies inside the curve's span whose THD+N is a dash (too few FFT bins up, or nothing read):
+  not graded, so a pass doesn't cover them, and the window and a report say so (`not graded at 20 Hz: no THD+N
+  reading there`); `whole` true when the run's points graded against the curve reach both of its ends, to within the run's
   own point spacing there, at least a sixth of an octave and at most a third, so a third-octave sweep from 25 Hz reaches
   a curve from 20 Hz, and a sweep of 200 Hz and 5 kHz alone, or one step an octave from 31.5 Hz, does not. A channel outside the curve anywhere it was graded has `pass` false;
   one inside it everywhere graded has `pass` true only when `whole`, else `null`: not read in full, the run never
