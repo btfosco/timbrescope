@@ -2512,8 +2512,8 @@ setting, also on Noise & hum) adds a second view of the same run under the windo
 `graph.spectrogram` (Level & distortion and the generator; the view `Spectrogram`): short FFTs through the first block,
 `thd.sgFrame` points each (256 to 8192, 2048 by default), a quarter of a frame apart or further, 120 frames at most:
 `{rows, cols, fmin, fmax, dt (the frames' spacing, s), offset, frame, frameMs, hopMs, L, R}`, the cells as Noise &
-hum's spectrogram keeps them (whole dB plus `offset`, a byte each, base64, each column its loudest bin). Null for a
-live block, or a block under two frames.
+hum's spectrogram keeps them (whole dB plus `offset`, a byte each, base64, each column its loudest bin). Null for
+live mode's own results (`/live/latest`), or a block under two frames; a run kept from live (`/live/keep`) has it.
 
 `GET /api/v1/runs/{id}/residual.wav` is what's left of a run, to be heard (Cabot: listening to the distortion products
 tells what kind they are): for Level & distortion and the generator, each block less its own least-squares fundamental
@@ -3021,8 +3021,11 @@ continuously, and every block is analysed as a run would be, averaged over the l
 - `GET /api/v1/live/latest?after=SEQ` → `{latest: results | null}`: the newest result if its `live.seq` is above
   `SEQ`. Each result is a full `thd` or `noise` result plus `live {seq, index, averaged, of, segment}` and `verdict`.
   After a stop, the view held (below), its `live` with `stopped: true`, `at` and `why`.
-- `POST /api/v1/live/keep`: keep the current average as a run (film strip, on show). After a stop, it keeps the view
-  held instead (below); with neither, `409 nothing_live`.
+- `POST /api/v1/live/keep`: keep the current average as a run (film strip, on show), analysed as a single run is:
+  `extDb` (the path's gain before IN L and IN R) and the block's `graph.spectrogram` included. After a stop, it keeps
+  the view held instead (below); with neither, `409 nothing_live`.
+- A setting changed while live acts at once: `liveSettle` from the next change at the outputs; `fft`, `wave`,
+  `liveHop`, `round` and the analyzer's settings restart the stream.
 - `POST /api/v1/live/stop`.
 
 **Freeze on stop.** When live ends for any reason (`/live/stop`, `/outputs/off`, the hookup withdrawn or lapsing, a

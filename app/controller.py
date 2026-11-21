@@ -711,6 +711,10 @@ class LiveBench:
                              "fft": len(blk.left), "avg": len(self.blocks), "block_starts": [b[2] for b in self.blocks],
                              "phase0": self.blocks[0][3], "out_wiring": blk.output_wiring, "in_wiring": blk.input_wiring,
                              "drive": self.drive, "load_ohms": E.load_ohms(self.settings),
+                             # the gain before IN L, IN R the driver divided the blocks by (set_bench), as a run's meta
+                             # carries it: without it a kept run said nothing sat before the inputs and judged near-clip
+                             # against the device-side level
+                             "ext_db": [float(x) for x in getattr(self.qa, "ext_db", None) or E.ext_db(self.settings)],
                              # a tone played as typed (Round to the FFT Off) falls between bins: read by resampling it, as a run is
                              "exact": bool(blk.tone_hz is not None and not getattr(session, "round_to_bin", True))}
                 try:
@@ -881,8 +885,11 @@ class LiveBench:
         return raw
 
     def analyse(self, settings: dict) -> dict:
-        """As a single run is analysed, the after-run checks included (the load's rating, the inputs' peak)."""
-        return E.ANALYSE[self.meas](self.raw(), settings)
+        """As a single run is analysed, the after-run checks included (the load's rating, the inputs' peak). A streaming
+        update: it skips the block spectrogram, which a kept run (live_keep analyses its own raw) works out."""
+        raw = self.raw()
+        raw.meta["streaming"] = True
+        return E.ANALYSE[self.meas](raw, settings)
 
     def apply(self, old: dict, new: dict) -> Optional[str]:
         """Apply a settings change while live. Returns why live had to stop, if it did."""
@@ -915,6 +922,10 @@ class LiveBench:
             self.session.set_tone(*tone1)
         if g0["range"] != g1["range"] and g1["range"] != "Auto" and self.session is not None:
             self.session.set_input_range(int(g1["range"]))
+        if g0.get("liveSettle") != g1.get("liveSettle") and self.session is not None:
+            # at once, as the help promises of live's settings (it reached the session only when the session was made);
+            # a session the probe makes later reads the latest settings itself
+            self.session.settle_s = float(g1.get("liveSettle", 0) or 0)
         self.settings = copy.deepcopy(new)
         if self.blocks:
             try:
@@ -6659,7 +6670,7 @@ class Controller:
                 meas, raw = lv.meas, lv.raw()
                 raw.meta["analyzer"] = self.analyzer_record()
                 snap = copy.deepcopy(self.settings)
-                results = lv.analyse(snap)
+                results = E.ANALYSE[meas](raw, snap)   # as a run: the block spectrogram too (a streaming update skips it)
             elif lv is None and fz is not None:
                 meas, raw = fz["meas"], self._frozen_raw(fz)
                 snap = copy.deepcopy(fz["settings"])
