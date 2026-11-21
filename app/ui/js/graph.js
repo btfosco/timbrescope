@@ -832,7 +832,7 @@
       more: [{ key: (r, c) => (r[c].h ? r[c].h[1] : null), dash: [5, 4], width: 1.4 }, { key: (r, c) => (r[c].h ? r[c].h[2] : null), dash: [2, 3], width: 1.2 },
         { key: (r, c) => (r[c].h ? r[c].h[3] : null), dash: [2, 3], width: 1, alpha: 0.5 }, { key: (r, c) => r[c].h6p, dash: [8, 3, 2, 3], width: 1, alpha: 0.7 },
         { key: (r, c) => r[c].noise, dash: [1, 3], width: 1, alpha: 0.6, grey: true }],
-      chip: 'Solid H2 · dashed H3 · dotted H4, faint H5 · dash-dot H6 and up · grey dots: the noise' },
+      chip: 'Solid H2 · dashed H3 · dotted H4, faint H5 · dash-dot H6 to H10 · grey dots: the noise' },
     'Even and odd': { key: (r, c) => r[c].even, dash: (r, c) => r[c].odd, unit: 'dB', min: 20, title: 'Even and odd harmonics', hint: 'dB against the tone', chip: 'Solid: the even harmonics together (asymmetry) · dashed: the odd ones (symmetric bending, clipping)' },
     'Harmonics, normalised': { key: (r, c) => (r[c].hNorm ? r[c].hNorm[0] : null), unit: 'dBc', min: 20, title: 'Harmonics, normalised to the response', hint: 'dB against the tone, each corrected for the device’s gain at its own frequency',
       more: [{ key: (r, c) => (r[c].hNorm ? r[c].hNorm[1] : null), dash: [5, 4], width: 1.4 }, { key: (r, c) => (r[c].hNorm ? r[c].hNorm[2] : null), dash: [2, 3], width: 1.2 }, { key: (r, c) => (r[c].hNorm ? r[c].hNorm[3] : null), dash: [2, 3], width: 1, alpha: 0.5 }],
