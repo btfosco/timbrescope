@@ -4030,6 +4030,21 @@ def test_a_damaged_project_opened_at_start_up_says_what_was_left_out(tmp_path):
         c.shutdown()
 
 
+def test_a_setup_s_curve_or_limits_that_are_not_an_object_are_listed_as_ignored(ctl):
+    """api-05-b6-3: a setup whose frCorrection, userWeighting or moreLimits was neither an object nor null (5, a bare
+    list of points) was left out in silence: 200 with ignored [] said it had all been taken."""
+    for key, value, said in (("frCorrection", 5, "frCorrection: "),
+                             ("userWeighting", [[20, 0], [20000, 0]], "userWeighting: "),
+                             ("moreLimits", [], "limits on readings: ")):
+        su = ctl.setup()
+        su[key] = value
+        r = ctl.apply_setup(su)
+        assert any(x.startswith(said) for x in r["ignored"]), (key, r["ignored"])
+    su = ctl.setup()
+    su["userWeighting"] = su["frCorrection"] = su["moreLimits"] = None     # null: no curve, left alone in silence
+    assert ctl.apply_setup(su)["ignored"] == []
+
+
 def test_a_setup_s_refused_limit_or_limit_curve_leaves_the_one_in_force(ctl):
     """api-f02-b7-1: a setup whose limit curve, or one of its limits on readings, failed its check took the one in force
     with it: frequency response runs were then graded against no curve, and a setup whose only limit was refused left

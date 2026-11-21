@@ -7474,8 +7474,8 @@ class Controller:
     def _checked_extras(cls, src: dict) -> tuple:
         """What rides beside the settings (userWeighting, frCorrection, moreLimits) in a setup, a template or a project
         file, each passed through the same checks as PUT /weighting, PUT /fr/curve and the limit routes: ({key: value
-        checked, None where src has it as none}, [what was refused and why]). A key src doesn't carry as a dict is left
-        out of the first, so the caller keeps what it has."""
+        checked}, [what was refused and why]). A key src doesn't carry as a dict is left out of the first, so the caller
+        keeps what it has; one it carries as anything but a dict or null is refused, and said, with the rest."""
         out, refused = {}, []
         uw = src.get("userWeighting")
         if isinstance(uw, dict):
@@ -7484,6 +7484,8 @@ class Controller:
                                         "points": cls._weighting_points(uw.get("points"))}
             except ApiError as e:
                 refused.append(f"userWeighting: {e.message}")
+        elif uw is not None:                           # null is no curve; anything else not an object is refused and said
+            refused.append("userWeighting: {name?, points: [[Hz, dB], ...]}.")
         fc = src.get("frCorrection")
         if isinstance(fc, dict):
             new, ok = {}, True
@@ -7506,6 +7508,8 @@ class Controller:
                     refused.append(f"frCorrection.curve: {e.message}")
             if ok:
                 out["frCorrection"] = new
+        elif fc is not None:
+            refused.append("frCorrection: {cal?, curve?}.")
         ml = src.get("moreLimits")
         if isinstance(ml, dict):
             # each limit and each limit curve on its own: one that fails its check is left out and named, the others
@@ -7532,6 +7536,8 @@ class Controller:
                 out["moreLimits"] = kept
             else:
                 refused.append("limits on readings: {rules: [...], curves: {fr?, tvf?}}")
+        elif ml is not None:
+            refused.append("limits on readings: {rules: [...], curves: {fr?, tvf?}}")
         return out, refused
 
     @staticmethod
