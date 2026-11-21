@@ -3089,11 +3089,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,
   response correction and limits on readings neither); one that leaves them as they stand is applied as ever.
   `POST /api/v1/setup/export {path}`
-  writes the file. Templates (kept in the app's settings folder): `GET /api/v1/templates`, `POST /api/v1/templates
+  writes the file (no `path`, or a blank one: 400 `bad_path`, nothing written). Templates (kept in the app's settings folder): `GET /api/v1/templates`, `POST /api/v1/templates
   {name}` (from the open project), `DELETE /api/v1/templates/{name}`, and `POST /api/v1/projects` takes `template`
   (checked before the project is made); `state.templates` lists them.
 - `POST /api/v1/project/export {path}` → `{path, bytes}`: the open project, runs, trash and reports, as a zip whose one
-  top folder is the project's. `POST /api/v1/projects/import {path, folder?}` unpacks one into the projects folder (a
+  top folder is the project's; no `path`, or a blank one, is refused (400 `bad_path`). `POST /api/v1/projects/import {path, folder?}` unpacks one into the projects folder (a
   name of its own if taken; paths that would land outside are refused) and opens it.
 - `POST /api/v1/dialog` `{kind: folder|open|save, types?, name?, start?}`: a native dialog in the window (a folder, a
   file to open, where to save one).

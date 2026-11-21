@@ -6944,7 +6944,7 @@ class Controller:
         wav, info = self.run_audio(rid, part, normalise)
         with self.lock:
             sess = self._need_project("export a recording")
-            p = Path(str(path)).expanduser() if path else sess.path / "recordings" / f"{rid}_{info['measurement']}{'' if info['part'] == 'main' else '_' + info['part']}.wav"
+            p = Path(str(path).strip()).expanduser() if str(path or "").strip() else sess.path / "recordings" / f"{rid}_{info['measurement']}{'' if info['part'] == 'main' else '_' + info['part']}.wav"
         if p.suffix.lower() not in (".wav", ".wave"):
             p = p.with_name(p.name + ".wav")
         try:
@@ -6972,7 +6972,7 @@ class Controller:
         x = OUT.test_tones(freqs, rate, tone_s, gap_s, dbfs)
         wav = OUT.wav_bytes(x, rate, bits)
         lo, hi = int(round(min(freqs))), int(round(max(freqs)))
-        p = Path(str(path)).expanduser() if path else sess.path / "recordings" / f"test tones {lo}-{hi} Hz, {len(freqs)} tones, {rate} Hz {bits} bit.wav"
+        p = Path(str(path).strip()).expanduser() if str(path or "").strip() else sess.path / "recordings" / f"test tones {lo}-{hi} Hz, {len(freqs)} tones, {rate} Hz {bits} bit.wav"
         if p.suffix.lower() not in (".wav", ".wave"):
             p = p.with_name(p.name + ".wav")
         try:
@@ -7008,7 +7008,7 @@ class Controller:
         wav, info = self.run_listen(rid)
         with self.lock:
             sess = self._need_project("save a residual")
-            p = Path(str(path)).expanduser() if path else sess.path / "recordings" / f"{rid}_{info['measurement']}_residual.wav"
+            p = Path(str(path).strip()).expanduser() if str(path or "").strip() else sess.path / "recordings" / f"{rid}_{info['measurement']}_residual.wav"
         if p.suffix.lower() not in (".wav", ".wave"):
             p = p.with_name(p.name + ".wav")
         try:
@@ -8286,8 +8286,16 @@ class Controller:
                                  + (f", {len(ignored)} left out" if ignored else ""))
             return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored}
 
+    @staticmethod
+    def _written_path(path, what: str) -> Path:
+        """Where a file is to be written: a blank path is no path (refused, never a file named with spaces)."""
+        text = str(path or "").strip()
+        if not text:
+            raise ApiError(400, "bad_path", f"path says where {what} goes: a file to write.")
+        return Path(text).expanduser()
+
     def export_setup(self, path: str) -> dict:
-        p = Path(str(path)).expanduser()
+        p = self._written_path(path, "the setup")
         if not p.name.endswith(".json"):
             p = p.with_name(p.name + ".qa403setup.json")
         data = self.setup()
@@ -8340,7 +8348,7 @@ class Controller:
         with self.lock:
             sess = self._need_project("export the project")
         try:
-            dest = self.store.export_project(sess, Path(str(path)).expanduser())
+            dest = self.store.export_project(sess, self._written_path(path, "the project's archive"))
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
         with self.lock:

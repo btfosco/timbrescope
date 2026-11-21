@@ -511,3 +511,27 @@ def test_the_app_log_numbers_go_on_past_the_two_hundred_kept(tmp_path):
     finally:
         ctl.shutdown()
         srv.stop()
+
+
+# -- api2-19: export/png refuses a view the measurement doesn't have ----------------------------------------------------------
+def test_export_png_refuses_a_misspelt_view_and_takes_the_name_or_the_label(app):
+    c, ctl, srv, tmp = app
+    thd_run(ctl)
+    st, b = req(srv, "POST", "/api/v1/export/png", {"measurement": "thd", "view": "wavefrom"})
+    assert st == 400 and b["error"]["code"] == "bad_view" and "waveform" in b["error"]["message"]
+    for v in ("waveform", "Waveform"):
+        st, b = req(srv, "POST", "/api/v1/export/png", {"measurement": "thd", "view": v})
+        assert st == 200 and "_waveform_" in b["path"], (v, st, b)
+
+
+# -- api2-22: setup/export and project/export with no path, or a blank one, are refused and write nothing ---------------------
+def test_setup_and_project_export_refuse_no_path_and_a_blank_one(app, tmp_path, monkeypatch):
+    c, ctl, srv, tmp = app
+    here = tmp_path / "cwd"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    for route in ("/api/v1/setup/export", "/api/v1/project/export"):
+        for body in ({}, {"path": ""}, {"path": "   "}, {"path": None}):
+            st, b = req(srv, "POST", route, body)
+            assert st == 400 and b["error"]["code"] == "bad_path", (route, body, st, b)
+    assert list(here.iterdir()) == []
