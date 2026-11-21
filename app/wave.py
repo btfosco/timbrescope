@@ -610,9 +610,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         bin_hz = fs / raw.arrays["L"].shape[1]
         hit = [h for h in range(1, int(1000.0 / f) + 1, 2) if mains and E.mains_hit(h * f, mains, bin_hz, 60)]
         if hit:
+            # the remedy found for this run (a fixed "a 40 or 50 Hz square reads it clean" was said to 40 and 50 Hz squares)
+            other = _off_mains_square(f, mains, fs, raw.arrays["L"].shape[1])
             checks.append({"level": "warn", "text": f"The square's harmonic{'s' if len(hit) > 1 else ''} {', '.join(f'{h} ({h * f:.4g} Hz)' for h in hit[:4])} "
                                                     f"sit{'' if len(hit) > 1 else 's'} within a bin of a multiple of the mains ({mains:g} Hz): hum there is "
-                                                    "reduced by the averaging, not removed, and reads into the tilt. A 40 or 50 Hz square, off the multiples, reads it clean."})
+                                                    "reduced by the averaging, not removed, and reads into the tilt. "
+                                                    + (f"A {other:g} Hz square misses them at this FFT size." if other else "A larger FFT size narrows the bins.")})
     if shape == "Square" and ref.get("riseUs"):
         checks.append({"level": "ok", "text": f"The stimulus's own edges rise in {ref['riseUs']:.1f} µs at {fs // 1000} kHz: the "
                                               "device can't read faster than that, and the overshoot is its response to that edge, not to a "
@@ -647,6 +650,20 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             "overloaded": meta.get("overloaded"), "averages": int(raw.arrays["L"].shape[0]),
             "stimulus": {key: (E.num(v, 5) if isinstance(v, float) else v) for key, v in ref.items()},
             "channels": chans, "graph": graph, "summary": summary, "checks": checks}
+
+
+def _off_mains_square(f: float, mains: float, fs: int, n: int) -> Optional[int]:
+    """The whole-hertz square frequency nearest f (from 0.7 f to 1.4 f), other than f's own bin, whose odd harmonics up to
+    1 kHz all miss every multiple of the mains by more than a bin at this rate and block (as it plays, bin-centred);
+    None if none does."""
+    bin_hz = fs / n
+    for x in sorted(range(int(math.ceil(0.7 * f)), int(1.4 * f) + 1), key=lambda x: (abs(x - f), x)):
+        g = signals.bin_centred(float(x), fs, n)
+        if abs(g - f) < bin_hz / 2 or g > max_freq(fs):
+            continue
+        if not any(E.mains_hit(h * g, mains, bin_hz, 60) for h in range(1, int(1000.0 / g) + 1, 2)):
+            return x
+    return None
 
 
 def _fmt(v, dp):

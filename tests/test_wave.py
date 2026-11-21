@@ -485,3 +485,25 @@ def test_an_inverting_device_reads_inverted():
         assert len(said) == (2 if invert else 0)
         assert all("doesn't show it" in t for t in said)
         assert (["Polarity", "Inverted", "Inverted"] if invert else ["Polarity", "Normal", "Normal"]) in RD.readings_rows("wave", r)
+
+
+def test_the_mains_advice_is_built_from_the_run():
+    """Mains 60 Hz, a 40 Hz square on a 131072 block, and mains 50 Hz, a 50 Hz square, were told 'A 40 or 50 Hz square,
+    off the multiples, reads it clean': the very square they were running. The advice names another frequency, one
+    whose odd harmonics up to 1 kHz miss every mains multiple by more than a bin at this rate and block."""
+    import re
+    for mains, f, n in ((60.0, 40.0, 131072), (50.0, 50.0, 65536), (50.0, 50.0, 131072)):
+        s = ST.defaults()
+        s["wave"].update(shape="Square", freq=f, vpp=0.5, fft=n, avg=1, range="Auto")
+        s["noise"]["mains"] = mains
+        fake, qa = bench({"IN L": "OUT L", "IN R": "OUT R"})
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        said = [k["text"] for k in r["checks"] if "multiple of the mains" in k["text"]]
+        assert said and "40 or 50 Hz" not in said[0]
+        m = re.search(r"A (\d+) Hz square misses them at this FFT size\.", said[0])
+        assert m, said[0]
+        g = signals.bin_centred(float(m.group(1)), qa.sample_rate, n)
+        assert abs(g - r["freq"]) > qa.sample_rate / n / 2
+        assert not any(E.mains_hit(h * g, mains, qa.sample_rate / n, 60) for h in range(1, int(1000.0 / g) + 1, 2))
+    # none to be found: the advice is the block size, not a frequency
+    assert W._off_mains_square(60.0, 60.0, 48000, 2048) is None
