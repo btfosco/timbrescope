@@ -210,6 +210,9 @@ def _drop(seen: list, lv: float, gain: float) -> float:
     return max(0.0, max(below) - gain) if below else 0.0
 
 
+TIE_DB = 0.05              # the At most and the ceiling this close: both set the top of the search, and both are named
+
+
 def limit_reason(s: dict) -> Tuple[str, str]:
     """What stops a search below the generator's limit, short and in full: the analyzer's inputs (behind whatever gain
     sits before them), or the bench's own parts where they come first (the load's power rating, a divider's own limit)."""
@@ -222,8 +225,8 @@ def limit_reason(s: dict) -> Tuple[str, str]:
 
 def top_reason(s: dict) -> Tuple[float, str]:
     """The top of the search, dBV at the device, and which bound set it, in words: the At most typed, the project's
-    ceiling, or what the outputs can give (on a tie the harder one is named: the outputs, then the ceiling). The words
-    up to the first comma are the short form (a point's `why`)."""
+    ceiling, or what the outputs can give (on a tie the harder one is named: the outputs, then the ceiling, the At most
+    then named beside it within TIE_DB). The words up to the first comma are the short form (a point's `why`)."""
     g = s["maxout"]
     out, ceil, mine = E.output_limit_dbv(s), ceiling(s), float(g["top"])
     top = min(mine, ceil, out)
@@ -232,6 +235,9 @@ def top_reason(s: dict) -> Tuple[float, str]:
         held = ([f"the output range pinned at {float(pin):g} dBV"] if pin not in (None, "Auto") else []) + \
                (["the attenuator after them"] if E.pad_db(s) > 0 else [])
         return top, f"what the outputs can give, {top:.1f} dBV at the device" + (" (" + " and ".join(held) + ")" if held else "")
+    if abs(ceil - mine) <= TIE_DB:
+        # both at the top: raising one alone goes no further, so the words name the other too
+        return top, f"the project's ceiling, {ceil:.1f} dBV, with the At most you set at {mine:.1f} dBV too: raise both to go further"
     if ceil <= top + 1e-9:
         return top, f"the project's ceiling, {ceil:.1f} dBV"
     return top, f"the At most you set, {mine:.1f} dBV"
@@ -1090,7 +1096,9 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
     elif stop == "overload" or (clipped and not recorded):
         why = "the input range"                    # the analyzer's input clipped at the next level: not the device
     elif not recorded and best["gen"] >= top - 0.05:
-        why = "the generator's limit"              # a run kept before the stop was recorded
+        # a run kept before the stop was recorded: what set its top where the settings still give that top (analyse),
+        # else only that the search reached its top (it was the At most or the ceiling as often as the outputs)
+        why, more = (top_why.split(",")[0], top_why) if top_why else ("the top of the search", None)
     elif not recorded and other_fell:
         # a run kept before: its search stopped where the other channel's gain fell (the step's one compression figure,
         # the larger drop, stopped both), not on a limit ('IN L reached the inputs' limit first' where L stood 8 dB under it)
@@ -1102,7 +1110,7 @@ def _point(rows: List[dict], key: str, target_db: float, load: float, top: float
     elif not recorded:
         why = limit_why                            # a run kept before the stop was recorded: guessed from the levels
     elif stop == "ceiling":
-        why, more = (top_why.split(",")[0], top_why) if top_why else ("the generator's limit", None)
+        why, more = (top_why.split(",")[0], top_why) if top_why else ("the top of the search", None)
     elif stop == "level":
         why = limit_why
     elif stop == "held" and held:
@@ -1140,6 +1148,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     freqs = meta["freqs"]
     limit_why = meta.get("limit_why") or "the inputs' limit"
     stops, top_why = meta.get("stops"), meta.get("top_why")      # why each search stopped, as it stopped (None: a run kept before)
+    if top_why is None and meta.get("top") is not None:
+        # a run kept before its top's reason was recorded: the settings' reason, where they still give the run's top
+        t_now, w_now = top_reason(s)
+        top_why = w_now if abs(t_now - float(meta["top"])) <= TIE_DB else None
     ra = meta.get("read_as")
     now = read_as(g, fs)
     reread = _read_as_words(ra) if ra and (ra.get("weighting") != now["weighting"] or ra.get("window") != now["window"] or

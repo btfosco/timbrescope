@@ -2319,10 +2319,12 @@ device's, and never a side of the crossing; a level whose output fell 3 dB or mo
 target at a lower level (muting, protection, fold-back) is no crossing either, nor are the levels above it. With
 `reached` false the same at the highest level tried (the last clean one), `at` (the metric there, dB) and `why`, as the
 search recorded it when it stopped (the run's `stops`, by frequency, per channel; a run kept before that has it guessed
-from the levels, `the generator's limit` at the top): what set the top, `the At most you set`, `the project's
-ceiling` or `what the outputs can give`, with `whyMore` giving it in full for the check (`the At most you set, -20.0
-dBV`; `what the outputs can give, -16.5 dBV at the device (the attenuator after them)`, naming a pinned output range or
-the attenuator that set it); `the inputs' limit`, `the load's
+from the levels, at the top what the settings now say set it where they still give the run's top, else `the top of
+the search`): what set the top, `the At most you set`, `the project's ceiling` or `what the outputs can give`, with
+`whyMore` giving it in full for the check (`the At most you set, -20.0 dBV`; `what the outputs can give, -16.5 dBV at
+the device (the attenuator after them)`, naming a pinned output range or the attenuator that set it; with the At most
+and the ceiling within 0.05 dB of each other, as at the defaults, `the project's ceiling, 0.0 dBV, with the At most you
+set at 0.0 dBV too: raise both to go further`); `the inputs' limit`, `the load's
 rating` (`session.loadWatts` into the load), `the divider's limit` (`path.extMaxV`); `the input range` (the analyzer's
 input overloaded at the next level: a check gives the last clean output and asks for a higher range); with both channels played, a channel whose search such a limit or the input range stopped while the other stood 1 dB or more higher (at the device, or at the analyzer's input for the input range) reads `IN L reached its limit first` (or `IN R`), `otherFirst` naming that channel and `whyMore` the rest: its figure is a lower bound on its own maximum, the limit having been the other channel's; `stopped where IN L's gain fell` (or `IN R`: a run kept from before each channel's search went on alone, with one compression figure a step and no stops recorded, whose search stopped where the other channel's gain fell 1 dB and this one's did not, at this channel's highest level played; a run kept with each channel's own figure but no stops gives the reason guessed from the levels, as its search went on alone), with `whyMore` naming the level and the fall: its figure is a lower bound, `bound` `ge`; `the output
 collapsed`, with `collapse {genDbv, fromDbv, toDbv}` (the level it fell at, from and to what output) and a check; `not

@@ -1279,7 +1279,8 @@ def test_a_run_kept_with_one_compression_figure_names_no_limit_for_the_channel_w
     rows = [{"gen": -20.0, "out": 0.0, "thd": -80.0}, {"gen": -17.0, "out": 3.0, "thd": -78.0}]
     assert MO._point(rows, "thd", -40.0, 8.0, 0.0)["why"] == "the inputs' limit"
     assert MO._point(rows, "thd", -40.0, 8.0, 0.0, other_fell=("L", -17.0, 1.3))["why"] == "stopped where IN L's gain fell"
-    assert MO._point(rows, "thd", -40.0, 8.0, -17.0, other_fell=("L", -17.0, 1.3))["why"] == "the generator's limit"
+    # at its top, with nothing recorded of what set it: only that the search reached its top (window2-6)
+    assert MO._point(rows, "thd", -40.0, 8.0, -17.0, other_fell=("L", -17.0, 1.3))["why"] == "the top of the search"
 
 
 class _SagOnL(FakeAnalyzer):
@@ -1318,3 +1319,25 @@ def test_a_run_kept_with_each_channels_own_fall_and_no_stops_names_this_channels
     assert R["why"] == "the load's rating" and R["bound"] == "ge" and not R["reached"], R
     assert "gain fell" not in (R.get("whyMore") or "")
     assert not any("IN R" in k["text"] and "gain fell" in k["text"] for k in r2["checks"]), r2["checks"]
+
+
+def test_at_the_defaults_the_at_most_and_the_ceiling_are_both_named():
+    """window2-6: a clean 6 dB device at the defaults (At most 0 dBV, ceiling 0 dBV) into 8 ohm stops at the top with
+    18 dB of generator in hand: the words name the ceiling and the At most, never the generator."""
+    qa = amp(dut_gain_db=6.0, dut_clip_v=None, distortion=(1e-3, 0.0))
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Test amp", "load": 8.0, "loadWatts": 50.0},
+                                          "maxout": {"fft": 8192}})
+    raw = MO.acquire(E.Ctx(qa, s))
+    r = MO.analyse(raw, s)
+    L = r["channels"]["L"]
+    assert not L["reached"] and L["bound"] == "ge" and L["why"] == "the project's ceiling", L
+    assert "At most" in L["whyMore"] and "raise both" in L["whyMore"] and "generator" not in L["whyMore"], L
+    assert any("didn't reach 1 % THD+N: the project's ceiling, 0.0 dBV, with the At most you set at 0.0 dBV too" in c["text"]
+               for c in r["checks"]), r["checks"]
+    assert not any("generator's limit" in c["text"] for c in r["checks"])
+    # a run kept before its top's reason was recorded: the settings' reason where they give the same top, else no guess
+    raw.meta.pop("top_why")
+    assert MO.analyse(raw, s)["channels"]["L"]["why"] == "the project's ceiling"
+    s2 = ST.validate_patch(s, {"maxout": {"top": -6.0}})
+    assert MO.analyse(raw, s2)["channels"]["L"]["why"] == "the top of the search"
+
