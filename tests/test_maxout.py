@@ -1341,3 +1341,13 @@ def test_at_the_defaults_the_at_most_and_the_ceiling_are_both_named():
     s2 = ST.validate_patch(s, {"maxout": {"top": -6.0}})
     assert MO.analyse(raw, s2)["channels"]["L"]["why"] == "the top of the search"
 
+
+def test_across_frequency_rows_name_the_frequency_played():
+    """window2-22: each per-frequency row is labelled with the frequency the search played (bin-centred), as the
+    half-power rows and the tiles are, not the one asked."""
+    raw, r, s = go(amp(), mode="Across frequency", start=25.0, stop=1000.0, pts="1", fft=8192)
+    labels = [row[0].strip() for row in readings_rows("maxout", r) if row[0].startswith("  at ")]
+    assert labels and len(labels) == len(r["points"])
+    from app.readings import _hz
+    assert labels == [f"at {_hz(p['played'])}" for p in r["points"]]
+    assert any(_hz(p["played"]) != _hz(p["f"]) for p in r["points"]), r["points"]   # some read differently: the test bites

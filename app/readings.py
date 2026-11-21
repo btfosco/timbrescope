@@ -769,7 +769,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                             + [rbw(c, "lo") for c in "LR"])
                 rows.append(["Power bandwidth, high"] + [rbw(c, "hi") for c in "LR"])
             for p in r.get("points") or []:
-                rows.append([f"  at {_hz(p['f'])}"] + [(lambda x: "—" if not x or x.get("dbv") is None else
+                # the frequency played (bin-centred), as the half-power rows and the tiles give it; asked, in a run kept before
+                rows.append([f"  at {_hz(p.get('played') or p['f'])}"] + [(lambda x: "—" if not x or x.get("dbv") is None else
                                                       (_sig3(x.get("watts"), "W") if r.get("loadOhms") else _sig3(x.get("volts"), "V"))
                                                       + ("" if x.get("reached") else " (at most)" if x.get("why") in ("compression", "THD floor") else " (not reached)"))(p.get(c)) for c in "LR"])
     elif m == "xtalk":
