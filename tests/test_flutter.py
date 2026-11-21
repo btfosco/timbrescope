@@ -255,3 +255,70 @@ def test_a_listen_stopped_through_the_demo_is_marked_stopped_with_no_verdict(tmp
         assert any(k["level"] == "warn" and k["text"].startswith("Stopped early") and "of the 60 s asked" in k["text"] for k in r["checks"])
     finally:
         c.shutdown()
+
+
+def _swung(seconds, rate, depth_pct, phase, carrier=3150.0):
+    """A tone whose frequency is carrier (1 + depth sin(2 pi rate t + phase)), whole blocks long, as the analyzer records it."""
+    n = int(math.ceil(seconds * FS / F.BLOCK)) * F.BLOCK
+    t = np.arange(n) / FS
+    return math.sqrt(2) * 0.1 * np.sin(2 * np.pi * carrier * t - (carrier * depth_pct / 100.0) / rate * np.cos(2 * np.pi * rate * t + phase))
+
+
+@pytest.mark.parametrize("rate", [0.5556, 4.0, 10.0, 96.0])
+def test_the_highest_peak_of_a_pure_sine_is_its_peak(rate):
+    """time2-8: the highest peak was read on the cropped stretch upsampled as if its ends met; they don't, and the copy
+    rang there, up to 22 % over a sine's peak; and a slow sine, filtered on the mirrored record, read up to 9 % high at
+    the mirror's turn until the named lines were fitted out first and put back through each band's gain. A pure swing of +/-0.1000 % reads 0.1000 % unweighted, and at 10 Hz the
+    weighting's 0.0785 % weighted, wherever in its cycle the run starts."""
+    for seconds in (10, 30):
+        for phase in (0.0, 2.1, 4.2):
+            L = F.analyse(raw(_swung(seconds, rate, 0.1, phase)), ST.defaults())["channels"]["L"]
+            assert L["unweightedPeakMax"] == pytest.approx(0.1 * F.unweighted_gain(rate), rel=0.005), (seconds, phase)
+            if rate == 10.0:
+                assert L["weightedPeakMax"] == pytest.approx(0.0785, rel=0.005), (seconds, phase)
+
+
+def _hissy(seconds, snr_db, seed, comps=()):
+    """A 3150 Hz tone, its frequency swung by each (rate, depth %) in comps, with white hiss whose power in 20 Hz to
+    20 kHz is snr_db under it."""
+    t = np.arange(int(seconds * FS)) / FS
+    ph = 2 * np.pi * 3150.0 * t
+    for rate, depth in comps:
+        ph = ph - (3150.0 * depth / 100.0) / rate * np.cos(2 * np.pi * rate * t)
+    a = math.sqrt(2) * 0.1
+    noise = np.random.default_rng(seed).normal(0.0, (a / math.sqrt(2)) * 10 ** (-snr_db / 20) * math.sqrt((FS / 2) / 19980.0), len(t))
+    return a * np.sin(ph) + noise
+
+
+def test_a_steady_tone_in_hiss_names_no_line_and_real_lines_still_stand():
+    """time2-9: each bin was held to 4 times the whole 0.2-200 Hz span's median, though hiss reads as speed noise rising
+    with frequency and thousands of bins are searched: a steady tone 30 to 50 dB over white hiss had a line named near
+    190-199 Hz on every run. Each is now held to its own floor, as far over it as one false line in a thousand
+    measurements (two inputs read) calls for over the bins searched (ruling 4)."""
+    # the clearance for N bins of the flat-top spectrum (3.77 bins to one independent): Rayleigh noise exceeds x times
+    # its median with probability 2^(-x^2)
+    for n in (5800, 23200):
+        assert F.line_clear(n) == pytest.approx(math.sqrt(math.log2(n / 3.77 / 5e-4)), rel=1e-9)     # 2000 channels: two to a measurement
+    assert 4.5 < F.line_clear(5800) < 4.7 and 4.8 < F.line_clear(23200) < 5.0
+    assert F.line_clear(5800, 10 ** 6) == pytest.approx(F.line_clear(5800), rel=0.01)       # an exact floor: the same
+    assert F.line_clear(5800, 200) > F.line_clear(5800) and F.line_clear(5800, 29) > 2.5 * F.line_clear(5800)
+    for snr in (30, 40, 50):
+        for seed in range(20):
+            L = F.analyse(raw(_hissy(30, snr, seed)), ST.defaults())["channels"]["L"]
+            assert L["lines"] == [], (snr, seed, L["lines"])
+    L = F.analyse(raw(_hissy(30, 40, 7, ((0.556, 0.01), (30.0, 0.005)))), ST.defaults())["channels"]["L"]
+    got = {round(x["hz"], 1): x["pct"] for x in L["lines"]}
+    assert set(got) == {0.6, 30.0}, L["lines"]
+    assert got[0.6] == pytest.approx(0.01, rel=0.02) and got[30.0] == pytest.approx(0.005, rel=0.02)
+
+
+@pytest.mark.parametrize("seconds", [7, 10, 30])
+def test_a_platters_once_a_turn_wow_is_wow_not_drift(seconds):
+    """time2-10: a pure 0.5556 Hz wow (33 1/3 rpm) of +/-0.1 % and no drift read 0.007-0.03 % of drift and its wow up to
+    24 % low on short runs: the straight-line fit took in part of a partial turn, and the line's leakage crossed the
+    brick wall at 0.5 Hz into the drift band. The line is fitted out with the drift first and its power counted in the
+    band that holds it."""
+    for deg in range(0, 360, 60):
+        L = F.analyse(raw(_swung(seconds, 0.5556, 0.1, math.radians(deg))), ST.defaults())["channels"]["L"]
+        assert L["driftRms"] < 0.002 and abs(L["driftPct"]) < 0.002, (deg, L["driftRms"], L["driftPct"])
+        assert L["wowRms"] == pytest.approx(0.1 / math.sqrt(2), rel=0.01), (deg, L["wowRms"])
