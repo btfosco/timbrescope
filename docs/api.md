@@ -1265,11 +1265,11 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `by`, recorded as the project's operator, else this computer's user). A load the step connects is confirmed by that
   Continue, under the same name.
 - `GET /api/v1/recipe-runs`: the project's runs of recipes, oldest first, `{id, recipe, name, job, started, finished,
-  state, note, answers, passed, failed, marginal, steps: [{name, meas, runId, summary, pass, marginal?, graded, limitsOff?, load, state, why?, round?, after?, referred?, runs?, checks?, trashed?}]}` (and,
+  state, note, answers, passed, failed, marginal, steps: [{name, meas, runId, summary, pass, marginal?, ungraded?, graded, limitsOff?, load, state, why?, round?, after?, referred?, runs?, checks?, trashed?}]}` (and,
   for a recipe with levels, `levels` in words and `picks`; for a round of a run at every level, `series {level, index,
   of, skipped?}`). `job` is the id of the job that ran it: the rounds of a run at every level share it, and each round has its own
   `id`, `started` and `finished`. `state` is `done`, `stopped` (at a failed step, as the recipe said), `failed` (not one
-  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `limitsOff` true for one not graded because the project's limits were off as the run started (the card reads Limits off), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the recipe run counts those steps, which `passed` counts too); a step that ran at more than one level (its page's Also at these levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
+  step could run, or the run ended on an error) or `cancelled`. A step's `graded` is false for a step not graded (`limit: false`), `limitsOff` true for one not graded because the project's limits were off as the run started (the card reads Limits off), `pass` is `null` where it had no verdict, `marginal` is true where it passed and a run of it passed inside its margin (`marginal` on the recipe run counts those steps, which `passed` counts too); `ungraded {L, R}` where it passed on some channels only (an IMD or Crosstalk channel not graded: its runs' verdicts' `unsure`, the words): the card reads "✓ Pass on R, L not graded", the words in its title, and the tallies of the card and the report say "1 passed (1 on one channel only)"; such a step carries on as a pass would (a bound that settles nothing is no sign of danger, unlike a clipped input); a step that ran at more than one level (its page's Also at these levels) has a run at each, listed in `runs` (`runId` is the last, the page's own level): it fails if any of them failed (and a step with `onFail: stop` stops there), and its `summary` gives each level's, `; ` between; `checks` `[{level: warn|bad, text}]` are the warnings its runs carry, each once;
   `load` is the load it ran into (ohms, `null` with none named), its `state` is `done`, `cancelled` (its sweep was cut
   short by a cancel: kept as far as it got, with no verdict, never counted as passed), `failed` (it couldn't run:
   `why` says why), `once` (a step that doesn't follow the level, run in the round `round` of the series) or
@@ -2287,7 +2287,11 @@ against `limits.xtalk`, and `under` (the highest bound) where nothing counted; b
 out. A figure is graded as it reads; a bound (`worstIsBound`, or `under`) passes where it is within the limit, fails where `worstAtLeast`
 is already over it (the verdict's value is then `worstAtLeast`, with `lowerBound` true for that channel, as for IMD below), and otherwise that
 channel is not graded: the verdict's `unsure {L, R}` gives the words and, with limits on, a warn check says so (a bound graded as a figure
-failed a flat leak 5 dB under the limit in 40 runs of 40). The check that the channels are separated better than the analyzer can read is given only where every tone of
+failed a flat leak 5 dB under the limit in 40 runs of 40). A bound passed has `upperBound` true for that channel: the report's grade line prints it
+with "<" in whole dB rounded up, and the margin "by at least". A pass with a channel not graded covers the graded channel alone: the tile's chip,
+the run's card and the report's grade line say "PASS on R" (the series cell "PASS on R, L not graded"), with the words of `unsure`; the series table's figure is
+then every channel's reading, the not-graded one's too ("< -124 dB", never the graded channel's "< -131 dB" alone); a figure that is `worstAtLeast`
+reads "at least -126.9 dB", never "<" (likewise for IMD). The check that the channels are separated better than the analyzer can read is given only where every tone of
 both directions was heard and nothing counted or stood clear alone. Tone by tone with the level set at the device's output, each tone proves itself on
 the input that is driven (see the stepped sweeps); at the generator's level nothing is expected of a tone's level until one is heard, and the driven input's test
 above is what keeps noise from reading as a figure. The live points as the run goes are drawn only where the driven input holds the tone. `retaken` and `missing`
@@ -3082,8 +3086,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
 ## Runs on file, overlays, plots and reports
 
 - `GET /api/v1/runs`: the project's runs, oldest first: `{runs: [{id, meas, created, summary, verdict (true/false/null),
-  limitsOn, wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, recipe?, importedFrom?}]}`
-  (`sequence`: the id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load
+  limitsOn, passOn?, wiring, dut, device, name?, note?, flags?, live?, repeat?, sequence?, nest?, load?, recipe?, importedFrom?}]}`
+  (`passOn`: the channels a pass covers, where its verdict passes some only, an IMD or Crosstalk channel not graded: its card reads "PASS on R"; `sequence`: the id of the `POST /sequence` job that took it; `nest`: which value of a nested sweep; `load`: the load
   a recipe's step had connected; `recipe {id, run, step, pass?, level?, marginal?}`: the recipe, its recipe run and
   step, in a run at every level the pass and its entry in words, and `marginal: false` for a step graded pass or fail
   only; `limitsOn`: whether limits were on when the run was kept, and `verdict` is null when they were off, since a

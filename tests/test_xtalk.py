@@ -1006,3 +1006,61 @@ def test_a_stop_at_the_loads_rating_names_the_rating_not_the_inputs():
     with pytest.raises(E.MeasureError) as e:
         X.acquire(E.Ctx(qa, s))
     assert "+9.0 dBV this sweep may reach there, set by the 1 W the 8 Ω load is rated for" in str(e.value), str(e.value)
+
+
+def _xt_rec(chans, lim):
+    r = {"channels": chans}
+    return {"meas": "xtalk", "results": r, "verdict": E.verdict("xtalk", r, {"xtalk": lim})}
+
+
+def test_a_fail_on_the_worsts_lower_edge_reads_at_least_in_the_reports_figure():
+    """channels-f09-b17-1: a flat leak 22 dB over the floor (truth -125.4 dB) against a -128.4 dB limit fails on
+    worstAtLeast, the least the worst can be; the series table's figure printed that lower edge as '< −126 dB', saying
+    the leak is under a level it is over."""
+    from app import report as RP
+    rec = _xt_rec({"L": {"worst": -123.0, "worstIsBound": True, "worstAtLeast": -126.92},
+                   "R": {"worst": -123.0, "worstIsBound": True, "worstAtLeast": -126.91}}, -128.36)
+    assert rec["verdict"]["pass"] is False and rec["verdict"]["lowerBound"] == {"L": True, "R": True}
+    assert RP._figure(rec) == ("Worst crosstalk", "at least −126.9 dB")
+    # a plain figure on one channel beside the other's lower edge: the worst is at least the larger, said so
+    rec = _xt_rec({"L": {"worst": -120.0, "worstIsBound": True, "worstAtLeast": -126.0}, "R": {"worst": -125.0}}, -130.0)
+    assert RP._figure(rec) == ("Worst crosstalk", "at least −125.0 dB")
+
+
+def test_a_channel_left_ungraded_is_still_in_the_reports_figure():
+    """channels-f09-b17-2: L→R only known to be under -124 dB (its bound straddles the limit, so L is not graded), R→L
+    under the noise at -131.4: the verdict's values hold R alone and the figure said '< −131 dB', where the run's worst
+    is only known to be under -124 dB."""
+    from app import report as RP
+    rec = _xt_rec({"L": {"worst": -123.4, "worstIsBound": True, "worstAtLeast": -129.0}, "R": {"worst": None, "under": -131.4}}, -126.96)
+    assert rec["verdict"]["values"] == {"R": -131.4} and "L" in rec["verdict"]["unsure"]
+    assert RP._figure(rec) == ("Worst crosstalk", "< −123 dB")
+
+
+def test_a_pass_with_a_channel_not_graded_says_so_in_the_report_and_the_step():
+    """gate-b17-n1: L→R only known to be under -124 dB (not graded), R→L under the noise and within the limit: the
+    verdict passes on R alone, and the report's grade line, its series cell and a recipe's tally read a plain PASS, as
+    if it covered the run; R's bound was printed bare ('R −131.4 dB'), as was the margin it passed by."""
+    from app import report as RP
+    from app import store as SO
+    from app.controller import Controller
+    rec = _xt_rec({"L": {"worst": -123.4, "worstIsBound": True, "worstAtLeast": -129.0}, "R": {"worst": None, "under": -131.4}}, -126.96)
+    v = rec["verdict"]
+    assert E.partly_graded(v) == ("R", "L") and v["upperBound"] == {"R": True}
+    g = dict(RP.grade("xtalk", v), runId="r0007", measurement="xtalk")
+    line = RP._grade_line(g)
+    assert "Worst crosstalk R < −131 dB, limit −127 dB  ·  PASS on R by at least 4.4 dB" in line, line
+    assert line.endswith("(L: the worst crosstalk L→R is only known to be under −123 dB and at least −129.0 dB: whether it is under "
+                         "the −126.96 dB limit can't be told, so L is not graded.)"), line
+    assert RP._cell_grade(g, 3.0) == "PASS on R, L not graded"
+    out = Controller._step_outcome([{"verdict": dict(v, limitsOn=True), "summary": "s", "runId": "r0007"}])
+    assert out["pass"] is True and out["ungraded"] == {"L": v["unsure"]["L"]}
+    assert RP._outcome({"state": "done", "passed": 1, "failed": 0, "steps": [{"pass": True, "ungraded": out["ungraded"], "state": "done"}]}) \
+        == "ran through, 1 passed (1 on one channel only), 0 failed"
+    assert SO._listed_part(dict(v, limitsOn=True), {"limits": {"on": True}}) == {"passOn": "R"}
+    # a plain pass, or a fail with a channel not graded (a fail is the run's): none of that
+    both = _xt_rec({"L": {"worst": -140.0}, "R": {"worst": -141.0}}, -130.0)["verdict"]
+    assert E.partly_graded(both) is None and RP._cell_grade(dict(RP.grade("xtalk", both), runId="r1", measurement="xtalk"), 3.0) == "PASS"
+    failed = _xt_rec({"L": {"worst": -123.4, "worstIsBound": True, "worstAtLeast": -129.0}, "R": {"worst": -120.0}}, -126.96)["verdict"]
+    assert failed["pass"] is False and E.partly_graded(failed) is None
+    assert Controller._step_outcome([{"verdict": dict(failed, limitsOn=True)}])["ungraded"] is None
