@@ -5978,7 +5978,8 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     """Frequency-normalised THD for each step: every harmonic raised (or lowered) by how much less (more) gain the
     device has at the harmonic's frequency than at the tone's, from the sweep's own gain curve, so a roll-off above the
     band (an output transformer's) doesn't flatter the distortion of the high tones. Harmonics above the sweep's top
-    have no gain to correct by and aren't counted; a step with none left reads None."""
+    have no gain to correct by and aren't counted, nor those on a mains multiple (hMains, harmonics_on_mains); a step
+    with none left reads None."""
     rows = [st for st in steps if st[c] is not None and st[c]["gain"] is not None and not st.get("overloaded")]   # a clipped input's gain isn't the device's
     if len(rows) < 2:
         return
@@ -5988,9 +5989,10 @@ def normalise_thd(steps: List[dict], c: str) -> None:
     top = fs_.max() * 1.05
     def corrected(st, hs):
         total, each = 0.0, {}
+        hum = set(st[c].get("hMains") or [])    # on a mains multiple: the hum there isn't the device's distortion
         for h, v in hs or []:
             fh = h * st["f"]
-            if v is None or not math.isfinite(v) or fh > top:
+            if v is None or not math.isfinite(v) or fh > top or h in hum:
                 continue
             corr = float(np.interp(math.log(fh), np.log(fs_), gs)) - st[c]["gain"]
             total += 10 ** ((v - corr) / 10)
@@ -6014,6 +6016,51 @@ def _overload_left_out(steps: List[dict]) -> List[dict]:
                                       "what it reads is the analyzer's input clipping, not the device. The table keeps it."}]
 
 
+def harmonics_on_mains(steps: List[dict], fs: int, mains: float, win: str, fft: int) -> None:
+    """Each step's counted harmonics that fall on a mains multiple (to SW.PROVE_MAINS_ORDERS), stored as st[c]["hMains"]
+    (only where there are any): the harmonic is searched for over 2 bins either side of where it should be and read over
+    its window's lobe, so a hum line within 2 + 2 lobes of bins is read with it (H3, H6 and H9 of a 20.5 Hz tone read
+    60, 120 and 180 Hz of hum as -59 dB of THD on an amplifier whose own was -104)."""
+    if not mains:
+        return
+    lobe = M._LOBE.get(WINDOW_KEYS.get(win, win), 2)
+    for st in steps:
+        within = (2 + 2 * lobe) * fs / float(st.get("fft") or fft)
+        for c in "LR":
+            x = st.get(c)
+            if not x:
+                continue
+            hit = []
+            for h, v in x.get("hAll") or []:
+                if v is None or not math.isfinite(v):
+                    continue
+                n = int(round(h * st["f"] / mains))
+                if 1 <= n <= SW.PROVE_MAINS_ORDERS and abs(h * st["f"] - n * mains) <= within:
+                    hit.append(h)
+            if hit:
+                x["hMains"] = hit
+
+
+def _thd_without(x: dict) -> Optional[float]:
+    """A step's THD from its counted harmonics less those on the mains (hMains); None with none left."""
+    hum = set(x.get("hMains") or [])
+    p = sum(10 ** (v / 10) for h, v in x.get("hAll") or [] if h not in hum and v is not None and math.isfinite(v))
+    return num(10 * math.log10(p), 3) if p > 0 else None
+
+
+def harmonic_hum_checks(steps: List[dict], played: str) -> List[dict]:
+    """The frequency sweep's twin of the level sweep's 'H3 falls on the mains': the steps whose counted harmonics fall on
+    a mains multiple (hMains), where hum reads as distortion in THD."""
+    on = [st for st in steps if any((st.get(c) or {}).get("hMains") for c in played)]
+    if not on:
+        return []
+    hs = sorted({h for c in played for h in (on[0].get(c) or {}).get("hMains") or []})
+    names = ", ".join(f"H{h}" for h in hs)
+    return [{"level": "warn", "text": f"At {W.where([st['f'] for st in on])} the tone's harmonics fall on the mains' multiples ({names} at "
+                                      f"{W.hz(on[0]['f'])}): if there is hum, THD there reads it as distortion. THD at the first step and "
+                                      "the worst normalised THD leave those harmonics out; the table keeps THD as measured."}]
+
+
 def analyse_tvf(raw: Raw, s: dict) -> dict:
     g = s["tvf"]
     cal = steps_calibration((s.get("frCorrection") or {}).get("cal"), raw)
@@ -6021,6 +6068,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
     played = raw.meta.get("channels") or "LR"
     outside = raw.meta.get("outside")
     ref = _outside.rebase(steps, played, float(g.get("ref") or 1000.0)) if outside else None
+    harmonics_on_mains(steps, raw.fs, float(s["noise"]["mains"]), g["win"], int(g["fft"]))
     for c in played:
         if outside:
             continue                                   # an outside source's 'gain' is its own recorded level curve, not the device's
@@ -6043,10 +6091,12 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         key = "_thdNormSure" if any("_thdNormSure" in st[c] for st in sound) else "thdNorm"
         norm = [st for st in sound if st[c].get(key) is not None]
         wn = max(norm, key=lambda st: st[c][key]) if norm else None
+        left_out = rows[0][c].get("hMains")       # the first step's harmonics on the mains: its hum, not distortion
         chans[c] = {"worstThdn": worst[c]["thdn"], "worstAt": worst["f"], "bestThdn": best[c]["thdn"], "bestAt": best["f"],
                     "worstThdNorm": wn[c][key] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
                     "gainMin": num(min(gains)), "gainMax": num(max(gains)), "phaseFirst": rows[0][c]["phase"],
-                    "phaseLast": rows[-1][c]["phase"], "thdFirst": rows[0][c]["thd"]}
+                    "phaseLast": rows[-1][c]["phase"], "thdFirst": _thd_without(rows[0][c]) if left_out else rows[0][c]["thd"],
+                    "thdFirstLeftOut": list(left_out) if left_out else None}
     for st in steps:                             # the sweep-wide harmonics served the summaries only
         for c in "LR":
             if st.get(c):
@@ -6069,6 +6119,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
                if outside and g.get("fit", "Resample") == "Resample" and g["win"] == "Rectangle" else [])
             + _sweep_checks(steps, played, float(s["noise"]["mains"]), band_of(g, raw.fs)[1], 0.45 * raw.fs,
                             settle_on=g.get("settleOn", "Keep the last"))
+            + harmonic_hum_checks(steps, played)
             + sweep_hum_checks(steps, played, float(s["noise"]["mains"]), notch_hz(raw.fs, int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"]), WINDOW_KEYS[g["win"]])) + regulated_checks(raw.meta, _limit_words(s))
             + ([{"level": "ok", "text": "THD normalised to frequency isn't read for an outside source: the level curve here is the source's own "
                                        "(a test record's bands are cut at the levels its sleeve gives), not the device's gain to correct the harmonics by."}] if outside else [])
