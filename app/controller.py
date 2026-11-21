@@ -8123,6 +8123,9 @@ class Controller:
             self.current[r["meas"]] = r["id"]
         self._results = Shown(self._stamps, ST.MEASUREMENTS)
         self.overlays = {m: [] for m in ST.MEASUREMENTS}
+        # who measured each run (see _own): a project deleted and made again at the same folder numbers its runs from
+        # r0001 again, so what was known of the last project's runs is not this one's
+        self._own_who = {}
         self._undo, self._redo = [], []                # another project: its settings have no history here
         self.recipe_set = {}
         self.hookup = None
