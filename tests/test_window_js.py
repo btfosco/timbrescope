@@ -3286,3 +3286,24 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
     finally:
         ctl.shutdown()
         srv.stop()
+
+
+@pytest.mark.parametrize("text, said", [
+    ("16000 Hz was left out: the second harmonic lies beyond the reach of THD+N (24000 Hz), so distortion there can't be seen.",
+     "suspect: 16000 Hz was left out ·"),
+    ("IN L: at 8000 Hz the gain had fallen 3 dB under its largest value: the device is compressing or clipping.",
+     "suspect: IN L, at 8000 Hz the gain had fallen 3 dB under its largest value ·"),
+    ("IN R: the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis: a shunt.",
+     "suspect: IN R, the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis ·"),
+])
+def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text, said):
+    """window2-3: the run line cut a check at its first ': ', so a check that led with 'IN L: ' or 'Left out: ' read
+    'suspect: IN L' or 'suspect: left out'. A channel tag is kept with the clause after it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.run("thd", wait=True)
+    res = c.results("thd")
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.server.view.page = 'thd';"
+              " var r = QA.S.server.runs.find(function (x) { return x.id === QA.S.results.thd.runId; });"
+              " r.flags = [{ level: 'warn', code: 'check', text: " + json.dumps(text) + " }]; return QA.pages.runLine('thd');")
+    assert said in ans, ans

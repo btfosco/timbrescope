@@ -5593,7 +5593,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                  None if stepped else {c: per[c].get("fitted") for c in played}, fs, 1000.0,
                                  {c: v for c, v in unheard.items() if not (c == "R" and ref_missing)})    # the reference's own check says it
     if ref_missing:                                   # first: every reading below is of something else than was asked
-        checks.insert(0, {"level": "bad", "text": f"Reference: Right input, but {ref_why}: L over R can't be formed, so the readings are of L against the generator"
+        checks.insert(0, {"level": "bad", "text": f"L over R can't be formed: Reference is Right input, but {ref_why}, so the readings are of L against the generator"
                                                   + (" and the loop's margins aren't given" if g.get("loop") == "On" else "") + "."
                                                   + (" Is IN R on the device's input?" if ref_wiring else "")})
     checks += corrected.pop("calChecks", None) or []
@@ -6814,9 +6814,9 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                        "the step that stopped the sweep, the refining steps over the stop limit aside."})
     nm = noise_modulation(raw, steps, g, played)
     if nm and len(nm["ranges"]) > 1:
-        checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
-                       + " dBV), and the analyzer's own noise floor moves with it, about 6 dB a range: that reads as noise modulation. "
-                       "For this view, set Input range to the one the loudest step needs, for every step."})
+        checks.append({"level": "warn", "text": "The input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
+                       + " dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation. "
+                       "For the Noise modulation view, set Input range to the one the loudest step needs, for every step."})
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop

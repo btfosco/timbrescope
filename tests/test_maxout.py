@@ -115,7 +115,7 @@ def test_harmonics_beyond_reach_are_refused_skipped_or_flagged():
     # across frequency, the frequencies beyond reach are left out and listed
     raw, r, s = go(amp(dut_clip_v=None), mode="Across frequency", start=1000.0, stop=20000.0, pts="1")
     fs = [p["f"] for p in r["points"]]
-    assert max(fs) < 10000.0 and any("Left out" in c["text"] and "20000 Hz" in c["text"] for c in r["checks"])
+    assert max(fs) < 10000.0 and any("left out" in c["text"] and "20000 Hz" in c["text"] for c in r["checks"])
     assert MO.blind(5000.0, 20000.0) is None and MO.blind(7000.0, 20000.0) == "odd" and MO.blind(11000.0, 20000.0) == "all"
 
 
