@@ -1621,7 +1621,7 @@ def test_an_npr_bound_is_graded_only_where_it_settles_the_limit():
     assert E.verdict("imd", r, {"imd": -80.0}) is None
     for c in "LR":
         v, why = E.imd_judged(r, c, -80.0)
-        assert v is None and why.startswith(f"{c}: a hum line fills the worst notch, so the NPR is only known to be at least ")
+        assert v is None and why.startswith(f"{c}: a line fills the worst notch, so the NPR is only known to be at least ")    # 245 Hz on 60 Hz mains: a line on its own (lineAlone)
         assert "whether it reaches the 80 dB limit can't be told" in why
     ok = E.verdict("imd", r, {"imd": -40.0})
     assert ok["pass"] and set(ok["values"]) == {"L", "R"}
@@ -1653,13 +1653,13 @@ def test_an_npr_sweep_s_worst_made_of_bounds_is_graded_only_where_it_settles_the
         ch = r["channels"][c]
         assert ch["worstAtMost"] and ch["worstSeen"] is None and ch["best"] is None and ch["bestAtMost"]
         v, why = E.imd_judged(r, c, -80.0)
-        assert v is None and why.startswith(f"{c}: a hum line fills the worst notch at the sweep's worst step")
+        assert v is None and why.startswith(f"{c}: a line fills the worst notch at the sweep's worst step")      # (lineAlone: called a line, imd-f18-b14-1)
     assert E.verdict("imd", r, {"imd": -80.0}) is None
     assert E.verdict("imd", r, {"imd": -40.0})["pass"]
     assert any(ch["level"] == "warn" and "only known to be at most" in ch["text"] for ch in r["checks"])
     assert r["summary"].startswith("NPR IMD < ") and " / < " in r["summary"]
     rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
-    assert all(v.startswith("< ") and v.endswith("a hum line in a notch") for v in rows["Worst IMD"] + rows["Best IMD"])
+    assert all(v.startswith("< ") and v.endswith(", a line in a notch") for v in rows["Worst IMD"] + rows["Best IMD"])
     rule = lambda hi: [{"meas": "imd", "reading": "Worst IMD", "channel": "LR", "min": None, "max": hi, "margin": 0.0}]
     assert LM.grade_rules("imd", r, rule(-80.0))[0]["state"] == "not read"
     assert LM.grade_rules("imd", r, rule(-40.0))[0]["state"] == "pass"
@@ -1880,3 +1880,19 @@ def test_the_floor_line_with_ac_coupled_inputs_lies_under_the_readings(std):
         assert x["floorOff"] is not None and x["imd"] is not None
         assert x["floorOff"] <= x["imd"] + 1.0, (std, a["dbv"], x["imd"], x["floorOff"])
         assert abs(x["floorOff"] - y["floorOff"]) <= 1.0, (std, a["dbv"], x["floorOff"], y["floorOff"])
+
+
+def test_npr_a_sweep_s_bound_from_a_lone_line_is_called_a_line():
+    """imd-f18-b14-1: a -80 dBV line at 246 Hz on 60 Hz mains stands on its own in the 250 Hz notch (lineAlone): the check,
+    the notch's row and the worst-notch tile call it a line, but a sweep's Worst and Best IMD rows said 'a hum line in a
+    notch'. They now call it a line, as the rest does."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, hum=[(246.0, 10 ** (-80 / 20))])
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": {"std": "NPR", "fft": 32768, "mode": "Sweep", "from": -10.0, "to": 0.0, "step": 10.0},
+                                          "noise": {"mains": 60.0}})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    assert all(st[c]["imdAtMost"] and st[c]["notches"][0]["lineAlone"] for st in r["steps"] for c in "LR")
+    rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
+    assert all(v.startswith("< ") and v.endswith(", a line in a notch") for v in rows["Worst IMD"] + rows["Best IMD"]), rows

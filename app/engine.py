@@ -6905,13 +6905,16 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
         n = r["notGivenSteps"]
         return None, (f"{c}: TD+N isn't given at {n} step{'s' if n > 1 else ''} of the sweep ({I.not_given_words(r.get('notGivenWhy'))}): "
                       f"whether the worst is under the {lim:g} dB limit can't be told, so {c} is not graded.")
+    # a line standing on its own (lineAlone) in a notch it fills is called a line, as the check and the tiles call it
+    notches = (r.get("notches") or []) if single else [nt for st in (results.get("steps") or []) for nt in ((st.get(c) or {}).get("notches") or [])]
+    line = "a line" if any(nt.get("lineAlone") for nt in notches if nt.get("nprAtLeast")) else "a hum line"
     if single and r.get("nprAtLeast") and lo is not None and r.get("npr") is not None:
         # NPR where a hum line fills the worst notch: the NPR is at least the figure (the IMD, -NPR, at most its own), so it
         # passes where that is already under the limit and can't be graded where it is over ('NPR > 48.5 dB' failed an
         # 80 dB limit though the device may well pass it)
         if lo <= lim:
             return lo, None
-        return None, (f"{c}: a hum line fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
+        return None, (f"{c}: {line} fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
                       f"it reaches the {-lim:g} dB limit can't be told, so {c} is not graded.")
     if not single and r.get("worstAtMost") and lo is not None:
         # an NPR sweep whose worst step is such a bound: the worst IMD at most its figure, at least the worst figure read
@@ -6919,7 +6922,7 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
             return lo, None
         if r.get("worstSeen") is not None and r["worstSeen"] > lim:
             return r["worstSeen"], None
-        return None, (f"{c}: a hum line fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
+        return None, (f"{c}: {line} fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
                       f"{lo:.1f} dB: whether the worst reaches the {lim:g} dB limit can't be told, so {c} is not graded.")
     if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
         return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
