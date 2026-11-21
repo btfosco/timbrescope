@@ -1006,3 +1006,33 @@ def test_a_stop_at_the_loads_rating_names_the_rating_not_the_inputs():
     with pytest.raises(E.MeasureError) as e:
         X.acquire(E.Ctx(qa, s))
     assert "+9.0 dBV this sweep may reach there, set by the 1 W the 8 Ω load is rated for" in str(e.value), str(e.value)
+
+
+def _xt_rec(chans, lim):
+    r = {"channels": chans}
+    return {"meas": "xtalk", "results": r, "verdict": E.verdict("xtalk", r, {"xtalk": lim})}
+
+
+def test_a_fail_on_the_worsts_lower_edge_reads_at_least_in_the_reports_figure():
+    """channels-f09-b17-1: a flat leak 22 dB over the floor (truth -125.4 dB) against a -128.4 dB limit fails on
+    worstAtLeast, the least the worst can be; the series table's figure printed that lower edge as '< −126 dB', saying
+    the leak is under a level it is over."""
+    from app import report as RP
+    rec = _xt_rec({"L": {"worst": -123.0, "worstIsBound": True, "worstAtLeast": -126.92},
+                   "R": {"worst": -123.0, "worstIsBound": True, "worstAtLeast": -126.91}}, -128.36)
+    assert rec["verdict"]["pass"] is False and rec["verdict"]["lowerBound"] == {"L": True, "R": True}
+    assert RP._figure(rec) == ("Worst crosstalk", "at least −126.9 dB")
+    # a plain figure on one channel beside the other's lower edge: the worst is at least the larger, said so
+    rec = _xt_rec({"L": {"worst": -120.0, "worstIsBound": True, "worstAtLeast": -126.0}, "R": {"worst": -125.0}}, -130.0)
+    assert RP._figure(rec) == ("Worst crosstalk", "at least −125.0 dB")
+
+
+def test_a_channel_left_ungraded_is_still_in_the_reports_figure():
+    """channels-f09-b17-2: L→R only known to be under -124 dB (its bound straddles the limit, so L is not graded), R→L
+    under the noise at -131.4: the verdict's values hold R alone and the figure said '< −131 dB', where the run's worst
+    is only known to be under -124 dB."""
+    from app import report as RP
+    rec = _xt_rec({"L": {"worst": -123.4, "worstIsBound": True, "worstAtLeast": -129.0}, "R": {"worst": None, "under": -131.4}}, -126.96)
+    assert rec["verdict"]["values"] == {"R": -131.4} and "L" in rec["verdict"]["unsure"]
+    assert RP._figure(rec) == ("Worst crosstalk", "< −123 dB")
+

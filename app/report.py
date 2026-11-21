@@ -581,13 +581,32 @@ def _figure(rec: dict) -> tuple:
             v = E.verdict(m, r, {m: 0.0})                  # the figure its limit would grade, with no limit to grade it
         except Exception:                              # noqa: BLE001  (a result from before a field existed)
             v = None
+    if v and v.get("unsure") and m in ST.SCHEMA["limits"]:
+        # a channel its limit couldn't grade (IMD, Crosstalk: its range straddles the limit) has no value in the verdict,
+        # and the worse of the rest is no run's worst ('< −131 dB' where L→R is only known to be under −124): the figure
+        # is the one the limit would grade with no limit to grade it, every channel's reading as it reads
+        try:
+            v = E.verdict(m, r, {m: 0.0}) or v
+        except Exception:                              # noqa: BLE001  (a result from before a field existed)
+            pass
     if v and v.get("values"):
         vals = {c: float(x) for c, x in v["values"].items() if x is not None}
         if vals:
             c = (min if v.get("atLeast") else max)(vals, key=vals.get)
             x, unit = vals[c], "dB" if v.get("atLeast") else UNITS.get(m, "dB")
+            # a channel whose value is only what its worst is at least (the verdict's lowerBound: a crosstalk or IMD
+            # sweep failed on that edge) makes the run's worst at least the larger value: the figure chosen is that edge,
+            # or a plain figure of the other channel's (the edge's channel may be higher still)
+            lb = v.get("lowerBound") or {}
+            sc = r.get("channels") or {}
+            plain = (len((v.get("shown") or {}).get(c) or [x]) == 1 and not (m == "xtalk" and ((sc.get(c) or {}).get("worst") is None
+                                                                                            or (sc.get(c) or {}).get("worstIsBound"))))
+            least = not v.get("atLeast") and (bool(lb.get(c)) or (plain and any(lb.get(k) for k in vals)))
             if m in TOLERANCE:
                 text = f"±{W.fixed(x, 3)} dB"
+            elif least:
+                # before the bound's '<': a lower edge said as '< −126 dB' claimed the leak under a level it is over
+                text = _shown_num(x, unit, False, None, True)
             elif m == "xtalk" and (((r.get("channels") or {}).get(c) or {}).get("worst") is None
                                    or ((r.get("channels") or {}).get(c) or {}).get("worstIsBound")):
                 # under the noise there, or an uncounted tone's bound: a bound, in whole dB rounded up (outward)
@@ -596,6 +615,8 @@ def _figure(rec: dict) -> tuple:
                 text = f"{W.fixed(x, 0)} {unit}"           # a reading near its floor, whole dB as the summary prints it
             else:
                 text = _shown_num(x, unit, False, (v.get("shown") or {}).get(c), bool((v.get("lowerBound") or {}).get(c)))
+            if any(k not in vals for k in v.get("unsure") or {}):
+                text = f"{c} {text}"                   # a channel with nothing to give even so (TD+N not given): the figure is this one's
             what = str(v.get("metric") or "") + (f", {v['qualifier']}" if v.get("qualifier") else "")     # its band, weighting, detector
             return what, W.minus(text)
     lead = W.minus(str(r.get("summary") or "").split(" · ")[0].strip())
