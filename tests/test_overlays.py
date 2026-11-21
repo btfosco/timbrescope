@@ -156,6 +156,31 @@ def test_a_run_mostly_off_the_main_run_s_scales_is_not_said_to_be_laid_on(tmp, m
         c.shutdown()
 
 
+def test_a_zoom_in_cuts_an_overlay_no_more_than_the_main_run(tmp):
+    """Zoomed into detail (the window's PNG button sends its zoom), an overlay the size of the main run is cut by the
+    zoom just as the main run is: it is drawn, and not said to be cut; one off the main run's own scales stays out."""
+    hums, k = [0.3e-3, 3e-3, 0.3e-3], {"i": 0}
+    c = make(tmp, lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(60.0, hums[k["i"]])]),
+             {"dut": "device", "device": "A line stage"}, {"noise": {"fft": 32768, "view": "Hum", "avg": 2}})
+    try:
+        rs = []
+        for i in range(3):
+            k["i"] = i
+            if i:
+                c.disconnect()
+                c.connect()
+            rs.append(run(c, "noise"))
+        r1, r2, r3 = rs
+        for z in ({"y0": -100.0, "y1": 100.0}, {"x0": 5.0, "x1": 10.0, "y0": 0.0, "y1": 500.0}):
+            out = c.export_png(r3, None, "Hum", overlays=[r1, r2], stamp=True, zoom=z)
+            assert out["overlays"]["drawn"] == [r1], (z, out)
+            assert [d["id"] for d in out["overlays"]["leftOut"]] == [r2] and "cut" not in out["overlays"], (z, out)
+        out = c.export_png(r3, None, "Hum", overlays=[r1], zoom={"x0": 1e6, "x1": 2e6})   # none of it within the zoom
+        assert out["overlays"]["drawn"] == [] and out["overlays"]["leftOut"][0]["why"].startswith("none of it")
+    finally:
+        c.shutdown()
+
+
 def test_a_transfer_curve_in_percent_laid_on_one_in_ppm(tmp, monkeypatch):
     c = make(tmp, lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.0, 0.002)),
              {"dut": "device", "device": "A line stage"}, {"thd": {"fft": 32768, "view": "Transfer", "level": 0.0}})

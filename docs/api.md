@@ -2438,9 +2438,12 @@ under its sweep across frequency; a level sweep with no load on a watts axis; a 
 whole recording, the bands or the spectrogram) is left out: the PNG's legend and stamp don't name it, a line along its
 bottom says `not laid on: <run>, <why>` (runs left out for one reason named together, `r0001 and r0002, <why>`), and
 the answer carries `overlays {drawn: [runId], leftOut: [{id, why}]}`. The scales stay the main run's (with a `zoom`,
-the zoomed ones: overlays are judged against the scales the picture has): a run none of which falls across them, or under half of which (where it falls across them) lies within them, is left out the same way
-(`only 0.5 % of it falls within this graph's scales`); one partly outside them is drawn, cut at the edges, named along
-the bottom with `cut at this graph's edges, <share> of it outside`, and listed in `overlays.cut: [{id, why}]` as well
+the zoomed ones, and a run is judged against the span of the zoom and the main run's own scales together, so a zoom in
+cuts an overlay no more than it cuts the main run and a zoom out can hold one the main run's scales cut): a run less
+than two points of which fall within the scales drawn, or under half of which (where it falls across the span judged)
+lies within that span, is left out the same way (`only 0.5 % of it falls within this graph's scales`, the share within
+the scales drawn); one that runs off the span judged is drawn, cut at the edges, named along
+the bottom with `cut at this graph's edges, <share> of it outside` (the share outside the scales drawn), and listed in `overlays.cut: [{id, why}]` as well
 as in `drawn` (`cut` is there only when one is). The bottom lines wrap to the room right of the Timbrescope mark. The
 report says `Laid on it:` only of the runs drawn (each cut at the edges followed by `(cut at this graph's edges, …)`),
 and `Not laid on it: <run> (<why>)` of the others.
