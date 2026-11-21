@@ -203,9 +203,10 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application
      -d '{"thd": {"freq": 1000, "level": -6}}' http://127.0.0.1:8403/api/v1/settings
 ```
 
-The token keeps other users of the Mac out, not other programs of yours: `api.json` is readable by you only, and the
-window's own page (`GET /`) carries the token for the window's use, so anything running as you on this Mac can reach
-the API. What is kept from a browser's pages is listed above.
+The token keeps a browser's web pages out (as listed above), not programs on this Mac. `api.json` is readable by you
+only, but the window's own page (`GET /`) carries the token for the window's use and is served to any caller, and
+`127.0.0.1` answers every user signed in on the Mac: anything running on this Mac, yours or another user's, can read
+the token there and reach the API.
 
 ## Safety: what a script may and may not do
 
