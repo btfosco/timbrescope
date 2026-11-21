@@ -38,6 +38,10 @@ def test_short_blocks_and_live_blocks_have_none():
             "block_starts": [0], "phase0": 0.0}
     s = ST.defaults()
     run = E.analyse_thd(E.Raw("thd", FS, {"L": np.array([x]), "R": np.array([x])}, meta), s)
-    live = E.analyse_thd(E.Raw("thd", FS, {"L": np.array([x]), "R": np.array([x])}, dict(meta, live=True)), s)
+    # live mode's streaming updates skip it (every block would work one out); a run kept from live is analysed as a
+    # run and has its own (time2-23: it had none, and its Spectrogram view was empty)
+    live = E.analyse_thd(E.Raw("thd", FS, {"L": np.array([x]), "R": np.array([x])}, dict(meta, live=True, streaming=True)), s)
+    kept = E.analyse_thd(E.Raw("thd", FS, {"L": np.array([x]), "R": np.array([x])}, dict(meta, live=True)), s)
     assert run["graph"]["spectrogram"]["rows"] > 10 and live["graph"]["spectrogram"] is None
+    assert kept["graph"]["spectrogram"]["rows"] > 10
     assert "sgFrame" in ST.SCHEMA["gen"] and ST.validate_patch(s, {"thd": {"sgFrame": 512, "view": "Spectrogram"}})["thd"]["sgFrame"] == 512
