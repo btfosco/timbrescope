@@ -4438,3 +4438,32 @@ def test_a_restart_of_live_starts_the_peak_hold_again(tmp_path):
         c.live_stop()
     finally:
         c.shutdown()
+
+
+@pytest.mark.parametrize("win", ["Hann", "Rectangle"])
+def test_live_and_kept_read_a_tone_off_the_bins_as_a_run_does_through_any_window(tmp_path, win):
+    """tones2-7: live with Round to the FFT Off read the tone by Window whatever 'Read the tone by' said: Rectangle read
+    THD+N -36.6 dB for -82.9 with no warning, and Keep stored it so. Live and its kept run resample it as a run does."""
+    from qa403.fake import FakeAnalyzer
+    fac = lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=False, distortion=(2e-4, 1e-4))  # noqa: E731
+    c = _on_loopback(tmp_path, factory=fac)
+    try:
+        c.patch_settings({"thd": {"fft": 32768, "freq": 1000.3, "round": "Off", "level": -6.0, "range": 6, "avg": 1,
+                                  "xtalk": "Off", "win": win}})
+        assert c.settings["thd"]["fit"] == "Resample"
+        ran = finish(c, c.run("thd"))
+        assert ran["state"] == "done"
+        run_ = c.results("thd")["results"]
+        c.live_start("thd")
+        live = _live_thd(c, 2, 60)
+        kept = c.live_keep()
+        c.live_stop()
+        stored = c.results("thd")["results"]
+        assert kept["id"] and stored["fit"]["how"] == "Resampled"
+        for res in (live, stored):
+            L = res["channels"]["L"]
+            assert res["fit"]["how"] == "Resampled"
+            assert L["thdn"] is not None and abs(L["thdn"] - run_["channels"]["L"]["thdn"]) < 0.3, (L["thdn"], run_["channels"]["L"]["thdn"])
+            assert L["density"]["at"]["1000"] is not None and L["density"]["at"]["1000"] < 25.0, L["density"]["at"]
+    finally:
+        c.shutdown()
