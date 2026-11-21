@@ -2569,14 +2569,16 @@ streams without a break; a lost block fails the job (state `failed`, with `error
 
 The tone is found within ±20 % of `wf.carrier`, its instantaneous frequency read from its analytic signal (kept at
 about 1 kHz, the first and last 0.3 s left out) and its departure from its mean, after a straight-line drift is taken
-off, read as a fraction of it; the bands are filtered on the record mirrored end to end, and their first and last
-0.5 s aren't counted. Results: `carrier`, `nominal` (the same: the speed error is read against the test
+off, read as a fraction of it. The straight line is fitted together with a sine at each line the spectrum names (see
+`lines`), so a part of a turn isn't read as drift; the lines are taken out before the bands are filtered on the record
+mirrored end to end and put back as sines through each band's gain, each band's RMS holding a line's whole power
+(`wowRms`, `flutterRms` and `driftRms` each the lines inside its band); the bands' first and last 0.5 s aren't counted. Results: `carrier`, `nominal` (the same: the speed error is read against the test
 tone), `standard`, `how`, `plays`, `inputRange`, `overloaded`, and per channel (null where no tone stood 30 times above
 the spectrum around it) `carrierHz`, `level` (dBV: the RMS of the band-passed analytic signal over the stretch read), `speedErrorPct` (over whole periods of the strongest slow line, to three decimals), `speedErrorTolPct` (what the wow's residue leaves uncertain; the analyzer's clock adds its own tens of ppm), `weightedPeakP95`, `weightedPeak2sd`, `weightedPeakMax`, `weightedPeakQp` (and the unweighted four: the peak as a 95th percentile, twice the SD, the highest, the quasi-peak meter's maximum; `wf.peak` picks which `weightedPeak`, `unweightedPeak` and the headline use, and `peakHow` names it: `"peak (2σ)"`, `"peak (2 × SD)"`, `"highest peak"` or `"quasi-peak"`), `flutterBand` (`wf.split`: 6 to 200 Hz, or to 100 Hz as AES6 ends flutter), `weightedPeak`, `weightedRms`, `weightedAvg` (the
 NAB meter: the rectified mean scaled so a sine reads its RMS), `tone {from, to, of}` (the stretch, seconds, where the
 tone was present and was read: within 6 dB of its usual level, the longest such run), `unweightedPeak`,
 `unweightedRms` (0.3 to 200 Hz), `wowRms` (0.5 to 6 Hz), `flutterRms` (over `flutterBand`: 6 to 200 Hz, or 6 to 100 Hz with the AES6 split), `driftRms` (0.05 to 0.5 Hz),
-`driftPct` (the straight line's rise over the run), `lines` (up to four `{hz, pct}`: the largest peaks of the speed's
+`driftPct` (the straight line's rise over the run, fitted with the lines), `lines` (up to four `{hz, pct}`: the largest peaks of the speed's
 spectrum through a flat-top window, 0.2 to 200 Hz, each over 0.0001 % and standing over the median of the bins round it (100 bins or a sixth of an octave either side, its own main lobe left out) as far as noise alone would once in 2000 channels read, so once in 1000 measurements: about 4.6 times on 30 s, 4.9 on 120 s, more where the median is of fewer bins), `seconds` and `reading`. Every figure is in %: a peak is the
 statistic `wf.peak` picks (by default the two-sigma value, the size the departure stays under 95 % of the time). Weighted is through the wow-and-flutter
 weighting, 0 dB at 4 Hz; its values are those commonly tabulated (`app/flutter.py` `WEIGHTING`). `wf.standard` picks

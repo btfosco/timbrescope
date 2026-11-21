@@ -371,6 +371,34 @@ def _line_floor(S: np.ndarray, i: int, bin_hz: float, top: int):
     return (float(np.median(S[j])), len(j)) if len(j) else (0.0, 0)
 
 
+def _sine(t: np.ndarray, hz: float, a: float, b: float) -> np.ndarray:
+    return a * np.sin(2 * np.pi * hz * t) + b * np.cos(2 * np.pi * hz * t)
+
+
+def _fit_lines(d: np.ndarray, t: np.ndarray, hzs: List[float], bin_hz: float, rounds: int = 4):
+    """d fitted by least squares as a straight line and a sine at each of hzs together: (c0, c1, [(hz, a, b), ...]),
+    d ~ c0 + c1 t + sum(a sin(2 pi hz t) + b cos(2 pi hz t)). Each frequency is refined from where the spectrum put it
+    (Gauss-Newton, a few rounds, at most half a bin a round): a sine fitted a twentieth of a bin off leaves a residue that
+    a short run reads as drift."""
+    hz = [float(f) for f in hzs]
+    if len(d) < 4 + 2 * len(hz):
+        hz = []
+    for _ in range(rounds if hz else 0):
+        cols = [np.ones_like(t), t]
+        for f in hz:
+            s_, c_ = np.sin(2 * np.pi * f * t), np.cos(2 * np.pi * f * t)
+            cols += [s_, c_, t * c_, t * s_]
+        c = np.linalg.lstsq(np.stack(cols, 1), d, rcond=None)[0]
+        for j in range(len(hz)):
+            a, b, p, q = c[2 + 4 * j: 6 + 4 * j]
+            # d/dw (a sin wt + b cos wt) = t (a cos wt - b sin wt): p = a dw, q = -b dw
+            dw = (p * a - q * b) / max(a * a + b * b, 1e-30)
+            hz[j] += float(np.clip(dw / (2 * np.pi), -0.5 * bin_hz, 0.5 * bin_hz))
+    cols = [np.ones_like(t), t] + [g(2 * np.pi * f * t) for f in hz for g in (np.sin, np.cos)]
+    c = np.linalg.lstsq(np.stack(cols, 1), d, rcond=None)[0] if len(d) >= len(cols) else np.zeros(len(cols))
+    return float(c[0]), float(c[1]), [(f, float(c[2 + 2 * j]), float(c[3 + 2 * j])) for j, f in enumerate(hz)]
+
+
 def sig(v: float, n: int = 4) -> Optional[float]:
     """v to n significant figures: the figures run from tenths of a percent down to millionths."""
     v = float(v)
@@ -383,24 +411,8 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str =
         return None
     d, fd = dm["dev"], dm["fd"]
     t = np.arange(len(d)) / fd
-    trend = np.polyval(np.polyfit(t, d, 1), t)
-    dd = d - trend                                    # the steady drift taken off before the bands are read
+    dd = d - np.polyval(np.polyfit(t, d, 1), t)       # a straight line taken off first, for the spectrum
     n = len(dd)
-    # filtered mirrored, so the record's two ends meet without a step for the filters to ring on (read straight, a pure
-    # 1 Hz wow showed flutter of 5 % of itself); what is left of the ringing is in the half seconds not counted
-    ext = np.concatenate([dd, dd[::-1]])
-    e = int(STAT_EDGE_S * fd) if n > int((2 * STAT_EDGE_S + 1.0) * fd) else 0
-    band = lambda lo, hi, weighted=False: _band(ext, fd, lo, hi, weighted)[e: n - e]      # noqa: E731
-    # the weighted and unweighted bands over the whole mirrored record (which repeats: its ends meet), upsampled there for
-    # the peaks and then cropped; upsampled after the crop, the stretch's two ends rang
-    w_full = _band(ext, fd, 0.0, 200.0, True)
-    u_full = _band(ext, fd, UNWEIGHTED[0], UNWEIGHTED[1], False, True)
-    w, u = w_full[e: n - e], u_full[e: n - e]
-    w_up = _upsampled(w_full)[e * PEAK_UP: (n - e) * PEAK_UP]
-    u_up = _upsampled(u_full)[e * PEAK_UP: (n - e) * PEAK_UP]
-    wstat = lambda how: peak_stat(w, how, fd, w_up)    # noqa: E731
-    ustat = lambda how: peak_stat(u, how, fd, u_up)    # noqa: E731
-    wow, fl, dr = (band(*b) for b in (WOW, tuple(flutter_band), DRIFT))
     pct = lambda v: sig(100.0 * v)                     # noqa: E731
     # the speed's departure, as a spectrum: each line's peak size, %, against its frequency
     # through a flat-top window, so a line between two bins reads its own size (a Hann window read 10 % low there)
@@ -409,7 +421,7 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str =
     S = np.abs(np.fft.rfft(dd * win)) * 2 / win.sum()
     fs_ = np.fft.rfftfreq(len(dd), 1 / fd)
     keep = (fs_ >= 0.2) & (fs_ <= 200.0)
-    lines = []
+    lines, found = [], []
     if keep.sum() > 2:
         idx = np.flatnonzero(keep)
         apart = LINE_APART_BINS * fd / len(dd)
@@ -430,7 +442,42 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str =
                 grid = np.linspace(fs_[i] - bin_, fs_[i] + bin_, 41)
                 tt = np.arange(len(dd)) / fd
                 mag = np.abs(np.exp(-2j * np.pi * np.outer(grid, tt)) @ (dd * np.hanning(len(dd))))
-                lines.append({"hz": sig(float(grid[int(np.argmax(mag))])), "pct": pct(float(S[i]))})
+                found.append(float(grid[int(np.argmax(mag))]))
+                lines.append({"hz": sig(found[-1]), "pct": pct(float(S[i]))})
+    # the drift and the named lines fitted together: the drift is the straight line alone (fitted alone it took in part
+    # of a partial turn of a platter's wow, up to 0.03 % of drift for none), and the lines are taken out before the bands
+    # are filtered and put back as sines through each band's gain, so no band reads a line's leakage at the record's
+    # ends (a 0.556 Hz wow leaked into the drift band, 0.5 Hz away; the mirror's turn at the ends read a slow sine's
+    # highest peak 9 % high) and the RMS of each holds a line's own power, not that of a partial cycle
+    tc = t - (t[0] + t[-1]) / 2 if n else t
+    c0, c1, fits = _fit_lines(d, tc, found, fd / max(n, 1))
+    trend = c0 + c1 * tc
+    dd = d - trend                                    # the steady drift taken off before the bands are read
+    res = dd - sum((_sine(tc, *L) for L in fits), np.zeros(n))
+    # filtered mirrored, so the record's two ends meet without a step for the filters to ring on (read straight, a pure
+    # 1 Hz wow showed flutter of 5 % of itself); what is left of the ringing is in the half seconds not counted
+    ext = np.concatenate([res, res[::-1]])
+    e = int(STAT_EDGE_S * fd) if n > int((2 * STAT_EDGE_S + 1.0) * fd) else 0
+    tk, tk_up = tc[e: n - e], tc[e] + np.arange((n - 2 * e) * PEAK_UP) / (fd * PEAK_UP)
+    wgain = lambda f: float(10 ** (weighting_db([f])[0] / 20)) if f <= 200.0 else 0.0              # noqa: E731
+    brick = lambda lo, hi: (lambda f: 1.0 if lo <= f <= hi else 0.0)                                # noqa: E731
+    put = lambda gain, tt: sum((gain(L[0]) * _sine(tt, *L) for L in fits), np.zeros(len(tt)))      # noqa: E731
+    power = lambda r, gain: float(np.mean(r ** 2)) + sum(gain(L[0]) ** 2 * (L[1] ** 2 + L[2] ** 2) / 2 for L in fits) if len(r) else 0.0  # noqa: E731
+
+    def band(lo, hi, weighted=False, soft=False, gain=None):
+        """The band's output over the stretch counted, its RMS, and (for the peaks) its copy upsampled where it repeats."""
+        full = _band(ext, fd, lo, hi, weighted, soft)
+        r = full[e: n - e]
+        return r + put(gain, tk), math.sqrt(max(power(r, gain), 0.0)), full
+    # the weighted and unweighted bands over the whole mirrored record (which repeats: its ends meet), upsampled there for
+    # the peaks and then cropped; upsampled after the crop, the stretch's two ends rang
+    w, w_rms, w_full = band(0.0, 200.0, True, gain=wgain)
+    u, u_rms, u_full = band(UNWEIGHTED[0], UNWEIGHTED[1], False, True, gain=unweighted_gain)
+    w_up = _upsampled(w_full)[e * PEAK_UP: (n - e) * PEAK_UP] + put(wgain, tk_up)
+    u_up = _upsampled(u_full)[e * PEAK_UP: (n - e) * PEAK_UP] + put(unweighted_gain, tk_up)
+    wstat = lambda how: peak_stat(w, how, fd, w_up)    # noqa: E731
+    ustat = lambda how: peak_stat(u, how, fd, u_up)    # noqa: E731
+    wow_rms, fl_rms, dr_rms = (band(*b, gain=brick(*b))[1] for b in (WOW, tuple(flutter_band), DRIFT))
     every = max(1, len(w) // GRAPH_POINTS)
     # the speed error over a whole number of the strongest slow line's periods (the platter's): over a partial cycle of
     # 0.2 % wow it scattered +/-0.008 % with the start phase; and no finer than the wow's residue allows
@@ -445,7 +492,7 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str =
     return {"carrierHz": E.num(hz_mean, 6), "level": E.num(dm["level"], 2),
             "speedErrorPct": E.num(100.0 * (hz_mean - nominal) / nominal, 3),
             "speedErrorTolPct": E.num(tol, 3) if tol is not None else None,
-            "weightedPeak": pct(wstat(peak)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
+            "weightedPeak": pct(wstat(peak)), "weightedRms": pct(w_rms),
             # every peak statistic, whatever the headline's: the percentile, twice the SD, the highest, the quasi-peak meter
             "weightedPeakP95": pct(wstat("p95")), "weightedPeak2sd": pct(wstat("2sd")), "weightedPeakMax": pct(wstat("max")),
             "weightedPeakQp": pct(wstat("qp")),
@@ -454,9 +501,9 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str =
             "flutterBand": [float(flutter_band[0]), float(flutter_band[1])],
             # the NAB meter: average-responding, scaled so a sine reads its RMS (pi / 2 sqrt 2 times the rectified mean)
             "weightedAvg": pct(float(np.mean(np.abs(w))) * math.pi / (2 * math.sqrt(2))), "tone": dm["tone"],
-            "unweightedPeak": pct(ustat(peak)), "unweightedRms": pct(float(np.sqrt(np.mean(u ** 2)))),
-            "wowRms": pct(float(np.sqrt(np.mean(wow ** 2)))), "flutterRms": pct(float(np.sqrt(np.mean(fl ** 2)))),
-            "driftRms": pct(float(np.sqrt(np.mean(dr ** 2)))), "driftPct": pct(float(trend[-1] - trend[0])),
+            "unweightedPeak": pct(ustat(peak)), "unweightedRms": pct(u_rms),
+            "wowRms": pct(wow_rms), "flutterRms": pct(fl_rms),
+            "driftRms": pct(dr_rms), "driftPct": pct(float(trend[-1] - trend[0])),
             "lines": lines, "seconds": E.num(len(w) / fd, 2),
             "_graph": {"dt": every / fd, "weighted": [sig(100.0 * v) for v in w[::every]],
                        "unweighted": [sig(100.0 * v) for v in u[::every]],

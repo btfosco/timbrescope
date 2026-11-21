@@ -184,16 +184,16 @@ def _swung(seconds, rate, depth_pct, phase, carrier=3150.0):
     return math.sqrt(2) * 0.1 * np.sin(2 * np.pi * carrier * t - (carrier * depth_pct / 100.0) / rate * np.cos(2 * np.pi * rate * t + phase))
 
 
-@pytest.mark.parametrize("rate", [10.0, 96.0])
+@pytest.mark.parametrize("rate", [0.5556, 4.0, 10.0, 96.0])
 def test_the_highest_peak_of_a_pure_sine_is_its_peak(rate):
     """time2-8: the highest peak was read on the cropped stretch upsampled as if its ends met; they don't, and the copy
-    rang there, up to 22 % over a sine's peak. A pure swing of +/-0.1000 % reads 0.1000 % unweighted, and at 10 Hz the
+    rang there, up to 22 % over a sine's peak; and a slow sine, filtered on the mirrored record, read up to 9 % high at
+    the mirror's turn until the named lines were fitted out first and put back through each band's gain. A pure swing of +/-0.1000 % reads 0.1000 % unweighted, and at 10 Hz the
     weighting's 0.0785 % weighted, wherever in its cycle the run starts."""
     for seconds in (10, 30):
         for phase in (0.0, 2.1, 4.2):
             L = F.analyse(raw(_swung(seconds, rate, 0.1, phase)), ST.defaults())["channels"]["L"]
-            if rate != 10.0:
-                assert L["unweightedPeakMax"] == pytest.approx(0.1 * F.unweighted_gain(rate), rel=0.005), (seconds, phase)
+            assert L["unweightedPeakMax"] == pytest.approx(0.1 * F.unweighted_gain(rate), rel=0.005), (seconds, phase)
             if rate == 10.0:
                 assert L["weightedPeakMax"] == pytest.approx(0.0785, rel=0.005), (seconds, phase)
 
@@ -231,3 +231,14 @@ def test_a_steady_tone_in_hiss_names_no_line_and_real_lines_still_stand():
     assert set(got) == {0.6, 30.0}, L["lines"]
     assert got[0.6] == pytest.approx(0.01, rel=0.02) and got[30.0] == pytest.approx(0.005, rel=0.02)
 
+
+@pytest.mark.parametrize("seconds", [7, 10, 30])
+def test_a_platters_once_a_turn_wow_is_wow_not_drift(seconds):
+    """time2-10: a pure 0.5556 Hz wow (33 1/3 rpm) of +/-0.1 % and no drift read 0.007-0.03 % of drift and its wow up to
+    24 % low on short runs: the straight-line fit took in part of a partial turn, and the line's leakage crossed the
+    brick wall at 0.5 Hz into the drift band. The line is fitted out with the drift first and its power counted in the
+    band that holds it."""
+    for deg in range(0, 360, 60):
+        L = F.analyse(raw(_swung(seconds, 0.5556, 0.1, math.radians(deg))), ST.defaults())["channels"]["L"]
+        assert L["driftRms"] < 0.002 and abs(L["driftPct"]) < 0.002, (deg, L["driftRms"], L["driftPct"])
+        assert L["wowRms"] == pytest.approx(0.1 / math.sqrt(2), rel=0.01), (deg, L["wowRms"])
