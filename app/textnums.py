@@ -7,7 +7,9 @@ the loudspeaker impedance import (speaker.parse_text) uses. A line that still yi
 columns is refused by the caller (too_many), never taken as other numbers. The decimal mark and the separator are decided
 once for the whole file: in a file read with decimal points, a line with a comma between digits that can't be a separator
 there (the line also has a semicolon or a tab, or a space inside a comma-separated field), or a comma-separated file whose
-lines hold different numbers of fields where some comma stands between digits, is refused, naming the line (mixed)."""
+lines hold different numbers of fields where some comma stands between digits, is refused, naming the line (mixed).
+A decimal comma on a comma-separated line that keeps the file's number of fields ("31,5,-1.0" among "20,-1.25,10.0")
+can't be told from a separator, and is read as one: the help and docs/api.md say so."""
 from __future__ import annotations
 
 import re
