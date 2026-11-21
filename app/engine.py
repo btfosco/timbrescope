@@ -2293,6 +2293,29 @@ def _fundamental(g: dict, meta: dict, sp: M.Spectrum, lo: float, hi: float) -> f
     return float(sp.f[i])
 
 
+PEAK_FALSE = 0.001                 # the strongest peak taken as the fundamental only where noise alone stands that clear this seldom, over the band and both inputs
+
+
+def peak_clear(sp: M.Spectrum, lo: float, hi: float, inputs: int = 2) -> Tuple[bool, Optional[float], Optional[float]]:
+    """(whether the strongest peak in the band stands clear of the noise beside it, its frequency, its level in dBV):
+    its window lobe against the noise in the ring beside it (as a hum line is read: _line_at), through the gate that
+    lets noise alone past PEAK_FALSE of the time over every independent place in the band and the `inputs` searched.
+    On silence the strongest bin was read as the tone and THD+N worked out of the noise against it (+32 dB, graded
+    FAIL). A ring too thin to read (bins too coarse) gives no test, and the peak is taken as before."""
+    band = (sp.f >= lo) & (sp.f <= hi)
+    if not band.any():
+        return False, None, None
+    k = int(np.flatnonzero(band)[int(np.argmax(sp.amp[band]))])
+    hz, dbv = float(sp.f[k]), M.dbv(float(sp.amp[k])) if sp.amp[k] > 0 else None
+    lobe = M._LOBE.get(sp.window, 2)
+    ln = _line_at(sp, hz, lobe, np.zeros(len(sp.f), dtype=bool), 0.5 * sp.bin_hz)
+    if ln is None:
+        return True, hz, dbv
+    places = _searched(sp, (min(hi, float(sp.f[band][-1])) - max(lo, float(sp.f[band][0]))) / 2) * max(1, inputs)
+    gate = M.harmonic_gate(sp.averages, lobe, max(1, int(round(places))), PEAK_FALSE / M.TAIL_ALLOWANCE, sp.window, ln["ring"])
+    return bool(ln["ratio"] >= gate), hz, dbv
+
+
 def typed_fundamental(f_typed: float, sp: M.Spectrum) -> Tuple[float, bool]:
     """(the tone nearest the typed frequency, whether one stands there): the strongest bin within TYPED_WITHIN of it
     (at least 10 bins either side), as long as it stands 20 dB over the median of the span; else the typed frequency
@@ -2587,10 +2610,17 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         sps[c] = sp
     # The fundamental: the generator's tone, a typed frequency, or the strongest peak, and that across both inputs (it
     # was the left input's alone: with a signal on the right only, the right was read against the left's noise).
+    # By the peak, only a peak that stands clear of the noise is a tone (PEAK_FALSE): the clearest input's strongest; with
+    # none, no signal was found and nothing is read against one
+    by_peak = g["fund"] == "Strongest peak" or (g["fund"] == "Generator" and not meta.get("f"))
+    clear = {c: peak_clear(sps[c], lo, hi) for c in "LR"} if by_peak else {}
+    no_signal = bool(clear) and not any(v[0] for v in clear.values())
+    quiet = max(clear.items(), key=lambda kv: kv[1][2] if kv[1][2] is not None else -1e9)[1] if no_signal else None
     for c in "LR":
         band_ = (sps[c].f >= lo) & (sps[c].f <= hi)
         peak_c = float(sps[c].amp[band_].max()) if band_.any() else 0.0
-        by_peak = g["fund"] == "Strongest peak" or (g["fund"] == "Generator" and not meta.get("f"))
+        if by_peak and not no_signal and not clear[c][0]:
+            continue
         if f0 is None or (by_peak and peak_c > strongest):
             f0, strongest = _fundamental(g, meta, sps[c], lo, hi), peak_c
     # a tone between bins (one the analyzer didn't play, or its own with Round to the FFT Off), read by resampling it
@@ -2598,7 +2628,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # the channel that carries it most
     fit = {"how": "Window", "window": g["win"]}
     between = (not tone) or bool(meta.get("exact"))
-    if between and f0 and g.get("fit", "Resample") == "Resample":
+    if between and f0 and not no_signal and g.get("fit", "Resample") == "Resample":
         try:
             if tone and meta.get("f"):
                 f_t = float(meta["f"])
@@ -2710,6 +2740,15 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     **_wideband(blocks[newest], f0 if (tone or meta.get("f") or fit.get("how") == "Resampled") else None, fs),
                     "gain": num(fund - meta["dbv"], 4) if tone and not silent and meta.get("dbv") is not None else None,
                     "volts": volts, "watts": watts}
+    if no_signal:
+        # nothing stood clear of the noise: every reading against a tone is a dash; the levels, noise and spurs stay
+        for c in "LR":
+            for k in TONE_RELATIVE:
+                if k in chans[c]:
+                    chans[c][k] = None
+            chans[c].update(harmonics=[], leakageOver=False, harmonicsUnread=False, noSignal=True,
+                            # the spurs as found with no tone (none left out as its harmonics, none against it in dBc)
+                            spurs=spurs(mains_seen[c][1], None, mains_seen[c][0] or float(s["noise"]["mains"])))
     xl, xr = dft_at(raw.arrays["L"][newest].astype(float), f0, fs), dft_at(raw.arrays["R"][newest].astype(float), f0, fs)
     # R against L: only where both channels carry the signal (with the generator on one channel the other input holds noise)
     match = ({"db": num(20 * math.log10(abs(xr) / abs(xl)) if abs(xl) > 0 and abs(xr) > 0 else None, 4),
@@ -2827,6 +2866,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         else:
             checks.append({"level": "ok", "text": f"The attenuator's release: the tone read within {RELEASE_WITHIN_DB:g} dB {worst:.2f} s after leaving the "
                                                   "+42 dBV range (counted from the change)."})
+    if no_signal:
+        checks.append({"level": "warn", "text": "No tone stands clear of the noise in the band: the strongest peak, "
+                                                + (f"{W.sig(quiet[2])} dBV" if quiet[2] is not None else "nothing") + f" at {W.hz(quiet[1])}, is within what noise "
+                                                "alone reaches, so there is nothing to read THD, THD+N or SNR against."})
     if typed_missing:
         checks.append({"level": "warn", "text": f"No tone stands clear within 1 % of the typed fundamental ({float(g['fundHz']):g} Hz): the "
                                                 "readings there are of noise. Check the frequency, or let the app take the strongest peak."})
@@ -2838,7 +2881,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})
     first = {c: (M.aligned_mean(raw.arrays[c].astype(float), starts) if sync else raw.arrays[c][newest].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
-            "fundamentalHz": num(f0, 4), "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "window": g["win"],
+            "fundamentalHz": None if no_signal else num(f0, 4), "noSignal": no_signal, "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "window": g["win"],
             "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],
             "averages": int(raw.arrays["L"].shape[0]),
             "averaging": "Synchronous" if sync else "Exponential" if g.get("avgType") == "Exponential" and raw.arrays["L"].shape[0] > 1 else "Power",
@@ -2862,7 +2905,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                       "envelope": envelope_graph({c: raw.arrays[c][newest] for c in "LR"}, fs, f0),
                       # short FFTs through the first block; not in live mode, where every block would carry it
                       "spectrogram": None if meta.get("live") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
-            "summary": W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR" if c in shown) + " dB"
+            "summary": "No signal found" if no_signal else W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR" if c in shown) + " dB"
                                + (" · gain " + " / ".join(W.fixed(chans[c].get("gain"), 1, signed=True) for c in "LR" if c in shown) + " dB"
                                   if (s.get("session") or {}).get("dut") == "device" and any(chans[c].get("gain") is not None for c in "LR") else "")),
             "checks": checks}

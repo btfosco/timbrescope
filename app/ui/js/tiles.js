@@ -81,6 +81,7 @@
   const MIXED = 'the leak at one tone beside it is ' + BELOW;
   const UNREAD = 'too few bins up: a larger FFT reads it';      // the tone so low in the FFT that H2's lobe overlaps its own
   const LEAKS = 'the window leaks too much here';               // the tone's leakage stood too far over what it left (measure.leak_trust)
+  const NOSIG = 'no signal found';                              // listening by the strongest peak, and none stood clear of the noise
   let notRun = false;                                      // the page has no run to show: every dash on it says so
   let fetching = false;                                    // it has one, whose results haven't come yet
   let unread = false;                                      // it has one, whose results couldn't be read
@@ -306,12 +307,12 @@
       // a channel the generator didn't play into: its distortion, THD+N, SNR and SINAD are a dash, and the reason is that, not the noise
       const pl = (res && res.signal && res.signal.channels) || played(res), idle = (c) => !!res && !!(tone || res.signal) && pl.indexOf(c) < 0, NP = [DASH, '', 'not playing'];
       const tiles = [
-        tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
-        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
+        tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.noSignal ? 'Listen only: no tone stands clear of the noise' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz))) + eg : 'Run to measure'),
+        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
         madeTile(res, C, idle),
-        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
+        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : C[c].noSignal ? [DASH, '', NOSIG] : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
         ownTile(),
-        tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB', (c) => (C[c].snr !== null ? '' : idle(c) ? 'not playing' : C[c].harmonicsUnread ? UNREAD : C[c].leakageOver ? LEAKS : '')), res ? 'The tone against the noise, harmonics left out' : ''),
+        tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB', (c) => (C[c].snr !== null ? '' : idle(c) ? 'not playing' : C[c].noSignal ? NOSIG : C[c].harmonicsUnread ? UNREAD : C[c].leakageOver ? LEAKS : '')), res ? 'The tone against the noise, harmonics left out' : ''),
         ...(res && C.L.snrMeasured !== undefined ? [tile('SNR, measured', 'snr_measured', lr((c) => m(C[c].snrMeasured, 1), 'dB', (c) => 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].dynamicRange !== null ? ' · DR ' + m(C[c].dynamicRange, 1) + ' dB' + (C[c].dynamicRangeRef !== undefined && C[c].dynamicRangeRef !== null ? ' re ' + m(C[c].dynamicRangeRef, 1) + ' dBV' : '') : '')),
           atInputs(S, 'Generator off' + (C.L.ein !== null ? ' · input noise ' + m(C.L.ein, 1) + ' / ' + m(C.R.ein, 1) + ' dBV' : '') + ' · DR: the tone 60 dB down, measured from the tone’s own level, not the device’s maximum'))] : []),
         tile('Even, odd and group', 'harm_groups', ['L', 'R'].map((c) => { if (!C) return row(c, DASH, '', '');
@@ -324,7 +325,7 @@
         oobTile(res, C, S),
         tile('The two peaks', 'peaks', lr((c) => (C[c].asym === null || C[c].asym === undefined ? DASH : sg(C[c].asym, 2)), 'dB', (c) => (C[c].peakPos !== undefined && C[c].peakPos !== null ? '+' + QA.vParts(C[c].peakPos).join(' ') + ' / −' + QA.vParts(-C[c].peakNeg).join(' ') : '')), atInputs(S, res ? 'Positive over negative: 0 for a wave treated alike both ways' : '')),
         tile('Wideband level', 'wideband', lr((c) => m(C[c].rmsWide, 2), 'dBV', (c) => 'true peak ' + QA.vParts(C[c].peakV).join(' ') + ' · crest ' + m(C[c].crest, 2) + ' dB'), atInputs(S, res ? 'Everything, no band or weighting: RMS, the true peak between samples, crest factor' : '')),
-        tile('SINAD and ENOB', 'sinad', lr((c) => m(C[c].sinad, 1), 'dB', (c) => (ok(C[c].sinad) ? m(C[c].enob, 2) + ' bits' : idle(c) ? 'not playing' : '')), res ? 'The tone against everything else · the bits that equals' : ''),
+        tile('SINAD and ENOB', 'sinad', lr((c) => m(C[c].sinad, 1), 'dB', (c) => (ok(C[c].sinad) ? m(C[c].enob, 2) + ' bits' : idle(c) ? 'not playing' : C[c].noSignal ? NOSIG : '')), res ? 'The tone against everything else · the bits that equals' : ''),
       ];
       if (res && tone && (res.drive || res.loadOhms)) {
         // The output in watts (with a load named) or volts, and how the level was set when it was set at the output.

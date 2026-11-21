@@ -316,6 +316,12 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
+        # listening by the strongest peak, and none stood clear of the noise: nothing to read against a tone, and why
+        for row in rows:
+            if row[0] in ("Fundamental", "THD", "THD+N", "SNR") and len(row) == 3:
+                for i, c in enumerate("LR"):
+                    if (ch.get(c) or {}).get("noSignal") and row[1 + i] == "—":
+                        row[1 + i] = "— (no signal found)"
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
             words = {"same": "normal", "inverted": "inverted", "unclear": "unclear at this frequency"}
             rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])

@@ -174,7 +174,7 @@
    "title": "Signal",
    "paras": [
     "Sine: one pure tone, the classic way to read level, THD, THD+N and SNR.",
-    "Off: listen only. the outputs stay off and the analyzer only listens, for a device that makes its own signal: a DAC playing a test file, a tape deck playing a test tape, an oscillator. The fundamental is then the strongest peak, or one you type.",
+    "Off: listen only. the outputs stay off and the analyzer only listens, for a device that makes its own signal: a DAC playing a test file, a tape deck playing a test tape, an oscillator. The fundamental is then the strongest peak that stands clear of the noise, or one you type; with none clear, no signal was found and the readings against a tone are dashes.",
     "Other signals have pages of their own: two tones, a multitone and notched noise on Intermodulation; noise as a way of taking the Frequency response; square and triangle waves on Square & triangle; and the Signal generator page plays any of them, bursts, AM, FM or a WAV file, for as long as you ask."
    ]
   },
@@ -316,7 +316,7 @@
   "fund": {
    "title": "Fundamental",
    "paras": [
-    "Where the analysis looks for the tone that THD and THD+N are measured against. Generator: the frequency the outputs play. Strongest peak: whatever is largest in the band, for an outside signal. Typed: a frequency you give, for an outside tone you know. QuantAsylum marks the one in use with a green F."
+    "Where the analysis looks for the tone that THD and THD+N are measured against. Generator: the frequency the outputs play. Strongest peak: whatever is largest in the band, for an outside signal, as long as it stands clear of the noise (else no signal was found, and THD, THD+N and SNR are dashes). Typed: a frequency you give, for an outside tone you know. QuantAsylum marks the one in use with a green F."
    ]
   },
   "harm": {
