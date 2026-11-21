@@ -263,6 +263,13 @@
   const failOf = (v, c) => !!(v && v.perChannel && v.perChannel[c] === false);
   const bandText = (b) => (b ? QA.hzShort(b[0]) + ' – ' + QA.hzShort(b[1]) : '');
   const wtText = (w) => (w && w !== 'None' ? ' · ' + w + '-weighted' : '');
+  // THD+N's notch where it was widened past the one stated (a tone between bins whose leakage stands over the noise): what
+  // the figure leaves out is named with it
+  const notchText = (res) => {
+    const nom = res && res.notchNominalHz, C = (res && res.channels) || {};
+    const wide = ['L', 'R'].map((c) => C[c] && C[c].thdn !== null && C[c].thdn !== undefined ? C[c].notchHz : null).filter((x) => ok(x) && ok(nom) && x > nom * 1.001);
+    return wide.length ? ' · notch ±' + QA.plain(Math.max.apply(null, wide), 3) + ' Hz' : '';
+  };
   // A loudspeaker driver's parameters from an Impedance run (its results' ts, app/ts.py), as the Driver tiles: none for a part
   // with no resonance when nothing about a driver is typed; where something is, a run with none read says why. Figures to 3
   // significant figures; Vas, Mms and Cms on an added-mass run, named for the free-air run it is paired with.
@@ -309,7 +316,7 @@
         tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
         tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
         madeTile(res, C, idle),
-        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
+        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtText(res.weighting) + notchText(res) : '', { verdict: v, menus: menus('thd', S) }),
         ownTile(),
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB', (c) => (C[c].snr !== null ? '' : idle(c) ? 'not playing' : C[c].harmonicsUnread ? UNREAD : C[c].leakageOver ? LEAKS : '')), res ? 'The tone against the noise, harmonics left out' : ''),
         ...(res && C.L.snrMeasured !== undefined ? [tile('SNR, measured', 'snr_measured', lr((c) => m(C[c].snrMeasured, 1), 'dB', (c) => 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].dynamicRange !== null ? ' · DR ' + m(C[c].dynamicRange, 1) + ' dB' + (C[c].dynamicRangeRef !== undefined && C[c].dynamicRangeRef !== null ? ' re ' + m(C[c].dynamicRangeRef, 1) + ' dBV' : '') : '')),

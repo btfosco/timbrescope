@@ -2657,7 +2657,15 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # fall too slowly for the leakage to be taken off (THD+N read 46 dB high).
     window_between = between and fit["how"] == "Window"
     leaky = win in LEAKY_FOR_NOISE or (window_between and win in LEAKY_BETWEEN)
-    for c in "LR":
+    # A tone between bins read by Window, found as the strongest peak (or typed): the fundamental handed on is the bin's
+    # centre (or a parabola's guess), a fraction of a bin off, and the harmonics' frequencies, the spurs' exclusions and
+    # the phases with it (1001.953 Hz for a 1003.7 Hz tone at 8k). The leakage model refines the offset: the channel that
+    # carries the tone is read first and its refined frequency is the one used from there on. The analyzer's own tone
+    # (Round to the FFT Off) is where it was played.
+    refine_f0 = bool(window_between and f0 and not (g["fund"] == "Generator" and meta.get("f")))
+    k_f0 = int(round(float(f0 or 0.0) / sps["L"].bin_hz))
+    order = sorted("LR", key=lambda c: -float(sps[c].amp[max(k_f0 - 2, 0):k_f0 + 3].max())) if refine_f0 else list("LR")
+    for c in order:
         sp = sps[c]
         blocks = raw.arrays[c].astype(float)      # this channel's own (they were the right input's for both: the phases, the
         #                                           peaks and the wideband level of the left were read from the right)
@@ -2693,6 +2701,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                          tried=r.harmonics_tried)
         rn = (M.analyse_tone_spectrum(spn, f0, lo, hi, wt, maxh, harm_hi, family=2, tried=rh.harmonics_tried, **tone_kw)
               if (sync or leaky) else r)
+        if refine_f0:
+            refine_f0 = False
+            if math.isfinite(r.fund_hz) and abs(r.fund_hz - f0) <= spt.bin_hz:
+                f0 = float(r.fund_hz)
         fund = r.fundamental_dbv
         misfit[c] = rn.leakage_misfit if rn.leakage_misfit is not None and abs(rn.leakage_misfit) > M.LEAK_MISFIT else None
         floors = dict(rh.harmonic_floors_dbc)
@@ -2730,6 +2742,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "sinad": num(-rn.thdn_db, 3), "enob": num((-rn.thdn_db - 1.76) / 6.02, 3),
                     "leakageDbc": num(rn.leakage_dbc, 2),
                     "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
+                    "notchHz": num(rn.notch_hz, 3),                 # the half-width of the notch THD+N and SNR were read with
                     "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read
                     "noiseWindow": "Hann" if leaky else g["win"],
                     # the residuals as levels (dBV): distortion plus noise, distortion alone, noise alone; the noise's
@@ -2794,6 +2807,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     shown = (meta.get("channels") or "LR") if tone else "LR"
     if shown != "LR":
         blank_unplayed(chans, shown)
+    chans = {c: chans[c] for c in "LR"}
+    nominal_notch = notch_hz(fs, int(raw.arrays["L"].shape[1]), "hann" if leaky else win)   # the stated notch, ±10 Hz or the lobe
     over = [c for c in "LR" if c in chans and chans[c].get("thd") is not None and chans[c].get("thdn") is not None
             and chans[c]["thd"] > chans[c]["thdn"] + 0.2]
     # (said only where a harmonic counted does lie above the band: a 31 Hz tone's H10 is at 313 Hz, and the check said
@@ -2818,6 +2833,26 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # what puts a tone between bins onto one, as this run was made: the analyzer's own tone rounded to the FFT, an
     # outside one resampled (Read the tone by is offered only when listening, and not where resampling just failed)
     onto_bin = ["Round to the FFT On"] if tone else ([] if fit.get("why") else ["Read the tone by Resample"])
+    # THD+N's notch widened past the stated one, where the tone's leakage stands ten times over the noise (the band left
+    # out of THD+N and SNR is named with them: a 1000.3 Hz tone at 0 dBV, read by Window through Hann at 32k, had its
+    # ±60 Hz sidebands at -60 dBc inside a ±189 Hz notch, and THD+N read -117 dB for a true -57.0)
+    widened = {c: chans[c]["notchHz"] for c in shown if tone_kw["notch_width"] == "lobe" and chans[c].get("notchHz") is not None
+               and chans[c]["notchHz"] > nominal_notch * 1.001 and (chans[c].get("thdn") is not None or chans[c].get("snr") is not None)}
+    if widened:
+        side = {"L": "left", "R": "right"}
+        if len(widened) == len(shown) and len(set(f"{v:.3g}" for v in widened.values())) == 1:
+            out_to = f"±{max(widened.values()):.3g} Hz"
+        else:
+            out_to = " and ".join(f"±{widened[c]:.3g} Hz on the {side[c]} input" for c in "LR" if c in widened)
+        n_pts = int(raw.arrays["L"].shape[1])
+        if window_between:
+            what = f"Through {'Hann' if leaky else g['win']} the tone between bins leaks ten times over the noise out to {out_to}"
+            keep = f" {' or '.join(onto_bin)} keeps it at ±{notch_hz(fs, n_pts, win):.3g} Hz." if onto_bin else ""
+        else:
+            what = f"Through {g['win']} the tone leaks ten times over the noise out to {out_to}, even on a bin (its sidelobes never vanish)"
+            keep = f" Hann keeps it at ±{notch_hz(fs, n_pts, 'hann'):.3g} Hz."
+        checks.append({"level": "ok", "text": f"{what}, so THD+N's notch was widened to there: anything within it (sidebands, hum "
+                                              f"beside the tone) isn't in THD+N or SNR.{keep}"})
     if over:
         # what read nothing, per channel where the two differ or only one is over (the left's THD+N read -52 dB while
         # the check said THD+N read nothing, the right's having read nothing); and why: the leakage too far over what
@@ -2886,7 +2921,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             "noiseAveraging": "Power",                # THD+N, SNR, noise, density, spurs and made-of: never time-averaged
             "extDb": list(meta.get("ext_db") or [0.0, 0.0]),       # the gain before IN L, IN R the readings were divided by
             "inputRange": meta["input_range"], "outputRange": meta["output_range"], "overloaded": meta["overloaded"], "releaseS": release_s,
-            "notch": g.get("notch", "±10 Hz (QA40x)"), "thdRef": g.get("thdRef", "Fundamental (IEEE)"), "thdCount": g.get("thdCount", "Clear harmonics"),
+            "notch": g.get("notch", "±10 Hz (QA40x)"), "notchNominalHz": num(nominal_notch, 3), "thdRef": g.get("thdRef", "Fundamental (IEEE)"), "thdCount": g.get("thdCount", "Clear harmonics"),
             "overloadedBlocks": meta.get("overloaded_blocks"),          # live: how many blocks of the average clipped
             "drive": meta.get("drive"), "loadOhms": meta.get("load_ohms") or None, "fit": fit,
             "channels": chans, "match": match, "crosstalk": xtalk,
