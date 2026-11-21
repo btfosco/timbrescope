@@ -2800,7 +2800,7 @@
    "title": "Deviation and spectrum",
    "paras": [
     "Deviation: the speed’s departure from its mean against time, in %, weighted (solid) and unweighted (faint). A slow swell once every 1.8 s is the platter at 33⅓; spikes are a rough bearing or a pinch roller.",
-    "Spectrum: how much the speed wanders at each rate, % peak against Hz. A line at f Hz is something that goes round f times a second: a platter at 33⅓ rpm is 0.556 Hz, at 45 rpm 0.75 Hz; a belt, an idler, a capstan and a motor each at their own rate (the turns per second of each, from its size). The largest lines are in the readings and in their own tile.",
+    "Spectrum: how much the speed wanders at each rate, % peak against Hz. A line at f Hz is something that goes round f times a second: a platter at 33⅓ rpm is 0.556 Hz, at 45 rpm 0.75 Hz; a belt, an idler, a capstan and a motor each at their own rate (the turns per second of each, from its size). The largest lines are in the readings and in their own tile. A line is named only where it stands far enough over the spectrum around it that noise alone would stand as high once in a thousand measurements, so hiss on the tone, which reads as a floor rising with frequency, names none.",
     "The dashed lines on the deviation graph are the limit, either side of zero."
    ]
   },

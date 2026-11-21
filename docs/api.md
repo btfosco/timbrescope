@@ -2577,7 +2577,7 @@ NAB meter: the rectified mean scaled so a sine reads its RMS), `tone {from, to, 
 tone was present and was read: within 6 dB of its usual level, the longest such run), `unweightedPeak`,
 `unweightedRms` (0.3 to 200 Hz), `wowRms` (0.5 to 6 Hz), `flutterRms` (over `flutterBand`: 6 to 200 Hz, or 6 to 100 Hz with the AES6 split), `driftRms` (0.05 to 0.5 Hz),
 `driftPct` (the straight line's rise over the run), `lines` (up to four `{hz, pct}`: the largest peaks of the speed's
-spectrum through a flat-top window, 0.2 to 200 Hz, each standing 12 dB over the spectrum's median and over 0.0001 %), `seconds` and `reading`. Every figure is in %: a peak is the
+spectrum through a flat-top window, 0.2 to 200 Hz, each over 0.0001 % and standing over the median of the bins round it (100 bins or a sixth of an octave either side, its own main lobe left out) as far as noise alone would once in 2000 channels read, so once in 1000 measurements: about 4.6 times on 30 s, 4.9 on 120 s, more where the median is of fewer bins), `seconds` and `reading`. Every figure is in %: a peak is the
 statistic `wf.peak` picks (by default the two-sigma value, the size the departure stays under 95 % of the time). Weighted is through the wow-and-flutter
 weighting, 0 dB at 4 Hz; its values are those commonly tabulated (`app/flutter.py` `WEIGHTING`). `wf.standard` picks
 `reading`: `"IEC/DIN"` the weighted peak, `"NAB"` the weighted average, `"JIS"` the weighted average too (its meter is average-responding, calibrated in RMS), `"Unweighted"` the

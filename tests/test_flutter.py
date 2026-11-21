@@ -196,3 +196,38 @@ def test_the_highest_peak_of_a_pure_sine_is_its_peak(rate):
                 assert L["unweightedPeakMax"] == pytest.approx(0.1 * F.unweighted_gain(rate), rel=0.005), (seconds, phase)
             if rate == 10.0:
                 assert L["weightedPeakMax"] == pytest.approx(0.0785, rel=0.005), (seconds, phase)
+
+
+def _hissy(seconds, snr_db, seed, comps=()):
+    """A 3150 Hz tone, its frequency swung by each (rate, depth %) in comps, with white hiss whose power in 20 Hz to
+    20 kHz is snr_db under it."""
+    t = np.arange(int(seconds * FS)) / FS
+    ph = 2 * np.pi * 3150.0 * t
+    for rate, depth in comps:
+        ph = ph - (3150.0 * depth / 100.0) / rate * np.cos(2 * np.pi * rate * t)
+    a = math.sqrt(2) * 0.1
+    noise = np.random.default_rng(seed).normal(0.0, (a / math.sqrt(2)) * 10 ** (-snr_db / 20) * math.sqrt((FS / 2) / 19980.0), len(t))
+    return a * np.sin(ph) + noise
+
+
+def test_a_steady_tone_in_hiss_names_no_line_and_real_lines_still_stand():
+    """time2-9: each bin was held to 4 times the whole 0.2-200 Hz span's median, though hiss reads as speed noise rising
+    with frequency and thousands of bins are searched: a steady tone 30 to 50 dB over white hiss had a line named near
+    190-199 Hz on every run. Each is now held to its own floor, as far over it as one false line in a thousand
+    measurements (two inputs read) calls for over the bins searched (ruling 4)."""
+    # the clearance for N bins of the flat-top spectrum (3.77 bins to one independent): Rayleigh noise exceeds x times
+    # its median with probability 2^(-x^2)
+    for n in (5800, 23200):
+        assert F.line_clear(n) == pytest.approx(math.sqrt(math.log2(n / 3.77 / 5e-4)), rel=1e-9)     # 2000 channels: two to a measurement
+    assert 4.5 < F.line_clear(5800) < 4.7 and 4.8 < F.line_clear(23200) < 5.0
+    assert F.line_clear(5800, 10 ** 6) == pytest.approx(F.line_clear(5800), rel=0.01)       # an exact floor: the same
+    assert F.line_clear(5800, 200) > F.line_clear(5800) and F.line_clear(5800, 29) > 2.5 * F.line_clear(5800)
+    for snr in (30, 40, 50):
+        for seed in range(20):
+            L = F.analyse(raw(_hissy(30, snr, seed)), ST.defaults())["channels"]["L"]
+            assert L["lines"] == [], (snr, seed, L["lines"])
+    L = F.analyse(raw(_hissy(30, 40, 7, ((0.556, 0.01), (30.0, 0.005)))), ST.defaults())["channels"]["L"]
+    got = {round(x["hz"], 1): x["pct"] for x in L["lines"]}
+    assert set(got) == {0.6, 30.0}, L["lines"]
+    assert got[0.6] == pytest.approx(0.01, rel=0.02) and got[30.0] == pytest.approx(0.005, rel=0.02)
+

@@ -50,7 +50,11 @@ LOOP_S = 2.0                        # the analyzer's own test tone repeats every
 FLUTTER_RATES = (0.5, 1.0, 2.0, 4.0, 10.0, 20.0)
 GRAPH_POINTS = 2000
 STAT_EDGE_S = 0.5                   # and the filtered bands' first and last half second aren't counted
-LINE_CLEAR = 4.0                    # a line is named when it stands 4 times (12 dB) above the spectrum's median
+LINE_FALSE = 5e-4                   # a line is named when noise alone would stand as high once in 2000 channels read, so once in
+                                    # a thousand measurements with both inputs read (ruling: 0.1 % per measurement)
+LINE_ENBW_BINS = 3.77               # (the flat-top window's noise bandwidth: its bins are this many to one independent one)
+LINE_FLOOR_BINS = 100               # over its own floor: the median of the bins round it, this many either side ...
+LINE_FLOOR_OCT = 1 / 6              # ... or a sixth of an octave, whichever is wider (hiss reads as speed noise rising with frequency)
 LINE_MIN_PCT = 1e-4                 # and is over a millionth of the speed: below that is the bench, not a part that turns
 LINE_APART_BINS = 5.5               # and is further from a line already named than the flat-top window's main lobe (5 bins)
 
@@ -322,6 +326,51 @@ def demodulate(x: np.ndarray, fs: int, carrier: float) -> Optional[dict]:
             "tone": {"from": round(a / fd, 2), "to": round(b / fd, 2), "of": round(m / fd, 2)}}
 
 
+def line_clear(searched: int, floor_bins: Optional[int] = None) -> float:
+    """How many times its floor (a median) a line must stand when `searched` bins of the flat-top spectrum are looked
+    at: the size noise alone exceeds in one measurement in 1 / LINE_FALSE. A noise bin's size is Rayleigh distributed,
+    exceeding x times the true median with probability 2^(-x^2), so over N independent bins (the bins searched over the
+    window's noise bandwidth) x = sqrt(log2(N / LINE_FALSE)): about 4.6 for 30 s, 4.9 for 120 s. With `floor_bins`, the
+    floor is the median of that many bins, itself uncertain, and the clearance is raised to hold the same rate over its
+    spread (the median of K Rayleigh values, K the bins over the noise bandwidth): about 5.3 for 200 bins at 30 s, where
+    the median of 29 (20 either side, less the line's own lobe) needs 12.8 (taken as if exact, it named a line in
+    3.5 % of records of white noise)."""
+    n_eff = max(float(searched) / LINE_ENBW_BINS, 1.0)
+    if floor_bins is None:
+        return math.sqrt(2 * math.log(n_eff / LINE_FALSE)) / math.sqrt(2 * math.log(2))
+    return _clear_over(int(round(n_eff)), max(1, int(round(floor_bins / LINE_ENBW_BINS))))
+
+
+@functools.lru_cache(maxsize=512)
+def _clear_over(n_eff: int, k: int) -> float:
+    """The c for which noise alone stands over c times the median of k other noise bins with probability
+    LINE_FALSE / n_eff (Rayleigh sizes of unit scale: P = E[exp(-(c M)^2 / 2)], M the sample median, whose density is
+    the Beta((k+1)/2, (k+1)/2) order statistic's)."""
+    p = LINE_FALSE / max(n_eff, 1)
+    a = (k + 1) / 2.0
+    m = np.linspace(1e-3, 5.0, 8000)
+    cdf = -np.expm1(-m * m / 2)
+    lp = (a - 1) * (np.log(np.maximum(cdf, 1e-300)) - m * m / 2) + np.log(m) - m * m / 2
+    wt = np.exp(lp - lp.max())
+    wt /= wt.sum()
+    lo, hi = 1.0, 100.0
+    for _ in range(50):
+        c = (lo + hi) / 2
+        lo, hi = (c, hi) if float(np.sum(wt * np.exp(-(c * m) ** 2 / 2))) > p else (lo, c)
+    return hi
+
+
+def _line_floor(S: np.ndarray, i: int, bin_hz: float, top: int):
+    """The spectrum's floor round bin i and how many bins it is the median of: the bins within LINE_FLOOR_BINS or
+    LINE_FLOOR_OCT either side of it (bins 1 to top), leaving out the line's own main lobe (LINE_APART_BINS either side)."""
+    f = i * bin_hz
+    lo = max(1, min(i - LINE_FLOOR_BINS, int(math.floor(f * 2 ** -LINE_FLOOR_OCT / bin_hz))))
+    hi = min(top, max(i + LINE_FLOOR_BINS, int(math.ceil(f * 2 ** LINE_FLOOR_OCT / bin_hz))))
+    j = np.arange(lo, hi + 1)
+    j = j[np.abs(j - i) > LINE_APART_BINS]
+    return (float(np.median(S[j])), len(j)) if len(j) else (0.0, 0)
+
+
 def sig(v: float, n: int = 4) -> Optional[float]:
     """v to n significant figures: the figures run from tenths of a percent down to millionths."""
     v = float(v)
@@ -363,9 +412,14 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str =
     lines = []
     if keep.sum() > 2:
         idx = np.flatnonzero(keep)
-        floor = float(np.median(S[idx]))
         apart = LINE_APART_BINS * fd / len(dd)
-        peaks = [i for i in idx[1:-1] if S[i] >= S[i - 1] and S[i] >= S[i + 1] and S[i] > LINE_CLEAR * floor and S[i] * 100.0 >= LINE_MIN_PCT]
+        # each against its own floor, and as far over it as the bins searched call for (one false line in 2000 channels
+        # read): against the whole span's median at 4 times, hiss (whose speed noise rises with frequency) named
+        # a line near 200 Hz on every steady tone under about 55 dB over it
+        top = int(np.searchsorted(fs_, 0.96 * INST_BAND_HZ))          # the floor may look past 200 Hz, short of the band's edge
+        peaks = [i for i in idx[1:-1] if S[i] >= S[i - 1] and S[i] >= S[i + 1] and S[i] * 100.0 >= LINE_MIN_PCT]
+        floors = {i: _line_floor(S, int(i), fd / len(dd), top) for i in peaks}
+        peaks = [i for i in peaks if floors[i][1] and S[i] > line_clear(len(idx), floors[i][1]) * floors[i][0]]
         for i in sorted(peaks, key=lambda i: -S[i]):
             if len(lines) >= 4:
                 break
