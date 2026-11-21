@@ -84,6 +84,21 @@
   let notRun = false;                                      // the page has no run to show: every dash on it says so
   let fetching = false;                                    // it has one, whose results haven't come yet
   let unread = false;                                      // it has one, whose results couldn't be read
+  // A Level & distortion or Noise run whose analyzer input clipped: its readings are the analyzer's clipped input, not the
+  // device's. Its distortion and noise tiles are a dash that says so (CLIP_DASH); its level, power and gain only what the
+  // output was at least (a clipped sine reads less than it had), marked '>' (atLeast). Phase and polarity stand.
+  let clipped = false;
+  const CLIPPED = 'the input clipped';
+  const CLIP_DASH = { thd: 1, thdn: 1, thdn_made: 1, snr: 1, snr_measured: 1, harm_groups: 1, residual_levels: 1, sinad: 1, peaks: 1, wideband: 1,
+    oob: 1, match: 1, xtalk: 1, baseline: 1, noise: 1, noise_blocks: 1, weight: 1, hum_hiss: 1, noise_bands: 1, hum: 1, snrnoise: 1, rated: 1, noise_density: 1 };
+  // [figure, unit, note] as the tile printed it, and the raw figure in that unit: the figure rounded down at the places
+  // it was printed to, after '>', the note saying it is a bound and why
+  const atLeast = (t, raw, note) => {
+    if (!ok(raw) || !/\d/.test(String(t[0]))) return [DASH, '', CLIPPED];
+    const dot = String(t[0]).indexOf('.'), dp = dot < 0 ? 0 : String(t[0]).length - dot - 1, f = outward(raw, dp, false);
+    return ['>' + (f < 0 ? '\u00A0' : '') + (String(t[0]).charAt(0) === '+' ? sg(f, dp) : m(f, dp)), t[1], 'at least: ' + CLIPPED + (note ? ' · ' + note : '')];
+  };
+  const PER = { V: 1, mV: 1e3, 'µV': 1e6, W: 1, mW: 1e3, 'µW': 1e6, nW: 1e9, pW: 1e12 };
   const row = (c, value, unit, sub, fail, dim) => {
     if (!/\d/.test(String(value))) unit = '';             // a dash (or two) is not so many decibels
     // a dash never stands alone: its note says why. A tile that knows the reason gives it; without one it is at least "not run" or "no reading"
@@ -102,6 +117,10 @@
     tileSeen[topic] = (tileSeen[topic] || 0) + 1;
     const key = tileSeen[topic] > 1 ? topic + '#' + tileSeen[topic] : topic, off = !!tileOff[key];
     if (off && !tileEdit) return '';
+    if (clipped && CLIP_DASH[topic]) {
+      // the input clipped: no figure of these is the device's; a dash for each channel (or direction) the tile showed
+      rows = rows.map((r) => { const k = /<span class="ch [^"]*">([^<]*)<\/span>/.exec(String(r)); return row(k ? k[1].replace(/&amp;/g, '&') : '', DASH, '', CLIPPED); });
+    }
     // A foot's key to a sign (" · —: below the noise", " · >, <: beyond the sweep") is printed only when that sign stands in the tile's
     // rows, a figure or the note beside one: a key to something that isn't there sends the eye looking for it.
     if (foot) {
@@ -305,8 +324,15 @@
       const eg = S.extGain ? ' · input-referred' : '';
       // a channel the generator didn't play into: its distortion, THD+N, SNR and SINAD are a dash, and the reason is that, not the noise
       const pl = (res && res.signal && res.signal.channels) || played(res), idle = (c) => !!res && !!(tone || res.signal) && pl.indexOf(c) < 0, NP = [DASH, '', 'not playing'];
+      // the input clipped: the level as a bound in the units shown (dBr against the left channel's own clipped level is none)
+      const clipLevel = (dbv) => {
+        const t = QA.fmtLevel(dbv, S, res, 'thd');
+        if (!ok(dbv) || (S.units === 'dBr' && S.dbrRef !== 'Typed')) return [DASH, '', CLIPPED];
+        const x = dbv + QA.unitOff(S, res, 'thd');
+        return atLeast(t, PER[t[1]] ? Math.pow(10, x / (S.units === 'W' ? 10 : 20)) * PER[t[1]] : x);
+      };
       const tiles = [
-        tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
+        tile('Level', 'level', lr3((c) => (clipped ? clipLevel(C[c].level) : QA.fmtLevel(C[c].level, S, res, 'thd'))), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
         tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
         madeTile(res, C, idle),
         tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
@@ -332,6 +358,7 @@
         tiles.splice(1, 0, tile(W ? 'Output power' : 'Output level', 'drive', ['L', 'R'].map((c) => {
           const x = C[c], on = tone.channels.indexOf(c) >= 0;
           const p = x && on ? (W ? QA.wParts(x.watts) : QA.vParts(x.volts)) : [DASH, ''];
+          if (clipped && x && on) { const b = atLeast(p, (W ? x.watts : x.volts) * (PER[p[1]] || 1)); return row(c, b[0], b[1], b[2]); }
           return row(c, p[0], p[1], x && on ? (W ? QA.vParts(x.volts).join(' ') + ' RMS' : '') : 'not playing');
         }), (d ? 'Target ' + d.text + ' · generator ' + sg(d.generatorDbv, 2) + ' dBV' : 'Into ' + res.loadOhms + ' Ω') + (isFinite(S.extGain) && S.extGain ? ' · at the device’s output' : '')));
       }
@@ -343,6 +370,7 @@
         tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
           const x = C ? C[c] : null;
           const on = res && tone.channels.indexOf(c) >= 0;
+          if (clipped && x && on) { const b = atLeast([sg(x.gain, 3), 'dB'], x.gain, x.phase !== null ? 'phase ' + sg(x.phase, 2) + '°' : ''); return row(c, b[0], b[1], b[2]); }
           return row(c, x && on ? sg(x.gain, 3) : DASH, 'dB', x && on && x.phase !== null ? sg(x.phase, 2) + '°' : x && !on ? 'not playing' : '');
         }), res ? 'Against the generator, the analyzer’s delay removed' : ''));
         // no match unless both channels played (the server gives none: the silent input holds only noise)
@@ -1012,6 +1040,7 @@
     fetching = !res && QA.fetching(page);
     unread = !res && QA.unread(page);
     notRun = !res && !fetching && !unread;
+    clipped = !!res && res.overloaded === true && (page === 'thd' || page === 'noise');
     // a verdict is shown only where it is in force: graded with limits on, and limits on now (the graph's rule)
     const vf = r && r.verdict && r.verdict.limitsOn !== false && settings.limits && settings.limits.on ? r.verdict : null;
     const list = T[page](res, settings[page], vf, settings).filter(Boolean);
