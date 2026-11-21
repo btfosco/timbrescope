@@ -3103,3 +3103,33 @@ def test_the_noise_density_tiles_print_no_finer_than_the_reading_resolves(app):
         del ch["density"]["atHw"], ch["density"]["inputHw"]
     ans = run(tmp, c, ctl, body % (json.dumps(th), json.dumps(nz)))
     assert ">142<" in _tile(ans["noise"], "Noise density at 1 kHz") and "· 142 nV/√Hz" in _tile(ans["thd"], "Residual levels")
+
+
+def test_the_largest_hum_line_tile_with_no_line_clear_says_none_found_not_a_figure_from_noise(app):
+    """tones2-27: on white noise alone the tile read '— at 60 Hz' and 'above the noise by -2.6 / +5.7 dB' (the largest of
+    three noise readings). With no line standing clear it says no hum line was found, and a dash for how far above."""
+    import numpy as np
+    from app import engine as E
+    from app import settings as ST
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 32768})
+    c.run("noise", wait=True)
+    blob = c.results("noise")
+    s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 32768, "avg": 1}})
+    fft = 32768
+    for seed in (1, 2):
+        rng = np.random.default_rng(seed)
+        arr = {ch: rng.normal(0.0, 1e-5, fft).reshape(1, fft).astype(np.float32) for ch in "LR"}
+        meta = {"input_range": 0, "fft": fft, "avg": 1, "overloaded": False, "block_starts": [0], "block_segments": [0],
+                "in_wiring": "balanced", "load_ohms": 0.0}
+        res = E.analyse_noise(E.Raw("noise", 48000, arr, meta), s)
+        assert all(not l["clear"] for c_ in "LR" for l in res["channels"][c_]["lines"])
+        assert res["channels"]["L"]["biggestLine"] is None and res["channels"]["R"]["biggestLine"] is None
+        blob["results"] = dict(blob["results"], channels={k: dict(blob["results"]["channels"][k], **res["channels"][k]) for k in "LR"})
+        t = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(blob) + "; QA.S.server.view.page = 'noise'; return QA.tiles('noise');")
+        t = re.sub(r"<[^>]+>", " ", t)
+        i = t.index("Largest hum line")
+        tile = t[i:i + 400]
+        assert "no hum line found" in tile and "at 60 Hz" not in tile, tile
+        assert re.search(r"above the noise by\s+—\s*/\s*—\s*dB", tile), tile

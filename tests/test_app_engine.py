@@ -1590,3 +1590,38 @@ def test_best_thdn_is_taken_from_steps_that_see_their_second_harmonic():
     assert 2 * st["f"] <= top
     reach = [x["text"] for x in r["checks"] if "the band's top" in x["text"]]
     assert reach and "at or beyond" in reach[0] and "a part of it" in reach[0], [x["text"] for x in r["checks"]]
+
+
+def _tone_raw(fft, f0, v_rms, seed, exact=False, fs=48000, floor_dbv=-116.7):
+    """A clean tone at f0 in white noise of floor_dbv over 20 Hz - 20 kHz, both channels, one block."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(fft) / fs
+    arr = {}
+    for c in "LR":
+        x = v_rms * math.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3) + rng.normal(0.0, 10 ** (floor_dbv / 20) * math.sqrt((fs / 2) / 19980.0), fft)
+        arr[c] = x.reshape(1, fft).astype(np.float32)
+    meta = {"tone": True, "f": f0, "dbv": 20 * math.log10(v_rms), "channels": "LR", "fft": fft, "avg": 1, "out_wiring": "balanced",
+            "in_wiring": "balanced", "exact": exact, "drive": None, "load_ohms": 0.0, "ext_db": [0.0, 0.0], "input_range": 6,
+            "output_range": 8, "overloaded": False, "block_starts": [0]}
+    return E.Raw("thd", fs, arr, meta)
+
+
+def test_the_density_with_the_tone_on_is_the_noise_or_a_dash_never_the_tone_s_skirt():
+    """tones2-9: the 1 kHz density 'with the tone on' read the tone's own skirt: 53 nV/rtHz for 10.3 through Kaiser 14 on
+    a bin, 580 through Hann for a tone between bins read by Window (a line's skirt was masked 32 bins out at most, and
+    judged against a ring beside it that was itself skirt). Now the noise within 15 %, or a dash where the skirt fills
+    the third octave."""
+    from qa403 import signals
+    fs, fft = 48000, 32768
+    truth = 10 ** (-116.7 / 20) / math.sqrt(19980) * 1e9
+    for seed in range(3):
+        raw = _tone_raw(fft, signals.bin_centred(1000.0, fs, fft), 1.0, 20 + seed)
+        d = E.analyse_thd(raw, cfg(thd={"fft": fft, "win": "Kaiser 14", "xtalk": "Off"}))["channels"]["L"]["density"]["at"]["1000"]
+        assert d is None or d == pytest.approx(truth, rel=0.15), ("Kaiser 14 on a bin", seed, d)
+        raw = _tone_raw(fft, 1000.3, 1.0, 40 + seed, exact=True)
+        r = E.analyse_thd(raw, cfg(thd={"fft": fft, "win": "Hann", "xtalk": "Off", "fit": "Window", "round": "Off", "freq": 1000.3}))
+        assert r["fit"]["how"] == "Window"
+        d = r["channels"]["L"]["density"]["at"]["1000"]
+        assert d is None or d == pytest.approx(truth, rel=0.15), ("Hann between bins", seed, d)
+        # the noise away from the tone still reads
+        assert r["channels"]["L"]["density"]["at"]["10000"] == pytest.approx(truth, rel=0.15)
