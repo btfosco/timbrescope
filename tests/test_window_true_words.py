@@ -327,3 +327,31 @@ def test_a_frequency_sweep_names_the_harmonics_on_the_mains_and_a_best_thdn_of_n
     c.run("tvf", wait=True)
     t = tiles(tmp, c, ctl, "tvf", c.results("tvf"))
     assert all("noise only: its harmonics are above the band" in r for r in t["Best THD+N"][0]), t["Best THD+N"]
+
+
+def test_the_largest_gain_change_names_each_channel_s_own_level_to_0_01_db(app):
+    """sweeps2-22: 'Gain, largest change L +0.2100 dB R −1.0000 dB · … · the largest at −40.0 dBV': the left channel's
+    level under both figures (the right's is at 0 dBV), and four decimals (sweeps2-11). Each row names its own level, to
+    0.01 dB; a channel that didn't play says so."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP)
+    c.set(tvl={"from": -40.0, "to": 0.0, "step": 10.0, "floor": "Off"})
+    c.run("tvl", wait=True)
+    r = c.results("tvl")
+    ch = r["results"]["channels"]
+    ch["L"].update(gainDeparture=0.21, departureAt=-40.0)
+    ch["R"].update(gainDeparture=-1.0, departureAt=0.0)
+    rows, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    assert rows == ["L +0.21 dB at −40.0 dBV", "R −1.00 dB at 0.0 dBV"], rows
+    assert "largest at" not in foot, foot
+    by = {row[0]: row[1:] for row in RD.readings_rows("tvl", r["results"])}
+    assert by["Gain, largest change"] == ["0.21 dB", "-1.00 dB"], by["Gain, largest change"]
+    # only the left played: the right says so, and the left still names its level
+    r["results"]["channelsPlayed"] = "L"
+    ch["R"] = None
+    rows, _ = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    assert rows[0] == "L +0.21 dB at −40.0 dBV" and rows[1] == "R — not playing", rows
+    # every step's tone in the noise: a dash that says so
+    ch["L"].update(gainDeparture=None, departureAt=None, departureLeftOut=5)
+    rows, _ = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    assert rows[0] == "L — every step in the noise", rows

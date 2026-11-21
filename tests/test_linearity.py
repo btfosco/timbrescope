@@ -56,3 +56,39 @@ def test_the_reference_is_the_gain_where_the_sweep_is_cleanest_as_the_words_say(
     assert "within 3 dB of the sweep’s lowest" in " ".join(help_["gainlvl"]["paras"])
     for f in ("app/ui/help.json", "app/ui/js/tiles.js", "app/ui/js/graph.js", "app/ui/js/panels.js", "docs/api.md"):
         assert "gain in the middle of the sweep" not in (root / f).read_text(encoding="utf-8"), f
+
+
+def test_the_largest_gain_change_leaves_out_the_steps_whose_tone_is_lost_in_the_noise():
+    """sweeps2-11: a linear loopback with 1 mV of noise, swept from -100 dBV, read 'Gain, largest change +8.1375 dB' from
+    its -100 dBV step, the noise in the tone's own bin (4 to 10 dB over ten seeds). Only steps whose tone reads its gain
+    to 0.1 dB count, and a check says how many were left out."""
+    for seed in (1, 2, 3):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed, dut_noise=1e-3)
+        qa = QA403(fake, settle_s=0.0, relock_s=0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"tvl": {"from": -100.0, "to": -20.0, "step": 5.0, "floor": "Off"}})
+        r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
+        qa.close()
+        for c in "LR":
+            ch = r["channels"][c]
+            assert ch["gainDeparture"] is not None and abs(ch["gainDeparture"]) <= 0.1, (seed, c, ch["gainDeparture"])
+            assert ch["departureLeftOut"] >= 1 and ch["departureAt"] > -100.0
+        assert any("largest change leaves out" in k["text"] and "too near the noise" in k["text"] for k in r["checks"]), r["checks"]
+    # a sweep whose tone stands clear at every step leaves nothing out and says nothing
+    r = sweep()
+    assert all(r["channels"][c]["departureLeftOut"] == 0 for c in "LR")
+    assert not any("largest change leaves out" in k["text"] for k in r["checks"])
+
+
+def test_every_step_in_the_noise_gives_no_largest_gain_change_and_says_so():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, dut_noise=1e-3)
+    qa = QA403(fake, settle_s=0.0, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"tvl": {"plan": "Custom", "list": "-100, -95, -90", "floor": "Off"}})
+    r = E.analyse_tvl(E.acquire_tvl(E.Ctx(qa, s)), s)
+    qa.close()
+    L = r["channels"]["L"]
+    assert L["gainDeparture"] is None and L["departureAt"] is None and L["departureLeftOut"] == 3
+    assert any("leaves out every step" in k["text"] for k in r["checks"]), r["checks"]

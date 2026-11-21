@@ -175,3 +175,150 @@ def test_a_run_stopped_early_says_so_and_has_no_verdict(seconds, short):
     assert ("AES6 asks for 5 s or more" in said[0]) == short
     whole = F.analyse(raw(fm(seconds)), ST.defaults())
     assert whole["stopped"] is None and not any(c["text"].startswith("Stopped") for c in whole["checks"])
+
+
+QP = "Quasi-peak meter (IEC 60386 Method 2)"
+
+
+def _demo(tmp_path, wf, realtime=False):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=realtime)
+    c.new_project("Test")
+    c.patch_settings({"analyzer": {"settle": 0.1}, "wf": wf})
+    c.connect()
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+    return c
+
+
+@pytest.mark.parametrize("rate", [10.0, 20.0, 40.0, 100.0])
+def test_the_quasi_peak_meter_reads_a_steady_sines_weighted_peak_at_every_rate(rate):
+    """time2-7: a 10 ms low-pass ahead of the meter's charge added its own response to the weighting's: a steady sine
+    read 4 dB low at 20 Hz and 16 dB low at 100 Hz, against the help's 'a sine reads its peak'."""
+    s = ST.validate_patch(ST.defaults(), {"wf": {"peak": QP}})
+    L = F.analyse(raw(fm(14, depth_pct=0.1, rate=rate)), s)["channels"]["L"]
+    truth = 0.1 * 10 ** (float(F.weighting_db([rate])[0]) / 20)
+    assert abs(20 * math.log10(L["weightedPeakQp"] / truth)) < 0.5, (rate, L["weightedPeakQp"], truth)
+    assert L["reading"] == L["weightedPeakQp"]
+
+
+def test_the_quasi_peak_headline_matches_the_analyzers_own_check_at_20_hz(tmp_path):
+    """time2-7 through the demo: the analyzer's own tone swung +/-0.1 % at 20 Hz read 0.032 % beside its own check's
+    0.0507 %."""
+    c = _demo(tmp_path, {"source": "The analyzer", "duration": 10.0, "rate": 20.0, "depth": 0.1, "range": 6, "peak": QP})
+    try:
+        j = c.wait_job(c.run("wf")["id"], 300)
+        assert j["state"] == "done"
+        r = c.results("wf")["results"]
+        chk = [k["text"] for k in r["checks"] if k["text"].startswith("The analyzer played")][0]
+        said = float(chk.split("a check reads about ")[1].split(" %")[0])
+        assert said == pytest.approx(0.0507, abs=0.0005)
+        assert abs(20 * math.log10(r["channels"]["L"]["reading"] / said)) < 0.5, (r["summary"], chk)
+    finally:
+        c.shutdown()
+
+
+def test_the_other_offered_test_tone_is_named():
+    """time2-11: the two tones offered are 4.76 % and 5.00 % apart, so the 'above 5 %' check never named the mix-up."""
+    for heard, chosen in ((3000.0, 3150.0), (3150.0, 3000.0)):
+        s = ST.validate_patch(ST.defaults(), {"wf": {"carrier": chosen}})
+        r = F.analyse(raw(fm(8, carrier=heard), carrier=chosen), s)
+        said = [c for c in r["checks"] if "looks like" in c["text"]]
+        assert len(said) == 2 and said[0]["level"] == "warn", r["checks"]
+        assert f"looks like {heard:g} Hz, not the {chosen:g} Hz chosen" in said[0]["text"] and f"Set Test tone to {heard:g} Hz." in said[0]["text"]
+    slow = F.analyse(raw(fm(8, offset_pct=-2.0)), ST.defaults())                 # 2 % slow: a deck off speed, not the other tone
+    assert not any("looks like" in c["text"] or "far off" in c["text"] for c in slow["checks"])
+    far = F.analyse(raw(fm(8, offset_pct=-8.0)), ST.defaults())
+    assert any("far off" in c["text"] for c in far["checks"]) and not any("looks like" in c["text"] for c in far["checks"])
+
+
+def test_a_listen_stopped_through_the_demo_is_marked_stopped_with_no_verdict(tmp_path):
+    """time2-12: Listen for 60 s, Stop after about 4 s: the run is kept stopped, says so, and has no verdict."""
+    import time
+    from app.controller import _cut_short
+    c = _demo(tmp_path, {"source": "The analyzer", "duration": 60.0, "rate": 4.0, "depth": 0.1, "range": 6}, realtime=4)
+    try:
+        job = c.run("wf")
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            j = c.job_info(job["id"])
+            msg = str((j.get("step") or j.get("progress") or {}).get("message") or "")
+            if j["state"] != "running" or any(f"Listening, {k} of" in msg for k in range(4, 61)):
+                break
+            time.sleep(0.02)
+        c.cancel_job(job["id"])
+        j = c.wait_job(job["id"], 60)
+        assert j["state"] == "cancelled" and len(j["runIds"]) == 1
+        env = c.results("wf")
+        r = env["results"]
+        assert r["stopped"] == "cancelled" and r["asked"] == 60.0 and _cut_short(r) and env.get("verdict") is None
+        assert any(k["level"] == "warn" and k["text"].startswith("Stopped early") and "of the 60 s asked" in k["text"] for k in r["checks"])
+    finally:
+        c.shutdown()
+
+
+def _swung(seconds, rate, depth_pct, phase, carrier=3150.0):
+    """A tone whose frequency is carrier (1 + depth sin(2 pi rate t + phase)), whole blocks long, as the analyzer records it."""
+    n = int(math.ceil(seconds * FS / F.BLOCK)) * F.BLOCK
+    t = np.arange(n) / FS
+    return math.sqrt(2) * 0.1 * np.sin(2 * np.pi * carrier * t - (carrier * depth_pct / 100.0) / rate * np.cos(2 * np.pi * rate * t + phase))
+
+
+@pytest.mark.parametrize("rate", [0.5556, 4.0, 10.0, 96.0])
+def test_the_highest_peak_of_a_pure_sine_is_its_peak(rate):
+    """time2-8: the highest peak was read on the cropped stretch upsampled as if its ends met; they don't, and the copy
+    rang there, up to 22 % over a sine's peak; and a slow sine, filtered on the mirrored record, read up to 9 % high at
+    the mirror's turn until the named lines were fitted out first and put back through each band's gain. A pure swing of +/-0.1000 % reads 0.1000 % unweighted, and at 10 Hz the
+    weighting's 0.0785 % weighted, wherever in its cycle the run starts."""
+    for seconds in (10, 30):
+        for phase in (0.0, 2.1, 4.2):
+            L = F.analyse(raw(_swung(seconds, rate, 0.1, phase)), ST.defaults())["channels"]["L"]
+            assert L["unweightedPeakMax"] == pytest.approx(0.1 * F.unweighted_gain(rate), rel=0.005), (seconds, phase)
+            if rate == 10.0:
+                assert L["weightedPeakMax"] == pytest.approx(0.0785, rel=0.005), (seconds, phase)
+
+
+def _hissy(seconds, snr_db, seed, comps=()):
+    """A 3150 Hz tone, its frequency swung by each (rate, depth %) in comps, with white hiss whose power in 20 Hz to
+    20 kHz is snr_db under it."""
+    t = np.arange(int(seconds * FS)) / FS
+    ph = 2 * np.pi * 3150.0 * t
+    for rate, depth in comps:
+        ph = ph - (3150.0 * depth / 100.0) / rate * np.cos(2 * np.pi * rate * t)
+    a = math.sqrt(2) * 0.1
+    noise = np.random.default_rng(seed).normal(0.0, (a / math.sqrt(2)) * 10 ** (-snr_db / 20) * math.sqrt((FS / 2) / 19980.0), len(t))
+    return a * np.sin(ph) + noise
+
+
+def test_a_steady_tone_in_hiss_names_no_line_and_real_lines_still_stand():
+    """time2-9: each bin was held to 4 times the whole 0.2-200 Hz span's median, though hiss reads as speed noise rising
+    with frequency and thousands of bins are searched: a steady tone 30 to 50 dB over white hiss had a line named near
+    190-199 Hz on every run. Each is now held to its own floor, as far over it as one false line in a thousand
+    measurements (two inputs read) calls for over the bins searched (ruling 4)."""
+    # the clearance for N bins of the flat-top spectrum (3.77 bins to one independent): Rayleigh noise exceeds x times
+    # its median with probability 2^(-x^2)
+    for n in (5800, 23200):
+        assert F.line_clear(n) == pytest.approx(math.sqrt(math.log2(n / 3.77 / 5e-4)), rel=1e-9)     # 2000 channels: two to a measurement
+    assert 4.5 < F.line_clear(5800) < 4.7 and 4.8 < F.line_clear(23200) < 5.0
+    assert F.line_clear(5800, 10 ** 6) == pytest.approx(F.line_clear(5800), rel=0.01)       # an exact floor: the same
+    assert F.line_clear(5800, 200) > F.line_clear(5800) and F.line_clear(5800, 29) > 2.5 * F.line_clear(5800)
+    for snr in (30, 40, 50):
+        for seed in range(20):
+            L = F.analyse(raw(_hissy(30, snr, seed)), ST.defaults())["channels"]["L"]
+            assert L["lines"] == [], (snr, seed, L["lines"])
+    L = F.analyse(raw(_hissy(30, 40, 7, ((0.556, 0.01), (30.0, 0.005)))), ST.defaults())["channels"]["L"]
+    got = {round(x["hz"], 1): x["pct"] for x in L["lines"]}
+    assert set(got) == {0.6, 30.0}, L["lines"]
+    assert got[0.6] == pytest.approx(0.01, rel=0.02) and got[30.0] == pytest.approx(0.005, rel=0.02)
+
+
+@pytest.mark.parametrize("seconds", [7, 10, 30])
+def test_a_platters_once_a_turn_wow_is_wow_not_drift(seconds):
+    """time2-10: a pure 0.5556 Hz wow (33 1/3 rpm) of +/-0.1 % and no drift read 0.007-0.03 % of drift and its wow up to
+    24 % low on short runs: the straight-line fit took in part of a partial turn, and the line's leakage crossed the
+    brick wall at 0.5 Hz into the drift band. The line is fitted out with the drift first and its power counted in the
+    band that holds it."""
+    for deg in range(0, 360, 60):
+        L = F.analyse(raw(_swung(seconds, 0.5556, 0.1, math.radians(deg))), ST.defaults())["channels"]["L"]
+        assert L["driftRms"] < 0.002 and abs(L["driftPct"]) < 0.002, (deg, L["driftRms"], L["driftPct"])
+        assert L["wowRms"] == pytest.approx(0.1 / math.sqrt(2), rel=0.01), (deg, L["wowRms"])

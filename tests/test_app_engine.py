@@ -981,6 +981,73 @@ def test_listening_takes_the_fundamental_from_whichever_input_has_the_signal():
     assert R["level"] == pytest.approx(-6.02, abs=0.05) and R["thd"] == pytest.approx(-60.0, abs=0.5)
 
 
+def _listen_raw(blocks_l, blocks_r, fs, n):
+    return E.Raw("thd", fs, {"L": blocks_l.astype(np.float32), "R": blocks_r.astype(np.float32)},
+                 {"tone": False, "f": None, "dbv": None, "channels": "LR", "input_range": 6, "output_range": None, "fft": n,
+                  "avg": blocks_l.shape[0], "overloaded": False, "block_starts": [i * n for i in range(blocks_l.shape[0])], "phase0": 0.0,
+                  "out_wiring": None, "in_wiring": "balanced", "drive": None, "load_ohms": 0.0})
+
+
+@pytest.mark.parametrize("n", [8192, 32768])
+@pytest.mark.parametrize("avg", [1, 4])
+@pytest.mark.parametrize("fund", ["Strongest peak", "Generator"])
+def test_listening_to_noise_alone_finds_no_signal(n, avg, fund):
+    # silence (Gaussian noise) read by the strongest peak: a noise bin was taken as the tone, THD+N of the noise
+    # worked out against it (+22 to +32 dB) and graded FAIL; now no tone stands clear, every reading against one is a
+    # dash, and nothing is graded
+    fs = 48000
+    rng = np.random.default_rng(100 + n + avg)
+    s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": n, "avg": avg, "fund": fund, "xtalk": "Off"}})
+    r = E.analyse_thd(_listen_raw(1e-6 * rng.standard_normal((avg, n)), 1e-6 * rng.standard_normal((avg, n)), fs, n), s)
+    assert r["fundamentalHz"] is None and r["noSignal"] and r["summary"] == "No signal found"
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["noSignal"] and ch["level"] is not None and ch["rmsWide"] is not None
+        assert all(ch[k] is None for k in ("fundamental", "thd", "thdn", "snr", "sinad", "enob", "gain")) and ch["harmonics"] == []
+    assert E.verdict("thd", r, {"thd": -100.0}) is None
+    assert any(k["level"] == "warn" and k["text"].startswith("No tone stands clear of the noise") for k in r["checks"])
+    from app import headline as H, readings as RD
+    rows = {row[0]: row[1:] for row in RD.readings_rows("thd", r, s["thd"])}
+    assert all(rows[k] == ["— (no signal found)"] * 2 for k in ("Fundamental", "THD", "THD+N", "SNR")) and rows["Level"][0] != "—"
+    assert H.headline("thd", r)["text"] == "No signal found."
+
+
+def test_listening_still_finds_a_tone_30_db_over_the_noise():
+    fs, n = 48000, 8192
+    f = round(1000 * n / fs) * fs / n
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(5)
+    # the tone's peak bin 30 dB over the noise's mean power per bin, both through the same Hann spectrum
+    sigma = 1e-6
+    noise_bin = float(np.mean(M.spectrum(sigma * rng.standard_normal(n), fs, "hann").pwr[10:-10]))
+    unit_bin = float(M.spectrum(np.sin(2 * np.pi * f * t), fs, "hann").pwr.max())
+    a = math.sqrt(noise_bin * 10 ** 3.0 / unit_bin)
+    s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": n, "fund": "Strongest peak", "xtalk": "Off"}})
+    x = a * np.sin(2 * np.pi * f * t) + sigma * rng.standard_normal(n)
+    r = E.analyse_thd(_listen_raw(x[None, :], sigma * rng.standard_normal((1, n)), fs, n), s)
+    assert not r["noSignal"] and r["fundamentalHz"] == pytest.approx(f, abs=1.0)
+    assert r["channels"]["L"]["thdn"] is not None and not r["channels"]["L"].get("noSignal")
+    assert r["channels"]["L"]["fundamental"] == pytest.approx(M.dbv(a / math.sqrt(2)), abs=1.0)
+
+
+@pytest.mark.parametrize("n,avg,trials", [(8192, 1, 1500), (8192, 4, 400)])
+def test_the_strongest_peak_gate_holds_its_false_alarm_rate(n, avg, trials):
+    # noise alone on both inputs: a 'found' tone in at most PEAK_FALSE (0.1 %) of measurements. The count bound is the
+    # binomial's at that rate: over 1500 trials (1.5 expected) 6 or more come once in 200 runs; over 400, 3 or more
+    fs = 48000
+    lo, hi = E.band_of(ST.defaults()["thd"], fs)
+    rng = np.random.default_rng(2024 + avg)
+    found = 0
+    for _ in range(trials):
+        hit = False
+        for _c in "LR":
+            x = rng.standard_normal((avg, n))
+            sp = M.average_spectra(list(x), fs, "hann", "power") if avg > 1 else M.spectrum(x[0], fs, "hann")
+            hit |= E.peak_clear(sp, lo, hi)[0]
+        found += hit
+    assert found <= (5 if trials >= 1000 else 2), found
+
+
 def test_synchronous_averaging_needs_the_tone_on_a_bin(qa):
     with pytest.raises(ST.SettingsError):
         ST.validate_patch(ST.defaults(), {"thd": {"avg": 4, "avgType": "Synchronous", "round": "Off"}})
@@ -1657,3 +1724,50 @@ def test_the_sweeps_noise_and_snr_leave_out_every_harmonic_in_the_band():
     for st in r["steps"]:
         assert st["L"]["thd"] is not None and st["L"]["thd"] > -50, st["L"]["thd"]
         assert abs(st["L"]["snr"] - (st["L"]["fundamental"] - st["L"]["floorLevel"])) < 1.0, (st["f"], st["L"]["snr"])
+
+
+def test_the_sweeps_snr_reads_nothing_where_every_harmonic_leaves_the_leakage_no_bins_to_fit():
+    """A clean device (steady noise, no clipping) at a low tone through Kaiser 5, 7 or Bartlett: with every harmonic to
+    the band's top sought, their lobes left the bin-centred tone's leakage model 0 to 3 bins to fit to (leakage_misfit
+    None), it was taken off unfitted and trusted whatever its size, and the SNR read 51 to 65 dB for a true 106, the
+    Noise view's noise rising with the level. An unfitted model is now taken as unchecked: the SNR reads a dash (or
+    the truth), never such a figure."""
+    for win in ("Kaiser 5", "Kaiser 7", "Bartlett"):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_noise=2e-5)
+        q = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=48000)
+        q.connect()
+        q.arm(0.0, output="balanced")
+        s = cfg(tvf={"level": -5.0, "pts": "Custom", "list": "41, 52.7", "settle": None, "range": 24, "fft": 8192, "win": win},
+                analyzer={"rate": 48000})
+        raw, r = run(q, "tvf", s)
+        for st in r["steps"]:
+            x = st["L"]
+            truth = x["fundamental"] - x["floorLevel"]
+            assert x["snr"] is None or abs(x["snr"] - truth) < 3.0, (win, st["f"], x["snr"], truth)
+            assert x["noise"] is None or abs(x["fundamental"] + x["noise"] - x["floorLevel"]) < 3.0, (win, st["f"], x["noise"])
+    # the model itself: fitted to no bins, a bin-centred tone's leakage reads nothing rather than a figure
+    fs, n = 48000, 8192
+    f0 = 9 * fs / n
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(3)
+    x = 1.0 * math.sqrt(2) * np.sin(2 * math.pi * f0 * t + 0.7) + 2e-5 * rng.standard_normal(n)
+    sp = M.spectrum(x, fs, "kaiser5")
+    a = M.analyse_tone_spectrum(sp, f0, 20.0, 20000.0, "none", None, 20000.0)
+    assert a.leakage_misfit is None
+    assert not math.isfinite(a.snr_db) and a.leakage_over, a.snr_db
+
+
+def test_thd_states_how_far_it_counts_and_what_lies_past_the_table():
+    # the window stated THD's count by rules of its own (H2 to H19 under H10, H2 to H99 or H23 under Band): the engine
+    # gives its own, and under Band, where a low tone's THD runs past the table's H20, what it counted up there
+    f0 = round(100 / (48000 / 32768)) * 48000 / 32768                   # 99.6 Hz, the tone as played
+    q = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(150 * f0, 0.01)]), settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    raw, r = run(q, "thd", cfg(thd={"level": 0.0, "fft": 32768, "harm": "Band", "freq": 100}))
+    L = r["channels"]["L"]
+    assert L["thdTop"] == 200 and L["thd"] == pytest.approx(-40.0, abs=0.2)
+    assert L["thdAboveListed"] == pytest.approx(-40.0, abs=0.2)
+    assert all(h["dbc"] is None for h in L["harmonics"])                 # the table's H2 to H20 hold none of it
+    r10 = E.analyse_thd(raw, ST.validate_patch(cfg(thd={"level": 0.0, "fft": 32768, "harm": "Band", "freq": 100}), {"thd": {"harm": "H10"}}))
+    assert r10["channels"]["L"]["thdTop"] == 10 and r10["channels"]["L"]["thdAboveListed"] is None

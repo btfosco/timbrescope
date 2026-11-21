@@ -516,7 +516,12 @@
         + `<em>H${x.n}</em></div>`;
       bars = `<div class="harm-bars" role="img" aria-label="Harmonics as bars, dB against the tone"><div class="hb-plot">${grid2.join('')}<div class="hb-cols">${shownBars.map(col).join('')}</div></div><div class="hb-unit muted">dBc ${QA.infoBtn('harm_bars', 'About the bars')}</div></div>`;
     }
-    return `<div class="card-head"><b>Harmonics</b>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${rows[rows.length - 1].n} · ${seen} above the noise · level against the tone, and phase against it${QA.atInputsOf(page)}</span></div>`
+    // THD counting past the table's last row (Band, a low tone): how far, and what it counted up there, so the THD tile's figure
+    // can be told where it comes from when the table shows none of it
+    const lastN = rows[rows.length - 1].n, thdTop = Math.max.apply(null, ['L', 'R'].map((c) => (res.channels[c] && isFinite(res.channels[c].thdTop) ? +res.channels[c].thdTop : 0)));
+    const aboveOf = (c) => (res.channels[c] && okv(res.channels[c].thdAboveListed) ? m(res.channels[c].thdAboveListed, 1) + ' dBc together' : 'below the noise');
+    const pastTable = thdTop > lastN ? ' · THD counts to H' + thdTop + ', H' + (lastN + 1) + ' and up' + (['L', 'R'].some((c) => res.channels[c] && okv(res.channels[c].thdAboveListed)) ? ': L ' + aboveOf('L') + ', R ' + aboveOf('R') : ' below the noise') : '';
+    return `<div class="card-head"><b>Harmonics</b>${QA.infoBtn('harm_table', 'About the harmonics table')}<span class="muted num" style="font-size: 12px">H2 to H${lastN} · ${seen} above the noise${esc(pastTable)} · level against the tone, and phase against it${QA.atInputsOf(page)}</span></div>`
       + bars
       + `<div class="table-scroll"><div class="table-head num" style="${grid}">${QA.sortHead('harm', [['n', 'Order'], ['', 'Frequency'], ['dbcL', 'L level', cl], ['', 'L dBV', cl], ['phL', 'L phase', cl], ['dbcR', 'R level', cr], ['', 'R dBV', cr], ['phR', 'R phase', cr]].concat(sim ? [['sim', 'Simulated', 'color: var(--ov3)']] : []), 'n', 1)}</div>${body}</div>`;
   }

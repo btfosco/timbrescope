@@ -1111,13 +1111,14 @@ def _num(v: float, unit: str, tolerance: bool = False) -> str:
 
 
 def _by_at_least(verdict: dict) -> bool:
-    """Whether a verdict's margin is only a lower bound: the worse channel's value is only what its reading is at least
-    (the verdict's lowerBound: an IMD sweep's worst given where some steps' TD+N isn't), so it fails by at least that."""
+    """Whether a failed verdict's margin is only a lower bound: any graded channel's value is only what its reading is
+    at least (the verdict's lowerBound: an IMD sweep's worst given where some steps' TD+N isn't), so that channel may be
+    worse than the worst figure given (L known at −50 dB, R at least −55 dB: R's may be over L's), and it fails by at
+    least that."""
     vals, least = verdict.get("values") or {}, verdict.get("lowerBound") or {}
-    if not vals or not least or verdict.get("atLeast"):
+    if not vals or not least or verdict.get("atLeast") or verdict.get("pass"):
         return False
-    worst = max(float(x) for x in vals.values())
-    return any(least.get(c) for c, x in vals.items() if float(x) == worst)
+    return any(least.get(c) for c in vals)
 
 
 def _shown_num(v: float, unit: str, tolerance: bool = False, shown: Optional[list] = None, at_least: bool = False) -> str:

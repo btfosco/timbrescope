@@ -942,7 +942,7 @@
       if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';
       if (S.show === 'THD, normalised') return c + ' THD ' + dv(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? dv(o.thdNorm, 1) : '—')
         + (o.thdNormSweep !== undefined && (ok(o.thdNormSweep) ? !ok(o.thdNorm) || Math.abs(o.thdNorm - o.thdNormSweep) > 0.05 : ok(o.thdNorm)) ? ', over the whole sweep ' + (ok(o.thdNormSweep) ? dv(o.thdNormSweep, 1) : '—') : '');
-      return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') + (ok(o.h6p) ? ', H6+ ' + dv(o.h6p, 1) : '') + (ok(o.noise) ? ', noise ' + dv(o.noise, 1) : '') : 'no harmonic in the band');
+      return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') + (ok(o.h6p) ? ', H6 to H10 ' + dv(o.h6p, 1) : '') + (ok(o.noise) ? ', noise ' + dv(o.noise, 1) : '') : 'no harmonic in the band');
     };
     M.cursor = (t) => {
       if (!rows.length) return null;
@@ -1127,7 +1127,7 @@
       M.title = 'The speed’s departure';
       M.hint = '% against time: weighted (solid), unweighted (faint)';
     }
-    M.chip = (res.plays ? 'The analyzer’s own ' : 'Heard: ') + m(res.carrier, 0) + ' Hz · input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV' + (res.overloaded ? ' · the input clipped' : '');
+    M.chip = (res.plays ? 'The analyzer’s own ' : 'Heard: ') + m(res.carrier, 0) + ' Hz · input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV' + (res.overloaded ? ' · the input clipped' : '') + (res.stopped ? ' · stopped early' : '');
     return M;
   }
 
@@ -1917,6 +1917,7 @@
           if (!ok(h.dbc)) return { c, t: ok(h.floorDbc) ? 'below the noise here, about ' + m(h.floorDbc, 1) + ' dBc' : 'not measured' };
           let tot = 0;
           hs.forEach((x) => { if (x.n <= topH && ok(x.dbc)) tot += Math.pow(10, x.dbc / 10); });
+          if (ok(C[c].thdAboveListed)) tot += Math.pow(10, C[c].thdAboveListed / 10);    // what THD counted past the table (Band, a low tone)
           const share = n <= topH && tot > 0 ? Math.round(100 * Math.pow(10, h.dbc / 10) / tot) : null;
           sub = QA.hz(h.hz);
           return { c, t: m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc) + ' · ' + lvl(h.dbv) + (share !== null ? ' · ' + share + ' % of THD' : '') };

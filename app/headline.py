@@ -31,6 +31,10 @@ GOOD = {
           "A cassette deck is good under 0.1 %, a reel-to-reel under 0.05 %. A test record's own centre hole and warps add a few hundredths.",
 }
 ORDINAL = {2: "second", 3: "third", 4: "fourth", 5: "fifth"}
+# a run whose input clipped: its figures are the analyzer's clipped input, not the device (a clipped sine reads less level
+# and power than it had, and distortion the device needn't have), so none of them is given as the device's
+CLIPPED = ("The analyzer’s input clipped: these readings are the analyzer’s, not the device’s. "
+           "Choose a higher input range (or Auto) and measure again.")
 
 
 def _pct(db: float) -> str:
@@ -46,6 +50,8 @@ def _both(vals, fmt) -> str:
 
 
 def _thd(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
+    if r.get("overloaded") is True:
+        return CLIPPED
     # only the channels the generator played into: the other input holds noise, its THD+N and polarity no reading
     played = (r.get("tone") or {}).get("channels") or "LR"
     named = {k: c for k, c in (r.get("channels") or {}).items() if k in played and c and c.get("thdn") is not None}
@@ -95,6 +101,8 @@ def _thd(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
 
 
 def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
+    if r.get("overloaded") is True:
+        return CLIPPED
     ch = [c for c in (r.get("channels") or {}).values() if c and c.get("rms") is not None]
     if not ch:
         return r.get("summary") or ""

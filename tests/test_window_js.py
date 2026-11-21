@@ -3164,3 +3164,125 @@ def test_npr_a_lone_line_is_called_a_line_in_every_notch_tile(app):
     sweep = dict(got, results=dict(res, mode="Sweep", steps=[dict(step, dbv=-10.0), dict(step, dbv=0.0)]))
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(sweep) + "; return QA.tiles('imd');")))
     assert t.count("a line in a notch") == 4 and "a hum line in a notch" not in t, t[t.find("Worst IMD"):][:400]
+
+
+def test_the_thdn_tile_names_a_notch_widened_past_the_one_stated(app):
+    """Audit tones2-6: a tone between bins read by Window had THD+N's notch widened (±189 Hz at 1 kHz) while nothing
+    beside the figure said so. The tile's foot names the notch where it is wider than stated, and only then."""
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.set(analyzer={"settle": 0.1}, thd={"fft": 8192, "xtalk": "Off"})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    res = thd["results"]
+    assert res["notchNominalHz"] is not None and res["channels"]["L"]["notchHz"] == pytest.approx(res["notchNominalHz"], abs=0.01)
+    wide = json.loads(json.dumps(thd))
+    wide["results"]["channels"]["L"]["notchHz"] = 86.4
+    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; var a = QA.tiles('thd'); QA.S.results.thd = "
+            + json.dumps(wide) + "; return [a, QA.tiles('thd')];")
+    assert "notch ±" not in t[0] and "notch ±86.4 Hz" in t[1]
+
+
+# -- how far THD counts: the engine's own count, in every hint, tile and table ----------------------------------------------
+def _hints(html_):
+    """Panels HTML -> {row label: (hint text, its class)}."""
+    import html as H
+    out = {}
+    for r in re.split(r'<div class="row"', html_)[1:]:
+        lab = re.search(r'<div class="row-label[^"]*"><span>(.*?)</span>', r)
+        h = re.search(r'<div class="hint ([^"]*)">(.*?)</div>', r, re.S)
+        if lab and h:
+            out[re.sub(r"<[^>]+>", "", H.unescape(lab.group(1))).strip()] = (H.unescape(h.group(2)), h.group(1).strip())
+    return out
+
+
+def _foot(tiles, name):
+    import html as H
+    t = re.search(r'data-tile="' + name + r'".*?<div class="tfoot">(.*?)</div>', tiles, re.S)
+    return H.unescape(re.sub(r"<[^>]+>", "", t.group(1))) if t else None
+
+
+def test_the_frequency_hint_states_the_harmonics_thd_counts_by_the_engine_s_rule(app):
+    c, ctl, tmp = app
+    c.new_project("Counts", dut="device")
+    c.set(thd={"fft": 32768})
+    h = _hints(run(tmp, c, ctl, "return QA.panels('thd');"))
+    fq = next(v for k, v in h.items() if k.startswith("Frequency"))
+    hc = next(v for k, v in h.items() if k.startswith("Harmonics counted"))
+    assert "THD counts H2 to H10." in fq[0] and fq[1] == ""           # at the defaults, H10 (it said H2 to H19)
+    assert hc[0].startswith("H2 to H10,")
+    # 96 kHz, a 15 kHz tone: played off the short-period bin, and H2 at 30 kHz is within 0.45 x the rate
+    c.set(analyzer={"rate": 96000})
+    c.set(thd={"freq": 15000})
+    h = _hints(run(tmp, c, ctl, "QA.S.server.analyzer.rate = 96000; return QA.panels('thd');"))
+    fq = next(v for k, v in h.items() if k.startswith("Frequency"))
+    assert "Plays 14997.07 Hz" in fq[0] and "THD counts H2 only." in fq[0] and fq[1] == "", fq
+
+
+def test_under_band_a_low_tone_s_count_is_the_engine_s_and_the_table_says_what_lies_past_h20(tmp_path):
+    from qa403.fake import FakeAnalyzer
+    f0 = round(100 / (48000 / 32768)) * 48000 / 32768                   # 99.6 Hz as played; a 10 mV line at H150
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    ctl.fake_factory = lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(150 * f0, 0.01)])
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        c = Client(api_file=tmp_path / "api.json")
+        c.new_project("Band", dut="device", device="A device")
+        c.connect(demo=True)
+        c.set(analyzer={"settle": 0.1})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+        c.set(thd={"fft": 32768, "harm": "Band", "freq": 100, "level": 0.0})
+        c.run("thd", wait=True)
+        res = c.results("thd")
+        assert res["results"]["channels"]["L"]["thd"] == pytest.approx(-40.0, abs=0.2)
+        out = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(res)
+                  + "; return { tiles: QA.tiles('thd'), panels: QA.panels('thd'), table: QA.pages.harmonics('thd') };")
+        assert _foot(out["tiles"], "thd").startswith("H2 to H200")                       # it said H2 to H99
+        hc = next(v for k, v in _hints(out["panels"]).items() if k.startswith("Harmonics counted"))
+        assert "H2 to H200 here" in hc[0]                                                  # it said H23
+        head = re.sub(r"<[^>]+>", " ", out["table"].split("</div>")[0]).replace("−", "-")
+        assert "THD counts to H200" in head and "H21 and up" in head
+        assert re.search(r"L -(39\.[89]|40\.[012]) dBc together", head), head
+    finally:
+        ctl.shutdown()
+        srv.stop()
+
+
+def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_the_device_s(tmp_path):
+    """window2-8: a linear 12 dB device at Level & distortion's defaults (0 dBV, input +6 dBV) into 8 Ω clipped the
+    analyzer's input, and the tiles gave THD 21.5 %, THD+N 21.6 %, Level 8.437 dBV, Output power 872.2 mW and Gain
+    +8.240 dB as the device's, graded FAIL (it puts out 3.98 V, 1.98 W, no distortion, 12.0 dB of gain). The distortion
+    tiles are a dash that says the input clipped; the level, power and gain only what they were at least ('>'); no
+    verdict; the headline says so."""
+    from qa403.fake import FakeAnalyzer
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                     fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0))
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    try:
+        c.new_project("Clips", dut="device", device="A device", load=8, loadWatts=50)
+        c.connect(demo=True)
+        c.set(analyzer={"settle": 0.1}, limits={"on": True})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run("thd", wait=True)
+        res = c.results("thd")
+        assert res["results"]["overloaded"] is True and res["verdict"] is None
+        assert res["headline"]["text"].startswith("The analyzer’s input clipped")
+        ans = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(res) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
+        assert "FAIL" not in ans and "PASS" not in ans
+        tiles = {}
+        for t in re.split(r'<div class="tile[^"]*" data-tile=', ans)[1:]:
+            title = re.search(r'<div class="tile-head"><span>(.*?)</span>', t).group(1)
+            tiles.setdefault(title, [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r)).replace("&gt;", ">").strip()
+                                     for r in re.findall(r'<div class="trow[^"]*">(.*?)</div>', t, re.S)])
+        for name in ("THD", "THD+N", "THD+N is made of", "SNR", "SINAD and ENOB", "Residual levels"):
+            assert tiles[name] == ["L — the input clipped", "R — the input clipped"], (name, tiles[name])
+        for name in ("Level", "Output power", "Gain and phase"):
+            assert all(r[2] == ">" and "at least: the input clipped" in r for r in tiles[name]), (name, tiles[name])
+        assert tiles["Level"][0].startswith("L >8.4") and tiles["Output power"][0].startswith("L >872.") and tiles["Gain and phase"][0].startswith("L >+8.2")
+        assert "%" not in " ".join(tiles["THD"] + tiles["THD+N"])
+    finally:
+        ctl.shutdown()
+        srv.stop()

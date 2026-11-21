@@ -736,7 +736,7 @@ first message that goes with it (… stands for what is filled in when it is sai
 | `bad_views` | 400 | views is "shown", "all", a list of views, or …. |
 | `builtin_recipe` | 409 | A built-in recipe can't be changed: copy it, and change the copy. |
 | `busy` | 409 | A measurement is running (job …): wait for it or cancel it before you …. |
-| `cannot_undo` | 409 | That change can't be … as things stand: … |
+| `cannot_undo` | 409 | … The step is kept: try again when it ends. |
 | `capture_only` | 409 | 384 kHz is capture only: … plays a signal, so it can't run at this |
 | `confirm_name` | 400 | To delete the project and everything in it, send its name as |
 | `demo` | 409 | The simulated analyzer has no clock to relock: nothing to measure. |

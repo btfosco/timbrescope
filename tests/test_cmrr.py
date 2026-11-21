@@ -186,6 +186,40 @@ def test_a_mark_bound_from_a_counted_reading_is_rounded_down(monkeypatch):
     assert row[1].startswith("more than 110 dB (a bound")                         # whole dB, rounded down (outward)
 
 
+def _near_floor_run(monkeypatch, near):
+    """A common-mode pass whose readings are exact: 'near' maps tone to its common-mode power (the differential tone 1,
+    every floor 1e-13, -130 dB); the other tones read 1e-16, uncounted."""
+    F = [316.4, 632.8, 1259.8, 2519.5]
+    table = {(1, f): (1.0, 1e-14) for f in F}
+    table.update({(2, f): (near.get(f, 1e-16), 1e-13) for f in F})
+    monkeypatch.setattr(CM, "_tone", lambda x, f, fs: table[(int(round(float(x[0]))), f)])
+    arr = lambda k: np.full((len(F), 32768), float(k), dtype=np.float32)
+    raw = E.Raw("cmrr", 48000, {"L1": arr(1), "L2": arr(2)},
+                {"channels": "L", "dbv": 0.0, "steps": [{"f": f, "dbv": 0.0, "range1": 0, "range2": 0, "overloaded": False} for f in F],
+                 "out_wiring": "unbalanced", "in_wiring": "balanced", "cm_drive_db": 0.0, "load_ohms": 0.0, "moved": [],
+                 "method": "Balanced source", "passes": 2, "retaken": [], "missing": []})
+    return CM.analyse(raw, ST.defaults())
+
+
+def test_the_lowest_near_the_floor_is_a_bound_at_its_lower_edge(monkeypatch):
+    """channels2-16 (the mirror of Crosstalk's worst): the lowest counted rejection 12 dB over its floor is the truth
+    less the largest noise excursion of the tones read; printed to the reading and the tone it fell at, it said more
+    than it knows. It is 'more than' the reading's lower 99.9 % edge, whole dB rounded down, at no one tone."""
+    from app import xtalk as XT
+    r = _near_floor_run(monkeypatch, {1259.8: 10 ** (-118.0 / 10)})
+    w = r["channels"]["L"]["worst"]
+    q = XT._need(XT.floor_bins(1259.8, 48000, 32768), 1)
+    edge = math.floor(-10 * math.log10((math.sqrt(10 ** (-118.0 / 10)) + math.sqrt(q * 1e-13)) ** 2))
+    assert w["bound"] and w["nearFloor"] and w["db"] == edge and w["reading"] == pytest.approx(118.0, abs=0.01)
+    assert f"L more than {edge} dB (near the floor: one reading, within about ±2 dB)" in r["summary"], r["summary"]
+    row = [x for x in readings_rows("cmrr", r) if x[0] == "CMRR, lowest"][0]
+    assert row[1] == f"more than {edge} dB (near the floor: one reading, within about ±2 dB)"
+    # well over its floor (26 dB) the lowest stays a figure at its tone
+    r = _near_floor_run(monkeypatch, {1259.8: 10 ** (-104.0 / 10)})
+    w = r["channels"]["L"]["worst"]
+    assert not w["bound"] and w["db"] == pytest.approx(104.0, abs=0.01) and w["hz"] == 1259.8
+
+
 def test_the_summary_names_each_input():
     """channels-11: 'CMRR, lowest: 110.6 dB at 10 kHz / 110.1 dB at 10 kHz' named neither input."""
     raw, r2, asked, s = run(cmrr_db=80.0)

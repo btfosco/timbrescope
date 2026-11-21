@@ -4438,3 +4438,103 @@ def test_a_restart_of_live_starts_the_peak_hold_again(tmp_path):
         c.live_stop()
     finally:
         c.shutdown()
+
+
+@pytest.mark.parametrize("win", ["Hann", "Rectangle"])
+def test_live_and_kept_read_a_tone_off_the_bins_as_a_run_does_through_any_window(tmp_path, win):
+    """tones2-7: live with Round to the FFT Off read the tone by Window whatever 'Read the tone by' said: Rectangle read
+    THD+N -36.6 dB for -82.9 with no warning, and Keep stored it so. Live and its kept run resample it as a run does."""
+    from qa403.fake import FakeAnalyzer
+    fac = lambda: FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"}, realtime=False, distortion=(2e-4, 1e-4))  # noqa: E731
+    c = _on_loopback(tmp_path, factory=fac)
+    try:
+        c.patch_settings({"thd": {"fft": 32768, "freq": 1000.3, "round": "Off", "level": -6.0, "range": 6, "avg": 1,
+                                  "xtalk": "Off", "win": win}})
+        assert c.settings["thd"]["fit"] == "Resample"
+        ran = finish(c, c.run("thd"))
+        assert ran["state"] == "done"
+        run_ = c.results("thd")["results"]
+        c.live_start("thd")
+        live = _live_thd(c, 2, 60)
+        kept = c.live_keep()
+        c.live_stop()
+        stored = c.results("thd")["results"]
+        assert kept["id"] and stored["fit"]["how"] == "Resampled"
+        for res in (live, stored):
+            L = res["channels"]["L"]
+            assert res["fit"]["how"] == "Resampled"
+            assert L["thdn"] is not None and abs(L["thdn"] - run_["channels"]["L"]["thdn"]) < 0.3, (L["thdn"], run_["channels"]["L"]["thdn"])
+            assert L["density"]["at"]["1000"] is not None and L["density"]["at"]["1000"] < 25.0, L["density"]["at"]
+    finally:
+        c.shutdown()
+
+
+def test_a_level_and_distortion_or_noise_run_whose_input_clipped_has_no_verdict_and_never_passes_a_recipe_step(tmp_path):
+    """window2-8: a 12 dB device at Level & distortion's defaults clipped the analyzer's input, and the run was graded FAIL
+    on the analyzer's clipped THD+N as though it were the device's. A clipped reading is not the device's: no verdict,
+    wherever it is shown, and a recipe step on it is never counted as passed (nor failed)."""
+    from qa403.fake import FakeAnalyzer
+    ctl = Controller(Store(tmp_path), demo=True, fake_realtime=False,
+                     fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
+    try:
+        ctl.new_project("Clips")
+        ctl.patch_settings(QUICK)
+        ctl.connect()
+        confirm(ctl)
+        ctl.patch_settings({"limits": {"on": True, "thd": 0.0, "noise": 100.0},
+                            "thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}})   # 20 dB of gain into +6 dBV: clips
+        finish(ctl, ctl.run("thd"))
+        r = ctl.results("thd")
+        assert r["results"]["overloaded"] is True and r["verdict"] is None, r["verdict"]
+        assert ctl.runs()[-1].get("verdict") is None
+        rid = ctl.save_recipe({"name": "Clipped step", "steps": [
+            {"meas": "thd", "name": "Distortion", "settings": {"thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}}}]}, None, "replace")["id"]
+        confirm(ctl)
+        j = finish(ctl, ctl.run_recipe(rid, show=False))
+        run = ctl.recipe_runs()[-1]
+        assert [s.get("pass") for s in run["steps"]] == [None], run["steps"]
+        assert run.get("passed", 0) == 0 and run.get("failed", 0) == 0, run
+        assert all(x.get("verdict") is None for x in j["results"]), j["results"]
+    finally:
+        ctl.shutdown()
+
+
+@pytest.mark.parametrize("first, why", [
+    ({"thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}}, "the analyzer's input clipped"),
+    ({"thd": {"wave": "Off: listen only", "fund": "Strongest peak", "range": 0, "fft": 8192, "xtalk": "Off"}}, "no signal was found")])
+def test_a_step_that_stops_on_a_fail_stops_where_it_couldnt_be_graded(tmp_path, first, why):
+    """A Level & distortion run that clipped the analyzer's input, or found no signal, has no verdict (its figures are
+    not the device's). Graded FAIL before, it stopped a recipe whose step says stop; with no verdict the stop never
+    fired, and the recipe went on to play the louder steps after it. It stops, and says why; a step that carries on
+    still carries on."""
+    from qa403.fake import FakeAnalyzer
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
+    try:
+        c.new_project("Clip")
+        c.patch_settings({"analyzer": {"settle": 0.1}})
+        c.connect()
+
+        def run(name, on_fail):
+            step = {"meas": "thd", "name": "First", "settings": first, "limit": -40}
+            if on_fail:
+                step["onFail"] = on_fail
+            rid = c.save_recipe({"name": name, "steps": [step, {"meas": "thd", "name": "Louder", "settings": {
+                "thd": {"range": 24, "level": 0.0, "fft": 8192, "xtalk": "Off"}}}]})["id"]
+            c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
+            j = c.run_recipe(rid, show=False)
+            for _ in range(20):
+                j = c.wait_job(j["id"], 120)
+                if j["state"] != "waiting":
+                    break
+                c.continue_job(j["id"], by="the test")
+            assert j["state"] == "done", j.get("error")
+            return j
+        j = run("Stops", "stop")
+        assert [r["name"] for r in j["results"]] == ["First"] and j["results"][0]["verdict"] is None
+        assert j["recipe"]["note"] == (f"Stopped after step 1, First: {why}, so it couldn't be graded, and the recipe says "
+                                       "to stop at a step that fails.")
+        j = run("Carries on", None)
+        assert [r["name"] for r in j["results"]] == ["First", "Louder"] and j["results"][0]["verdict"] is None
+    finally:
+        c.shutdown()

@@ -906,7 +906,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("POST", r"/api/v1/setup/export", "Write the open project's setup to a file: {path}.")
     def post_setup_export(self):
-        self._json(200, self.ctl.export_setup(str(self._body().get("path", ""))))
+        self._json(200, self.ctl.export_setup(str(self._body().get("path") or "")))
 
     @route("GET", r"/api/v1/templates", "The saved templates: [{name, from, made}].")
     def get_templates(self):
@@ -922,7 +922,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("POST", r"/api/v1/project/export", "Write the open project, runs and all, to a zip: {path}.")
     def post_project_export(self):
-        self._json(200, self.ctl.export_project(str(self._body().get("path", ""))))
+        self._json(200, self.ctl.export_project(str(self._body().get("path") or "")))
 
     @route("POST", r"/api/v1/projects/import", "Unpack a project zip into the projects folder (or {folder}) and open it: {path, folder?}.")
     def post_projects_import(self):

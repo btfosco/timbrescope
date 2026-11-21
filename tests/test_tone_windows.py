@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from app import engine as E
+from app import readings
 from app import settings as ST
 from qa403 import QA403
 from qa403 import measure as M
@@ -402,3 +403,74 @@ def test_the_leakage_check_names_the_channel_whose_reading_it_took_away():
     assert C["L"]["leakageOver"] and C["L"]["snr"] is None and not C["R"]["leakageOver"]
     text = [c["text"] for c in r["checks"] if c["text"].startswith("The tone's leakage through Hann")]
     assert len(text) == 1 and "so the left input's SNR read nothing" in text[0]
+
+
+def _outside_raw(fft, f0, v_rms, harmonics=(), lines=(), floor_dbv=-116.7, seed=3):
+    """An outside tone (listen only) of v_rms at f0 with harmonics [(order, dBc)] and lines [(Hz, V rms, phase)], white
+    noise at floor_dbv over 20 Hz to 20 kHz, the same signal on both inputs, each with its own noise."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(fft) / FS
+    x = v_rms * math.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3)
+    for h, dbc in harmonics:
+        x = x + v_rms * 10 ** (dbc / 20) * math.sqrt(2) * np.sin(2 * np.pi * h * f0 * t + 0.3 * h + 0.5)
+    for f, v, ph in lines:
+        x = x + v * math.sqrt(2) * np.sin(2 * np.pi * f * t + ph)
+    sd = 10 ** (floor_dbv / 20) * math.sqrt((FS / 2) / 19980.0)
+    L, R = ((x + rng.normal(0.0, sd, fft))[None, :].astype(np.float32) for _ in range(2))
+    meta = {"tone": False, "f": None, "dbv": None, "channels": None, "fft": fft, "avg": 1, "out_wiring": "balanced",
+            "in_wiring": "balanced", "exact": False, "drive": None, "load_ohms": 0.0, "ext_db": [0.0, 0.0], "input_range": 6,
+            "output_range": None, "overloaded": False, "block_starts": [0]}
+    return E.Raw("thd", FS, {"L": L, "R": R}, meta)
+
+
+@pytest.mark.parametrize("fft", [32768, 131072])
+@pytest.mark.parametrize("win", ["Hann", "Blackman-Harris", "Kaiser 14"])
+def test_a_notch_widened_for_a_tone_between_bins_is_named_with_thdn(win, fft):
+    """A 1000.3 Hz tone read by Window, with sidebands at -60 dBc each side (THD+N truly -57.0 dB): the notch was
+    widened to a quarter octave (±189 Hz) whenever the model's DC bin stood over the floor, and wherever the leakage
+    does stand ten times over the noise, while the result said '±10 Hz (QA40x)'. THD+N read -117 dB, the sidebands
+    inside. Now the notch is widened only over the run of bins either side of the tone, and wherever it is wider than
+    stated, its width is in the channel (notchHz) and a check says what it leaves out."""
+    s = cfg(thd={"wave": "Off: listen only", "fft": fft, "fund": "Strongest peak", "fit": "Window", "xtalk": "Off", "win": win})
+    for lvl in (0.0, -20.0, -40.0):
+        v = 10 ** (lvl / 20)
+        truth = 10 * math.log10(2e-6 + 10 ** (-11.67) / v ** 2)
+        for off in (60.0, 120.0):
+            raw = _outside_raw(fft, 1000.3, v, lines=[(1000.3 - off, 1e-3 * v, 1.0), (1000.3 + off, 1e-3 * v, 2.0)])
+            r = E.analyse_thd(raw, s)
+            L = r["channels"]["L"]
+            assert L["notchHz"] is not None and r["notchNominalHz"] == pytest.approx(E.notch_hz(FS, fft, ST.WINDOW_KEYS[win]), abs=1e-3)
+            said = [c["text"] for c in r["checks"] if "so THD+N's notch was widened to there" in c["text"]]
+            if L["thdn"] is None:
+                continue
+            if abs(L["thdn"] - truth) <= 0.2:
+                continue
+            assert L["notchHz"] >= off - 1, (lvl, off, L["notchHz"], L["thdn"])
+            assert len(said) == 1 and f"±{L['notchHz']:.3g} Hz" in said[0] and "Read the tone by Resample keeps it at" in said[0]
+            row = [x for x in readings.readings_rows("thd", r, s["thd"]) if x[0] == "THD+N notch, either side"]
+            assert row and row[0][1] == f"{L['notchHz']:.1f} Hz"
+            if L["notchHz"] <= r["notchNominalHz"] * 1.001:
+                assert not said
+
+
+@pytest.mark.parametrize("fft", [8192, 32768, 131072])
+def test_window_reads_the_harmonics_skirts_as_distortion_and_the_fundamental_off_the_bin(fft):
+    """A 1003.7 Hz tone from outside with H2 -20 and H3 -26 dBc, noise -116.7 dBV (SNR 110.7 dB), read by Window
+    through Hann: each harmonic between bins left its own skirt, read as noise (SNR 53 dB, the noise -59 dBV, no word),
+    and the fundamental was the bin's centre (1001.953 Hz at 8k, the harmonics at 2003.9 and 3005.9 Hz). The skirts
+    are taken off as the fundamental's leakage is (or SNR reads nothing and the check says why), and the frequency is
+    the model's refined one (within the fit's own scatter, 0.005 bin)."""
+    raw = _outside_raw(fft, 1003.7, 0.5, harmonics=[(2, -20.0), (3, -26.0)])
+    s = cfg(thd={"wave": "Off: listen only", "fft": fft, "fund": "Strongest peak", "fit": "Window", "xtalk": "Off", "win": "Hann"})
+    r = E.analyse_thd(raw, s)
+    L = r["channels"]["L"]
+    tol = max(0.01, 0.005 * FS / fft)
+    assert r["fundamentalHz"] == pytest.approx(1003.7, abs=tol)
+    hz = {h["n"]: h["hz"] for h in L["harmonics"]}
+    assert hz[2] == pytest.approx(2007.4, abs=2 * tol) and hz[3] == pytest.approx(3011.1, abs=3 * tol)
+    if L["snr"] is not None:
+        assert L["snr"] == pytest.approx(110.7, abs=1.0)
+    else:
+        assert L["leakageOver"]
+        assert any(c["text"].startswith("The tone's leakage through Hann") and "SNR read nothing" in c["text"] for c in r["checks"])
+    assert L["thdn"] == pytest.approx(-19.03, abs=0.05)

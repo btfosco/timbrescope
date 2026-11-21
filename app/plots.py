@@ -949,17 +949,24 @@ def _pct(p: float) -> str:
 
 
 def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str], theme: str,
-                  main: Optional[dict] = None) -> list:
+                  main: Optional[dict] = None, own: Optional[tuple] = None) -> list:
     """Earlier runs laid on the graph just drawn: [(label, results)], at most four. Each is drawn off-screen as the
     run itself would be (a level sweep against the main run's x quantity: main, the main run's results), converted
     into the main graph's units (mV onto µV, minutes onto seconds, % onto ppm) and its lines copied over in the
     overlay's own colour and dashes (the left channel the stronger line). A run whose axes can't be put in the main's
     (another kind of run, another x quantity, a view with no lines) is left out. The axes stay the main run's: a run
     none of which falls across them, or most of which (where it falls across them) is above or below them, can't be
-    read there and is left out too; one partly outside is drawn, cut at the edges, and said to be.
+    read there and is left out too; one partly outside is drawn, cut at the edges, and said to be. own: the main run's
+    scales as drawn before a zoom, (xlim, ylim): a run is then judged against the span of both, so a zoom in cuts an
+    overlay no more than it cuts the main run (drawn, and not said to be cut), and a zoom out can hold one the main
+    run's own scales cut; any of it within the zoom is still needed, and the shares said are those within the zoom.
     Returns [(label, drawn, why)]: why says what kept a run off, or, drawn, that it is cut at the edges (else empty)."""
     cols = OVERLAY_COLOURS.get(theme, OVERLAY_COLOURS["light"])
     xl, yl = ax.get_xlim(), ax.get_ylim()
+    jx, jy = xl, yl                                    # the span judged: the zoom's and the main run's own scales'
+    if own is not None:
+        jx = (min(min(xl), min(own[0])), max(max(xl), max(own[0])))
+        jy = (min(min(yl), min(own[1])), max(max(yl), max(own[1])))
     s2 = settings
     if m == "tvl" and main is not None:
         xm = "gen" if view == "output" else tvl_axis(main, (settings.get("tvl") or {}).get("xAxis"))
@@ -981,7 +988,7 @@ def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str
             if ky is None or ax2.get_yscale() != ax.get_yscale():
                 out.append((label, False, f"in {ax2.get_ylabel() or 'no unit'} where this graph is in {ax.get_ylabel() or 'no unit'}"))
                 continue
-            first, mine, n_in, n_across, n_all = True, [], 0, 0, 0
+            first, mine, n_in, n_all, j_in, j_across = True, [], 0, 0, 0, 0
             for ln in ax2.lines:
                 lab = str(ln.get_label() or "")
                 if lab.startswith("_") or lab == "stimulus, scaled":
@@ -1000,18 +1007,21 @@ def draw_overlays(ax, m: str, overlays: list, settings: dict, view: Optional[str
                     xs, ys = x * kx, y * ky
                     fin = np.isfinite(xs) & np.isfinite(ys)
                     across = fin & (xs >= min(xl)) & (xs <= max(xl))
-                    n_all, n_across = n_all + int(fin.sum()), n_across + int(across.sum())
+                    n_all += int(fin.sum())
                     n_in += int((across & (ys >= min(yl)) & (ys <= max(yl))).sum())
+                    j_ac = fin & (xs >= min(jx)) & (xs <= max(jx))
+                    j_across += int(j_ac.sum())
+                    j_in += int((j_ac & (ys >= min(jy)) & (ys <= max(jy))).sum())
             if first:
                 out.append((label, False, "this view has no lines to lay on"))
-            elif n_all and (n_in < 2 or n_in < n_across / 2):
+            elif n_all and (n_in < 2 or j_in < j_across / 2):
                 for ln in mine:                        # a few strokes of it at most: nothing to read, so not laid on
                     ln.remove()
                 out.append((label, False, "none of it falls within this graph's scales" if not n_in else
                             f"only {_pct(100.0 * n_in / n_all)} of it falls within this graph's scales"))
             else:
                 out.append((label, True, f"cut at this graph's edges, {_pct(100.0 * (n_all - n_in) / n_all)} of it outside"
-                            if n_in < n_all else ""))
+                            if n_in < n_all and j_in < n_all else ""))
         finally:
             plt.close(fig2)
     ax.set_xlim(xl)
@@ -1142,8 +1152,9 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
     """overlays: [(label, results)] of earlier runs to lay on it; zoom: {x0, x1, y0, y1} in the axes' own units (any
     missing: as drawn); title: instead of the graph's own; stamp: a line along the bottom (date, run, project), or a
     function of the overlays' labels that were drawn giving that line. An overlay that can't be drawn in this graph's
-    units and x quantity, or under half of which (where it falls across the x scale) lies within its scales (zoomed,
-    if zoom is given: the zoom is set before the overlays are judged), is left out of the legend and named along the
+    units and x quantity, or under half of which (where it falls across the x scale) lies within its scales (with a
+    zoom, the span of the zoomed and the main run's own scales: a zoom in cuts an overlay as it cuts the main run, a
+    zoom out can hold more of it; some of it must still lie within the zoom), is left out of the legend and named along the
     bottom (one cut at the edges is named there too), wrapped clear of the mark; overlays_out, a list, is given
     draw_overlays' [(label, drawn, why)]."""
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
@@ -1152,13 +1163,15 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
     try:
         ax = fig.add_subplot(111)
         draw(ax, m, results, settings, view, theme, annotations)
+        own = (ax.get_xlim(), ax.get_ylim())           # the main run's own scales, before any zoom
         if zoom:                                       # first: the overlays are judged against the scales drawn
             z = {k: zoom.get(k) for k in ("x0", "x1", "y0", "y1")}
             if z["x0"] is not None and z["x1"] is not None and z["x1"] > z["x0"] and (ax.get_xscale() != "log" or z["x0"] > 0):
                 ax.set_xlim(float(z["x0"]), float(z["x1"]))
             if z["y0"] is not None and z["y1"] is not None and z["y1"] > z["y0"]:
                 ax.set_ylim(float(z["y0"]), float(z["y1"]))
-        done = draw_overlays(ax, m, overlays, settings, view, theme, main=results) if overlays else []
+        done = draw_overlays(ax, m, overlays, settings, view, theme, main=results,
+                              own=own if zoom else None) if overlays else []
         if overlays_out is not None:
             overlays_out.extend(done)
         if callable(stamp):

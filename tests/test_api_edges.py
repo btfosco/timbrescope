@@ -492,3 +492,46 @@ def test_the_ranged_alert_says_what_happened_clears_itself_and_is_documented(app
     assert "`ranged`" in row
     assert "clipped|dropped|glitch|ranged" in next(d for m, p, n, d in __import__("app.server", fromlist=["ROUTES"]).ROUTES
                                                     if p.endswith("/alerts/clear"))
+
+
+# -- api2-18: the app's own log goes on numbering past the 200 entries it keeps ----------------------------------------------
+def test_the_app_log_numbers_go_on_past_the_two_hundred_kept(tmp_path):
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        c = Client(srv.url, srv.token)
+        for _ in range(211):                             # no project open: the app's own log
+            ctl._log("app", "an event")
+        ns = [e["n"] for e in c.log()]
+        assert len(ns) == 200 and all(a < b for a, b in zip(ns, ns[1:])), ns[-5:]
+        last = ns[-1]
+        ctl._log("app", "one more")
+        ctl._log("app", "and another")
+        assert [e["text"] for e in c.log(after=last)] == ["one more", "and another"]
+    finally:
+        ctl.shutdown()
+        srv.stop()
+
+
+# -- api2-19: export/png refuses a view the measurement doesn't have ----------------------------------------------------------
+def test_export_png_refuses_a_misspelt_view_and_takes_the_name_or_the_label(app):
+    c, ctl, srv, tmp = app
+    thd_run(ctl)
+    st, b = req(srv, "POST", "/api/v1/export/png", {"measurement": "thd", "view": "wavefrom"})
+    assert st == 400 and b["error"]["code"] == "bad_view" and "waveform" in b["error"]["message"]
+    for v in ("waveform", "Waveform"):
+        st, b = req(srv, "POST", "/api/v1/export/png", {"measurement": "thd", "view": v})
+        assert st == 200 and "_waveform_" in b["path"], (v, st, b)
+
+
+# -- api2-22: setup/export and project/export with no path, or a blank one, are refused and write nothing ---------------------
+def test_setup_and_project_export_refuse_no_path_and_a_blank_one(app, tmp_path, monkeypatch):
+    c, ctl, srv, tmp = app
+    here = tmp_path / "cwd"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    for route in ("/api/v1/setup/export", "/api/v1/project/export"):
+        for body in ({}, {"path": ""}, {"path": "   "}, {"path": None}):
+            st, b = req(srv, "POST", route, body)
+            assert st == 400 and b["error"]["code"] == "bad_path", (route, body, st, b)
+    assert list(here.iterdir()) == []

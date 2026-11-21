@@ -283,6 +283,54 @@ def _window_row(rows: list, m: str, r: dict, ch: dict, key: str, g: dict) -> Non
     rows.append([label] + cells)
 
 
+# A run whose analyzer input clipped (Level & distortion, Noise & hum): its readings are the analyzer's clipped input, not
+# the device's. A clipped sine reads less RMS, fundamental, peak and power than it had, so those are lower bounds ("more
+# than", rounded down); its distortion, noise and every ratio are no figure of the device's at all (a dash). What clipping
+# can't touch (the tone's phase and polarity, the mains frequency, the analyzer's own floors) stays as it is.
+CLIPPED_ROW = ["The input clipped", "the analyzer's readings, not the device's: choose a higher input range", ""]
+_CLIP_KEEP = ("Gain at the probe", "Polarity", "Phase", "Phase between the channels, R−L", "  noise, generator off",
+              "Read with", "Mains frequency, as found", "Floor on +")
+_CLIP_LEAST = ("Level", "Output, volts RMS", "Fundamental", "Gain", "Positive peak", "Wideband RMS", "Peak, true (between samples)",
+               "  the largest sample")
+
+
+def _clipped_rows(m: str, rows: list) -> list:
+    """rows (of a run whose input clipped) as they may be given: a first row that says so, the levels as lower bounds,
+    the rest a dash; the raw values behind any row changed dropped, so no rule grades and no comparison differences them."""
+    out = [list(CLIPPED_ROW)]
+    raw_rows = dict(_RAW_ROWS)
+    _RAW_ROWS.clear()
+    for i, row in enumerate(rows):
+        label = row[0]
+        keep = label.startswith(_CLIP_KEEP) and not (label == "Gain at the probe" and m == "noise")
+        # (a level in dBr against the left channel's own clipped level is no bound: a dash)
+        least = m == "thd" and (label in _CLIP_LEAST or label.startswith(("  in ", "Output power into")) and "dBr" not in label)
+        if keep and not least:
+            for c in "LR":
+                if (i, c) in raw_rows:
+                    _RAW_ROWS[(i + 1, c)] = raw_rows[(i, c)]
+            out.append(row)
+            continue
+        cells = []
+        for k, c in ((1, "L"), (2, "R")):
+            cell = row[k] if len(row) > k else ""
+            v = raw_rows.get((i, c))
+            if cell == "" or str(cell).strip() == "":
+                cells.append(cell)
+            elif least and v is not None:
+                num, _, unit = str(cell).partition(" ")
+                dp = len(num.split(".")[1]) if "." in num else 0
+                cells.append("more than " + _fmt(_outward(v, dp, False), dp, unit.split(" (")[0]))
+            else:
+                cells.append("—")
+        _RAW.pop((label, "L"), None)
+        _RAW.pop((label, "R"), None)
+        _RAW_LEAST.pop((label, "L"), None)
+        _RAW_LEAST.pop((label, "R"), None)
+        out.append([label] + cells)
+    return out
+
+
 def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     """The run's readings as rows of [reading, L, R]. A row with nothing under R holds one figure for the pair of
     channels, or for the run (the report prints it across both columns); a channel with no reading has a dash. g: the
@@ -316,6 +364,15 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
+        if r.get("notchNominalHz") is not None and any(((ch.get(c) or {}).get("notchHz") or 0) > r["notchNominalHz"] * 1.001 for c in "LR"):
+            # widened past the one stated, where the tone's leakage stands over the noise: what THD+N and SNR leave out
+            rows.append(["THD+N notch, either side"] + [_fmt((ch.get(c) or {}).get("notchHz"), 1, "Hz") for c in "LR"])
+        # listening by the strongest peak, and none stood clear of the noise: nothing to read against a tone, and why
+        for row in rows:
+            if row[0] in ("Fundamental", "THD", "THD+N", "SNR") and len(row) == 3:
+                for i, c in enumerate("LR"):
+                    if (ch.get(c) or {}).get("noSignal") and row[1 + i] == "—":
+                        row[1 + i] = "— (no signal found)"
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
             words = {"same": "normal", "inverted": "inverted", "unclear": "unclear at this frequency"}
             rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])
@@ -611,6 +668,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             return "more than " + _fmt(_outward(x.get("floor"), 0, False) if key != "worst" else None, 0, "dB")
         # a rejection to the places it carries (whole dB near the floor); every bound in whole dB, rounded down
         rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else "more than " + _fmt(_outward(x.get("floorWorst"), 0, False), 0, "dB") if not x.get("worst") else
+                                         ("more than " + _fmt(_outward(x["worst"]["db"], 0, False), 0, "dB") + " (near the floor: "
+                                          + (f"the lowest of {x['worst'].get('counted')} readings, each" if (x["worst"].get("counted") or 1) > 1 else "one reading,")
+                                          + " within about ±2 dB)") if x["worst"].get("nearFloor") else
                                          ("more than " + _fmt(_outward(x["worst"]["db"], 0, False), 0, "dB") + " at " + _hz3(x["worst"]["hz"]) + " (a bound)") if x["worst"].get("bound")
                                          else (_fmt(x["worst"]["db"], x["worst"].get("dp", 1), "dB") + " at " + _hz3(x["worst"]["hz"])))(ch.get(c)) for c in "LR"])
         for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
@@ -720,6 +780,11 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if not v:
                 return "—"
             # a reading to the places it carries (whole dB near its floor); every bound in whole dB, rounded up
+            if v.get("db") is not None and v.get("nearFloor"):
+                # the largest of readings near their floor: a bound at its upper edge (xtalk.analyse), no one tone
+                k = v.get("counted") or 1
+                return ("< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (near the floor: "
+                        + (f"the largest of {k} readings, each" if k > 1 else "one reading,") + " within about ±2 dB)")
             if v.get("db") is not None and v.get("bound"):
                 return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (a bound: nothing counted stands over it)"
             if v.get("db") is not None:
@@ -734,10 +799,14 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         top = ("atHi", "At " + _hz(ends["hi"])) if ends and ends.get("hi") else ("at20k", "At 20 kHz")
         for key, label in (("worst", "Worst"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), top):
             rows.append([label + ", L→R / R→L", x("LR", key), x("RL", key)])
+        def worst_at(d):
+            w = (D.get(d) or {}).get("worst") or {}
+            # near the floor the largest reading's tone is only where the noise added: no one tone is named
+            return None if w.get("nearFloor") else w.get("hz")
         for c, d in (("L", "LR"), ("R", "RL")):
-            _keep(rows, "  worst at", c, ((D.get(d) or {}).get("worst") or {}).get("hz"))
-        rows.append(["  worst at", _cell(((D.get("LR") or {}).get("worst") or {}).get("hz"), 0, "Hz"),
-                     _cell(((D.get("RL") or {}).get("worst") or {}).get("hz"), 0, "Hz")])
+            _keep(rows, "  worst at", c, worst_at(d))
+        rows.append(["  worst at"] + [("near the floor, no one tone" if ((D.get(d) or {}).get("worst") or {}).get("nearFloor")
+                                       else _cell(worst_at(d), 0, "Hz")) for d in ("LR", "RL")])
     elif m == "imd":
         def worst_imd():
             # the worst read, and beside it the most the steps can be (worstMax: products under the noise at their
@@ -965,7 +1034,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                                                          + (" (over from the first step)" if ((ch.get(c) or {}).get("outAtWhy") or {}).get(pct) == "over" else "")
                                                          for c in "LR"])
         both("Largest output", "maxOut", 4, u); both(f"THD+N at 1 {u}", "thdnAtOne", 1, "dB")
-        both("Worst THD+N, short of the stop" if r.get("stopReason") == "thdn" else "Worst THD+N, every step", "worstTopThdn", 1, "dB"); both("Gain, largest change", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
+        both("Worst THD+N, short of the stop" if r.get("stopReason") == "thdn" else "Worst THD+N, every step", "worstTopThdn", 1, "dB"); both("Gain, largest change", "gainDeparture", 2, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
     if m == "tvl" and r.get("noiseMod"):
         nm = r["noiseMod"]
         rows.append(["Noise modulation, the band that moved most"] + [(f"{nm[c]['worst']['db']:.2f} dB at {_hz(nm[c]['worst']['hz'])}" if nm.get(c) and nm[c].get("worst") else "—") for c in "LR"])
@@ -978,7 +1047,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         rows.append(["Static curve"] + [dyn_text((ch.get(c) or {}).get("dynamics")) if ch.get(c) else "—" for c in "LR"])
     if m == "tvl" and not d:
         window = next(((ch.get(c) or {}).get("worstTopWindow") for c in "LR" if (ch.get(c) or {}).get("worstTopWindow")), "-20 to 0 dBV")
-        both("Worst THD+N, " + window.replace("-", W.MINUS), "worstTopThdn", 1, "dB"); both("Gain, largest change", "gainDeparture", 3, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
+        both("Worst THD+N, " + window.replace("-", W.MINUS), "worstTopThdn", 1, "dB"); both("Gain, largest change", "gainDeparture", 2, "dB"); both("  the gain it is measured against", "gainRef", 3, "dB")
         for lv in ("0", "-10", "-20", "-40"):
             # the nearest step's: said where it isn't the nominal level (a -60 to -30 dBV sweep printed 'THD+N at 0 dBV' from its -30 dBV step)
             rows.append([f"THD+N at {lv} dBV"] + [(_fmt(x.get("thdn"), 1, "dB") + ("" if x.get("at", True) or x.get("dbv") is None else f" (at {x['dbv']:+g} dBV)"))
@@ -992,6 +1061,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             rows.append(["  retaken", W.where(again, unit, 8), ""])
         if out:
             rows.append(["  left out, not graded", W.where(out, unit, 8), ""])
+    if m in ("thd", "noise") and r.get("overloaded") is True:
+        return _clipped_rows(m, rows)
     return rows
 
 

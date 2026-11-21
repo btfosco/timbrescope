@@ -224,9 +224,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     # strongest random bin and mean nothing; the level, wideband, crest and spectrum stand
     if meta["signal"] in ("White noise", "Pink noise", "File"):
         r["toneless"] = True
+        # the generator played it and it came back: a signal was found, it has no tone. Read by the peak, analyse_thd
+        # calls that 'no signal found' (its words for listening and hearing nothing); they don't belong here
+        r["noSignal"] = False
+        r["checks"] = [k for k in r.get("checks", []) if not k["text"].startswith("No tone stands clear of the noise in the band")]
         for c in "LR":
             ch = r["channels"].get(c)
             if ch:
+                ch.pop("noSignal", None)
                 for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made"):
                     ch[k] = None
                 ch["harmonics"] = []

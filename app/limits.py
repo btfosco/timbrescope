@@ -318,10 +318,13 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     """Each rule for this measurement against the run's readings: {reading, channel, min, max, margin, values {c: number},
     unit, pass {c}, marginal {c}, by {c}, bounds {c: true where the value is a bound}, least {c: true where it is only
     what the reading is at least}, ok, state}; state: pass, marginal, fail, or "not read" (the run has no such
-    reading, or no number there: nothing is failed for it)."""
+    reading, or no number there, or a Level & distortion or Noise run whose input clipped: nothing is failed for it)."""
     mine = [r for r in rules if r["meas"] == m]
     if not mine:
         return []
+    if m in ("thd", "noise") and results.get("overloaded") is True:
+        # the input clipped: no reading of the run is the device's (as engine.verdict), so no rule is read for it
+        return [dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={}, state="not read", ok=None) for r in mine]
     rows = {row[0]: row for row in readings_rows(m, results)}
     raw = RD.last_raw()
     graded = E.graded_channels(m, results)          # a channel that did not play has no figure to grade (as the verdict)

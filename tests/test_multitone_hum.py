@@ -429,3 +429,16 @@ def test_a_rule_on_the_worst_imd_reads_the_worst_given_as_a_lower_bound():
     from app import readings as RD
     readings_rows("imd", r)
     assert not any(k[0] == "Worst IMD" for k in RD.last_raw()) and RD.last_raw_least()[("Worst IMD", "L")] == seen
+
+
+def test_a_fail_with_one_channel_a_lower_bound_and_the_other_worse_says_by_at_least():
+    """gate-b15-n1: L known at -50 dB, R only at least -55 dB, against -60 dB: R's worst may be over L's, so the margin
+    of 10 dB (L's) is only a lower bound too, and the grade line says 'by at least'; with no channel a bound, it doesn't."""
+    from app import report as RP
+    v = {"pass": False, "limit": -60.0, "values": {"L": -50.0, "R": -55.0}, "lowerBound": {"R": True}, "metric": "Worst IMD"}
+    g = dict(RP.grade("imd", v), measurement="imd", runId="r0001")
+    assert g["byAtLeast"] is True
+    line = RP._grade_line(g)
+    assert "FAIL by at least 10.0 dB" in line and "R at least −55.0" in line, line
+    plain = {k: x for k, x in v.items() if k != "lowerBound"}
+    assert "by at least" not in RP._grade_line(dict(RP.grade("imd", plain), measurement="imd", runId="r0002"))
