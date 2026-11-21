@@ -238,6 +238,34 @@ def test_a_level_sweep_whose_tone_is_too_few_bins_up_says_so_and_names_the_tone_
     q.close()
 
 
+def test_a_level_sweep_says_when_its_tone_s_harmonic_lies_beyond_the_band_but_in_thd_s_reach(qa):
+    """sweeps2-13: at 10 kHz and 96 kHz in the 20 Hz - 20 kHz band, H3 (30 kHz) is in THD (to 43.2 kHz) and out of THD+N:
+    THD read -28.7 dB beside THD+N -51.4 dB, and help st_freq said 'The sweep warns at such steps' while it didn't. Said
+    with and without the stop, and the band that takes it in."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced", sample_rate=96000)
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(tvl={"freq": 10000.0, "from": -30.0, "to": -20.0, "step": 10.0, "floor": "Off", "fft": 8192}, analyzer={"rate": 96000})
+    head = ("The 10 kHz tone's third harmonic, 30 kHz, lies beyond the band's top, 20 kHz: THD counts it (to 43.2 kHz), THD+N "
+            "leaves it out. The 20-30k or 20-80k band takes it into THD+N.")
+    raw, r = run(q, "tvl", s)
+    assert [c["text"] for c in r["checks"] if "harmonic" in c["text"]] == [head], r["checks"]
+    raw, r = run(q, "tvl", ST.validate_patch(s, {"tvl": {"stopAt": 1}}))
+    assert [c["text"] for c in r["checks"] if "harmonic" in c["text"]] == [head + " The stop watches THD too."], r["checks"]
+    raw, r = run(q, "tvl", ST.validate_patch(s, {"tvl": {"band": "20-80k"}}))
+    assert not [c for c in r["checks"] if "harmonic" in c["text"]], r["checks"]
+    q.close()
+
+
+def test_a_level_sweep_without_a_stop_still_says_its_harmonic_is_past_every_figure(qa):
+    s = cfg(tvl={"freq": 8000.0, "from": -40, "to": -30, "step": 10, "fft": 8192, "floor": "Off"})
+    raw, r = run(qa, "tvl", s)
+    assert [c["text"] for c in r["checks"] if "harmonic" in c["text"]] == [
+        "The 8 kHz tone's third harmonic, 24 kHz, lies beyond 21.6 kHz, the reach of THD and THD+N at this rate: symmetrical "
+        "clipping can't be seen there, only even-order distortion. 96 kHz reaches it."], r["checks"]
+
+
 def test_step_points():
     s = ST.defaults()
     assert len(E.step_points(s["tvf"], "tvf")) == 31

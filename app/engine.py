@@ -6293,21 +6293,31 @@ def linear_reference(rows: List[dict], c: str) -> float:
     return float(np.median([st[c]["gain"] for st in pick]))
 
 
-def _stop_reach_checks(g: dict, f: float, fs: float) -> List[dict]:
-    """A level sweep's THD+N stop watches THD+N and THD, which see harmonics to 0.45 fs at most: a tone whose second or
-    third harmonic lies past that (8 kHz at 48 kHz: H3 at 24 kHz) can be driven into symmetrical clipping unseen. Said,
-    with the rate that reaches it."""
-    if g.get("stopAt", "Off") == "Off":
-        return []
+def _stop_reach_checks(g: dict, f: float, fs: float, band_top: Optional[float] = None) -> List[dict]:
+    """A level sweep's tone whose second or third harmonic lies out of reach, stop or no stop. THD sees harmonics to
+    0.45 fs at most, THD+N to the band's top. Past 0.45 fs (8 kHz at 48 kHz: H3 at 24 kHz) neither sees it, and the THD+N
+    stop could drive symmetrical clipping unseen: said, with the rate that reaches it. Past the band's top alone (10 kHz
+    in 20 Hz - 20 kHz: H3 at 30 kHz) THD counts it and THD+N leaves it out: said, with the band that takes it in."""
+    stop = g.get("stopAt", "Off") != "Off"
     top = 0.45 * fs
     k = 2 if 2 * f > top else 3 if 3 * f > top else None
+    if k is not None:
+        rate = next((r for r in (96000, 192000) if r > fs and 0.45 * r >= k * f), None)
+        seen = "distortion" if k == 2 else "symmetrical clipping, only even-order distortion"
+        unseen = "distortion there can't be seen" if k == 2 else "symmetrical clipping can't be seen there, only even-order distortion"
+        return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
+                                          f"reach of THD and THD+N at this rate: " + (f"the THD+N stop couldn't see {seen}." if stop else f"{unseen}.")
+                                          + (f" {rate // 1000} kHz reaches it." if rate else "")}]
+    if band_top is None or band_top >= top:
+        return []
+    k = 2 if 2 * f > band_top else 3 if 3 * f > band_top else None
     if k is None:
         return []
-    rate = next((r for r in (96000, 192000) if r > fs and 0.45 * r >= k * f), None)
-    seen = "distortion" if k == 2 else "symmetrical clipping, only even-order distortion"
-    return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
-                                      f"reach of THD and THD+N at this rate: the THD+N stop couldn't see {seen}."
-                                      + (f" {rate // 1000} kHz reaches it." if rate else "")}]
+    ok = [b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= k * f and BAND_EDGES[b][1] > band_top]
+    return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond the band's top, "
+                                      f"{W.hz(band_top)}: THD counts it (to {W.hz(top)}), THD+N leaves it out."
+                                      + (f" The {' or '.join(ok)} band takes it into THD+N." if ok else "")
+                                      + (" The stop watches THD too." if stop else "")}]
 
 
 def _tvl_overload_left_out(steps: List[dict], unit: Optional[str]) -> List[dict]:
@@ -6444,7 +6454,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     # frequency sweep's own checks, worded for one tone; the harmonics' reach is the level sweep's own (_stop_reach_checks)
     checks += _sweep_checks(steps, played, mains, None, None, settle_on=g.get("settleOn", "Keep the last"), level_sweep=True,
                             generator=bool(drive))
-    checks += _stop_reach_checks(g, f_played, raw.fs)
+    checks += _stop_reach_checks(g, f_played, raw.fs, band_of(g, raw.fs)[1])
     checks += _tvl_overload_left_out(steps, drive["unit"] if drive else None)
     bare = [c for c in played if drive and chans.get(c) and chans[c]["worstTopThdn"] is None]
     if bare:
