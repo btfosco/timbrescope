@@ -360,3 +360,27 @@ def test_the_noise_density_is_printed_no_finer_than_the_reading_resolves(tmp_pat
         assert row[1] == density_text(d["at"]["1000"], d["atHw"]["1000"]) and _step(row[1]) >= d["atHw"]["1000"] / 10
     finally:
         c.shutdown()
+
+
+def test_spurs_and_hum_lines_from_noise_alone_are_held_to_one_measurement_in_1000():
+    """tones2-13: Other peaks listed a spur in 4.5 to 5 % of clean spectra (gated at 1 in 20 spectra) and hum_split a
+    hum line in 0.5 % (1 in 100), against ruling 4's 0.1 % a measurement; both are now one in 2000 spectra, the two
+    channels sharing 0.1 %. A clean bin-centred 1 kHz tone at 0 dBV over -116.7 dBV of noise, and the noise alone, FFT
+    32768: seeded, so the counts are fixed."""
+    n = N
+    f0 = round(1000.0 / (FS / n)) * FS / n
+    t = np.arange(n) / FS
+    tone = np.sqrt(2) * np.sin(2 * np.pi * f0 * t)
+    spur_tone = spur_noise = hum = 0
+    for seed in range(400):
+        nz = _white(np.random.default_rng(1000 + seed), n)
+        sp_t = M.spectrum((tone + nz).astype(np.float32).astype(float), FS, "hann")
+        sp_n = M.spectrum(nz.astype(np.float32).astype(float), FS, "hann")
+        spur_tone += len(E.spurs(sp_t, f0, 60.0)) > 0
+        spur_noise += len(E.spurs(sp_n, None, 60.0)) > 0
+        hum += len(E.hum_split(sp_n, 60.0, 20.0, 20000.0, "none")["lines"]) > 0
+    assert spur_tone <= 2 and spur_noise <= 2 and hum <= 2, (spur_tone, spur_noise, hum)
+    # a line 16 dB over a bin's noise on one spectrum is still listed
+    sp = M.spectrum(_white(np.random.default_rng(5), n) + 10 ** (-116.7 / 20) * np.sqrt((FS / 2) / 19980.0) * np.sqrt(2 * 1.5 / (n / 2)) * 10 ** (16 / 20) * np.sqrt(2)
+                    * np.sin(2 * np.pi * 5000.0 * t), FS, "hann")
+    assert any(abs(s["hz"] - 5000.0) < 5 for s in E.spurs(sp, None, 60.0))
