@@ -3171,7 +3171,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   changed (for the weighting curve, every run on show that takes it, as its weighting `User` or through `weightUser`
   `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them (at start-up too, as `openLastAtStart` opens it) (a limit on a reading or a limit curve
   that fails is left out on its own, the others kept), and the log and `error` say what was left out (`error` after
-  the analyzer has followed the project's sample rate; where an error of the analyzer's is on show, the log alone).
+  the analyzer has followed the project's sample rate, and kept through a Connect that succeeds, as the launch's own; where an error of the analyzer's is on show, the log alone).
   While a recipe runs, a setup that would
   change what its run was checked against (as `PATCH /settings` holds it: the rating, its unit and load, the load,
   `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,

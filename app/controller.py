@@ -1059,7 +1059,8 @@ class Controller:
         # has taken its place (_freeze_live)
         self.frozen: Optional[dict] = None
         self.idle = None
-        self.error: Optional[str] = self._left_out_said(left)      # said in the window too, not only in the log
+        self._left_said: Optional[str] = self._left_out_said(left)  # what the open project left out (a Connect keeps it on show)
+        self.error: Optional[str] = self._left_said                # said in the window too, not only in the log
         self._connect_said: Optional[str] = None         # what the last Connect that failed said (kept across a project change)
         for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
             self.current[r["meas"]] = r["id"]
@@ -1207,7 +1208,8 @@ class Controller:
                 raise ApiError(502, "analyzer_error", self.error) from None
             self.qa = qa
             qa.on_capture = self._on_capture
-            self.error = None
+            if self.error != self._left_said:          # what the project left out is the project's, not the analyzer's: it stays
+                self.error = None
             self._apply_unit(qa)
             self._log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
             self._save_settings()
@@ -8236,8 +8238,9 @@ class Controller:
         if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
         self._analyzer_follows(a_old)                  # first: connecting again at the project's rate clears the error
+        self._left_said = self._left_out_said(left)
         if left and self.error is None:                # said in the window too, not only in the log
-            self.error = self._left_out_said(left)
+            self.error = self._left_said
         self._bump()
 
     def _left_out(self, saved: dict) -> list:
