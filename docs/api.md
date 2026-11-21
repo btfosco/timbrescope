@@ -2422,8 +2422,14 @@ to ppm, and a level sweep is drawn against what the main one is drawn against (i
 dBV). A run that can't be drawn that way (a run of another kind: one IMD level under a sweep, Maximum output's search
 under its sweep across frequency; a level sweep with no load on a watts axis; a view with no lines, such as the pop's
 whole recording, the bands or the spectrogram) is left out: the PNG's legend and stamp don't name it, a line along its
-bottom says `not laid on: <run>, <why>`, and the answer carries `overlays {drawn: [runId], leftOut: [{id, why}]}`. The
-report says `Laid on it:` only of the runs drawn, and `Not laid on it: <run> (<why>)` of the others.
+bottom says `not laid on: <run>, <why>` (runs left out for one reason named together, `r0001 and r0002, <why>`), and
+the answer carries `overlays {drawn: [runId], leftOut: [{id, why}]}`. The scales stay the main run's: a run none of
+which falls across them, or under half of which (where it falls across them) lies within them, is left out the same way
+(`only 0.5 % of it falls within this graph's scales`); one partly outside them is drawn, cut at the edges, named along
+the bottom with `cut at this graph's edges, <share> of it outside`, and listed in `overlays.cut: [{id, why}]` as well
+as in `drawn` (`cut` is there only when one is). The bottom lines wrap to the room right of the Timbrescope mark. The
+report says `Laid on it:` only of the runs drawn (each cut at the edges followed by `(cut at this graph's edges, …)`),
+and `Not laid on it: <run> (<why>)` of the others.
 
 ### The scope, X–Y and a second pane
 
@@ -3154,7 +3160,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   view and on Intermodulation's spectrum (`Distortion against frequency` for a multitone's second view); `x`, `y` in that view's own units). They come back in `GET /results/{m}` as `annotations`, in the run's
   record, on its PNGs and in the report.
 - `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?, zoom?, title?, stamp?}`
-  → `{path, bytes, overlays?: {drawn, leftOut: [{id, why}]}}` (see [Overlays and exported pictures](#overlays-and-exported-pictures)):
+  → `{path, bytes, overlays?: {drawn, leftOut: [{id, why}], cut?: [{id, why}]}}` (see [Overlays and exported pictures](#overlays-and-exported-pictures)):
   the graph saved in the project's `reports/graphs/` folder, with its notes; `bw` is black and white with the right
   channel dashed. `view` is a PNG view name or the setting's label; one that is neither is refused (400 `bad_view`,
   naming the views taken), never drawn as another view. A report's views are refused the same way.

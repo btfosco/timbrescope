@@ -2366,7 +2366,8 @@ def test_a_run_laid_on_the_waveform_or_hum_is_drawn_in_the_unit_of_the_run_on_sh
             big["graph"]["transfer"][ch][h] = [0.2 * math.sin(i / 7.0) for i in range(len(tr["x"]))]
     c.set(thd={"view": "Transfer"})
     ans = _laid(tmp, c, ctl, "thd", loud, {"r0089": big})
-    assert ans["yUnit"] == "ppm of the peak" and len(_ov(ans)) == 2
+    # both halves of each channel, the coming-down one as well as the going-up one (only the going-up one before)
+    assert ans["yUnit"] == "ppm of the peak" and len(_ov(ans)) == 4
     assert all(s["ymax"] == pytest.approx(1e4 * max(big["graph"]["transfer"]["L"]["up"]), rel=1e-6) for s in _ov(ans))
     # Hum: 3 mV RMS laid on 0.3 mV RMS, on the µV axis at about 4243 (each run its own unit before: 4.24)
     c.set(noise={"fft": 8192, "view": "Hum"})

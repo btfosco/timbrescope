@@ -6880,6 +6880,9 @@ class Controller:
         if ovs:
             answer["overlays"] = {"drawn": [i for i, (_, ok, _w) in zip(ids, done) if ok],
                                   "leftOut": [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if not ok]}
+            cut = [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if ok and why]
+            if cut:                                    # drawn, but partly off the main run's scales
+                answer["overlays"]["cut"] = cut
         return answer
 
     # -- a run's recording as a WAV file -------------------------------------------------------------------------------
