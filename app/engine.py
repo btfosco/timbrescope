@@ -737,7 +737,7 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
                         round(M.noise_rel_sd(sp.window, SPUR_BLOCK, m_avg), 6))
     ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(gate))]
     if f0:
-        hs = np.arange(1, int(top / f0) + 1) * f0
+        hs = np.arange(1, max(1, int(top / f0)) + 1) * f0     # the fundamental always, above 0.45 x the rate too
         near = np.min(np.abs(sp.f[ks][:, None] - hs[None, :]), axis=1) <= (lobe + 2) * bin_hz if len(ks) else np.array([], bool)
         ks = ks[~near] if len(ks) else ks
     ks = sorted(ks, key=lambda i: -amp[i])[:SPUR_COUNT]

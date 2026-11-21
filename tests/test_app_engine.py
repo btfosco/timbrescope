@@ -1787,3 +1787,20 @@ def test_hum_check_on_a_wide_notch_says_none_is_clear_and_suggests_no_tone_under
                     if m:
                         f = float(m.group(1))
                         assert f >= 20.0 and all(abs(f - k * mains) > E.notch_hz(48000, n, win) for k in range(1, 7))
+
+
+def _hum_qa(hum, seed):
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed, hum=hum)
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    return q
+
+
+def test_a_tone_above_0_45_of_the_rate_with_hum_at_the_inputs_runs():
+    """tones2-5: a tone of 22 kHz at 48 kHz (the Frequency setting allows up to 22.8 kHz) left no harmonic to take out of
+    the spurs, and any hum line standing clear failed the run with 'zero-size array to reduction operation minimum'."""
+    for seed in (1, 2, 3):
+        raw, r = run(_hum_qa([(60.0, 10e-6)], seed), "thd", cfg(thd={"fft": 32768, "freq": 22000.0, "level": -6.0, "range": 6, "xtalk": "Off"}))
+        assert r["tone"]["hz"] == pytest.approx(22000.0, abs=3)
+        assert all(sp["hz"] < 0.45 * 48000 for c in "LR" for sp in r["channels"][c].get("spurs") or [])
