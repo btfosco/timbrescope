@@ -57,12 +57,19 @@
     if (db === null || db === undefined || !isFinite(db)) return [DASH, '', 'nothing to count in the band'];
     return unit === '%' ? [QA.pct(db).replace(' %', ''), '%', m(db, 1) + ' dB'] : [m(db, 1), 'dB', QA.pct(db)];
   };
-  // How many harmonics THD counts: H5 and H10 as far as the analyzer captures (0.45 of the rate), Band below its top.
+  // How many harmonics THD counts, by the engine's rule (analyse_thd): H5 and H10 at most 5 or 10, as far as the analyzer
+  // captures (0.45 of the rate); Band every one below the band's top (bandHi, itself cut at 0.45 of the rate), however many
+  QA.harmTopOf = (harm, bandHi, rate, f) => {
+    if (!(f > 0)) return 0;
+    if (harm === 'Band') return Math.floor(Math.min(bandHi, 0.45 * rate) / f + 1e-9);
+    return Math.min(harm === 'H5' ? 5 : 10, Math.floor(0.45 * rate / f + 1e-9));
+  };
+  // ... and as a run counted them: the engine's own count (thdTop), else (an older run) the same rule from its band and rate
   QA.harmTop = (S, res) => {
     if (!res || !res.fundamentalHz) return 0;
-    const hi = S.harm === 'Band' ? (res.band ? res.band[1] : 20000) : 0.45 * QA.rateOf(res);
-    const cap = { H5: 5, H10: 10 }[S.harm] || 99;
-    return Math.min(cap, Math.floor(hi / res.fundamentalHz + 1e-9));
+    const C = res.channels || {}, cs = ['L', 'R'].filter((c) => C[c] && isFinite(C[c].thdTop) && !C[c].harmonicsUnread);
+    if (cs.length) return Math.max.apply(null, cs.map((c) => +C[c].thdTop));
+    return QA.harmTopOf(S.harm, res.band ? res.band[1] : 20000, QA.rateOf(res), res.fundamentalHz);
   };
 
   // A row's badge: a channel's in its colour; any other letter plain (chPlain: a page whose R and L are resistance and inductance)
@@ -307,7 +314,7 @@
       const pl = (res && res.signal && res.signal.channels) || played(res), idle = (c) => !!res && !!(tone || res.signal) && pl.indexOf(c) < 0, NP = [DASH, '', 'not playing'];
       const tiles = [
         tile('Level', 'level', lr3((c) => QA.fmtLevel(C[c].level, S, res, 'thd')), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz)) + eg : 'Run to measure'),
-        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top >= 2 ? 'H2 to H' + top : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
+        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
         madeTile(res, C, idle),
         tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtText(res.weighting) : '', { verdict: v, menus: menus('thd', S) }),
         ownTile(),

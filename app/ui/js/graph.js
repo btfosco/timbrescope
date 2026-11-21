@@ -1917,6 +1917,7 @@
           if (!ok(h.dbc)) return { c, t: ok(h.floorDbc) ? 'below the noise here, about ' + m(h.floorDbc, 1) + ' dBc' : 'not measured' };
           let tot = 0;
           hs.forEach((x) => { if (x.n <= topH && ok(x.dbc)) tot += Math.pow(10, x.dbc / 10); });
+          if (ok(C[c].thdAboveListed)) tot += Math.pow(10, C[c].thdAboveListed / 10);    // what THD counted past the table (Band, a low tone)
           const share = n <= topH && tot > 0 ? Math.round(100 * Math.pow(10, h.dbc / 10) / tot) : null;
           sub = QA.hz(h.hz);
           return { c, t: m(h.dbc, 1) + ' dBc · ' + QA.pct(h.dbc) + ' · ' + lvl(h.dbv) + (share !== null ? ' · ' + share + ' % of THD' : '') };

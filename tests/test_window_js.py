@@ -3164,3 +3164,68 @@ def test_npr_a_lone_line_is_called_a_line_in_every_notch_tile(app):
     sweep = dict(got, results=dict(res, mode="Sweep", steps=[dict(step, dbv=-10.0), dict(step, dbv=0.0)]))
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(sweep) + "; return QA.tiles('imd');")))
     assert t.count("a line in a notch") == 4 and "a hum line in a notch" not in t, t[t.find("Worst IMD"):][:400]
+
+
+# -- how far THD counts: the engine's own count, in every hint, tile and table ----------------------------------------------
+def _hints(html_):
+    """Panels HTML -> {row label: (hint text, its class)}."""
+    import html as H
+    out = {}
+    for r in re.split(r'<div class="row"', html_)[1:]:
+        lab = re.search(r'<div class="row-label[^"]*"><span>(.*?)</span>', r)
+        h = re.search(r'<div class="hint ([^"]*)">(.*?)</div>', r, re.S)
+        if lab and h:
+            out[re.sub(r"<[^>]+>", "", H.unescape(lab.group(1))).strip()] = (H.unescape(h.group(2)), h.group(1).strip())
+    return out
+
+
+def _foot(tiles, name):
+    import html as H
+    t = re.search(r'data-tile="' + name + r'".*?<div class="tfoot">(.*?)</div>', tiles, re.S)
+    return H.unescape(re.sub(r"<[^>]+>", "", t.group(1))) if t else None
+
+
+def test_the_frequency_hint_states_the_harmonics_thd_counts_by_the_engine_s_rule(app):
+    c, ctl, tmp = app
+    c.new_project("Counts", dut="device")
+    c.set(thd={"fft": 32768})
+    h = _hints(run(tmp, c, ctl, "return QA.panels('thd');"))
+    fq = next(v for k, v in h.items() if k.startswith("Frequency"))
+    hc = next(v for k, v in h.items() if k.startswith("Harmonics counted"))
+    assert "THD counts H2 to H10." in fq[0] and fq[1] == ""           # at the defaults, H10 (it said H2 to H19)
+    assert hc[0].startswith("H2 to H10,")
+    # 96 kHz, a 15 kHz tone: played off the short-period bin, and H2 at 30 kHz is within 0.45 x the rate
+    c.set(analyzer={"rate": 96000})
+    c.set(thd={"freq": 15000})
+    h = _hints(run(tmp, c, ctl, "QA.S.server.analyzer.rate = 96000; return QA.panels('thd');"))
+    fq = next(v for k, v in h.items() if k.startswith("Frequency"))
+    assert "Plays 14997.07 Hz" in fq[0] and "THD counts H2 only." in fq[0] and fq[1] == "", fq
+
+
+def test_under_band_a_low_tone_s_count_is_the_engine_s_and_the_table_says_what_lies_past_h20(tmp_path):
+    from qa403.fake import FakeAnalyzer
+    f0 = round(100 / (48000 / 32768)) * 48000 / 32768                   # 99.6 Hz as played; a 10 mV line at H150
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    ctl.fake_factory = lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(150 * f0, 0.01)])
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        c = Client(api_file=tmp_path / "api.json")
+        c.new_project("Band", dut="device", device="A device")
+        c.connect(demo=True)
+        c.set(analyzer={"settle": 0.1})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+        c.set(thd={"fft": 32768, "harm": "Band", "freq": 100, "level": 0.0})
+        c.run("thd", wait=True)
+        res = c.results("thd")
+        assert res["results"]["channels"]["L"]["thd"] == pytest.approx(-40.0, abs=0.2)
+        out = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(res)
+                  + "; return { tiles: QA.tiles('thd'), panels: QA.panels('thd'), table: QA.pages.harmonics('thd') };")
+        assert _foot(out["tiles"], "thd").startswith("H2 to H200")                       # it said H2 to H99
+        hc = next(v for k, v in _hints(out["panels"]).items() if k.startswith("Harmonics counted"))
+        assert "H2 to H200 here" in hc[0]                                                  # it said H23
+        head = re.sub(r"<[^>]+>", " ", out["table"].split("</div>")[0]).replace("−", "-")
+        assert "THD counts to H200" in head and "H21 and up" in head
+        assert re.search(r"L -(39\.[89]|40\.[012]) dBc together", head), head
+    finally:
+        ctl.shutdown()
+        srv.stop()
