@@ -441,8 +441,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             checks.append({"level": "ok", "text": f"IN {c}: the tone was there from {tn['from']:g} to {tn['to']:g} s of the {tn['of']:g} s "
                                                   "recorded: only that stretch was read."})
             break
+    # the two test tones offered (wf.carrier) are 4.76 % apart: the other one heard is named, not taken for the speed
+    other = {3150.0: 3000.0, 3000.0: 3150.0}.get(nominal)
     for c in heard:
-        if abs(chans[c]["speedErrorPct"]) > 5:
+        if other and abs(float(chans[c]["carrierHz"]) / other - 1) < 0.005:
+            checks.append({"level": "warn", "text": f"IN {c}'s tone reads {chans[c]['carrierHz']:.1f} Hz: the record's tone looks like {other:g} Hz, not the "
+                                                    f"{nominal:g} Hz chosen (or the deck runs {abs(chans[c]['speedErrorPct']):.2f} % "
+                                                    f"{'slow' if chans[c]['speedErrorPct'] < 0 else 'fast'}). Set Test tone to {other:g} Hz."})
+        elif abs(chans[c]["speedErrorPct"]) > 5:
             checks.append({"level": "warn", "text": f"IN {c}'s tone is at {chans[c]['carrierHz']:.5g} Hz, {chans[c]['speedErrorPct']:+.2f} % from "
                                                     f"{nominal:g} Hz: the speed is far off, or the test tone isn't {nominal:g} Hz (set it under Test tone)."})
     if meta.get("plays") and meta.get("depth"):

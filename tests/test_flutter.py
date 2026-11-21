@@ -217,3 +217,17 @@ def test_the_quasi_peak_headline_matches_the_analyzers_own_check_at_20_hz(tmp_pa
     finally:
         c.shutdown()
 
+
+def test_the_other_offered_test_tone_is_named():
+    """time2-11: the two tones offered are 4.76 % and 5.00 % apart, so the 'above 5 %' check never named the mix-up."""
+    for heard, chosen in ((3000.0, 3150.0), (3150.0, 3000.0)):
+        s = ST.validate_patch(ST.defaults(), {"wf": {"carrier": chosen}})
+        r = F.analyse(raw(fm(8, carrier=heard), carrier=chosen), s)
+        said = [c for c in r["checks"] if "looks like" in c["text"]]
+        assert len(said) == 2 and said[0]["level"] == "warn", r["checks"]
+        assert f"looks like {heard:g} Hz, not the {chosen:g} Hz chosen" in said[0]["text"] and f"Set Test tone to {heard:g} Hz." in said[0]["text"]
+    slow = F.analyse(raw(fm(8, offset_pct=-2.0)), ST.defaults())                 # 2 % slow: a deck off speed, not the other tone
+    assert not any("looks like" in c["text"] or "far off" in c["text"] for c in slow["checks"])
+    far = F.analyse(raw(fm(8, offset_pct=-8.0)), ST.defaults())
+    assert any("far off" in c["text"] for c in far["checks"]) and not any("looks like" in c["text"] for c in far["checks"])
+
