@@ -3175,7 +3175,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   record, on its PNGs and in the report.
 - `POST /api/v1/export/png` `{runId? | measurement?, view?, theme: light|dark|bw, width?, height?, overlays?, zoom?, title?, stamp?}`
   → `{path, bytes, overlays?: {drawn, leftOut: [{id, why}], cut?: [{id, why}]}}` (see [Overlays and exported pictures](#overlays-and-exported-pictures)):
-  the graph saved in the project's `reports/graphs/` folder, with its notes; `bw` is black and white with the right
+  the graph saved in the project's `reports/graphs/` folder, with its notes, as
+  `<run>_<measurement>_<view>_<theme>.png`, with `_with_<run>_<run>` naming the overlays drawn on it (not those left out); `bw` is black and white with the right
   channel dashed. `view` is a PNG view name or the setting's label; one that is neither is refused (400 `bad_view`,
   naming the views taken), never drawn as another view. A report's views are refused the same way.
 - `GET /api/v1/runs/{id}/steps/{i}`: one step (from 0) of a stepped sweep (`tvf`, `tvl`) as recorded: `{i, n, f, dbv,

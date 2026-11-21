@@ -6875,12 +6875,13 @@ class Controller:
         png = render_png(meas, res, settings, view=key, width=width, height=height, theme=theme,
                          annotations=rec.get("annotations"), overlays=ovs, zoom=zoom if isinstance(zoom, dict) else None,
                          title=title, stamp=stamp, overlays_out=done)
-        p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(i for i in ov_ids if i != rid) if ovs else ''}.png"
-        p.write_bytes(png)
         ids = [i for i in ov_ids if i != rid]
+        laid = [i for i, (_, ok, _w) in zip(ids, done) if ok]   # the name holds the overlays drawn, not those asked for
+        p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(laid) if laid else ''}.png"
+        p.write_bytes(png)
         answer = {"path": str(p), "bytes": len(png)}
         if ovs:
-            answer["overlays"] = {"drawn": [i for i, (_, ok, _w) in zip(ids, done) if ok],
+            answer["overlays"] = {"drawn": laid,
                                   "leftOut": [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if not ok]}
             cut = [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if ok and why]
             if cut:                                    # drawn, but partly off the main run's scales
