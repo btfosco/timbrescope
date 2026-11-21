@@ -46,3 +46,19 @@ def test_wiring():
     assert ST.wiring(ST.defaults()["path"]) == {"out": "balanced", "in": "balanced", "channels": "LR", "mixed": False}
     p = dict(ST.defaults()["path"], mode="Mixed", out="Unbalanced", chan="Right")
     assert ST.wiring(p) == {"out": "unbalanced", "in": "balanced", "channels": "R", "mixed": True}
+
+
+def test_a_custom_band_with_no_fft_bin_and_a_typed_fundamental_past_the_rate_are_refused():
+    """tones2-25: a Custom band 100-120 Hz at FFT 1024 (48 kHz: bins 46.9 Hz apart) and a Typed fundamental of 30 kHz at
+    48 kHz were taken, and the analysis then failed with an internal error."""
+    s = ST.defaults()
+    for g in ("thd", "noise"):
+        with pytest.raises(ST.SettingsError) as e:
+            ST.validate_patch(s, {g: {"fft": 1024, "band": "Custom", "lo": 100.0, "hi": 120.0}})
+        assert e.value.group == g and "holds no FFT bin at 1024 points (46.9 Hz apart): widen it or choose a larger FFT" in e.value.message
+        assert ST.validate_patch(s, {g: {"fft": 2048, "band": "Custom", "lo": 100.0, "hi": 120.0}})[g]["band"] == "Custom"
+    with pytest.raises(ST.SettingsError) as e:
+        ST.validate_patch(s, {"thd": {"fund": "Typed", "fundHz": 30000.0}})
+    assert e.value.key == "fundHz" and "below 22800 Hz" in e.value.message
+    assert ST.validate_patch(s, {"thd": {"fund": "Generator", "fundHz": 30000.0}})["thd"]["fundHz"] == 30000.0
+    assert ST.validate_patch(s, {"analyzer": {"rate": 192000}, "thd": {"fund": "Typed", "fundHz": 30000.0}})["thd"]["fundHz"] == 30000.0

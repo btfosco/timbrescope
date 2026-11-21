@@ -112,6 +112,14 @@ def band_of(g: dict, fs: int) -> Tuple[float, float]:
     return float(lo), float(hi)
 
 
+def band_has_bins(g: dict, fs: int, n: int) -> None:
+    """A Custom band holding no bin centre at the run's own FFT size and rate (a kept run analysed with today's band)
+    is refused in the words the setting is refused in, rather than read from nothing."""
+    words = ST.empty_band_words(g, fs, n)
+    if words:
+        raise MeasureError(words[0].upper() + words[1:] + ".")
+
+
 def band_checks(g: dict, fs: int) -> List[dict]:
     """A band asked for beyond what the sample rate captures is cut there: said, with the rate that reaches it."""
     b = g.get("band", "20-20k")
@@ -2624,6 +2632,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
+    band_has_bins(g, fs, int(raw.arrays["L"].shape[1]))
+    if g["fund"] == "Typed" and float(g["fundHz"]) >= fs / 2:
+        raise MeasureError(f"The fundamental typed, {W.hz(float(g['fundHz']))}, is above what this run captures "
+                           f"(half its {W.hz(fs)} rate): type one below {W.hz(0.95 * fs / 2)}.")
     wt = weighting_of(g, s)
     maxh = {"H5": 5, "H10": 10}.get(g["harm"])
     harm_hi = hi if g["harm"] == "Band" else None      # H5 / H10: as far as the analyzer captures, not just the band
@@ -3911,6 +3923,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     fs = raw.fs
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
+    band_has_bins(g, fs, int(raw.arrays["L"].shape[1]))
     wt = weighting_of(g, s)
     sps, chans, hums = {}, {}, {}
     short = []                                             # channels whose record was too short for the quasi-peak meter
@@ -4049,7 +4062,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                   + snr_ref_words(float(g.get("snrRef") or 0.0), rated_dbv(s), rated_text(s)) + " · noise ")
                  if g.get("grade") == "S/N against the reference" else "Noise ")
                 + ({"Quasi-peak": "(quasi-peak) ", "Average": "(average) "}.get(g.get("detector"), "") if all(chans[c].get("detected") is not None for c in "LR") else "")
-                + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
+                + " / ".join("—" if (v := chans[c]['detected'] if chans[c].get('detected') is not None else chans[c].get('rms')) is None
+                             else f"{v:.1f}" for c in "LR") + " dBV"
                 + (", " + noise_input_text(s) if noise_input_text(s) else "")),
             "checks": mains_checks + ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
             + ([{"level": "warn", "text": f"The quasi-peak meter needs 2 s of continuous record and this run's longest holds "
