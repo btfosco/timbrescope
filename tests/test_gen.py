@@ -395,3 +395,18 @@ def test_a_noise_that_did_not_come_back_is_said():
     # both leads in: nothing said
     _, r, _ = play(bench(), signal="White noise", level=-20.0)
     assert all(r["channels"][c]["repeats"] > 99 for c in "LR") and not [c for c in r["checks"] if c["level"] == "warn"]
+
+
+def test_a_burst_or_a_wide_fm_isnt_said_to_wander_or_to_want_a_smaller_fft():
+    """A burst's on and off, and an FM's swing, spread the spectrum as a tone that wanders does: beside 'not one steady
+    tone ... left blank' the result said 'The tone wanders within the block (wow, drift or modulation) ... A smaller
+    FFT keeps it within the lobe' and 'THD and SNR can't be read. A smaller FFT reads them', of a plain cable."""
+    qa = bench()
+    for g in ({"signal": "Burst", "on": 10, "period": 1000, "down": "Silent", "fft": 32768}, {"signal": "Burst", "on": 10, "period": 1000, "down": 20.0, "fft": 32768},
+              {"signal": "FM", "modHz": 10.0, "deviation": 1000.0, "fft": 32768}):
+        raw, r, s = play(qa, **g)
+        assert r["notOneTone"] is True, g
+        assert not any(k["text"].startswith(G.ONE_TONE_CHECKS) or "smaller FFT" in k["text"] for k in r["checks"]), (g, [k["text"] for k in r["checks"]])
+        for c in "LR":
+            ch = r["channels"][c]
+            assert ch.get("spreadHz") is None and not ch.get("spreadCrowded") and not ch.get("spreadOver"), (g, c)

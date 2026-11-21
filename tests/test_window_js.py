@@ -3500,6 +3500,8 @@ def test_the_generator_s_tiles_for_a_burst_and_for_noise_are_dashes_that_say_why
            for k, r in (("burst", burst), ("noise", noise))}
     t = ans["burst"]
     assert "not one steady tone" in t and "%" not in t.split("THD+N")[1].split("SNR")[0].replace("Shares of its power", "")
+    # nor do the feet speak of harmonics out of the band or below the noise: a burst's H2 to H10 lie in it
+    assert "No harmonic in the band" not in t and "below the noise" not in t and "Not one steady tone: no harmonics to count" in t, t
     assert not re.search(r"SNR \S* L −?\d", t) and "nV/√Hz" not in t, t
     assert "strongest line" not in ans["noise"] and "What came back" in ans["noise"] and "no tone in this signal" in ans["noise"]
     assert "nV/√Hz" not in ans["noise"]

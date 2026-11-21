@@ -203,6 +203,10 @@ def as_thd(s: dict) -> dict:
 
 # the signals of several lines or a changing envelope: not one steady tone, so no reading against one (analyse)
 NOT_ONE_TONE = ("Two tones", "AM", "FM", "Burst")
+# analyse_thd's checks that hold only of one steady tone, taken out for the rest: a noise's strongest bin and a burst's
+# or an FM's spread are the signal itself, not a tone lost in noise or one that wanders, and no FFT size reads a THD
+# that isn't given
+ONE_TONE_CHECKS = ("No tone stands clear of the noise in the band", "The tone wanders within the block", "The tone spreads so far")
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -246,7 +250,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # the generator played it and it came back: a signal was found, it has no tone. Read by the peak, analyse_thd
         # calls that 'no signal found' (its words for listening and hearing nothing); they don't belong here
         r["noSignal"] = False
-        r["checks"] = [k for k in r.get("checks", []) if not k["text"].startswith("No tone stands clear of the noise in the band")]
+        r["checks"] = [k for k in r.get("checks", []) if not k["text"].startswith(ONE_TONE_CHECKS)]
         for c in "LR":
             ch = r["channels"].get(c)
             if ch:
@@ -283,7 +287,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         r["notOneTone"] = True
         # it was played and came back: the strongest peak standing low over a burst's spread spectrum is no 'no signal'
         r["noSignal"] = False
-        r["checks"] = [k for k in r.get("checks", []) if not k["text"].startswith("No tone stands clear of the noise in the band")]
+        r["checks"] = [k for k in r.get("checks", []) if not k["text"].startswith(ONE_TONE_CHECKS)]
         median_cycle = meta["signal"] in ("Burst", "AM")
         for c in "LR":
             ch = r["channels"].get(c)
@@ -295,6 +299,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                         ch[k] = None
                 ch["harmonics"] = []
                 ch["leakageOver"] = ch["harmonicsUnread"] = False
+                if "spreadHz" in ch:
+                    ch["spreadHz"], ch["spreadCrowded"], ch["spreadOver"] = None, False, False
         what = {"Burst": "A burst", "AM": "An AM tone", "FM": "An FM tone", "Two tones": "Two tones"}[meta["signal"]]
         r.setdefault("checks", []).append({"level": "ok", "text": f"{what} {'are' if meta['signal'] == 'Two tones' else 'is'} not one steady tone: THD, THD+N, SNR, SINAD, "
                                                                    "the noise and its make-up don't apply, so they are left blank"
