@@ -86,6 +86,19 @@ def test_a_tolerance_grades_marginal_past_three_quarters_used_and_an_absolute_li
     assert sn({"L": 79.0, "R": 90.0})["grade"] == "fail"
 
 
+def test_a_limit_curve_s_ungraded_steps_are_named_on_the_grade_line_sweeps2_12():
+    """sweeps2-12: a step inside a limit curve's span with no THD+N figure was not graded and nothing said so, so a pass
+    read as covering it. The grade line names it."""
+    v = {"metric": "THD+N", "limit": None, "values": {}, "pass": True,
+         "curve": {"name": "Spec", "pass": True, "from": 20.0, "to": 20000.0, "whole": True, "ungraded": [20.0],
+                   "channels": {"L": {"pass": True, "by": 1.1, "at": 23.44, "points": 30, "whole": True, "ungraded": [20.0],
+                                      "covered": {"from": 23.44, "to": 20000.0}}}}}
+    g = RP.grade("tvf", v)
+    assert g["curveUngraded"] == [20.0]
+    assert RP._grade_line(dict(g, runId="r0001", measurement="tvf")).endswith("(limit curve not graded at 20 Hz: no THD+N reading there)")
+    v["curve"]["ungraded"] = []
+    assert "not graded" not in RP._grade_line(dict(RP.grade("tvf", v), runId="r0001", measurement="tvf"))
+
 def test_marginal_has_a_floor_and_a_step_may_grade_pass_or_fail_only():
     """R8: a ± tolerance tighter than 0.2 dB has no marginal band (three quarters of ±0.1 dB is inside the analyzer's own
     flatness): pass or fail, and its line says why; ±0.2 dB is graded as before. A verdict whose recipe step grades pass
