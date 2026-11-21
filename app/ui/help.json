@@ -1032,7 +1032,7 @@
   "wave_level": {
    "title": "Level, peak to peak",
    "paras": [
-    "Square and triangle levels are peak to peak, as on a scope. The ceiling is a peak: 0 dBV is 1.414 V peak, so 2.83 V peak to peak at the device at most for a level typed here. Set by Volts out, a sine probe reads the device’s gain first, as for the other measurements, and the generator may then go as high as the project’s ceiling.",
+    "Square and triangle levels are peak to peak, as on a scope: the level read is the output period’s own peak to peak, overshoot and sag included. A square’s gain beside it is that of the step between its flat tops at their middles, so neither overshoot nor tilt counts in it. The ceiling is a peak: 0 dBV is 1.414 V peak, so 2.83 V peak to peak at the device at most for a level typed here. Set by Volts out, a sine probe reads the device’s gain first, as for the other measurements, and the generator may then go as high as the project’s ceiling.",
     "The inputs take 40 V peak; a square’s overshoot is a share of the whole step, so the flat top is held to 25 V peak at the inputs (60 % of overshoot budgeted), whatever sets the level. For a high-level ringing test into a capacitive load, put a divider before the inputs and name it under Display: External gain."
    ]
   },
@@ -1057,14 +1057,14 @@
   "wave_over": {
    "title": "Overshoot",
    "paras": [
-    "How far the output goes past the flat top just after the edge, as a percentage of the step, measured against the flat top’s own line so tilt doesn’t count. A few percent is normal for a feedback amplifier; tens of percent with ringing means it is close to instability, especially into a capacitive load.",
+    "How far the output goes past the flat top just after the edge, as a percentage of that edge’s own step (between the tops where it leaves and meets them), measured against the flat top’s own line, or the curve fitted to a sagging top, so tilt doesn’t count. A few percent is normal for a feedback amplifier; tens of percent with ringing means it is close to instability, especially into a capacitive load.",
     "The overshoot is the device’s response to the stimulus’s own edge, a Gaussian one that rises in about 47 µs at 48 kHz and 12 µs at 192 kHz (the stimulus’s rise time is in the readings), not to an ideal step: a resonance above about 0.15 × the sample rate is barely excited, so a 60 kHz one reads nothing at 48 kHz and a 15 kHz one reads 11 % at 48 kHz against 47 % at 192 kHz. The verdict names the edge; the yardsticks (a few percent normal, tens worrying) and the 10 % limit are for a 192 kHz edge, so judge a fast amplifier at 192 kHz."
    ]
   },
   "wave_ring": {
    "title": "Ringing",
    "paras": [
-    "The frequency of the oscillation after the edge, and how long it takes to settle within 1 % of the flat top. An output transformer’s leakage resonance typically rings at 30 to 100 kHz: it needs the 192 kHz rate to show. Both are read over the whole half period after the edge, against the flat top’s line fitted from where the output has settled; an output still outside 1 % when the next edge comes reads ‘not settled’, and overshoot and tilt are then not to be trusted: choose a lower square frequency, whose half period holds the ringing, and the app says so. A 1 kHz square holds ringing down to about 4 kHz; 10 kHz is above the highest square the app plays (9.6 kHz at 192 kHz)."
+    "The frequency of the oscillation after the edge, and how long it takes to settle within 1 % of the flat top. An output transformer’s leakage resonance typically rings at 30 to 100 kHz: it needs the 192 kHz rate to show. Both are read over the whole half period after the edge, against the flat top’s line fitted from where the output has settled, or the curve fitted to a top that sags or rises, and against that edge’s own step; a ring crosses the top, so bumps all on one side of it are not counted as ringing; an output still outside 1 % when the next edge comes reads ‘not settled’, and overshoot and tilt are then not to be trusted: choose a lower square frequency, whose half period holds the ringing, and the app says so. A 1 kHz square holds ringing down to about 4 kHz; 10 kHz is above the highest square the app plays (9.6 kHz at 192 kHz)."
    ]
   },
   "wave_tilt": {

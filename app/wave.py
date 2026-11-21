@@ -184,7 +184,11 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
 
     p_hi, p_lo = fit(FIT_FROM)
     top, bottom, amp = tops(p_hi, p_lo)
-    out = {"vpp": float(amp)}
+    # 'vpp' is the period's own peak to peak, as a scope reads it; 'stepV' the step between the flat tops at their middles
+    # (the level the gain is read from): on a sagging top the two differ, and the row named peak to peak held the step
+    # (0.451 V for a 0.719 V peak to peak through a 3 Hz corner under a 10 Hz square)
+    vpp = float(y.max() - y.min())
+    out = {"vpp": vpp, "stepV": float(amp)}
     if not amp > 0:
         return out
     # the whole half period after the rising edge, short of the next edge's own run-up (an edge is band-limited, so it
@@ -281,20 +285,28 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
         if not (c[2] or rising) or (settled and rising):
             break
     window = int(min(EDGE_WINDOW, max(20 * rise0, 8)))
-    rise = _edge_time(y, *edge_levels(c, True), e1, True, window)
-    fall = _edge_time(y, *edge_levels(c, False), e2, False, window)
+    lv_r, lv_f = edge_levels(c, True), edge_levels(c, False)
+    rise = _edge_time(y, *lv_r, e1, True, window)
+    fall = _edge_time(y, *lv_f, e2, False, window)
+    # what follows an edge is a share of that edge's own step, between the tops where it leaves and meets them: against
+    # the step at the tops' middles, smaller under a sag, a 15 kHz resonance's 9.6 % overshoot read 11.3 % and its
+    # settling 153 us for 113 under a 20 Hz corner, and the stimulus's own edge 'settled' 16 us late
+    step_r = lv_r[1] - lv_r[0] if lv_r[1] - lv_r[0] > 0 else amp
+    step_f = lv_f[1] - lv_f[0] if lv_f[1] - lv_f[0] > 0 else amp
     # Overshoot: the largest excursion past the flat top's own line (so tilt doesn't count), anywhere in the half period
     k = int(np.argmax(dev_hi))
-    over = max(0.0, float(dev_hi[k]) / amp)
-    under = max(0.0, float(dev_lo.max()) / amp)
+    over = max(0.0, float(dev_hi[k]) / step_r)
+    under = max(0.0, float(dev_lo.max()) / step_f)
     # Ringing: extrema of the deviation after the overshoot's peak, while they stay above the floor
     ring_hz, settle = None, None
     d = dev_hi[k:]
-    ext = [i for i in range(1, len(d) - 1) if (d[i] - d[i - 1]) * (d[i + 1] - d[i]) < 0 and abs(d[i]) > RING_FLOOR * amp]
-    if len(ext) >= 2:
+    ext = [i for i in range(1, len(d) - 1) if (d[i] - d[i - 1]) * (d[i + 1] - d[i]) < 0 and abs(d[i]) > RING_FLOOR * step_r]
+    # a ring crosses its settled level: its extrema alternate about the top's curve; bumps all on one side (a sag's
+    # curve against a line, ripple riding on it) are not ringing
+    if len(ext) >= 2 and any(d[i] * d[j] < 0 for i, j in zip(ext, ext[1:])):
         ring_hz = 1.0 / (2 * float(np.mean(np.diff(ext))) * dt)
-    mid = _cross(y, bottom + amp / 2, e1 - half // 4, +1)
-    big = np.flatnonzero(np.abs(dev_hi) > SETTLE * amp)
+    mid = _cross(y, (lv_r[0] + lv_r[1]) / 2, e1 - half // 4, +1)
+    big = np.flatnonzero(np.abs(dev_hi) > SETTLE * step_r)
     if settled and mid is not None and big.size:
         settle = max(0.0, (whole[big[-1]] - mid) * dt)
     elif settled and mid is not None:
@@ -317,13 +329,13 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
             corner = 1.0 / (2 * math.pi * tau)
             model_hi = fh[1] + fh[0] * np.exp(-(whole - hi_seg[0]) / fh[2])
             model_lo = -(fl_[1] + fl_[0] * np.exp(-(lo_x - lo_seg[0]) / fl_[2]))
-            over = max(0.0, float(np.max(y[whole] - model_hi)) / amp)
-            under = max(0.0, float(np.max(model_lo - y[whole_lo])) / amp)
+            over = max(0.0, float(np.max(y[whole] - model_hi)) / step_r)
+            under = max(0.0, float(np.max(model_lo - y[whole_lo])) / step_f)
         else:
             corner = corner_from_tilt(tilt, 1.0 / T)
     slew = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]]))))) / dt
     d = np.diff(np.concatenate([y, y[:1]])) / dt
-    return {"slewRiseVus": float(np.max(d)) / 1e6, "slewFallVus": float(np.max(-d)) / 1e6, "vpp": float(amp), "riseUs": None if rise is None else rise * dt * 1e6, "fallUs": None if fall is None else fall * dt * 1e6,
+    return {"slewRiseVus": float(np.max(d)) / 1e6, "slewFallVus": float(np.max(-d)) / 1e6, "vpp": vpp, "stepV": float(amp), "riseUs": None if rise is None else rise * dt * 1e6, "fallUs": None if fall is None else fall * dt * 1e6,
             "overshootPct": 100 * over, "undershootPct": 100 * under, "ringKhz": None if ring_hz is None else ring_hz / 1000,
             "settleUs": None if settle is None else settle * 1e6, "settleBeyondUs": None if settled else half * dt * 1e6,
             "settled": bool(settled), "fitFrom": float(at if at > FIT_FROM else FIT_FROM),
@@ -561,7 +573,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         y = _period(A, M)
         y = np.roll(y, _roll_to_edge(y, shape))
         r = ana(y, T)
-        r["gainDb"] = 20 * math.log10(r["vpp"] / ref["vpp"]) if r.get("vpp", 0) > 0 and ref.get("vpp", 0) > 0 else None
+        # a square's gain is that of the step between its flat tops ('stepV'), not of its peak to peak, which takes in
+        # overshoot and sag; a triangle's is its peak to peak
+        lev = "stepV" if shape == "Square" else "vpp"
+        r["gainDb"] = 20 * math.log10(r[lev] / ref[lev]) if r.get(lev, 0) > 0 and ref.get(lev, 0) > 0 else None
         if shape == "Square":
             # The device's own tilt: what the stimulus's shape alone reads is taken off; with too short a flat top to
             # tell a sag from the edges, none.
@@ -575,10 +590,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         graph[c] = [E.num(v, 6) for v in _decimate(y, PERIOD_POINTS)]
         # the stimulus drawn scaled by the device's gain at the flat tops, in every view: scaled by the peak to peak, the
         # period view put the stimulus's flat top on the overshoot's peak (1.72 x for a 36 % overshoot)
-        if graph.get("stimScale") is None and ref.get("vpp") and r.get("vpp"):
-            graph["stimScale"] = E.num(r["vpp"] / ref["vpp"], 6)
+        if graph.get("stimScale") is None and ref.get(lev) and r.get(lev):
+            graph["stimScale"] = E.num(r[lev] / ref[lev], 6)
         for name, (a, b) in windows.items():
-            e = _edge(y, stim * (r["vpp"] / ref["vpp"] if ref.get("vpp") else 1.0), a, b, T)
+            e = _edge(y, stim * (r[lev] / ref[lev] if ref.get(lev) else 1.0), a, b, T)
             graph["edges"].setdefault(name, {"t0Us": e["t0Us"], "dtUs": e["dtUs"], "stim": e["stim"]})[c] = e["y"]
     checks = []
     if meta.get("overloaded"):
