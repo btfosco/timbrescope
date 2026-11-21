@@ -2009,6 +2009,26 @@ def test_the_level_sweep_s_own_limit_in_the_limits_view_names_the_window_its_ver
     assert "Worst THD+N at most" in t and "dBV" not in t, t
 
 
+def test_with_one_channel_playing_the_distortion_tiles_say_not_playing_reports_f03(app):
+    """reports-04-b9-1: the unplayed channel's THD read '— no harmonic above the noise', its THD+N '— nothing to count in
+    the band', SNR and made-of '— no reading', even and odd '— both below the noise': none the reason. They say not
+    playing, on Level & distortion and on the Signal generator."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(path={"chan": "Left"}, thd={"fft": 16384}, gen={"fft": 8192, "duration": 1.0})
+    for m in ("thd", "gen"):
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run(m, wait=True)
+        ans = run(tmp, c, ctl, "QA.S.results." + m + " = " + json.dumps(c.results(m)) + "; return QA.tiles('" + m + "');")
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+        for name in ("THD", "THD+N is made of", "THD+N", "SNR", "Even, odd and group", "SINAD and ENOB"):
+            i = text.find(" " + name + " L ")
+            assert i >= 0, (m, name, text)
+            assert re.match(r" R — not playing", text[text.find(" R ", i):]), (m, name, text[i:i + 160])
+        for words in ("no harmonic above the noise", "nothing to count in the band", "both below the noise", "— bits"):
+            assert "R — " + words not in text, (m, words)
+
+
 def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(app):
     """channels-2: the silent input's polarity read 'Inverted · the two channels differ' and the match -154 dB."""
     c, ctl, tmp = app
