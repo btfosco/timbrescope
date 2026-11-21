@@ -3286,3 +3286,41 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
     finally:
         ctl.shutdown()
         srv.stop()
+
+
+def test_a_clipped_run_s_tiles_and_hints_quote_no_figure_or_key_of_the_device_s(tmp_path):
+    """window-02-b16-1, gate-b16-n1: a 12 dB device with distortion of its own, clipping the +6 dBV range. The Even, odd
+    and group tile's rows are the clipping's dashes ('L — the input clipped'), and its foot read '· —: below the
+    noise', the key to a dash saying the opposite of the rows (read unclipped, the same run shows -44.5 / -12.9 dB). A
+    tile dashed for a clipped input keeps no key to a sign. The 'THD and THD+N in' hint quoted the clipped THD+N
+    ('-11.4 dB shows as ...'): it quotes none. The same results read as unclipped quote it."""
+    from qa403.fake import FakeAnalyzer
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                     fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0, distortion=(1e-2, 1e-2)))
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    try:
+        c.new_project("Clips", dut="device", device="A device", load=8, loadWatts=50)
+        c.connect(demo=True)
+        c.set(analyzer={"settle": 0.1}, thd={"range": 6})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run("thd", wait=True)
+        res = c.results("thd")
+        assert res["results"]["overloaded"] is True
+        thdn = res["results"]["channels"]["L"]["thdn"]
+
+        def look(r):
+            return run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(r)
+                       + "; QA.S.ui.tilesAll = { thd: true }; return { tiles: QA.tiles('thd'), panels: QA.panels('thd') };")
+        out = look(res)
+        assert _foot(out["tiles"], "harm_groups") == "Even harmonics / odd harmonics, against the tone"
+        assert "the input clipped" in re.sub(r"<[^>]+>", " ", out["tiles"].split('data-tile="harm_groups"')[1].split('<div class="tfoot">')[0])
+        hint = _hints(out["panels"])["THD and THD+N in"][0]
+        assert "shows as" not in hint and ("%.1f" % abs(thdn)) not in hint, hint
+        plain = json.loads(json.dumps(res))
+        plain["results"]["overloaded"] = False                         # the same figures, read as the device's
+        out = look(plain)
+        assert "shows as" in _hints(out["panels"])["THD and THD+N in"][0]
+    finally:
+        ctl.shutdown()
+        srv.stop()
