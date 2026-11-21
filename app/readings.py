@@ -508,6 +508,11 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     elif m == "tvf":
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
         both("Worst THD, normalised", "worstThdNorm", 1, "dB"); both("  at", "worstThdNormAt", 1, "Hz")
+        if any((ch.get(c) or {}).get("worstThdNormStep") is not None for c in "LR"):
+            # the graph's steps are each gated alone: where one stands over the reading, it is named, so the two agree
+            rows.append(["  highest step, gated alone"] + [
+                (_fmt(x["worstThdNormStep"], 1, "dB") + " at " + _hz(x["worstThdNormStepAt"])) if x.get("worstThdNormStep") is not None
+                else _fmt(None) for c in "LR" for x in [ch.get(c) or {}]])
         if r.get("outside"):                      # no generator: the response against a reference tone, and no phase
             ref = (r["outside"].get("ref") or {}).get("hz")
             both("Response, lowest" + (f" (against {_hz(ref)})" if ref else ""), "gainMin", 3, "dB"); both("Response, highest", "gainMax", 3, "dB")

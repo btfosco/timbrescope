@@ -515,6 +515,32 @@ def test_a_stepped_sweep_of_a_clean_device_gives_no_worst_thd():
         assert not any("_sure" in st[c] or "_thdNormSure" in st[c] for st in r["steps"] for c in "LR" if st[c])
 
 
+def test_a_stepped_sweep_names_the_step_gated_alone_that_stands_over_its_worst_normalised_thd():
+    # gate-b10-n3: the graph's steps are each gated alone, Worst THD, normalised over the whole sweep: on the 12th sweep of
+    # a clean amplifier R's graph showed -135.3 dB at 5.02 kHz while the reading was a dash. Each step now carries the
+    # sweep-gated figure (thdNormSweep, the graph's dotted line), whose highest is the reading, and a step gated alone
+    # that stands over it is given beside it and named in the readings.
+    from app.readings import readings_rows
+    E, ST, q = _clean_amp()
+    s = ST.validate_patch(ST.defaults(), {"tvf": {"pts": "1", "fft": 8192, "level": -20.0}})
+    named = 0
+    for _ in range(12):
+        r = E.ANALYSE["tvf"](E.ACQUIRE["tvf"](E.Ctx(q, s)), s)
+        row = [x for x in readings_rows("tvf", r) if x[0] == "  highest step, gated alone"]
+        for i, c in enumerate("LR"):
+            ch, sts = r["channels"][c], [st for st in r["steps"] if st[c] and not st.get("overloaded")]
+            assert all("thdNormSweep" in st[c] for st in sts)
+            sweep = [st[c]["thdNormSweep"] for st in sts if st[c]["thdNormSweep"] is not None]
+            assert ch["worstThdNorm"] == (max(sweep) if sweep else None)
+            alone = max((st[c]["thdNorm"], st["f"]) for st in sts if st[c]["thdNorm"] is not None) if any(st[c]["thdNorm"] is not None for st in sts) else None
+            over = alone is not None and (ch["worstThdNorm"] is None or alone[0] > ch["worstThdNorm"] + 0.05)
+            assert (ch["worstThdNormStep"], ch["worstThdNormStepAt"]) == (alone if over else (None, None))
+            if over:
+                named += 1
+                assert row and row[0][1 + i].startswith(f"{alone[0]:.1f} dB at "), row
+    assert named >= 1
+
+
 def test_thd_under_a_bound_is_given_as_the_bound_the_gate_supports_not_the_floors_summed():
     # sweeps2-16: 'THD at the first step: < X' and Level & distortion's '< X' printed the harmonics' floors summed,
     # which a harmonic between its floor and the gate (not counted) stands over. The steps and the readings carry
