@@ -1069,7 +1069,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
     an `askAfterPrevious` ask owed by the step before, a load to connect or take off, its own `ask` or `note`), the step
     is worked out as its setup will set it, with the gain measured so far: the latest the job read into the same load at
     the frequency the step's own probe reads it (within a twelfth of an octave), the channel with more, as that probe
-    will read it; a probe's reading counts whether or not the level it was read for could be reached, and a gain read
+    will read it; a probe's reading counts whether or not the level it was read for could be reached, a Level &
+    distortion run whose input clipped reads none of its own (a clipped tone reads less than the device gave: only a
+    lower bound, which would work a level out louder than meant), and a gain read
     into another load, or at another frequency (20 Hz through coupling capacitors), never stands in for it: with none
     read there, nothing is worked out and the step asks as ever. One that can't run (its settings don't fit; a level
     above the ceiling, at the generator or at the device's output as that gain reaches it, a sweep by its first step, a
@@ -1131,7 +1133,8 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   refused with 409 `level_unmet` (a level that needs the load or the rated output, `timesLoad` or watts with no load
   named, and with nothing connected there is no load whatever load was named for a device before; `rated` or
   `ratedDbv` without `else` and no rated output, which a rating in watts with no load named on the Project page is
-  for every step, whatever load the step connects; `fromGain` without `else` and no Level & distortion step before it),
+  for every step, whatever load the step connects; `fromGain` without `else` and no Level & distortion step before it; with one before it whose input clipped, the
+  step's run in the job is kept as couldn't run, saying its gain isn't known),
   and a setting that doesn't fit as worked out with 409 `step_unfit` (a value out of its setting's range, an input
   level above the ceiling by more than 0.1 dB, a level set at the output past the inputs' 40 V or the load's rating, watts or volts the
   attenuator after the outputs can't give, each of a stepped frequency sweep's Also at these levels (`tvf.nest`, which
@@ -1427,7 +1430,8 @@ own level plays beside it in place of the page's (`{"tvf": {"nest": "", "emph": 
 
 A token inside `fromGain` is the input's, in its `else` as in its `mv`, where a token as the `else` of `rated` or
 `ratedDbv` takes its setting's side. `fromGain` is the output that the gain a Level & distortion step measured (the mean
-of the channels it played: an input it played nothing into reads no gain) makes of an input level (`mv`), and its `else` stands in for that output when no gain was measured: the same input level with a
+of the channels it played: an input it played nothing into reads no gain; the last such step before it, and none where
+that one's input clipped, its gain then being only a lower bound) makes of an input level (`mv`), and its `else` stands in for that output when no gain was measured: the same input level with a
 gain assumed, in the token's `dB`. The phono recipes put it so: `{"fromGain": {"mv": {"level": "mV"}, "else": {"level":
 "dBV", "dB": 40}}}` on `noise.snrRef` is the output for the cartridge level, or that level and 40 dB of gain, so the one
 level, the cartridge's, drives both. A level bound there and to an output setting as well is refused, as any level

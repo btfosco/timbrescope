@@ -4538,3 +4538,37 @@ def test_a_step_that_stops_on_a_fail_stops_where_it_couldnt_be_graded(tmp_path, 
         assert [r["name"] for r in j["results"]] == ["First", "Louder"] and j["results"][0]["verdict"] is None
     finally:
         c.shutdown()
+
+
+def test_a_clipped_level_and_distortion_step_hands_no_gain_on(tmp_path):
+    """gate-b16-n1: a 20 dB device clipping the +6 dBV range reads a gain of 14.4 dB (a clipped tone reads less than the
+    device gave: a lower bound). A step that carried on handed that gain to the steps after it as the job's gain
+    (job.gains, for a later step's fit; fromGain's output, which then came out lower than the device gives; a level
+    worked out from such a gain comes out louder than meant). A clipped run hands no gain on: a step needing one says
+    it isn't known."""
+    from qa403.fake import FakeAnalyzer
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
+    try:
+        c.new_project("Clip")
+        c.patch_settings({"analyzer": {"settle": 0.1}})
+        c.connect()
+        rid = c.save_recipe({"name": "Clips, then the SNR", "steps": [
+            {"meas": "thd", "name": "First", "settings": {"thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}}},
+            {"meas": "noise", "name": "SNR", "settings": {"noise": {"snrRef": {"fromGain": {"mv": 5}}}}}]})["id"]
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
+        j = c.run_recipe(rid, show=False)
+        for _ in range(20):
+            j = c.wait_job(j["id"], 120)
+            if j["state"] != "waiting":
+                break
+            c.continue_job(j["id"], by="the test")
+        assert c.run_record(j["results"][0]["runId"])["results"]["overloaded"] is True
+        assert c.jobs[j["id"]].gains == []                          # nothing read for a later step's fit (_gain_so_far)
+        assert [r["name"] for r in j["results"]] == ["First"], [r["name"] for r in j["results"]]     # the SNR step couldn't run
+        why = c.recipe_runs()[-1]["steps"][1]["why"]
+        assert "clipped the analyzer's input: its gain is only a lower bound, so it isn't known" in why, why
+    finally:
+        c.shutdown()
+
+
