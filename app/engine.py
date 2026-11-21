@@ -3545,31 +3545,81 @@ DENSITY_AT = (100.0, 1000.0, 10000.0)
 DENSITY_CLEAN_BINS = 6             # a density point needs this many bins of plain noise in its third octave
 
 
+FLOOR_BLOCK = 64                   # the noise floor under the lines: the median of each block of this many bins, lines left out
+SKIRT_OVER = 0.1                   # a line's skirt is masked out to where it falls under this share of the floor there
+
+
+def _block_floor(sp: M.Spectrum, mask: np.ndarray) -> Optional[np.ndarray]:
+    """The mean noise power per bin under every bin: each FLOOR_BLOCK-bin block's median over the bins `mask` leaves
+    (over the median factor for the averages), between blocks' centres interpolated; a block with under a quarter of its
+    bins left is read from its neighbours. None where no block is left to read."""
+    n = len(sp.pwr)
+    B = FLOOR_BLOCK
+    nb = -(-n // B)
+    p = np.full(nb * B, np.nan)
+    p[:n] = np.where(mask, np.nan, sp.pwr)
+    p = p.reshape(nb, B)
+    good = np.sum(~np.isnan(p), axis=1) >= B // 4
+    if not good.any():
+        return None
+    med = np.array([np.nanmedian(row) for row in p[good]])
+    centres = (np.flatnonzero(good) * B + (B - 1) / 2.0)
+    return np.interp(np.arange(n), centres, med) / M._median_factor(sp.averages)
+
+
 def _line_skirts(sp: M.Spectrum, mains: float, f0: Optional[float] = None, top_hz: float = 3000.0) -> np.ndarray:
-    """The bins a line's leakage reaches: every mains multiple (to top_hz) and harmonic of f0, each masked out to where
-    its window's skirt falls under a third of the noise beside it (a line 40 dB over the floor reaches 5 Hann bins
-    out), at least its lobe. For reading noise between lines."""
+    """The bins a line's leakage reaches: every mains multiple (to top_hz) and harmonic of f0, its lobe, and every bin
+    where the lines' modelled skirts together (each the window's own spectrum at the line's offset between the bins,
+    scaled to its peak, its image at the negative frequency with it) stand over SKIRT_OVER of the noise floor there,
+    however far that is. The floor is read from the blocks' medians with the lines (and then their skirts) left out, so
+    a skirt that fills the bins beside its line is judged against the noise past it, not against itself (a ring 8 to 48
+    bins out was skirt, and a 32-bin cap left a tone between bins lifting the 1 kHz density to 580 nV/rtHz for 10.3).
+    For reading noise between lines."""
     lobe = M._LOBE.get(sp.window, 2)
-    mask = np.zeros(len(sp.f), dtype=bool)
+    n = len(sp.pwr)
     lines = []
     if mains:
-        lines += [n * mains for n in range(1, int(top_hz / mains) + 1)]
+        lines += [k * mains for k in range(1, int(top_hz / mains) + 1)]
     if f0:
         lines += [h * f0 for h in range(1, int(0.45 * sp.fs / f0) + 1)]
+    peaks = []
+    lobes = np.zeros(n, dtype=bool)
+    lobes[:lobe + 1] = True                               # DC's own lobe
     for f in lines:
         k0 = int(round(f / sp.bin_hz))
-        a, b = max(k0 - lobe, 1), min(k0 + lobe + 1, len(sp.pwr))
+        a, b = max(k0 - lobe, 1), min(k0 + lobe + 1, n)
         if b <= a:
             continue
         k = a + int(np.argmax(sp.pwr[a:b]))
-        ring = np.concatenate([sp.pwr[max(k - 48, 1):max(k - 8, 1)], sp.pwr[k + 9:k + 49]])    # beside the line, its own skirt left out
-        floor = float(np.median(ring)) / M._median_factor(sp.averages) if len(ring) else 0.0
-        ratio = float(sp.pwr[k]) / floor if floor > 0 else 1.0
-        frac = abs(M._peak_offset(sp.amp, k))             # a line between bins leaks far more than one on a bin
-        r = lobe + 1
-        while r < 32 and float(max(M.leakage(sp.window, r - frac), M.leakage(sp.window, r + frac))) ** 2 * ratio > 0.1:
-            r += 1
-        mask[max(k - r, 0):k + r + 1] = True
+        peaks.append(k)
+        lobes[max(k - lobe, 0):k + lobe + 1] = True
+    floor = _block_floor(sp, lobes)
+    if floor is None:
+        return np.ones(n, dtype=bool)
+    # the skirts of the lines that stand over the floor (a line under it has none worth a bin)
+    skirt = np.zeros(n)
+    idx = np.arange(n)
+    for k in peaks:
+        if float(sp.pwr[k]) <= 10.0 * float(floor[k]):
+            continue
+        frac = abs(M.tone_offset(sp.amp, k, sp.window))
+        peak = float(sp.pwr[k]) / max(float(M.leakage(sp.window, frac)) ** 2, 1e-12)      # the line's power on a bin
+
+        def leak(d):
+            return np.maximum(M.leakage(sp.window, d - frac), M.leakage(sp.window, d + frac))
+
+        # the line and its image both leak (far from a low line, through Rectangle, the two together are four times
+        # the line's own skirt): bin i is |i - k| from the line and i + k from its image
+        skirt += (leak(np.abs(idx - k)) + leak(idx + k)) ** 2 * peak
+    mask = lobes.copy()
+    for _ in range(4):                                    # the floor read again with the skirts left out, till it holds
+        new = lobes | (skirt > SKIRT_OVER * floor)
+        if np.array_equal(new, mask) and _ > 0:
+            break
+        mask = new
+        floor = _block_floor(sp, mask)
+        if floor is None:
+            return np.ones(n, dtype=bool)
     return mask
 
 

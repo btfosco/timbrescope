@@ -348,7 +348,10 @@ def test_the_noise_density_is_printed_no_finer_than_the_reading_resolves(tmp_pat
         assert truth == pytest.approx(141.7, abs=1.0)
         for v, hw, _ in got:
             assert hw > 0 and _step(density_text(v, hw)) >= hw / 10 - 1e-9, (v, hw, density_text(v, hw))
-        assert sum(abs(v - truth) <= hw for v, hw, _ in got) >= 22
+        # about 95 % within: 112 and 114 of 120 runs with the skirts masked to the floor and to the ring beside each
+        # line, so 21 of these 24 is within the binomial's own scatter (the mask now keeps the noise-only multiples'
+        # neighbours, more bins, a narrower half-width)
+        assert sum(abs(v - truth) <= hw for v, hw, _ in got) >= 21
         c.patch_settings({"noise": {"fft": 32768, "avg": 8}})
         d = _density_run(c, "noise")["channels"]["L"]["density"]
         assert 1.0 <= d["atHw"]["1000"] < 10.0 and _step(density_text(d["at"]["1000"], d["atHw"]["1000"])) == 1.0
