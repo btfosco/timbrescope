@@ -130,11 +130,16 @@ def parse_curve_text(text: str) -> List[list]:
     """Points from a text file: a line is Hz, lowest, highest (or Hz, highest), separated by spaces, tabs, commas or
     semicolons; a dash or nothing leaves a side open; lines starting # ; * and headings are skipped. A file written with
     decimal commas ("20;-0,5;0,5") is read as such (textnums); a line holding more than three numbers raises LimitError
-    rather than be taken as other numbers."""
+    rather than be taken as other numbers, as does a line written with the other decimal mark (textnums.mixed). Double
+    quotes round cells are taken out."""
     from . import textnums as TN
-    rows = [(n, ln) for n, ln in enumerate(text.splitlines(), 1) if ln.strip() and ln.strip()[0] not in "#;*"]
+    rows = [(n, TN.unquote(ln)) for n, ln in enumerate(text.splitlines(), 1)]
+    rows = [(n, ln) for n, ln in rows if ln.strip() and ln.strip()[0] not in "#;*"]
     rows = [(n, ln) for n, ln in rows if TN.as_number(TN.fields(ln, False)[0]) is not None or TN.is_data(ln)]
     dc = TN.decimal_comma([ln for _, ln in rows])
+    why = TN.mixed(rows, dc)
+    if why:
+        raise LimitError(why)
     pts = []
     for n, ln in rows:
         cells = TN.fields(ln, dc)

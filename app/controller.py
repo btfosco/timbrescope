@@ -7486,13 +7486,17 @@ class Controller:
 
     @staticmethod
     def _curve_file_points(text: str, counts: tuple, what: str) -> list:
-        """The points of a curve file of `counts` columns (Hz first): lines starting #, ;, * or a quote and headings are
-        skipped; a file written with decimal commas is read as such (textnums); a line with another count of numbers is
-        400 bad_curve, never taken as other numbers."""
+        """The points of a curve file of `counts` columns (Hz first): double quotes round cells are taken out, then lines
+        starting #, ;, * and headings (a quoted note such as a microphone file's first line among them) are skipped; a
+        file written with decimal commas is read as such (textnums); a line written with the other decimal mark, or with
+        another count of numbers, is 400 bad_curve, never taken as other numbers."""
         from . import textnums as TN
-        rows = [(n, ln) for n, ln in enumerate(text.splitlines(), 1)
-                if not ln.lstrip().startswith(("#", ";", "*", '"')) and TN.is_data(ln)]
+        rows = [(n, TN.unquote(ln)) for n, ln in enumerate(text.splitlines(), 1)]
+        rows = [(n, ln) for n, ln in rows if not ln.lstrip().startswith(("#", ";", "*")) and TN.is_data(ln)]
         dc = TN.decimal_comma([ln for _, ln in rows])
+        why = TN.mixed(rows, dc)
+        if why:
+            raise ApiError(400, "bad_curve", why)
         points = []
         for n, ln in rows:
             nums = TN.numbers(ln, dc)
@@ -7505,7 +7509,7 @@ class Controller:
 
     def set_user_weighting(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
         """The project's own weighting curve: [[Hz, dB], ...], or a text file of two columns (Hz, dB; headings and
-        lines starting #, ;, * or a quote skipped; decimal commas read as such). None clears it."""
+        lines starting #, ;, * and headings skipped, quotes round cells taken out; decimal commas read as such). None clears it."""
         if path:
             p = Path(str(path)).expanduser()
             try:
@@ -7794,7 +7798,7 @@ class Controller:
 
     def set_fr_curve(self, name: str = "", points=None, path: Optional[str] = None) -> dict:
         """The project's correction curve: [[Hz, dB] or [Hz, dB, degrees], ...], or a text file of two or three columns
-        (lines starting #, ;, * or a quote skipped; decimal commas read as such). None clears it."""
+        (lines starting #, ;, * and headings skipped, quotes round cells taken out; decimal commas read as such). None clears it."""
         if path:
             p = Path(str(path)).expanduser()
             try:
