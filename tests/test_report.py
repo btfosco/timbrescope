@@ -1320,3 +1320,31 @@ def test_a_run_imported_from_another_project_says_so_on_its_page_in_the_summary_
     assert "Device under test: An amplifier" in words
     rows = list(csv.reader(open([f for f in res["files"] if f.endswith(".csv")][0], encoding="utf-8")))
     assert ["imported from", f"Report tests, its {a}"] in rows
+
+
+def test_the_readings_of_a_run_whose_input_clipped_say_so_first_and_give_levels_only_as_lower_bounds():
+    """window2-8: the readings (the report's table, the CSV, the API's readings) of a clipped Level & distortion run gave
+    the analyzer's clipped input as the device's: Level 8.4 dBV, 0.872 W, Gain 8.240 dB, THD+N -13.3 dB. They say first
+    that the input clipped; the levels, power and gain are only what the output was at least (a clipped sine reads low);
+    THD, THD+N, SNR, SINAD and the residuals are a dash. A Noise run's noise figures too."""
+    from app import readings as RD
+    ch = {"level": 8.437, "fundamental": 8.24, "gain": 8.24, "watts": 0.8722, "volts": 2.642, "thd": -13.3, "thdn": -13.33,
+          "snr": 90.0, "sinad": 13.3, "enob": 1.9, "phase": 0.0, "polarity": "same", "thdnLevel": -4.9, "noiseLevel": -90.0}
+    res = {"meas": "thd", "overloaded": True, "loadOhms": 8.0, "channels": {"L": dict(ch), "R": dict(ch)},
+           "tone": {"hz": 1000.0, "dbv": 0.0, "channels": "LR"}, "channelsPlayed": "LR"}
+    rows = readings_rows("thd", res)
+    assert rows[0][0] == "The input clipped" and "not the device's" in rows[0][1]
+    by = {r[0]: r for r in rows}
+    assert by["THD+N"][1:] == ["—", "—"] and by["THD"][1:] == ["—", "—"] and by["SNR"][1:] == ["—", "—"] and by["SINAD"][1:] == ["—", "—"]
+    assert by["THD+N as a level"][1:] == ["—", "—"]
+    assert by["Level"][1] == "more than 8.4 dBV" and by["Gain"][1] == "more than 8.240 dB"
+    power = next(r for r in rows if r[0].startswith("Output power"))
+    assert power[1] == "more than 0.872 W"
+    assert by["Polarity"][1] == "normal"
+    assert ("THD+N", "L") not in RD.last_raw() and ("Level", "L") not in RD.last_raw()       # nothing graded or differenced on them
+    noise = readings_rows("noise", {"meas": "noise", "overloaded": True, "weighting": "None",
+                                    "channels": {"L": {"rms": -2.0, "unweighted": -2.0, "a": -3.0, "c": -2.1, "snr": 2.0, "dc_mv": 0.1}, "R": None}})
+    assert noise[0][0] == "The input clipped"
+    assert all(r[1] in ("—", "") for r in noise[1:]), noise
+    plain = readings_rows("thd", dict(res, overloaded=False))
+    assert plain[0][0] == "Level" and {r[0]: r for r in plain}["THD+N"][1] == "-13.3 dB"

@@ -283,6 +283,54 @@ def _window_row(rows: list, m: str, r: dict, ch: dict, key: str, g: dict) -> Non
     rows.append([label] + cells)
 
 
+# A run whose analyzer input clipped (Level & distortion, Noise & hum): its readings are the analyzer's clipped input, not
+# the device's. A clipped sine reads less RMS, fundamental, peak and power than it had, so those are lower bounds ("more
+# than", rounded down); its distortion, noise and every ratio are no figure of the device's at all (a dash). What clipping
+# can't touch (the tone's phase and polarity, the mains frequency, the analyzer's own floors) stays as it is.
+CLIPPED_ROW = ["The input clipped", "the analyzer's readings, not the device's: choose a higher input range", ""]
+_CLIP_KEEP = ("Gain at the probe", "Polarity", "Phase", "Phase between the channels, R−L", "  noise, generator off",
+              "Read with", "Mains frequency, as found", "Floor on +")
+_CLIP_LEAST = ("Level", "Output, volts RMS", "Fundamental", "Gain", "Positive peak", "Wideband RMS", "Peak, true (between samples)",
+               "  the largest sample")
+
+
+def _clipped_rows(m: str, rows: list) -> list:
+    """rows (of a run whose input clipped) as they may be given: a first row that says so, the levels as lower bounds,
+    the rest a dash; the raw values behind any row changed dropped, so no rule grades and no comparison differences them."""
+    out = [list(CLIPPED_ROW)]
+    raw_rows = dict(_RAW_ROWS)
+    _RAW_ROWS.clear()
+    for i, row in enumerate(rows):
+        label = row[0]
+        keep = label.startswith(_CLIP_KEEP) and not (label == "Gain at the probe" and m == "noise")
+        # (a level in dBr against the left channel's own clipped level is no bound: a dash)
+        least = m == "thd" and (label in _CLIP_LEAST or label.startswith(("  in ", "Output power into")) and "dBr" not in label)
+        if keep and not least:
+            for c in "LR":
+                if (i, c) in raw_rows:
+                    _RAW_ROWS[(i + 1, c)] = raw_rows[(i, c)]
+            out.append(row)
+            continue
+        cells = []
+        for k, c in ((1, "L"), (2, "R")):
+            cell = row[k] if len(row) > k else ""
+            v = raw_rows.get((i, c))
+            if cell == "" or str(cell).strip() == "":
+                cells.append(cell)
+            elif least and v is not None:
+                num, _, unit = str(cell).partition(" ")
+                dp = len(num.split(".")[1]) if "." in num else 0
+                cells.append("more than " + _fmt(_outward(v, dp, False), dp, unit.split(" (")[0]))
+            else:
+                cells.append("—")
+        _RAW.pop((label, "L"), None)
+        _RAW.pop((label, "R"), None)
+        _RAW_LEAST.pop((label, "L"), None)
+        _RAW_LEAST.pop((label, "R"), None)
+        out.append([label] + cells)
+    return out
+
+
 def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     """The run's readings as rows of [reading, L, R]. A row with nothing under R holds one figure for the pair of
     channels, or for the run (the report prints it across both columns); a channel with no reading has a dash. g: the
@@ -992,6 +1040,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             rows.append(["  retaken", W.where(again, unit, 8), ""])
         if out:
             rows.append(["  left out, not graded", W.where(out, unit, 8), ""])
+    if m in ("thd", "noise") and r.get("overloaded") is True:
+        return _clipped_rows(m, rows)
     return rows
 
 
