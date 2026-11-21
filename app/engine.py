@@ -6059,10 +6059,12 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                 sure = (M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard) * len(raw.meta["steps"]))
                         if kind == "tvf" else None)
             else:
-                r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
-                                    max_harmonic=10, family=len(heard))
-                sure = (SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
-                                        max_harmonic=10, family=len(heard) * len(raw.meta["steps"])) if kind == "tvf" else None)
+                # one spectrum (as SW.tone_reading takes it), read with each step gated for its channels and, for the
+                # sweep's worst-of readings, gated for the whole sweep
+                sp_s = SW.step_spectrum(x, fs, nk, int(st.get("avg") or 1), win)
+                r = M.analyse_tone_spectrum(sp_s, st["f"], lo, hi, wt, 10, family=len(heard))
+                sure = (M.analyse_tone_spectrum(sp_s, st["f"], lo, hi, wt, 10, family=len(heard) * len(raw.meta["steps"]))
+                        if kind == "tvf" else None)
             ph = None if raw.meta.get("outside") else phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
