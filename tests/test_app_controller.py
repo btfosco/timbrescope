@@ -4438,3 +4438,33 @@ def test_a_restart_of_live_starts_the_peak_hold_again(tmp_path):
         c.live_stop()
     finally:
         c.shutdown()
+
+
+def test_a_level_and_distortion_or_noise_run_whose_input_clipped_has_no_verdict_and_never_passes_a_recipe_step(tmp_path):
+    """window2-8: a 12 dB device at Level & distortion's defaults clipped the analyzer's input, and the run was graded FAIL
+    on the analyzer's clipped THD+N as though it were the device's. A clipped reading is not the device's: no verdict,
+    wherever it is shown, and a recipe step on it is never counted as passed (nor failed)."""
+    from qa403.fake import FakeAnalyzer
+    ctl = Controller(Store(tmp_path), demo=True, fake_realtime=False,
+                     fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
+    try:
+        ctl.new_project("Clips")
+        ctl.patch_settings(QUICK)
+        ctl.connect()
+        confirm(ctl)
+        ctl.patch_settings({"limits": {"on": True, "thd": 0.0, "noise": 100.0},
+                            "thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}})   # 20 dB of gain into +6 dBV: clips
+        finish(ctl, ctl.run("thd"))
+        r = ctl.results("thd")
+        assert r["results"]["overloaded"] is True and r["verdict"] is None, r["verdict"]
+        assert ctl.runs()[-1].get("verdict") is None
+        rid = ctl.save_recipe({"name": "Clipped step", "steps": [
+            {"meas": "thd", "name": "Distortion", "settings": {"thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}}}]}, None, "replace")["id"]
+        confirm(ctl)
+        j = finish(ctl, ctl.run_recipe(rid, show=False))
+        run = ctl.recipe_runs()[-1]
+        assert [s.get("pass") for s in run["steps"]] == [None], run["steps"]
+        assert run.get("passed", 0) == 0 and run.get("failed", 0) == 0, run
+        assert all(x.get("verdict") is None for x in j["results"]), j["results"]
+    finally:
+        ctl.shutdown()

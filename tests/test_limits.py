@@ -142,6 +142,21 @@ def test_rules_grade_on_raw_values_and_bounds_a109():
     assert bound[0]["passes"] == {"L": True} and bound[0]["bounds"] == {"L": True}   # '< -95 dB' settles 'at most -90'
 
 
+def test_a_clipped_level_and_distortion_or_noise_run_reads_no_rule_and_has_no_verdict():
+    """window2-8: a run whose analyzer input clipped holds the analyzer's clipped figures, not the device's: a rule on any
+    of its readings is not read (neither passed nor failed), and the measurement's own limit gives no verdict."""
+    ch = {"level": 8.4, "fundamental": 8.2, "gain": 8.2, "thd": -13.3, "thdn": -13.3, "snr": 90.0}
+    res = {"meas": "thd", "overloaded": True, "channels": {"L": dict(ch), "R": dict(ch)},
+           "tone": {"hz": 1000.0, "dbv": 0.0, "channels": "LR"}, "channelsPlayed": "LR"}
+    rules = [{"meas": "thd", "reading": "THD+N", "channel": "LR", "min": None, "max": 0.0, "margin": 0.0},
+             {"meas": "thd", "reading": "Level", "channel": "LR", "min": None, "max": 20.0, "margin": 0.0}]
+    assert [g["state"] for g in LM.grade_rules("thd", res, rules)] == ["not read", "not read"]
+    assert LM.grade("thd", res, {"thd": 0.0}, {"rules": rules}) is None
+    noise = {"meas": "noise", "overloaded": True, "weighting": "None", "channels": {"L": {"rms": -2.0}, "R": {"rms": -2.0}}}
+    assert LM.grade("noise", noise, {"noise": 100.0}) is None
+    assert LM.grade("thd", dict(res, overloaded=False), {"thd": 0.0}, {"rules": rules})["pass"] is True
+
+
 def test_a_rule_on_an_npr_bound_settles_only_on_its_passing_side():
     """gate-b9-n1, the rules' side: 'NPR > 48.5 dB' (a hum line fills the notch) was graded as the figure, failing
     'at least 80'; it can't tell that, and is not read for it. It does settle 'at least 40', and an 'at most' rule can't
