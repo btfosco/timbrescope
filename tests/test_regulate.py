@@ -447,3 +447,102 @@ def test_a_step_after_a_dip_starts_within_the_rating_at_the_highest_gain_heard()
     assert max(seen) <= 3.464 * 10 ** (0.1 / 20)                                    # 1.5 W into 8 ohm is 3.464 V
     assert not r.get("stopped") and len(r["steps"]) == 3
     assert r["regulated"]["held"] == 3
+
+
+# A first step sighted 20 dB down whose gain there puts it past the limit is read again nearer only where the probe's
+# frequency lost gain at its level, coming up in bounded steps, each read within the limit first, refused once the gain
+# rises with the level: a compressing device runs, and no block plays past the load's rating on any other.
+
+class _BassExpander(FakeAnalyzer):
+    """Treble `open_db` down; bass (under 500 Hz) as it is while each leg of the generator is at -30 dBV or more, and
+    (open_db - shut_db) down under it (an expander, a gate half shut): with the device's gain `open_db` over what it
+    should be, the bass is `shut_db` up low and `open_db` up at its level."""
+    open_db, shut_db = 4.0, 1.5
+
+    def _process(self, out, delay, started, frames_before, rng):
+        got = self._played(out)
+        if got is not None:
+            mag, bin_hz, dbv = got
+            f = (int(np.argmax(mag[1:])) + 1) * bin_hz
+            g = (10 ** (-self.open_db / 20) if f >= 500 else
+                 1.0 if dbv >= -30.0 else 10 ** (-(self.open_db - self.shut_db) / 20))
+            l, r = P.deinterleave_out(out)
+            out = P.interleave_out(l * g, r * g)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def sighted_run(fake, out_v, regulate="Off"):
+    """A frequency sweep from 20 Hz, one step an octave, set at out_v at the output of `fake` into 8 ohm rated 0.5 W
+    (2 V RMS); every block's (tone, RMS volts at the device) logged."""
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "A device", "load": 8.0, "loadWatts": 0.5,
+                                                      "ceiling": 6.0},
+                                          "tvf": {"drive": "Output volts", "outV": out_v, "regulate": regulate, "pts": "1",
+                                                  "settle": None, "floor": "Off", "fft": 8192}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    log = []
+    inner = qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        rec = inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+        if tone_hz is not None:
+            log.append((float(rec.tone_hz), float(np.sqrt(np.mean((rec.left - rec.left.mean()) ** 2)))))
+        return rec
+    qa.record = record
+    return E.Ctx(qa, s), s, log
+
+
+BAL = {"IN L": "OUT L±", "IN R": "OUT R±"}
+PLAYED = r"; the blocks played to read that gain put about -?\d+\.\d dBV on the inputs at most"
+
+
+def test_a_first_step_sighted_20_db_down_isnt_refused_for_a_gain_the_device_loses_at_its_level():
+    # a flat 12 dB device whose output compresses softly near its top (about 0.5 dB at 1.9 V): the block 20 dB down read
+    # its small-signal gain, which put step 1 at +6.1 dBV, past the 2 V limit, and a sweep that puts out 1.9 V was refused
+    ctx, s, log = sighted_run(FakeAnalyzer(wiring=BAL, dut_gain_db=12.0, dut_clip_v=2.8, dut_knee=0.6), 1.9)
+    r = E.analyse_tvf(E.acquire_tvf(ctx), s)
+    assert not r["stopped"] and len(r["steps"]) == 11, r["stopped"]
+    assert all(abs(st["L"]["volts"] - 1.9) < 0.02 for st in r["steps"])
+    assert max(v for _, v in log) <= LIMIT_V
+    first = [v for f, v in log if f < 25]
+    assert first == sorted(first) and len(first) >= 3           # the step's blocks came up from below, the step last
+
+
+def test_an_expander_s_first_step_is_refused_after_the_block_20_db_down_with_nothing_past_the_rating():
+    # its bass 1.5 dB up 20 dB down and 4 dB up at its level (or 3 and 6): a block nearer the limit by the gain read
+    # 20 dB down put 2.4 V and 2.5 V into the 0.5 W load. The probe's frequency lost no gain at its level, so the step
+    # isn't read nearer: refused after that one block, saying what it put out
+    for out_v, open_db, shut_db in ((1.9, 4.0, 1.5), (1.6, 6.0, 3.0)):
+        _BassExpander.open_db, _BassExpander.shut_db = open_db, shut_db
+        ctx, s, log = sighted_run(_BassExpander(wiring=BAL, dut_gain_db=12.0 + open_db), out_v)
+        with pytest.raises(E.MeasureError, match=r"step 1 would put about \+7\.1 dBV on the inputs, by its gain read 20 dB "
+                                                 r"under its level, above the \+6\.0 dBV .*" + PLAYED):
+            E.acquire_tvf(ctx)
+        assert max(v for _, v in log) <= LIMIT_V, out_v
+        assert len([f for f, _ in log if f < 25]) == 1, out_v
+
+
+def test_a_compressing_device_whose_bass_expands_is_refused_once_its_gain_rises_with_nothing_past_the_rating():
+    # compressing at 1 kHz (so its bass is read nearer), its bass 0.3 dB up 20 dB down and 3 dB up 10 dB nearer: the
+    # gain rose, so nothing louder plays, and the refusal says so
+    _BassExpander.open_db, _BassExpander.shut_db = 3.0, 0.3
+    ctx, s, log = sighted_run(_BassExpander(wiring=BAL, dut_gain_db=15.0, dut_clip_v=2.8, dut_knee=0.6), 1.9)
+    with pytest.raises(E.MeasureError, match=r"step 1 would put about \+\d\.\d dBV on the inputs, by its gain read [\d.]+ dB "
+                                             r"under its level, which rose with the level, above .*" + PLAYED):
+        E.acquire_tvf(ctx)
+    assert max(v for _, v in log) <= LIMIT_V
+    first = [v for f, v in log if f < 25]
+    assert len(first) == 2 and first[1] < 0.5 * LIMIT_V          # one block nearer, half the margin up, and no more
+
+
+def test_a_linear_first_step_past_the_rating_plays_only_its_block_20_db_down():
+    # bass shelves of 8 dB (step 1 about 1 dB past the 2 V limit) and 15 dB: the probe's frequency lost no gain at its
+    # level, so the step isn't read nearer; one block at its tone, 20 dB down, and the refusal says what it put out
+    for shelf, out_v in ((Shelf(8.0, 450.0, low=True), 0.95), (Shelf(15.0, 450.0, low=True), 1.0)):
+        ctx, s, log = sighted_run(FakeAnalyzer(wiring=BAL, dut_out=shelf), out_v)
+        with pytest.raises(E.MeasureError, match=r"step 1 would put about \+\d+\.\d dBV on the inputs, by its gain read "
+                                                 r"20 dB under its level, above .*" + PLAYED):
+            E.acquire_tvf(ctx)
+        assert max(v for _, v in log) <= LIMIT_V, out_v
+        assert len([f for f, _ in log if f < 25]) == 1, out_v
