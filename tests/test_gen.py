@@ -332,3 +332,15 @@ def test_an_output_left_silent_has_no_distortion_snr_or_gain_on_its_input():
     assert R["harmonics"] == [] and R["level"] is not None
     rows = {row[0]: row for row in readings_rows("gen", r)}
     assert rows["THD+N"][2] == "—" and rows["SNR"][2] == "—" and rows["Level"][2] != "—"
+
+
+def test_noise_names_no_noise_alone_no_density_and_no_strongest_line():
+    """time2-18: white noise through a cable read 'noise -28.4 dBV' beside a level of -21.3 and a density, against a
+    random bin taken as the tone, and the Level tile named 'the strongest line, 18.38 kHz'. The whole band is the signal."""
+    qa = bench()
+    for n in (8192, 32768, 131072):
+        raw, r, s = play(qa, signal="White noise", fft=n)
+        assert r["toneless"] and r["fundamentalHz"] is None, n
+        for c in "LR":
+            assert r["channels"][c]["noiseLevel"] is None and r["channels"][c]["density"] is None, (n, c)
+            assert r["channels"][c]["level"] is not None

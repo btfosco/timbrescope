@@ -232,9 +232,13 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             ch = r["channels"].get(c)
             if ch:
                 ch.pop("noSignal", None)
-                for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made"):
+                # (the noise alone and its density too: the whole band is the signal, and the level gives it)
+                for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made",
+                          "noiseLevel", "density"):
                     ch[k] = None
                 ch["harmonics"] = []
+        # no strongest line is named: a random bin of the noise is no frequency of the signal's
+        r["fundamentalHz"] = None
         r["summary"] = f"Played {meta['text']} at {level_text(r['signal'])} for {meta.get('played_s', 0):g} s · back " + " / ".join(
             f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
         r.setdefault("checks", []).append({"level": "ok", "text": "No tone in this signal: THD, THD+N and SNR don't apply, so they are left blank; the level, "
