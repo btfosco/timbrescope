@@ -154,6 +154,38 @@ def test_a_stream_that_passes_the_inputs_limit_ends_the_run_saying_why():
     assert not qa.armed and qa.input_over is not None and qa._live is None and len(seen) < 10
 
 
+def _clean_run(every, seed, duration=60.0, **fake):
+    qa = bench(seed=seed, **fake)
+    s = ST.validate_patch(ST.defaults(), {"trend": {"signal": "Tone", "freq": 1000.0, "level": -10.0, "duration": duration,
+                                                    "every": every, "fft": 8192, "range": 6}})
+    return TR.analyse(TR.acquire(E.Ctx(qa, s)), s)
+
+
+def test_an_intervals_thd_is_gated_for_all_its_blocks():
+    """time2-25: an interval's THD is the worst of its blocks, each read with the gate for one: on a straight cable a
+    reading every 10 s gave a THD figure 7 times in 7. The gate is now shared over the interval's blocks."""
+    for seed in (7, 8, 9):
+        r = _clean_run(10, seed)
+        L = r["channels"]["L"]["thd"]
+        assert all(v is None for v in r["graph"]["L"]["thd"]), seed          # no harmonic: no THD figure
+        assert L["belowFloor"] == r["points"] and L["max"] is None
+    # a reading every block keeps its gate at 0.1 % a reading
+    figures = readings = 0
+    for seed in (7, 8, 9):
+        r = _clean_run(0, seed, duration=20.0)
+        figures += sum(v is not None for v in r["graph"]["L"]["thd"])
+        readings += r["points"]
+        assert r["channels"]["L"]["thd"]["belowFloor"] + sum(v is not None for v in r["graph"]["L"]["thd"]) == r["points"]
+    assert figures <= 2 and readings > 300
+    # a real harmonic is still read, in every reading
+    r = _clean_run(10, 7, distortion=(0.0, 2.2e-3))
+    thd = r["graph"]["L"]["thd"]
+    each = _clean_run(0, 7, duration=3.0, distortion=(0.0, 2.2e-3))["graph"]["L"]["thd"]      # the same H3, block by block
+    assert all(v is not None for v in each) and -81 < np.mean(each) < -78
+    assert all(v is not None for v in thd) and np.allclose(thd, np.mean(each), atol=0.2), thd
+    assert r["channels"]["L"]["thd"]["belowFloor"] == 0
+
+
 def test_thd_with_nothing_above_the_floor_is_counted():
     """time2-26: a reading with nothing above the floor was stored as NaN and never counted (belowFloor always 0)."""
     fs, n = 48000, 8192
