@@ -1,5 +1,6 @@
 import copy
 import math
+import re
 
 import numpy as np
 import pytest
@@ -1771,3 +1772,18 @@ def test_thd_states_how_far_it_counts_and_what_lies_past_the_table():
     assert all(h["dbc"] is None for h in L["harmonics"])                 # the table's H2 to H20 hold none of it
     r10 = E.analyse_thd(raw, ST.validate_patch(cfg(thd={"level": 0.0, "fft": 32768, "harm": "Band", "freq": 100}), {"thd": {"harm": "H10"}}))
     assert r10["channels"]["L"]["thdTop"] == 10 and r10["channels"]["L"]["thdAboveListed"] is None
+
+
+def test_hum_check_on_a_wide_notch_says_none_is_clear_and_suggests_no_tone_under_20_hz():
+    """tones2-4: a tone on the mains with the notch at half the mains' spacing or more (FFT 4096 with a 100 Hz tone)
+    raised StopIteration, and the run failed; a 46.9 Hz tone was told 11.88 Hz (or 6.88 Hz) would count the hum."""
+    out = E.hum_checks(100.0, 60.0, 35.2, 2 * 48000 / 4096)
+    assert len(out) == 1 and "No frequency within 75 Hz is clear" in out[0]["text"] and "larger FFT" in out[0]["text"]
+    for mains in (50.0, 60.0):
+        for n in (4096, 8192, 16384, 32768):
+            for win in ("hann", "blackmanharris", "flattop"):
+                for c in E.hum_checks(46.875, mains, E.notch_hz(48000, n, win), 2 * 48000 / n, 0.45 * 48000):
+                    m = re.search(r"([\d.]+) Hz would count it", c["text"])
+                    if m:
+                        f = float(m.group(1))
+                        assert f >= 20.0 and all(abs(f - k * mains) > E.notch_hz(48000, n, win) for k in range(1, 7))
