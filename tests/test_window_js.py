@@ -3386,3 +3386,49 @@ def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text,
               " var r = QA.S.server.runs.find(function (x) { return x.id === QA.S.results.thd.runId; });"
               " r.flags = [{ level: 'warn', code: 'check', text: " + json.dumps(text) + " }]; return QA.pages.runLine('thd');")
     assert said in ans, ans
+
+
+BELOW_FOOT = "—: below the noise"
+
+
+def test_a_noise_from_the_generator_and_a_run_with_no_signal_give_each_dash_its_own_reason(tmp_path):
+    """api-07-b16-1, gate-b16-n3: white noise from the generator showed THD '— nothing to count in the band' under 'No
+    harmonic in the band', SNR '— no reading', even and odd '— both below the noise', the level 'the strongest line, —';
+    IN R with its lead out read its floor with nothing said. A listen-only run that found no signal showed even and odd
+    '— both below the noise' and THD's foot 'No harmonic in the band'."""
+    from qa403.fake import FakeAnalyzer
+    fk = FakeAnalyzer(realtime=False, wiring={"IN L": "OUT L", "IN R": None})
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, fake_factory=lambda: fk)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    try:
+        bench(c, ctl)
+        c.set(gen={"signal": "White noise", "level": -20.0, "fft": 8192, "duration": 1.0})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run("gen", wait=True)
+        ans = run(tmp_path, c, ctl, "QA.S.results.gen = " + json.dumps(c.results("gen")) + "; QA.S.ui.tilesAll = { gen: true }; return QA.tiles('gen');")
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+        for name in ("THD", "THD+N is made of", "THD+N", "SNR", "Even, odd and group", "SINAD and ENOB"):
+            i = text.find(" " + name + " L ")
+            assert i >= 0, (name, text)
+            seg = text[i:text.find(" R ", i) + 40]
+            assert seg.count("— no tone in this signal") == 2, (name, seg)
+        for words in ("nothing to count in the band", "both below the noise", "no harmonic above the noise", "No harmonic in the band",
+                      "the strongest line", "no reading", BELOW_FOOT):
+            assert words not in text, words
+        lv = text[text.find("Level"):text.find(" THD ")]
+        assert lv.count("little of the noise played") == 1 and lv.find("little") > lv.find(" R ") and "no tone in it" in lv, lv
+        # listening, and nothing found: the reason is that, under every tile
+        c.set(thd={"wave": "Off: listen only", "fund": "Strongest peak", "fft": 8192, "range": 0, "xtalk": "Off"})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run("thd", wait=True)
+        res = c.results("thd")
+        assert res["results"]["noSignal"] is True
+        ans = run(tmp_path, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+        eo = text[text.find("Even, odd and group"):text.find("Residual levels")]
+        assert eo.count("— no signal found") == 2 and "both below the noise" not in text and BELOW_FOOT not in eo, eo[:200]
+        assert "No harmonic in the band" not in text and "No signal found: no harmonics to count" in text
+    finally:
+        ctl.shutdown()
+        srv.stop()
