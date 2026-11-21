@@ -1519,3 +1519,26 @@ def test_a_response_gives_an_input_the_generator_did_not_play_no_gain_flatness_o
     plots.draw(ax, "fr", dict(r2, graph={k: v for k, v in r2["graph"].items() if k != "rel"}), s2, "gain")
     assert "IN R" in [ln.get_label() for ln in ax.lines]
     plt.close(fig)
+
+
+def test_best_thdn_is_taken_from_steps_that_see_their_second_harmonic():
+    """sweeps2-17: a device with -52.8 dB THD at every frequency read 'Best THD+N -106.7 dB at 16 kHz', where H2 is above
+    the 20 kHz band and THD+N is the noise alone; and a step whose H2 lobe crosses the band's top reads a part of it."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.01, 0.01))
+    q = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=48000)
+    q.connect()
+    q.arm(ST.CEILING_DBV, output="balanced")
+    _, r = run(q, "tvf", cfg(tvf={"level": -10.0, "settle": None, "floor": "Off"}))
+    top = r["band"][1]
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["bestThdn"] > -56 and 2 * ch["bestAt"] < top and ch["bestBlind"] is False, ch
+    # only steps whose harmonics are above the band: the best is shown, and marked
+    _, r = run(q, "tvf", cfg(tvf={"level": -10.0, "settle": None, "floor": "Off", "start": 12500.0, "stop": 20000.0}))
+    assert r["channels"]["L"]["bestBlind"] is True and r["channels"]["L"]["bestThdn"] < -80
+    # H2 of a 9999 Hz step is just inside the band, its lobe across the top: listed with the steps THD+N can't see whole
+    _, r = run(q, "tvf", cfg(tvf={"level": -10.0, "settle": None, "floor": "Off", "pts": "Custom", "list": "1000, 9999", "fft": 32768}))
+    st = r["steps"][-1]
+    assert 2 * st["f"] <= top
+    reach = [x["text"] for x in r["checks"] if "the band's top" in x["text"]]
+    assert reach and "at or beyond" in reach[0] and "a part of it" in reach[0], [x["text"] for x in r["checks"]]
