@@ -7438,7 +7438,7 @@ class Controller:
     @staticmethod
     def _weighting_points(points) -> list:
         """A weighting curve's points, checked and sorted: [[Hz, dB], ...], 2 to 2000 of them, all finite (points at or
-        below 0 Hz are left out). Whatever route the curve comes by (PUT /weighting, a setup, a template, a project file)
+        below 0 Hz are left out), 1 Hz to 200 kHz, gains within ±120 dB, one gain per frequency. Whatever route the curve comes by (PUT /weighting, a setup, a template, a project file)
         it passes this; ApiError 400 bad_curve otherwise."""
         try:
             if not isinstance(points, list) or not all(isinstance(q, (list, tuple)) for q in points):
@@ -7448,6 +7448,18 @@ class Controller:
             raise ApiError(400, "bad_curve", "points is a list of [Hz, dB].")
         if len(pts) < 2 or len(pts) > 2000 or not all(math.isfinite(v) for p in pts for v in p):
             raise ApiError(400, "bad_curve", "A weighting curve needs 2 to 2000 points, [Hz, dB], all finite.")
+        # what a file read wrongly gives (an index column taken for Hz, Hz taken for dB, a title line's two numbers)
+        # is refused here rather than analysed: a gain of 20000 dB overflowed every reading made through the curve
+        for f, db in pts:
+            if not 1.0 <= f <= 200000.0:
+                raise ApiError(400, "bad_curve", f"A weighting curve's frequencies are 1 Hz to 200 kHz: the point at {f:g} Hz is outside them.")
+            if abs(db) > 120.0:
+                raise ApiError(400, "bad_curve", f"A weighting curve's gains are within ±120 dB: {db:g} dB at {f:g} Hz is outside them "
+                                                 "(is the file two columns, Hz then dB?).")
+        for a, b in zip(pts, pts[1:]):
+            if a[0] == b[0] and a[1] != b[1]:
+                raise ApiError(400, "bad_curve", f"The curve gives two gains at {a[0]:g} Hz ({a[1]:g} and {b[1]:g} dB): "
+                                                 "one point per frequency (is a title line read as a point?).")
         return pts
 
     @staticmethod
