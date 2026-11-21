@@ -2437,8 +2437,8 @@ dBV). A run that can't be drawn that way (a run of another kind: one IMD level u
 under its sweep across frequency; a level sweep with no load on a watts axis; a view with no lines, such as the pop's
 whole recording, the bands or the spectrogram) is left out: the PNG's legend and stamp don't name it, a line along its
 bottom says `not laid on: <run>, <why>` (runs left out for one reason named together, `r0001 and r0002, <why>`), and
-the answer carries `overlays {drawn: [runId], leftOut: [{id, why}]}`. The scales stay the main run's: a run none of
-which falls across them, or under half of which (where it falls across them) lies within them, is left out the same way
+the answer carries `overlays {drawn: [runId], leftOut: [{id, why}]}`. The scales stay the main run's (with a `zoom`,
+the zoomed ones: overlays are judged against the scales the picture has): a run none of which falls across them, or under half of which (where it falls across them) lies within them, is left out the same way
 (`only 0.5 % of it falls within this graph's scales`); one partly outside them is drawn, cut at the edges, named along
 the bottom with `cut at this graph's edges, <share> of it outside`, and listed in `overlays.cut: [{id, why}]` as well
 as in `drawn` (`cut` is there only when one is). The bottom lines wrap to the room right of the Timbrescope mark. The

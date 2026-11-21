@@ -145,6 +145,11 @@ def test_a_run_mostly_off_the_main_run_s_scales_is_not_said_to_be_laid_on(tmp, m
         assert "falls within this graph's scales" in out["overlays"]["leftOut"][0]["why"]
         stamp = next(t for t in texts["all"] if r2 in t)
         assert f"+ {r1}" not in stamp and f"not laid on: {r1}, only" in stamp.replace("\n", " ") and r1 not in texts["legend"]
+        # zoomed out to hold all of it (the window's PNG button sends its zoom): judged against the zoom, so drawn whole
+        out = c.export_png(r2, None, None, overlays=[r1], stamp=True, zoom={"y0": -5000.0, "y1": 5000.0})
+        assert out["overlays"]["drawn"] == [r1] and not out["overlays"]["leftOut"] and "cut" not in out["overlays"]
+        stamp = next(t for t in texts["all"] if r2 in t)
+        assert f"+ {r1}" in stamp and "not laid on" not in stamp and r1 in texts["legend"]
     finally:
         c.shutdown()
 
@@ -179,6 +184,8 @@ def test_a_long_trend_in_minutes_laid_on_one_in_seconds(tmp, monkeypatch):
         out = c.export_png(r2, None, None, overlays=[r1], stamp=True)
         assert out["overlays"]["drawn"] == [r1] and out["overlays"]["cut"][0]["id"] == r1
         assert out["overlays"]["cut"][0]["why"].startswith("cut at this graph's edges, ") and out["overlays"]["cut"][0]["why"].endswith(" % of it outside")
+        out = c.export_png(r2, None, None, overlays=[r1], stamp=True, zoom={"x0": 0.0, "x1": 330.0})
+        assert out["overlays"]["drawn"] == [r1] and "cut" not in out["overlays"]    # the zoom holds all of it
         c.open_run(r1)
         pg = together(monkeypatch, c, [r2, r1])
         assert max(float(np.nanmax(x)) for x, _ in overlay_lines(pg, r2)) == pytest.approx(2.0, rel=0.02)
