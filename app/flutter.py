@@ -185,7 +185,9 @@ PEAK_WORDS = {"p95": "peak (2σ)", "2sd": "peak (2 × SD)", "max": "highest peak
 
 def _upsampled(d: np.ndarray) -> np.ndarray:
     """The band's output upsampled PEAK_UP times: at 1 kHz samples the crests of 100-200 Hz flutter fell between
-    samples (5-7 % low)."""
+    samples (5-7 % low). By zero-padding its spectrum, which takes d as one period of something that repeats: _channel
+    hands it the whole mirrored band output, whose ends meet, and crops after (a cropped stretch, whose ends don't
+    meet, rang at them: a pure sine's highest peak read up to 22 % over its peak)."""
     d = np.asarray(d, dtype=float)
     if len(d) < 16:
         return d
@@ -235,16 +237,17 @@ def quasi_peak(d: np.ndarray, fd: float) -> float:
     return _qp_raw(d, fd) / _qp_sine_cal(int(round(fd)))
 
 
-def peak_stat(d: np.ndarray, how: str = "p95", fd: float = 1000.0) -> float:
+def peak_stat(d: np.ndarray, how: str = "p95", fd: float = 1000.0, up: Optional[np.ndarray] = None) -> float:
     """The departure's peak, four ways: "p95", the value its size exceeds 5 % of the time (AES6-2008 Method 1, the
     preferred one: the threshold exceeded for 5 % of the interval, 2 sigma for a Gaussian, 0.997 of a sine's peak; what
     Virtins reads); "2sd", twice its standard deviation (the QA401's); "max", the highest peak in the record, which a
     once-a-turn dip reads in full where the percentile hides it (0.2 % for 20 ms every 1.8 s reads 0.004 % at the
     percentile); "qp", the quasi-peak meter of IEC 60386 / DIN 45507 (AES6 Method 2) at its maximum. The first three on
-    the band upsampled PEAK_UP times; the meter on the band as it is (fd samples a second)."""
+    the band upsampled PEAK_UP times (`up`, when the caller has upsampled it where it repeats, as _channel does; else
+    d itself as if it repeated); the meter on the band as it is (fd samples a second)."""
     if how == "qp":
         return quasi_peak(d, fd)
-    d = _upsampled(d)
+    d = _upsampled(d) if up is None else np.asarray(up, dtype=float)
     if how == "2sd":
         return 2.0 * float(np.std(d))
     if how == "max":
@@ -339,8 +342,15 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str =
     ext = np.concatenate([dd, dd[::-1]])
     e = int(STAT_EDGE_S * fd) if n > int((2 * STAT_EDGE_S + 1.0) * fd) else 0
     band = lambda lo, hi, weighted=False: _band(ext, fd, lo, hi, weighted)[e: n - e]      # noqa: E731
-    w = band(0.0, 200.0, weighted=True)
-    u = _band(ext, fd, UNWEIGHTED[0], UNWEIGHTED[1], False, True)[e: n - e]
+    # the weighted and unweighted bands over the whole mirrored record (which repeats: its ends meet), upsampled there for
+    # the peaks and then cropped; upsampled after the crop, the stretch's two ends rang
+    w_full = _band(ext, fd, 0.0, 200.0, True)
+    u_full = _band(ext, fd, UNWEIGHTED[0], UNWEIGHTED[1], False, True)
+    w, u = w_full[e: n - e], u_full[e: n - e]
+    w_up = _upsampled(w_full)[e * PEAK_UP: (n - e) * PEAK_UP]
+    u_up = _upsampled(u_full)[e * PEAK_UP: (n - e) * PEAK_UP]
+    wstat = lambda how: peak_stat(w, how, fd, w_up)    # noqa: E731
+    ustat = lambda how: peak_stat(u, how, fd, u_up)    # noqa: E731
     wow, fl, dr = (band(*b) for b in (WOW, tuple(flutter_band), DRIFT))
     pct = lambda v: sig(100.0 * v)                     # noqa: E731
     # the speed's departure, as a spectrum: each line's peak size, %, against its frequency
@@ -381,16 +391,16 @@ def _channel(x: np.ndarray, fs: int, carrier: float, nominal: float, peak: str =
     return {"carrierHz": E.num(hz_mean, 6), "level": E.num(dm["level"], 2),
             "speedErrorPct": E.num(100.0 * (hz_mean - nominal) / nominal, 3),
             "speedErrorTolPct": E.num(tol, 3) if tol is not None else None,
-            "weightedPeak": pct(peak_stat(w, peak, fd)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
+            "weightedPeak": pct(wstat(peak)), "weightedRms": pct(float(np.sqrt(np.mean(w ** 2)))),
             # every peak statistic, whatever the headline's: the percentile, twice the SD, the highest, the quasi-peak meter
-            "weightedPeakP95": pct(peak_stat(w, "p95")), "weightedPeak2sd": pct(peak_stat(w, "2sd")), "weightedPeakMax": pct(peak_stat(w, "max")),
-            "weightedPeakQp": pct(peak_stat(w, "qp", fd)),
-            "unweightedPeakP95": pct(peak_stat(u, "p95")), "unweightedPeak2sd": pct(peak_stat(u, "2sd")), "unweightedPeakMax": pct(peak_stat(u, "max")),
-            "unweightedPeakQp": pct(peak_stat(u, "qp", fd)),
+            "weightedPeakP95": pct(wstat("p95")), "weightedPeak2sd": pct(wstat("2sd")), "weightedPeakMax": pct(wstat("max")),
+            "weightedPeakQp": pct(wstat("qp")),
+            "unweightedPeakP95": pct(ustat("p95")), "unweightedPeak2sd": pct(ustat("2sd")), "unweightedPeakMax": pct(ustat("max")),
+            "unweightedPeakQp": pct(ustat("qp")),
             "flutterBand": [float(flutter_band[0]), float(flutter_band[1])],
             # the NAB meter: average-responding, scaled so a sine reads its RMS (pi / 2 sqrt 2 times the rectified mean)
             "weightedAvg": pct(float(np.mean(np.abs(w))) * math.pi / (2 * math.sqrt(2))), "tone": dm["tone"],
-            "unweightedPeak": pct(peak_stat(u, peak, fd)), "unweightedRms": pct(float(np.sqrt(np.mean(u ** 2)))),
+            "unweightedPeak": pct(ustat(peak)), "unweightedRms": pct(float(np.sqrt(np.mean(u ** 2)))),
             "wowRms": pct(float(np.sqrt(np.mean(wow ** 2)))), "flutterRms": pct(float(np.sqrt(np.mean(fl ** 2)))),
             "driftRms": pct(float(np.sqrt(np.mean(dr ** 2)))), "driftPct": pct(float(trend[-1] - trend[0])),
             "lines": lines, "seconds": E.num(len(w) / fd, 2),

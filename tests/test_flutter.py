@@ -175,3 +175,24 @@ def test_a_run_stopped_early_says_so_and_has_no_verdict(seconds, short):
     assert ("AES6 asks for 5 s or more" in said[0]) == short
     whole = F.analyse(raw(fm(seconds)), ST.defaults())
     assert whole["stopped"] is None and not any(c["text"].startswith("Stopped") for c in whole["checks"])
+
+
+def _swung(seconds, rate, depth_pct, phase, carrier=3150.0):
+    """A tone whose frequency is carrier (1 + depth sin(2 pi rate t + phase)), whole blocks long, as the analyzer records it."""
+    n = int(math.ceil(seconds * FS / F.BLOCK)) * F.BLOCK
+    t = np.arange(n) / FS
+    return math.sqrt(2) * 0.1 * np.sin(2 * np.pi * carrier * t - (carrier * depth_pct / 100.0) / rate * np.cos(2 * np.pi * rate * t + phase))
+
+
+@pytest.mark.parametrize("rate", [10.0, 96.0])
+def test_the_highest_peak_of_a_pure_sine_is_its_peak(rate):
+    """time2-8: the highest peak was read on the cropped stretch upsampled as if its ends met; they don't, and the copy
+    rang there, up to 22 % over a sine's peak. A pure swing of +/-0.1000 % reads 0.1000 % unweighted, and at 10 Hz the
+    weighting's 0.0785 % weighted, wherever in its cycle the run starts."""
+    for seconds in (10, 30):
+        for phase in (0.0, 2.1, 4.2):
+            L = F.analyse(raw(_swung(seconds, rate, 0.1, phase)), ST.defaults())["channels"]["L"]
+            if rate != 10.0:
+                assert L["unweightedPeakMax"] == pytest.approx(0.1 * F.unweighted_gain(rate), rel=0.005), (seconds, phase)
+            if rate == 10.0:
+                assert L["weightedPeakMax"] == pytest.approx(0.0785, rel=0.005), (seconds, phase)
