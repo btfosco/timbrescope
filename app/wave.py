@@ -273,20 +273,28 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
         if not (c[2] or rising) or (settled and rising):
             break
     window = int(min(EDGE_WINDOW, max(20 * rise0, 8)))
-    rise = _edge_time(y, *edge_levels(c, True), e1, True, window)
-    fall = _edge_time(y, *edge_levels(c, False), e2, False, window)
+    lv_r, lv_f = edge_levels(c, True), edge_levels(c, False)
+    rise = _edge_time(y, *lv_r, e1, True, window)
+    fall = _edge_time(y, *lv_f, e2, False, window)
+    # what follows an edge is a share of that edge's own step, between the tops where it leaves and meets them: against
+    # the step at the tops' middles, smaller under a sag, a 15 kHz resonance's 9.6 % overshoot read 11.3 % and its
+    # settling 153 us for 113 under a 20 Hz corner, and the stimulus's own edge 'settled' 16 us late
+    step_r = lv_r[1] - lv_r[0] if lv_r[1] - lv_r[0] > 0 else amp
+    step_f = lv_f[1] - lv_f[0] if lv_f[1] - lv_f[0] > 0 else amp
     # Overshoot: the largest excursion past the flat top's own line (so tilt doesn't count), anywhere in the half period
     k = int(np.argmax(dev_hi))
-    over = max(0.0, float(dev_hi[k]) / amp)
-    under = max(0.0, float(dev_lo.max()) / amp)
+    over = max(0.0, float(dev_hi[k]) / step_r)
+    under = max(0.0, float(dev_lo.max()) / step_f)
     # Ringing: extrema of the deviation after the overshoot's peak, while they stay above the floor
     ring_hz, settle = None, None
     d = dev_hi[k:]
-    ext = [i for i in range(1, len(d) - 1) if (d[i] - d[i - 1]) * (d[i + 1] - d[i]) < 0 and abs(d[i]) > RING_FLOOR * amp]
-    if len(ext) >= 2:
+    ext = [i for i in range(1, len(d) - 1) if (d[i] - d[i - 1]) * (d[i + 1] - d[i]) < 0 and abs(d[i]) > RING_FLOOR * step_r]
+    # a ring crosses its settled level: its extrema alternate about the top's curve; bumps all on one side (a sag's
+    # curve against a line, ripple riding on it) are not ringing
+    if len(ext) >= 2 and any(d[i] * d[j] < 0 for i, j in zip(ext, ext[1:])):
         ring_hz = 1.0 / (2 * float(np.mean(np.diff(ext))) * dt)
-    mid = _cross(y, bottom + amp / 2, e1 - half // 4, +1)
-    big = np.flatnonzero(np.abs(dev_hi) > SETTLE * amp)
+    mid = _cross(y, (lv_r[0] + lv_r[1]) / 2, e1 - half // 4, +1)
+    big = np.flatnonzero(np.abs(dev_hi) > SETTLE * step_r)
     if settled and mid is not None and big.size:
         settle = max(0.0, (whole[big[-1]] - mid) * dt)
     elif settled and mid is not None:
@@ -309,8 +317,8 @@ def analyse_square(y: np.ndarray, T: float) -> dict:
             corner = 1.0 / (2 * math.pi * tau)
             model_hi = fh[1] + fh[0] * np.exp(-(whole - hi_seg[0]) / fh[2])
             model_lo = -(fl_[1] + fl_[0] * np.exp(-(lo_x - lo_seg[0]) / fl_[2]))
-            over = max(0.0, float(np.max(y[whole] - model_hi)) / amp)
-            under = max(0.0, float(np.max(model_lo - y[whole_lo])) / amp)
+            over = max(0.0, float(np.max(y[whole] - model_hi)) / step_r)
+            under = max(0.0, float(np.max(model_lo - y[whole_lo])) / step_f)
         else:
             corner = corner_from_tilt(tilt, 1.0 / T)
     slew = float(np.max(np.abs(np.diff(np.concatenate([y, y[:1]]))))) / dt

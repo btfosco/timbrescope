@@ -429,6 +429,65 @@ def test_noise_on_a_flat_top_is_not_read_as_a_rise(monkeypatch):
     assert tried, "no seed tilted the line enough to try a rising fit"
 
 
+def _through_at_app_resolution(f, fs, n, H):
+    """One period of the square through H, at the resolution analyse reads it."""
+    k = int(round(f * n / fs))
+    T = n / (k * fs)
+    A = W._harmonics(W.stimulus_block("Square", k, n, fs, 1.0), k)
+    y = W._period(A * H(np.arange(1, len(A) + 1) * k * fs / n), W._points(T, fs))
+    return np.roll(y, W._roll_to_edge(y, "Square")), T
+
+
+def test_a_first_order_high_pass_adds_no_edge_time_no_ringing_and_no_settling():
+    """A first-order high-pass under a low square read its sag as the edge (13.8 ms for a 47 us edge), its convex curve
+    against a straight line as ringing at the stimulus's band-limit ripple, and settled late against the step at the
+    tops' middles. It adds nothing to the edge: every figure is the stimulus's own."""
+    fs, n = 48000, 131072
+    for f, fl in ((10, 3.0), (40, 8.0), (50, 20.0)):
+        y0, T = _through_at_app_resolution(f, fs, n, lambda x: np.ones_like(x, dtype=complex))
+        ref = W.analyse_square(y0, T)
+        y, T = _through_at_app_resolution(f, fs, n, lambda x: 1j * x / (1j * x + fl))
+        r = W.analyse_square(y, T)
+        assert r["tiltPct"] > 50, (f, fl)
+        assert r["riseUs"] == pytest.approx(ref["riseUs"], rel=0.05), (f, fl)
+        assert r["fallUs"] == pytest.approx(ref["riseUs"], rel=0.05), (f, fl)
+        assert r["ringKhz"] is None, (f, fl, r["ringKhz"])
+        assert r["settleUs"] <= ref["settleUs"] + 10, (f, fl, r["settleUs"], ref["settleUs"])
+
+
+def test_a_resonance_reads_the_same_under_a_sag():
+    """A 15 kHz resonance (Q 2) read 11.3 % overshoot and settled in 153 us under a 20 Hz corner, 9.6 % and 113 us
+    without: what follows an edge is a share of that edge's own step, not of the step at the tops' middles."""
+    fs, n = 48000, 131072
+    lp = lambda x: 1 / (1 - (x / 15000) ** 2 + 1j * x / (15000 * 2.0))                     # noqa: E731
+    y, T = _through_at_app_resolution(50, fs, n, lp)
+    flat = W.analyse_square(y, T)
+    assert flat["ringKhz"] == pytest.approx(15 * math.sqrt(1 - 1 / 16), rel=0.1)
+    assert flat["overshootPct"] == pytest.approx(9.6, abs=0.3)
+    for fl in (5.0, 20.0):
+        y, T = _through_at_app_resolution(50, fs, n, lambda x: lp(x) * 1j * x / (1j * x + fl))
+        r = W.analyse_square(y, T)
+        assert r["ringKhz"] == pytest.approx(15 * math.sqrt(1 - 1 / 16), rel=0.1), fl
+        assert r["overshootPct"] == pytest.approx(flat["overshootPct"], abs=0.2), fl
+        assert r["settleUs"] == pytest.approx(flat["settleUs"], abs=10), fl
+
+
+def test_bumps_all_on_one_side_of_the_top_are_not_ringing():
+    """A ring crosses its settled level: two bumps over the floor on the same side of the top (an echo, ripple riding on
+    a curve) were counted as ringing."""
+    fs, n = 192000, 65536
+    y, T = _through_at_app_resolution(500, fs, n, lambda x: np.ones_like(x, dtype=complex))
+    M = len(y)
+    t = np.arange(M)
+    w = M / 400
+    for at, sign in ((M // 8, 1), (M // 8 + M // 2, -1)):
+        for d in (0.04, 0.08, 0.12):
+            y = y + sign * 0.03 * np.exp(-0.5 * ((t - at - d * M) / w) ** 2)
+    r = W.analyse_square(y, T)
+    assert r["overshootPct"] > 1
+    assert r["ringKhz"] is None
+
+
 @pytest.fixture
 def demo_ctl(tmp_path):
     from app.controller import Controller
@@ -468,6 +527,17 @@ def test_the_level_is_the_period_peak_to_peak_and_the_gain_the_step(demo_ctl):
         assert ch["stepV"] == pytest.approx(0.451, rel=0.02)
         assert ch["gainDb"] == pytest.approx(20 * math.log10(ch["stepV"] / r["stimulus"]["stepV"]), abs=0.01)
         assert ch["gainDb"] == pytest.approx(-0.89, abs=0.05)
+        assert ch["riseUs"] == pytest.approx(r["stimulus"]["riseUs"], rel=0.05) and ch["ringKhz"] is None
     assert g["stimScale"] == pytest.approx(r["channels"]["L"]["stepV"] / r["stimulus"]["stepV"], rel=1e-4)
     row = [x for x in RD.readings_rows("wave", r) if x[0] == "Level, peak to peak"][0]
     assert row[1].startswith("0.719") or row[1].startswith("0.72")
+
+
+def test_the_push_pull_demo_amp_does_not_ring(demo_ctl):
+    """The demo's push-pull amp (first-order corners only) read 'Ringing 23.93 kHz' under a 40 Hz square."""
+    r = _run_wave(demo_ctl("Push-pull amp"), 40.0)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["ringKhz"] is None
+        assert ch["riseUs"] == pytest.approx(r["stimulus"]["riseUs"], rel=0.05)
+        assert ch["settleUs"] <= r["stimulus"]["settleUs"] + 10
