@@ -6552,6 +6552,37 @@ def _short_of_stop(rows: List[dict], c: str, stop_dbv: float, stop_at: Any, mark
     return order[:k] or order
 
 
+TVL_GAIN_HW95_DB = 0.1      # a level-sweep step counts toward the gain's largest change where its gain reads to this (95 %)
+
+
+def _tvl_gain_clear(st: dict, c: str, lobe_bins: int, band_w: float, fs: float) -> bool:
+    """Whether a level sweep's step reads its tone's gain to TVL_GAIN_HW95_DB (95 %) against the noise in the tone's own
+    lobe: the band's noise (the step's `noise`, dBc) scaled to the lobe's bins, and the half-width 1.96 x 4.343 x
+    sqrt(2 x noise/tone) dB that noise puts on the tone's level. About 42 dB of tone over its lobe's noise. A step with no
+    noise reading counts."""
+    nz, n = st[c].get("noise"), st.get("fft")
+    if nz is None or not n or band_w <= 0:
+        return True
+    lobe_db = float(nz) + 10 * math.log10(lobe_bins * (fs / float(n)) / band_w)
+    return 1.96 * 4.343 * math.sqrt(2 * 10 ** (lobe_db / 10)) <= TVL_GAIN_HW95_DB
+
+
+def _tvl_departure_left_out(left: Dict[str, int], none: Dict[str, bool]) -> List[dict]:
+    """Says how many steps the gain's largest change leaves out on each channel, their tone too near the noise in its
+    own lobe (_tvl_gain_clear), and where it leaves out every step."""
+    out = []
+    for n, cs in sorted(((n, [c for c in left if left[c] == n]) for n in set(left.values()) if n), key=lambda t: t[1]):
+        on = "" if len(cs) == len(left) else " on " + " and ".join(cs)
+        if all(none[c] for c in cs):
+            text = (f"The gain's largest change leaves out every step{on}: the tone stood too near the noise to read its "
+                    "gain to 0.1 dB.")
+        else:
+            text = ("The gain's largest change leaves out " + ("one step" if n == 1 else f"{n} steps") + f"{on}: "
+                    + ("its" if n == 1 else "their") + " tone stood too near the noise to read its gain to 0.1 dB.")
+        out.append({"level": "warn", "text": text})
+    return out
+
+
 def analyse_tvl(raw: Raw, s: dict) -> dict:
     g = s["tvl"]
     steps = analyse_steps(raw, dict(g, _userWeighting=s.get("userWeighting")), "tvl")
@@ -6566,6 +6597,10 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     played = raw.meta.get("channels") or "LR"
     drive = raw.meta.get("drive")
     load = float(raw.meta.get("load_ohms") or 0.0)
+    lobe_bins = 2 * M._LOBE.get(WINDOW_KEYS[g["win"]], 2) + 1
+    band_lo, band_hi = band_of(g, raw.fs)
+    band_w, fs_run = band_hi - band_lo, float(raw.fs)
+    left_out = {}
     chans = {}
     for c in "LR":
         rows = [st for st in steps if st[c] is not None and st[c]["thdn"] is not None and st[c]["level"] is not None
@@ -6580,8 +6615,12 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         # compression reads below 0, expansion above
         ref = linear_reference(rows, c)
         sound = [st for st in rows if not st.get("overloaded")] or rows       # overloaded steps stay in the table, not the summaries
-        dep = max(sound, key=lambda st: abs(st[c]["gain"] - ref))
-        departure = num(dep[c]["gain"] - ref, 5)
+        # the largest departure only over the steps whose tone stands clear of the noise in its own lobe, its gain read to
+        # 0.1 dB (95 %): below that, the noise in the tone's bin reads as several dB of "change" on a linear device
+        clear = [st for st in sound if _tvl_gain_clear(st, c, lobe_bins, band_w, fs_run)]
+        left_out[c] = len(sound) - len(clear)
+        dep = max(clear, key=lambda st: abs(st[c]["gain"] - ref)) if clear else None
+        departure = num(dep[c]["gain"] - ref, 5) if dep else None
         for st in rows:
             st[c]["linDev"] = num(st[c]["gain"] - ref, 5)
         if drive:
@@ -6599,7 +6638,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             outs = [_out_of(st, c, unit) for st in sound if _out_of(st, c, unit) is not None]
             chans[c] = {"outAt": marks, "outAtWhy": why, "outAtRefined": bool(raw.meta.get("refined")), "thdnAtOne": _at_output(sound, c, one), "maxOut": max(outs) if outs else None,
                         "worstTopThdn": max(st[c]["thdn"] for st in body) if body else None, "gainDeparture": departure, "gainFirst": g0,
-                        "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}
+                        "gainRef": num(ref, 5), "departureAt": dep["dbv"] if dep else None, "departureLeftOut": left_out[c],
+                        "dynamics": _dynamics.fit(rows, c)}
             continue
         def near(level):
             return min(sound, key=lambda st: abs(st["dbv"] - level))
@@ -6607,7 +6647,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         chans[c] = {"thdnAt": {str(lv): {"dbv": near(lv)["dbv"], "thdn": near(lv)[c]["thdn"], "at": abs(near(lv)["dbv"] - lv) <= 0.5} for lv in (0, -10, -20, -40)},
                     "worstTopThdn": max(st[c]["thdn"] for st in (top or sound)), "worstTopWindow": "-20 to 0 dBV" if top else "the whole sweep",
                     "gainDeparture": departure, "gainFirst": g0,
-                    "gainRef": num(ref, 5), "departureAt": dep["dbv"], "dynamics": _dynamics.fit(rows, c)}
+                    "gainRef": num(ref, 5), "departureAt": dep["dbv"] if dep else None, "departureLeftOut": left_out[c],
+                    "dynamics": _dynamics.fit(rows, c)}
     worst = [chans[c]["worstTopThdn"] for c in played if chans.get(c) and chans[c]["worstTopThdn"] is not None]
     if drive:
         unit = drive["unit"]
@@ -6644,6 +6685,8 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                             generator=bool(drive))
     checks += _stop_reach_checks(g, f_played, raw.fs, band_of(g, raw.fs)[1])
     checks += _tvl_overload_left_out(steps, drive["unit"] if drive else None)
+    checks += _tvl_departure_left_out({c: left_out.get(c, 0) for c in played if chans.get(c)},
+                                      {c: chans[c]["gainDeparture"] is None for c in played if chans.get(c)})
     bare = [c for c in played if drive and chans.get(c) and chans[c]["worstTopThdn"] is None]
     if bare:
         checks.append({"level": "warn", "text": "No worst THD+N short of the stop on " + " and ".join(bare) + ": nothing was read below "
