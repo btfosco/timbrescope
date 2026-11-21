@@ -3288,6 +3288,25 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
         srv.stop()
 
 
+def test_a_level_sweep_across_ranges_is_suspect_for_the_range_change_and_its_noise_modulation_isn_t_judged(app):
+    """window2-3: a Stepped level sweep at its defaults (Input range Auto) on a straight loopback read 'suspect: noise
+    modulation' on its run line and 'L 4.10 dB at 16 kHz · 3.1 dB over chance · ranges changed' in its tile, the analyzer's
+    own range step given as the device's modulation. The run line names what happened, and the tile gives no figure."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.run("tvl", wait=True, timeout=300)
+    res = c.results("tvl")
+    nm = res["results"]["noiseMod"]
+    assert nm["rangesChanged"] is True and len(nm["ranges"]) > 1 and nm["L"]["worst"]["excessDb"] is None
+    ans = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(res) + "; QA.S.server.view.page = 'tvl'; return { line: QA.pages.runLine('tvl'), tiles: QA.tiles('tvl') };")
+    rs = ", ".join(("+" if r >= 0 else "−") + str(abs(r)) for r in nm["ranges"])
+    assert "suspect: the input range changed over the sweep (" + rs.replace("−", "-") + " dBV)" in ans["line"], ans["line"]
+    assert "suspect: noise modulation" not in ans["line"]
+    i = ans["tiles"].index("Noise modulation")
+    tile = ans["tiles"][i:i + 1500]
+    assert "over chance" not in tile and tile.count("not judged: the input range changed (" + rs + " dBV)") == 2, tile
+
+
 @pytest.mark.parametrize("text, said", [
     ("16000 Hz was left out: the second harmonic lies beyond the reach of THD+N (24000 Hz), so distortion there can't be seen.",
      "suspect: 16000 Hz was left out ·"),

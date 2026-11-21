@@ -1979,7 +1979,7 @@ step does), `departureAt` (the level where it is largest; null with it), `depart
 for the noise, a `warn` check saying so) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`
 (`tvl`; Fielder's noise modulation, as Cabot's Fundamentals of Modern Audio Measurement describes it): `{f (the
 third-octave centres, 20 Hz to 20 kHz), levels (each step's generator level, dBV), chanceDb, ranges (the input ranges
-the steps used: more than one moves the analyzer's own floor, about 6 dB a range, and a check says so), L|R: {bands (per step, the
+the steps used: more than one moves the analyzer's own floor, about 6 dB a range, and a check says so), rangesChanged (true when they hold more than one: each channel's `worst.excessDb` is then null and `worst.judged` false, the spread kept as data), L|R: {bands (per step, the
 noise in each band, dBV: the step's spectrum through `tvl.win` with the tone's and every harmonic's bins left out and
 the bins left scaled to the band's whole width; null above 0.45 of the rate or with no bin in the band), spread (per band, the highest less
 the lowest over the steps, dB), bins (per band, the bins x averages its noise was read from, the masked ones left out),
