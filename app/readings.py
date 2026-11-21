@@ -253,7 +253,9 @@ def _window_row(rows: list, m: str, r: dict, ch: dict, key: str, g: dict) -> Non
     """The level reading just added as the window's tile shows it (tiles.js QA.fmtLevel): in the Units chosen and less
     the External gain, a row of its own under it that says so; dBW into the run's load, a dash where it named none."""
     u, eg = as_window(m, g)
-    unit = "dBqps" if u == "dBu" and key == "detected" and r.get("detector") == "Quasi-peak" else u    # BS.468-4, as the tile
+    # BS.468-4 section 3, as the tile: dBqps through its own weighting and quasi-peak meter alone; any other weighting, dBu
+    unit = "dBqps" if (u == "dBu" and key == "detected" and r.get("detector") == "Quasi-peak" and r.get("weighting") == "468"
+                       and r.get("weightingUser") is not True) else u
     label = f"  in {unit}" + (f", input-referred (less the {W.sig(eg, 4).replace(W.MINUS, '-')} dB external gain)" if eg else "")
     load = r.get("loadOhms") if isinstance(r.get("loadOhms"), (int, float)) and r.get("loadOhms") > 0 else None
     if u == "dBr":
@@ -364,15 +366,30 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
-        if r.get("notchNominalHz") is not None and any(((ch.get(c) or {}).get("notchHz") or 0) > r["notchNominalHz"] * 1.001 for c in "LR"):
+        # a notch is of THD+N and SNR: where neither is given (no signal found, no tone) it says nothing
+        notch = {c: x.get("notchHz") if (x := ch.get(c) or {}).get("thdn") is not None or x.get("snr") is not None else None for c in "LR"}
+        if r.get("notchNominalHz") is not None and any((notch[c] or 0) > r["notchNominalHz"] * 1.001 for c in "LR"):
             # widened past the one stated, where the tone's leakage stands over the noise: what THD+N and SNR leave out
-            rows.append(["THD+N notch, either side"] + [_fmt((ch.get(c) or {}).get("notchHz"), 1, "Hz") for c in "LR"])
+            rows.append(["THD+N notch, either side"] + [_fmt(notch[c], 1, "Hz") for c in "LR"])
         # listening by the strongest peak, and none stood clear of the noise: nothing to read against a tone, and why
         for row in rows:
             if row[0] in ("Fundamental", "THD", "THD+N", "SNR") and len(row) == 3:
                 for i, c in enumerate("LR"):
                     if (ch.get(c) or {}).get("noSignal") and row[1 + i] == "—":
                         row[1 + i] = "— (no signal found)"
+        # a noise or a file the generator played: no tone to read these against, on the channels it played
+        if r.get("toneless"):
+            from .gen import REPEATS_LOW
+            on = (r.get("signal") or {}).get("channels") or "LR"
+            for row in rows:
+                if row[0] in ("Fundamental", "Gain", "THD", "THD+N", "SNR") and len(row) == 3:
+                    for i, c in enumerate("LR"):
+                        if c in on and row[1 + i] == "—":
+                            row[1 + i] = "— (no tone in this signal)"
+                if row[0] == "Level" and len(row) == 3:
+                    for i, c in enumerate("LR"):
+                        if c in on and (rp := (ch.get(c) or {}).get("repeats")) is not None and rp < 100.0 * REPEATS_LOW and row[1 + i] != "—":
+                            row[1 + i] += " (little of the noise played)"
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
             words = {"same": "normal", "inverted": "inverted", "unclear": "unclear at this frequency"}
             rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])
@@ -581,7 +598,15 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 rows.append(["Step response"] + [why if ch.get(c) else _fmt(None) for c in "LR"])
     elif m == "tvf":
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
+        both("  at", "bestAt", 1, "Hz")
+        if any((ch.get(c) or {}).get("bestBlind") for c in "LR"):
+            # every step's harmonics above the band: the best is the noise alone, as the tile says
+            rows.append(["  what it reads"] + ["noise only: its harmonics are above the band" if (ch.get(c) or {}).get("bestBlind") else _fmt(None) for c in "LR"])
         both("Worst THD, normalised", "worstThdNorm", 1, "dB"); both("  at", "worstThdNormAt", 1, "Hz")
+        if any((st.get(c) or {}).get("hMains") for st in r.get("steps") or [] for c in "LR"):
+            # a harmonic on a mains multiple where hum was read is left out of the normalised THD: each step named
+            from .engine import _on_mains_words
+            rows.append(["  left out: hum on the mains"] + [_on_mains_words(r["steps"], c, "hMains") or "none" if ch.get(c) else _fmt(None) for c in "LR"])
         if any((ch.get(c) or {}).get("worstThdNormStep") is not None for c in "LR"):
             # the graph's steps are each gated alone: where one stands over the reading, it is named, so the two agree
             rows.append(["  highest step, gated alone"] + [
@@ -769,7 +794,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                             + [rbw(c, "lo") for c in "LR"])
                 rows.append(["Power bandwidth, high"] + [rbw(c, "hi") for c in "LR"])
             for p in r.get("points") or []:
-                rows.append([f"  at {_hz(p['f'])}"] + [(lambda x: "—" if not x or x.get("dbv") is None else
+                # the frequency played (bin-centred), as the half-power rows and the tiles give it; asked, in a run kept before
+                rows.append([f"  at {_hz(p.get('played') or p['f'])}"] + [(lambda x: "—" if not x or x.get("dbv") is None else
                                                       (_sig3(x.get("watts"), "W") if r.get("loadOhms") else _sig3(x.get("volts"), "V"))
                                                       + ("" if x.get("reached") else " (at most)" if x.get("why") in ("compression", "THD floor") else " (not reached)"))(p.get(c)) for c in "LR"])
     elif m == "xtalk":

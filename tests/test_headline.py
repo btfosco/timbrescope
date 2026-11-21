@@ -12,7 +12,7 @@ def test_a_distortion_reading_in_words():
     assert h["good"].startswith("For scale (rules of thumb):") and "valve" in h["good"]
     hum = dict(ch, made={"most": "hum", "share": {"thd": 0.1, "hum": 0.8, "noise": 0.1}, "humKind": {"name": "twice the mains: ripple", "text": ""}}, polarity="inverted")
     t = HL.headline("thd", {"channels": {"L": hum, "R": ch}})["text"]
-    assert "mostly hum (twice the mains: ripple)" in t and t.endswith("One channel is inverted against the other.")
+    assert "mostly hum (twice the mains: ripple)" in t and t.endswith("One channel reads inverted against the other (or lags it by about half a cycle).")
     t = HL.headline("thd", {"channels": {"L": ch}}, {"same": True, "close": True, "least": 0.2})["text"]
     assert "the analyzer’s own floor" in t
     assert "Only 3 dB above the analyzer’s own" in HL.headline("thd", {"channels": {"L": ch}}, {"same": False, "close": True, "least": 3.2})["text"]
@@ -63,9 +63,21 @@ def test_the_distortion_headline_reads_only_the_channels_played_and_names_an_inv
     t = HL.headline("thd", {"tone": {"channels": "L"}, "channels": {"L": ch, "R": noise}})["text"]
     assert t.startswith("THD+N is −100.0 dB") and "inverted" not in t and "30.0" not in t
     t = HL.headline("thd", {"tone": {"channels": "LR"}, "channels": {"L": dict(ch, polarity="unclear"), "R": dict(ch, polarity="inverted")}})["text"]
-    assert t.endswith("The right channel is inverted.")
+    assert t.endswith("The right channel reads inverted (or is delayed by about half a cycle).")
     t = HL.headline("thd", {"tone": {"channels": "LR"}, "channels": {"L": ch, "R": dict(ch, polarity="inverted")}})["text"]
-    assert t.endswith("One channel is inverted against the other.")
+    assert t.endswith("One channel reads inverted against the other (or lags it by about half a cycle).")
+
+
+def test_an_inverted_reading_says_a_delay_of_half_a_cycle_reads_the_same():
+    """channels2-6: a device that only delays by 0.5 ms at 1 kHz reads -177.8 degrees, and the headline said flatly
+    'The output is inverted.': one tone can't tell the two apart."""
+    ch = {"thdn": -103.0, "level": -10.0, "phase": -177.8, "polarity": "inverted"}
+    t = HL.headline("thd", {"tone": {"channels": "LR", "hz": 1000.0}, "fundamentalHz": 1001.2, "channels": {"L": ch, "R": dict(ch)}})["text"]
+    assert "The output is inverted." not in t
+    assert t.endswith("The tone’s phase reads inverted at 1 kHz: the output is inverted, or the device delays it by about half a cycle, 500 µs."), t
+    same = dict(ch, phase=2.3, polarity="same")
+    t = HL.headline("thd", {"tone": {"channels": "LR"}, "fundamentalHz": 100.0, "channels": {"L": same, "R": ch}})["text"]
+    assert t.endswith("One channel reads inverted against the other at 100 Hz (or lags it by about half a cycle, 5 ms)."), t
 
 
 def test_a_reading_whose_input_clipped_is_the_analyzer_s_not_the_device_s():
@@ -81,3 +93,22 @@ def test_a_reading_whose_input_clipped_is_the_analyzer_s_not_the_device_s():
         assert "%" not in t and "mW" not in t and " V" not in t and "dB" not in t and "distortion" not in t and "hum" not in t, t
         assert "higher input range" in t
     assert HL.headline("thd", {"overloaded": False, "channels": {"L": ch}})["text"].startswith("THD+N is")
+
+
+def test_a_noise_figure_through_the_user_curve_says_so_in_the_headline_and_the_verdict():
+    """tones2-15: With the user curve On, the headline said 'unweighted' (with no standard weighting) or 'A-weighted'
+    beside an A-weighted row 5 dB lower, and the verdict's qualifier named only the standard weighting."""
+    from app import engine as E
+    ch = {"L": {"rms": -109.7, "humShare": 0.01}, "R": {"rms": -109.6, "humShare": 0.01}}
+    for wt, user, says in (("None", True, "through your curve (Mic)"), ("A", True, "A-weighted and through your curve (Mic)"),
+                           ("User", False, "through your curve (Mic)"), ("None", False, "unweighted"), ("A", False, "A-weighted:")):
+        r = {"weighting": wt, "weightingUser": user, "weightingUserName": "Mic" if user or wt == "User" else None,
+             "band": [20.0, 20000.0], "channels": ch}
+        t = HL.headline("noise", r)["text"]
+        assert says in t, (wt, user, t)
+        if user or wt == "User":
+            assert "unweighted" not in t
+        q = E.verdict("noise", r, {"noise": -100.0}).get("qualifier")
+        assert q == {("None", True): "20–20k, through your curve", ("A", True): "20–20k, A-weighted + your curve",
+                     ("User", False): "20–20k, through your curve", ("None", False): "20–20k",
+                     ("A", False): "20–20k, A-weighted"}[(wt, user)], (wt, user, q)

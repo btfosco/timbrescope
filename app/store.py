@@ -309,7 +309,8 @@ class Session:
         _dump(runs_dir / f"{rid}.json", record)
         info = {"id": rid, "meas": meas, "created": record["created"], "summary": results.get("summary", ""),
                 "verdict": _listed_verdict(verdict, settings), "limitsOn": _limits_on(verdict, settings), "wiring": _wiring_text(settings),
-                "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", "")}
+                "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", ""),
+                **_listed_part(verdict, settings)}
         if extra:
             info.update({k: v for k, v in extra.items() if k in ("live", "sequence", "nest", "load", "repeat")})
             if isinstance(extra.get("recipe"), dict):  # a recipe's step: which recipe run, step and pass, in short
@@ -340,7 +341,7 @@ class Session:
         info = {"id": rid, "meas": rec["meas"], "created": rec.get("created", _now()), "summary": results.get("summary", ""),
                 "verdict": _listed_verdict(verdict, settings), "limitsOn": _limits_on(verdict, settings), "wiring": _wiring_text(settings),
                 "dut": settings.get("session", {}).get("dut"), "device": settings.get("session", {}).get("device", ""),
-                "importedFrom": origin}
+                "importedFrom": origin, **_listed_part(verdict, settings)}
         info.update({k: rec[k] for k in ("live", "sequence", "nest", "load", "repeat", "name", "note", "flags", "annotations") if rec.get(k)})
         self.data["runs"].append(info)
         self.save()
@@ -510,6 +511,15 @@ def _listed_verdict(verdict: Optional[dict], settings: dict) -> Optional[bool]:
     run's record keeps its verdict as graded."""
     from . import limits as LM
     return verdict.get("pass") if LM.in_force(verdict, (settings or {}).get("limits")) else None
+
+
+def _listed_part(verdict: Optional[dict], settings: dict) -> dict:
+    """{passOn: the channels a pass covers} where a verdict in force passes some channels only (IMD, Crosstalk: one
+    whose range straddles the limit isn't graded, the verdict's unsure), so its card says "PASS on R"; else {}."""
+    from . import limits as LM
+    from .engine import partly_graded
+    part = partly_graded(verdict) if LM.in_force(verdict, (settings or {}).get("limits")) else None
+    return {"passOn": part[0]} if part else {}
 
 
 def _limits_on(verdict: Optional[dict], settings: dict) -> bool:

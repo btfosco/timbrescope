@@ -91,12 +91,16 @@ def _thd(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
         text += f" Only {own['least']:.0f} dB above the analyzer’s own: part of it is the analyzer’s."
     inv = [k for k, c in named.items() if c.get("polarity") == "inverted"]
     if inv:
+        # one tone can't tell an inversion from a delay of half a cycle (a converter or DSP stage): say both
+        f0 = (r.get("tone") or {}).get("hz") or r.get("fundamentalHz")     # the generator's frequency: the phase is read there
+        at = f" at {W.hz(f0)}" if f0 else ""
+        late = "half a cycle" + (f", {W.seconds(1 / (2 * f0), 2)}" if f0 else "")
         if len(inv) == len(named):
-            text += " The output is inverted."
+            text += f" The tone’s phase reads inverted{at}: the output is inverted, or the device delays it by about {late}."
         elif any(c.get("polarity") == "same" for c in named.values()):
-            text += " One channel is inverted against the other."
+            text += f" One channel reads inverted against the other{at} (or lags it by about {late})."
         else:                                      # the other's polarity unclear (or unread): name the one that is inverted
-            text += f" The {'left' if inv[0] == 'L' else 'right'} channel is inverted."
+            text += f" The {'left' if inv[0] == 'L' else 'right'} channel reads inverted{at} (or is delayed by about {late})."
     return text
 
 
@@ -112,6 +116,9 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     worst = max(ch, key=read)
     volts = W.volts(10 ** (read(worst) / 20))
     wt = {"None": "unweighted", "A": "A-weighted", "C": "C-weighted"}.get(r.get("weighting"), f"{r.get('weighting')}-weighted")
+    if r.get("weighting") == "User" or r.get("weightingUser") is True:       # the user's curve named: never "unweighted" through it
+        mine = "through your curve" + (f" ({r['weightingUserName']})" if r.get("weightingUserName") else "")
+        wt = mine if r.get("weighting") in ("User", "None", None) else f"{wt} and {mine}"
     det = r.get("detector") if any(c.get("detected") is not None for c in ch) else None
     text = (f"Noise is {_both([read(c) for c in ch], lambda v: f'{v:.1f} dBV')} ({volts}), {wt}"
             + (f", {det.lower()}" + (", highest" if r.get("qpRead") == "Highest" else "") if det and det != "RMS" else "")

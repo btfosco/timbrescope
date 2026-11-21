@@ -388,7 +388,9 @@ def test_a_gap_in_a_block_and_a_change_of_tone_part_way_are_retaken_not_kept_as_
     # the same faults with the proof off: a dip and a block of junk written into the curve (what the proof is for)
     fake.spoil = [{"hz": gap, "faults": ["dropout"]}, {"hz": change, "faults": ["partial"]}]
     res = SW.frequency_sweep(qa, [float(f) for f in pts], -6.0, channels="L")
-    assert np.sum(res.series("L", "gain_db") < -3) >= 1 and np.max(res.series("L", "thdn_db")) > -40
+    # (the block whose tone changes part way spreads past any notch: its THD+N reads nothing; the gap's reads junk)
+    assert np.sum(res.series("L", "gain_db") < -3) >= 1 and np.nanmax(res.series("L", "thdn_db")) > -40
+    assert np.isnan(res.series("L", "thdn_db")).sum() <= 1
 
 
 def test_a_silent_first_point_five_octaves_from_the_probe_is_still_caught():

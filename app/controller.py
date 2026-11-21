@@ -1059,7 +1059,8 @@ class Controller:
         # has taken its place (_freeze_live)
         self.frozen: Optional[dict] = None
         self.idle = None
-        self.error: Optional[str] = self._left_out_said(left)      # said in the window too, not only in the log
+        self._left_said: Optional[str] = self._left_out_said(left)  # what the open project left out (a Connect keeps it on show)
+        self.error: Optional[str] = self._left_said                # said in the window too, not only in the log
         self._connect_said: Optional[str] = None         # what the last Connect that failed said (kept across a project change)
         for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
             self.current[r["meas"]] = r["id"]
@@ -1207,7 +1208,8 @@ class Controller:
                 raise ApiError(502, "analyzer_error", self.error) from None
             self.qa = qa
             qa.on_capture = self._on_capture
-            self.error = None
+            if self.error != self._left_said:          # what the project left out is the project's, not the analyzer's: it stays
+                self.error = None
             self._apply_unit(qa)
             self._log("analyzer", f"Connected: {'simulated QA403 (demo)' if a['demo'] else 'QA403 ' + (qa.info.serial if qa.info else '')} at {a['rate'] // 1000} kHz")
             self._save_settings()
@@ -1514,11 +1516,13 @@ class Controller:
             try:
                 r = self.patch_settings(entry["patch"], record=False, limit_as=entry.get("noiseLimitAs"))
             except ApiError as e:
-                said = f"That change can't be {'undone' if back else 'made again'} as things stand: {str(e).rstrip(' .')}."
                 if e.code == "busy":                   # passing: the step stays, to be tried again
-                    raise ApiError(409, "cannot_undo", f"{said} The step is kept: try again when it ends.")
-                src.pop()                              # never to pass: dropped, so the older steps can still be reached
-                raise ApiError(409, "cannot_undo", f"{said} The step was dropped from {'Undo' if back else 'Redo'}.")
+                    then = "The step is kept: try again when it ends."
+                else:                                  # never to pass: dropped, so the older steps can still be reached
+                    src.pop()
+                    then = f"The step was dropped from {'Undo' if back else 'Redo'}."
+                done, why = "undone" if back else "made again", str(e).rstrip(" .")
+                raise ApiError(409, "cannot_undo", f"That change can't be {done} as things stand: {why}. {then}")
             src.pop()
             dst.append(other)
             self._bump()
@@ -5505,7 +5509,7 @@ class Controller:
                     out = self._step_outcome(rows)
                     st.update({"runId": row["runId"], "summary": out["summary"], "pass": out["pass"],
                                "load": row.get("load"), "state": "done", "referred": dict(row["referred"])})
-                    for key in ("marginal", "runs", "checks"):
+                    for key in ("marginal", "runs", "checks", "ungraded"):
                         if out.get(key):
                             st[key] = out[key]
                     st.pop("round", None)
@@ -5561,7 +5565,7 @@ class Controller:
             out = self._step_outcome(rows)
             step = {"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": out["summary"],
                     "pass": out["pass"], "graded": st["limit"] is not False, "load": (r or {}).get("load")}
-            for k in ("marginal", "runs", "checks"):
+            for k in ("marginal", "runs", "checks", "ungraded"):
                 if out.get(k):
                     step[k] = out[k]
             if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started
@@ -5621,8 +5625,17 @@ class Controller:
                     item = {"level": c["level"], "text": str(c["text"])}
                     if item not in checks:
                         checks.append(item)
+        # a pass that covers some channels only (IMD, Crosstalk: one whose range straddles the limit isn't graded): the
+        # channels not graded, with the words, so the step's card says it wasn't graded there (it carries on: a bound
+        # that settles nothing is no sign of danger, unlike a clipped input)
+        ungraded: Dict[str, str] = {}
+        if ok is True:
+            for v in vs:
+                for c, why in (v.get("unsure") or {}).items():
+                    ungraded.setdefault(c, str(why))
         return {"pass": ok, "marginal": ok is True and any(v.get("marginal") for v in vs), "summary": summary or None,
-                "runs": [r.get("runId") for r in rows] if len(rows) > 1 else None, "checks": checks}
+                "runs": [r.get("runId") for r in rows] if len(rows) > 1 else None, "checks": checks,
+                "ungraded": ungraded or None}
 
     @staticmethod
     def _step_reason(e: Exception, i: int, name: str) -> str:
@@ -7438,7 +7451,7 @@ class Controller:
     @staticmethod
     def _weighting_points(points) -> list:
         """A weighting curve's points, checked and sorted: [[Hz, dB], ...], 2 to 2000 of them, all finite (points at or
-        below 0 Hz are left out). Whatever route the curve comes by (PUT /weighting, a setup, a template, a project file)
+        below 0 Hz are left out), 1 Hz to 200 kHz, gains within ±120 dB, one gain per frequency. Whatever route the curve comes by (PUT /weighting, a setup, a template, a project file)
         it passes this; ApiError 400 bad_curve otherwise."""
         try:
             if not isinstance(points, list) or not all(isinstance(q, (list, tuple)) for q in points):
@@ -7448,6 +7461,18 @@ class Controller:
             raise ApiError(400, "bad_curve", "points is a list of [Hz, dB].")
         if len(pts) < 2 or len(pts) > 2000 or not all(math.isfinite(v) for p in pts for v in p):
             raise ApiError(400, "bad_curve", "A weighting curve needs 2 to 2000 points, [Hz, dB], all finite.")
+        # what a file read wrongly gives (an index column taken for Hz, Hz taken for dB, a title line's two numbers)
+        # is refused here rather than analysed: a gain of 20000 dB overflowed every reading made through the curve
+        for f, db in pts:
+            if not 1.0 <= f <= 200000.0:
+                raise ApiError(400, "bad_curve", f"A weighting curve's frequencies are 1 Hz to 200 kHz: the point at {f:g} Hz is outside them.")
+            if abs(db) > 120.0:
+                raise ApiError(400, "bad_curve", f"A weighting curve's gains are within ±120 dB: {db:g} dB at {f:g} Hz is outside them "
+                                                 "(is the file two columns, Hz then dB?).")
+        for a, b in zip(pts, pts[1:]):
+            if a[0] == b[0] and a[1] != b[1]:
+                raise ApiError(400, "bad_curve", f"The curve gives two gains at {a[0]:g} Hz ({a[1]:g} and {b[1]:g} dB): "
+                                                 "one point per frequency (is a title line read as a point?).")
         return pts
 
     @staticmethod
@@ -8213,8 +8238,9 @@ class Controller:
         if not self._error_is_analyzers():             # the last project's (a job, live mode, an analysis): not this one's
             self.error = None
         self._analyzer_follows(a_old)                  # first: connecting again at the project's rate clears the error
+        self._left_said = self._left_out_said(left)
         if left and self.error is None:                # said in the window too, not only in the log
-            self.error = self._left_out_said(left)
+            self.error = self._left_said
         self._bump()
 
     def _left_out(self, saved: dict) -> list:

@@ -488,3 +488,14 @@ def test_harmonics_crowded_together_read_no_thd_or_snr_and_say_why():
     assert L["thdn"] is not None
     text = [c["text"] for c in r["checks"] if "so few FFT bins up" in c["text"]]
     assert text and "fill the bins between them" in text[0] and "THD and SNR can't be read" in text[0]
+
+
+def test_the_notch_row_is_given_only_where_thd_n_or_snr_is():
+    """gate-b16-n3: Blackman-Harris at 0 dBV, 1000.3 Hz, read by Window at 32k, widened the notch to 189 Hz with THD+N
+    and SNR a dash, and the readings printed 'THD+N notch, either side 189.3 Hz': a notch of a figure not given."""
+    s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": 32768, "fund": "Strongest peak", "fit": "Window",
+                                                  "xtalk": "Off", "win": "Blackman-Harris"}})
+    r = E.analyse_thd(_outside_raw(32768, 1000.3, 1.0), s)
+    L = r["channels"]["L"]
+    assert L["thdn"] is None and L["snr"] is None and L["notchHz"] > r["notchNominalHz"] * 1.001
+    assert not [x for x in readings.readings_rows("thd", r, s["thd"]) if x[0] == "THD+N notch, either side"]

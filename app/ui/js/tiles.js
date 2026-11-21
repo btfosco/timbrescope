@@ -14,6 +14,15 @@
     return m(Math.floor(v / st + 0.5) * st, Math.max(0, -e));
   };
 
+  // A pass that covers some channels only (IMD, Crosstalk: a channel whose range straddles the limit isn't graded, the
+  // verdict's unsure): {on: 'R', off: 'L', why: its words}, else null. engine.partly_graded is the same rule: a PASS that
+  // covered only the graded channel read as the run's.
+  QA.partlyGraded = (v) => {
+    if (!v || !v.pass || !v.unsure) return null;
+    const on = ['L', 'R'].filter((c) => c in (v.perChannel || v.values || {})).join(''), off = ['L', 'R'].filter((c) => c in v.unsure);
+    return on && off.length ? { on, off: off.join(''), why: off.map((c) => v.unsure[c]).join(' ') } : null;
+  };
+
   // -- units: the engine returns dBV at the inputs; the window shows dBV, dBu, V or dBr, less any external gain --------------
   QA.unitOff = (S, res, meas) => {
     const eg = isFinite(S.extGain) ? S.extGain : 0;
@@ -87,8 +96,12 @@
   // A mark between a tone that counted and one under the noise: the bound may be the counted tone's reading, well over the noise
   const MIXED = 'the leak at one tone beside it is ' + BELOW;
   const UNREAD = 'too few bins up: a larger FFT reads it';      // the tone so low in the FFT that H2's lobe overlaps its own
+  const SPREADS = 'the tone spreads too far: a smaller FFT reads it';   // a wandering tone's harmonics reach halfway to each other (spreadCrowded)
   const LEAKS = 'the window leaks too much here';               // the tone's leakage stood too far over what it left (measure.leak_trust)
   const NOSIG = 'no signal found';                              // listening by the strongest peak, and none stood clear of the noise
+  const TONELESS = 'no tone in this signal';                    // the generator played a noise or a file: nothing to read against a tone
+  // the Signal generator's signal is not one steady tone (gen.analyse): the readings against one are a dash, and why
+  const notTone = (res) => (res && res.toneless ? TONELESS : res && res.notOneTone ? 'not one steady tone' : null);
   let notRun = false;                                      // the page has no run to show: every dash on it says so
   let fetching = false;                                    // it has one, whose results haven't come yet
   let unread = false;                                      // it has one, whose results couldn't be read
@@ -122,6 +135,7 @@
     opts = opts || {};
     const v = opts.verdict;
     const failed = v && v.pass === false;
+    const part = QA.partlyGraded(v);          // a pass on some channels only (IMD, Crosstalk): "PASS on R", the why in its title
     tileSeen[topic] = (tileSeen[topic] || 0) + 1;
     const key = tileSeen[topic] > 1 ? topic + '#' + tileSeen[topic] : topic, off = !!tileOff[key];
     if (off && !tileEdit) return '';
@@ -139,7 +153,7 @@
       foot = String(foot).split(' · ').filter((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); return !k || (!clipDashed && k[1].split(', ').some(there)); }).join(' · ');
     }
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
-    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
   };
   // How the reading stands against the analyzer's own (its baseline, kept by Check the analyzer): only where one is kept.
   let ownNow = null;
@@ -160,7 +174,7 @@
     const pct = (x) => (x >= 0.995 ? '100' : x < 0.005 ? '<1' : m(100 * x, 0));
     const rows = ['L', 'R'].map((c) => {
       const d = C && C[c] ? C[c].made : null;
-      if (!d) return row(c, DASH, '', idle && idle(c) ? 'not playing' : '');
+      if (!d) return row(c, DASH, '', idle && idle(c) ? 'not playing' : C && C[c] && C[c].noSignal ? NOSIG : (notTone(res) || ''));
       const names = d.humCoarse || d.humOther ? MADE_COARSE : MADE;
       const rest = Object.keys(names).filter((k) => k !== d.most).map((k) => names[k] + '\u00a0' + pct(d.share[k]) + '\u00a0%').join(' · ');     // a share never splits from its %
       return row(c, pct(d.share[d.most]), '%', names[d.most] + ' · ' + rest);
@@ -201,13 +215,14 @@
   const recoveryTile = (res) => {
     const rv = res && res.recovery;
     if (!rv) return '';
-    const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; if (x.squashed) return row(c, DASH, '', 'squashed flat: the burst comes back ' + sg(x.stands, 1) + ' dB over the quiet tone, nothing to time'); return row(c, rv.overloaded ? m(x.recoveryMs, x.recoveryMs < 10 ? 1 : 0) : m(x.compression, 2), rv.overloaded ? 'ms' : 'dB', rv.overloaded ? 'squashed ' + m(x.compression, 1) + ' dB · dip ' + sg(x.dip, 1) + ' dB' + (x.baselineMs ? ' · mean ' + m(1000 * Math.abs(x.baselineV), 1) + ' mV, ' + m(x.baselineMs, 0) + ' ms' : '') : 'the burst as played: not overloaded'); });
-    return tile(rv.overloaded ? 'Back within 1 dB after' : 'Burst squashed by', 'recovery', rows, rv.overloaded ? 'After the burst ends · the Recovery graph shows it' : 'Raise the level until the burst is squashed to read its recovery');
+    const timed = rv.overloaded || rv.slowReturn;
+    const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; if (x.squashed) return row(c, DASH, '', 'squashed flat: the burst comes back ' + sg(x.stands, 1) + ' dB over the quiet tone, nothing to time'); return row(c, timed ? m(x.recoveryMs, x.recoveryMs < 10 ? 1 : 0) : m(x.compression, 2), timed ? 'ms' : 'dB', timed ? 'squashed ' + m(x.compression, 1) + ' dB · dip ' + sg(x.dip, 1) + ' dB' + (x.baselineMs ? ' · mean ' + m(1000 * Math.abs(x.baselineV), 1) + ' mV, ' + m(x.baselineMs, 0) + ' ms' : '') : 'the burst as played: not overloaded'); });
+    return tile(timed ? 'Back within 1 dB after' : 'Burst squashed by', 'recovery', rows, timed ? 'After the burst ends · the Recovery graph shows it' : 'Raise the level until the burst is squashed to read its recovery');
   };
   // A compressor's attack, from the same burst: the burst settling to where it holds
   const attackTile = (res) => {
     const rv = res && res.recovery;
-    if (!rv || !rv.overloaded || !['L', 'R'].some((c) => rv.channels[c] && rv.channels[c].attackMs !== null && rv.channels[c].attackMs !== undefined)) return '';
+    if (!rv || !(rv.overloaded || rv.slowReturn) || !['L', 'R'].some((c) => rv.channels[c] && rv.channels[c].attackMs !== null && rv.channels[c].attackMs !== undefined)) return '';
     const rows = ['L', 'R'].filter((c) => rv.channels[c]).map((c) => { const x = rv.channels[c]; return x.attackMs === null || x.attackMs === undefined ? row(c, DASH, '', rv.rule === 'Time constant' ? 'no change to time' : 'the burst is too short to settle') : row(c, m(x.attackMs, x.attackMs < 10 ? 1 : 0), 'ms', 'overshoot ' + sg(x.overshootDb, 1) + ' dB'); });
     const rule = rv.rule || 'Within 1 dB';
     return tile(rule === 'Time constant' ? 'Attack, time constant' : rule === 'ANSI S3.22' ? 'Attack, within 3 dB' : 'Burst within 1 dB after', 'recovery', rows,
@@ -293,7 +308,13 @@
   const played = (res) => (res && (res.channelsPlayed || (res.tone && res.tone.channels))) || 'LR';
   const failOf = (v, c) => !!(v && v.perChannel && v.perChannel[c] === false);
   const bandText = (b) => (b ? QA.hzShort(b[0]) + ' – ' + QA.hzShort(b[1]) : '');
-  const wtText = (w) => (w && w !== 'None' ? ' · ' + w + '-weighted' : '');
+  // the weighting a figure went through, the user's own curve named with it where it was on (never nothing then)
+  const wtText = (w, user, name) => {
+    const mine = 'through your curve' + (name ? ' (' + name + ')' : '');
+    if (w === 'User' || (user && (!w || w === 'None'))) return ' · ' + mine;
+    return w && w !== 'None' ? ' · ' + w + '-weighted' + (user ? ' + your curve' + (name ? ' (' + name + ')' : '') : '') : '';
+  };
+  const wtOf = (res) => wtText(res.weighting, res.weightingUser === true, res.weightingUserName);
   // THD+N's notch where it was widened past the one stated (a tone between bins whose leakage stands over the noise): what
   // the figure leaves out is named with it
   const notchText = (res) => {
@@ -341,8 +362,13 @@
       const lr3 = (fn, verdict) => ['L', 'R'].map((c) => { const t = C ? fn(c) : [DASH, '', '']; return row(c, t[0], t[1], t[2], failOf(verdict, c)); });
       const lr = (fn, unit, subFn) => ['L', 'R'].map((c) => row(c, C ? fn(c) : DASH, unit, C && subFn ? subFn(c) : ''));
       const eg = S.extGain ? ' · input-referred' : '';
+      // a noise or a file the generator played: no tone, so every reading against one is a dash for that reason (NT); an
+      // input that held little of what was played (a lead out) says so under its level
+      const toneless = !!(res && res.toneless);
+      const fewBack = (c) => toneless && ok(C[c].repeats) && C[c].repeats < 50;
       // a channel the generator didn't play into: its distortion, THD+N, SNR and SINAD are a dash, and the reason is that, not the noise
       const pl = (res && res.signal && res.signal.channels) || played(res), idle = (c) => !!res && !!(tone || res.signal) && pl.indexOf(c) < 0, NP = [DASH, '', 'not playing'];
+      const NT = notTone(res) ? [DASH, '', notTone(res)] : null;
       // the input clipped: the level as a bound in the units shown (dBr against the left channel's own clipped level is none)
       const clipLevel = (dbv) => {
         const t = QA.fmtLevel(dbv, S, res, 'thd');
@@ -351,25 +377,25 @@
         return atLeast(t, PER[t[1]] ? Math.pow(10, x / (S.units === 'W' ? 10 : 20)) * PER[t[1]] : x);
       };
       const tiles = [
-        tile('Level', 'level', lr3((c) => (clipped ? clipLevel(C[c].level) : QA.fmtLevel(C[c].level, S, res, 'thd'))), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.noSignal ? 'Listen only: no tone stands clear of the noise' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz))) + eg : 'Run to measure'),
-        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
+        tile('Level', 'level', lr3((c) => (clipped ? clipLevel(C[c].level) : fewBack(c) ? ((t) => [t[0], t[1], (t[2] ? t[2] + ' · ' : '') + 'little of the noise played'])(QA.fmtLevel(C[c].level, S, res, 'thd')) : QA.fmtLevel(C[c].level, S, res, 'thd'))), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.noSignal ? 'Listen only: no tone stands clear of the noise' : toneless ? 'What came back: everything in the band, no tone in it' : res.signal && !ok(res.fundamentalHz) ? 'What came back' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz))) + eg : 'Run to measure'),
+        tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', C[c].spreadCrowded ? SPREADS : UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (toneless ? 'No tone in this signal' : res.notOneTone ? 'Not one steady tone: no harmonics to count' : res.noSignal ? 'No signal found: no harmonics to count' : top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
         madeTile(res, C, idle),
-        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : C[c].noSignal ? [DASH, '', NOSIG] : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtText(res.weighting) + notchText(res) : '', { verdict: v, menus: menus('thd', S) }),
+        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : NT ? NT : C[c].noSignal ? [DASH, '', NOSIG] : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtOf(res) + notchText(res) : '', { verdict: v, menus: menus('thd', S) }),
         ownTile(),
-        tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB', (c) => (C[c].snr !== null ? '' : idle(c) ? 'not playing' : C[c].noSignal ? NOSIG : C[c].harmonicsUnread ? UNREAD : C[c].leakageOver ? LEAKS : '')), res ? 'The tone against the noise, harmonics left out' : ''),
+        tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB', (c) => (C[c].snr !== null ? '' : idle(c) ? 'not playing' : NT ? NT[2] : C[c].noSignal ? NOSIG : C[c].harmonicsUnread ? (C[c].spreadCrowded ? SPREADS : UNREAD) : C[c].leakageOver ? LEAKS : '')), res ? 'The tone against the noise, harmonics left out' : ''),
         ...(res && C.L.snrMeasured !== undefined ? [tile('SNR, measured', 'snr_measured', lr((c) => m(C[c].snrMeasured, 1), 'dB', (c) => 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].dynamicRange !== null ? ' · DR ' + m(C[c].dynamicRange, 1) + ' dB' + (C[c].dynamicRangeRef !== undefined && C[c].dynamicRangeRef !== null ? ' re ' + m(C[c].dynamicRangeRef, 1) + ' dBV' : '') : '')),
           atInputs(S, 'Generator off' + (C.L.ein !== null ? ' · input noise ' + m(C.L.ein, 1) + ' / ' + m(C.R.ein, 1) + ' dBV' : '') + ' · DR: the tone 60 dB down, measured from the tone’s own level, not the device’s maximum'))] : []),
         tile('Even, odd and group', 'harm_groups', ['L', 'R'].map((c) => { if (!C) return row(c, DASH, '', '');
           const ev = C[c].thdEven, od = C[c].thdOdd, gr = C[c].thdGroup, grp = 'H' + res.harmonicGroup[0] + '–H' + res.harmonicGroup[1] + ' ';
-          return ev === null && od === null ? row(c, DASH, '', idle(c) ? 'not playing' : 'both ' + BELOW) : row(c, (ev === null ? DASH : m(ev, 1)) + ' / ' + (od === null ? DASH : m(od, 1)), 'dB', grp + (gr === null ? BELOW : m(gr, 1) + ' dB')); }),
-          res ? 'Even harmonics / odd harmonics, against the tone · —: ' + BELOW : ''),
-        tile('Residual levels', 'residual_levels', lr((c) => m(C[c].thdnLevel, 1), 'dBV', (c) => 'noise ' + m(C[c].noiseLevel, 1) + (C[c].density && C[c].density.at['1000'] !== undefined ? ' · ' + QA.density(C[c].density.at['1000'], (C[c].density.atHw || {})['1000']) + ' nV/√Hz' : '')), atInputs(S, res ? 'THD+N as a level · the noise alone, and its density at 1 kHz' : '')),
+          return ev === null && od === null ? row(c, DASH, '', idle(c) ? 'not playing' : NT ? NT[2] : C[c].noSignal ? NOSIG : 'both ' + BELOW) : row(c, (ev === null ? DASH : m(ev, 1)) + ' / ' + (od === null ? DASH : m(od, 1)), 'dB', grp + (gr === null ? BELOW : m(gr, 1) + ' dB')); }),
+          res ? (toneless ? 'No tone in this signal' : res.notOneTone ? 'Not one steady tone: no harmonics to count' : res.noSignal ? 'No signal found: no harmonics to count' : 'Even harmonics / odd harmonics, against the tone · —: ' + BELOW) : ''),
+        tile('Residual levels', 'residual_levels', lr((c) => m(C[c].thdnLevel, 1), 'dBV', (c) => NT ? NT[2] : 'noise ' + m(C[c].noiseLevel, 1) + (C[c].density && C[c].density.at['1000'] !== undefined ? ' · ' + QA.density(C[c].density.at['1000'], (C[c].density.atHw || {})['1000']) + ' nV/√Hz' : '')), atInputs(S, res ? 'THD+N as a level · the noise alone, and its density at 1 kHz' : '')),
         recoveryTile(res),
         attackTile(res),
         oobTile(res, C, S),
         tile('The two peaks', 'peaks', lr((c) => (C[c].asym === null || C[c].asym === undefined ? DASH : sg(C[c].asym, 2)), 'dB', (c) => (C[c].peakPos !== undefined && C[c].peakPos !== null ? '+' + QA.vParts(C[c].peakPos).join(' ') + ' / −' + QA.vParts(-C[c].peakNeg).join(' ') : '')), atInputs(S, res ? 'Positive over negative: 0 for a wave treated alike both ways' : '')),
         tile('Wideband level', 'wideband', lr((c) => m(C[c].rmsWide, 2), 'dBV', (c) => 'true peak ' + QA.vParts(C[c].peakV).join(' ') + ' · crest ' + m(C[c].crest, 2) + ' dB'), atInputs(S, res ? 'Everything, no band or weighting: RMS, the true peak between samples, crest factor' : '')),
-        tile('SINAD and ENOB', 'sinad', lr((c) => m(C[c].sinad, 1), 'dB', (c) => (ok(C[c].sinad) ? m(C[c].enob, 2) + ' bits' : idle(c) ? 'not playing' : C[c].noSignal ? NOSIG : '')), res ? 'The tone against everything else · the bits that equals' : ''),
+        tile('SINAD and ENOB', 'sinad', lr((c) => m(C[c].sinad, 1), 'dB', (c) => (ok(C[c].sinad) ? m(C[c].enob, 2) + ' bits' : idle(c) ? 'not playing' : NT ? NT[2] : C[c].noSignal ? NOSIG : '')), res ? 'The tone against everything else · the bits that equals' : ''),
       ];
       if (res && tone && (res.drive || res.loadOhms)) {
         // The output in watts (with a load named) or volts, and how the level was set when it was set at the output.
@@ -384,8 +410,10 @@
       if (!res || tone) {
         const POL = { same: 'Normal', inverted: 'Inverted', unclear: 'Unclear' };
         if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? 'phase ' + sg(C[c].phase, 1) + '°' : tone.channels.indexOf(c) < 0 ? 'not playing' : '', C[c] && C[c].polarity === 'inverted' && !!C.L.polarity && !!C.R.polarity && C.L.polarity !== C.R.polarity)),
-          ['L', 'R'].some((c) => C[c] && C[c].polarity === 'unclear') ? 'Assumes the device adds no delay of its own (half a cycle at 1 kHz is 0.5 ms) · From the tone’s phase against the generator: near 0° is normal, near 180° inverted. This phase is near neither, so one tone can’t say'
-            : (C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ · ' : '') + 'From the tone’s phase against the generator: near 0° is normal, near 180° inverted'));
+          // one tone can't tell an inversion from a delay of half a cycle: the caveat whenever a channel reads other than normal
+          (['L', 'R'].some((c) => C[c] && (C[c].polarity === 'unclear' || C[c].polarity === 'inverted')) ? 'Assumes the device adds no delay of its own' + ((f) => (ok(f) && f > 0 ? ' (half a cycle at ' + QA.hzShort(f) + ' is ' + QA.si(+(1 / (2 * f)).toPrecision(2), 's') + ')' : ''))(ok(tone.hz) ? tone.hz : res.fundamentalHz) + ' · ' : '')
+            + (C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ · ' : '') + 'From the tone’s phase against the generator: near 0° is normal, near 180° inverted'
+            + (['L', 'R'].some((c) => C[c] && C[c].polarity === 'unclear') ? '. This phase is near neither, so one tone can’t say' : '')));
         tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
           const x = C ? C[c] : null;
           const on = res && tone.channels.indexOf(c) >= 0;
@@ -395,8 +423,8 @@
         // no match unless both channels played (the server gives none: the silent input holds only noise)
         tiles.push(tile('Channel match', 'match', [row('R−L', res && res.match ? sg(res.match.db, 3) : DASH, 'dB', res && res.match && res.match.deg !== null ? sg(res.match.deg, 3) + '°' : '')], res ? (res.match ? 'At ' + QA.hzShort(res.fundamentalHz) : 'Needs both channels playing') : ''));
         const x = res && res.crosstalk;
-        tiles.push(tile('Crosstalk', 'xtalk', ['L→R', 'R→L'].map((lbl, i) => { const v = x ? (i ? x.RL : x.LR) : null, fl = x ? (i ? x.floorRL : x.floorLR) : null, dp = x ? (i ? x.dpRL : x.dpLR) : null; return row(lbl, x ? (ok(v) ? m(v, ok(dp) ? dp : 1) : ok(fl) ? lt(outward(fl, 0, true), 0) : DASH) : DASH, 'dB', x ? (ok(v) ? (i ? '' : 'at ' + QA.hzShort(res.fundamentalHz)) : 'below the listening input’s noise') : res ? (S.xtalk === 'Off' ? 'disabled' : 'not measured') : ''); }),
-          x ? 'Each output alone; the other input listens' : res ? (S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : 'Needs both channels playing') : ''));
+        tiles.push(tile('Crosstalk', 'xtalk', ['L→R', 'R→L'].map((lbl, i) => { const v = x ? (i ? x.RL : x.LR) : null, fl = x ? (i ? x.floorRL : x.floorLR) : null, dp = x ? (i ? x.dpRL : x.dpLR) : null; return row(lbl, x ? (ok(v) ? m(v, ok(dp) ? dp : 1) : ok(fl) ? lt(outward(fl, 0, true), 0) : DASH) : DASH, 'dB', x ? (ok(v) ? (i ? '' : 'at ' + QA.hzShort(res.fundamentalHz)) : 'below the listening input’s noise') : res ? (res.live ? 'not measured live' : tone.channels === 'LR' && S.xtalk === 'Off' ? 'disabled' : 'not measured') : ''); }),
+          x ? 'Each output alone; the other input listens' : res ? (res.live ? 'Not measured live: a run (Once) plays each output alone for it' : tone.channels !== 'LR' ? 'Needs both channels playing' : S.xtalk === 'Off' ? 'Crosstalk is disabled under Analysis' : '') : ''));
       }
       return tiles;
     },
@@ -408,11 +436,11 @@
       const fl = res && res.floors;
       return [
         // with a detector chosen, the figure is what that meter reads (quasi-peak for 468, average for ARM), the RMS beside it
-        tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : '') + (res && res.detector && res.detector !== 'RMS' && C && C.L.detected !== null && C.L.detected !== undefined ? ', ' + res.detector.toLowerCase() + (res.qpRead === 'Highest' ? ', highest' : '') : ''), 'noise',
+        tile('Noise' + (res ? wtOf(res).replace(' · ', ', ') : '') + (res && res.detector && res.detector !== 'RMS' && C && C.L.detected !== null && C.L.detected !== undefined ? ', ' + res.detector.toLowerCase() + (res.qpRead === 'Highest' ? ', highest' : '') : ''), 'noise',
           lr3((c) => {
             const d = C[c].detected; if (d === null || d === undefined) return QA.fmtLevel(C[c].rms, S, res, 'noise');
             const f = QA.fmtLevel(d, S, res, 'noise'), hi = res.qpRead === 'Highest';
-            if (res.detector === 'Quasi-peak' && f[1] === 'dBu') f[1] = 'dBqps';     // BS.468-4 states quasi-peak readings re 0.775 V as dBqps
+            if (res.detector === 'Quasi-peak' && f[1] === 'dBu' && res.weighting === '468' && res.weightingUser !== true) f[1] = 'dBqps';     // BS.468-4 section 3: its own weighting and meter, re 0.775 V, are dBqps; any other weighting stays dBu, quasi-peak in the title
             const other = res.detector === 'Quasi-peak' ? (hi ? C[c].detectedMean : C[c].detectedHighest) : null;     // the quasi-peak's other reading beside it
             return [f[0], f[1], 'RMS ' + m(C[c].rms, 1) + (other !== null && other !== undefined ? ' · ' + (hi ? 'mean ' : 'highest ') + m(other, 1) : '') + ' dBV'];
           }, v), res ? bandText(res.band) + (S.extGain ? ' · input-referred' : '') + (res.inputCondition ? ' · ' + res.inputCondition : QA.settings().session.dut === 'device' ? ' · the device’s input not stated' : '') : 'Run to measure', { verdict: v, menus: menus('noise', S) }),
@@ -548,7 +576,7 @@
       const plan = tvfPlan(settings.tvf);
       const first = steps.length ? steps[0] : null;
       return [
-        tile('Worst THD+N', 'worst', lr((c) => m(C[c].worstThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].worstAt), v), res ? bandText(res.band) + wtText(res.weighting) : 'Run to measure', { verdict: v, menus: menus('tvf', S) }),
+        tile('Worst THD+N', 'worst', lr((c) => m(C[c].worstThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].worstAt), v), res ? bandText(res.band) + wtOf(res) : 'Run to measure', { verdict: v, menus: menus('tvf', S) }),
         // every step's harmonics above the band: the best is the noise alone, and says so
         tile('Best THD+N', 'best', lr((c) => m(C[c].bestThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].bestAt) + (C[c].bestBlind ? ' · noise only: its harmonics are above the band' : ''))),
         res && res.outside ? tile('Level, first tone', 'st_outside', lr((c) => m(first && first[c] ? first[c].fundamental : null, 2), 'dBV', () => first ? 'at ' + QA.hzShort(first.f) : ''), 'No phase: the tones came from outside, not the generator')
@@ -922,7 +950,7 @@
       const plan = QA.stepPoints(settings.tvl, 'tvl');
       const steps = res ? res.steps : [];
       return [
-        tile('THD+N at 0 dBV', 'at0', at(0), res ? 'At ' + tvlFreq(res) + wtText(res.weighting) : 'Run to measure', { menus: menus('tvl', S) }),
+        tile('THD+N at 0 dBV', 'at0', at(0), res ? 'At ' + tvlFreq(res) + wtOf(res) : 'Run to measure', { menus: menus('tvl', S) }),
         tile('At −10 dBV (316 mV)', 'at10', at(-10)),
         // the window the limit was graded over, as the run found it: no step from −20 to 0 dBV and it is the whole sweep
         tile('At −20 dBV (100 mV)', 'at20', at(-20), C && ['L', 'R'].some((c) => C[c] && C[c].worstTopWindow === 'the whole sweep') ? 'No step from −20 to 0 dBV: the limit applies to the whole sweep' : 'The limit applies from −20 to 0 dBV', { verdict: v }),

@@ -2499,6 +2499,34 @@ def test_a_user_weighting_curve(ctl, tmp_path):
         ctl.set_user_weighting("bad", [[1000, 0]])
 
 
+def test_a_user_weighting_file_is_read_as_written_or_refused(ctl, tmp_path):
+    pts = [(20, -50.5), (50, -30.2), (100, -19.1), (200, -10.9), (500, -3.2), (1000, 0.0), (2000, 1.2), (5000, 0.5), (10000, -2.5), (20000, -9.3)]
+    want = [[float(f), float(d)] for f, d in pts]
+    kept = {"tab": "\n".join(f"{f}\t{d}" for f, d in pts),
+            "units": "\n".join(f"{f} Hz, {d} dB" for f, d in pts),
+            "commas": "Hz;dB\n" + "\n".join(f"{f:.1f};{d:.1f}".replace(".", ",") for f, d in pts),
+            "title": "A-weighting, 20 Hz to 20 kHz\nHz\tdB\n" + "\n".join(f"{f}\t{d}" for f, d in pts)}
+    for name, text in kept.items():
+        (tmp_path / "c.txt").write_text(text, encoding="utf-8")
+        assert ctl.set_user_weighting(path=str(tmp_path / "c.txt"))["userWeighting"]["points"] == want, name
+    refused = {"three columns": ("\n".join(f"{i + 1}, {f}, {d}" for i, (f, d) in enumerate(pts)), "3 numbers"),
+               "thousands with a space": ("\n".join(f"{f:,}".replace(",", " ") + f"\t{d}" for f, d in pts), "3 numbers"),
+               # a title line that starts with a number: its two numbers are a second gain at 20 Hz
+               "a numbered title": ("20 Hz to 20 kHz\n" + "\n".join(f"{f}\t{d}" for f, d in pts), "two gains at 20 Hz"),
+               # an index column then Hz: 'gains' of 20 to 20000 dB, which overflowed every reading through the curve
+               "index and Hz": ("\n".join(f"{i + 1}\t{f}" for i, (f, d) in enumerate(pts)), "±120 dB"),
+               "below 1 Hz": ("0.5\t-80\n" + "\n".join(f"{f}\t{d}" for f, d in pts), "1 Hz to 200 kHz")}
+    for name, (text, words) in refused.items():
+        (tmp_path / "c.txt").write_text(text, encoding="utf-8")
+        with pytest.raises(ApiError) as e:
+            ctl.set_user_weighting(path=str(tmp_path / "c.txt"))
+        assert e.value.code == "bad_curve" and words in e.value.message, (name, e.value.message)
+        assert ctl.get_settings()["userWeighting"]["points"] == want, name          # the curve before stays
+    with pytest.raises(ApiError):
+        ctl.set_user_weighting("big", [[20, 20000.0], [20000, 0.0]])
+    assert max(abs(p[1]) for p in ctl.get_settings()["userWeighting"]["points"]) <= 120
+
+
 
 def test_a_divider_before_the_inputs_is_taken_out_everywhere(tmp_path):
     from qa403.fake import FakeAnalyzer
@@ -4026,6 +4054,37 @@ def test_a_damaged_project_opened_at_start_up_says_what_was_left_out(tmp_path):
         err = c.state()["error"]
         assert err and err.startswith("Left out of this project's settings, as they couldn't be used: ")
         assert "userWeighting" in err and "Limit 1" in err
+    finally:
+        c.shutdown()
+
+
+def test_what_a_project_left_out_at_start_up_stays_on_show_through_the_launch_connect(tmp_path):
+    """api-f03-b17-1: the line saying what the project opened at start-up left out was wiped by the Connect every launch
+    makes (and by any Connect that succeeded later), so only the log said it, though docs/api.md says `error` does too."""
+    import json as _json
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Damaged")
+    path = c.session.path
+    c.close_project()
+    c.shutdown()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["userWeighting"] = [[20, 0], [20000, 0]]
+    f.write_text(_json.dumps(data))
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, project=str(path))
+    try:
+        said = c.state()["error"]
+        assert said and said.startswith("Left out of this project's settings, as it couldn't be used: userWeighting")
+        c.connect(demo=True)                           # as app/__main__.py connects at launch
+        assert c.qa.connected and c.state()["error"] == said
+        c.disconnect()
+        c.connect(demo=True)
+        assert c.state()["error"] == said
+        c.new_project("Healthy")                       # another project: its own, nothing left out
+        assert c.state()["error"] is None
+        c.disconnect()
+        c.connect(demo=True)
+        assert c.state()["error"] is None
     finally:
         c.shutdown()
 

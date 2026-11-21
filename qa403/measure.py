@@ -685,6 +685,19 @@ def _local_noise(pwr: np.ndarray, k: int, lobe: int, span: int = 16) -> float:
 CLEAN_BINS_MIN = 8          # fewer clean bins than this beside a harmonic: its floor can't be read (_clean_noise)
 
 
+def _hot_run(hot: np.ndarray, dn: int, up: int, gap: int) -> Tuple[int, int]:
+    """(dn, up) widened over the run of `hot` bins (sorted) either side, a gap of at most `gap` bins not ending it."""
+    for k in hot[hot > up]:
+        if k - up > gap:
+            break
+        up = int(k)
+    for k in hot[hot < dn][::-1]:
+        if dn - k > gap or k < 1:
+            break
+        dn = int(k)
+    return dn, up
+
+
 def _clean_noise(pwr: np.ndarray, k: int, lobe: int, lines: np.ndarray, span: int = 16) -> Tuple[float, int]:
     """(noise power per bin around bin k, how many bins it was read from): the median of the 2 x span bins nearest k,
     within 4 x span either side, that lie outside k's own lobe (and the bin beyond it, as _local_noise) and outside
@@ -732,6 +745,9 @@ class ToneResult:
     fund_hz: float = float("nan")          # the fundamental's frequency: the bin and its offset, as the leakage model refined it
     leakage_misfit: Optional[float] = None  # how far the leakage model missed the bins it was fitted to (leak_misfit); None: no model, or too few bins to tell
     harmonics_crowded: bool = False        # harmonics_unread because the harmonics' lobes fill the bins between them (no floor to read): THD+N still reads
+    spread_hz: Optional[float] = None      # the tone wanders within the block (wow, drift): the half-width, Hz, it spread over and the fundamental was summed over (h times as far past the lobe for the h-th harmonic); None: within the lobe
+    spread_crowded: bool = False           # harmonics_crowded because the spread tone's harmonics reach halfway to each other
+    spread_over: bool = False              # leakage_over because the spread tone's skirt past the notch is too much of what THD+N or SNR would read
 
     @property
     def thd_pct(self) -> float:
@@ -758,6 +774,10 @@ def analyse_tone(x: np.ndarray, fs: int, f0: float, lo: float = 20.0, hi: float 
 
 
 LEAK_MODEL_ERR = 1e-3                  # the leakage model taken as good to this share of the leakage in a harmonic's lobe
+SPREAD_SHARE = 0.97                    # a tone whose lobe holds under this share of its clean power in the notch is spread (wanders within the block)
+SPREAD_HOLD = 0.999                    # a spread tone is summed over the half-width holding this share of it
+SPREAD_TAIL = 0.1                      # THD+N and SNR are read where a spread tone's skirt past the notch is at most this share of what they read (0.4 dB)
+SPREAD_CLEAR = 1e3                     # and is judged only where it stands this far over the notch's noise
 # THD+N and SNR are read, for a tone between bins, where the leakage taken off is at most this many times what it leaves,
 # per window: the largest ratio at which the model's error still stayed within the reading's own scatter (0.3 dB at
 # worst, a single block), measured on tones between bins from 20 Hz to 5 kHz, 16k and 64k points, the noise 90 and 110
@@ -1140,6 +1160,73 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     if not unread:
         # the notch stops short of H2's lobe, whatever the 10 Hz minimum or the leakage asked
         half = min(half, max((lobe + 1) * s.bin_hz, f_fund - (lobe + 1) * s.bin_hz))
+    # A tone that wanders within the block (wow, drift, modulation) spreads over more bins than the window's main lobe
+    # once the bins are finer than the wandering, and its h-th harmonic h times as far: summed over the lobe alone, a
+    # 3150 Hz tone with 0.1 % wow read the fundamental 3.9 dB low and THD 2.5 dB too good at FFT 131072, and THD -74 dB
+    # for -49.6 at 524288. Its power in the notch, less the noise and the modelled leakage past the lobe, tells: where
+    # the lobe holds under SPREAD_SHARE of it, the fundamental is summed over the half-width holding SPREAD_HOLD of it
+    # and each harmonic over h times as far past the lobe (spread_hz says how wide). Its leakage isn't a steady
+    # tone's, so no model is taken off.
+    spread = 0                                    # the half-width in bins the fundamental was summed over (0: its lobe)
+    spread_over = False
+    spread_tail = 0.0                             # what a spread tone's skirt is taken to leave past THD+N's notch (weighted power)
+    centre = float(k0 + frac)
+    if not unread:
+        nf = float(np.median(s.pwr[band])) / med if band.any() else 0.0
+        nidx = np.flatnonzero((np.abs(s.f - f_fund) <= half) & (s.f > 0))
+        ex = s.pwr[nidx] - nf
+        if leak is not None:
+            ex = ex - np.where(np.abs(nidx - k0) > lobe, leak[nidx], 0.0)
+        clean = float(ex.sum())
+        p1n = p1 - min(2 * lobe + 1, k0 + lobe) * nf
+        if clean > SPREAD_CLEAR * nf * len(nidx) and p1n < SPREAD_SHARE * clean:
+            # its width: looked for within the notch, and further (doubling, at most a quarter octave and short of H2)
+            # while what holds it reaches the edge: a 200 Hz tone with 4 % wow spread past +/-10 Hz, and THD+N read
+            # its sidebands as distortion (-37.6 dB for a true -50.5)
+            reach_hz = half
+            cap = max(half, min(f_fund * (2 ** 0.25 - 1), f_fund - (lobe + 1) * s.bin_hz))
+            while True:
+                nidx = np.flatnonzero((np.abs(s.f - f_fund) <= reach_hz) & (s.f > 0))
+                ex = s.pwr[nidx] - nf
+                clean = float(ex.sum())
+                wt_ = np.maximum(ex, 0.0)
+                centre = float((nidx * wt_).sum() / wt_.sum())
+                d = np.abs(nidx - centre)
+                order = np.argsort(d, kind="stable")
+                cum = np.cumsum(ex[order])
+                at = int(np.argmax(cum >= SPREAD_HOLD * clean)) if (cum >= SPREAD_HOLD * clean).any() else len(cum) - 1
+                spread = max(int(math.ceil(d[order][at])), lobe + 1)
+                if (spread + 2 * lobe) * s.bin_hz <= reach_hz or reach_hz >= cap:
+                    break
+                reach_hz = min(2 * reach_hz, cap)
+            kc = int(round(centre))
+            p1 = float(s.pwr[max(kc - spread, 1):kc + spread + 1].sum())
+            f_fund = centre * s.bin_hz
+            frac = centre - k0
+            exact = False
+            leak = misfit = None
+            hp = s.pwr
+            # THD+N's notch: past the spread, as far as its skirt (the window's leakage of a tone that isn't one steady
+            # line) stands ten times over the noise, as a steady tone's modelled leakage widens it, at most a quarter
+            # octave: summed to SPREAD_HOLD alone, the 0.1 % left outside read as distortion
+            hot = np.flatnonzero(s.pwr > 10 * nf) if nf > 0 else np.zeros(0, dtype=int)
+            dn, up = _hot_run(hot, kc - spread, kc + spread, 2 * lobe + 1)
+            far = max(up - centre, centre - dn)
+            half = max(10.0, (lobe + 1) * s.bin_hz, min((far + 1) * s.bin_hz, cap))
+            half = min(half, max((lobe + 1) * s.bin_hz, f_fund - (lobe + 1) * s.bin_hz))
+            # Where the skirt still stands ten times over the noise at the notch's furthest reach, what it leaves past the
+            # notch: read from the notch's edge and halfway to it (the skirt taken to fall as a power of the distance,
+            # between 6 dB an octave, Rectangle's and Hamming's, and 18, Hann's), and summed from the edge out. Through
+            # Rectangle or Hamming a wandering tone's skirt stands over the noise across the whole band: THD+N read
+            # -43.7 dB and SNR 45 dB for -49.6 and 110.7 (judged against what is left, below)
+            kk = max(int(half / s.bin_hz), lobe + 1)
+            w = max(8, kk // 8)
+
+            def ring(q):
+                return max(float(np.concatenate([s.pwr[max(kc - q, 1):max(kc - q + w, 2)], s.pwr[kc + q - w + 1:kc + q + 1]]).mean()) - nf, 0.0)
+            edge_p, mid_p = (ring(kk), ring(max(kk // 2, lobe + 1))) if (far + 1) * s.bin_hz > cap else (0.0, 0.0)
+            fall = min(max(math.log2(mid_p / edge_p), 2.0), 6.0) if edge_p > 0 and mid_p > edge_p else 2.0
+            spread_tail = 2 * edge_p * kk / (fall - 1) * (float(sw.pwr[kc] / s.pwr[kc]) if s.pwr[kc] > 0 else 1.0)
     wgain = sw.pwr / np.where(s.pwr > 0, s.pwr, 1.0)            # the weighting's gain per bin (1 unweighted)
     hp_w = hp * wgain
     family_size = (1 if exact else 5) * max(len(orders), int(tried or 0), 1) * max(int(family), 1)
@@ -1161,8 +1248,9 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     lines = np.zeros(nbins, dtype=bool)
     step = f_fund / s.bin_hz
     if step > 0:
-        for c in np.rint(np.arange(0.0, nbins + reach, step)).astype(int):
-            lines[max(c - reach, 0):max(c + reach + 1, 0)] = True
+        for m, c in enumerate(np.rint(np.arange(0.0, nbins + reach, step)).astype(int)):
+            r_m = reach if not spread or m == 0 else m * (spread - lobe) + lobe     # a spread tone's m-th line, m times as wide
+            lines[max(c - r_m, 0):max(c + r_m + 1, 0)] = True
     floor_pwr = np.abs(hp) if leak is not None else hp
     gates = {32: gate}                            # the gate for each count of bins a floor was read from
     crowded = False
@@ -1174,20 +1262,28 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     family_all = (1 if exact else 5) * max(len(orders) + len(beyond), int(tried or 0), 1) * max(int(family), 1)
     gates_beyond = {}
     harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
+    spread_crowded = False
     for h in list(orders) + list(beyond):
         c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is: on the bin, or searched over 2 bins either side
-        if c + lobe >= nbins:
+        hw = lobe if not spread else h * (spread - lobe) + lobe      # the half-width it is summed over
+        if spread and 2 * hw >= step:
+            # a spread tone's harmonics reach halfway to each other: none can be told apart (THD and SNR read nothing);
+            # past THD's count, the rest stay in the SNR's noise
+            if h <= top:
+                spread_crowded = crowded = True
             break
-        if exact:
+        if c + hw >= nbins:
+            break
+        if exact or spread:
             kh = c
         else:
             lo_k = max(c - 2, 1)
             kh = lo_k + int(np.argmax(hp[lo_k:min(c + 3, nbins)]))
-        raw = float(hp[max(kh - lobe, 1):kh + lobe + 1].sum())
+        raw = float(hp[max(kh - hw, 1):kh + hw + 1].sum())
         # the floor: where the leakage was taken off, what is left scatters either side of the noise, by the
         # leakage's beat with it, and that scatter is the floor a harmonic has to stand clear of; read only from bins
         # that hold no other line
-        per_bin, used = _clean_noise(floor_pwr, kh, lobe, lines)
+        per_bin, used = _clean_noise(floor_pwr, kh, hw, lines, span=max(16, hw))
         if h > top:
             # past THD's count: for the SNR's noise only, and only a harmonic that stands clear of a floor read
             if used < CLEAN_BINS_MIN or raw <= 0:
@@ -1195,11 +1291,11 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             if used not in gates_beyond:
                 gates_beyond[used] = harmonic_gate(s.averages, lobe, family_all, false=FAMILY_FALSE / TAIL_ALLOWANCE,
                                                    window_name=s.window, noise_bins=used)
-            noise = (2 * lobe + 1) * per_bin / med
+            noise = (2 * hw + 1) * per_bin / med
             if leak is not None:
-                noise += model_err * float(leak[max(kh - lobe, 1):kh + lobe + 1].sum())
+                noise += model_err * float(leak[max(kh - hw, 1):kh + hw + 1].sum())
             if raw > gates_beyond[used] * noise:
-                ka, kb = max(kh - lobe, 1), kh + lobe + 1
+                ka, kb = max(kh - hw, 1), kh + hw + 1
                 ph_w += float(hp_w[ka:kb][band[ka:kb]].sum()) * (raw - noise) / raw
             continue
         if used < CLEAN_BINS_MIN:
@@ -1211,10 +1307,10 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             gates[used] = harmonic_gate(s.averages, lobe, family_size, false=FAMILY_FALSE / TAIL_ALLOWANCE,
                                         window_name=s.window, noise_bins=used)
         gate = gates[used]
-        noise = (2 * lobe + 1) * per_bin / med
+        noise = (2 * hw + 1) * per_bin / med
         if leak is not None:
             # and what the leakage model may be out by in this lobe: a harmonic has to stand clear of that as well
-            noise += model_err * float(leak[max(kh - lobe, 1):kh + lobe + 1].sum())
+            noise += model_err * float(leak[max(kh - hw, 1):kh + hw + 1].sum())
         if gated:
             p = raw - noise if raw > gate * noise else 0.0    # the floor isn't distortion; one not clear of it reads nothing
         else:
@@ -1234,8 +1330,17 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             # its lobe that lies in the band. A harmonic counted above the band (H3 of 10 kHz at 96 kHz, with the band
             # ending at 20 kHz) put nothing there; taking its power off regardless once left less than nothing, and the
             # SNR read 300 dB.
-            ka, kb = max(kh - lobe, 1), kh + lobe + 1
-            ph_w += float(hp_w[ka:kb][band[ka:kb]].sum()) * p / raw
+            ka, kb = max(kh - hw, 1), kh + hw + 1
+            if spread and nf > 0:
+                # a spread harmonic's skirt past its span, as far as it stands ten times over the noise (short of halfway
+                # to the next): distortion, not noise (H2 at -50 dBc left the SNR at 94 dB for a true 110.7)
+                rd, ru = _hot_run(hot, ka, kb - 1, 2 * lobe + 1)
+                ka, kb = max(rd, kh - int(step / 2) + 1, 1), min(ru, kh + int(step / 2) - 1, nbins - 1) + 1
+                raw_x = float(hp[ka:kb].sum())
+                p_x = raw_x - (kb - ka) * per_bin / med
+                ph_w += float(hp_w[ka:kb][band[ka:kb]].sum()) * max(p_x, 0.0) / raw_x if raw_x > 0 else 0.0
+            else:
+                ph_w += float(hp_w[ka:kb][band[ka:kb]].sum()) * p / raw
     if crowded:
         # THD and the SNR read nothing (harmonics_unread); THD+N, which needs no harmonic told apart, still reads
         unread = True
@@ -1297,6 +1402,10 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             thdn_ok = lk_w <= trust * rest_w
             snr_ok = lk_w <= trust * (rest_w - ph_w)
         leak_over = not (thdn_ok and snr_ok)
+    if spread_tail > 0:
+        thdn_ok = spread_tail <= SPREAD_TAIL * rest_w
+        snr_ok = spread_tail <= SPREAD_TAIL * (rest_w - ph_w)
+        spread_over = leak_over = not (thdn_ok and snr_ok)
     # The SNR's noise: what is left with the harmonics out. None left (a harmonic's lobe holding the whole residual, or
     # leakage taken off) is no reading at all; it read 300 dB.
     snr_ok = snr_ok and rest_w - ph_w > 0 and not unread
@@ -1318,7 +1427,8 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))),
                       fund_hz=float(fund_hz),
                       leakage_over=leak_over, harmonics_unread=unread, leakage_misfit=misfit, harmonics_tried=len(orders),
-                      harmonics_crowded=crowded,
+                      harmonics_crowded=crowded, spread_hz=float(spread * s.bin_hz) if spread else None,
+                      spread_crowded=spread_crowded, spread_over=spread_over,
                       residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
                       distortion_dbv=db_power(ph) if not unread else float("nan"),
                       noise_dbv=db_power(rest_w - ph_w) if snr_ok else float("nan"))

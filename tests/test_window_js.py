@@ -2068,6 +2068,43 @@ def test_with_one_channel_playing_the_polarity_and_match_tiles_say_not_playing(a
     assert "R−L — no reading Needs both channels playing" in mt and "dB +" not in mt
 
 
+def test_the_polarity_tile_gives_the_delay_caveat_for_an_inverted_channel(app):
+    """channels2-6: one tone can't tell an inversion from a delay of half a cycle, yet the tile gave its 'no delay'
+    caveat only under Unclear."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(thd={"fft": 8192, "xtalk": "Off"})
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    r = thd["results"]
+    assert r["tone"]["channels"] == "LR"
+    r["channels"]["L"].update(phase=-177.8, polarity="inverted")
+    r["channels"]["R"].update(phase=2.3, polarity="same")
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+    pol = text[text.find("Polarity"):text.find("Gain and phase")]
+    assert "L Inverted" in pol and "R Normal" in pol
+    assert "Assumes the device adds no delay of its own (half a cycle at 1 kHz is 500 µs)" in pol, pol
+
+
+def test_in_live_mode_with_both_channels_playing_the_crosstalk_tile_says_live_doesn_t_measure_it(app):
+    """channels2-21: in live mode, both channels playing, the Crosstalk tile said 'Needs both channels playing'."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(thd={"fft": 8192, "xtalk": "Off"})
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    r = thd["results"]
+    assert r["tone"]["channels"] == "LR"
+    r["live"] = {"seq": 1, "index": 0, "averaged": 1, "of": 1, "segment": 1, "peakBlocks": 1}
+    r["crosstalk"] = None
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+    i = text.find("Crosstalk L→R")
+    xt = text[i:i + 200]
+    assert "Needs both channels playing" not in xt and "L→R — not measured live" in xt and "Not measured live" in xt, xt
+
+
 def test_a_maximum_output_over_the_target_at_every_level_shows_a_dash_and_why(app):
     c, ctl, tmp = app
     bench(c, ctl)
@@ -3386,3 +3423,184 @@ def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text,
               " var r = QA.S.server.runs.find(function (x) { return x.id === QA.S.results.thd.runId; });"
               " r.flags = [{ level: 'warn', code: 'check', text: " + json.dumps(text) + " }]; return QA.pages.runLine('thd');")
     assert said in ans, ans
+
+
+def test_a_pass_with_a_channel_not_graded_says_which_channel_it_covers(app):
+    """gate-b17-n1: a crosstalk (or IMD) channel whose bound straddles the limit isn't graded (the verdict's unsure); the
+    other passing showed a plain PASS on the tile's chip, the run's card and the recipe step's card, as if it covered the
+    run. Each says the channel it covers, the words for the other in its title, and the tally counts it apart."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(limits={"on": True})
+    rid = c.save_recipe(dict(TWO, steps=[dict(TWO["steps"][0], limit=-20)]))["id"]
+    c.run_recipe(rid, wait=True, timeout=120, show=False)
+    res = c.results("thd")
+    why = "L: the worst crosstalk L→R is only known to be under -124 dB and at least -129.0 dB: whether it is under the -127 dB limit can't be told, so L is not graded."
+    res["verdict"] = dict(res["verdict"], **{"pass": True, "values": {"R": -131.4}, "perChannel": {"R": True}, "unsure": {"L": why}})
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.server.view.page = 'thd'; var st = QA.S.server, k = st.recipeRuns[st.recipeRuns.length - 1];"
+              " k.steps[0].ungraded = { L: " + json.dumps(why) + " }; var card = QA.recipeRunCard(st), line = QA.recipeLine(st);"
+              " return { tiles: QA.tiles('thd'), card: card, line: line };")
+    assert re.search(r'<span class="fv pass" title="[^"]*L is not graded\.">PASS on R</span>', ans["tiles"]), ans["tiles"]
+    assert ">✓ Pass on R, L not graded</span>" in ans["card"] and "L is not graded." in ans["card"]
+    assert ans["line"].endswith("1 passed (1 on one channel only), 0 failed"), ans["line"]
+    assert QA_partly_none(tmp, c, ctl)
+
+
+def QA_partly_none(tmp, c, ctl):
+    """A plain pass, a fail and no verdict are no partial pass."""
+    got = run(tmp, c, ctl, "return [QA.partlyGraded({ pass: true, values: { L: 1, R: 1 } }), QA.partlyGraded({ pass: false, values: { R: 1 }, unsure: { L: 'x' } }), QA.partlyGraded(null)];")
+    return got == [None, None, None]
+
+
+def test_the_normalised_views_cursor_names_a_harmonic_left_out_for_hum(app):
+    """gate-b14-n2, sweeps-06-b14-1: a step whose harmonic on a mains multiple is left out of the normalised THD (hum read
+    there) gave a lower figure with nothing said at the point. The cursor names the harmonic left out, in both normalised
+    views; 'Harmonics, normalised' reads the normalised harmonics, not the measured ones; a step with none left out says
+    nothing of it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(tvf={"start": 20.0, "stop": 100.0, "pts": "3", "floor": "Off", "settle": None})
+    c.run("tvf", wait=True)
+    got = c.results("tvf")
+    st = got["results"]["steps"]
+    for ch in "LR":
+        st[0][ch].update(thd=-52.8, thdNorm=-53.0, hNorm=[-53.0, None, None, None], hMains=[3])
+        st[0][ch].pop("thdNormSweep", None)
+        st[1][ch].update(thd=-52.8, thdNorm=-52.8, hNorm=[-53.0, -66.0, None, None])
+        st[1][ch].pop("hMains", None)
+    out = {}
+    for view in ("THD, normalised", "Harmonics, normalised"):
+        c.set(tvf={"show": view})
+        out[view] = run(tmp, c, ctl, "QA.S.results.tvf = " + json.dumps(got) + "; QA.S.server.view.page = 'tvf';"
+                        " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('tvf');"
+                        " var M = QA.graph.model(); return " + json.dumps([s["f"] for s in st[:2]]) + ".map(function (hz) { return M.cursor(M.x.map(hz)).parts"
+                        ".map(function (p) { return p.t; }).join(' | ').replace(/\\u2212/g, '-'); });")
+    t = out["THD, normalised"]
+    assert "L THD -52.8, normalised -53.0 · H3 left out: hum on the mains" in t[0], t
+    assert "left out" not in t[1], t
+    h = out["Harmonics, normalised"]
+    assert "L H2 -53.0, H3 —, H4 —, H5 — · H3 left out: hum on the mains" in h[0], h
+    assert "L H2 -53.0, H3 -66.0" in h[1] and "left out" not in h[1], h
+
+
+def test_the_generator_s_tiles_for_a_burst_and_for_noise_are_dashes_that_say_why(app):
+    """time2-17, time2-18: a burst through a cable showed THD+N '199.55 %' and SNR '-6.0 dB'; noise had its Level tile
+    name 'the strongest line'. The readings against a tone are dashes with the reason, and noise names no line."""
+    c, ctl, tmp = app
+    c.new_project("Window")
+    c.set(analyzer={"settle": 0.1}, gen={"fft": 32768, "duration": 1.0, "avg": 1, "signal": "Burst", "on": 10, "period": 1000, "down": "Silent"})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("gen", wait=True)
+    burst = c.results("gen")
+    c.set(gen={"signal": "White noise"})
+    c.run("gen", wait=True)
+    noise = c.results("gen")
+    ans = {k: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.gen = " + json.dumps(r) + "; return QA.tiles('gen');")))
+           for k, r in (("burst", burst), ("noise", noise))}
+    t = ans["burst"]
+    assert "not one steady tone" in t and "%" not in t.split("THD+N")[1].split("SNR")[0].replace("Shares of its power", "")
+    # nor do the feet speak of harmonics out of the band or below the noise: a burst's H2 to H10 lie in it
+    assert "No harmonic in the band" not in t and "below the noise" not in t and "Not one steady tone: no harmonics to count" in t, t
+    assert not re.search(r"SNR \S* L −?\d", t) and "nV/√Hz" not in t, t
+    assert "strongest line" not in ans["noise"] and "What came back" in ans["noise"] and "no tone in this signal" in ans["noise"]
+    assert "nV/√Hz" not in ans["noise"]
+
+
+def test_the_recovery_tile_times_a_quiet_tone_slow_to_return_though_the_burst_is_hardly_squashed(app):
+    """A burst played untouched, the quiet tone after it muted 40 dB for 150 ms: the tile reads the return time, not
+    'Burst squashed by 0.00 dB'."""
+    import numpy as np
+    from app import recovery as RV
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    spc, on, period = 48, 10, 1000
+    k = np.arange(131072)
+    cyc = (k // spc) % period
+    t_after = ((k % (period * spc)) - on * spc) / 48.0
+    g = np.where(cyc < on, 1.0, 0.1 * np.where(t_after < 150.0, 0.01, 1.0))
+    x = 0.4472 * g * np.sin(2 * np.pi * k / spc) + np.random.default_rng(1).normal(0, 2e-6, len(k))
+    thd["results"]["recovery"] = RV.analyse({"L": x[None, :], "R": x[None, :]}, 48000, 1000.0, on, period, 20.0, "LR")
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")))
+    assert "Back within 1 dB after" in t and "Burst squashed by" not in t and " 150 ms" in t and "dip −40.0 dB" in t.replace("-", "−"), t
+
+
+def test_a_figure_through_the_user_curve_names_it_wherever_its_weighting_is_named(app):
+    """tones2-15: With the user curve On, the Noise and THD+N tiles said nothing of it (no weighting: no word at all; A:
+    'A-weighted' beside an A-weighted reading 5 dB away). tones2-23: dBqps is BS.468-4's unit, through its own weighting
+    and meter: a quasi-peak reading in dBu through any other weighting, or none, reads dBu."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(thd={"fft": 8192, "xtalk": "Off"}, noise={"fft": 8192})
+    ctl.set_user_weighting("Mic", [[20, 12.0], [200, 0.0], [2000, 0.0], [20000, 10.0]])
+    c.run("thd", wait=True)
+    c.run("noise", wait=True)
+    for wt, user, title, foot in (("None", "On", "Noise, through your curve (Mic)", " · through your curve (Mic)"),
+                                  ("A", "On", "Noise, A-weighted + your curve (Mic)", " · A-weighted + your curve (Mic)"),
+                                  ("User", "Off", "Noise, through your curve (Mic)", " · through your curve (Mic)"),
+                                  ("A", "Off", "Noise, A-weighted<", " · A-weighted<")):
+        c.set(thd={"weight": wt, "weightUser": user}, noise={"weight": wt, "weightUser": user})
+        thd, noise = c.results("thd"), c.results("noise")
+        assert noise["results"]["weightingUserName"] == ("Mic" if user == "On" or wt == "User" else None)
+        ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
+                  + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
+        assert title in ans["noise"], (wt, user)
+        assert "20 Hz – 20 kHz" + foot in ans["thd"], (wt, user)
+    c.set(thd={"weight": "None", "weightUser": "Off"}, noise={"weightUser": "Off", "detector": "Quasi-peak", "units": "dBu", "fft": 32768, "avg": 4})
+    c.run("noise", wait=True)
+    for wt, unit in (("None", "dBu"), ("A", "dBu"), ("ARM", "dBu"), ("468", "dBqps")):
+        c.set(noise={"weight": wt})
+        noise = c.results("noise")
+        t = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; return QA.tiles('noise');")
+        assert "quasi-peak" in t and ("dBqps" in t) == (unit == "dBqps"), wt
+        from app import readings as RD
+        labels = [r[0].strip() for r in RD.readings_rows("noise", noise["results"], c.settings()["noise"])]
+        assert "in " + unit in labels, (wt, labels)                     # the readings, as the tile
+
+
+BELOW_FOOT = "—: below the noise"
+
+
+def test_a_noise_from_the_generator_and_a_run_with_no_signal_give_each_dash_its_own_reason(tmp_path):
+    """api-07-b16-1, gate-b16-n3: white noise from the generator showed THD '— nothing to count in the band' under 'No
+    harmonic in the band', SNR '— no reading', even and odd '— both below the noise', the level 'the strongest line, —';
+    IN R with its lead out read its floor with nothing said. A listen-only run that found no signal showed even and odd
+    '— both below the noise' and THD's foot 'No harmonic in the band'."""
+    from qa403.fake import FakeAnalyzer
+    fk = FakeAnalyzer(realtime=False, wiring={"IN L": "OUT L", "IN R": None})
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, fake_factory=lambda: fk)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    try:
+        bench(c, ctl)
+        c.set(gen={"signal": "White noise", "level": -20.0, "fft": 8192, "duration": 1.0})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run("gen", wait=True)
+        ans = run(tmp_path, c, ctl, "QA.S.results.gen = " + json.dumps(c.results("gen")) + "; QA.S.ui.tilesAll = { gen: true }; return QA.tiles('gen');")
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+        for name in ("THD", "THD+N is made of", "THD+N", "SNR", "Even, odd and group", "SINAD and ENOB"):
+            i = text.find(" " + name + " L ")
+            assert i >= 0, (name, text)
+            seg = text[i:text.find(" R ", i) + 40]
+            assert seg.count("— no tone in this signal") == 2, (name, seg)
+        for words in ("nothing to count in the band", "both below the noise", "no harmonic above the noise", "No harmonic in the band",
+                      "the strongest line", "no reading", BELOW_FOOT):
+            assert words not in text, words
+        lv = text[text.find("Level"):text.find(" THD ")]
+        assert lv.count("little of the noise played") == 1 and lv.find("little") > lv.find(" R ") and "no tone in it" in lv, lv
+        # listening, and nothing found: the reason is that, under every tile
+        c.set(thd={"wave": "Off: listen only", "fund": "Strongest peak", "fft": 8192, "range": 0, "xtalk": "Off"})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run("thd", wait=True)
+        res = c.results("thd")
+        assert res["results"]["noSignal"] is True
+        ans = run(tmp_path, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+        eo = text[text.find("Even, odd and group"):text.find("Residual levels")]
+        assert eo.count("— no signal found") == 2 and "both below the noise" not in text and BELOW_FOOT not in eo, eo[:200]
+        assert "No harmonic in the band" not in text and "No signal found: no harmonics to count" in text
+    finally:
+        ctl.shutdown()
+        srv.stop()

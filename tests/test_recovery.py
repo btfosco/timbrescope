@@ -178,3 +178,61 @@ def test_a_gain_coming_back_puts_no_shift_on_the_mean():
         ch = RV.analyse({"L": thrown[None, :]}, fs, f, on, period, 20.0, "L")["channels"]["L"]
         # read from the second cycle after the burst (the first holds the edge), its middle 1.5 cycles in
         assert ch["baselineV"] == pytest.approx(0.005 * math.exp(-1.5 * spc / fs / 0.05), rel=0.05) and ch["baselineMs"] is not None
+
+
+def _hardly_squashed(burst_gain_db, mute_db, mute_ms, back_tau_ms=0.0, n=131072, noise=2e-6, seed=1):
+    """1 kHz at 48 kHz, 10 cycles on in every 1000, 20 dB down between; the burst squashed by -burst_gain_db, and the
+    quiet tone after it down mute_db for mute_ms, then coming back with back_tau_ms."""
+    spc, on, period, down = 48, 10, 1000, 20.0
+    k = np.arange(n + period * spc)
+    cyc = (k // spc) % period
+    t_after = ((k % (period * spc)) - on * spc) / 48000 * 1000.0
+    env = np.where(cyc < on, 10 ** (burst_gain_db / 20), 10 ** (-down / 20))
+    quiet = cyc >= on
+    g = np.ones(len(k))
+    g[quiet & (t_after < mute_ms)] = 10 ** (mute_db / 20)
+    if back_tau_ms > 0:
+        rec = quiet & (t_after >= mute_ms)
+        g[rec] = 10 ** (mute_db * np.exp(-(t_after[rec] - mute_ms) / back_tau_ms) / 20)
+    x = 0.4472 * env * g * np.sin(2 * np.pi * k / spc) + np.random.default_rng(seed).normal(0, noise, len(k))
+    x = x[:n]
+    return RV.analyse({"L": x[None, :], "R": x[None, :]}, 48000, 1000.0, on, period, down, "LR")
+
+
+def test_a_quiet_tone_slow_to_return_is_timed_though_the_burst_is_hardly_squashed():
+    # muted 40 dB for 150 ms after an untouched burst: it read 'Not overloaded ... the quiet tone is there at once'
+    r = _hardly_squashed(0.0, -40.0, 150.0)
+    assert r["slowReturn"] is True and r["overloaded"] is False and "there at once" not in r["text"]
+    assert "150 ms" in r["text"] and "-40.0 dB" in r["text"] and "isn't squashed" in r["text"]
+    for kw, ms in ((dict(burst_gain_db=-0.3, mute_db=-20.0, mute_ms=40.0), "40 ms"),
+                   (dict(burst_gain_db=-0.4, mute_db=-12.0, mute_ms=5.0, back_tau_ms=80.0), "203 ms")):
+        r = _hardly_squashed(**kw)
+        assert r["slowReturn"] is True and r["overloaded"] is False and "there at once" not in r["text"], r["text"]
+        assert ms in r["text"] and "hardly squashed" in r["text"]
+    # a clean device: there at once, as before
+    r = _hardly_squashed(0.0, 0.0, 0.0)
+    assert r["slowReturn"] is False and r["overloaded"] is False and "there at once" in r["text"]
+
+
+def test_a_clean_burst_isnt_said_to_mute_by_its_edges_or_by_its_noise():
+    # a linear path at 4 and 5 samples to the cycle, 40 dB down: the burst's edge in the first kept cycle (+2.4 dB) read
+    # 'takes 0 ms to come back ... muting', and a rise in the last cycle before the next burst read a 19 ms slow return
+    for spc in (4, 5):
+        on, period = 20, 200
+        k = np.arange(65536) + 777
+        frac = 0.37                                   # the edge between two samples, as a real path's delay puts it
+        ph = (k + frac) % (period * spc)
+        edge = np.clip((ph - on * spc) / 2.0 + 0.5, 0.0, 1.0)                    # the burst's end, two samples long
+        start = np.clip((period * spc - ph) / 2.0, 0.0, 1.0) * (ph > on * spc)   # and the next one's start reaching back
+        env = np.where(ph < on * spc, 1.0, 0.01) + 0.99 * (1 - edge) * (ph >= on * spc) + 0.02 * (1 - start) * (ph > on * spc)
+        x = env * np.sin(2 * np.pi * k / spc) + 1e-6 * np.random.default_rng(spc).standard_normal(len(k))
+        r = RV.analyse({"L": x[None, :]}, 48000, 48000.0 / spc, on, period, 40.0, "L")
+        assert r["slowReturn"] is False and "there at once" in r["text"] and "muting" not in r["text"], (spc, r["text"])
+    # and a quiet tone 5 dB over the noise: its scatter passed 1 dB tens of ms after the burst, 4 seeds in 10
+    for seed in range(10):
+        k = np.arange(65536) + 777
+        ph = k % (PERIOD * SPC)
+        sigma = 0.01 / math.sqrt(2) / 10 ** (5 / 20)
+        x = np.sin(2 * np.pi * k / SPC) * np.where(ph < ON * SPC, 1.0, 0.01) + sigma * np.random.default_rng(seed).standard_normal(len(k))
+        r = RV.analyse({"L": x[None, :]}, FS, 1000.0, ON, PERIOD, 40.0, "L")
+        assert r["slowReturn"] is False and "muting" not in r["text"], (seed, r["text"])
