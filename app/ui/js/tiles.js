@@ -510,6 +510,8 @@
           // no harmonic clear of the noise: "<" the most the harmonics could hold unseen at that step, where the step has it
           // harmonics on a mains multiple left out (their hum reads as distortion): named, and no '<' bound, which counts them
           const x = C && C[c] && pl.indexOf(c) >= 0 ? C[c] : null, fl = first && first[c] ? first[c].thdBound : null, none = x && (x.thdFirst === null || x.thdFirst === undefined);
+          // no harmonic could be looked for there (the tone too few bins up), which is not none above the noise
+          if (none && first && first[c] && first[c].harmonicsUnread) return row(c, DASH, '', UNREAD);
           const out = x && x.thdFirstLeftOut && x.thdFirstLeftOut.length ? x.thdFirstLeftOut.map((h) => 'H' + h).join(', ') + ' left out: on the mains' : '';
           if (out) return row(c, none ? DASH : m(x.thdFirst, 1), 'dB', out);
           return none && fl !== null && fl !== undefined ? row(c, lt(fl, 1), 'dB', 'no harmonic above the noise') : lr((cc) => m(C[cc].thdFirst, 1), 'dB', (cc) => (C[cc].thdFirst === null || C[cc].thdFirst === undefined ? 'no harmonic above the noise' : QA.pct(C[cc].thdFirst)))[c === 'L' ? 0 : 1];
@@ -867,7 +869,7 @@
       const plan = QA.stepPoints(settings.tvl, 'tvl');
       const steps = res ? res.steps : [];
       return [
-        tile('THD+N at 0 dBV', 'at0', at(0), res ? 'At ' + QA.hzShort(res.freq) + wtText(res.weighting) : 'Run to measure', { menus: menus('tvl', S) }),
+        tile('THD+N at 0 dBV', 'at0', at(0), res ? 'At ' + tvlFreq(res) + wtText(res.weighting) : 'Run to measure', { menus: menus('tvl', S) }),
         tile('At −10 dBV (316 mV)', 'at10', at(-10)),
         // the window the limit was graded over, as the run found it: no step from −20 to 0 dBV and it is the whole sweep
         tile('At −20 dBV (100 mV)', 'at20', at(-20), C && ['L', 'R'].some((c) => C[c] && C[c].worstTopWindow === 'the whole sweep') ? 'No step from −20 to 0 dBV: the limit applies to the whole sweep' : 'The limit applies from −20 to 0 dBV', { verdict: v }),
@@ -876,7 +878,7 @@
         nmTile(res),
         tile('Gain, largest change', 'gainlvl', ['L', 'R'].map((c) => row(c, C && C[c] ? sg(C[c].gainDeparture, 4) : DASH, 'dB', '')), res ? 'Against the gain where the sweep is cleanest, across all ' + steps.length + ' levels' + (C && C.L && C.L.departureAt !== undefined && C.L.departureAt !== null ? ' · the largest at ' + m(C.L.departureAt, 1) + ' dBV' : '') : ''),
         tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.sweepTime('tvl', S, plan)))],
-          planFoot(res, S)),
+          [unsettledFoot(res), planFoot(res, S)].filter(Boolean).join(' · ')),
       ];
     },
   };
@@ -899,7 +901,7 @@
     const plan = QA.stepPoints(settings.tvl, 'tvl');
     const one = U === 'W' ? '1 W' : '1 V';
     return [
-      tile('Output at 1 % THD+N', 'outat', lr((c) => mark(c, '1')), res ? 'Where THD+N first rises through 1 % · ' + QA.hzShort(res.freq) : 'Run to measure', { menus: menus('tvl', S) }),
+      tile('Output at 1 % THD+N', 'outat', lr((c) => mark(c, '1')), res ? 'Where THD+N first rises through 1 % · ' + tvlFreq(res) : 'Run to measure', { menus: menus('tvl', S) }),
       tile('At 3 % and 10 %', 'outat', lr((c) => { const t = (x) => (x === null || x === undefined ? '—' : parts(x).join(' ')); const o = overAt(c); return [t(C[c].outAt['3']) + ' / ' + t(C[c].outAt['10']), '', o.length ? 'over ' + o.join(' % and ') + ' % from the first step' : '']; },
         null), res ? 'Where THD+N rises through 3 % / 10 % · —: not reached' + (anyOver ? ', or over from the first step where said' : '') : ''),
       tile('THD+N at ' + one, 'thdnone', lr((c) => [m(C[c].thdnAtOne, 1), C[c].thdnAtOne === null ? '' : 'dB'], (c) => (C[c].thdnAtOne === null ? 'outside the sweep' : QA.pct(C[c].thdnAtOne))), U === 'W' ? 'Into ' + (d.loadOhms || d.R) + ' Ω' : 'At the output'),
@@ -909,8 +911,21 @@
       dynTile(res),
       nmTile(res),
       tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.sweepTime('tvl', S, plan)) + ' at most')],
-        planFoot(res, S)),
+        [unsettledFoot(res), planFoot(res, S)].filter(Boolean).join(' · ')),
     ];
+  }
+
+  // A level sweep's tone as it was played: the FFT bin nearest the frequency set, named beside it where they are more
+  // than 1 % apart (20 Hz is played at 17.6 Hz at 192 kHz on 32768 points)
+  function tvlFreq(res) {
+    const p = res.freqPlayed;
+    return ok(p) && Math.abs(p - res.freq) > 0.01 * res.freq ? QA.hzShort(p) + ' (set ' + QA.hzShort(res.freq) + ')' : QA.hzShort(res.freq);
+  }
+
+  // A level sweep's steps that never settled, from the run's own steps, as the frequency sweep's Steps tile says it
+  function unsettledFoot(res) {
+    const n = res ? (res.steps || []).filter((st) => st.settled === false).length : 0;
+    return n ? n + ' never settled' : '';
   }
 
   // A level sweep's Steps tile foot: with a run, that run's own step, tone and stop (the page's settings may have changed
@@ -923,7 +938,7 @@
       if (d.length && d.every((x) => Math.abs(x - d[0]) < 0.05)) step = Number(m(Math.abs(d[0]), Math.abs(d[0] - Math.round(d[0])) < 0.05 ? 0 : 1));
     }
     return [retakeFoot(res, 'dBV'), (step !== null && step !== undefined && isFinite(step) ? step + ' dB apart' : ''),
-      (isFinite(freq) ? QA.hzShort(freq) : '') + (stop === 'Off' || stop === null || stop === undefined ? '' : ' · stops above ' + stop + ' %')].filter(Boolean).join(' · ');
+      (res && isFinite(freq) ? tvlFreq(res) : isFinite(freq) ? QA.hzShort(freq) : '') + (stop === 'Off' || stop === null || stop === undefined ? '' : ' · stops above ' + stop + ' %')].filter(Boolean).join(' · ');
   }
 
   // The frequency sweep's planned steps as the engine plays them (acquire_tvf, sweep_sizes): none above 0.45 × the rate,

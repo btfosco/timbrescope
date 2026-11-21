@@ -1122,7 +1122,10 @@ def _steps(n: int, what: str = "") -> str:
 
 def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None, reach: Optional[float] = None,
                   thd_reach: Optional[float] = None, settle_on: str = "Keep the last", fs: Optional[int] = None,
-                  win: str = "Hann", fft: int = 0) -> List[dict]:
+                  win: str = "Hann", fft: int = 0, level_sweep: bool = False, generator: bool = False) -> List[dict]:
+    """A stepped sweep's checks: steps that never settled, harmonics beyond the figures' reach, steps too few bins up to
+    read harmonics. level_sweep: the steps all play one tone, and are told apart by their levels (dBV, the generator's
+    when generator), so the words name the levels and the one tone."""
     out = []
     loose = [st for st in steps if st["settled"] is False]
     if loose:
@@ -1131,7 +1134,14 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         # tone and the hum, slower than a reading, that never settles (Metzler, AMH p.57)
         spreads = [st.get("spread") for st in loose if st.get("spread") is not None]
         kept = "the try nearest their median is kept" if str(settle_on).startswith("Keep the median") else "the last is kept"
-        text = (f"{_steps(len(loose))} never settled" + (f": their readings were up to {W.sig(max(spreads), 2)} dB apart, and {kept}" if spreads else "")
+        where = ""
+        lv = sorted({st["dbv"] for st in loose if st.get("dbv") is not None}) if level_sweep else []
+        if lv:                                     # a level sweep: which levels, up to four named, else their span
+            fx = lambda x: W.fixed(x, 1)                                         # noqa: E731
+            named = (fx(lv[0]) if len(lv) == 1 else ", ".join(fx(x) for x in lv[:-1]) + " and " + fx(lv[-1]) if len(lv) <= 4
+                     else f"{fx(lv[0])} to {fx(lv[-1])}")
+            where = f" ({'the generator ' if generator else ''}{'from' if len(lv) > 4 else 'at'} {named} dBV)"
+        text = (f"{_steps(len(loose))} never settled" + where + (f": their readings were up to {W.sig(max(spreads), 2)} dB apart, and {kept}" if spreads else "")
                 + ".")
         beat = [st for st in loose if mains and mains_hit(st["f"], mains, 5.0, 10)]
         if beat:
@@ -1192,7 +1202,12 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and (st[c].get("harmonicsUnread") or (
         st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c])) for c in played))
-    if no_thd:
+    if no_thd and level_sweep:
+        f = steps[0]["f"]
+        out.append({"level": "warn", "text": f"The {W.hz(f)} tone is too few FFT bins up to tell harmonics from it, so "
+                                             + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have")
+                                             + " THD, THD+N or SNR: a larger FFT size per step reads them."})
+    elif no_thd:
         out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too few FFT bins up to tell harmonics from the "
                                              f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no THD, THD+N or SNR: a larger FFT per step, or "
                                              "an adaptive size, fixes that."})
@@ -6343,21 +6358,31 @@ def linear_reference(rows: List[dict], c: str) -> float:
     return float(np.median([st[c]["gain"] for st in pick]))
 
 
-def _stop_reach_checks(g: dict, f: float, fs: float) -> List[dict]:
-    """A level sweep's THD+N stop watches THD+N and THD, which see harmonics to 0.45 fs at most: a tone whose second or
-    third harmonic lies past that (8 kHz at 48 kHz: H3 at 24 kHz) can be driven into symmetrical clipping unseen. Said,
-    with the rate that reaches it."""
-    if g.get("stopAt", "Off") == "Off":
-        return []
+def _stop_reach_checks(g: dict, f: float, fs: float, band_top: Optional[float] = None) -> List[dict]:
+    """A level sweep's tone whose second or third harmonic lies out of reach, stop or no stop. THD sees harmonics to
+    0.45 fs at most, THD+N to the band's top. Past 0.45 fs (8 kHz at 48 kHz: H3 at 24 kHz) neither sees it, and the THD+N
+    stop could drive symmetrical clipping unseen: said, with the rate that reaches it. Past the band's top alone (10 kHz
+    in 20 Hz - 20 kHz: H3 at 30 kHz) THD counts it and THD+N leaves it out: said, with the band that takes it in."""
+    stop = g.get("stopAt", "Off") != "Off"
     top = 0.45 * fs
     k = 2 if 2 * f > top else 3 if 3 * f > top else None
+    if k is not None:
+        rate = next((r for r in (96000, 192000) if r > fs and 0.45 * r >= k * f), None)
+        seen = "distortion" if k == 2 else "symmetrical clipping, only even-order distortion"
+        unseen = "distortion there can't be seen" if k == 2 else "symmetrical clipping can't be seen there, only even-order distortion"
+        return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
+                                          f"reach of THD and THD+N at this rate: " + (f"the THD+N stop couldn't see {seen}." if stop else f"{unseen}.")
+                                          + (f" {rate // 1000} kHz reaches it." if rate else "")}]
+    if band_top is None or band_top >= top:
+        return []
+    k = 2 if 2 * f > band_top else 3 if 3 * f > band_top else None
     if k is None:
         return []
-    rate = next((r for r in (96000, 192000) if r > fs and 0.45 * r >= k * f), None)
-    seen = "distortion" if k == 2 else "symmetrical clipping, only even-order distortion"
-    return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond {W.hz(top)}, the "
-                                      f"reach of THD and THD+N at this rate: the THD+N stop couldn't see {seen}."
-                                      + (f" {rate // 1000} kHz reaches it." if rate else "")}]
+    ok = [b for b in ("20-30k", "20-80k") if BAND_EDGES[b][1] >= k * f and BAND_EDGES[b][1] > band_top]
+    return [{"level": "warn", "text": f"The {W.hz(f)} tone's {_ordinal(k)} harmonic, {W.hz(k * f)}, lies beyond the band's top, "
+                                      f"{W.hz(band_top)}: THD counts it (to {W.hz(top)}), THD+N leaves it out."
+                                      + (f" The {' or '.join(ok)} band takes it into THD+N." if ok else "")
+                                      + (" The stop watches THD too." if stop else "")}]
 
 
 def _tvl_overload_left_out(steps: List[dict], unit: Optional[str]) -> List[dict]:
@@ -6484,8 +6509,17 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
     checks = [{"level": "warn", "text": t} for t in (raw.meta.get("note"), raw.meta.get("stopped")) if t]
     checks += proof_checks(raw.meta, "dBV", "tvl")
     checks += louder_checks(raw.meta, float(s["noise"]["mains"]), "dBV")
-    checks += hum_checks(raw.meta.get("f"), float(s["noise"]["mains"]))
-    checks += _stop_reach_checks(g, float(raw.meta.get("f") or g["freq"]), raw.fs)
+    # the tone as played (every step, refining ones too, plays the one bin nearest the frequency set: 17.6 Hz for 20 Hz
+    # at 192 kHz on 32768 points), which the hum and reach checks are about, not the frequency typed
+    f_played = float(steps[0]["f"]) if steps else float(raw.meta.get("f") or g["freq"])
+    mains = float(s["noise"]["mains"])
+    n0 = int((raw.meta["steps"][0].get("n") if raw.meta.get("steps") else 0) or g["fft"])
+    checks += hum_checks(f_played, mains, notch_hz(raw.fs, n0, WINDOW_KEYS[g["win"]]))
+    # steps that never settled, and a tone too few bins up for any harmonic (and so THD, THD+N or SNR) to be read: the
+    # frequency sweep's own checks, worded for one tone; the harmonics' reach is the level sweep's own (_stop_reach_checks)
+    checks += _sweep_checks(steps, played, mains, None, None, settle_on=g.get("settleOn", "Keep the last"), level_sweep=True,
+                            generator=bool(drive))
+    checks += _stop_reach_checks(g, f_played, raw.fs, band_of(g, raw.fs)[1])
     checks += _tvl_overload_left_out(steps, drive["unit"] if drive else None)
     bare = [c for c in played if drive and chans.get(c) and chans[c]["worstTopThdn"] is None]
     if bare:
@@ -6496,7 +6530,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
                        + " dBV), and the analyzer's own noise floor moves with it, about 6 dB a range: that reads as noise modulation. "
                        "For this view, set Input range to the one the loudest step needs, for every step."})
-    return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "channelsPlayed": played, "steps": steps, "channels": chans,
+    return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
             "stepDb": None if g.get("plan") == "Custom" else float(g["step"]), "stopAt": g["stopAt"],
