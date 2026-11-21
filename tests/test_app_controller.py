@@ -4030,6 +4030,37 @@ def test_a_damaged_project_opened_at_start_up_says_what_was_left_out(tmp_path):
         c.shutdown()
 
 
+def test_what_a_project_left_out_at_start_up_stays_on_show_through_the_launch_connect(tmp_path):
+    """api-f03-b17-1: the line saying what the project opened at start-up left out was wiped by the Connect every launch
+    makes (and by any Connect that succeeded later), so only the log said it, though docs/api.md says `error` does too."""
+    import json as _json
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Damaged")
+    path = c.session.path
+    c.close_project()
+    c.shutdown()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["userWeighting"] = [[20, 0], [20000, 0]]
+    f.write_text(_json.dumps(data))
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, project=str(path))
+    try:
+        said = c.state()["error"]
+        assert said and said.startswith("Left out of this project's settings, as it couldn't be used: userWeighting")
+        c.connect(demo=True)                           # as app/__main__.py connects at launch
+        assert c.qa.connected and c.state()["error"] == said
+        c.disconnect()
+        c.connect(demo=True)
+        assert c.state()["error"] == said
+        c.new_project("Healthy")                       # another project: its own, nothing left out
+        assert c.state()["error"] is None
+        c.disconnect()
+        c.connect(demo=True)
+        assert c.state()["error"] is None
+    finally:
+        c.shutdown()
+
+
 def test_a_setup_s_curve_or_limits_that_are_not_an_object_are_listed_as_ignored(ctl):
     """api-05-b6-3: a setup whose frCorrection, userWeighting or moreLimits was neither an object nor null (5, a bare
     list of points) was left out in silence: 200 with ignored [] said it had all been taken."""
