@@ -1006,9 +1006,11 @@ class Controller:
                 self.session.log_later = self._save_log_soon
             except (KeyError, SessionUnreadable) as e:
                 self._log("project", f"Couldn't open {project}: {e}")
+        left = []                                      # what the project opened at launch carried that couldn't be used
         if self.session is not None:
             self.settings = self._no_384(self._merge_defaults(self.session.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = bool(demo)
+            left = self._left_out(self.session.data.get("settings") or {})   # logged, as when one is opened later
         self.qa: Optional[QA403] = None
         self.current: Dict[str, Optional[str]] = {m: None for m in ST.MEASUREMENTS}
         self._stamps: Dict[str, int] = {}
@@ -1046,7 +1048,7 @@ class Controller:
         # has taken its place (_freeze_live)
         self.frozen: Optional[dict] = None
         self.idle = None
-        self.error: Optional[str] = None
+        self.error: Optional[str] = self._left_out_said(left)      # said in the window too, not only in the log
         self._connect_said: Optional[str] = None         # what the last Connect that failed said (kept across a project change)
         for r in self.session.runs if self.session else []:     # a reopened project shows each measurement's last run
             self.current[r["meas"]] = r["id"]
@@ -8171,9 +8173,7 @@ class Controller:
             demo = self.settings["analyzer"]["demo"]
             self.settings = self._no_384(self._merge_defaults(sess.data.get("settings") or {}))
             self.settings["analyzer"]["demo"] = demo
-            left = self._checked_extras(sess.data.get("settings") or {})[1]
-            for why in left:
-                self._log("project", f"Left out of the project's settings, as it couldn't be used: {why}")
+            left = self._left_out(sess.data.get("settings") or {})
         self.current = {m: None for m in ST.MEASUREMENTS}
         for r in sess.runs if sess else []:
             self.current[r["meas"]] = r["id"]
@@ -8190,9 +8190,24 @@ class Controller:
             self.error = None
         self._analyzer_follows(a_old)                  # first: connecting again at the project's rate clears the error
         if left and self.error is None:                # said in the window too, not only in the log
-            self.error = (f"Left out of this project's settings, as {'it' if len(left) == 1 else 'they'} couldn't be used: "
-                          + "; ".join(x.rstrip(".") for x in left) + ".")
+            self.error = self._left_out_said(left)
         self._bump()
+
+    def _left_out(self, saved: dict) -> list:
+        """What a project's settings carry beside the settings that _merge_defaults left out, as it failed its check:
+        each logged, at start-up as when a project is opened later. The reasons, for _left_out_said."""
+        left = self._checked_extras(saved)[1]
+        for why in left:
+            self._log("project", f"Left out of the project's settings, as it couldn't be used: {why}")
+        return left
+
+    @staticmethod
+    def _left_out_said(left: list) -> Optional[str]:
+        """The error line naming what _left_out found (None where nothing was left out)."""
+        if not left:
+            return None
+        return (f"Left out of this project's settings, as {'it' if len(left) == 1 else 'they'} couldn't be used: "
+                + "; ".join(x.rstrip(".") for x in left) + ".")
 
     def _error_is_analyzers(self) -> bool:
         """(the lock held) The error on show says why the analyzer isn't connected (a Connect that failed, or one lost

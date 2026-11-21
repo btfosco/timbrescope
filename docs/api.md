@@ -3120,7 +3120,7 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   none of the setup's applied (`ignored` says so too). One that changes what is in
   force works the runs on show it touches out again (their `stamps` go up) and moves `rev`, even when no setting
   changed (for the weighting curve, every run on show that takes it, as its weighting `User` or through `weightUser`
-  `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them (a limit on a reading or a limit curve
+  `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them (at start-up too, as `openLastAtStart` opens it) (a limit on a reading or a limit curve
   that fails is left out on its own, the others kept), and the log and `error` say what was left out (`error` after
   the analyzer has followed the project's sample rate; where an error of the analyzer's is on show, the log alone).
   While a recipe runs, a setup that would
