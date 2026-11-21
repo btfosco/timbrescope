@@ -495,3 +495,23 @@ def test_a_harmonic_at_minus_100_dbc_still_counts_through_the_family_gate():
         r = M.analyse_tone_spectrum(sp, f, 20.0, 20000.0, "none", 10, family=2, tried=rh.harmonics_tried)
         assert dict(r.harmonics_dbc)[2] == pytest.approx(-100.0, abs=1.0), seed
 
+
+def test_thds_bound_holds_for_a_lone_h2_hiding_under_the_gate():
+    """tones2-2: 10 kHz at 48 kHz (only H2 counted), H2 3.5 dB over the noise in its lobe, FFT 131072: THD read '<' the
+    floors summed in 131 of 200 records, the truth above it in all of them. The bound shown is thd_bound_db."""
+    import math
+    n = 131072
+    f = centred(10000, n)
+    sig = 10 ** (-116.7 / 20) * math.sqrt((FS / 2) / 19980.0)
+    lobe_noise = 5 * sig ** 2 / (n / 2) * 1.5                     # Hann: the noise in H2's 5-bin lobe, V^2
+    p2 = (10 ** 0.35 - 1) * lobe_noise                           # the lobe 3.5 dB over its noise
+    truth = 10 * math.log10(p2 / 10 ** (0 / 10))
+    t = np.arange(n) / FS
+    under = broken = 0
+    for seed in range(200):
+        x = sine(f, 0.0, n) + math.sqrt(2 * p2) * np.sin(2 * np.pi * 2 * f * t + 0.7) + np.random.default_rng(500 + seed).normal(0, sig, n)
+        r = M.analyse_tone_spectrum(M.spectrum(x, FS, "hann"), f, family=2)
+        if not (np.isfinite(r.thd_db) and r.thd_db > -400):
+            under += 1
+            broken += truth > r.thd_bound_db
+    assert under >= 50 and broken <= 2, (under, broken)
