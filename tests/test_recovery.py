@@ -212,3 +212,27 @@ def test_a_quiet_tone_slow_to_return_is_timed_though_the_burst_is_hardly_squashe
     # a clean device: there at once, as before
     r = _hardly_squashed(0.0, 0.0, 0.0)
     assert r["slowReturn"] is False and r["overloaded"] is False and "there at once" in r["text"]
+
+
+def test_a_clean_burst_isnt_said_to_mute_by_its_edges_or_by_its_noise():
+    # a linear path at 4 and 5 samples to the cycle, 40 dB down: the burst's edge in the first kept cycle (+2.4 dB) read
+    # 'takes 0 ms to come back ... muting', and a rise in the last cycle before the next burst read a 19 ms slow return
+    for spc in (4, 5):
+        on, period = 20, 200
+        k = np.arange(65536) + 777
+        frac = 0.37                                   # the edge between two samples, as a real path's delay puts it
+        ph = (k + frac) % (period * spc)
+        edge = np.clip((ph - on * spc) / 2.0 + 0.5, 0.0, 1.0)                    # the burst's end, two samples long
+        start = np.clip((period * spc - ph) / 2.0, 0.0, 1.0) * (ph > on * spc)   # and the next one's start reaching back
+        env = np.where(ph < on * spc, 1.0, 0.01) + 0.99 * (1 - edge) * (ph >= on * spc) + 0.02 * (1 - start) * (ph > on * spc)
+        x = env * np.sin(2 * np.pi * k / spc) + 1e-6 * np.random.default_rng(spc).standard_normal(len(k))
+        r = RV.analyse({"L": x[None, :]}, 48000, 48000.0 / spc, on, period, 40.0, "L")
+        assert r["slowReturn"] is False and "there at once" in r["text"] and "muting" not in r["text"], (spc, r["text"])
+    # and a quiet tone 5 dB over the noise: its scatter passed 1 dB tens of ms after the burst, 4 seeds in 10
+    for seed in range(10):
+        k = np.arange(65536) + 777
+        ph = k % (PERIOD * SPC)
+        sigma = 0.01 / math.sqrt(2) / 10 ** (5 / 20)
+        x = np.sin(2 * np.pi * k / SPC) * np.where(ph < ON * SPC, 1.0, 0.01) + sigma * np.random.default_rng(seed).standard_normal(len(k))
+        r = RV.analyse({"L": x[None, :]}, FS, 1000.0, ON, PERIOD, 40.0, "L")
+        assert r["slowReturn"] is False and "muting" not in r["text"], (seed, r["text"])

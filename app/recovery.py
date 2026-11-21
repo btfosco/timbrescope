@@ -36,6 +36,7 @@ RULES = {"Within 1 dB": (1.0, 1.0), "ANSI S3.22": (3.0, 4.0), "Time constant": N
 ANSI_STEP_DB = 35.0             # ANSI S3.22-1996 times attack and release on a 55 to 90 dB SPL step (35 dB), at 250-4000 Hz
 RULE_NAMES = {"Within 1 dB": "within 1 dB", "ANSI S3.22": "3 dB / 4 dB (ANSI S3.22's criteria)", "Time constant": "time constant (63 %)"}
 ALIGN_TRIES = 8                 # offsets within a cycle tried to align the cycle grid to the burst's start
+SLOW_CLEAR = 5.0                # a slow return is said only of a dip this many times the quiet tone's own cycle-to-cycle scatter (dB)
 EXPANDED_DB = 0.5               # the quiet tone this much further down than played: expansion or gating, not overload
 TAU = 1.0 - 1.0 / math.e
 TREND_DB = 0.1                  # a reference stretch (the quiet part's last 30 %, the burst's second half) still moving by more than
@@ -174,7 +175,7 @@ def analyse_channel(x: np.ndarray, fs: int, spc: int, on: int, period: int, down
             "dip": float(dep[k]) if len(dep) else 0.0, "dipMs": float((k + 1) * ms),
             "quietTrendDb": quiet_trend, "burstTrendDb": burst_trend, "unsettled": bool(unsettled),
             "baselineV": shift, "baselineMs": base_ms, "periods": int(usable),
-            "_dep": np.concatenate([[np.nan], dep]), "_env": a, "_base": b - float(np.median(b[on + int(rest_n * 0.7):period - 1]))}
+            "_noise": noise_db, "_dep": np.concatenate([[np.nan], dep]), "_env": a, "_base": b - float(np.median(b[on + int(rest_n * 0.7):period - 1]))}
 
 
 def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: int, down_db: float, played: str = "LR",
@@ -183,7 +184,7 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
     "channels": {c: {...}}, "graph": {"ms": [...], c: {"env": dB against the settled quiet tone, "base": volts}},
     "text": a sentence}. None when it can't be read (too short a block, no burst found)."""
     spc = int(round(fs / hz))
-    chans, graph = {}, {}
+    chans, graph, scatter = {}, {}, {}
     for c in "LR":
         if c not in played or c not in blocks:
             continue
@@ -197,6 +198,7 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
         env = 20 * np.log10(np.maximum(r.pop("_env"), 1e-12) / (10 ** (r["rest"] / 20) * math.sqrt(2)))
         base = r.pop("_base")
         r.pop("_dep")
+        scatter[c] = r.pop("_noise")
         graph[c] = {"env": [round(float(v), 3) for v in env], "base": [round(float(v), 7) for v in base]}
         chans[c] = {k: (None if v is None else round(float(v), 3 if k != "baselineV" else 7) if not isinstance(v, int) else v) for k, v in r.items()}
     if not chans:
@@ -225,8 +227,14 @@ def analyse(blocks: Dict[str, np.ndarray], fs: int, hz: float, on: int, period: 
     worst = max(timed.values(), key=lambda ch: ch["recoveryMs"])
     # the quiet tone's return is read from its own timing, not from the compression: a device that mutes, gates with a
     # hold or blocks after the burst while hardly squashing it is timed too (it read 'there at once' at 150 ms muted)
-    slow = comp < 0.5 and (worst["recoveryMs"] > 2 * ms or any(abs(ch["dip"]) > WITHIN_DB for ch in timed.values()))
+    # Slow only where the quiet tone stays DOWN past two cycles, by more than its own scatter: the dip alone said
+    # 'takes 0 ms ... muting' of a loopback at 12 kHz (the burst's edge in the first kept cycle, +2.4 dB), a rise in the
+    # last cycle before the next burst said 19 ms at 9.6 kHz, and a quiet tone 5 dB over the noise was said to mute
+    late = [ch for c, ch in timed.items()
+            if ch["recoveryMs"] > 2 * ms and ch["dip"] < -max(WITHIN_DB, SLOW_CLEAR * scatter.get(c, 0.0))]
+    slow = comp < 0.5 and bool(late)
     if slow:
+        worst = max(late, key=lambda ch: ch["recoveryMs"])
         text = ((f"The burst isn't squashed (it stands {worst['stands']:.2f} dB over the quiet tone, as played: {down_db:g} dB)" if comp < 0.1 else
                  f"The burst is hardly squashed ({comp:.2f} dB: it stands {worst['stands']:.2f} dB over the quiet tone, played {down_db:g} dB)")
                 + f", but the quiet tone takes {worst['recoveryMs']:.0f} ms to come back within 1 dB after it (deepest {worst['dip']:+.1f} dB, "
