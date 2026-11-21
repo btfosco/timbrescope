@@ -541,6 +541,42 @@ def hum_out(X: np.ndarray, n: int, fs: int, mains: Optional[float], usable: np.n
     return R, lines, unsure, sd_db
 
 
+def _hum_on_tones(X: np.ndarray, n: int, ks, usable: np.ndarray, lines: List[dict], hz: float) -> float:
+    """Multitone: how much of the power of `lines` (hum_out's, left in or with their level free) falls on the tones' bins
+    `ks`, volts squared. Each line's frequency and level are found again, as one sine searched within MT_HUM_FIT / 2
+    bins of where hum_out had it (a left line's multiple, as it is further off than hum_out searches; a free line's fit,
+    which a line beyond the search also pulls there) and fitted on the `usable` bins within MT_HUM_FIT of that; its
+    share on the tones' bins is its kernel's there. Infinite where too few bins are usable to fit it."""
+    if not lines:
+        return 0.0
+    kall = np.arange(len(X))
+    k_use = np.nonzero(usable)[0]
+    tone = np.zeros(len(X), dtype=bool)
+    tone[np.asarray(ks, dtype=int)] = True
+    total = 0.0
+    for ln in lines:
+        c0 = float(ln["hz"]) / hz                          # a left line's hz is its multiple's nominal
+        kw = k_use[np.abs(k_use - c0) <= MT_HUM_FIT]
+        if len(kw) < 8:
+            return math.inf
+        nu = _line_search(X[kw], kw, c0 - MT_HUM_FIT / 2, c0 + MT_HUM_FIT / 2, n)
+        c = complex(_fit_lines(X[kw], kw, [nu], n)[0][0])
+        pw = 2 * abs(c) ** 2
+        m = np.abs(_line_at(c, nu, kall, n)) ** 2
+        tot = float(m.sum())
+        total += pw * float(m[tone].sum()) / tot if tot > 0 else pw
+    return total
+
+
+NOT_GIVEN = {"humOnTone": "a hum line on or beside a tone’s bin", "humLeft": "a hum line left in, the hum left out"}
+
+
+def not_given_words(code: Optional[str]) -> Optional[str]:
+    """Why a Multitone step's TD+N isn't given (its imdNotGiven), in words; None where it is given or below the noise.
+    The window's tiles say it the same way (tiles.js notGiven)."""
+    return NOT_GIVEN.get(code, "not given") if code else None
+
+
 def _reach(ln: dict, segs: List[dict], hz: float) -> dict:
     """A hum line left in: its frequency and the stretches its skirt reaches, from the lowest to the highest."""
     lo, hi = (ln["nu"] - MT_HUM_FIT) * hz, (ln["nu"] + MT_HUM_FIT) * hz
@@ -923,6 +959,7 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         gap = band[~np.isin(band, ks)]
         # a line that couldn't be taken out (the mains further off than the fit searches): the bins its skirt reaches are
         # left out of the products and the noise beside them, and their stretches say so
+        tone_hum = False
         hum_bins = np.zeros(len(p), dtype=bool)
         for ln in hum_lines:
             if ln["left"]:
@@ -994,9 +1031,19 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
             p0 = np.abs(X0 / (n / 2)) ** 2 / 2
             g0 = band[~np.isin(band, ks)]
             with_hum = float(p0[g0].mean()) * nb if len(g0) else None
+            # unless such a line lies on a tone's bin, or so near one that much of its power falls there: then the gaps
+            # don't hold it, and TD+N with the hum isn't given (a -70 dBV line at 61.6 Hz on 32k, within half a bin of
+            # the 61.5 Hz tone, read TD+N -72.7 dB where the line alone is -52.2, and passed a -70 dB limit)
+            on_tone = _hum_on_tones(X0, n, ks, usable, [ln for ln in hum_lines if ln["left"] or ln["free"]], hz)
+            if with_hum and on_tone > 0 and 10 * math.log10((with_hum + on_tone) / with_hum) > MT_HUM_PIN_DB / 2:
+                with_hum, tone_hum = None, True
         imd_hum = E.num(M.db_power(with_hum / sig), 3) if with_hum and sig > 0 else None
         imd_no = tdn(gap) if not any_left else None
-        out.update(imd=imd_hum if hum_in else imd_no, imdHum=imd_hum, imdNoHum=imd_no, even=alone(even), odd=alone(odd), segments=segs, bands=bands,
+        # TD+N not given (a third state, beside a figure and below the noise): with the hum counted, where a line left lies
+        # on or beside a tone's bin; with it left out, where a line is left in. Every place a step's TD+N goes says so
+        # (not_given_words), and nothing grades or bounds it as though it were below the noise
+        not_given = ("humOnTone" if hum_in and tone_hum else "humLeft" if not hum_in and any_left else None) if sig > 0 and len(gap_all) else None
+        out.update(imd=imd_hum if hum_in else imd_no, imdHum=imd_hum, imdNoHum=imd_no, humOnTone=tone_hum, imdNotGiven=not_given, even=alone(even), odd=alone(odd), segments=segs, bands=bands,
                    tones=[{"hz": E.num(k * hz, 4), "dbv": E.num(M.db_power(float(p[k])), 3) if p[k] > 0 else None,
                            "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
                    gain1k=E.num(ref, 4), flatMin=E.num(min(rel), 4) if rel else None, flatMax=E.num(max(rel), 4) if rel else None)
@@ -2318,6 +2365,11 @@ def _crossing_1pct(steps: List[dict], c: str, thr: float = -40.0, load: float = 
     else the two steps' levels, `between` ([{dbv, volts, watts}, ...], the point null): never a line drawn across a step
     that read below the noise, nor from a noise-made figure far below."""
     b = _bracket_1pct(steps, c, thr)
+    # (a Multitone step whose TD+N isn't given, imdNotGiven, may lie either side of thr: where one lies under the step the
+    # rise was found at, or the sweep has no rise at all, the level isn't read: "notGiven". A sweep whose quiet steps
+    # weren't given said 'over 1 % from the first step')
+    if any((st.get(c) or {}).get("imdNotGiven") and (isinstance(b, str) or st["dbv"] < steps[b[1]]["dbv"]) for st in steps):
+        return None, "notGiven"
     if isinstance(b, str):
         return None, b
     a, z = steps[b[0]][c], steps[b[1]][c]
@@ -2425,7 +2477,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         last = every[-1][c]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
         extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "nprAtLeast", "humOtherMains", "notches", "rms", "orders", "orderBounds", "hum", "humLeft",
-                                      "imdHum", "imdNoHum", "bands") if k in last}
+                                      "imdHum", "imdNoHum", "humOnTone", "imdNotGiven", "bands") if k in last}
         chans[c] = {**extra, "amfm": last.get("amfm"), "imd": last["imd"], "floor": last["floor"], "bound": last.get("bound"), "d2": last["d2"], "d3": last["d3"], "tone1": last["tone1"],
                     "summing": last.get("summing"), "seenDb": last.get("seenDb"), "productsRead": last.get("productsRead"),
                     "imdMax": last.get("imdMax"), "productsSeen": last.get("productsSeen"),
@@ -2461,7 +2513,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # (and the best: a step that is such a bound may lie under any figure read, so the best is at most the least
             # of them all, bound or figure: bestAtMost)
             chans[c]["best"], chans[c]["bestUnder"], chans[c]["bestAtMost"] = None, min(min(bounds), chans[c]["best"]), True
-        if meta["mode"] == "Frequency" and rows:
+        # Multitone: steps whose TD+N isn't given (imdNotGiven): not below the noise, not known at all. The worst is then
+        # at least the worst given (worstSeen: a limit it is over already fails), and neither it nor the best is given:
+        # the steps left out are the quiet ones, where the hum is largest against the tones, and a sweep's worst taken
+        # from the others alone passed a limit they would fail
+        missing = [st for st in every if st[c].get("imdNotGiven")]
+        chans[c]["notGivenSteps"] = len(missing)
+        if missing:
+            given = [st[c]["imd"] for st in rows]
+            chans[c].update(worst=None, best=None, bestUnder=None, bestAtMost=False, worstAtMost=False, worstMax=None, unseenBound=None,
+                            worstSeen=max(given) if given else None, notGivenWhy=missing[0][c]["imdNotGiven"],
+                            notGivenAt=[st["dbv"] for st in missing])
+        if meta["mode"] == "Frequency" and rows and not missing:
             wst = max(rows, key=lambda st: st[c]["imd"])
             chans[c]["worstAt"] = wst.get("f")
         if len(every) > 1 and meta["mode"] != "Frequency":
@@ -2477,8 +2540,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         sps = {c: M.spectrum(raw.arrays[c][0].astype(float), fs, "rect" if std in PERIODIC else WINDOW) for c in "LR"}
         graph["spectrum"] = E.spectrum_graph(sps, fs, s.get("_zoom"))
     on = [c for c in played if chans.get(c)]
-    def pct(v, bound=None):
-        """The figure as a percentage; nothing seen: under the bound the tile and the readings give (else the floor)."""
+    def pct(v, bound=None, why=None):
+        """The figure as a percentage; nothing seen: under the bound the tile and the readings give (else the floor);
+        not given (`why`, an imdNotGiven code): says so, never 'below the noise'."""
+        if why:
+            return "not given (" + not_given_words(why) + ")"
         if v is None:
             return "below the noise" + (f" (< {W.pct_of_db(bound)})" if bound is not None else "")
         return W.pct_of_db(v)
@@ -2487,13 +2553,17 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         """A single reading in words: a range where products under the noise can add RANGE_DB or more."""
         if is_range(ch):
             return W.pct_of_db(ch["imd"]).replace(" %", "") + " to " + W.pct_of_db(ch["imdMax"])
-        return pct(ch["imd"], ch["bound"] if ch.get("bound") is not None else ch["floor"])
+        return pct(ch["imd"], ch["bound"] if ch.get("bound") is not None else ch["floor"], ch.get("imdNotGiven"))
 
     def worst_of(ch):
         """A sweep's worst, in words: under the largest bound of its steps below the noise when none was seen; with one
         seen, the most the steps can be beside it (worstMax: a step below the noise, or the products under the noise in
         a step read) where that stands RANGE_DB or more over the worst read."""
         v, ub = ch["worst"], ch.get("worstMax") if ch.get("worstMax") is not None else ch.get("unseenBound")
+        if ch.get("notGivenSteps"):
+            # (TD+N not given at some steps: the worst isn't known, only at least the worst given)
+            return (f"not given ({not_given_words(ch.get('notGivenWhy'))} at {ch['notGivenSteps']} step{'s' if ch['notGivenSteps'] > 1 else ''}"
+                    + (f"; at least {W.pct_of_db(ch['worstSeen'])}" if ch.get("worstSeen") is not None else "") + ")")
         if v is not None and ch.get("worstAtMost"):
             return "< " + W.pct_of_db(v)                  # NPR: a hum line fills the worst step's notch
         if v is None:
@@ -2536,19 +2606,30 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if std == "Multitone":
         said: Dict[str, List[str]] = {}
         for c in on:
+            # (TD+N with the hum not given where a line left lies on or beside a tone's bin: the gaps don't hold it)
+            gaps_words = (" TD+N with the hum isn't given either: the line lies on or beside a tone's bin, so the gaps don't hold it."
+                          if chans[c].get("humOnTone") else None)
             for ln in chans[c].get("humLeft") or []:
                 where = (f"the stretches from {W.hz(ln['lo'])} to {W.hz(ln['hi'])} are" if ln["lo"] is not None else "the gaps it reaches are")
                 said.setdefault(f"a hum line near {W.hz(ln['hz'])} couldn't be taken out (the mains further from {mains:g} Hz than the fit "
                                 f"searches): {where} left out of TD and the even and odd orders; its skirt reaches further, so the noise "
                                 "with the tones playing and TD+N with the hum left out aren't given"
-                                + (", TD+N is read from the gaps as they are, the hum in them," if how["hum_in"] else "")
-                                + " and the hum isn't given.", []).append(c)
+                                + ((", TD+N is read from the gaps as they are, the hum in them," if how["hum_in"] and not gaps_words else "")
+                                   + " and the hum isn't given." + (gaps_words or "")), []).append(c)
             h = chans[c].get("hum") or {}
             if h.get("unread"):
                 said.setdefault("a hum line lies almost on a bin of its own, one where products land, so the odd bins its fit reads "
                                 "hardly see it: the hum's level isn't known, so it isn't given"
-                                + (", nor the noise with the tones playing, which counts it; TD+N is read from the gaps as they are, the hum in them."
-                                   if how["hum_in"] else "; TD+N with the hum is read from the gaps as they are."), []).append(c)
+                                + ((", nor the noise with the tones playing, which counts it;" if how["hum_in"] else ";")
+                                   + (gaps_words if gaps_words and not chans[c].get("humLeft") else
+                                      " TD+N is read from the gaps as they are, the hum in them." if how["hum_in"] else
+                                      " TD+N with the hum is read from the gaps as they are.")), []).append(c)
+            if not single and chans[c].get("notGivenSteps"):
+                at = chans[c].get("notGivenAt") or []
+                said.setdefault(f"TD+N isn't given at {W.fixed(at[0], 1) + ' dBV' if len(at) == 1 else str(len(at)) + ' steps, from ' + W.fixed(min(at), 1) + ' to ' + W.fixed(max(at), 1) + ' dBV'} "
+                                f"({not_given_words(chans[c].get('notGivenWhy'))}): the worst and the best aren't given, nor where TD+N "
+                                "reaches 1 % if such a step lies under it, and a limit is graded only where a step given is already over it.",
+                                []).append(c)
         checks += [{"level": "warn", "text": " and ".join(cs) + ": " + t} for t, cs in said.items()]
     if std == "NPR" and meta.get("plan") and raw.arrays["L"].shape[-1] > 0:
         said = {}

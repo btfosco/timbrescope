@@ -6685,10 +6685,23 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
     ungraded where the limit lies between, with words saying so. A sweep read all below the noise stays ungraded. An NPR
     a hum line fills (nprAtLeast: the IMD at most its figure) passes where that is under the limit and is ungraded
     where it is over; so does an NPR sweep whose worst is such a bound (worstAtMost), but that it fails where a step read
-    as a figure (worstSeen) is already over the limit."""
+    as a figure (worstSeen) is already over the limit. A Multitone TD+N not given (imdNotGiven) isn't graded; a sweep with
+    such steps (notGivenSteps) fails where a step given (worstSeen) is already over the limit, and is otherwise not graded."""
     r = ((results or {}).get("channels") or {}).get(c) or {}
     single = results.get("mode") == "Single"
     lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
+    from . import imd as I
+    if single and r.get("imdNotGiven"):
+        # Multitone TD+N not given (a hum line on a tone's bin): nothing to grade, and the words say why
+        return None, f"{c}: TD+N isn't given ({I.not_given_words(r['imdNotGiven'])}), so {c} is not graded."
+    if not single and r.get("notGivenSteps"):
+        # a sweep with such steps: the worst is at least the worst given, so a limit that is already under it fails; else
+        # whether the steps not given reach it can't be told (they are the quiet ones, where the hum is largest)
+        if r.get("worstSeen") is not None and r["worstSeen"] > lim:
+            return r["worstSeen"], None
+        n = r["notGivenSteps"]
+        return None, (f"{c}: TD+N isn't given at {n} step{'s' if n > 1 else ''} of the sweep ({I.not_given_words(r.get('notGivenWhy'))}): "
+                      f"whether the worst is under the {lim:g} dB limit can't be told, so {c} is not graded.")
     if single and r.get("nprAtLeast") and lo is not None and r.get("npr") is not None:
         # NPR where a hum line fills the worst notch: the NPR is at least the figure (the IMD, -NPR, at most its own), so it
         # passes where that is already under the limit and can't be graded where it is over ('NPR > 48.5 dB' failed an

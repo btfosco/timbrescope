@@ -1445,7 +1445,7 @@
       let best = rows[0];
       rows.forEach((r) => { const v = xOf(r, c0), b = xOf(best, c0); if (ok(v) && (!ok(b) || Math.abs((d || across ? Math.log(v / xv) : v - xv)) < Math.abs((d || across ? Math.log(b / xv) : b - xv)))) best = r; });
       const parts = [{ t: across ? QA.hzShort(best.f1) + ' and ' + QA.hzShort(best.f2) : (d ? (d.unit === 'W' ? QA.wParts(best[c0].watts).join(' ') : QA.vParts(best[c0].volts).join(' ')) + ' out · ' : '') + sg(best.dbv, 1) + ' dBV in', head: true }];
-      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (isRange(o) ? dv(o.imd, 1) + ' to ' + dv(up(o.imdMax), 1) : ok(o.imd) ? dv(o.imd, 1) : 'below the noise') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
+      chans.forEach((c) => { const o = best[c]; if (o && chOn(c)) parts.push({ t: c + ' IMD ' + (isRange(o) ? dv(o.imd, 1) + ' to ' + dv(up(o.imdMax), 1) : ok(o.imd) ? dv(o.imd, 1) : o.imdNotGiven ? 'not given' : 'below the noise') + ' · d2 ' + (ok(o.d2) ? dv(o.d2, 1) : '—') + ' · d3 ' + (ok(o.d3) ? dv(o.d3, 1) : '—') + (ok(o.floorOff) ? ' · floor ' + dv(o.floorOff, 1) : ''), color: chColor(c) }); });
       return { x: xOf(best, c0), parts };
     };
     M.title = res.std + ' IMD against ' + (across ? 'frequency' : d ? (d.unit === 'W' ? 'output power' : 'output level') : 'level');

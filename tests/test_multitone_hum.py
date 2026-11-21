@@ -286,3 +286,94 @@ def test_a_line_left_in_leaves_no_noise_and_td_n_from_the_gaps(f):
     assert texts and "the noise with the tones playing and TD+N with the hum left out aren't given" in texts[0], texts
     o = _run(_loop([(f, 1e-4)]), level=-10.0, mtExtra="Off", mtHum="Left out")
     assert o["channels"]["L"]["imd"] is None and o["channels"]["L"]["noise"] is None
+
+
+@pytest.mark.parametrize("f", [61.6, 50.0])
+def test_a_line_left_on_a_tone_s_bin_gives_no_td_n_with_the_hum(f):
+    """imd-f09-b9-1-again: on 32k a -80 dBV line at 61.6 Hz (or 50 Hz) on 60 Hz mains can't be taken out and lies within
+    half a bin of a tone: its power falls in the tone's bin, not the gaps, and TD+N 'with the hum, read from the gaps as
+    they are' read -81.7 dB (-73.8) where the line alone is about -61, passing a -70 dB limit. That TD+N isn't given, the
+    run isn't graded on it, and the check says why; a line left in the gaps (64 Hz) is still read from them."""
+    r = _run(_loop([(f, 1e-4)]), level=-10.0, mtExtra="Off", fft=32768)
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["humLeft"] and ch["humOnTone"]
+        assert ch["imd"] is None and ch["imdHum"] is None and ch["imdNoHum"] is None
+    assert E.verdict("imd", r, {"imd": -70.0}) is None
+    assert any("TD+N with the hum isn't given either: the line lies on or beside a tone's bin, so the gaps don't hold it." in c["text"]
+               and "read from the gaps as they are" not in c["text"] for c in r["checks"])
+    ok = _run(_loop([(64.0, 1e-4)]), level=-10.0, mtExtra="Off", fft=32768)
+    L = ok["channels"]["L"]
+    assert L["humLeft"] and not L["humOnTone"] and L["imd"] is not None
+    assert abs(L["imd"] - (-80.0 - L["rms"])) < 1.5, (L["imd"], L["rms"])
+
+
+def test_td_n_not_given_says_so_everywhere_in_a_single_run():
+    """gate-b13-n1: with TD+N not given (a hum line on a tone's bin) the summary and the TD+N reading said 'below the
+    noise', where the hum stands about 20 dB over the gaps' TD+N, and the limit's words said nothing. Each says it isn't
+    given and why; the verdict leaves the run ungraded and a check says why."""
+    s_lim = {"limits": {"on": True, "imd": -70.0}}
+    fake = FakeAnalyzer(**_loop([(61.6, 1e-4)]))
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": dict(std="Multitone", fft=32768, level=-10.0, mtExtra="Off"),
+                                          "noise": {"mains": 60.0}, **s_lim})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    for c in "LR":
+        assert r["channels"][c]["imdNotGiven"] == "humOnTone"
+        v, why = E.imd_judged(r, c, -70.0)
+        assert v is None and why == f"{c}: TD+N isn't given (a hum line on or beside a tone’s bin), so {c} is not graded."
+    assert "below the noise" not in r["summary"] and r["summary"].count("not given (a hum line on or beside a tone’s bin)") == 2
+    assert any("TD+N isn't given (a hum line on or beside a tone’s bin), so L is not graded." in ch["text"] for ch in r["checks"])
+    rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
+    assert rows["TD+N"] == ["— (not given: a hum line on or beside a tone’s bin)"] * 2
+
+
+def _mt_sweep(limit=None):
+    """A Multitone level sweep, -40 to 0 dBV, with a -80 dBV line at 61.6 Hz on 60 Hz mains (32k: on a tone's bin) and
+    distortion that reads -60.4 dB at 0 dBV: the quiet steps' TD+N isn't given, the loudest's is."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, hum=[(61.6, 1e-4)], distortion=(0.0, 3e-3))
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    p = {"imd": dict(std="Multitone", fft=32768, mtExtra="Off", mode="Sweep", **{"from": -40.0, "to": 0.0, "step": 10.0}),
+         "noise": {"mains": 60.0}}
+    if limit is not None:
+        p["limits"] = {"on": True, "imd": limit}
+    s = ST.validate_patch(ST.defaults(), p)
+    return I.analyse(I.acquire(E.Ctx(qa, s)), s)
+
+
+def test_a_multitone_sweep_with_steps_not_given_is_not_graded_on_the_others_alone(tmp_path):
+    """gate-b13-n1: a level sweep dropped the steps whose TD+N isn't given (no bound, no floor) and took its worst from
+    the others alone, graded as a figure: the steps left out are the quiet ones, where the hum is largest, and the sweep
+    passed a limit they may fail. Now the worst and best aren't given; a limit the steps given already exceed fails, any
+    other isn't graded; the 1 % level isn't read where such a step lies under it; and the summary, readings, CSV and
+    checks say not given, never 'below the noise' or 'over 1 % from the first step'."""
+    import csv
+    import io
+    from app.readings import write_csv
+    r = _mt_sweep(-60.0)
+    steps = [st["L"] for st in r["steps"]]
+    assert [x["imdNotGiven"] for x in steps[:-1]] == ["humOnTone"] * 4 and steps[-1]["imd"] is not None
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["worst"] is None and ch["best"] is None and ch["bestUnder"] is None and ch["notGivenSteps"] == 4
+        assert ch["worstSeen"] == r["steps"][-1][c]["imd"]
+        assert ch["levelAt1pct"] is None and ch["levelAt1pctWhy"] == "notGiven"
+        v, why = E.imd_judged(r, c, -60.0)
+        assert v is None and why.startswith(f"{c}: TD+N isn't given at 4 steps of the sweep (a hum line on or beside a tone’s bin)")
+    assert E.verdict("imd", r, {"imd": -60.0}) is None                          # -60.4 given: the worst may be over or under
+    fail = E.verdict("imd", r, {"imd": -70.0})                                  # already over at the step given: Fail
+    assert fail and fail["pass"] is False and fail["values"]["L"] == steps[-1]["imd"]
+    assert "below the noise" not in r["summary"] and "not given" in r["summary"]
+    assert any("TD+N isn't given at 4 steps, from −40.0 to −10.0 dBV" in ch["text"] for ch in r["checks"])
+    rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
+    assert all(x.startswith("— (not given at 4 steps") for x in rows["Worst IMD"] + rows["Best IMD"])
+    assert all("over 1 %" not in x and "not read" in x for x in rows["Where IMD reaches 1 %"])
+    assert not any("below the noise" in x for row in rows.values() for x in row)
+    path = tmp_path / "imd.csv"
+    write_csv(path, "imd", {"id": "r0001", "created": "now", "results": r, "settings": ST.defaults()})
+    cells = [row for row in csv.reader(io.StringIO(path.read_text(encoding="utf-8")))]
+    assert sum("not given (a hum line on or beside a tone’s bin)" in x for row in cells for x in row) == 4 * 2 * 2
