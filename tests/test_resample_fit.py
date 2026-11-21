@@ -100,3 +100,81 @@ def test_the_leaky_windows_read_the_noise_from_the_resampled_blocks():
         assert r["fit"]["how"] == "Resampled" and c["noiseWindow"] == "Hann", win
         assert c["thdn"] == pytest.approx(-66.99, abs=0.1), (win, c["thdn"])
         assert c["density"]["at"]["1000"] is not None and c["density"]["at"]["1000"] < 15.0, (win, c["density"]["at"])
+
+
+def _listen_raw(x_l, x_r, fft):
+    meta = {"tone": False, "f": None, "dbv": None, "channels": None, "fft": fft, "avg": 1, "out_wiring": "balanced",
+            "in_wiring": "balanced", "exact": False, "drive": None, "load_ohms": 0.0, "ext_db": [0.0, 0.0],
+            "input_range": 0, "output_range": None, "overloaded": False, "block_starts": [0]}
+    return E.Raw("thd", FS, {"L": np.asarray(x_l, dtype=float).reshape(1, fft), "R": np.asarray(x_r, dtype=float).reshape(1, fft)}, meta)
+
+
+def _noise(rng, n):
+    return rng.normal(0.0, 10 ** (-116.7 / 20) * math.sqrt((FS / 2) / 19980.0), n)       # -116.7 dBV in 20 Hz - 20 kHz
+
+
+SPREAD_CHECK = "The tone wanders within the block"
+
+
+def test_a_tone_with_wow_is_summed_over_its_spread_and_said_so():
+    """A test record's 3150 Hz tone with wow (0.1 % and 0.05 % peak at 0.55 Hz), H2 -50 and H3 -60 dBc: at FFT 131072
+    the bins are finer than the wow, and summed over Hann's main lobe alone the fundamental read 3.9 dB low, THD 2.5 dB
+    too good and H3 nothing. Summed over the spread (h times as far for the h-th harmonic) they read right, and a
+    check says the tone wanders."""
+    fft = 131072
+    t = np.arange(fft) / FS
+    for dev in (0.001, 0.0005):
+        ph = 2 * np.pi * 3150.0 * t + (dev * 3150.0 / 0.55) * np.sin(2 * np.pi * 0.55 * t + 0.4)
+        x = 0.5 * math.sqrt(2) * (np.sin(ph) + 10 ** (-50 / 20) * np.sin(2 * ph + 0.5) + 10 ** (-60 / 20) * np.sin(3 * ph + 1.0))
+        rng = np.random.default_rng(21)
+        raw = _listen_raw(x + _noise(rng, fft), x + _noise(rng, fft), fft)
+        for fit in ("Resample", "Window"):
+            s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": fft, "fund": "Strongest peak",
+                                                          "xtalk": "Off", "win": "Hann", "fit": fit}})
+            r = E.analyse_thd(raw, s)
+            L = r["channels"]["L"]
+            assert L["fundamental"] == pytest.approx(-6.02, abs=0.2), (dev, fit, L["fundamental"])
+            assert L["thd"] is None or L["thd"] == pytest.approx(-49.59, abs=0.5), (dev, fit, L["thd"])
+            hh = {h["n"]: h["dbc"] for h in L["harmonics"]}
+            assert hh[2] == pytest.approx(-50.0, abs=0.5) and hh[3] == pytest.approx(-60.0, abs=1.0), (dev, fit, hh)
+            assert L["spreadHz"] and dev * 3150.0 * 0.7 < L["spreadHz"] < dev * 3150.0 * 2 + 1.0, (dev, fit, L["spreadHz"])
+            assert any(SPREAD_CHECK in c["text"] and "Hann's main lobe" in c["text"] for c in r["checks"]), (dev, fit)
+
+
+def test_a_steady_tone_never_reads_as_spread():
+    """On a bin or between bins, through every window, read by Resample or by Window with its leakage model: the lobe
+    holds the whole tone, and nothing is said of a spread."""
+    rng = np.random.default_rng(5)
+    for fft in (16384, 32768, 131072):
+        t = np.arange(fft) / FS
+        for f0 in (FS / fft * round(1000.0 * fft / FS), 1000.3):
+            x = 0.5 * math.sqrt(2) * (np.sin(2 * np.pi * f0 * t + 0.3) + 10 ** (-50 / 20) * np.sin(4 * np.pi * f0 * t))
+            raw = _listen_raw(x + _noise(rng, fft), x + _noise(rng, fft), fft)
+            for win in ("Hann", "Blackman-Harris", "Rectangle", "Flat top", "Kaiser 14"):
+                for fit in ("Resample", "Window"):
+                    s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": fft, "fund": "Strongest peak",
+                                                                  "xtalk": "Off", "win": win, "fit": fit}})
+                    r = E.analyse_thd(raw, s)
+                    assert r["channels"]["L"]["spreadHz"] is None and r["channels"]["R"]["spreadHz"] is None, (fft, f0, win, fit)
+                    assert not any(SPREAD_CHECK in c["text"] for c in r["checks"]), (fft, f0, win, fit)
+    for w in M.WINDOWS:                                  # and the measure itself, every window, between bins, quiet
+        t = np.arange(32768) / FS
+        x = 1e-5 * math.sqrt(2) * np.sin(2 * np.pi * 3150.47 * t) + _noise(rng, 32768)
+        assert M.analyse_tone(x, FS, 3150.47, window_name=w).spread_hz is None, w
+
+
+def test_a_wide_spread_widens_the_notch_and_crowded_harmonics_read_nothing():
+    """A 200 Hz tone with 4 % wow at FFT 131072 spreads past ±10 Hz: THD+N's notch follows its skirt (the 0.1 % left
+    outside a 99.9 % width read THD+N -37.6 dB for a true -50.5), and with harmonics sought to H20 their spreads (h
+    times as wide) reach halfway to each other, so THD and SNR read nothing rather than a guess; THD+N still reads."""
+    fs, n = 48000, 131072
+    t = np.arange(n) / fs
+    ph = 2 * np.pi * 200.0 * t + (0.04 * 200.0 / 0.55) * np.sin(2 * np.pi * 0.55 * t + 0.4)
+    x = 0.5 * math.sqrt(2) * (np.sin(ph) + 0.003 * np.sin(2 * ph)) + np.random.default_rng(1).normal(0, 1e-6, n)
+    r = M.analyse_tone(x, fs, 200.0, max_harmonic=5)
+    assert r.spread_hz and r.notch_hz > 10.0 and not r.spread_crowded
+    assert r.thdn_db == pytest.approx(-50.46, abs=0.3) and r.thd_db == pytest.approx(-50.46, abs=0.3)
+    assert r.fundamental_dbv == pytest.approx(-6.02, abs=0.05)
+    c = M.analyse_tone(x, fs, 200.0, max_harmonic=20)
+    assert c.spread_crowded and c.harmonics_unread and math.isnan(c.thd_db) and math.isnan(c.snr_db)
+    assert c.thdn_db == pytest.approx(-50.46, abs=0.3)
