@@ -793,6 +793,13 @@ def _npr_hum(X: np.ndarray, n: int, fs: int, mains: float, notches: list) -> Tup
             e0, e1, q = float(np.sum(np.abs(res) ** 2)), float(np.sum(np.abs(r2) ** 2)), len(k) - len(own) - (p_ + 1)
             if q >= 2 and e1 > 0 and (e0 - e1) / (p_ - best) / (e1 / q) > f_gate(p_sm, p_ - best, q):
                 best, sol, res = p_, s2, r2
+        # where lines beyond the notch were fitted on its bins, the polynomial is kept at its highest order whether or not
+        # it stands clear: their skirts are the sum of the whole series beyond, which the lines fitted stand for only
+        # roughly, and what they leave is spread thin over the notch, under the gate (under a 50 Hz series at -60 dBV
+        # the 250 Hz notch at 48 kHz on 32k read 3 dB low, with nothing said, every run). The bins it takes are counted
+        # back (lev, below), so a polynomial fitted to noise alone moves the reading only by its scatter
+        if best < top_p and any(ln.get("far") for ln, _c in fits[i]):
+            best, (sol, res) = top_p, solve(top_p)
         if best < 0:
             continue
         smooth[i] = best + 1
@@ -800,8 +807,34 @@ def _npr_hum(X: np.ndarray, n: int, fs: int, mains: float, notches: list) -> Tup
         for j, (ln, _c) in enumerate(own):
             pw = 2 * (sol[2 * j] ** 2 + sol[2 * j + 1] ** 2)
             ln.update(nu=nus[j], hz=E.num(nus[j] * hz, 4), power=pw, dbv=E.num(M.db_power(pw), 3) if pw > 0 else None)
+    # each notch's degrees of freedom the fits took, bin by bin: the diagonal of the fit's projection (its leverage), each
+    # line's two parts and its frequency, the lines beyond (or the polynomial that took their place). They sum to the
+    # parameters fitted, but fall mostly on the bins beside a line, which are left out as unsure: counted as whole bins
+    # off the bins read, the noise was scaled up 1 to 1.5 dB too far and the notch read that much low
+    lev = []
+    for i, (_fc, a, b) in enumerate(notches):
+        k = np.arange(a, b + 1)
+        cols = []
+        for ln, c in fits[i]:
+            if ln.get("far") and smooth[i]:
+                continue
+            cols.extend(_line_model(ln["nu"], k, n))
+            if not ln.get("far"):
+                cols.append((_line_at(c, ln["nu"] + 1e-4, k, n) - _line_at(c, ln["nu"] - 1e-4, k, n)) / 2e-4)
+        if smooth[i]:
+            g = np.exp(1j * np.pi * k / n)
+            V = np.polynomial.chebyshev.chebvander((k - (a + b) / 2) / max(1.0, (b - a) / 2), smooth[i] - 1)
+            cols += [g * V[:, j] for j in range(smooth[i])] + [1j * g * V[:, j] for j in range(smooth[i])]
+        h = np.zeros(len(k))
+        if cols:
+            A = np.stack(cols, axis=1)
+            Q = np.linalg.qr(np.concatenate((A.real, A.imag)))[0]
+            q2 = np.sum(Q ** 2, axis=1)
+            h = (q2[:len(k)] + q2[len(k):]) / 2          # per bin, of its two parts: a bin's share of a whole one
+        lev.append(h)
     other_in = _npr_family(R, n, fs, other, notches, MT_HUM_FALSE)[1] if any(seen_other) else [False] * len(notches)
-    return R, unsure, per, {"fundamental": mains, "other": other if any(other_in) else None, "otherIn": other_in, "smooth": smooth}
+    return R, unsure, per, {"fundamental": mains, "other": other if any(other_in) else None, "otherIn": other_in, "smooth": smooth,
+                            "lev": lev}
 
 
 def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: np.ndarray, crest_db: float,
@@ -956,9 +989,11 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
             else:
                 # every bin, or all but a few, lies near a multiple: all are read
                 read = np.ones(width, dtype=bool)
-            # (each line fitted on the notch's bins takes two of their degrees of freedom: what is left is scaled back up)
+            # (each line fitted on the notch's bins takes degrees of freedom from them, the bins beside it most: what is
+            # left is scaled back up by the share of the bins read the fits left, _npr_hum's lev)
             sm = fam["smooth"][len(rows)] if fam else 0
-            inside = float(pn[read].sum()) / max(1.0, float(read.sum()) - len(taken) - sm * float(read.sum()) / width)
+            lev = fam["lev"][len(rows)] if fam else np.zeros(width)
+            inside = float(pn[read].sum()) / max(1.0, float(read.sum()) - float(lev[read].sum()))
             # a line still there (none could be fitted, or the fit left it, and its bins near a multiple stand
             # NPR_HUM_OVER_DB over the notch's far bins and clear of them by the F gate): the hum fills the notch, not
             # distortion, and the NPR is at least the figure read from the far bins, given with the margin noise on so few

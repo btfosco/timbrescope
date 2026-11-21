@@ -1751,6 +1751,31 @@ def test_npr_a_hum_series_off_the_nominal_mains_is_taken_out_of_the_notches(rate
     assert not any("mains" in ch["text"] for ch in r["checks"])
 
 
+@pytest.mark.parametrize("mains, f0", [(50.0, 50.0), (60.0, 60.25)])
+def test_npr_a_hum_series_leaves_the_250_hz_notch_as_clean_on_average(mains, f0):
+    """imd2-5-again-again-again: under a -60 dBV hum series the 250 Hz notch at 48 kHz on 32k read 3 dB low (3.8 on a
+    60.25 Hz series) against the same run without the hum, every seed and channel, unmarked: the lines' fits were counted
+    as whole bins off the bins read though their degrees of freedom fall mostly beside the lines, which are left out, and
+    where the polynomial for the skirts beyond didn't clear its gate, what they left stayed in. Paired with the same
+    noise, the shift now averages near nought, scattering either way."""
+    def run(seed, hum):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed, hum=hum)
+        qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+        qa.connect()
+        qa.arm(ST.CEILING_DBV, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"imd": {"std": "NPR", "level": 0.0, "fft": 32768}, "noise": {"mains": mains}})
+        return I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    shifts = []
+    for seed in (1, 2, 3):
+        clean, r = run(seed, None), run(seed, _series(f0, -60.0, 1.0))
+        for c in "LR":
+            nt, cl = r["channels"][c]["notches"][0], clean["channels"][c]["notches"][0]
+            assert nt["hz"] == 250.0 and nt["humIn"] and not nt["nprAtLeast"]
+            shifts.append(nt["npr"] - cl["npr"])
+    assert sum(shifts) / len(shifts) > -1.0 and min(shifts) > -2.5, shifts
+    assert sum(v < 0 for v in shifts) < len(shifts), shifts
+
+
 @pytest.mark.parametrize("mains, f0", [(60.0, 50.0), (50.0, 60.0)])
 def test_npr_hum_on_the_other_mains_is_said_and_the_notches_it_fills_are_bounds(mains, f0):
     """gate-b12-n6: a clear 50 Hz series with Mains set to 60 read as the device's NPR (36 dB where it gives 103) and
