@@ -953,7 +953,9 @@ A step is `{meas, name?, settings?, preset?, load?, ask?, askAfterPrevious?, not
   `GET /api/v1/runs` carry `recipe.marginal: false`, its verdict `marginal: false` and `marginalOff: true` (and each
   rule's `state` `pass` where it would have read `marginal`, its `marginal` per channel false), wherever it is graded
   again (the page, a re-analysis) too. `onFail`: `continue` (default) or `stop` (at a step that fails a limit in force:
-  one taking the project's limit while limits are off never stops the run).
+  one taking the project's limit while limits are off never stops the run; and at a step that was to be graded but
+  couldn't be, because the analyzer's input clipped or no signal was found: its run has no verdict, the round stops
+  there, and the job's note says why).
 
 - `POST /api/v1/recipes/{id}/run` `{show?, levels?, every?}`: 202 and a job of `kind` `recipe`, with `recipe {id, name, run,
   note, steps}` (and, for a recipe with levels, `levels`: the levels it runs at, in words). `levels` chooses them:

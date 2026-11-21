@@ -4497,3 +4497,44 @@ def test_a_level_and_distortion_or_noise_run_whose_input_clipped_has_no_verdict_
         assert all(x.get("verdict") is None for x in j["results"]), j["results"]
     finally:
         ctl.shutdown()
+
+
+@pytest.mark.parametrize("first, why", [
+    ({"thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}}, "the analyzer's input clipped"),
+    ({"thd": {"wave": "Off: listen only", "fund": "Strongest peak", "range": 0, "fft": 8192, "xtalk": "Off"}}, "no signal was found")])
+def test_a_step_that_stops_on_a_fail_stops_where_it_couldnt_be_graded(tmp_path, first, why):
+    """A Level & distortion run that clipped the analyzer's input, or found no signal, has no verdict (its figures are
+    not the device's). Graded FAIL before, it stopped a recipe whose step says stop; with no verdict the stop never
+    fired, and the recipe went on to play the louder steps after it. It stops, and says why; a step that carries on
+    still carries on."""
+    from qa403.fake import FakeAnalyzer
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
+    try:
+        c.new_project("Clip")
+        c.patch_settings({"analyzer": {"settle": 0.1}})
+        c.connect()
+
+        def run(name, on_fail):
+            step = {"meas": "thd", "name": "First", "settings": first, "limit": -40}
+            if on_fail:
+                step["onFail"] = on_fail
+            rid = c.save_recipe({"name": name, "steps": [step, {"meas": "thd", "name": "Louder", "settings": {
+                "thd": {"range": 24, "level": 0.0, "fft": 8192, "xtalk": "Off"}}}]})["id"]
+            c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the test")
+            j = c.run_recipe(rid, show=False)
+            for _ in range(20):
+                j = c.wait_job(j["id"], 120)
+                if j["state"] != "waiting":
+                    break
+                c.continue_job(j["id"], by="the test")
+            assert j["state"] == "done", j.get("error")
+            return j
+        j = run("Stops", "stop")
+        assert [r["name"] for r in j["results"]] == ["First"] and j["results"][0]["verdict"] is None
+        assert j["recipe"]["note"] == (f"Stopped after step 1, First: {why}, so it couldn't be graded, and the recipe says "
+                                       "to stop at a step that fails.")
+        j = run("Carries on", None)
+        assert [r["name"] for r in j["results"]] == ["First", "Louder"] and j["results"][0]["verdict"] is None
+    finally:
+        c.shutdown()

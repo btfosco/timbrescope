@@ -155,6 +155,7 @@ class Job:
         self.stopped_passes: set = set()               # rounds (0 for a single run) that stopped at a failed step, as the recipe says
         self.stopped_at: Dict[int, int] = {}           # round: the step it stopped at
         self.stop_once: Optional[int] = None           # a step that doesn't follow the level failed and stopped there: every round stops there
+        self.stop_why: Optional[str] = None            # that step couldn't be graded (the input clipped, no signal): why, for the note
         self.entries: List[dict] = []                  # the recipe runs this job kept, as kept in the project (a series' marks settled at its end)
         self.series_note: Optional[str] = None         # how the series went, where there is more to say than each round's own
         self.final_note: Optional[str] = None          # a single run that reached its end: its note (where it stopped, the steps that couldn't run)
@@ -4911,15 +4912,39 @@ class Controller:
                 self._bump()
         return worst
 
-    def _stop_round(self, job: Job, pi: int, i: int, rstep: dict) -> None:
+    @staticmethod
+    def _ungraded_why(m: str, results: Optional[dict], limits: Optional[dict], more: Optional[dict]) -> Optional[str]:
+        """Why a run that was to be graded (limits on, and a limit of its own, a rule or a curve for this measurement)
+        could not be: the analyzer's input clipped (Level & distortion, Noise & hum: engine.verdict and
+        limits.grade_rules grade nothing of a clipped run) or no signal was found. None where it could be graded, or
+        nothing was to grade it. A recipe step that stops on a fail stops on this too: a run that clipped the input or
+        came back with no signal is no ground for playing the steps after it."""
+        lim, more = limits or {}, more or {}
+        if not lim.get("on") or not isinstance(results, dict):
+            return None
+        if lim.get(m) is None and not any(r.get("meas") == m for r in more.get("rules") or []) and not (more.get("curves") or {}).get(m):
+            return None
+        if m in ("thd", "noise") and results.get("overloaded") is True:
+            return "the analyzer's input clipped"
+        if results.get("noSignal"):
+            return "no signal was found"
+        return None
+
+    def _stop_round(self, job: Job, pi: int, i: int, rstep: dict, why: Optional[str] = None) -> None:
         """A step failed its limit and the recipe says to stop there (the lock held): the rest of its round is skipped;
         a step run once that fails would fail in every round, so every round stops there (one referred to each round's
-        level has a verdict of each round's own)."""
-        job.note = f"Stopped after step {i + 1}, {rstep['name']}: it failed its limit, and the recipe says to stop there."
+        level has a verdict of each round's own). `why` (_ungraded_why): the step couldn't be graded, and stops for
+        that; its recording is the same for every round, so every round stops there, referred or not."""
+        if why:
+            job.note = (f"Stopped after step {i + 1}, {rstep['name']}: {why}, so it couldn't be graded, and the recipe says "
+                        f"to stop at a step that fails.")
+        else:
+            job.note = f"Stopped after step {i + 1}, {rstep['name']}: it failed its limit, and the recipe says to stop there."
         job.stopped_passes.add(pi)                     # kept as stopped, the last round and a single run too
         job.stopped_at[pi] = i
-        if job.in_series() and i in job.once_in and i not in job.refer and job.stop_once is None:
+        if job.in_series() and i in job.once_in and (why or i not in job.refer) and job.stop_once is None:
             job.stop_once = i                          # it doesn't follow the level: it would fail in every round, so every round stops there
+            job.stop_why = why
         self._log("job", job.note, job=job.id)
 
     GAIN_HZ_OCTAVES = 1.0 / 12.0                     # a gain read this close in frequency is the one a step's probe will read
@@ -5351,8 +5376,13 @@ class Controller:
         if j is not None and i > j and pi not in job.stopped_passes:
             job.stopped_passes.add(pi)
             job.stopped_at[pi] = j
-            job.note = (f"Stopped at step {j + 1}, {job.recipe['steps'][j]['name']}, which runs once in the series: it failed its "
-                        f"limit in round {job.once_in.get(j, 0) + 1}, and the recipe says to stop there.")
+            if job.stop_why:
+                job.note = (f"Stopped at step {j + 1}, {job.recipe['steps'][j]['name']}, which runs once in the series: "
+                            f"{job.stop_why} in round {job.once_in.get(j, 0) + 1}, so it couldn't be graded, and the recipe "
+                            f"says to stop at a step that fails.")
+            else:
+                job.note = (f"Stopped at step {j + 1}, {job.recipe['steps'][j]['name']}, which runs once in the series: it failed its "
+                            f"limit in round {job.once_in.get(j, 0) + 1}, and the recipe says to stop there.")
             self._log("job", job.note, job=job.id)
         if pi not in job.stopped_passes:
             return False
@@ -6033,6 +6063,7 @@ class Controller:
                     variants = E.nest_plan(m, snap)
                     base, nested = snap, []
                     failed_any = False                     # a level of a nested sweep failed its limit: the step failed
+                    ungraded = None                        # or was to be graded and couldn't be (the input clipped, no signal)
                     for vi, (vlabel, patch) in enumerate(variants):
                         if job.cancel.is_set():
                             raise E.Cancelled("cancelled")
@@ -6117,6 +6148,8 @@ class Controller:
                                                             marginal=rstep is None or rstep.get("marginal") is not False)
                         # a failed verdict in force (graded with limits on) only: a stop is at a step that failed its limit
                         failed_any = failed_any or (LM.in_force(verdict) and not verdict["pass"])
+                        if not cut and verdict is None:
+                            ungraded = ungraded or self._ungraded_why(m, results, snap["limits"], snap.get("moreLimits"))
                         with self.lock:
                             extra = {"analyzer": raw.meta["analyzer"]}
                             if job.kind == "sequence":
@@ -6171,9 +6204,9 @@ class Controller:
                         for r in range(len(job.passes)):
                             if r != pi and job.stopped_at.get(r, len(job.recipe["steps"])) > i and not (job.stop_once is not None and i > job.stop_once):
                                 self._refer_step(job, r, i, job.passes[r]["steps"][i], upto=r)
-                    if rstep is not None and rstep["onFail"] == "stop" and failed_any:
+                    if rstep is not None and rstep["onFail"] == "stop" and (failed_any or ungraded):
                         with self.lock:
-                            self._stop_round(job, pi, i, rstep)
+                            self._stop_round(job, pi, i, rstep, why=None if failed_any else ungraded)
                         continue                           # the rest of this round is skipped; the next round still runs
                 except E.MeasureError as e:
                     # A recipe's step that can't run (a level the ceiling doesn't allow, a target out of reach, a setting that
