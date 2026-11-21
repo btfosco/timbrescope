@@ -3413,3 +3413,34 @@ def QA_partly_none(tmp, c, ctl):
     """A plain pass, a fail and no verdict are no partial pass."""
     got = run(tmp, c, ctl, "return [QA.partlyGraded({ pass: true, values: { L: 1, R: 1 } }), QA.partlyGraded({ pass: false, values: { R: 1 }, unsure: { L: 'x' } }), QA.partlyGraded(null)];")
     return got == [None, None, None]
+
+
+def test_the_normalised_views_cursor_names_a_harmonic_left_out_for_hum(app):
+    """gate-b14-n2, sweeps-06-b14-1: a step whose harmonic on a mains multiple is left out of the normalised THD (hum read
+    there) gave a lower figure with nothing said at the point. The cursor names the harmonic left out, in both normalised
+    views; 'Harmonics, normalised' reads the normalised harmonics, not the measured ones; a step with none left out says
+    nothing of it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(tvf={"start": 20.0, "stop": 100.0, "pts": "3", "floor": "Off", "settle": None})
+    c.run("tvf", wait=True)
+    got = c.results("tvf")
+    st = got["results"]["steps"]
+    for ch in "LR":
+        st[0][ch].update(thd=-52.8, thdNorm=-53.0, hNorm=[-53.0, None, None, None], hMains=[3])
+        st[0][ch].pop("thdNormSweep", None)
+        st[1][ch].update(thd=-52.8, thdNorm=-52.8, hNorm=[-53.0, -66.0, None, None])
+        st[1][ch].pop("hMains", None)
+    out = {}
+    for view in ("THD, normalised", "Harmonics, normalised"):
+        c.set(tvf={"show": view})
+        out[view] = run(tmp, c, ctl, "QA.S.results.tvf = " + json.dumps(got) + "; QA.S.server.view.page = 'tvf';"
+                        " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('tvf');"
+                        " var M = QA.graph.model(); return " + json.dumps([s["f"] for s in st[:2]]) + ".map(function (hz) { return M.cursor(M.x.map(hz)).parts"
+                        ".map(function (p) { return p.t; }).join(' | ').replace(/\\u2212/g, '-'); });")
+    t = out["THD, normalised"]
+    assert "L THD -52.8, normalised -53.0 · H3 left out: hum on the mains" in t[0], t
+    assert "left out" not in t[1], t
+    h = out["Harmonics, normalised"]
+    assert "L H2 -53.0, H3 —, H4 —, H5 — · H3 left out: hum on the mains" in h[0], h
+    assert "L H2 -53.0, H3 -66.0" in h[1] and "left out" not in h[1], h

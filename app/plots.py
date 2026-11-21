@@ -375,6 +375,12 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                 # from the harmonics that stand clear for the whole sweep: what Worst THD, normalised reads
                 ax.plot([st["f"] for st in rows], [np.nan if st[c].get("thdNormSweep") is None else st[c]["thdNormSweep"] for st in rows],
                         color=t[c], linestyle="dotted", linewidth=1.2)
+            if view in ("thdnorm", "hnorm"):
+                # a step with a harmonic on a mains multiple where hum was read, left out of the normalised figures: ringed
+                hum = [(st["f"], y) for st, y in zip(rows, ys) if st[c].get("hMains") and y is not None]
+                if hum:
+                    ax.plot([p[0] for p in hum], [p[1] for p in hum], linestyle="none", marker="o", markersize=7, markerfacecolor="none",
+                            markeredgecolor=t[c], markeredgewidth=1.1)
             if view == "thdn" and any(st[c].get("floor") is not None for st in rows):
                 ax.plot([st["f"] for st in rows], [np.nan if st[c].get("floor") is None else st[c]["floor"] for st in rows],
                         color=t["muted"], linestyle="dotted", linewidth=1)
@@ -388,6 +394,9 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                                                            else "THD normalised to the response (solid), as measured (dashed)"),
                                                 "evenodd": "even harmonics (solid) and odd (dashed)",
                                                 "hnorm": "H2 (solid) and H3 (dashed), normalised to the response"}[view]
+        if view in ("thdnorm", "hnorm") and any((st.get(c) or {}).get("hMains") for st in steps for c in "LR"):
+            ax.plot([], [], linestyle="none", marker="o", markersize=7, markerfacecolor="none", markeredgecolor=t["muted"],
+                    label="ringed: a harmonic on the mains left out, hum read there")
         ext = results.get("outside")
         if ext:                                        # no generator: each tone's level against the reference tone, and no phase
             ref = W.hz(float((ext.get("ref") or {}).get("hz") or 1000.0))
