@@ -2981,8 +2981,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                               float(g.get("trigV", 0.0)), g.get("trigCh", "L")),
                       "transfer": transfer_graph(first, f0, fs) if (tone or meta.get("f")) and f0 else None,
                       "envelope": envelope_graph({c: raw.arrays[c][newest] for c in "LR"}, fs, f0),
-                      # short FFTs through the first block; not in live mode, where every block would carry it
-                      "spectrogram": None if meta.get("live") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
+                      # short FFTs through the first block; not for live mode's streaming updates, where every block
+                      # would carry it (a run kept from live has its own)
+                      "spectrogram": None if meta.get("streaming") else block_spectrogram({c: raw.arrays[c][0] for c in "LR"}, fs, win, int(g.get("sgFrame", 2048)))},
             "summary": "No signal found" if no_signal else W.minus("THD+N " + " / ".join(("—" if chans[c]["thdn"] is None else f"{chans[c]['thdn']:.1f}") for c in "LR" if c in shown) + " dB"
                                + (" · gain " + " / ".join(W.fixed(chans[c].get("gain"), 1, signed=True) for c in "LR" if c in shown) + " dB"
                                   if (s.get("session") or {}).get("dut") == "device" and any(chans[c].get("gain") is not None for c in "LR") else "")),

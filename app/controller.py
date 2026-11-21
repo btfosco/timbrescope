@@ -885,8 +885,11 @@ class LiveBench:
         return raw
 
     def analyse(self, settings: dict) -> dict:
-        """As a single run is analysed, the after-run checks included (the load's rating, the inputs' peak)."""
-        return E.ANALYSE[self.meas](self.raw(), settings)
+        """As a single run is analysed, the after-run checks included (the load's rating, the inputs' peak). A streaming
+        update: it skips the block spectrogram, which a kept run (live_keep analyses its own raw) works out."""
+        raw = self.raw()
+        raw.meta["streaming"] = True
+        return E.ANALYSE[self.meas](raw, settings)
 
     def apply(self, old: dict, new: dict) -> Optional[str]:
         """Apply a settings change while live. Returns why live had to stop, if it did."""
@@ -6660,7 +6663,7 @@ class Controller:
                 meas, raw = lv.meas, lv.raw()
                 raw.meta["analyzer"] = self.analyzer_record()
                 snap = copy.deepcopy(self.settings)
-                results = lv.analyse(snap)
+                results = E.ANALYSE[meas](raw, snap)   # as a run: the block spectrogram too (a streaming update skips it)
             elif lv is None and fz is not None:
                 meas, raw = fz["meas"], self._frozen_raw(fz)
                 snap = copy.deepcopy(fz["settings"])

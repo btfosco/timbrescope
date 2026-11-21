@@ -115,3 +115,17 @@ def test_live_settle_changed_while_live_reaches_the_session_at_once(tmp_path):
         c.live_stop()
     finally:
         c.shutdown()
+
+
+def test_a_run_kept_from_live_has_its_block_spectrogram(tmp_path):
+    """time2-23: a kept run of 32768 frames (16 frames of 2048) had no spectrogram, and the view blamed the block size;
+    live's own updates still skip it."""
+    c = make(tmp_path, {"thd": {"fft": 32768, "level": -10.0, "avg": 1, "range": 6, "liveHop": "Every block"}})
+    try:
+        live, kept = live_then_keep(c)
+        assert live["graph"]["spectrogram"] is None
+        sg = kept["results"]["graph"]["spectrogram"]
+        assert sg is not None and sg["rows"] > 2
+        assert c.results("thd")["results"]["graph"]["spectrogram"]["rows"] == sg["rows"]
+    finally:
+        c.shutdown()
