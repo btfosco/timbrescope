@@ -1514,11 +1514,13 @@ class Controller:
             try:
                 r = self.patch_settings(entry["patch"], record=False, limit_as=entry.get("noiseLimitAs"))
             except ApiError as e:
-                said = f"That change can't be {'undone' if back else 'made again'} as things stand: {str(e).rstrip(' .')}."
                 if e.code == "busy":                   # passing: the step stays, to be tried again
-                    raise ApiError(409, "cannot_undo", f"{said} The step is kept: try again when it ends.")
-                src.pop()                              # never to pass: dropped, so the older steps can still be reached
-                raise ApiError(409, "cannot_undo", f"{said} The step was dropped from {'Undo' if back else 'Redo'}.")
+                    then = "The step is kept: try again when it ends."
+                else:                                  # never to pass: dropped, so the older steps can still be reached
+                    src.pop()
+                    then = f"The step was dropped from {'Undo' if back else 'Redo'}."
+                done, why = "undone" if back else "made again", str(e).rstrip(" .")
+                raise ApiError(409, "cannot_undo", f"That change can't be {done} as things stand: {why}. {then}")
             src.pop()
             dst.append(other)
             self._bump()

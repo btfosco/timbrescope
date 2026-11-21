@@ -79,3 +79,14 @@ def test_the_command_line_explains_every_command():
         for act in p._actions:
             if act.dest != "help":
                 assert act.help or act.choices, (name, act.dest)                                    # and every argument says what it is, or lists its choices
+
+
+def test_cannot_undo_is_described_as_it_is_said():
+    """A recipe's run answers Undo with 409 busy (before the stack is looked at), so the guide's cannot_undo sentence
+    names only a measurement and the relock; and the reference's row covers a step kept and a step dropped alike."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import gen_api_reference as G
+    guide = " ".join((ROOT / "docs" / "api.md").read_text(encoding="utf-8").split())
+    said = guide.split("409 `cannot_undo`", 1)[1].split(";", 1)[0]
+    assert "recipe" not in said and "measurement or the relock" in said
+    assert "kept" not in G.errors()["cannot_undo"][1] and "dropped" not in G.errors()["cannot_undo"][1]

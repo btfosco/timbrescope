@@ -544,7 +544,7 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
 
 - Every change to the settings is a step that can be taken back: `POST /api/v1/settings/undo` and `POST /api/v1/settings/redo` (409
   `nothing_to_undo`, `nothing_to_redo`; 409 `cannot_undo` when the step can't be made as things stand: while a
-  measurement, a recipe or the relock runs it is kept, to be tried again when that ends; one that no longer fits the
+  measurement or the relock runs it is kept, to be tried again when that ends; one that no longer fits the
   settings is dropped, so the older steps can still be reached, and the message says which).
   How a graph is looked at (view settings) is not a step; the limits are. Up to sixty steps, per project, for as long
   as the app runs. Each answers `{settings, changes, did: {labels, where, n}, undo, redo}`, and the state carries
