@@ -436,3 +436,62 @@ def test_thd_read_as_under_a_bound_is_under_it_when_harmonics_hide_between_their
             under += 1
             broken += truth > r.thd_bound_db
     assert under > 30 and broken == 0
+
+
+def test_the_tone_gate_holds_its_rate_where_the_floor_models_tail_runs_light():
+    """tones2-13: ratio_gate's lognormal floor under-rates a median's low tail, so a lobe tested at 1e-4 on one Hann
+    spectrum passed noise 1.7 times as often as asked, and the harmonics table (H2 to H20, both channels) showed a
+    noise-made row in about 0.19 % of measurements against ruling 4's 0.1 %. The tone's gate asks TAIL_ALLOWANCE less.
+    Pooled over 500 000 lobes of noise, read as analyse_tone_spectrum reads a harmonic (its lobe over 16 bins' median
+    each side), at the gate a 9-harmonic, 2-channel measurement uses: no more pass than the rate it stands for."""
+    n, lobe = 32768, M._LOBE["hann"]
+    positions = 9 * 2
+    gate = M.harmonic_gate(1, lobe, positions, false=M.FAMILY_FALSE / M.TAIL_ALLOWANCE)
+    rng = np.random.default_rng(41)
+    ks = np.arange(100, n // 2 - 100, 40)
+    span = 16
+    off = np.concatenate([np.arange(-lobe - 1 - span, -lobe - 1), np.arange(lobe + 2, lobe + 2 + span)])
+    tested = passed = 0
+    for _ in range(1250):
+        p = M.spectrum(rng.standard_normal(n), FS, "hann").pwr
+        raw = sum(p[ks + d] for d in range(-lobe, lobe + 1))
+        noise = (2 * lobe + 1) * np.median(p[ks[:, None] + off[None, :]], axis=1) / M._median_factor(1)
+        passed += int(np.sum(raw > gate * noise))
+        tested += len(ks)
+    want = M.FAMILY_FALSE / positions
+    assert tested >= 500000 and passed <= want * tested, (passed, want * tested)
+
+
+def test_clean_tones_show_a_noise_made_thd_or_table_row_in_hardly_any_measurement():
+    """tones2-13: a clean bin-centred 1 kHz tone at 0 dBV over -116.7 dBV of noise, FFT 32768, read as analyse_thd reads
+    it (both channels, the table's count shared): at 1 % a harmonic THD read a figure in 7.8 % of spectra and the table
+    a row in 17.8 %."""
+    import math
+    n = 32768
+    f = centred(1000, n)
+    sig = 10 ** (-116.7 / 20) * math.sqrt((FS / 2) / 19980.0)
+    thd = table = 0
+    for seed in range(400):
+        x = (sine(f, 0.0, n) + np.random.default_rng(1000 + seed).normal(0, sig, n)).astype(np.float32).astype(float)
+        sp = M.spectrum(x, FS, "hann")
+        rh = M.analyse_tone_spectrum(sp, f, 20.0, FS / 2 * 0.999, "none", 20, family=2)
+        r = M.analyse_tone_spectrum(sp, f, 20.0, 20000.0, "none", 10, family=2, tried=rh.harmonics_tried)
+        thd += np.isfinite(r.thd_db) and r.thd_db > -400
+        table += any(np.isfinite(v) for _, v in rh.harmonics_dbc)
+    assert thd <= 2 and table <= 2, (thd, table)
+
+
+def test_a_harmonic_at_minus_100_dbc_still_counts_through_the_family_gate():
+    """tones2-13: the tighter gate costs sensitivity only near the floor: H2 at -100 dBc on a 0 dBV tone over -116.7 dBV
+    of noise at FFT 131072 is still counted."""
+    import math
+    n = 131072
+    f = centred(1000, n)
+    sig = 10 ** (-116.7 / 20) * math.sqrt((FS / 2) / 19980.0)
+    for seed in range(5):
+        x = sine(f, 0.0, n) + sine(2 * f, -100.0, n, 1.1) + np.random.default_rng(seed).normal(0, sig, n)
+        sp = M.spectrum(x, FS, "hann")
+        rh = M.analyse_tone_spectrum(sp, f, 20.0, FS / 2 * 0.999, "none", 20, family=2)
+        r = M.analyse_tone_spectrum(sp, f, 20.0, 20000.0, "none", 10, family=2, tried=rh.harmonics_tried)
+        assert dict(r.harmonics_dbc)[2] == pytest.approx(-100.0, abs=1.0), seed
+

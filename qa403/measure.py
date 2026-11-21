@@ -786,6 +786,9 @@ def leak_misfit(pwr: np.ndarray, leak: np.ndarray, fit_bins: np.ndarray, average
     return float(np.median((pwr[m] - leak[m]) / leak[m]))
 HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
 FAMILY_FALSE = 0.001                   # THD's harmonics: noise alone makes one in no more than this share of measurements
+TAIL_ALLOWANCE = 2.5                   # ratio_gate's lognormal floor under-rates a median's low tail at small rates: on one
+                                       # Hann spectrum a test asked for 1e-4 or 2e-5 let noise through 1.7 to 2 times as
+                                       # often (four averaged: 1.6, 1.7), so a detector held to a rate asks this much less
 
 
 def z_of(p: float) -> float:
@@ -1008,8 +1011,10 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     A harmonic counts where noise alone would stand that far over its floor in no more than FAMILY_FALSE of
     measurements: the rate shared (Bonferroni) over the positions searched for each harmonic, the harmonics sought (at
     least `tried`, where the caller shows more from the same spectrum) and the `family` of spectra the measurement reads
-    together (its channels, a sweep's steps). At 1 % a harmonic, over H2 to H10 and two channels, a clean tone printed
-    a THD from a lone H4 or H5 in 1 run of 5 at FFT 8192, and 7 stepped sweeps of 10 printed one."""
+    together (its channels, a sweep's steps), asked of ratio_gate TAIL_ALLOWANCE times smaller for the tail it
+    under-rates. At 1 % a harmonic, over H2 to H10 and two channels, a clean tone printed a THD from a lone H4 or H5 in
+    1 run of 5 at FFT 8192, and 7 stepped sweeps of 10 printed one; without the allowance the table (H2 to H20) showed a
+    noise-made row in 0.19 % of measurements."""
     window_name = s.window
     lobe = _LOBE[window_name]
     sw = s
@@ -1077,7 +1082,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     wgain = sw.pwr / np.where(s.pwr > 0, s.pwr, 1.0)            # the weighting's gain per bin (1 unweighted)
     hp_w = hp * wgain
     family_size = (1 if exact else 5) * max(len(orders), int(tried or 0), 1) * max(int(family), 1)
-    gate = harmonic_gate(s.averages, lobe, family_size, false=FAMILY_FALSE, window_name=s.window)
+    gate = harmonic_gate(s.averages, lobe, family_size, false=FAMILY_FALSE / TAIL_ALLOWANCE, window_name=s.window)
     # what the leakage model may be out by, as a share of the leakage: its usual error, what it was seen to miss the
     # bins it was fitted to by, or for a tone between bins with too few of those to tell, the whole of it
     model_err = LEAK_MODEL_ERR

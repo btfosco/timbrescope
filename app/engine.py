@@ -689,7 +689,8 @@ def scope_graph(xs: Dict[str, np.ndarray], fs: int, f0: Optional[float], ref: st
 
 
 SPUR_ABOVE_DB = 10.0               # a peak counts as a spur at least this far above the floor around it, and far enough
-SPUR_FALSE = 0.05                  # that noise alone would make one that high only once in 20 spectra (see spurs)
+SPUR_FALSE = 0.0005                # that noise alone would make one that high in one spectrum in 2000: one measurement in 1000
+                                   # over its two channels (see spurs)
 SPUR_COUNT = 10
 SPUR_MAINS_TOP = 50                # mains multiples named up to this one (3 kHz at 60 Hz)
 SPUR_BLOCK = 64                    # the floor: the median of each 64-bin block
@@ -700,9 +701,11 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
     the hum was read: measured where it stands clear, so both tiles name the same lines), a power supply's whine,
     interference. Local maxima well over the floor around them (the mean noise per bin, from the median of their
     64-bin block), from `lo` to 0.45 x the rate, largest first. "Well over": SPUR_ABOVE_DB, or more
-    where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra:
-    about 12.5 dB for one 64k Hann spectrum, 10 dB once a few are averaged (the floor estimate's own scatter is in
-    the quantile: measure.ratio_gate). `other`: the mains as read at the other nominal, where the signal shows its
+    where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra
+    (one measurement in 1000 over its two channels; asked of ratio_gate measure.TAIL_ALLOWANCE times smaller, for
+    the tail it under-rates): about 14.2 dB for one 64k Hann spectrum, 10 dB once a few are
+    averaged (the floor estimate's own scatter is in the quantile: measure.ratio_gate). At 1 in 20 spectra a clean
+    tone listed a spur in 13 % of runs. `other`: the mains as read at the other nominal, where the signal shows its
     lines and none of the project's (the check says so): its multiples are named as mains too, with that nominal, never
     "spur"."""
     amp = sp.amp
@@ -730,7 +733,7 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
     # went unlisted
     corr = sum(M.bin_correlation(sp.window, d) ** 2 for d in range(0, 9)) * 2 - 1
     searched = max(1.0, float(in_range.sum()) / corr)         # every bin in range can throw the peak, not only today's maxima
-    gate = M.ratio_gate(round(SPUR_FALSE / searched, 14), round(M.lobe_dof(sp.window, 1, m_avg), 6),
+    gate = M.ratio_gate(round(SPUR_FALSE / M.TAIL_ALLOWANCE / searched, 14), round(M.lobe_dof(sp.window, 1, m_avg), 6),
                         round(M.noise_rel_sd(sp.window, SPUR_BLOCK, m_avg), 6))
     ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(gate))]
     if f0:
@@ -3058,8 +3061,9 @@ def release_time(x: np.ndarray, fs: int, offset_s: float = 0.0) -> Optional[floa
     return float(offset_s + i * w / fs)
 
 
-HUM_FALSE = 0.01                   # a line counts as hum where noise alone would give one this seldom, per spectrum (the ring's
-                                   # own scatter is in the gate: measure.ratio_gate; checked on noise, 1 in 100 spectra)
+HUM_FALSE = 0.0005                 # a line counts as hum where noise alone would give one this seldom, per spectrum: one
+                                   # measurement in 1000 over its two channels (the ring's own scatter is in the gate:
+                                   # measure.ratio_gate; at 1 in 100 noise alone gave a hum line in 0.3 to 1.25 % of spectra)
 HUM_POSITIONS = 60                 # ... spread over at least this many multiples, so the first three read as the full set would
 RING_OUT_BINS = 24                 # the noise beside a line: from just past its lobe out to this many bins (or 30 Hz) either side
 
@@ -3180,7 +3184,7 @@ def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
         ln = _line_at(sp, h * mains, lobe, mask, half)
         if ln is None:
             continue                                   # the bins too coarse to read a ring beside it
-        gate = M.harmonic_gate(sp.averages, lobe, HUM_POSITIONS * _searched(sp, half), HUM_FALSE, sp.window, ln["ring"])
+        gate = M.harmonic_gate(sp.averages, lobe, HUM_POSITIONS * _searched(sp, half), HUM_FALSE / M.TAIL_ALLOWANCE, sp.window, ln["ring"])
         clear = ln["ratio"] >= gate and ln["dbv"] is not None
         out.append({"hz": h * mains, "dbv": num(ln["dbv"], 2) if clear else None, "above": num(10 * math.log10(max(ln["ratio"], 1e-9)), 2), "clear": clear})
     return out
@@ -3277,7 +3281,7 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
         out["tested"] += 1
         # the gate for this line's own ring (its width sets the floor estimate's scatter), HUM_FALSE spread over the
         # multiples tested
-        gate = M.harmonic_gate(sp.averages, lobe, max(HUM_POSITIONS, len(multiples)) * _searched(sp, half), HUM_FALSE, sp.window, ln["ring"])
+        gate = M.harmonic_gate(sp.averages, lobe, max(HUM_POSITIONS, len(multiples)) * _searched(sp, half), HUM_FALSE / M.TAIL_ALLOWANCE, sp.window, ln["ring"])
         if ln["ratio"] < gate or ln["p"] <= 0:
             continue
         a, b = ln["lobe"]
