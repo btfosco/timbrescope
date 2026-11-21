@@ -4558,3 +4558,17 @@ def test_a_low_tone_on_a_short_fft_runs_and_keeps_its_results_under_a_wide_windo
             assert (c.results("thd")["results"] or {}).get("window") == "Blackman-Harris"
     finally:
         c.shutdown()
+
+
+def test_a_live_analysis_error_with_no_message_names_its_kind(ctl, monkeypatch):
+    """tones2-4: live showed 'analysis failed: ' with nothing after it for an exception with no message."""
+    from app import engine as E
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192}})
+    def boom(raw, s):
+        raise StopIteration()
+    monkeypatch.setitem(E.ANALYSE, "thd", boom)
+    ctl.live_start("thd")
+    assert _until(lambda: ctl.live is not None and ctl.live.error, 10)
+    assert ctl.live.error == "analysis failed: StopIteration"
+    ctl.live_stop()

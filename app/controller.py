@@ -716,7 +716,7 @@ class LiveBench:
                 try:
                     res = self.analyse(self.ctl.settings)
                 except Exception as e:
-                    self.error = f"analysis failed: {e}"
+                    self.error = f"analysis failed: {str(e) or type(e).__name__}"
                     self.ctl._bump()
                     continue
                 self.seq += 1
@@ -7105,7 +7105,7 @@ class Controller:
             self._results[m] = E.ANALYSE[m](raw, self._analysis_settings(m, rid))
         except Exception as e:
             self._results[m] = None
-            self.error = f"Couldn't analyse {rid} again: {e}"
+            self.error = f"Couldn't analyse {rid} again: {str(e) or type(e).__name__}"
 
     def _analysis_settings(self, m: str, rid: str) -> dict:
         """The run's own acquisition settings (its Project page too: the rated output, load and device it was made with,
