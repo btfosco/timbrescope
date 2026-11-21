@@ -14,6 +14,15 @@
     return m(Math.floor(v / st + 0.5) * st, Math.max(0, -e));
   };
 
+  // A pass that covers some channels only (IMD, Crosstalk: a channel whose range straddles the limit isn't graded, the
+  // verdict's unsure): {on: 'R', off: 'L', why: its words}, else null. engine.partly_graded is the same rule: a PASS that
+  // covered only the graded channel read as the run's.
+  QA.partlyGraded = (v) => {
+    if (!v || !v.pass || !v.unsure) return null;
+    const on = ['L', 'R'].filter((c) => c in (v.perChannel || v.values || {})).join(''), off = ['L', 'R'].filter((c) => c in v.unsure);
+    return on && off.length ? { on, off: off.join(''), why: off.map((c) => v.unsure[c]).join(' ') } : null;
+  };
+
   // -- units: the engine returns dBV at the inputs; the window shows dBV, dBu, V or dBr, less any external gain --------------
   QA.unitOff = (S, res, meas) => {
     const eg = isFinite(S.extGain) ? S.extGain : 0;
@@ -122,6 +131,7 @@
     opts = opts || {};
     const v = opts.verdict;
     const failed = v && v.pass === false;
+    const part = QA.partlyGraded(v);          // a pass on some channels only (IMD, Crosstalk): "PASS on R", the why in its title
     tileSeen[topic] = (tileSeen[topic] || 0) + 1;
     const key = tileSeen[topic] > 1 ? topic + '#' + tileSeen[topic] : topic, off = !!tileOff[key];
     if (off && !tileEdit) return '';
@@ -139,7 +149,7 @@
       foot = String(foot).split(' · ').filter((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); return !k || (!clipDashed && k[1].split(', ').some(there)); }).join(' · ');
     }
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
-    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
   };
   // How the reading stands against the analyzer's own (its baseline, kept by Check the analyzer): only where one is kept.
   let ownNow = null;

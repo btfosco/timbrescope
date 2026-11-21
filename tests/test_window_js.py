@@ -3386,3 +3386,30 @@ def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text,
               " var r = QA.S.server.runs.find(function (x) { return x.id === QA.S.results.thd.runId; });"
               " r.flags = [{ level: 'warn', code: 'check', text: " + json.dumps(text) + " }]; return QA.pages.runLine('thd');")
     assert said in ans, ans
+
+
+def test_a_pass_with_a_channel_not_graded_says_which_channel_it_covers(app):
+    """gate-b17-n1: a crosstalk (or IMD) channel whose bound straddles the limit isn't graded (the verdict's unsure); the
+    other passing showed a plain PASS on the tile's chip, the run's card and the recipe step's card, as if it covered the
+    run. Each says the channel it covers, the words for the other in its title, and the tally counts it apart."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(limits={"on": True})
+    rid = c.save_recipe(dict(TWO, steps=[dict(TWO["steps"][0], limit=-20)]))["id"]
+    c.run_recipe(rid, wait=True, timeout=120, show=False)
+    res = c.results("thd")
+    why = "L: the worst crosstalk L→R is only known to be under -124 dB and at least -129.0 dB: whether it is under the -127 dB limit can't be told, so L is not graded."
+    res["verdict"] = dict(res["verdict"], **{"pass": True, "values": {"R": -131.4}, "perChannel": {"R": True}, "unsure": {"L": why}})
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.server.view.page = 'thd'; var st = QA.S.server, k = st.recipeRuns[st.recipeRuns.length - 1];"
+              " k.steps[0].ungraded = { L: " + json.dumps(why) + " }; var card = QA.recipeRunCard(st), line = QA.recipeLine(st);"
+              " return { tiles: QA.tiles('thd'), card: card, line: line };")
+    assert re.search(r'<span class="fv pass" title="[^"]*L is not graded\.">PASS on R</span>', ans["tiles"]), ans["tiles"]
+    assert ">✓ Pass on R, L not graded</span>" in ans["card"] and "L is not graded." in ans["card"]
+    assert ans["line"].endswith("1 passed (1 on one channel only), 0 failed"), ans["line"]
+    assert QA_partly_none(tmp, c, ctl)
+
+
+def QA_partly_none(tmp, c, ctl):
+    """A plain pass, a fail and no verdict are no partial pass."""
+    got = run(tmp, c, ctl, "return [QA.partlyGraded({ pass: true, values: { L: 1, R: 1 } }), QA.partlyGraded({ pass: false, values: { R: 1 }, unsure: { L: 'x' } }), QA.partlyGraded(null)];")
+    return got == [None, None, None]

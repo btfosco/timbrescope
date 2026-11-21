@@ -7206,6 +7206,17 @@ def xtalk_judged(results: dict, c: str, lim: float):
                   + f": whether it is under the {lim:g} dB limit can't be told, so {c} is not graded."), False
 
 
+def partly_graded(v: Optional[dict]) -> Optional[Tuple[str, str]]:
+    """A pass that covers some channels only (IMD, Crosstalk: a channel whose range straddles the limit is not graded,
+    the verdict's unsure): (the channels it covers, "R"; the channels not graded, "L"), else None. A PASS that covers only
+    the graded channel read as the run's, on the tile's chip, the report and a recipe's step alike."""
+    if not v or not v.get("pass") or not v.get("unsure"):
+        return None
+    on = "".join(c for c in "LR" if c in (v.get("perChannel") or v.get("values") or {}))
+    off = "".join(c for c in "LR" if c in v["unsure"])
+    return (on, off) if on and off else None
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -7224,6 +7235,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     unsure: Dict[str, str] = {}                       # IMD, Crosstalk: channels whose range straddles the limit, with the words
     shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
     least: Dict[str, bool] = {}                       # IMD, Crosstalk: channels whose value is a lower bound (imd_at_least, xtalk_judged)
+    upper: Dict[str, bool] = {}                       # Crosstalk: channels whose value is a bound, the worst under it (xtalk_judged)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -7255,6 +7267,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
                 unsure[c] = why
             if at_least:
                 least[c] = True                       # the worst is only known to be at least this (worstAtLeast)
+            elif v is not None and (r.get("worst") is None or r.get("worstIsBound")):
+                upper[c] = True                       # a bound passed: the worst is only known to be under this
         elif meas == "pop":
             v = abs(r["peakV"]) if r.get("peakV") is not None else None
         elif meas == "wf":
@@ -7285,6 +7299,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         out["shown"] = shown                          # where a channel's reading isn't its value, bare
     if least:
         out["lowerBound"] = least                     # where a channel's value is only what its reading is at least
+    if upper:
+        out["upperBound"] = upper                     # where a channel's value is a bound its reading is under ('<')
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
     # averaging, and switching any of them flipped PASS/FAIL with no note
     under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}

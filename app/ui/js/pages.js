@@ -683,7 +683,9 @@
       const pv = pr ? pr.verdict : null;
       const verdict = pr ? (pv && pv.limitsOn !== false && S.limits.on && typeof pv.pass === 'boolean' ? pv.pass : null)
         : (typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null);
-      const vTitle = pr ? 'As the page grades it now' : 'As measured, against the limits then';
+      // a pass on some channels only (IMD, Crosstalk): said, the why in its title where the page's verdict is to hand
+      const part = verdict !== true ? null : pr ? QA.partlyGraded(pv) : r.passOn ? { on: r.passOn, why: 'the other channel not graded' } : null;
+      const vTitle = (pr ? 'As the page grades it now' : 'As measured, against the limits then') + (part ? ' · ' + part.why : '');
       const ovOn = ovs.indexOf(r.id) >= 0;
       const k = ovs.indexOf(r.id);
       const noteOn = QA.S.ui.noteEdit && QA.S.ui.noteEdit.id === r.id;
@@ -693,7 +695,7 @@
       const idLine = r.id + ' · ' + day(r.created) + ' ' + time(r.created) + (r.live ? ' · live' : '') + (r.sequence ? ' · sequence' : '');
       const dutLine = (r.dut === 'device' ? (r.device || 'device') : r.dut === 'jig' ? (r.device || 'part') + ' · jig' : 'loopback') + ' · ' + (r.wiring || '');
       return `<div class="fcard${on && r.meas === page ? ' on' : ''}"${ovOn ? ` style="border-color: var(--ov${(k % 4) + 1})"` : ''}><button type="button" class="fopen" data-act="film-open" data-id="${esc(r.id)}" title="${on ? 'On show' : 'Put this run on show'}"><b>${esc(QA.titles[r.meas])}</b>${r.name ? `<small class="fname" title="${esc(r.name)}">${esc(r.name)}</small>` : ''}<small class="num" title="${esc(idLine)}">${esc(idLine)}</small>${r.importedFrom ? `<small class="num" title="${esc('Imported: ' + r.importedFrom.id + ' of ' + r.importedFrom.project)}">from ${esc(r.importedFrom.project)}</small>` : ''}<small class="num" title="${esc(dutLine)}">${esc(dutLine)}</small><small class="num" style="color: var(--text-2)" title="${esc(sumTitle)}">${esc(summary)}</small></button>${note}`
-        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${vTitle}">PASS</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(r.flags || []).length ? `<span class="fv suspect${r.flags.some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(r.flags.map((f) => f.text).join('\n'))}">Suspect</span>` : ''}<span class="grow"></span>`
+        + `<div class="fbtns">${verdict === true ? `<span class="fv pass" title="${esc(vTitle)}">PASS${part ? ' on ' + part.on : ''}</span>` : verdict === false ? `<span class="fv fail" title="${vTitle}">FAIL</span>` : ''}${(r.flags || []).length ? `<span class="fv suspect${r.flags.some((f) => f.level === 'bad') ? ' bad' : ''}" title="${esc(r.flags.map((f) => f.text).join('\n'))}">Suspect</span>` : ''}<span class="grow"></span>`
         + (r.meas === page ? (on ? '<span class="fbtn on" title="This run is on the graph">Shown</span>' : `<button type="button" class="fbtn${ovOn ? ' on' : ''}" data-act="film-overlay" data-id="${esc(r.id)}" ${canOverlay(r) ? '' : 'disabled'} title="${canOverlay(r) ? (ovOn ? 'Take it off the graph' : 'Draw it on the graph to compare') : 'Overlays show on the spectrum, the response and the sweeps'}">${ovOn ? 'Overlaid' : 'Overlay'}</button>`) : '')
         + `<button type="button" class="fbtn" data-act="note-edit" data-id="${esc(r.id)}" title="${r.note || r.name ? 'Change its name or its note' : 'Name this run, or write a note on it'}">✎</button>`
         + `<button type="button" class="fbtn" data-act="film-delete" data-id="${esc(r.id)}" title="Move it to the trash (it can come back)">✕</button></div></div>`;
@@ -1256,14 +1258,18 @@
     rs.forEach((y) => (y.checks || []).forEach((c) => {
       if (c && (c.level === 'warn' || c.level === 'bad') && c.text && !checks.some((z) => z.level === c.level && z.text === c.text)) checks.push({ level: c.level, text: c.text });
     }));
-    return { pass, marginal: pass === true && vs.some((v) => !!v.marginal), checks,
+    // a pass that covers some channels only (IMD, Crosstalk): the channels not graded, with the words (_step_outcome's ungraded)
+    const ungraded = {};
+    if (pass === true) vs.forEach((v) => Object.keys(v.unsure || {}).forEach((c) => { if (!(c in ungraded)) ungraded[c] = v.unsure[c]; }));
+    return { pass, marginal: pass === true && vs.some((v) => !!v.marginal), checks, ungraded: Object.keys(ungraded).length ? ungraded : null,
              summary: rs.length > 1 ? rs.map((y) => y.summary).filter(Boolean).join('; ') : r ? r.summary || '' : '' };
   };
   // Its verdicts in words, a marginal pass said apart: "2 passed, 1 marginal, 0 failed"; '' with none
   const verdictWords = (steps) => {
     const marginal = steps.filter((x) => x.pass === true && x.marginal).length, passed = steps.filter((x) => x.pass === true).length - marginal;
-    const failed = steps.filter((x) => x.pass === false).length;
-    return passed || failed || marginal ? passed + ' passed, ' + (marginal ? marginal + ' marginal, ' : '') + failed + ' failed' : '';
+    const failed = steps.filter((x) => x.pass === false).length, part = steps.filter((x) => x.pass === true && !x.marginal && x.ungraded).length;
+    // a pass on one channel only (the other not graded: IMD, Crosstalk) is counted apart, as the report's tally does
+    return passed || failed || marginal ? passed + ' passed' + (part ? ' (' + part + ' on one channel only)' : '') + ', ' + (marginal ? marginal + ' marginal, ' : '') + failed + ' failed' : '';
   };
   // A step of the run, whichever it is drawn from: its name and measurement, the load, the result, its outcome, its run
   const shownSteps = (job, kept) => {
@@ -1279,7 +1285,7 @@
       const now = QA.jobActive(job) && job.progress.index === i;
       const failed = !r && job.state === 'failed' && job.progress.index === i;
       return { i, name: x.name, meas: x.meas, load: r && r.load ? r.load : x.load, summary: out.summary, runId: r ? r.runId : null,
-               pass: out.pass, marginal: out.marginal, checks: out.checks, graded: r ? r.graded : undefined, limitsOff: !!(r && r.limitsOff), state: r ? 'done' : failed ? 'failed' : 'not run', now };
+               pass: out.pass, marginal: out.marginal, checks: out.checks, ungraded: out.ungraded, graded: r ? r.graded : undefined, limitsOff: !!(r && r.limitsOff), state: r ? 'done' : failed ? 'failed' : 'not run', now };
     });
   };
   // Its level and round, in words: "round 2 of 3 · at 1 W"
@@ -1403,6 +1409,7 @@
       : x.state === 'not run' || x.state === 'once' ? '<span class="muted">—</span>' : x.state === 'failed' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Couldn’t run</span>'
         : x.state === 'cancelled' ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)">Cancelled</span>'
         : x.pass === true && x.marginal ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)" title="It passed, inside its margin">Marginal</span>'
+        : x.pass === true && x.ungraded ? `<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)" title="${esc(Object.keys(x.ungraded).sort().map((c) => x.ungraded[c]).join(' '))}">✓ Pass on ${['L', 'R'].filter((c) => !(c in x.ungraded)).join('')}, ${Object.keys(x.ungraded).sort().join(' and ')} not graded</span>`
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
           : x.limitsOff && x.graded !== false ? '<span class="muted" title="Show limits was off as the run started, so this step wasn’t graded. Its page grades its run against the limits in force while they are on, as it does any run.">Limits off</span>'
           : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);

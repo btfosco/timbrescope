@@ -5505,7 +5505,7 @@ class Controller:
                     out = self._step_outcome(rows)
                     st.update({"runId": row["runId"], "summary": out["summary"], "pass": out["pass"],
                                "load": row.get("load"), "state": "done", "referred": dict(row["referred"])})
-                    for key in ("marginal", "runs", "checks"):
+                    for key in ("marginal", "runs", "checks", "ungraded"):
                         if out.get(key):
                             st[key] = out[key]
                     st.pop("round", None)
@@ -5561,7 +5561,7 @@ class Controller:
             out = self._step_outcome(rows)
             step = {"name": st["name"], "meas": st["meas"], "runId": (r or {}).get("runId"), "summary": out["summary"],
                     "pass": out["pass"], "graded": st["limit"] is not False, "load": (r or {}).get("load")}
-            for k in ("marginal", "runs", "checks"):
+            for k in ("marginal", "runs", "checks", "ungraded"):
                 if out.get(k):
                     step[k] = out[k]
             if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started
@@ -5621,8 +5621,17 @@ class Controller:
                     item = {"level": c["level"], "text": str(c["text"])}
                     if item not in checks:
                         checks.append(item)
+        # a pass that covers some channels only (IMD, Crosstalk: one whose range straddles the limit isn't graded): the
+        # channels not graded, with the words, so the step's card says it wasn't graded there (it carries on: a bound
+        # that settles nothing is no sign of danger, unlike a clipped input)
+        ungraded: Dict[str, str] = {}
+        if ok is True:
+            for v in vs:
+                for c, why in (v.get("unsure") or {}).items():
+                    ungraded.setdefault(c, str(why))
         return {"pass": ok, "marginal": ok is True and any(v.get("marginal") for v in vs), "summary": summary or None,
-                "runs": [r.get("runId") for r in rows] if len(rows) > 1 else None, "checks": checks}
+                "runs": [r.get("runId") for r in rows] if len(rows) > 1 else None, "checks": checks,
+                "ungraded": ungraded or None}
 
     @staticmethod
     def _step_reason(e: Exception, i: int, name: str) -> str:

@@ -235,6 +235,7 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
     return {"grade": grade_, "byDb": None if by is None else round(by, 2), "metric": verdict.get("metric"),
             "limit": lim, "unit": unit, "values": dict(verdict.get("values") or {}), "shown": dict(verdict.get("shown") or {}), "failed": failed,
             "lowerBound": dict(verdict.get("lowerBound") or {}), "byAtLeast": _by_at_least(verdict),
+            "unsure": dict(verdict.get("unsure") or {}), "upperBound": dict(verdict.get("upperBound") or {}),
             "atLeast": bool(verdict.get("atLeast")), "used": None if used is None else round(used, 3),
             "curveUsed": None if curve_used is None else round(curve_used, 3), "tight": tight, "marginalOff": off,
             "inMargin": [] if off or not passed else inside,
@@ -484,7 +485,9 @@ def _outcome(e: dict) -> str:
         elif "couldn't run" not in note and "couldn’t run" not in note:
             why = "; ".join(f"Step {i + 1}, {x.get('name') or ''}: {W.minus(str(x.get('why') or 'no reason kept')).rstrip('.')}" for i, x in bad)
             note = f"{note} {lead}{why}.".strip()
-    words += f", {e.get('passed', 0)} passed, {e.get('failed', 0)} failed"
+    # a pass on one channel only (the other not graded: a step's ungraded) is no pass of the whole step: counted apart
+    part = sum(1 for x in e.get("steps") or [] if isinstance(x, dict) and x.get("pass") is True and x.get("ungraded"))
+    words += f", {e.get('passed', 0)} passed{f' ({part} on one channel only)' if part else ''}, {e.get('failed', 0)} failed"
     return words + (f". {note}" if note else "")
 
 
@@ -679,6 +682,9 @@ def _cell_grade(g: dict, margin_db: float) -> str:
     own limit's): "FAIL (the limit curve)" for a run whose own limit passed, "FAIL (also Gain)" for one that failed
     both, "MARGINAL (the limit curve, 83 % used)"."""
     word = {"pass": "PASS", "marginal": "MARGINAL", "fail": "FAIL"}[g["grade"]]
+    part = E.partly_graded({"pass": g["grade"] != "fail", "values": g.get("values"), "unsure": g.get("unsure")})
+    if part:                                           # a pass on the graded channel alone (IMD, Crosstalk): never the run's
+        word += f" on {part[0]}, {' and '.join(part[1])} not graded"
     if g["grade"] == "fail" and g.get("failed"):
         own_failed = g.get("byDb") is not None and g["byDb"] < 0
         return f"{word} ({'also ' if own_failed else ''}{', '.join(g['failed'])})"
@@ -1137,6 +1143,10 @@ def _by_at_least(verdict: dict) -> bool:
     worse than the worst figure given (L known at −50 dB, R at least −55 dB: R's may be over L's), and it fails by at
     least that."""
     vals, least = verdict.get("values") or {}, verdict.get("lowerBound") or {}
+    up = verdict.get("upperBound") or {}
+    if vals and up and verdict.get("pass") and not verdict.get("atLeast"):
+        # a crosstalk pass on a bound (the worst under it, upperBound) at the worse channel: it passes by at least that
+        return bool(up.get(max(vals, key=vals.get)))
     if not vals or not least or verdict.get("atLeast") or verdict.get("pass"):
         return False
     return any(least.get(c) for c in vals)
@@ -1178,6 +1188,9 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     """A run graded against its limit, in a line; head: a recipe's step's name, said before its measurement. A pass that
     would have read marginal says why it doesn't (a tight tolerance, a step that grades pass or fail only)."""
     word = {"pass": "PASS", "marginal": "MARGINAL", "fail": "FAIL"}[g["grade"]]
+    part = E.partly_graded({"pass": g["grade"] != "fail", "values": g.get("values"), "unsure": g.get("unsure")})
+    if part:                                           # a pass on the graded channel alone: said so, and why the other isn't
+        word += f" on {part[0]}"
     what = ST.TITLES[g["measurement"]] if head is None else f"{head} ({ST.TITLES[g['measurement']]})"
     if g.get("limit") is None or not g.get("values"):
         own = f"{g['metric']}: {g.get('morePassed', 0)} of {g.get('more', 0)} pass" if g.get("more") else str(g.get("metric") or "")
@@ -1185,7 +1198,10 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     else:
         tol = g["measurement"] in TOLERANCE
         unit = g["unit"]
-        vals = " / ".join(f"{c} {_shown_num(v, unit, tol, (g.get('shown') or {}).get(c), bool((g.get('lowerBound') or {}).get(c))).rsplit(' ', 1)[0]}" for c, v in sorted(g["values"].items()))
+        # a crosstalk bound (upperBound) as the readings give it, '<' in whole dB rounded up: never a bare figure
+        vals = " / ".join(f"{c} " + (f"< {W.fixed(math.ceil(float(v) - 1e-9), 0)}" if (g.get("upperBound") or {}).get(c) else
+                                     _shown_num(v, unit, tol, (g.get('shown') or {}).get(c), bool((g.get('lowerBound') or {}).get(c))).rsplit(' ', 1)[0])
+                          for c, v in sorted(g["values"].items()))
         lim = _limit_num(g["limit"], unit)
         own = f"{g['metric']} {vals} {unit}, limit " + ("±" if tol else "") + lim + (", at least" if g.get("atLeast") else "")
         if g.get("used") is not None and g["grade"] != "fail":
@@ -1220,7 +1236,8 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     ug = g.get("curveUngraded") or []
     skip = f"  (limit curve not graded at {', '.join(W.hz(h) for h in ug)}: no THD+N reading there)" if ug else ""
     return W.minus(f"{g['runId']}  {what}  ·  {own}  ·  {word}{':' if by and not by.startswith(('by', 'passes by')) else ''} "
-                   f"{by}").rstrip() + (f" ({'; '.join(why)})" if why else "") + more + skip
+                   f"{by}").rstrip() + (f" ({'; '.join(why)})" if why else "") + more + skip + W.minus(
+        "".join(f"  ({g['unsure'][c]})" for c in part[1]) if part else "")
 
 
 def _failed_words(what: str, g: dict) -> str:
@@ -1654,7 +1671,9 @@ def _run_pages(book, rec: dict, sec: dict, theme: str, views: List[str], band: O
             place += f", round {int(ref['pass']) + 1}" + (f" of {of}" if of else "") + (f" at {ref['level']}" if ref.get("level") else "")
         sub = f"{ST.TITLES[m]}  ·  {place} ({ref['run']})  ·  " + sub
     if v is not None:
-        sub += "  ·  " + ("PASS" if v["pass"] else "FAIL") + f" ({_verdict_words(m, v, '≤')})"
+        part = E.partly_graded(v)
+        sub += ("  ·  " + ("PASS" if v["pass"] else "FAIL") + (f" on {part[0]}" if part else "") + f" ({_verdict_words(m, v, '≤')})"
+                + W.minus("".join(f"; {v['unsure'][c]}" for c in (part[1] if part else ""))))
     y = _put(fig, LEFT, y, _wrap(sub, width, 9), 9) + _line_h(9) - 0.02
     if rec.get("analysis"):                            # the settings and limits its figures and verdict are of: now, or as measured
         y = _put(fig, LEFT, y, _wrap(rec["analysis"] + ".", width, 8), 8, color="0.3") + _line_h(8) - 0.018
