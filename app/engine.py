@@ -1220,16 +1220,22 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
                 out.append({"level": "warn", "text": f"{which(odd_n, 'third')} the band's top, {W.hz(reach)}: THD counts it there, THD+N leaves it out, "
                                                      "so THD+N there shows even-order distortion only."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
-    no_thd = sum(1 for st in steps if st["f"] < 1000 and any(st.get(c) and (st[c].get("harmonicsUnread") or (
-        st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c])) for c in played))
+    def unread(st, c):
+        return st.get(c) and (st[c].get("harmonicsUnread") or (
+            st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c]))
+    low = [st for st in steps if st["f"] < 1000 and any(unread(st, c) for c in played)]
+    no_thd = len(low)
+    # two causes (as analyse_thd's own check says): H2's lobe overlaps the tone's, and THD+N can't be read either; or
+    # the harmonics' lobes fill the bins between them, and THD+N still reads. THD+N is named only where a step lacks it
+    what = "THD, THD+N or SNR" if any(st[c].get("thdn") is None for st in low for c in played if unread(st, c)) else "THD or SNR"
     if no_thd and level_sweep:
         f = steps[0]["f"]
         out.append({"level": "warn", "text": f"The {W.hz(f)} tone is too few FFT bins up to tell harmonics from it, so "
                                              + ("no step has" if no_thd == len(steps) else f"{no_thd} of the {len(steps)} steps have")
-                                             + " THD, THD+N or SNR: a larger FFT size per step reads them."})
+                                             + f" {what}: a larger FFT size per step reads them."})
     elif no_thd:
         out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too few FFT bins up to tell harmonics from the "
-                                             f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no THD, THD+N or SNR: a larger FFT per step, or "
+                                             f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no {what}: a larger FFT per step, or "
                                              "an adaptive size, fixes that."})
     return out
 

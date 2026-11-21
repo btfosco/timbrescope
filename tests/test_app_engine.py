@@ -1868,3 +1868,20 @@ def test_noise_alone_and_the_noise_share_leave_out_every_harmonic_in_the_band():
         L = E.analyse_thd(raw, cfg(thd={"fft": fft, "harm": harm, "xtalk": "Off"}))["channels"]["L"]
         assert L["snr"] == pytest.approx(116.7, abs=0.5) and L["noiseLevel"] == pytest.approx(-116.7, abs=0.5), harm
         assert L["made"]["share"]["noise"] < 0.02, harm
+
+
+def test_a_sweep_whose_harmonics_are_crowded_keeps_thd_n_and_its_check_doesnt_deny_it(qa):
+    """A tone a few bins up through a wide window: the harmonics' lobes fill the bins between them, so THD and SNR can't
+    be read, but THD+N still is. The sweep's check said 'no step has THD, THD+N or SNR' beside steps that showed a THD+N
+    figure and a summary that quoted the worst. It names THD+N only where a step lacks it."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"})
+    q = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    s = cfg(tvl={"freq": 11 * 48000 / 8192, "from": -30.0, "to": -10.0, "step": 10.0, "floor": "Off", "fft": 8192, "win": "Kaiser 14"})
+    raw, r = run(q, "tvl", s)
+    assert all(st["L"]["thdn"] is not None and st["L"]["thd"] is None and st["L"].get("harmonicsUnread") for st in r["steps"]), r["steps"]
+    said = [c["text"] for c in r["checks"]]
+    assert any("so no step has THD or SNR: a larger FFT size per step reads them." in t for t in said), said
+    assert not any("THD+N or SNR" in t for t in said), said
+    q.close()
