@@ -976,6 +976,7 @@ class Controller:
         self.settings["analyzer"]["demo"] = bool(demo)
         self.session: Optional[Session] = None          # the open project; None: the welcome screen
         self.app_log: List[dict] = []                   # what happens while no project is open
+        self.app_log_count = 0                          # its numbering, which goes on past the 200 entries kept
         self._file_log = None                           # the app's own log on disk, across projects, turned over as it fills
         if store.config_dir is not None:
             import logging
@@ -1980,7 +1981,8 @@ class Controller:
         self._to_file(kind, text, **extra)
         if self.session is not None:
             return self.session.log(kind, text, **extra)
-        entry = dict({"n": len(self.app_log) + 1, "at": _now(), "kind": kind, "text": text}, **extra)
+        self.app_log_count += 1
+        entry = dict({"n": self.app_log_count, "at": _now(), "kind": kind, "text": text}, **extra)
         self.app_log.append(entry)
         del self.app_log[:-200]
         return entry

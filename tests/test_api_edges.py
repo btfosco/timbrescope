@@ -492,3 +492,22 @@ def test_the_ranged_alert_says_what_happened_clears_itself_and_is_documented(app
     assert "`ranged`" in row
     assert "clipped|dropped|glitch|ranged" in next(d for m, p, n, d in __import__("app.server", fromlist=["ROUTES"]).ROUTES
                                                     if p.endswith("/alerts/clear"))
+
+
+# -- api2-18: the app's own log goes on numbering past the 200 entries it keeps ----------------------------------------------
+def test_the_app_log_numbers_go_on_past_the_two_hundred_kept(tmp_path):
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    try:
+        c = Client(srv.url, srv.token)
+        for _ in range(211):                             # no project open: the app's own log
+            ctl._log("app", "an event")
+        ns = [e["n"] for e in c.log()]
+        assert len(ns) == 200 and all(a < b for a, b in zip(ns, ns[1:])), ns[-5:]
+        last = ns[-1]
+        ctl._log("app", "one more")
+        ctl._log("app", "and another")
+        assert [e["text"] for e in c.log(after=last)] == ["one more", "and another"]
+    finally:
+        ctl.shutdown()
+        srv.stop()
