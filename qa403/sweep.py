@@ -353,14 +353,6 @@ def tone_reading(x: np.ndarray, fs: int, f0: float, n: int, averages: int = 1, *
                                  kw.get("max_harmonic"), kw.get("harm_hi"), family=kw.get("family", 1))
 
 
-def step_spectrum(x: np.ndarray, fs: int, n: int, averages: int = 1, window_name: str = "hann") -> Spectrum:
-    """The spectrum tone_reading reads a step from: one block of n frames, or `averages` of them power averaged. Read
-    more than one way (each step gated for itself, then for the whole sweep), it is taken once."""
-    if averages <= 1 or len(x) < 2 * n:
-        return spectrum(x[:n] if n else x, fs, window_name)
-    return average_spectra(np.asarray(x[:n * averages], dtype=float).reshape(averages, n), fs, window_name)
-
-
 def _fundamentals(rec, channels: str) -> List[float]:
     """Each measured input's fundamental, dBV: what settling compares from one acquisition to the next."""
     return [analyse_tone(rec.left if c == "L" else rec.right, rec.fs, rec.tone_hz).fundamental_dbv for c in channels]
