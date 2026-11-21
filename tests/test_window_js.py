@@ -3164,3 +3164,22 @@ def test_npr_a_lone_line_is_called_a_line_in_every_notch_tile(app):
     sweep = dict(got, results=dict(res, mode="Sweep", steps=[dict(step, dbv=-10.0), dict(step, dbv=0.0)]))
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(sweep) + "; return QA.tiles('imd');")))
     assert t.count("a line in a notch") == 4 and "a hum line in a notch" not in t, t[t.find("Worst IMD"):][:400]
+
+
+def test_the_thdn_tile_names_a_notch_widened_past_the_one_stated(app):
+    """Audit tones2-6: a tone between bins read by Window had THD+N's notch widened (±189 Hz at 1 kHz) while nothing
+    beside the figure said so. The tile's foot names the notch where it is wider than stated, and only then."""
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.set(analyzer={"settle": 0.1}, thd={"fft": 8192, "xtalk": "Off"})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    res = thd["results"]
+    assert res["notchNominalHz"] is not None and res["channels"]["L"]["notchHz"] == pytest.approx(res["notchNominalHz"], abs=0.01)
+    wide = json.loads(json.dumps(thd))
+    wide["results"]["channels"]["L"]["notchHz"] = 86.4
+    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; var a = QA.tiles('thd'); QA.S.results.thd = "
+            + json.dumps(wide) + "; return [a, QA.tiles('thd')];")
+    assert "notch ±" not in t[0] and "notch ±86.4 Hz" in t[1]

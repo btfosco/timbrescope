@@ -1072,9 +1072,23 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             hp = s.pwr - leak
             misfit = leak_misfit(s.pwr, leak, fit_bins, s.averages)
             if floor > 0:
-                over = np.flatnonzero(leak > 10 * floor)
-                if len(over):
-                    far = int(np.max(np.abs(over - k0)))
+                # only the run of bins either side of the tone where it does stand that far over (a gap narrower than
+                # the main lobe, a sidelobe's null between bins, Bartlett's every other bin on a bin, doesn't end it):
+                # a stray bin further off (the model's DC bin, where a part-cycle's windowed cosine less its mean isn't
+                # zero) never widens it; that bin once set the notch at the quarter octave for a tone between bins
+                hot = np.flatnonzero(leak > 10 * floor)
+                gap = 2 * lobe + 1
+                up = dn = k0
+                for k in hot[hot > k0]:
+                    if k - up > gap:
+                        break
+                    up = k
+                for k in hot[hot < k0][::-1]:
+                    if dn - k > gap or k < 1:
+                        break
+                    dn = k
+                far = max(up - k0, k0 - dn)
+                if far > 0:
                     half = max(half, min((far + 1) * s.bin_hz, f_fund * (2 ** 0.25 - 1)))
     if not unread:
         # the notch stops short of H2's lobe, whatever the 10 Hz minimum or the leakage asked
