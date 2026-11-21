@@ -2597,6 +2597,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # onto a bin (thd.fit): the analyzer's own at the frequency it played, an outside one at the frequency found in
     # the channel that carries it most
     fit = {"how": "Window", "window": g["win"]}
+    resampled = False                             # the blocks were put on a bin: the leaky windows' Hann reading follows
     between = (not tone) or bool(meta.get("exact"))
     if between and f0 and g.get("fit", "Resample") == "Resample":
         try:
@@ -2612,6 +2613,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                 effective_averages(sps[c], starts, meta.get("block_segments"))
             fit["window"] = g["win"]
             f0 = float(f_t)
+            resampled = True
         except ValueError:
             fit = {"how": "Window", "window": g["win"], "why": "too few cycles in the block to resample"}
     # a typed fundamental with no tone near it: say so, rather than reading noise there as the tone
@@ -2632,7 +2634,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         # synchronous averaging takes real noise out: everything read from the noise comes from a power average of the
         # same blocks instead (THD+N, SNR, noise level and density, spurs, made-of, out-of-band); the tone, its
         # harmonics and their phases keep the time-averaged spectrum
-        if leaky and fit["how"] == "Resample":
+        # (resampled: the test was fit['how'] == 'Resample', a name resampled_reading never gives, so Kaiser 5 / 7 and
+        # Bartlett read the noise from the blocks as they were, the tone between bins: THD+N -116.8 dB for -67.0)
+        if leaky and resampled:
             spn = resampled_reading(list(blocks), fs, f0, refine=False, window="hann",
                                     weights=exp_weights(g, len(blocks)))[0]
             effective_averages(spn, starts, meta.get("block_segments"))

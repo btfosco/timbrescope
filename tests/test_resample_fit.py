@@ -74,3 +74,29 @@ def test_on_a_bin_hann_reads_a_low_tones_harmonics_in_a_short_block_where_kaiser
         assert dict(r.harmonics_dbc)[2] == pytest.approx(-100.0, abs=0.3) and r.thdn_db == pytest.approx(-99.0, abs=1.0)
         k = M.analyse_tone(x, FS, f0, 20.0, 20000.0, "kaiser14", max_harmonic=5)
         assert 2 not in dict(k.harmonics_dbc) or not math.isfinite(dict(k.harmonics_dbc)[2])        # not found through Kaiser 14
+
+
+def test_the_leaky_windows_read_the_noise_from_the_resampled_blocks():
+    """tones2-8: Kaiser 5, Kaiser 7 and Bartlett with a tone between bins and Resample took THD+N, SNR and the noise
+    through Hann from the blocks as they were, not the resampled ones (THD+N -116.8 dB for -67.0, density 372 nV/rtHz)
+    while the result said Resampled. A 1000.3 Hz tone from outside at 0 dBV, sidebands ±120 Hz at -70 dBc each."""
+    fs, n = 48000, 65536
+    rng = np.random.default_rng(9)
+    t = np.arange(n) / fs
+    side = 10 ** (-70 / 20)
+    x = math.sqrt(2) * (np.sin(2 * np.pi * 1000.3 * t + 0.3) + side * np.sin(2 * np.pi * 880.3 * t + 0.9)
+                        + side * np.sin(2 * np.pi * 1120.3 * t + 0.9))
+    noise = 10 ** (-116.7 / 20) * math.sqrt((fs / 2) / 19980.0)
+    L = (x + rng.normal(0, noise, n)).reshape(1, n).astype(np.float32)
+    R = (x + rng.normal(0, noise, n)).reshape(1, n).astype(np.float32)
+    raw = E.Raw("thd", fs, {"L": L, "R": R},
+                {"tone": False, "f": None, "dbv": None, "channels": None, "input_range": 6, "output_range": None,
+                 "overloaded": False, "block_starts": [0], "fft": n, "avg": 1})
+    for win in ("Kaiser 5", "Kaiser 7", "Bartlett"):
+        s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": n, "fund": "Strongest peak",
+                                                       "win": win, "xtalk": "Off"}})
+        r = E.analyse_thd(raw, s)
+        c = r["channels"]["L"]
+        assert r["fit"]["how"] == "Resampled" and c["noiseWindow"] == "Hann", win
+        assert c["thdn"] == pytest.approx(-66.99, abs=0.1), (win, c["thdn"])
+        assert c["density"]["at"]["1000"] is not None and c["density"]["at"]["1000"] < 15.0, (win, c["density"]["at"])
