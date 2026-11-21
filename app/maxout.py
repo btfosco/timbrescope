@@ -158,14 +158,16 @@ def _compressed(st, c: str) -> Optional[float]:
     return v or None
 
 
-def _own_falls(seq: List[dict], gain) -> None:
+def _own_falls(seq: List[dict], gain) -> List[dict]:
     """A run kept before `compressed` was each channel's own holds one figure a step, the larger channel's drop, and read
     as both channels' it charged one channel's fall to the other ('at most 3.14 W, the gain fell 1.3 dB' for a channel
     whose gain read +20.00 dB at every level). Each channel's fall is worked out again from its own gains as kept, in
     the order the levels were played (as acquire did): the steps of `seq` (one search's, in order; dicts with "dbv" and
     "compressed") get {channel: dB} in place of the figure. `gain(step, c)` is the channel's gain there, dB, or None.
-    A step where neither channel's own gains show the fall keeps its figure, for both: nothing kept says whose it was."""
+    A step where neither channel's own gains show the fall keeps its figure, for both: nothing kept says whose it was.
+    Returns the steps it gave {channel: dB} (a run of one figure a step), apart from those the run kept that way."""
     seen: Dict[str, list] = {}
+    made = []
     for st in seq:
         drops = {}
         for c in "LR":
@@ -177,6 +179,8 @@ def _own_falls(seq: List[dict], gain) -> None:
             own = {c: round(d, 3) for c, d in drops.items() if d >= COMPRESS_DB}
             if own:
                 st["compressed"] = own
+                made.append(st)
+    return made
 
 
 def _silent(thdn: Dict[str, Optional[float]], heard: Dict[str, list], lv: float) -> set:
@@ -889,11 +893,15 @@ def _other_first(pt: dict, c: str, levels: List[Tuple[float, Dict[str, float]]],
         f", so IN {c}'s own maximum is more than the figure given, how much more isn't known"
 
 
-def _other_fell(seq: List[dict], c: str) -> Optional[Tuple[str, float, float]]:
+def _other_fell(seq: List[dict], c: str, made: List[dict], went: Optional[float]) -> Optional[Tuple[str, float, float]]:
     """Where, among one search's steps `seq` (dicts with "dbv" and "compressed" as _own_falls left them), the gain fell for
-    the other channel and not for c: (that channel, dBV, dB) at the lowest such level, or None."""
+    the other channel and not for c: (that channel, dBV, dB) at the lowest such level, or None. Only a step _own_falls
+    split (`made`: a run kept with one figure a step, whose fall stopped both searches) and only at c's highest level
+    played (`went`, dBV): a run kept with each channel's own figure let c's search go on alone past the other's fall, and
+    one that did was stopped by something else ('stopped where IN L's gain fell' for an IN R played 12 dB higher)."""
     o = "R" if c == "L" else "L"
-    hit = [st for st in seq if isinstance(st.get("compressed"), dict) and c not in st["compressed"] and st["compressed"].get(o)]
+    hit = [st for st in seq if any(st is m for m in made) and went is not None and st["dbv"] >= went - 1e-9
+           and isinstance(st.get("compressed"), dict) and c not in st["compressed"] and st["compressed"].get(o)]
     if not hit:
         return None
     st = min(hit, key=lambda st: st["dbv"])
@@ -1154,8 +1162,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     def _gain(st, c):
         r = st.get(c)
         return None if not r or r.get("level") is None or st.get("dbv") is None else r["level"] - st["dbv"]
+    made = []                                   # the steps given each channel's own fall (a run kept with one figure a step)
     for k in range(len(freqs)):
-        _own_falls([st for st in steps if st["grp"] == k], _gain)
+        made += _own_falls([st for st in steps if st["grp"] == k], _gain)
     points = []
     for k, f in enumerate(freqs):
         grp = [st for st in steps if st["grp"] == k]
@@ -1174,7 +1183,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                             **why_of(stops[k] if stops and k < len(stops) else None, c,
                                      floor_stops[k] if floor_stops and k < len(floor_stops) else None,
                                      held_past[k] if held_past and k < len(held_past) else None),
-                            other_fell=_other_fell(grp, c) if len(played) == 2 else None)
+                            other_fell=_other_fell(grp, c, made, max((r["gen"] for r in rows), default=None))
+                            if len(played) == 2 else None)
         if len(played) == 2:
             levels = [(st["dbv"], {c: (st[c] or {}).get("level") for c in played}) for st in grp]
             for c in played:
@@ -1215,7 +1225,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         starts: Dict[int, List[int]] = {}            # by burst: where it was found in each channel's recording
         delays: List[float] = []                     # the device's own delay, frames, wherever a burst was found
         kept = [dict(b) for b in meta["bursts"]]     # a run kept before: each channel's own fall from its own levels
-        _own_falls(kept, lambda b, c: None if ((b.get("reads") or {}).get(c) or {}).get("level") is None
+        made_b = _own_falls(kept, lambda b, c: None if ((b.get("reads") or {}).get(c) or {}).get("level") is None
                    else b["reads"][c]["level"] - b["dbv"])
         for i, b in enumerate(kept):
             for c in played:
@@ -1248,7 +1258,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             p = dict(NO_SIGNAL) if c in (meta.get("burst_silent") or []) else \
                 _point(rows[c], key, target_db, load, float(meta.get("top", CEILING_DBV)), limit_why,
                        **why_of(meta.get("burst_stops"), c, meta.get("burst_floor_stops"), meta.get("burst_held_past")),
-                       other_fell=_other_fell(kept, c) if len(played) == 2 else None)
+                       other_fell=_other_fell(kept, c, made_b, max((r["gen"] for r in rows[c]), default=None))
+                       if len(played) == 2 else None)
             if len(played) == 2:
                 _other_first(p, c, [(b["dbv"], {d: (b["reads"].get(d) or {}).get("level") for d in played}) for b in meta["bursts"]],
                              limit_why, E.ext_db(s))
