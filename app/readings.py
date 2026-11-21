@@ -814,7 +814,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             for i, nt in enumerate(((ch.get("L") or ch.get("R") or {}).get("notches")) or []):
                 cells = [(((ch.get(c) or {}).get("notches") or [{}] * 3)[i] or {}) for c in "LR"]
                 hummed = any(x.get("nprAtLeast") for x in cells)
-                rows.append([f"  notch at {_hz(nt['hz'])}" + (" (a hum line in it)" if hummed else "")]
+                # (a line standing on its own, which may not be hum: lineAlone)
+                alone = hummed and all(x.get("lineAlone") for x in cells if x.get("nprAtLeast"))
+                rows.append([f"  notch at {_hz(nt['hz'])}" + ((" (a line in it)" if alone else " (a hum line in it)") if hummed else "")]
                             + [("> " if x.get("nprAtLeast") and x.get("npr") is not None else "") + _fmt(x.get("npr"), 1, "dB") for x in cells])
             # the notches a hum line was taken out of (in them or beside them), read without it
             outs = [[nt for nt in ((ch.get(c) or {}).get("notches") or []) if nt.get("humIn") and not nt.get("nprAtLeast")] for c in "LR"]

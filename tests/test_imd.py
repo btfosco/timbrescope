@@ -1601,14 +1601,14 @@ def test_npr_a_hum_line_that_can_t_be_fitted_makes_the_notch_a_bound():
     r = _npr_run(rate=48000, fft=32768, mains=60.0, hum=[(245.0, 10 ** (-80 / 20))])
     for c in "LR":
         nt = r["channels"][c]["notches"][0]
-        assert nt["hz"] == 250.0 and nt["humIn"] and nt["nprAtLeast"] and nt["humHz"] == 240.0
+        assert nt["hz"] == 250.0 and nt["humIn"] and nt["nprAtLeast"] and nt["humHz"] == pytest.approx(245.0, abs=0.2)
         assert r["channels"][c]["nprAtLeast"] and r["steps"][0][c]["imdAtMost"]          # it is the worst notch
     assert r["summary"].startswith("NPR > ") and " / > " in r["summary"]
     for c in "LR":
-        assert any(ch["level"] == "warn" and c in ch["text"].split(":")[0] and f"the 250 Hz notch holds a hum line near 240 Hz: its NPR is at least "
-                   f"{r['channels'][c]['notches'][0]['npr']:.1f} dB; the hum, not distortion, fills it." in ch["text"] for ch in r["checks"])
+        assert any(ch["level"] == "warn" and c in ch["text"].split(":")[0] and f"the 250 Hz notch holds a line near 245 Hz: its NPR is at least "
+                   f"{r['channels'][c]['notches'][0]['npr']:.1f} dB; that line, not distortion, fills it." in ch["text"] for ch in r["checks"])
     rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
-    assert rows["  notch at 250 Hz (a hum line in it)"][0].startswith("> ")
+    assert rows["  notch at 250 Hz (a line in it)"][0].startswith("> ")
     assert all(v.startswith("> ") for v in rows["NPR, worst notch"])
 
 
@@ -1663,6 +1663,25 @@ def test_an_npr_sweep_s_worst_made_of_bounds_is_graded_only_where_it_settles_the
     rule = lambda hi: [{"meas": "imd", "reading": "Worst IMD", "channel": "LR", "min": None, "max": hi, "margin": 0.0}]
     assert LM.grade_rules("imd", r, rule(-80.0))[0]["state"] == "not read"
     assert LM.grade_rules("imd", r, rule(-40.0))[0]["state"] == "pass"
+
+
+def test_an_npr_sweep_s_best_is_a_bound_where_any_step_is_one():
+    """gate-b13-n2 (gate note 5): a -130 dBV line at 245 Hz on 60 Hz mains fills the 250 Hz notch at -20 and -10 dBV
+    (bounds: IMD at most the figure) but not at 0 dBV, which reads a figure. 'Best IMD' was that figure, though a bound
+    step may lie under it: the best is now at most the least of them, with '<'."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, hum=[(245.0, 10 ** (-130 / 20))])
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": {"std": "NPR", "fft": 32768, "mode": "Sweep", "from": -20.0, "to": 0.0, "step": 10.0},
+                                          "noise": {"mains": 60.0}})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    L = r["channels"]["L"]
+    figs = [st["L"]["imd"] for st in r["steps"] if not st["L"]["imdAtMost"]]
+    assert figs and any(st["L"]["imdAtMost"] for st in r["steps"])
+    assert L["best"] is None and L["bestAtMost"] and L["bestUnder"] <= min(figs)
+    rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
+    assert rows["Best IMD"][0].startswith("< ") and rows["Best IMD"][0].endswith("a hum line in a notch")
 
 
 def test_npr_small_notches_on_a_clean_device_say_no_hum_line_and_no_false_bound():
@@ -1803,9 +1822,37 @@ def test_npr_a_line_left_in_a_notch_off_every_multiple_makes_it_a_bound():
     r = _npr_run(rate=48000, fft=32768, mains=60.0, hum=[(246.0, 10 ** (-80 / 20))])
     for c in "LR":
         nt = r["channels"][c]["notches"][0]
-        assert nt["nprAtLeast"] and nt["humHz"] == pytest.approx(246.0, abs=0.2)
+        assert nt["nprAtLeast"] and nt["humHz"] == pytest.approx(246.0, abs=0.2) and nt["lineAlone"]
     assert r["summary"].startswith("NPR > ")
-    assert any("the 250 Hz notch holds a hum line near 246 Hz" in ch["text"] for ch in r["checks"])
+    # (gate-b13-n2: a line standing alone is called a line, not the hum)
+    assert any("the 250 Hz notch holds a line near 246 Hz" in ch["text"] and "that line, not distortion, fills it" in ch["text"]
+               for ch in r["checks"])
+    assert not any("hum line near 246" in ch["text"] or "the hum, not distortion" in ch["text"] for ch in r["checks"])
+
+
+@pytest.mark.parametrize("hz", [1020.0, 240.0])
+def test_npr_one_device_line_near_the_other_mains_is_no_family(hz):
+    """gate-b13-n2: one -80 dBV line at 1020 Hz (or 240 Hz) with Mains 50 set humOtherMains 60 and the check said the
+    notches hold hum on 60 Hz mains, where docs/api.md asks for its family of lines. One line is no family: nothing names
+    the other mains, and the notch the line fills is a bound with the line named as a line."""
+    r = _npr_run(fft=65536, mains=50.0, hum=[(hz, 1e-4)])
+    for c in "LR":
+        assert r["channels"][c]["humOtherMains"] is None
+        assert not any(nt["humOther"] for nt in r["channels"][c]["notches"])
+    assert not any("Mains setting" in ch["text"] or "hold hum on 60 Hz mains" in ch["text"] for ch in r["checks"])
+    assert any("notch holds a line near" in ch["text"] for ch in r["checks"])
+
+
+def test_npr_a_243_hz_line_on_60_hz_mains_is_taken_out_as_hum():
+    """gate-b13-n2: a -80 dBV line at 243 Hz on 60 Hz mains (48 kHz, 32k) lies within the hum's fundamental search of
+    240 Hz: it is taken out as hum, and the 250 Hz notch reads as clean, unmarked."""
+    clean = _npr_run(fft=32768, mains=60.0)
+    r = _npr_run(fft=32768, mains=60.0, hum=[(243.0, 1e-4)])
+    for c in "LR":
+        nt, cl = r["channels"][c]["notches"][0], clean["channels"][c]["notches"][0]
+        assert nt["hz"] == 250.0 and nt["humIn"] and not nt["nprAtLeast"], nt
+        assert abs(nt["npr"] - cl["npr"]) < 2.5, (nt, cl)
+    assert not any("holds" in ch["text"] for ch in r["checks"])
 
 
 def test_npr_a_notch_wholly_near_mains_multiples_says_hum_can_t_be_told():
