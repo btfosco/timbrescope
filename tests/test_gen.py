@@ -334,6 +334,35 @@ def test_an_output_left_silent_has_no_distortion_snr_or_gain_on_its_input():
     assert rows["THD+N"][2] == "—" and rows["SNR"][2] == "—" and rows["Level"][2] != "—"
 
 
+def test_a_signal_that_is_not_one_steady_tone_gets_no_reading_against_one():
+    """time2-17: through a plain cable a burst read THD+N 199 % and 'two peaks +/-7 uV' (the median cycle, the silence),
+    AM and FM 'hum 50 %' (their sidebands at multiples of 60 Hz), two tones 'THD 91 %' (the second tone, the first's
+    seventh harmonic). Only the level, the wideband reading, the true peak, the crest and the spectrum stand."""
+    qa = bench()
+    for g in ({"signal": "Burst", "on": 10, "period": 200, "down": "Silent", "fft": 32768}, {"signal": "Burst", "on": 10, "period": 200, "down": 20.0, "fft": 32768},
+              {"signal": "AM", "modHz": 100.0, "depth": 50.0}, {"signal": "FM", "modHz": 100.0, "deviation": 100.0},
+              {"signal": "Two tones", "freq": 1000.0, "f2": 7000.0}):
+        raw, r, s = play(qa, **g)
+        assert r["notOneTone"] is True and r["noSignal"] is False, g
+        assert sum("is not one steady tone" in k["text"] or "are not one steady tone" in k["text"] for k in r["checks"]) == 1, g
+        assert not any(k["text"].startswith("No tone stands clear") for k in r["checks"]), g
+        for c in "LR":
+            ch = r["channels"][c]
+            for k in ("thd", "thdn", "snr", "sinad", "enob", "thdBound", "thdnLevel", "made", "noiseLevel", "density", "spurs"):
+                assert ch[k] is None, (g, c, k)
+            assert ch["harmonics"] == [] and not ch.get("noSignal")
+            assert ch["level"] is not None and ch["peakV"] == pytest.approx(0.447, rel=0.02) and ch["crest"] is not None, g
+            if g["signal"] in ("Burst", "AM"):
+                assert ch["peakPos"] is None and ch["peakNeg"] is None and ch["asym"] is None
+        # the report's rows say nothing of hum or distortion
+        assert not any("hum" in str(cell).lower() for row in readings_rows("gen", r) for cell in row[1:]), g
+    raw, r, s = play(qa, signal="Burst", on=10, period=200, down=20.0, fft=32768)
+    assert r["recovery"] is not None                                      # a burst's recovery stands
+    raw, r, s = play(qa, signal="Sine")
+    assert not r.get("notOneTone") and r["channels"]["L"]["thdn"] is not None and r["channels"]["L"]["snr"] is not None
+    assert r["channels"]["L"]["made"] is not None and r["channels"]["L"]["noiseLevel"] is not None and r["channels"]["L"]["density"] is not None
+
+
 def test_noise_names_no_noise_alone_no_density_and_no_strongest_line():
     """time2-18: white noise through a cable read 'noise -28.4 dBV' beside a level of -21.3 and a density, against a
     random bin taken as the tone, and the Level tile named 'the strongest line, 18.38 kHz'. The whole band is the signal."""
