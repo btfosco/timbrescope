@@ -1616,7 +1616,8 @@ below say, measurement by measurement, what is in it and which settings shape it
   reading was made with; a channel with no reading has `—`. A Level & distortion or Noise & hum run whose input clipped
   (`overloaded`) has a first row `The input clipped` saying its readings are the analyzer's, not the device's; its
   distortion, noise and ratio rows are `—`, and its levels, output power, volts, gain and peaks read `more than X` (rounded
-  down: a clipped wave reads low); its `headline` says the same and gives no figure. A reading below the noise is `<` the bound it is under
+  down: a clipped wave reads low); its `headline` says the same and gives no figure, and a Level & distortion run's
+  `summary` (the run list, the log, a recipe's step) reads `The input clipped: no reading of the device's`. A reading below the noise is `<` the bound it is under
   (Intermodulation's IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
   Every reading is at the analyzer's inputs, in the unit its row names. With `units` other than dBV or an `extGain`
   (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row

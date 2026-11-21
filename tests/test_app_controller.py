@@ -4572,3 +4572,28 @@ def test_a_clipped_level_and_distortion_step_hands_no_gain_on(tmp_path):
         c.shutdown()
 
 
+def test_a_clipped_level_and_distortion_run_s_summary_gives_no_figure_of_the_device_s(tmp_path):
+    """gate-b16-n1: the summary of a run whose input clipped ('THD+N −11.4 / −11.4 dB · gain +14.4 dB' for a 20 dB device
+    on the +6 dBV range) gave the analyzer's clipped figures as the device's in the run list, the film strip, the log
+    and a recipe's step. It says the input clipped and gives none; an unclipped run keeps its figures."""
+    from qa403.fake import FakeAnalyzer
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False))
+    try:
+        c.new_project("Clip")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "thd": {"range": 6, "level": -6.0, "fft": 8192, "xtalk": "Off"}})
+        c.connect()
+        confirm(c)
+        finish(c, c.run("thd"))
+        r = c.results("thd")
+        assert r["results"]["overloaded"] is True
+        assert r["results"]["summary"] == c.runs()[-1]["summary"] == "The input clipped: no reading of the device's"
+        assert [e["text"] for e in c.log() if e.get("run") == r["runId"] and e["kind"] == "run"] == [
+            "Level & distortion: The input clipped: no reading of the device's"]
+        c.patch_settings({"thd": {"range": 30}})
+        confirm(c)
+        finish(c, c.run("thd"))
+        r = c.results("thd")
+        assert r["results"]["overloaded"] is False and r["results"]["summary"].startswith("THD+N ")
+    finally:
+        c.shutdown()
