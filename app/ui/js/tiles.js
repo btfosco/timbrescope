@@ -778,6 +778,7 @@
       const C = res ? res.channels : null, pl = played(res), sq = res ? res.shape === 'Square' : S.shape === 'Square';
       const lr = (fn, sub, verdict) => ['L', 'R'].map((c) => {
         const on = C && C[c] && pl.indexOf(c) >= 0;
+        if (on && C[c].noSignal) return row(c, DASH, '', 'no wave came back');
         const p = on ? fn(c) : [DASH, ''];
         return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
       });

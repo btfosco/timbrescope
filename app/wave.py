@@ -45,6 +45,8 @@ RISE_NOISE = 3.0                # ... and only where it is still rising at the n
 FLAT_EXCESS = 2.0               # a triangle's peaks flat for this many % of the period more than the stimulus's
 OVERSHOOT_BUDGET = 0.6          # the input-peak guard allows a square's overshoot of this share of the step over the flat top
 PROBE_FRACTION = 0.25           # with the gain unknown, the level is probed at this fraction of itself on the top range first
+CAME_BACK = 100.0               # the fundamental's bin this many times the noise's power beside it (20 dB) or the channel
+                                # reads no wave: noise alone essentially never passes, and every figure read from it was noise
 
 
 def max_freq(fs: int) -> float:
@@ -77,6 +79,20 @@ def _harmonics(x: np.ndarray, k: int) -> np.ndarray:
     X = np.fft.rfft(x - x.mean())
     hs = np.arange(1, (n // 2) // k + 1)
     return X[hs * k] * 2 / n
+
+
+def _came_back(blocks: np.ndarray, k: int) -> bool:
+    """Whether the wave came back on a channel: its fundamental's bin (k) over CAME_BACK times the noise beside it,
+    each a power averaged over the blocks (the noise: the median bin from k/2 to 3k/2 but the fundamental's own three;
+    the 11 bins above it when k is small)."""
+    p_k, noise = 0.0, 0.0
+    for b in blocks:
+        X = np.abs(np.fft.rfft(np.asarray(b, dtype=float) - float(np.mean(b)))) ** 2
+        j = np.arange(k + 2, k + 13) if k < 6 else np.array([i for i in range(max(2, k // 2), k + k // 2 + 1) if abs(i - k) > 1])
+        j = j[j < len(X)]
+        p_k += float(X[k])
+        noise += float(np.median(X[j])) if j.size else 0.0
+    return p_k > CAME_BACK * noise
 
 
 def _period(A: np.ndarray, points: int = PERIOD_POINTS) -> np.ndarray:
@@ -545,6 +561,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if c not in played:
             chans[c] = None
             continue
+        if not _came_back(raw.arrays[c], k):
+            # nothing came back above the noise: no figure is read from it (noise read a 0.4 µs rise and a 2439 %
+            # overshoot, and failed the limit), its trace isn't drawn, and the verdict leaves it out
+            chans[c] = dict({key: None for key in ref}, gainDb=None, noSignal=True)
+            continue
         A = np.mean([_harmonics(b.astype(float), k) for b in raw.arrays[c]], axis=0)
         y = _period(A, M)
         y = np.roll(y, _roll_to_edge(y, shape))
@@ -571,6 +592,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     checks = []
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
+    for c in played:
+        if (chans.get(c) or {}).get("noSignal"):
+            checks.append({"level": "bad", "text": f"IN {c} reads no {shape.lower()}: nothing came back above the noise. Is it connected?"})
     if shape == "Square":
         # odd harmonics below 1 kHz within a bin of a mains multiple: hum there is reduced by the averaging, not removed
         mains = float((s.get("noise") or {}).get("mains") or 0.0)

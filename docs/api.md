@@ -2097,7 +2097,11 @@ and the corner are then null too), `topRises` (a flat top rising towards the nex
 flat top's sag against half the step, the stimulus's own shape taken off; null when the period is too short for a flat
 top) and `lfCornerHz` (the tilt t inverted, f / π · t / (1 − 0.1 t): π fL / f ≈ tilt, the sag's curve allowed for; null under 0.2 %), `slewVus` (the fastest slope, V/µs: the slew rate when
 it no longer grows with level) with `slewRiseVus` and `slewFallVus`; for a triangle `linearityPct`, `symmetryPct`,
-`flatPct`, `slewVus`. Every period recorded is averaged into one, from the harmonics of the block, so noise and hum not
+`flatPct`, `slewVus`. A channel is read only where the wave came back on it: its fundamental's bin more than 20 dB
+over the median noise bin beside it (from half to one and a half times the fundamental, its own three bins left out),
+powers averaged over the blocks. Otherwise the channel is `{noSignal: true}` with every figure null, its trace isn't
+in `graph`, the verdict leaves it out, the summary gives "—" and a `bad` check says "IN R reads no square: nothing came
+back above the noise. Is it connected?". Every period recorded is averaged into one, from the harmonics of the block, so noise and hum not
 locked to the generator drop out. `graph {T, points, stim, stimScale, L, R, edges {rise, fall: {t0Us, dtUs, stim, L, R}}}`: one
 period at 4096 points and each edge at full resolution, the stimulus there scaled to the output by the first channel's gain at the flat tops (`stimScale`, by which the period's `stim` is drawn too). The highest frequency
 is a twentieth of the rate (a square needs its 9th harmonic). The levels are peak to peak: 2.83 V at most (the 0 dBV

@@ -426,3 +426,43 @@ def test_noise_on_a_flat_top_is_not_read_as_a_rise(monkeypatch):
         tried += -1 in calls
         assert r == line
     assert tried, "no seed tilted the line enough to try a rising fit"
+
+
+def bench(wiring, **kw):
+    """A QA403 on a FakeAnalyzer wired as `wiring`, armed at the ceiling for the default settings' path."""
+    fake = FakeAnalyzer(wiring=wiring, **kw)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    w = ST.wiring(ST.defaults()["path"])
+    qa.arm(ST.CEILING_DBV, output=w["out"])
+    qa.input_wiring = w["in"]
+    return fake, qa
+
+
+@pytest.mark.parametrize("shape", ["Square", "Triangle"])
+def test_an_input_nothing_came_back_on_reads_no_figure(shape):
+    """Inputs not connected, a 1 kHz square read 'rise 0.4 µs', 'overshoot 2439 %' from the noise and failed the limit;
+    a triangle 'linearity error 38 %'. An input the wave didn't come back on reads no figure, a check names it and the
+    verdict leaves it out; a connected one beside it reads as before."""
+    figures = ("vpp", "gainDb", "riseUs", "overshootPct", "ringKhz", "tiltPct") if shape == "Square" else ("vpp", "gainDb", "linearityPct", "symmetryPct", "flatPct")
+    for wiring, gone in (({"IN L": None, "IN R": None}, "LR"), ({"IN L": "OUT L±", "IN R": None}, "R")):
+        s = ST.defaults()
+        s["wave"].update(shape=shape, freq=1000.0, vpp=1.0, fft=32768, avg=2, range="Auto")
+        fake, qa = bench(wiring, seed=3)
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        for c in "LR":
+            ch = r["channels"][c]
+            if c in gone:
+                assert ch["noSignal"] and all(ch[k] is None for k in figures)
+                assert any(k["level"] == "bad" and k["text"].startswith(f"IN {c} reads no {shape.lower()}") for k in r["checks"])
+                assert not any(k["text"].startswith(f"IN {c}: the output was still") for k in r["checks"])
+                assert c not in r["graph"]
+            else:
+                assert not ch.get("noSignal") and ch["vpp"] == pytest.approx(1.0, rel=0.01) and ch["gainDb"] == pytest.approx(0.0, abs=0.05)
+        v = E.verdict("wave", r, {"wave": 10.0})
+        if shape == "Triangle" or gone == "LR":
+            assert v is None
+        else:
+            assert v["pass"] and set(v["values"]) == {"L"}
+        assert "—" in r["summary"]
+
