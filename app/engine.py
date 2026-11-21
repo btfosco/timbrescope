@@ -2821,6 +2821,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "notchHz": num(rn.notch_hz, 3),                 # the half-width of the notch THD+N and SNR were read with
                     "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read
                     "spreadHz": num(r.spread_hz, 3),                # the tone wandered within the block over ±this (None: within the lobe)
+                    "spreadOver": bool(rn.spread_over),             # leakageOver because a spread tone's skirt stood over the noise past the notch's furthest reach
                     "spreadCrowded": bool(r.spread_crowded),        # harmonicsUnread because that spread's harmonics reach halfway to each other
                     "thdTop": thd_top,                              # THD counts H2 to this (0: none)
                     "thdAboveListed": thd_above,                    # dBc: what THD counted above H20 together (None: none clear, or none counted)
@@ -2918,7 +2919,17 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         lk_, res = ch.get("leakageDbc"), [v for v in (ch.get("thdn"), -ch["snr"] if ch.get("snr") is not None else None) if v is not None]
         return lk_ is not None and bool(res) and lk_ > min(res) - 10
     lk = [chans[c]["leakageDbc"] for c in "LR" if _near(chans[c])]
-    over = [c for c in "LR" if chans[c].get("leakageOver")]
+    over = [c for c in "LR" if chans[c].get("leakageOver") and not chans[c].get("spreadOver")]
+    skirt = [c for c in "LR" if chans[c].get("spreadOver")]
+    if skirt:
+        # a wandering tone's skirt through a window whose sidelobes fall slowly: no notch holds it (said with its spread)
+        whose = "" if len(skirt) == 2 else f" on the {'left' if skirt[0] == 'L' else 'right'} input"
+        gone = "THD+N and SNR" if any(chans[c].get("thdn") is None for c in skirt) else "SNR"
+        win_n = chans[skirt[0]].get("noiseWindow") or g["win"]
+        checks.append({"level": "warn", "text": f"The tone wanders within the block, and its skirt through {win_n} past THD+N's notch is more "
+                                                f"than a tenth of what {gone} would read{whose}: no notch holds it, so {gone} read nothing there. "
+                                                + ("A smaller FFT may read them." if win_n in ("Hann", "Blackman-Harris") else
+                                                   "A window whose sidelobes fall faster (Hann, Blackman-Harris) or a smaller FFT may read them.")})
     # what puts a tone between bins onto one, as this run was made: the analyzer's own tone rounded to the FFT, an
     # outside one resampled (Read the tone by is offered only when listening, and not where resampling just failed)
     onto_bin = ["Round to the FFT On"] if tone else ([] if fit.get("why") else ["Read the tone by Resample"])
@@ -2979,7 +2990,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         # once the bins are finer than the wandering: summed wider (measure.analyse_tone_spectrum), and said so
         win_name = chans["L"].get("noiseWindow") or g["win"]
         wide = [chans[c]["notchHz"] for c in "LR" if chans[c].get("spreadHz") and chans[c].get("notchHz") is not None
-                and tone_kw["notch_width"] == "lobe" and chans[c]["notchHz"] > nominal_notch * 1.001]
+                and tone_kw["notch_width"] == "lobe" and chans[c]["notchHz"] > nominal_notch * 1.001
+                and (chans[c].get("thdn") is not None or chans[c].get("snr") is not None)]
         notch_too = (f" THD+N's notch was widened to ±{max(wide):.3g} Hz with it: anything within it isn't in THD+N or SNR."
                      if wide else "")
         checks.append({"level": "warn", "text": f"The tone wanders within the block (wow, drift or modulation): it spreads over "

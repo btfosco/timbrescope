@@ -178,3 +178,30 @@ def test_a_wide_spread_widens_the_notch_and_crowded_harmonics_read_nothing():
     c = M.analyse_tone(x, fs, 200.0, max_harmonic=20)
     assert c.spread_crowded and c.harmonics_unread and math.isnan(c.thd_db) and math.isnan(c.snr_db)
     assert c.thdn_db == pytest.approx(-50.46, abs=0.3)
+
+
+def test_a_wandering_tone_s_skirt_past_the_notch_reads_no_thd_n_or_snr():
+    """The record's 3150 Hz tone with 0.1 % wow, read by Resample through Rectangle or Hamming: its skirt falls so slowly
+    that it stands over the noise a quarter octave away, past the widest notch, and was counted as distortion and noise
+    (THD+N -43.7 dB and SNR 45 dB through Rectangle, -48.9 and 57 through Hamming, for -49.6 and 110.7). They read
+    nothing, with the reason; THD and the harmonics still read, and Hann reads all of them."""
+    fft = 131072
+    t = np.arange(fft) / FS
+    ph = 2 * np.pi * 3150.0 * t + (0.001 * 3150.0 / 0.55) * np.sin(2 * np.pi * 0.55 * t + 0.4)
+    x = 0.5 * math.sqrt(2) * (np.sin(ph) + 10 ** (-50 / 20) * np.sin(2 * ph + 0.5) + 10 ** (-60 / 20) * np.sin(3 * ph + 1.0))
+    rng = np.random.default_rng(21)
+    raw = _listen_raw(x + _noise(rng, fft), x + _noise(rng, fft), fft)
+    for win in ("Rectangle", "Hamming", "Hann"):
+        s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": fft, "fund": "Strongest peak",
+                                                      "xtalk": "Off", "win": win, "fit": "Resample"}})
+        r = E.analyse_thd(raw, s)
+        L = r["channels"]["L"]
+        skirt = [c["text"] for c in r["checks"] if "no notch holds it" in c["text"]]
+        assert L["thd"] == pytest.approx(-49.59, abs=0.5), (win, L["thd"])
+        if win == "Hann":
+            assert L["thdn"] == pytest.approx(-49.59, abs=0.3) and L["snr"] == pytest.approx(110.7, abs=1.5), (win, L["thdn"], L["snr"])
+            assert not L["spreadOver"] and not L["leakageOver"] and not skirt
+        else:
+            assert L["thdn"] is None and L["snr"] is None and L["spreadOver"] and L["leakageOver"], (win, L["thdn"], L["snr"])
+            assert len(skirt) == 1 and win in skirt[0] and "so THD+N and SNR read nothing" in skirt[0], r["checks"]
+            assert not any("notch was widened" in c["text"] or "couldn't be modelled" in c["text"] or "model" in c["text"] for c in r["checks"]), r["checks"]
