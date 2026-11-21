@@ -557,6 +557,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     chans: Dict[str, Optional[dict]] = {}
     graph = {"T": T, "points": PERIOD_POINTS, "stim": [E.num(v, 6) for v in _decimate(stim, PERIOD_POINTS)], "edges": {}}
     windows = {"rise": _edge_window(stim, M // 8, T, rise_s), "fall": _edge_window(stim, M // 8 + M // 2, T, rise_s)}
+    A_stim = _harmonics(raw.arrays["stim"].astype(float), k)
+    own = E.loop_delay(raw) or 0.0
     for c in "LR":
         if c not in played:
             chans[c] = None
@@ -564,13 +566,17 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if not _came_back(raw.arrays[c], k):
             # nothing came back above the noise: no figure is read from it (noise read a 0.4 µs rise and a 2439 %
             # overshoot, and failed the limit), its trace isn't drawn, and the verdict leaves it out
-            chans[c] = dict({key: None for key in ref}, gainDb=None, noSignal=True)
+            chans[c] = dict({key: None for key in ref}, gainDb=None, polarity=None, phaseDeg=None, noSignal=True)
             continue
         A = np.mean([_harmonics(b.astype(float), k) for b in raw.arrays[c]], axis=0)
+        # which way up: the fundamental's phase against the stimulus's, the analyzer's own delay taken off (each
+        # channel's period is lined up on its own rising edge below, which throws that away)
+        phase = (math.degrees(np.angle(A[0] / A_stim[0])) + 360.0 * f * own / fs + 180.0) % 360.0 - 180.0 if abs(A_stim[0]) > 0 and abs(A[0]) > 0 else None
         y = _period(A, M)
         y = np.roll(y, _roll_to_edge(y, shape))
         r = ana(y, T)
         r["gainDb"] = 20 * math.log10(r["vpp"] / ref["vpp"]) if r.get("vpp", 0) > 0 and ref.get("vpp", 0) > 0 else None
+        r["phaseDeg"], r["polarity"] = phase, E.polarity_of(phase)
         if shape == "Square":
             # The device's own tilt: what the stimulus's shape alone reads is taken off; with too short a flat top to
             # tell a sag from the edges, none.
@@ -595,6 +601,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     for c in played:
         if (chans.get(c) or {}).get("noSignal"):
             checks.append({"level": "bad", "text": f"IN {c} reads no {shape.lower()}: nothing came back above the noise. Is it connected?"})
+        elif (chans.get(c) or {}).get("polarity") == "inverted":
+            checks.append({"level": "ok", "text": f"IN {c} is inverted: its output falls where the stimulus rises. Each trace is drawn lined up on "
+                                                  "its own rising edge, so the graph doesn't show it."})
     if shape == "Square":
         # odd harmonics below 1 kHz within a bin of a mains multiple: hum there is reduced by the averaging, not removed
         mains = float((s.get("noise") or {}).get("mains") or 0.0)

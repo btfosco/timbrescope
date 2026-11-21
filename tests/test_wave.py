@@ -453,12 +453,13 @@ def test_an_input_nothing_came_back_on_reads_no_figure(shape):
         for c in "LR":
             ch = r["channels"][c]
             if c in gone:
-                assert ch["noSignal"] and all(ch[k] is None for k in figures)
+                assert ch["noSignal"] and all(ch[k] is None for k in figures) and ch["polarity"] is None
                 assert any(k["level"] == "bad" and k["text"].startswith(f"IN {c} reads no {shape.lower()}") for k in r["checks"])
                 assert not any(k["text"].startswith(f"IN {c}: the output was still") for k in r["checks"])
                 assert c not in r["graph"]
             else:
                 assert not ch.get("noSignal") and ch["vpp"] == pytest.approx(1.0, rel=0.01) and ch["gainDb"] == pytest.approx(0.0, abs=0.05)
+                assert ch["polarity"] == "same"
         v = E.verdict("wave", r, {"wave": 10.0})
         if shape == "Triangle" or gone == "LR":
             assert v is None
@@ -466,3 +467,21 @@ def test_an_input_nothing_came_back_on_reads_no_figure(shape):
             assert v["pass"] and set(v["values"]) == {"L"}
         assert "—" in r["summary"]
 
+
+def test_an_inverting_device_reads_inverted():
+    """Through a device of gain -1 the period graph and every reading were a cable's, the stimulus overlaid in phase:
+    nothing said the output was upside down. The fundamental's phase against the stimulus says so."""
+    from app import readings as RD
+    for invert in (False, True):
+        s = ST.defaults()
+        s["wave"].update(shape="Square", freq=1000.0, vpp=1.0, fft=32768, avg=2, range="Auto")
+        fake, qa = bench({"IN L": "OUT L", "IN R": "OUT R"})
+        if invert:
+            fake.dut_gain = -1.0
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        pol = "inverted" if invert else "same"
+        assert all(r["channels"][c]["polarity"] == pol for c in "LR")
+        said = [k["text"] for k in r["checks"] if "is inverted" in k["text"]]
+        assert len(said) == (2 if invert else 0)
+        assert all("doesn't show it" in t for t in said)
+        assert (["Polarity", "Inverted", "Inverted"] if invert else ["Polarity", "Normal", "Normal"]) in RD.readings_rows("wave", r)

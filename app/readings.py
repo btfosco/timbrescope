@@ -862,6 +862,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             both("  as watts", "watts", "sig", "W")
     elif m == "wave":
         both("Level, peak to peak", "vpp", "sig", "V"); both("Gain", "gainDb", 3, "dB")
+        if any((ch.get(c) or {}).get("polarity") for c in "LR"):
+            # from the fundamental's phase: the graph lines each trace up on its own rising edge and doesn't show it
+            words = {"same": "Normal", "inverted": "Inverted", "unclear": "Unclear"}
+            rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])
         st = r.get("stimulus") or {}
         if r.get("shape") == "Square":
             both("Rise time, 10-90 %", "riseUs", 2, "µs"); both("Fall time", "fallUs", 2, "µs")
