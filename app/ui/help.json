@@ -181,7 +181,7 @@
   "gen_freq": {
    "title": "Frequency",
    "paras": [
-    "The tone’s frequency. 1 kHz is the usual for distortion. THD counts H2 to H10 unless Harmonics counted says otherwise, as far up as the analyzer captures (0.45 × the sample rate: 21.6 kHz at 48 kHz). At 1 kHz that is all nine; a 10 kHz tone has only H2 in reach at 48 kHz, so use 96 or 192 kHz for high tones.",
+    "The tone’s frequency. 1 kHz is the usual for distortion. THD counts H2 to H10 unless Harmonics counted says otherwise, as far up as the analyzer captures (0.45 × the sample rate: 21.6 kHz at 48 kHz). At 1 kHz that is all nine; a 10 kHz tone has only H2 in reach at 48 kHz, so use 96 or 192 kHz for high tones. With Harmonics counted on Band it counts every harmonic below the band’s top, however many: H200 for a 100 Hz tone in the 20 kHz band. The hint under Frequency gives the count for the tone as played.",
     "Away from 1 kHz, 100 Hz and 10 kHz show what a device does at the ends of the band: coupling capacitors and an output transformer in a valve stage, the feedback running out in a solid-state one."
    ]
   },
@@ -1633,7 +1633,7 @@
   "harm_table": {
    "title": "The harmonics table",
    "paras": [
-    "Every harmonic the analyzer captures, up to H20: its frequency, its level against the tone (dBc and %) and in dBV, and its phase, for both channels. Click a column’s heading to sort by it; click again to turn the order round. A dash: under the noise there.",
+    "Every harmonic the analyzer captures, up to H20: its frequency, its level against the tone (dBc and %) and in dBV, and its phase, for both channels. Click a column’s heading to sort by it; click again to turn the order round. A dash: under the noise there. THD can count further than the table lists: with Harmonics counted on Band, every harmonic to the band’s top (H200 for a 100 Hz tone in the 20 kHz band). The table’s head then says how far THD counts and what the harmonics above H20 hold together, or that they are below the noise.",
     "The phase is the harmonic’s against the fundamental’s, taken where the fundamental crosses zero going up (0° means the harmonic crosses zero going up at the same moment). It tells apart distortions that read the same on the spectrum: second harmonic at −90° flattens one half of the wave and sharpens the other, as a single-ended stage does; third harmonic near 0° flattens both peaks (compression, soft clipping), near 180° sharpens them (crossover-like). Two stages whose second harmonics are in opposite phase cancel, which is how some single-ended amplifiers reach low distortion."
    ]
   },

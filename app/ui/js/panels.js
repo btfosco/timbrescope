@@ -307,13 +307,18 @@
     thd(c) {
       const T = S.thd, lv = T.level, lh = c.levelHint(lv);
       const nfft = T.fft, f = T.freq;
-      const fr = T.round === 'On' ? Math.max(1, Math.round(f / (c.rate / nfft))) * c.rate / nfft : f;
-      const hTop = Math.min(23, Math.floor(20000 / fr));
+      const fr = T.round === 'On' ? QA.binCentred(f, c.rate, nfft) : f;      // as acquire plays it: off a short-period bin too
+      // the band's top as the engine reads it (band_of: cut at 0.45 of the rate), and how far THD counts by its rule
+      const bandWant = T.band === 'Custom' ? +T.hi : { '22-22k': 22000, '10-24k': 24000, '20-30k': 30000, '20-80k': 80000 }[T.band] || 20000;
+      const bandTop = Math.min(bandWant, 0.45 * c.rate);
+      const hTop = QA.harmTopOf(T.harm, bandTop, c.rate, fr);
+      const hStop = T.harm === 'Band' ? 'the band’s top (' + QA.hzShort(bandTop) + ')' : 'what the analyzer captures at this rate (' + QA.hzShort(0.45 * c.rate) + ')';
+      const hText = (top) => (top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'nothing: H2 is above ' + hStop);
       const listen = T.wave !== 'Sine';
       const gen = [R.sel('thd', 'wave', 'Signal', [{ v: 'Sine', label: 'Sine' }, { v: 'Off: listen only', label: 'Off: listen only' }], 'gen_signal',
         listen ? 'The outputs stay off: for a device making its own signal, such as a DAC playing a test file.' : 'One pure tone: level, THD, THD+N and SNR. Two tones, multitone and notched noise are under Intermodulation; noise also drives Frequency response.')];
       if (!listen) {
-        gen.push(R.inp('thd', 'freq', 'Frequency', 'Hz', 'gen_freq', (T.round === 'On' ? 'Plays ' + fr.toFixed(fr < 100 ? 3 : 2) + ' Hz, rounded to the ' + QA.kpts(nfft) + ' FFT.' : 'Plays exactly ' + f + ' Hz.') + ' THD counts ' + (hTop >= 2 ? 'H2 to H' + hTop : 'nothing: H2 is above 20 kHz') + '.', hTop < 2 ? 'warn' : ''),
+        gen.push(R.inp('thd', 'freq', 'Frequency', 'Hz', 'gen_freq', (T.round === 'On' ? 'Plays ' + fr.toFixed(fr < 100 ? 3 : 2) + ' Hz, rounded to the ' + QA.kpts(nfft) + ' FFT.' : 'Plays exactly ' + f + ' Hz.') + ' THD counts ' + hText(hTop) + '.', hTop < 2 ? 'warn' : ''),
           R.seg('thd', 'round', 'Round to the FFT', ['On', 'Off'], 'gen_round', T.round === 'On' ? 'A whole number of cycles in the block: no leakage, whatever the window.' : 'Exactly as typed: the window has to hide the leakage, and Rectangle can’t.'),
           ...c.driveRows('thd'));
         if (!QA.drive('thd')) gen.push(R.inp('thd', 'level', 'Level at its input', 'dBV', 'gen_level', lh[0], lh[1], lv > 0, (v) => m(v, 1)));
@@ -323,9 +328,9 @@
       const res = results;
       const f0 = res && res.tone ? res.tone.hz : null;
       const fundHint = fund === 'Generator' ? 'The tone the outputs play' + (f0 ? ', ' + QA.hz(f0) : '') + '.' : fund === 'Strongest peak' ? 'Whatever is largest in the band' + (res ? ': ' + QA.hz(res.fundamentalHz) : '') + '.' : 'Uses ' + QA.hzShort(T.fundHz) + '.';
-      const bandTop = Math.min(23, Math.floor((T.band === 'Custom' ? T.hi : T.band === '22-22k' ? 22000 : T.band === '10-24k' ? 24000 : T.band === '20-30k' ? 30000 : T.band === '20-80k' ? 80000 : 20000) / (f0 || fr || 1000)));
-      const capTop = Math.floor(0.45 * QA.rate() / (f0 || fr || 1000));
-      const harmHint = { Band: 'Every harmonic below the top of the band: H2 to H' + bandTop + ' here.', H5: 'H2 to H' + Math.min(5, capTop) + ', as some datasheets do, wherever they fall.', H10: 'H2 to H' + Math.min(10, capTop) + ', as far as the analyzer captures, whatever the band.' }[T.harm] + ' Noise in a harmonic’s bins isn’t counted.';
+      const topHere = QA.harmTopOf(T.harm, bandTop, c.rate, f0 || fr), hHere = hText(topHere);
+      const harmHint = (T.harm === 'Band' ? 'Every harmonic below the top of the band: ' + hHere + ' here.'
+        : (topHere >= 2 ? hHere : 'To ' + T.harm + ' (here nothing: H2 is above ' + hStop + ')') + (T.harm === 'H5' ? ', as some datasheets do, wherever they fall.' : ', as far as the analyzer captures, whatever the band.')) + ' Noise in a harmonic’s bins isn’t counted.';
       const ex = res && res.channels ? res.channels.L.thdn : null;
       const lvL = res && res.channels ? res.channels.L.level : null;
       const ld = QA.loadOhms();
