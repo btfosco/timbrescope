@@ -1567,7 +1567,7 @@
    "paras": [
     "Live mode reads the analyzer in blocks of the FFT size. A large FFT sees fine detail, but a block takes a long time to fill: 1M points is 22 s at 48 kHz. Faster starts a new block every eighth of a block (or every quarter second, whichever is longer), each over the last whole block: the readings keep the large FFT’s resolution and come eight times as often. Every block waits for each block to fill and doesn’t overlap them.",
     "Overlapping blocks share most of their samples, so averaging them steadies the readings less per block than separate ones would; the averages count blocks either way. Runs aren’t affected.",
-    "Live: settle after a change holds blocks within that time of a change at the outputs as settling (the analyzer’s own 50 ms otherwise), so a device’s latency (DSP, a digital link) or slow settling (valve bias, coupling capacitors) doesn’t enter the restarted average."
+    "Live: settle after a change holds blocks within that time of a change at the outputs as settling (the analyzer’s own 50 ms otherwise), so a device’s latency (DSP, a digital link) or slow settling (valve bias, coupling capacitors) doesn’t enter the restarted average. A new value set while live runs acts from the next change."
    ]
   },
   "glitches": {

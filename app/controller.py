@@ -919,6 +919,10 @@ class LiveBench:
             self.session.set_tone(*tone1)
         if g0["range"] != g1["range"] and g1["range"] != "Auto" and self.session is not None:
             self.session.set_input_range(int(g1["range"]))
+        if g0.get("liveSettle") != g1.get("liveSettle") and self.session is not None:
+            # at once, as the help promises of live's settings (it reached the session only when the session was made);
+            # a session the probe makes later reads the latest settings itself
+            self.session.settle_s = float(g1.get("liveSettle", 0) or 0)
         self.settings = copy.deepcopy(new)
         if self.blocks:
             try:

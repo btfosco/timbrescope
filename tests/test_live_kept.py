@@ -80,3 +80,38 @@ def test_a_run_kept_from_live_with_round_off_is_resampled_as_a_run_is(tmp_path):
         assert not any("device in the loop" in x["text"] for x in k.get("checks", []) + kept.get("flags", []))
     finally:
         c.shutdown()
+
+
+def test_live_settle_changed_while_live_reaches_the_session_at_once(tmp_path):
+    """time2-22: 'Live: settle after a change' set to 2 s while live ran was copied to the session only when the session
+    was made: the first result at a new level came 0.68 s of stream later, not 2 s or more."""
+    c = make(tmp_path, {"thd": {"fft": 8192, "level": -20.0, "avg": 1, "range": 6, "liveHop": "Every block",
+                                "liveSettle": 0}}, realtime=4)
+    try:
+        confirm(c)
+        c.live_start("thd")
+        end = time.monotonic() + 30
+        while c.live_latest(0) is None and time.monotonic() < end:
+            time.sleep(0.01)
+        assert c.patch_settings({"thd": {"liveSettle": 2}}).get("liveStopped") is None
+        assert c.live.session.settle_s == 2.0
+        time.sleep(0.2)
+        before = c.live_latest(0)
+        c.patch_settings({"thd": {"level": -21.0}})
+        seq, new = before["live"]["seq"], None
+        end = time.monotonic() + 40
+        while time.monotonic() < end:
+            x = c.live_latest(seq)
+            if x is None:
+                time.sleep(0.005)
+                continue
+            seq = x["live"]["seq"]
+            if x["tone"] and abs(x["tone"]["dbv"] + 21.0) < 1e-6:
+                new = x
+                break
+        assert new is not None, "no result at the new level"
+        gap = (new["live"]["index"] - before["live"]["index"]) * 8192 / 48000.0
+        assert gap >= 2.0, gap
+        c.live_stop()
+    finally:
+        c.shutdown()

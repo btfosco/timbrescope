@@ -461,7 +461,6 @@ class LiveSession:
         seg = self.stats.segments
         skip = signals.lead_frames(fs) + int(qa.settle_s * fs)   # latency, fade-in, and the inputs settling
         cal_l, cal_r = qa.calibration.adc_db[qa.input_range]
-        settle = int(max(TONE_SETTLE_S, float(getattr(self, "settle_s", 0.0) or 0.0)) * fs)     # the analyzer's own, or longer for the device (E7)
         buf_l, buf_r = np.empty(n_blk, dtype=np.int64), np.empty(n_blk, dtype=np.int64)
         fill = 0
         k_in = 0
@@ -502,6 +501,9 @@ class LiveSession:
                     fill += m
                     pos += m
                     if fill == n_blk:
+                        # the analyzer's own, or longer for the device (E7); read at each block, so a new value set
+                        # while live runs acts from the next change, not from the next segment
+                        settle = int(max(TONE_SETTLE_S, float(getattr(self, "settle_s", 0.0) or 0.0)) * fs)
                         self._emit(buf_l, buf_r, cal_l, cal_r, seg, blk_start, settle)
                         if hop < n_blk:                  # overlapping: keep the newest part, the next block begins there
                             buf_l[:n_blk - hop] = buf_l[hop:]
