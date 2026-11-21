@@ -1657,3 +1657,34 @@ def test_the_sweeps_noise_and_snr_leave_out_every_harmonic_in_the_band():
     for st in r["steps"]:
         assert st["L"]["thd"] is not None and st["L"]["thd"] > -50, st["L"]["thd"]
         assert abs(st["L"]["snr"] - (st["L"]["fundamental"] - st["L"]["floorLevel"])) < 1.0, (st["f"], st["L"]["snr"])
+
+
+def test_the_sweeps_snr_reads_nothing_where_every_harmonic_leaves_the_leakage_no_bins_to_fit():
+    """A clean device (steady noise, no clipping) at a low tone through Kaiser 5, 7 or Bartlett: with every harmonic to
+    the band's top sought, their lobes left the bin-centred tone's leakage model 0 to 3 bins to fit to (leakage_misfit
+    None), it was taken off unfitted and trusted whatever its size, and the SNR read 51 to 65 dB for a true 106, the
+    Noise view's noise rising with the level. An unfitted model is now taken as unchecked: the SNR reads a dash (or
+    the truth), never such a figure."""
+    for win in ("Kaiser 5", "Kaiser 7", "Bartlett"):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_noise=2e-5)
+        q = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=48000)
+        q.connect()
+        q.arm(0.0, output="balanced")
+        s = cfg(tvf={"level": -5.0, "pts": "Custom", "list": "41, 52.7", "settle": None, "range": 24, "fft": 8192, "win": win},
+                analyzer={"rate": 48000})
+        raw, r = run(q, "tvf", s)
+        for st in r["steps"]:
+            x = st["L"]
+            truth = x["fundamental"] - x["floorLevel"]
+            assert x["snr"] is None or abs(x["snr"] - truth) < 3.0, (win, st["f"], x["snr"], truth)
+            assert x["noise"] is None or abs(x["fundamental"] + x["noise"] - x["floorLevel"]) < 3.0, (win, st["f"], x["noise"])
+    # the model itself: fitted to no bins, a bin-centred tone's leakage reads nothing rather than a figure
+    fs, n = 48000, 8192
+    f0 = 9 * fs / n
+    t = np.arange(n) / fs
+    rng = np.random.default_rng(3)
+    x = 1.0 * math.sqrt(2) * np.sin(2 * math.pi * f0 * t + 0.7) + 2e-5 * rng.standard_normal(n)
+    sp = M.spectrum(x, fs, "kaiser5")
+    a = M.analyse_tone_spectrum(sp, f0, 20.0, 20000.0, "none", None, 20000.0)
+    assert a.leakage_misfit is None
+    assert not math.isfinite(a.snr_db) and a.leakage_over, a.snr_db
