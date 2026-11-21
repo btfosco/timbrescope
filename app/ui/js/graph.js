@@ -942,7 +942,7 @@
       if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';
       if (S.show === 'THD, normalised') return c + ' THD ' + dv(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? dv(o.thdNorm, 1) : '—')
         + (o.thdNormSweep !== undefined && (ok(o.thdNormSweep) ? !ok(o.thdNorm) || Math.abs(o.thdNorm - o.thdNormSweep) > 0.05 : ok(o.thdNorm)) ? ', over the whole sweep ' + (ok(o.thdNormSweep) ? dv(o.thdNormSweep, 1) : '—') : '');
-      return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') + (ok(o.h6p) ? ', H6+ ' + dv(o.h6p, 1) : '') + (ok(o.noise) ? ', noise ' + dv(o.noise, 1) : '') : 'no harmonic in the band');
+      return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') + (ok(o.h6p) ? ', H6 to H10 ' + dv(o.h6p, 1) : '') + (ok(o.noise) ? ', noise ' + dv(o.noise, 1) : '') : 'no harmonic in the band');
     };
     M.cursor = (t) => {
       if (!rows.length) return null;

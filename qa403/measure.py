@@ -1053,6 +1053,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     exact = frac == 0.0                           # a bin-centred tone: its harmonics sit exactly on their bins
     half = max(10.0, (lobe + 1) * s.bin_hz)
     leak = misfit = None
+    fitted = 0                                    # how many bins the leakage model was fitted to
     hp = s.pwr                                    # what the harmonics are read from: the spectrum less the tone's leakage
     if frac != 0.0 or window_name not in _COSINE_SUMS:
         # The tone leaks past its lobe: between bins through any window, and on a bin through a window that isn't a
@@ -1067,6 +1068,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             c = int(round(h * f_fund / s.bin_hz))
             fit_bins[max(c - lobe - 2, 0):c + lobe + 3] = False
         leak, frac = _leakage_model(s, k0, frac, lobe, p1, fit_bins)
+        fitted = int(np.count_nonzero(fit_bins))
         floor = float(np.median(s.pwr[band])) / med
         if leak is not None:
             hp = s.pwr - leak
@@ -1088,7 +1090,10 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     model_err = LEAK_MODEL_ERR
     if leak is not None and misfit is not None and abs(misfit) > LEAK_MISFIT:
         model_err = abs(misfit)
-    elif leak is not None and misfit is None and not exact:
+    elif leak is not None and misfit is None and (not exact or fitted < LEAK_FIT_BINS):
+        # and a bin-centred tone's, where its harmonics' lobes left too few bins to fit it to: a 50 Hz tone with every
+        # harmonic to the band's top sought (378 orders, 3 bins left) through Kaiser 5 had its image's phase unfitted,
+        # and the SNR read 51 dB for a true 106
         model_err = 1.0
     harmonics, floors, ph, ph_w, hide = [], [], 0.0, 0.0, 0.0
     for h in orders:
