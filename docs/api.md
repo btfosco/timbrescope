@@ -1604,7 +1604,10 @@ below say, measurement by measurement, what is in it and which settings shape it
   `{measurement, runId, summary, verdict, checks, rows: [[reading, L, R], ...]}`. The quickest way to read a run. A row
   with nothing under R (`""`) holds one figure for the pair of channels or the run, which the report prints across both
   columns: `Channel match, R−L` (R less L), the phase between the channels on its own row, the analyzer's settings a
-  reading was made with; a channel with no reading has `—`. A reading below the noise is `<` the bound it is under
+  reading was made with; a channel with no reading has `—`. A Level & distortion or Noise & hum run whose input clipped
+  (`overloaded`) has a first row `The input clipped` saying its readings are the analyzer's, not the device's; its
+  distortion, noise and ratio rows are `—`, and its levels, output power, volts, gain and peaks read `more than X` (rounded
+  down: a clipped wave reads low); its `headline` says the same and gives no figure. A reading below the noise is `<` the bound it is under
   (Intermodulation's IMD and each order, `d2`, `d3`, `d4`…, under its own; the worst crosstalk with nothing counted).
   Every reading is at the analyzer's inputs, in the unit its row names. With `units` other than dBV or an `extGain`
   (Level & distortion, the generator page, Noise & hum), the level the window's tile shows that way follows its row
@@ -2855,7 +2858,9 @@ average; live mode then keeps 4 N blocks. `averages` in the results stays the nu
 0 dBV (`tvl`; over the whole sweep when no step lies there; set at the output, every step short of one that stopped
 it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
-most as `wf.standard` quotes it (`wf`), none for the others. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
+most as `wf.standard` quotes it (`wf`), none for the others. A Level & distortion or Noise & hum run whose input clipped
+(`overloaded` true) has no verdict (`null`, never a pass, a recipe step on it neither passed nor failed) and no limit on
+its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
 while `limits.on` was false when the run started: it has none), and each carries `limitsOn`: whether `limits.on` was true when it was
 graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
 film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as
