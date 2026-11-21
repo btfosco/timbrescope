@@ -6877,7 +6877,9 @@ class Controller:
                          title=title, stamp=stamp, overlays_out=done)
         ids = [i for i in ov_ids if i != rid]
         laid = [i for i, (_, ok, _w) in zip(ids, done) if ok]   # the name holds the overlays drawn, not those asked for
-        p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(laid) if laid else ''}.png"
+        off = [i for i, (_, ok, _w) in zip(ids, done) if not ok]  # and those left out apart: never the plain export's name
+        p = out / (f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(laid) if laid else ''}"
+                   f"{'_without_' + '_'.join(off) if off else ''}.png")
         p.write_bytes(png)
         answer = {"path": str(p), "bytes": len(png)}
         if ovs:

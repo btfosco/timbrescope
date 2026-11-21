@@ -145,7 +145,9 @@ def test_a_run_mostly_off_the_main_run_s_scales_is_not_said_to_be_laid_on(tmp, m
         assert "falls within this graph's scales" in out["overlays"]["leftOut"][0]["why"]
         stamp = next(t for t in texts["all"] if r2 in t)
         assert f"+ {r1}" not in stamp and f"not laid on: {r1}, only" in stamp.replace("\n", " ") and r1 not in texts["legend"]
+        plain = c.export_png(r2, None, None)["path"]
         assert "_with_" not in Path(out["path"]).name       # the file's name names only the overlays drawn
+        assert Path(out["path"]).name.endswith(f"_without_{r1}.png") and out["path"] != plain   # not the plain export's
         # zoomed out to hold all of it (the window's PNG button sends its zoom): judged against the zoom, so drawn whole
         out = c.export_png(r2, None, None, overlays=[r1], stamp=True, zoom={"y0": -5000.0, "y1": 5000.0})
         assert out["overlays"]["drawn"] == [r1] and not out["overlays"]["leftOut"] and "cut" not in out["overlays"]
