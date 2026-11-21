@@ -3250,6 +3250,14 @@ HUM_TOP_HZ = 3000.0          # mains multiples are looked for up to here (a rect
 HUM_FOLD_POINTS = 480        # points across the two mains cycles of the hum's waveform
 
 
+def _lobe_share(sp: M.Spectrum, k: int, a: int, b: int) -> float:
+    """The share of a line's power that falls in bins a to b-1 round its peak bin k, from the window's own spectrum at
+    the line's offset between the bins (the whole line puts enbw bins' worth over all the bins)."""
+    u = M.tone_offset(sp.amp, k, sp.window)
+    inside = sum(M._kernel(sp.window, j - k - u) ** 2 for j in range(a, b))
+    return min(1.0, max(0.5, inside / M.enbw(sp.window)))
+
+
 def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: Optional[float] = None) -> dict:
     """The part of a band's power that is hum: every multiple of the mains up to 3 kHz whose line stands clear of the
     noise around it, each line's power less the noise under it, weighted as the band is. f0: a tone being measured,
@@ -3293,12 +3301,17 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
         pw = float((sp.pwr[a:b] * g[a:b]).sum()) - float(g[a:b].sum()) * floor_bin     # weighted as the band is
         if pw <= 0:
             continue
-        out["lines"].append({"n": m, "hz": num(f, 2), "dbv": num(ln["dbv"], 2), "above": num(10 * math.log10(ln["ratio"]), 1), "p": ln["p"]})
+        # the line's power outside its lobe, as the window spreads it (the mains is never on a bin: through Hann up to
+        # -33 dB of the line, through Rectangle a sixth of it), so the hum is the whole line and none of it is hiss
+        scale = 1.0 / _lobe_share(sp, ln["k"], a, b)
+        p = ln["p"] * scale
+        pw *= scale
+        out["lines"].append({"n": m, "hz": num(f, 2), "dbv": num(M.dbv(math.sqrt(p)), 2), "above": num(10 * math.log10(ln["ratio"]), 1), "p": p})
         out["power"] += pw
-        out["unweighted"] += ln["p"]
-        out["odd" if m % 2 else "even"] += ln["p"]       # the make-up is judged unweighted (A-weighting hid the mains itself)
+        out["unweighted"] += p
+        out["odd" if m % 2 else "even"] += p             # the make-up is judged unweighted (A-weighting hid the mains itself)
         if m >= 7:
-            out["high"] += ln["p"]
+            out["high"] += p
     out["coarse"] = out["tested"] == 0 and unread > 0    # the bins too coarse to read a ring beside any multiple
     return out
 
@@ -3623,6 +3636,30 @@ def _line_skirts(sp: M.Spectrum, mains: float, f0: Optional[float] = None, top_h
     return mask
 
 
+HISS_MASKED_MAX = 0.5               # the hiss is read where no more than this share of the band's bins lies under a line's skirt
+
+
+def hiss_between(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str) -> Tuple[Optional[float], bool]:
+    """The hiss: the band's power, weighted, with every mains multiple's lobe and skirt (as far as each reaches over the
+    floor, _line_skirts) taken out and the noise floor under them (the blocks' medians around) put in their place. Taken
+    as the band less the hum it left each line's skirt past its lobe in the hiss (6 to 26 dB high through Hann with a
+    strong hum, 31 through Rectangle). (power V^2 or None, covered): None and True where the skirts cover over
+    HISS_MASKED_MAX of the band, so there is too little floor left to read it."""
+    g = M.weighting_gain(wt, sp.f)
+    band = (sp.f >= lo) & (sp.f <= hi)
+    if not band.any():
+        return None, False
+    mask = _line_skirts(sp, mains, None, HUM_TOP_HZ) if mains else np.zeros(len(sp.f), dtype=bool)
+    under = band & mask
+    if under.sum() > HISS_MASKED_MAX * band.sum():
+        return None, True
+    floor = _block_floor(sp, mask)
+    if floor is None:
+        return None, True
+    clear = band & ~mask
+    return float((sp.pwr * g)[clear].sum() + (floor * g)[under].sum()), False
+
+
 def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[float] = None, f0: Optional[float] = None,
                   other: Optional[float] = None) -> dict:
     """The noise's spectral density, nV/sqrt(Hz), at 100 Hz, 1 kHz and 10 kHz: the median bin over a third of an octave
@@ -3748,7 +3785,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
         hs = hum_split(sp, mains_here, lo, hi, wt)
         hums[c] = hs
         total = 10 ** (rms / 10)
-        hiss = max(total - hs["power"], total * 1e-6)
+        hiss, covered = hiss_between(sp, mains_here, lo, hi, wt) if not hs.get("coarse") else (total, False)
         dets = noise_detected(blocks, fs, lo, hi, wt, g.get("detector", "RMS"), starts, segments)
         det = dets.get(g.get("qpRead", "Mean") if g.get("detector") == "Quasi-peak" else "Mean")
         read = det if det is not None else rms             # the figure the SNRs are taken from: the chosen meter's
@@ -3763,7 +3800,9 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                               "noHum": num(_band_rms(sp, 400.0, min(20000.0, fs / 2), "none"), 2),
                               "wide": num(_band_rms(sp, 10.0, wide_hi, "none"), 2)},
                     # hum: every multiple of the mains that stands clear, together; hiss: the rest of the band
-                    "hum": num(M.db_power(hs["power"]), 2) if hs["power"] > 0 else None, "hiss": num(M.db_power(hiss), 2),
+                    "hum": num(M.db_power(hs["power"]), 2) if hs["power"] > 0 else None, "hiss": num(M.db_power(hiss), 2) if hiss else None,
+                    # why the hiss is a dash: the hum's skirts through this window cover the band
+                    "hissCovered": bool(covered),
                     "humShare": num(hs["power"] / total, 4) if total > 0 else None, "humLines": hs["lines"],
                     # a kind only where hum is a real share of the band, or a line stands well clear: a hair of hum on hiss says nothing
                     "humKind": hum_kind(hs) if (total > 0 and hs["power"] / total >= 0.1) or any(l["above"] >= 15 for l in hs["lines"]) else None,

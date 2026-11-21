@@ -367,6 +367,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 rows.append([label] + [_fmt(((ch.get(c) or {}).get("bands") or {}).get(key), 1, "dBV") for c in "LR"])
         if any("hiss" in (ch.get(c) or {}) for c in "LR"):
             both("Hum (the mains and its multiples)", "hum", 1, "dBV"); both("Hiss (the rest)", "hiss", 1, "dBV")
+            if any((ch.get(c) or {}).get("hissCovered") for c in "LR"):
+                # a dash, and why: the hum lines' skirts through this window leave too little floor in the band
+                rows[-1] = rows[-1][:1] + [("— (the hum’s skirts through this window cover the band: a window with lower sidelobes reads it)"
+                                            if (ch.get(c) or {}).get("hissCovered") else cell) for c, cell in zip("LR", rows[-1][1:])]
             rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])
             rows.append(["Hum, peak to peak (unweighted, 10 Hz – 3 kHz)"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
             rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name")
