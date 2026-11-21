@@ -3245,6 +3245,9 @@ def test_under_band_a_low_tone_s_count_is_the_engine_s_and_the_table_says_what_l
         head = re.sub(r"<[^>]+>", " ", out["table"].split("</div>")[0]).replace("−", "-")
         assert "THD counts to H200" in head and "H21 and up" in head
         assert re.search(r"L -(39\.[89]|40\.[012]) dBc together", head), head
+    finally:
+        ctl.shutdown()
+        srv.stop()
 
 
 def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_the_device_s(tmp_path):
