@@ -418,10 +418,10 @@ def test_other_peaks_name_hum_and_a_whine_and_leave_noise_alone():
     clean = 0.3 * np.sin(2 * np.pi * f0 * t) + 0.003 * np.sin(2 * np.pi * 2 * f0 * t)   # a tone and its H2
     hum = 2e-5 * np.sin(2 * np.pi * 60 * t) + 6e-6 * np.sin(2 * np.pi * 180 * t) + 3e-6 * np.sin(2 * np.pi * 15625 * t)
     false = []
-    for seed in range(40):                                             # noise alone: one false spur in 20 spectra by design
+    for seed in range(40):                                             # noise alone: one false spur in 2000 spectra by design
         x = clean + sigma * np.random.default_rng(seed).standard_normal(n)
         false += E.spurs(M.spectrum(x, fs), f0, 60.0)
-    assert len(false) <= 6 and all(p["above"] < 14.5 for p in false)      # noise's own luck (2 expected in 40), never a strong line
+    assert not false, [(p["hz"], p["above"]) for p in false]            # seeded; 0.02 expected in 40 (at 1 in 20, 2)
     x = clean + hum + sigma * rng.standard_normal(n)
     found = E.spurs(M.spectrum(x, fs), f0, 60.0)
     assert [p["what"] for p in found] == ["mains × 1", "mains × 3", "spur"]
