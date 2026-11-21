@@ -371,6 +371,10 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             if dash:
                 yd = [val(st, dash) for st in rows]
                 ax.plot([st["f"] for st in rows], [np.nan if v is None else v for v in yd], color=t[c], linestyle="dashed", linewidth=1)
+            if view == "thdnorm" and any("thdNormSweep" in st[c] for st in rows):
+                # from the harmonics that stand clear for the whole sweep: what Worst THD, normalised reads
+                ax.plot([st["f"] for st in rows], [np.nan if st[c].get("thdNormSweep") is None else st[c]["thdNormSweep"] for st in rows],
+                        color=t[c], linestyle="dotted", linewidth=1.2)
             if view == "thdn" and any(st[c].get("floor") is not None for st in rows):
                 ax.plot([st["f"] for st in rows], [np.nan if st[c].get("floor") is None else st[c]["floor"] for st in rows],
                         color=t["muted"], linestyle="dotted", linewidth=1)
@@ -380,7 +384,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid), THD (dashed)" + (", noise floor (dotted)" if results.get("floors") else ""), "level": "level", "gain": "gain",
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)",
-                                                "thdnorm": "THD normalised to the response (solid), as measured (dashed)",
+                                                "thdnorm": ("THD normalised (solid), whole sweep (dotted), as measured (dashed)" if any("thdNormSweep" in (st[c] or {}) for st in steps for c in "LR")
+                                                           else "THD normalised to the response (solid), as measured (dashed)"),
                                                 "evenodd": "even harmonics (solid) and odd (dashed)",
                                                 "hnorm": "H2 (solid) and H3 (dashed), normalised to the response"}[view]
         ext = results.get("outside")

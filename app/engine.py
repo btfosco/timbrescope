@@ -6059,10 +6059,12 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                 sure = (M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard) * len(raw.meta["steps"]))
                         if kind == "tvf" else None)
             else:
-                r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
-                                    max_harmonic=10, family=len(heard))
-                sure = (SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
-                                        max_harmonic=10, family=len(heard) * len(raw.meta["steps"])) if kind == "tvf" else None)
+                # one spectrum (as SW.tone_reading takes it), read with each step gated for its channels and, for the
+                # sweep's worst-of readings, gated for the whole sweep
+                sp_s = SW.step_spectrum(x, fs, nk, int(st.get("avg") or 1), win)
+                r = M.analyse_tone_spectrum(sp_s, st["f"], lo, hi, wt, 10, family=len(heard))
+                sure = (M.analyse_tone_spectrum(sp_s, st["f"], lo, hi, wt, 10, family=len(heard) * len(raw.meta["steps"]))
+                        if kind == "tvf" else None)
             ph = None if raw.meta.get("outside") else phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
@@ -6224,17 +6226,25 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         key = "_thdNormSure" if any("_thdNormSure" in st[c] for st in sound) else "thdNorm"
         norm = [st for st in sound if st[c].get(key) is not None]
         wn = max(norm, key=lambda st: st[c][key]) if norm else None
+        # the graph's steps are each gated alone, and can stand over the reading (or show a point where it is a dash):
+        # the highest of them is given beside it, with its step, where it does
+        alone = [st for st in sound if st[c].get("thdNorm") is not None] if key == "_thdNormSure" else []
+        wa = max(alone, key=lambda st: st[c]["thdNorm"]) if alone else None
+        if wa is not None and wn is not None and wa[c]["thdNorm"] <= wn[c][key] + 0.05:
+            wa = None
         left_out = rows[0][c].get("hMains")       # the first step's harmonics on the mains: its hum, not distortion
         chans[c] = {"worstThdn": worst[c]["thdn"], "worstAt": worst["f"], "bestThdn": best[c]["thdn"], "bestAt": best["f"],
                     "worstThdNorm": wn[c][key] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
+                    "worstThdNormStep": wa[c]["thdNorm"] if wa else None, "worstThdNormStepAt": wa["f"] if wa else None,
                     "gainMin": num(min(gains)), "gainMax": num(max(gains)), "phaseFirst": rows[0][c]["phase"],
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": _thd_without(rows[0][c]) if left_out else rows[0][c]["thd"],
                     "thdFirstLeftOut": list(left_out) if left_out else None, "bestBlind": bool(read) and not seen}
-    for st in steps:                             # the sweep-wide harmonics served the summaries only
+    for st in steps:                             # the sweep-wide harmonics served the summaries; their THD stays for the graph
         for c in "LR":
             if st.get(c):
                 st[c].pop("_sure", None)
-                st[c].pop("_thdNormSure", None)
+                if "_thdNormSure" in st[c]:
+                    st[c]["thdNormSweep"] = st[c].pop("_thdNormSure")
     worst = [chans[c]["worstThdn"] for c in played if chans.get(c) and chans[c]["worstThdn"] is not None]
     cal_used = cal if (cal and not outside) else None
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,

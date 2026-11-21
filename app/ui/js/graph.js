@@ -837,7 +837,11 @@
     'Harmonics, normalised': { key: (r, c) => (r[c].hNorm ? r[c].hNorm[0] : null), unit: 'dBc', min: 20, title: 'Harmonics, normalised to the response', hint: 'dB against the tone, each corrected for the device’s gain at its own frequency',
       more: [{ key: (r, c) => (r[c].hNorm ? r[c].hNorm[1] : null), dash: [5, 4], width: 1.4 }, { key: (r, c) => (r[c].hNorm ? r[c].hNorm[2] : null), dash: [2, 3], width: 1.2 }, { key: (r, c) => (r[c].hNorm ? r[c].hNorm[3] : null), dash: [2, 3], width: 1, alpha: 0.5 }],
       chip: 'Solid H2 · dashed H3 · dotted H4, faint H5 · harmonics above the sweep’s top can’t be corrected and are left out' },
-    'THD, normalised': { key: (r, c) => r[c].thdNorm, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD, normalised to the response', hint: 'dB against the tone', chip: 'Solid: THD with each harmonic corrected for the device’s gain at its frequency · dashed: THD as measured' },
+    // dotted: the same from the harmonics that stand clear for the whole sweep (thdNormSweep), what Worst THD, normalised reads,
+    // so a step's harmonic that clears its own gate but not the sweep's is seen as the gap between the two
+    'THD, normalised': { key: (r, c) => r[c].thdNorm, dash: (r, c) => r[c].thd, unit: 'dB', min: 20, title: 'THD, normalised to the response', hint: 'dB against the tone',
+      more: [{ key: (r, c) => (r[c].thdNormSweep === undefined ? null : r[c].thdNormSweep), dash: [1, 3], width: 1.4, alpha: 0.8 }],
+      chip: 'Solid: THD with each harmonic corrected for the device’s gain at its frequency, each step gated alone · dashed: THD as measured · dotted: from the harmonics that stand clear for the whole sweep, what Worst THD, normalised reads' },
   };
 
   function steppedModel(page, res, S, ovs) {
@@ -936,7 +940,8 @@
       if (S.show === 'Gain') return c + ' ' + sg(o.gain, 4) + ' dB';
       if (S.show === 'Phase') return c + ' ' + sg(o.phase, 3) + '°';
       if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';
-      if (S.show === 'THD, normalised') return c + ' THD ' + dv(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? dv(o.thdNorm, 1) : '—');
+      if (S.show === 'THD, normalised') return c + ' THD ' + dv(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? dv(o.thdNorm, 1) : '—')
+        + (o.thdNormSweep !== undefined && (ok(o.thdNormSweep) ? !ok(o.thdNorm) || Math.abs(o.thdNorm - o.thdNormSweep) > 0.05 : ok(o.thdNorm)) ? ', over the whole sweep ' + (ok(o.thdNormSweep) ? dv(o.thdNormSweep, 1) : '—') : '');
       return c + ' ' + (o.h && o.h.length ? o.h.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') + (ok(o.h6p) ? ', H6+ ' + dv(o.h6p, 1) : '') + (ok(o.noise) ? ', noise ' + dv(o.noise, 1) : '') : 'no harmonic in the band');
     };
     M.cursor = (t) => {
