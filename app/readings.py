@@ -780,11 +780,11 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if not v:
                 return "—"
             # a reading to the places it carries (whole dB near its floor); every bound in whole dB, rounded up
-            if v.get("db") is not None and v.get("nearFloor"):
-                # the largest of readings near their floor: a bound at its upper edge (xtalk.analyse), no one tone
-                k = v.get("counted") or 1
-                return ("< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (near the floor: "
-                        + (f"the largest of {k} readings, each" if k > 1 else "one reading,") + " within about ±2 dB)")
+            if v.get("db") is not None and (v.get("noneClear") or v.get("nearFloor")):
+                # the largest of readings none of which stands clear of the rest: a bound at its upper edge
+                # (xtalk.analyse), no one tone
+                from . import xtalk as XT
+                return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (" + XT.none_clear_words(v) + ")"
             if v.get("db") is not None and v.get("bound"):
                 return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (a bound: nothing counted stands over it)"
             if v.get("db") is not None:
@@ -801,11 +801,12 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             rows.append([label + ", L→R / R→L", x("LR", key), x("RL", key)])
         def worst_at(d):
             w = (D.get(d) or {}).get("worst") or {}
-            # near the floor the largest reading's tone is only where the noise added: no one tone is named
-            return None if w.get("nearFloor") else w.get("hz")
+            # where no one reading stands clear, the largest reading's tone is only where the noise added: none is named
+            return None if (w.get("noneClear") or w.get("nearFloor")) else w.get("hz")
         for c, d in (("L", "LR"), ("R", "RL")):
             _keep(rows, "  worst at", c, worst_at(d))
         rows.append(["  worst at"] + [("near the floor, no one tone" if ((D.get(d) or {}).get("worst") or {}).get("nearFloor")
+                                       else "no one tone stands clear" if ((D.get(d) or {}).get("worst") or {}).get("noneClear")
                                        else _cell(worst_at(d), 0, "Hz")) for d in ("LR", "RL")])
     elif m == "imd":
         def worst_imd():

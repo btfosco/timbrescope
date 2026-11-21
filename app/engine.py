@@ -7139,6 +7139,30 @@ def imd_shown(results: dict, c: str) -> list:
     return [lo, hi] if lo is not None and hi is not None and hi - lo >= I.RANGE_DB else [lo]
 
 
+def xtalk_judged(results: dict, c: str, lim: float):
+    """(value, why, at_least) a Crosstalk channel is graded by against a limit of lim dB. A figure is graded as it reads.
+    A bound (the worst given as '<': an uncounted tone's, readings none of which stands clear of the rest, or under the
+    noise everywhere) proves a pass only where it is within the limit, and a fail only where the worst is already known
+    to be over it (worstAtLeast, the highest counted reading's lower 99.9 % edge: the value is then only what the worst
+    is at least); between the two the channel is not graded and `why` says so. A bound graded as a figure failed a flat
+    leak 5 dB under the limit in 40 runs of 40 (its upper edge, whole dB rounded up, straddled the limit)."""
+    r = ((results or {}).get("channels") or {}).get(c) or {}
+    v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
+    if v is None:
+        return None, None, False
+    if r.get("worst") is not None and not r.get("worstIsBound"):
+        return v, None, False
+    if v <= lim:
+        return v, None, False
+    lo = r.get("worstAtLeast")
+    if lo is not None and lo > lim:
+        return lo, None, True
+    way = {"L": "L→R", "R": "R→L"}.get(c, c)
+    return None, (f"{c}: the worst crosstalk {way} is only known to be under {math.ceil(v - 1e-9):.0f} dB"
+                  + (f" and at least {math.floor(lo * 10 + 1e-9) / 10:.1f} dB" if lo is not None else "")
+                  + f": whether it is under the {lim:g} dB limit can't be told, so {c} is not graded."), False
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -7154,9 +7178,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     rel_ref = meas == "fr" and results.get("reference") == "Right input"
     played = graded_channels(meas, results)
     vals = {}
-    unsure: Dict[str, str] = {}                       # IMD: channels whose range straddles the limit, with the words
+    unsure: Dict[str, str] = {}                       # IMD, Crosstalk: channels whose range straddles the limit, with the words
     shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
-    least: Dict[str, bool] = {}                       # IMD: channels whose value is a lower bound (imd_at_least)
+    least: Dict[str, bool] = {}                       # IMD, Crosstalk: channels whose value is a lower bound (imd_at_least, xtalk_judged)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -7183,7 +7207,11 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             elif v is not None:
                 shown[c] = imd_shown(results, c)
         elif meas == "xtalk":
-            v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
+            v, why, at_least = xtalk_judged(results, c, float(lim))
+            if why:
+                unsure[c] = why
+            if at_least:
+                least[c] = True                       # the worst is only known to be at least this (worstAtLeast)
         elif meas == "pop":
             v = abs(r["peakV"]) if r.get("peakV") is not None else None
         elif meas == "wf":

@@ -550,7 +550,7 @@ def test_a_channel_that_gives_nothing_is_not_read_and_says_so(tmp_path, method):
     assert RL["worst"] is None and RL["boundMax"] is None and RL["floorBest"] is None
     assert all(b is None for b in RL["bound"]) and all(x is None for x in RL["floor"]) and RL["unheard"] == RL["f"]
     assert RL["at1k"] is None and RL["at10k"] is None
-    assert r["channels"]["R"] == {"worst": None, "worstIsBound": False, "under": None}
+    assert r["channels"]["R"] == {"worst": None, "worstIsBound": False, "under": None, "worstAtLeast": None}
     assert r["directions"]["LR"]["unheard"] == [] and r["channels"]["L"]["under"] is not None
     assert any(chk["level"] == "bad" and "IN R heard no tone" in chk["text"] and "R→L" in chk["text"] for chk in r["checks"])
     assert not any("separated better" in chk["text"] for chk in r["checks"])
@@ -851,13 +851,13 @@ def test_a_reading_near_its_floor_prints_to_whole_db(monkeypatch):
     assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"})[1] == f"< −{-edge} dB"
 
 
-def _flat_leak_runs(over_db, runs, seed):
+def _flat_leak_runs(over_db, runs, seed, patch=None):
     """channels2-16: whole stepped runs (ISO, 15 tones each way, FFT 32768) through X.analyse with a flat leak `over_db`
     over the lobe's noise in every tone, both ways. Yields (direction's worst, the truth in dB, its worst reading's
     dB over its floor) per direction and run."""
     from qa403 import signals
     n, fs = 32768, 48000
-    s = ST.validate_patch(ST.defaults(), {"xtalk": {"fft": n, "pts": "ISO", "level": 0.0}})
+    s = ST.validate_patch(ST.defaults(), dict({"xtalk": {"fft": n, "pts": "ISO", "level": 0.0}}, **(patch or {})))
     g = s["xtalk"]
     pts = E.distinct_bins(E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf"), fs, n)
     pts, moved, _ = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
@@ -916,16 +916,80 @@ def test_the_worst_near_the_floor_is_a_bound_not_the_largest_noise_excursion():
     assert by["  worst at"][0] == "near the floor, no one tone"
 
 
+def test_the_worst_of_readings_none_of_which_stands_clear_is_a_bound_well_over_the_floor_too():
+    """channels2-16-again: above 17 dB over the floor the largest of 15 readings of a flat leak was still printed as the
+    worst, to 0.1 dB at a tone where the noise added: +1.16 dB at 15 dB over (median), +0.62 at 20. Where no one reading
+    stands clear of the rest and its scatter is over what it is printed to, the worst is a bound over the truth, said
+    as no one tone standing clear; a figure that is given is within 0.1 dB of the truth."""
+    for over, seed in ((15.0, 21), (20.0, 22), (30.0, 23)):
+        figs = bounds = 0
+        for D, truth, _, r in _flat_leak_runs(over, 40, seed):
+            w = D["worst"]
+            if w["bound"]:
+                bounds += 1
+                assert truth <= w["db"] + 0.05, (over, truth, w)
+                assert D["worstAtLeast"] is not None and D["worstAtLeast"] <= truth + 0.05, (over, truth, D["worstAtLeast"])
+            else:
+                figs += 1
+                assert abs(w["db"] - truth) <= 0.1, (over, truth, w)
+        assert bounds >= 76, (over, bounds, figs)
+    D, truth, _, r = next(x for x in _flat_leak_runs(30.0, 5, 24) if x[0] is x[3]["directions"]["LR"])
+    w = D["worst"]
+    assert w["noneClear"] and not w["nearFloor"] and 0.2 <= w["spread"] <= 0.6, w
+    assert re.search(r"L→R < -\d+ dB \(no one tone stands clear: the largest of 15 readings, each within about ±0\.\d dB\)", r["summary"]), r["summary"]
+    from app.readings import readings_rows
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
+    assert re.fullmatch(r"< -\d+ dB \(no one tone stands clear: the largest of 15 readings, each within about ±0\.\d dB\)", by["Worst, L→R / R→L"][0])
+    assert by["  worst at"][0] == "no one tone stands clear"
+
+
 def test_the_worst_well_over_the_floor_keeps_its_figure():
-    """channels2-16: 20 dB over the lobe's noise the worst stays a figure, within 1.2 dB of the truth in 95 % of runs."""
+    """channels2-16: 50 dB over the lobe's noise a flat leak's worst is a figure, within 0.1 dB of the truth (its
+    scatter is under what it is printed to); and a leak rising with frequency keeps its figure and its tone however
+    near the others read (test_a_capacitive_leak_rises_as_the_simulator_s_central_difference)."""
     errs = []
-    for D, truth, over, r in _flat_leak_runs(20.0, 100, 17):
+    for D, truth, over, r in _flat_leak_runs(50.0, 20, 17):
         w = D["worst"]
         assert w is not None
         if not w["bound"]:
             errs.append(w["db"] - truth)
-    assert len(errs) >= 190
-    assert np.percentile(np.abs(errs), 95) <= 1.2, np.percentile(np.abs(errs), 95)
+    assert len(errs) >= 30
+    assert np.max(np.abs(errs)) <= 0.1, errs
+
+
+def test_a_bound_that_straddles_the_limit_is_not_graded():
+    """channels-09-b16-1, gate-b16-n2: a flat leak 12 dB over the floor (truth 4.9 dB under a limit) gave the near-floor
+    bound, its upper 99.9 % edge rounded up, and the verdict graded that bound as a figure: FAIL in 40 runs of 40. A bound
+    passes where it is within the limit, fails only where the readings already put the worst over it (its value then
+    only what the worst is at least), and is otherwise not graded, with words and a check."""
+    lim_on = {"limits": {"on": True, "xtalk": -130.5}}
+    seen_unsure = 0
+    for D, truth, _, r in _flat_leak_runs(12.0, 20, 31, lim_on):
+        lim = truth + 4.9
+        v = E.verdict("xtalk", r, {"xtalk": lim})
+        assert v is None or v["pass"], (truth, v)
+        if D is r["directions"]["LR"] and r["channels"]["L"]["worst"] is not None and r["channels"]["L"]["worst"] > -130.5:
+            seen_unsure += 1
+            assert any(re.fullmatch(r"L: the worst crosstalk L→R is only known to be under -\d+ dB and at least -\d+\.\d dB: "
+                                    r"whether it is under the -130\.5 dB limit can't be told, so L is not graded\.", c["text"])
+                       for c in r["checks"] if c["level"] == "warn"), r["checks"]
+    assert seen_unsure >= 5
+    # the readings put the worst over a limit well under the truth: FAIL, its value only what the worst is at least
+    for D, truth, _, r in _flat_leak_runs(22.0, 5, 32):
+        v = E.verdict("xtalk", r, {"xtalk": truth - 6.0})
+        assert v["pass"] is False and v["lowerBound"] == {"L": True, "R": True}, v
+        assert all(truth - 6.0 < x <= truth + 0.05 for x in v["values"].values()), (truth, v)
+    # by hand: a figure as it reads; a bound within the limit passes; under the noise everywhere with the bound over the
+    # limit, nothing proves a fail
+    ch = lambda **k: {"meas": "xtalk", "channels": {"L": dict({"worst": None, "worstIsBound": False, "under": None, "worstAtLeast": None}, **k)}}
+    assert E.verdict("xtalk", ch(worst=-129.0), {"xtalk": -130.0})["pass"] is False
+    assert E.verdict("xtalk", ch(worst=-131.0, worstIsBound=True, worstAtLeast=-136.0), {"xtalk": -130.0})["pass"] is True
+    v = E.verdict("xtalk", ch(worst=-128.0, worstIsBound=True, worstAtLeast=-133.2), {"xtalk": -130.0})
+    assert v is None
+    assert E.xtalk_judged(ch(under=-125.0), "L", -130.0)[0] is None
+    assert "L is not graded" in E.xtalk_judged(ch(under=-125.0), "L", -130.0)[1]
+    v = E.verdict("xtalk", ch(worst=-120.0, worstIsBound=True, worstAtLeast=-126.04), {"xtalk": -130.0})
+    assert v["pass"] is False and v["values"] == {"L": -126.04} and v["lowerBound"] == {"L": True}
 
 
 def test_a_stop_at_the_loads_rating_names_the_rating_not_the_inputs():
