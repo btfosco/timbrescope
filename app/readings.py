@@ -253,7 +253,9 @@ def _window_row(rows: list, m: str, r: dict, ch: dict, key: str, g: dict) -> Non
     """The level reading just added as the window's tile shows it (tiles.js QA.fmtLevel): in the Units chosen and less
     the External gain, a row of its own under it that says so; dBW into the run's load, a dash where it named none."""
     u, eg = as_window(m, g)
-    unit = "dBqps" if u == "dBu" and key == "detected" and r.get("detector") == "Quasi-peak" else u    # BS.468-4, as the tile
+    # BS.468-4 section 3, as the tile: dBqps through its own weighting and quasi-peak meter alone; any other weighting, dBu
+    unit = "dBqps" if (u == "dBu" and key == "detected" and r.get("detector") == "Quasi-peak" and r.get("weighting") == "468"
+                       and r.get("weightingUser") is not True) else u
     label = f"  in {unit}" + (f", input-referred (less the {W.sig(eg, 4).replace(W.MINUS, '-')} dB external gain)" if eg else "")
     load = r.get("loadOhms") if isinstance(r.get("loadOhms"), (int, float)) and r.get("loadOhms") > 0 else None
     if u == "dBr":

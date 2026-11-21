@@ -151,6 +151,15 @@ def weighting_of(g: dict, s: Optional[dict] = None) -> str:
     return name
 
 
+def user_curve_name(g: dict, s: Optional[dict] = None) -> Optional[str]:
+    """The name of the project's own curve where the figure went through it (Weighting User, or With the user curve
+    On), for the words that name the weighting; None where it didn't."""
+    if g.get("weight") != "User" and g.get("weightUser") != "On":
+        return None
+    uw = (s or {}).get("userWeighting") or g.get("_userWeighting") or {}
+    return str(uw.get("name") or "User")
+
+
 def columns(f: np.ndarray, db: np.ndarray, fmax: float, cols: int = COLS, fmin: float = FMIN, linear: bool = False) -> Tuple[list, list, list]:
     """dB per bin -> the max, the min and the power mean in each column, in tenths of a dB: the columns evenly spaced on
     a logarithmic frequency scale, or (linear) on a linear one. The max keeps a tone; the mean is what a noise floor
@@ -2995,7 +3004,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                 "the blocks' phases differ and the tone would partly cancel, so the spectra were power-averaged instead."})
     first = {c: (M.aligned_mean(raw.arrays[c].astype(float), starts) if sync else raw.arrays[c][newest].astype(float)) for c in "LR"}
     return {"meas": "thd", "fs": fs, "tone": {"hz": num(meta["f"], 4), "dbv": meta["dbv"], "channels": meta["channels"]} if tone else None,
-            "fundamentalHz": None if no_signal else num(f0, 4), "noSignal": no_signal, "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "window": g["win"],
+            "fundamentalHz": None if no_signal else num(f0, 4), "noSignal": no_signal, "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "weightingUserName": user_curve_name(g, s), "window": g["win"],
             "harmonicGroup": [int(g.get("hFrom", 2)), int(g.get("hTo", 5))],
             "averages": int(raw.arrays["L"].shape[0]),
             "averaging": "Synchronous" if sync else "Exponential" if g.get("avgType") == "Exponential" and raw.arrays["L"].shape[0] > 1 else "Power",
@@ -4053,7 +4062,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     cycle = mains_cycle({c: raw.arrays[c] for c in "LR"}, fs, float(g["mains"]), {c: hums[c]["lines"] for c in "LR"})
     for c in "LR":
         chans[c]["humPp"] = cycle["pp"].get(c) if cycle["locked"] else None
-    return {"meas": "noise", "fs": fs, "mainsHz": cycle["hz"] if cycle["locked"] else None, "bandsWide": [10.0, wide_hi], "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "window": g["win"],
+    return {"meas": "noise", "fs": fs, "mainsHz": cycle["hz"] if cycle["locked"] else None, "bandsWide": [10.0, wide_hi], "band": [lo, hi], "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "weightingUserName": user_curve_name(g, s), "window": g["win"],
             "averages": int(raw.arrays["L"].shape[0]), "inputRange": raw.meta["input_range"], "overloaded": raw.meta["overloaded"],
             "overloadedBlocks": raw.meta.get("overloaded_blocks"),
             "channels": chans, "floors": floors, "floorsOwn": own, "settleS": settle, "outputsOwn": outs, "mains": g["mains"],
@@ -6512,6 +6521,7 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
             "outside": dict(outside, ref=ref, fit=g.get("fit", "Resample")) if outside else None,
             "drive": raw.meta.get("drive"), "loadOhms": raw.meta.get("load_ohms") or None,
             "stopped": raw.meta.get("stopped"), "window": g["win"], "band": list(band_of(g, raw.fs)), "weighting": g["weight"],
+            "weightingUser": g.get("weightUser") == "On", "weightingUserName": user_curve_name(g, s),
             "floors": floors_of(raw, g, s),
             "summary": f"{len(steps)} {'tones heard' if outside else 'steps'} · worst THD+N " + (f"{max(worst):.1f}" if worst else "—") + " dB" + proof_note(raw.meta),
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or []),
@@ -6966,7 +6976,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop
             "stepDb": None if g.get("plan") == "Custom" else float(g["step"]), "stopAt": g["stopAt"],
-            "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "drive": drive, "loadOhms": load or None,
+            "band": list(band_of(g, raw.fs)), "weighting": g["weight"], "weightingUser": g.get("weightUser") == "On", "weightingUserName": user_curve_name(g, s), "drive": drive, "loadOhms": load or None,
             "floors": floors_of(raw, g, s), "summary": summary, "checks": checks, "levelTop": num(raw.meta.get("top_dbv"), 2),
             "retaken": list(raw.meta.get("retaken") or []), "missing": list(raw.meta.get("missing") or [])}
 
@@ -7409,8 +7419,12 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     if under:
         out["under"] = under
         if meas in ("thd", "noise", "tvf", "tvl"):
+            # the user's curve named where the figure went through it: two figures both "A-weighted" stood 5 dB apart
+            wu, wn = under.get("weighting"), results.get("weightingUser") is True
+            wt_words = ("through your curve" if wu == "User" or (wn and wu in (None, "None"))
+                        else (({"A": "A-weighted", "C": "C-weighted"}.get(wu, f"{wu}-weighted") + (" + your curve" if wn else "")) if wu not in (None, "None") else None))
             bits = [(f"{under['band'][0]:g}–{under['band'][1] / 1000:g}k" if under["band"][1] >= 1000 else f"{under['band'][0]:g}–{under['band'][1]:g} Hz") if isinstance(under.get("band"), (list, tuple)) and len(under["band"]) == 2 else None,
-                    {"None": None, "A": "A-weighted", "C": "C-weighted"}.get(under.get("weighting"), f"{under.get('weighting')}-weighted" if under.get("weighting") else None),
+                    wt_words,
                     under.get("detector") if under.get("detector") not in (None, "RMS") else None]
             bits = [b for b in bits if b]
             if bits:

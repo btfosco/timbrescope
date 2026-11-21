@@ -3486,3 +3486,36 @@ def test_the_recovery_tile_times_a_quiet_tone_slow_to_return_though_the_burst_is
     thd["results"]["recovery"] = RV.analyse({"L": x[None, :], "R": x[None, :]}, 48000, 1000.0, on, period, 20.0, "LR")
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")))
     assert "Back within 1 dB after" in t and "Burst squashed by" not in t and " 150 ms" in t and "dip −40.0 dB" in t.replace("-", "−"), t
+
+
+def test_a_figure_through_the_user_curve_names_it_wherever_its_weighting_is_named(app):
+    """tones2-15: With the user curve On, the Noise and THD+N tiles said nothing of it (no weighting: no word at all; A:
+    'A-weighted' beside an A-weighted reading 5 dB away). tones2-23: dBqps is BS.468-4's unit, through its own weighting
+    and meter: a quasi-peak reading in dBu through any other weighting, or none, reads dBu."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(thd={"fft": 8192, "xtalk": "Off"}, noise={"fft": 8192})
+    ctl.set_user_weighting("Mic", [[20, 12.0], [200, 0.0], [2000, 0.0], [20000, 10.0]])
+    c.run("thd", wait=True)
+    c.run("noise", wait=True)
+    for wt, user, title, foot in (("None", "On", "Noise, through your curve (Mic)", " · through your curve (Mic)"),
+                                  ("A", "On", "Noise, A-weighted + your curve (Mic)", " · A-weighted + your curve (Mic)"),
+                                  ("User", "Off", "Noise, through your curve (Mic)", " · through your curve (Mic)"),
+                                  ("A", "Off", "Noise, A-weighted<", " · A-weighted<")):
+        c.set(thd={"weight": wt, "weightUser": user}, noise={"weight": wt, "weightUser": user})
+        thd, noise = c.results("thd"), c.results("noise")
+        assert noise["results"]["weightingUserName"] == ("Mic" if user == "On" or wt == "User" else None)
+        ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
+                  + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
+        assert title in ans["noise"], (wt, user)
+        assert "20 Hz – 20 kHz" + foot in ans["thd"], (wt, user)
+    c.set(thd={"weight": "None", "weightUser": "Off"}, noise={"weightUser": "Off", "detector": "Quasi-peak", "units": "dBu", "fft": 32768, "avg": 4})
+    c.run("noise", wait=True)
+    for wt, unit in (("None", "dBu"), ("A", "dBu"), ("ARM", "dBu"), ("468", "dBqps")):
+        c.set(noise={"weight": wt})
+        noise = c.results("noise")
+        t = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; return QA.tiles('noise');")
+        assert "quasi-peak" in t and ("dBqps" in t) == (unit == "dBqps"), wt
+        from app import readings as RD
+        labels = [r[0].strip() for r in RD.readings_rows("noise", noise["results"], c.settings()["noise"])]
+        assert "in " + unit in labels, (wt, labels)                     # the readings, as the tile
