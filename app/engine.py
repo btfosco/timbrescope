@@ -2820,6 +2820,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
                     "notchHz": num(rn.notch_hz, 3),                 # the half-width of the notch THD+N and SNR were read with
                     "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read
+                    "spreadHz": num(r.spread_hz, 3),                # the tone wandered within the block over ±this (None: within the lobe)
+                    "spreadCrowded": bool(r.spread_crowded),        # harmonicsUnread because that spread's harmonics reach halfway to each other
                     "thdTop": thd_top,                              # THD counts H2 to this (0: none)
                     "thdAboveListed": thd_above,                    # dBc: what THD counted above H20 together (None: none clear, or none counted)
                     "noiseWindow": "Hann" if leaky else g["win"],
@@ -2924,7 +2926,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # out of THD+N and SNR is named with them: a 1000.3 Hz tone at 0 dBV, read by Window through Hann at 32k, had its
     # ±60 Hz sidebands at -60 dBc inside a ±189 Hz notch, and THD+N read -117 dB for a true -57.0)
     widened = {c: chans[c]["notchHz"] for c in shown if tone_kw["notch_width"] == "lobe" and chans[c].get("notchHz") is not None
-               and chans[c]["notchHz"] > nominal_notch * 1.001 and (chans[c].get("thdn") is not None or chans[c].get("snr") is not None)}
+               and chans[c]["notchHz"] > nominal_notch * 1.001 and (chans[c].get("thdn") is not None or chans[c].get("snr") is not None)
+               and not chans[c].get("spreadHz")}                  # a spread tone's notch is said with its spread, below
     if widened:
         side = {"L": "left", "R": "right"}
         if len(widened) == len(shown) and len(set(f"{v:.3g}" for v in widened.values())) == 1:
@@ -2970,7 +2973,25 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "warn", "text": f"The tone's leakage through the window reaches {max(lk):.0f} dB in the band, within 10 dB of "
                                                 "the residual read: what was taken off it is modelled, and THD+N and SNR are only as good as the "
                                                 f"model. {how}".rstrip()})
-    unread = [c for c in "LR" if chans[c].get("harmonicsUnread")]
+    spread = [chans[c]["spreadHz"] for c in "LR" if chans[c].get("spreadHz")]
+    if spread:
+        # a tone that wanders within the block (a record's wow, a tape's flutter) spreads past the window's main lobe
+        # once the bins are finer than the wandering: summed wider (measure.analyse_tone_spectrum), and said so
+        win_name = chans["L"].get("noiseWindow") or g["win"]
+        wide = [chans[c]["notchHz"] for c in "LR" if chans[c].get("spreadHz") and chans[c].get("notchHz") is not None
+                and tone_kw["notch_width"] == "lobe" and chans[c]["notchHz"] > nominal_notch * 1.001]
+        notch_too = (f" THD+N's notch was widened to ±{max(wide):.3g} Hz with it: anything within it isn't in THD+N or SNR."
+                     if wide else "")
+        checks.append({"level": "warn", "text": f"The tone wanders within the block (wow, drift or modulation): it spreads over "
+                                                f"±{max(spread):.3g} Hz, wider than {win_name}'s main lobe, so the fundamental and each "
+                                                f"harmonic were summed over that width (h times it for the h-th).{notch_too} A smaller "
+                                                "FFT keeps it within the lobe."})
+    unread = [c for c in "LR" if chans[c].get("harmonicsUnread") and not chans[c].get("spreadCrowded")]
+    spread_unread = [c for c in "LR" if chans[c].get("spreadCrowded")]
+    if spread_unread:
+        checks.append({"level": "warn", "text": "The tone spreads so far that its harmonics, each spread h times as far, reach "
+                                                "halfway to each other and can't be told apart: THD and SNR can't be read. A smaller "
+                                                "FFT reads them."})
     if unread:
         # two causes: H2's lobe overlaps the tone's (THD+N can't be read either: any notch takes part of H2), or the
         # harmonics' lobes fill the bins between them, leaving no floor to read any of them against (THD+N still reads)
