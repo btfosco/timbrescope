@@ -6039,6 +6039,10 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
     load = float(raw.meta.get("load_ohms") or 0.0)
     floors = sweep_floors(raw, lo, hi, win, wt)
     resample = bool(raw.meta.get("outside")) and g.get("fit", "Resample") == "Resample"
+    def every_hi(f0: float) -> float:
+        # where the SNR's harmonics are sought to: every one in the band, and H2 to H10 to the analyzer's reach as THD's
+        return max(hi, min(10 * f0, 0.45 * fs))
+
     out = []
     for i, st in enumerate(raw.meta["steps"]):
         row = {"set": st["set"], "f": num(st["f"], 4), "dbv": st["dbv"], "inputRange": st["input_range"],
@@ -6055,21 +6059,29 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                 sp_r, fitd = resampled_reading([x - x.mean()], fs, float(st["f"]), window=win)
                 fitd["window"] = g["win"]
                 r = M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard))
+                r_all = M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, None, every_hi(float(fitd["toneHz"])),
+                                                family=len(heard))
                 row["fit"] = fitd
                 sure = (M.analyse_tone_spectrum(sp_r, float(fitd["toneHz"]), lo, hi, wt, 10, family=len(heard) * len(raw.meta["steps"]))
                         if kind == "tvf" else None)
             else:
-                r = SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
-                                    max_harmonic=10, family=len(heard))
-                sure = (SW.tone_reading(x, fs, st["f"], nk, int(st.get("avg") or 1), lo=lo, hi=hi, window_name=win, weighting=wt,
-                                        max_harmonic=10, family=len(heard) * len(raw.meta["steps"])) if kind == "tvf" else None)
+                # one spectrum (as SW.tone_reading takes it), read with each step gated for its channels, for the SNR with every
+                # harmonic in the band sought and, for the sweep's worst-of readings, gated for the whole sweep
+                sp_s = SW.step_spectrum(x, fs, nk, int(st.get("avg") or 1), win)
+                r = M.analyse_tone_spectrum(sp_s, st["f"], lo, hi, wt, 10, family=len(heard))
+                r_all = M.analyse_tone_spectrum(sp_s, st["f"], lo, hi, wt, None, every_hi(float(st["f"])), family=len(heard))
+                sure = (M.analyse_tone_spectrum(sp_s, st["f"], lo, hi, wt, 10, family=len(heard) * len(raw.meta["steps"]))
+                        if kind == "tvf" else None)
             ph = None if raw.meta.get("outside") else phase_against_generator(x[:nk], st["f"], fs, st["block_start"], delay)
             volts, watts = output_power(r.level_dbv, load)
             hs = [(h, v) for h, v in r.harmonics_dbc]
             high = [10 ** (v / 10) for h, v in hs if h >= 6 and v is not None and math.isfinite(v)]
-            # the noise alone, against the tone: the band's residual less the harmonics that lie in it, which is what the
-            # SNR is made of (THD+N less THD went wrong once THD counted harmonics above the band)
-            noise = -r.snr_db if r.snr_db is not None and math.isfinite(r.snr_db) and r.snr_db < 250 else None
+            # the noise alone, against the tone: the band's residual less every harmonic that lies in it, which is what
+            # the SNR is made of (THD+N less THD went wrong once THD counted harmonics above the band). THD counts H2 to H10;
+            # the SNR leaves out all of them in the band (r_all): with only H2 to H10 out, a clipping device's H11 and up
+            # read as noise rising 48 dB with the level, and the SNR 58.9 dB for a true 106.3
+            snr = r_all.snr_db
+            noise = -snr if snr is not None and math.isfinite(snr) and snr < 250 else None
             gain_c, ph_c = r.fundamental_dbv - (st["dbv"] or 0.0), ph
             if cal and cal.get(c):
                 cg, cp = M.subtract_curve([st["f"]], [gain_c], [ph if ph is not None else 0.0], cal["f"], cal[c]["gain"], cal[c]["phase"])
@@ -6078,7 +6090,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                 row["calibrated"] = True
             row[c] = {"level": num(r.level_dbv), "fundamental": num(r.fundamental_dbv), "gain": num(gain_c, 5),
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
-                      "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(r.snr_db, 3),
+                      "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD, THD+N and SNR read nothing
                       "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
@@ -6224,17 +6236,25 @@ def analyse_tvf(raw: Raw, s: dict) -> dict:
         key = "_thdNormSure" if any("_thdNormSure" in st[c] for st in sound) else "thdNorm"
         norm = [st for st in sound if st[c].get(key) is not None]
         wn = max(norm, key=lambda st: st[c][key]) if norm else None
+        # the graph's steps are each gated alone, and can stand over the reading (or show a point where it is a dash):
+        # the highest of them is given beside it, with its step, where it does
+        alone = [st for st in sound if st[c].get("thdNorm") is not None] if key == "_thdNormSure" else []
+        wa = max(alone, key=lambda st: st[c]["thdNorm"]) if alone else None
+        if wa is not None and wn is not None and wa[c]["thdNorm"] <= wn[c][key] + 0.05:
+            wa = None
         left_out = rows[0][c].get("hMains")       # the first step's harmonics on the mains: its hum, not distortion
         chans[c] = {"worstThdn": worst[c]["thdn"], "worstAt": worst["f"], "bestThdn": best[c]["thdn"], "bestAt": best["f"],
                     "worstThdNorm": wn[c][key] if wn else None, "worstThdNormAt": wn["f"] if wn else None,
+                    "worstThdNormStep": wa[c]["thdNorm"] if wa else None, "worstThdNormStepAt": wa["f"] if wa else None,
                     "gainMin": num(min(gains)), "gainMax": num(max(gains)), "phaseFirst": rows[0][c]["phase"],
                     "phaseLast": rows[-1][c]["phase"], "thdFirst": _thd_without(rows[0][c]) if left_out else rows[0][c]["thd"],
                     "thdFirstLeftOut": list(left_out) if left_out else None, "bestBlind": bool(read) and not seen}
-    for st in steps:                             # the sweep-wide harmonics served the summaries only
+    for st in steps:                             # the sweep-wide harmonics served the summaries; their THD stays for the graph
         for c in "LR":
             if st.get(c):
                 st[c].pop("_sure", None)
-                st[c].pop("_thdNormSure", None)
+                if "_thdNormSure" in st[c]:
+                    st[c]["thdNormSweep"] = st[c].pop("_thdNormSure")
     worst = [chans[c]["worstThdn"] for c in played if chans.get(c) and chans[c]["worstThdn"] is not None]
     cal_used = cal if (cal and not outside) else None
     return {"meas": "tvf", "fs": raw.fs, "level": raw.meta["dbv"], "channelsPlayed": played, "steps": steps, "channels": chans,
@@ -6905,13 +6925,16 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
         n = r["notGivenSteps"]
         return None, (f"{c}: TD+N isn't given at {n} step{'s' if n > 1 else ''} of the sweep ({I.not_given_words(r.get('notGivenWhy'))}): "
                       f"whether the worst is under the {lim:g} dB limit can't be told, so {c} is not graded.")
+    # a line standing on its own (lineAlone) in a notch it fills is called a line, as the check and the tiles call it
+    notches = (r.get("notches") or []) if single else [nt for st in (results.get("steps") or []) for nt in ((st.get(c) or {}).get("notches") or [])]
+    line = "a line" if any(nt.get("lineAlone") for nt in notches if nt.get("nprAtLeast")) else "a hum line"
     if single and r.get("nprAtLeast") and lo is not None and r.get("npr") is not None:
         # NPR where a hum line fills the worst notch: the NPR is at least the figure (the IMD, -NPR, at most its own), so it
         # passes where that is already under the limit and can't be graded where it is over ('NPR > 48.5 dB' failed an
         # 80 dB limit though the device may well pass it)
         if lo <= lim:
             return lo, None
-        return None, (f"{c}: a hum line fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
+        return None, (f"{c}: {line} fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
                       f"it reaches the {-lim:g} dB limit can't be told, so {c} is not graded.")
     if not single and r.get("worstAtMost") and lo is not None:
         # an NPR sweep whose worst step is such a bound: the worst IMD at most its figure, at least the worst figure read
@@ -6919,13 +6942,25 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
             return lo, None
         if r.get("worstSeen") is not None and r["worstSeen"] > lim:
             return r["worstSeen"], None
-        return None, (f"{c}: a hum line fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
+        return None, (f"{c}: {line} fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
                       f"{lo:.1f} dB: whether the worst reaches the {lim:g} dB limit can't be told, so {c} is not graded.")
     if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
         return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
     up = math.ceil(hi * 10 - 1e-9) / 10
     return None, (f"{c}: {'IMD' if single else 'the worst IMD'} lies between {lo:.1f} and {up:.1f} dB (products under the noise "
                   f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not graded.")
+
+
+def imd_at_least(results: dict, c: str, v: float) -> bool:
+    """Whether the figure an IMD sweep's channel is graded by (imd_judged) is only a lower bound on its worst: the worst
+    given (worstSeen) of a Multitone sweep whose TD+N isn't given at some steps, or of an NPR sweep whose worst is a
+    bound (worstAtMost). The worst is then at least that, and it is no reading to print bare (the report said 'Worst IMD
+    -60.4 dB, FAIL by 9.6 dB' where the readings give no worst at all, only 'at least -60.4 dB')."""
+    if (results or {}).get("mode") == "Single":
+        return False
+    r = ((results or {}).get("channels") or {}).get(c) or {}
+    return bool((r.get("notGivenSteps") or (r.get("worstAtMost") and r.get("worst") != v))
+                and r.get("worstSeen") is not None and v == r["worstSeen"])
 
 
 def imd_shown(results: dict, c: str) -> list:
@@ -6953,6 +6988,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     vals = {}
     unsure: Dict[str, str] = {}                       # IMD: channels whose range straddles the limit, with the words
     shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
+    least: Dict[str, bool] = {}                       # IMD: channels whose value is a lower bound (imd_at_least)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -6974,7 +7010,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             v, why = imd_judged(results, c, float(lim))
             if why:
                 unsure[c] = why
-            if v is not None:
+            if v is not None and imd_at_least(results, c, v):
+                least[c] = True                       # the worst is only known to be at least this (worstSeen)
+            elif v is not None:
                 shown[c] = imd_shown(results, c)
         elif meas == "xtalk":
             v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
@@ -7006,6 +7044,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         out["unsure"] = unsure
     if any(len(x) > 1 or x[0] != vals.get(c) for c, x in shown.items()):
         out["shown"] = shown                          # where a channel's reading isn't its value, bare
+    if least:
+        out["lowerBound"] = least                     # where a channel's value is only what its reading is at least
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
     # averaging, and switching any of them flipped PASS/FAIL with no note
     under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}

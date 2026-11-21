@@ -6875,12 +6875,13 @@ class Controller:
         png = render_png(meas, res, settings, view=key, width=width, height=height, theme=theme,
                          annotations=rec.get("annotations"), overlays=ovs, zoom=zoom if isinstance(zoom, dict) else None,
                          title=title, stamp=stamp, overlays_out=done)
-        p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(i for i in ov_ids if i != rid) if ovs else ''}.png"
-        p.write_bytes(png)
         ids = [i for i in ov_ids if i != rid]
+        laid = [i for i, (_, ok, _w) in zip(ids, done) if ok]   # the name holds the overlays drawn, not those asked for
+        p = out / f"{rid}_{meas}{'_' + key if key else ''}_{theme}{'_with_' + '_'.join(laid) if laid else ''}.png"
+        p.write_bytes(png)
         answer = {"path": str(p), "bytes": len(png)}
         if ovs:
-            answer["overlays"] = {"drawn": [i for i, (_, ok, _w) in zip(ids, done) if ok],
+            answer["overlays"] = {"drawn": laid,
                                   "leftOut": [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if not ok]}
             cut = [{"id": i, "why": why} for i, (_, ok, why) in zip(ids, done) if ok and why]
             if cut:                                    # drawn, but partly off the main run's scales
@@ -7493,8 +7494,9 @@ class Controller:
     def _curve_file_points(text: str, counts: tuple, what: str) -> list:
         """The points of a curve file of `counts` columns (Hz first): double quotes round cells are taken out, then lines
         starting #, ;, * and headings (a quoted note such as a microphone file's first line among them) are skipped; a
-        file written with decimal commas is read as such (textnums); a line written with the other decimal mark, or with
-        another count of numbers, is 400 bad_curve, never taken as other numbers."""
+        file written with decimal commas is read as such (textnums); a line written with the other decimal mark where
+        textnums.mixed can tell, or with another count of numbers, is 400 bad_curve. A decimal comma that keeps a
+        comma-separated line's count of fields can't be told from a separator and is read as one."""
         from . import textnums as TN
         why = TN.quoted_comma(text.splitlines())      # before the quotes go: a comma inside a quoted cell is no separator
         if why:

@@ -348,7 +348,7 @@ def tone_reading(x: np.ndarray, fs: int, f0: float, n: int, averages: int = 1, *
     if averages <= 1 or len(x) < 2 * n:
         return analyse_tone(x[:n] if n else x, fs, f0, **kw)
     win = kw.pop("window_name", "hann")
-    sp = average_spectra(np.asarray(x[:n * averages], dtype=float).reshape(averages, n), fs, win)
+    sp = step_spectrum(x, fs, n, averages, win)
     return analyse_tone_spectrum(sp, f0, kw.get("lo", 20.0), kw.get("hi", 20000.0), kw.get("weighting", "none"),
                                  kw.get("max_harmonic"), kw.get("harm_hi"), family=kw.get("family", 1))
 

@@ -371,6 +371,10 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             if dash:
                 yd = [val(st, dash) for st in rows]
                 ax.plot([st["f"] for st in rows], [np.nan if v is None else v for v in yd], color=t[c], linestyle="dashed", linewidth=1)
+            if view == "thdnorm" and any("thdNormSweep" in st[c] for st in rows):
+                # from the harmonics that stand clear for the whole sweep: what Worst THD, normalised reads
+                ax.plot([st["f"] for st in rows], [np.nan if st[c].get("thdNormSweep") is None else st[c]["thdNormSweep"] for st in rows],
+                        color=t[c], linestyle="dotted", linewidth=1.2)
             if view == "thdn" and any(st[c].get("floor") is not None for st in rows):
                 ax.plot([st["f"] for st in rows], [np.nan if st[c].get("floor") is None else st[c]["floor"] for st in rows],
                         color=t["muted"], linestyle="dotted", linewidth=1)
@@ -380,7 +384,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
             ax.hlines(lim["tvf"], min(f), max(f), colors=t["limit"], linestyles="dashed", linewidth=1)
         title = "Stepped frequency sweep · " + {"thdn": "THD+N (solid), THD (dashed)" + (", noise floor (dotted)" if results.get("floors") else ""), "level": "level", "gain": "gain",
                                                 "phase": "phase", "snr": "SNR", "harmonics": "H2 (solid) and H3 (dashed)",
-                                                "thdnorm": "THD normalised to the response (solid), as measured (dashed)",
+                                                "thdnorm": ("THD normalised (solid), whole sweep (dotted), as measured (dashed)" if any("thdNormSweep" in (st[c] or {}) for st in steps for c in "LR")
+                                                           else "THD normalised to the response (solid), as measured (dashed)"),
                                                 "evenodd": "even harmonics (solid) and odd (dashed)",
                                                 "hnorm": "H2 (solid) and H3 (dashed), normalised to the response"}[view]
         ext = results.get("outside")
@@ -1137,7 +1142,8 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
     """overlays: [(label, results)] of earlier runs to lay on it; zoom: {x0, x1, y0, y1} in the axes' own units (any
     missing: as drawn); title: instead of the graph's own; stamp: a line along the bottom (date, run, project), or a
     function of the overlays' labels that were drawn giving that line. An overlay that can't be drawn in this graph's
-    units and x quantity, or that falls almost wholly outside its scales, is left out of the legend and named along the
+    units and x quantity, or under half of which (where it falls across the x scale) lies within its scales (zoomed,
+    if zoom is given: the zoom is set before the overlays are judged), is left out of the legend and named along the
     bottom (one cut at the edges is named there too), wrapped clear of the mark; overlays_out, a list, is given
     draw_overlays' [(label, drawn, why)]."""
     width, height = max(300, min(int(width), 4000)), max(200, min(int(height), 3000))
@@ -1146,6 +1152,12 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
     try:
         ax = fig.add_subplot(111)
         draw(ax, m, results, settings, view, theme, annotations)
+        if zoom:                                       # first: the overlays are judged against the scales drawn
+            z = {k: zoom.get(k) for k in ("x0", "x1", "y0", "y1")}
+            if z["x0"] is not None and z["x1"] is not None and z["x1"] > z["x0"] and (ax.get_xscale() != "log" or z["x0"] > 0):
+                ax.set_xlim(float(z["x0"]), float(z["x1"]))
+            if z["y0"] is not None and z["y1"] is not None and z["y1"] > z["y0"]:
+                ax.set_ylim(float(z["y0"]), float(z["y1"]))
         done = draw_overlays(ax, m, overlays, settings, view, theme, main=results) if overlays else []
         if overlays_out is not None:
             overlays_out.extend(done)
@@ -1158,12 +1170,6 @@ def render_png(m: str, results: dict, settings: dict, view: Optional[str] = None
                 leg = ax.legend(loc="best", fontsize=7, frameon=False)
                 for txt in leg.get_texts():
                     txt.set_color(t["muted"])
-        if zoom:
-            z = {k: zoom.get(k) for k in ("x0", "x1", "y0", "y1")}
-            if z["x0"] is not None and z["x1"] is not None and z["x1"] > z["x0"] and (ax.get_xscale() != "log" or z["x0"] > 0):
-                ax.set_xlim(float(z["x0"]), float(z["x1"]))
-            if z["y0"] is not None and z["y1"] is not None and z["y1"] > z["y0"]:
-                ax.set_ylim(float(z["y0"]), float(z["y1"]))
         if title:
             ax.set_title(str(title)[:200], color=t["text"], fontsize=10, loc="left")
         # the bottom margin is the mark's and the stamp's: the logo and name at the left, the date and run at the right,

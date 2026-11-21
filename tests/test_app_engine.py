@@ -1625,3 +1625,35 @@ def test_the_density_with_the_tone_on_is_the_noise_or_a_dash_never_the_tone_s_sk
         assert d is None or d == pytest.approx(truth, rel=0.15), ("Hann between bins", seed, d)
         # the noise away from the tone still reads
         assert r["channels"]["L"]["density"]["at"]["10000"] == pytest.approx(truth, rel=0.15)
+
+
+def test_the_sweeps_noise_and_snr_leave_out_every_harmonic_in_the_band():
+    """A device with steady noise that clips at 8 V peak, at 192 kHz (no harmonic folds back): the steps' SNR and `noise`
+    left out H2 to H10 only, so a clipped step's H11 and up read as noise rising 48 dB with the level (the Noise view
+    -44 to -26 dBV over a -91.6 dBV floor) and the frequency sweep's SNR 58.9 dB for a true 106.3. THD keeps H2 to H10."""
+    def bench():
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=8.0, dut_knee=0.9,
+                            dut_noise=2e-5)
+        q = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=192000)
+        q.connect()
+        q.arm(0.0, output="balanced")
+        return q
+    q = bench()
+    s = cfg(tvl={"from": -7.0, "to": -3.0, "step": 1.0, "freq": 1000.0, "range": 24, "fft": 65536}, analyzer={"rate": 192000})
+    raw, r = run(q, "tvl", s)
+    clipped = [st for st in r["steps"] if st["L"]["thd"] is not None and st["L"]["thd"] > -50]
+    assert len(clipped) >= 2, [st["L"]["thd"] for st in r["steps"]]
+    for st in r["steps"]:
+        x = st["L"]
+        assert abs(x["fundamental"] + x["noise"] - x["floorLevel"]) < 1.5, (st["dbv"], x["fundamental"] + x["noise"], x["floorLevel"])
+        # THD is the same H2 to H10 reading as before
+        i = r["steps"].index(st)
+        old = SW.tone_reading(E.step_block(raw, "L", i), 192000, st["f"], int(st["fft"]), 1, lo=20.0, hi=20000.0,
+                              window_name=E.WINDOW_KEYS[s["tvl"]["win"]], weighting="none", max_harmonic=10, family=2)
+        assert x["thd"] == E.num(old.thd_db, 3) and x["h"] == [E.num(v, 2) for _, v in old.harmonics_dbc[:4]]
+    q = bench()
+    s = cfg(tvf={"level": -5.0, "pts": "1", "settle": None, "range": 24, "stop": 600.0, "fft": 65536}, analyzer={"rate": 192000})
+    raw, r = run(q, "tvf", s)
+    for st in r["steps"]:
+        assert st["L"]["thd"] is not None and st["L"]["thd"] > -50, st["L"]["thd"]
+        assert abs(st["L"]["snr"] - (st["L"]["fundamental"] - st["L"]["floorLevel"])) < 1.0, (st["f"], st["L"]["snr"])

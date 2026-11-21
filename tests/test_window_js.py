@@ -3133,3 +3133,34 @@ def test_the_largest_hum_line_tile_with_no_line_clear_says_none_found_not_a_figu
         tile = t[i:i + 400]
         assert "no hum line found" in tile and "at 60 Hz" not in tile, tile
         assert re.search(r"above the noise by\s+—\s*/\s*—\s*dB", tile), tile
+
+
+def test_npr_a_lone_line_is_called_a_line_in_every_notch_tile(app):
+    """imd-f18-b14-1: with lineAlone on the 1 kHz notch the worst-notch tile said 'a line in it' and the 'Each notch'
+    tile beside it '>: a hum line fills it': one line, called two things. A sweep's Worst and Best IMD tiles likewise
+    call it a line where a step's notch holds one; hum lines keep their name."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "NPR", "fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    for alone in (True, False):
+        for ch in got["results"]["channels"].values():
+            ch["notches"][1].update(nprAtLeast=True, lineAlone=alone, humHz=1020.0, humIn=True, npr=50.2)
+            ch.update(npr=50.2, nprAtLeast=True)
+        t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+        each = t[t.index("Each notch"):]
+        if alone:
+            assert "a line in it" in t and "&gt;: a line fills it" in each and "hum line" not in t, each[:300]
+        else:
+            assert "a hum line in it" in t and "&gt;: a hum line fills it" in each, each[:300]
+    # a sweep whose worst step's notch holds a lone line: its Worst and Best IMD tiles call it a line
+    res = got["results"]
+    for ch in res["channels"].values():
+        ch["notches"][1]["lineAlone"] = True
+    step = {k: dict(ch, imd=-50.2, imdAtMost=True) for k, ch in res["channels"].items()}
+    for ch in res["channels"].values():
+        ch.update(worst=-50.2, worstAtMost=True, worstSeen=None, best=None, bestUnder=-50.2, bestAtMost=True, worstMax=None, unseenBound=None)
+    sweep = dict(got, results=dict(res, mode="Sweep", steps=[dict(step, dbv=-10.0), dict(step, dbv=0.0)]))
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(sweep) + "; return QA.tiles('imd');")))
+    assert t.count("a line in a notch") == 4 and "a hum line in a notch" not in t, t[t.find("Worst IMD"):][:400]
