@@ -5623,7 +5623,7 @@ def analyse_fr(raw: Raw, s: dict) -> dict:
                                  None if stepped else {c: per[c].get("fitted") for c in played}, fs, 1000.0,
                                  {c: v for c, v in unheard.items() if not (c == "R" and ref_missing)})    # the reference's own check says it
     if ref_missing:                                   # first: every reading below is of something else than was asked
-        checks.insert(0, {"level": "bad", "text": f"Reference: Right input, but {ref_why}: L over R can't be formed, so the readings are of L against the generator"
+        checks.insert(0, {"level": "bad", "text": f"L over R can't be formed: Reference is Right input, but {ref_why}, so the readings are of L against the generator"
                                                   + (" and the loop's margins aren't given" if g.get("loop") == "On" else "") + "."
                                                   + (" Is IN R on the device's input?" if ref_wiring else "")})
     checks += corrected.pop("calChecks", None) or []
@@ -6521,14 +6521,16 @@ def noise_modulation(raw: Raw, steps: List[dict], g: dict, played: str) -> Optio
     channel the spread of each band over the steps (highest less lowest, dB), what chance alone would spread it by
     (nm_chance: the 99th percentile of that spread for steady noise, from the band's sigma, 4.34 sqrt(kurtosis / bins)
     dB, the window's n sum w^4 / (sum w^2)^2 over the bins read), the band that spread most among those where chance
-    stays under NM_CHANCE_DB, and how far that beats what chance allows the worst of them all (excessDb). None for fewer
-    than two steps."""
+    stays under NM_CHANCE_DB, and how far that beats what chance allows the worst of them all (excessDb). Where the input
+    range changed over the steps (rangesChanged) the analyzer's own floor moved with it, so excessDb is None and the worst
+    band is marked judged false. None for fewer than two steps."""
     if len(steps) < 2:
         return None
     f0 = float(raw.meta.get("f") or 0.0)
     win = WINDOW_KEYS.get(g.get("win", "Hann"), "hann")
     out = {"f": list(NM_BANDS), "levels": [st["dbv"] for st in steps], "chanceDb": NM_CHANCE_DB,
            "ranges": sorted({int(st["inputRange"]) for st in steps if st.get("inputRange") is not None})}
+    out["rangesChanged"] = len(out["ranges"]) > 1
     kurt = _window_kurtosis(win)
     for c in "LR":
         if c not in played:
@@ -6559,6 +6561,10 @@ def noise_modulation(raw: Raw, steps: List[dict], g: dict, played: str) -> Optio
             _, chance_worst = nm_chance([sigma[b] if b in ok else None for b in range(len(NM_BANDS))], n_steps)
             worst = {"db": spread[w], "hz": NM_BANDS[w], "chanceDb": chance[w], "chanceWorstDb": chance_worst,
                      "excessDb": num(spread[w] - chance_worst, 2) if chance_worst is not None else None}
+            if out["rangesChanged"]:
+                # the analyzer's own floor stepped with the range, about 6 dB a range: the spread is no longer the device's
+                # alone, so it isn't judged against chance (the spread stays, as data)
+                worst["excessDb"], worst["judged"] = None, False
         out[c] = {"bands": rows, "spread": spread, "bins": bins, "chance": chance, "worst": worst,
                   "from": NM_BANDS[ok[0]] if ok else None}
     return out
@@ -6844,9 +6850,10 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                        "the step that stopped the sweep, the refining steps over the stop limit aside."})
     nm = noise_modulation(raw, steps, g, played)
     if nm and len(nm["ranges"]) > 1:
-        checks.append({"level": "warn", "text": "Noise modulation: the input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
-                       + " dBV), and the analyzer's own noise floor moves with it, about 6 dB a range: that reads as noise modulation. "
-                       "For this view, set Input range to the one the loudest step needs, for every step."})
+        checks.append({"level": "warn", "text": "The input range changed over the sweep (" + ", ".join(f"{r:+d}" for r in nm["ranges"])
+                       + " dBV): the analyzer's own noise floor moves with it, about 6 dB a range, and that reads as noise modulation, "
+                       "so the Noise modulation view's figure isn't judged against chance. For that view, set Input range to the one "
+                       "the loudest step needs, for every step."})
     return {"meas": "tvl", "noiseMod": nm, "fs": raw.fs, "freq": raw.meta["f"], "freqPlayed": num(f_played, 6), "channelsPlayed": played, "steps": steps, "channels": chans,
             "stopped": raw.meta.get("stopped"), "stopReason": raw.meta.get("stop_reason"), "window": g["win"],
             # the run's own plan, as it was made (the page's settings may have changed since): its step and its stop

@@ -405,7 +405,9 @@
     };
     M.title = 'Noise modulation';
     M.hint = 'dBV in each third octave against frequency, the tone and its harmonics left out · one curve a step, fainter for quieter';
-    M.chip = 'Levels ' + m(Math.min.apply(null, nm.levels), 1) + ' to ' + m(Math.max.apply(null, nm.levels), 1) + ' dBV · ' + nm.levels.length + ' steps';
+    M.chip = 'Levels ' + m(Math.min.apply(null, nm.levels), 1) + ' to ' + m(Math.max.apply(null, nm.levels), 1) + ' dBV · ' + nm.levels.length + ' steps'
+      // the analyzer's own floor moved with the range, about 6 dB a range: the bands' movement isn't the device's alone
+      + (nm.rangesChanged ? ' · input range changed: the analyzer’s floor moved with it' : '');
     return M;
   }
 

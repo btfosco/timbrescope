@@ -175,3 +175,18 @@ def test_the_level_sweeps_worst_is_named_for_what_it_is_taken_over():
     r3["stopReason"] = "thdn"                                        # after a THD+N stop it is short of that step
     assert E.verdict("tvl", r3, {"tvl": -85.0})["metric"] == "Worst THD+N, short of the stop"
     assert "Worst THD+N, short of the stop" in [row[0] for row in RD.readings_rows("tvl", r3)]
+
+
+def test_a_warning_leads_with_what_is_wrong_not_a_topic_label():
+    """window2-3: the run line shows a suspect run's first check by its first clause, up to the first ': '. A check that
+    led with a label ('Noise modulation: the input range changed ...', 'Left out: 16000 Hz: ...', 'Reference: Right
+    input, but ...') read 'suspect: noise modulation', 'suspect: left out', 'suspect: reference', as if the label were the
+    fault. A warn or bad check's text leads with a clause that says what happened. ('Stopped early: ...' is that clause;
+    a channel tag, 'IN L: ', the run line keeps along with the clause after it.)"""
+    label = re.compile(r'"level": "(?:warn|bad)",\s*"text": f?"([A-Z][A-Za-z]*(?: [a-z]+)?): ')
+    found = []
+    for p in sorted((Path(__file__).resolve().parents[1] / "app").glob("*.py")):
+        for m in label.finditer(p.read_text(encoding="utf-8")):
+            if m.group(1) != "Stopped early":
+                found.append(f"{p.name}: {m.group(1)}")
+    assert not found, found

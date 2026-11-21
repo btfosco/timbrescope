@@ -268,7 +268,14 @@
       parts.push('Repeat · ' + (pass ? 'pass ' + pass + ', ' : '') + 'not kept yet');
       parts.push(sess.dut === 'device' ? (sess.device || 'device') : sess.dut === 'jig' ? (sess.device || 'the part') + ' on the impedance jig' : 'loopback check');
     }
-    if ((run.flags || []).length) parts.push('suspect: ' + QA.lowerFirst(run.flags[0].text.replace(/(: |\. |\.$).*$/, '')));    // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case
+    if ((run.flags || []).length) {
+      // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A
+      // check that leads with its channel ('IN L: at 8000 Hz the gain had fallen ...') keeps the channel and the clause after
+      // it: cut at the tag, the line read 'suspect: IN L'
+      const t = run.flags[0].text, tag = /^IN [LR]: /.exec(t);
+      const clause = (x) => QA.lowerFirst(x.replace(/(: |\. |\.$).*$/, ''));
+      parts.push('suspect: ' + (tag ? tag[0].slice(0, -2) + ', ' + clause(t.slice(tag[0].length)) : clause(t)));
+    }
     if (run.wiring) parts.push(run.wiring);
     const rd = res.drive;
     const lvText = (dbv) => (rd ? rd.text + ' out (' + m(dbv, 2) + ' dBV in)' : m(dbv, 1) + ' dBV');

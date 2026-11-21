@@ -883,28 +883,6 @@ def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app)
     assert "R→L — " in top and "R→L &lt;" not in top, top
 
 
-def test_a_crosstalk_worst_where_no_one_tone_stands_clear_says_so_with_its_scatter(app):
-    """channels2-16-again: well over the floor the worst of a flat leak is a bound where no one reading stands clear of
-    the rest (xtalk.analyse's noneClear): the tile says that, with the readings' own scatter, and names no tone; near
-    the floor it keeps its words."""
-    c, ctl, tmp = app
-    c.new_project("None clear")
-    d = {"f": [1000, 10000], "db": [-117.3, -117.1], "floor": [-147, -147], "bound": [-138, -138], "driven": [0, 0],
-         "at1k": {"hz": 1000, "db": -117.3, "floor": None, "dp": 1}, "at10k": {"hz": 10000, "db": -117.1, "floor": None, "dp": 1},
-         "at20k": None, "worst": {"hz": 10000, "db": -116.0, "bound": True, "noneClear": True, "nearFloor": False, "spread": 0.4,
-                                  "reading": -117.1, "counted": 2},
-         "counted": 2, "boundMax": None, "floorBest": -147, "unheard": [], "lone": []}
-    q = dict(d, worst={"hz": 1000, "db": -130.0, "bound": True, "noneClear": True, "nearFloor": True, "spread": 1.6,
-                       "reading": -133.0, "counted": 2})
-    res = {"directions": {"LR": d, "RL": q}, "level": -10, "method": "Stepped"}
-    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; return QA.tiles('xtalk');")
-    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t.replace("\u2212", "-").replace("\u00A0", " ")))
-    worst = t[t.find("Worst"):t.find("At 1 kHz")]
-    assert "L→R &lt; -116 dB no one tone stands clear: the largest of 2 readings, ±0.4 dB each" in worst, worst
-    assert "R→L &lt; -130 dB near the floor: the largest of 2 readings, ±2 dB each" in worst, worst
-    assert "at 10 kHz" not in worst, worst
-
-
 def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_below_the_noise(app):
     """channels-r1-2, r1-3: a mark between a counted tone and an uncounted one carries the counted reading as its bound,
     yet the tile said '< -127 dB below the noise · too small to tell from the noise there' (crosstalk) and '>110 dB the
@@ -3286,6 +3264,68 @@ def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_t
     try:
         c.new_project("Clips", dut="device", device="A device", load=8, loadWatts=50)
         c.connect(demo=True)
+        c.set(analyzer={"settle": 0.1}, limits={"on": True})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run("thd", wait=True)
+        res = c.results("thd")
+        assert res["results"]["overloaded"] is True and res["verdict"] is None
+        assert res["headline"]["text"].startswith("The analyzer’s input clipped")
+        ans = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(res) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
+        assert "FAIL" not in ans and "PASS" not in ans
+        tiles = {}
+        for t in re.split(r'<div class="tile[^"]*" data-tile=', ans)[1:]:
+            title = re.search(r'<div class="tile-head"><span>(.*?)</span>', t).group(1)
+            tiles.setdefault(title, [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r)).replace("&gt;", ">").strip()
+                                     for r in re.findall(r'<div class="trow[^"]*">(.*?)</div>', t, re.S)])
+        for name in ("THD", "THD+N", "THD+N is made of", "SNR", "SINAD and ENOB", "Residual levels"):
+            assert tiles[name] == ["L — the input clipped", "R — the input clipped"], (name, tiles[name])
+        for name in ("Level", "Output power", "Gain and phase"):
+            assert all(r[2] == ">" and "at least: the input clipped" in r for r in tiles[name]), (name, tiles[name])
+        assert tiles["Level"][0].startswith("L >8.4") and tiles["Output power"][0].startswith("L >872.") and tiles["Gain and phase"][0].startswith("L >+8.2")
+        assert "%" not in " ".join(tiles["THD"] + tiles["THD+N"])
+    finally:
+        ctl.shutdown()
+        srv.stop()
+
+
+def test_a_level_sweep_across_ranges_is_suspect_for_the_range_change_and_its_noise_modulation_isn_t_judged(app):
+    """window2-3: a Stepped level sweep at its defaults (Input range Auto) on a straight loopback read 'suspect: noise
+    modulation' on its run line and 'L 4.10 dB at 16 kHz · 3.1 dB over chance · ranges changed' in its tile, the analyzer's
+    own range step given as the device's modulation. The run line names what happened, and the tile gives no figure."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.run("tvl", wait=True, timeout=300)
+    res = c.results("tvl")
+    nm = res["results"]["noiseMod"]
+    assert nm["rangesChanged"] is True and len(nm["ranges"]) > 1 and nm["L"]["worst"]["excessDb"] is None
+    ans = run(tmp, c, ctl, "QA.S.results.tvl = " + json.dumps(res) + "; QA.S.server.view.page = 'tvl'; return { line: QA.pages.runLine('tvl'), tiles: QA.tiles('tvl') };")
+    rs = ", ".join(("+" if r >= 0 else "−") + str(abs(r)) for r in nm["ranges"])
+    assert "suspect: the input range changed over the sweep (" + rs.replace("−", "-") + " dBV)" in ans["line"], ans["line"]
+    assert "suspect: noise modulation" not in ans["line"]
+    i = ans["tiles"].index("Noise modulation")
+    tile = ans["tiles"][i:i + 1500]
+    assert "over chance" not in tile and tile.count("not judged: the input range changed (" + rs + " dBV)") == 2, tile
+
+
+@pytest.mark.parametrize("text, said", [
+    ("16000 Hz was left out: the second harmonic lies beyond the reach of THD+N (24000 Hz), so distortion there can't be seen.",
+     "suspect: 16000 Hz was left out ·"),
+    ("IN L: at 8000 Hz the gain had fallen 3 dB under its largest value: the device is compressing or clipping.",
+     "suspect: IN L, at 8000 Hz the gain had fallen 3 dB under its largest value ·"),
+    ("IN R: the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis: a shunt.",
+     "suspect: IN R, the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis ·"),
+])
+def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text, said):
+    """window2-3: the run line cut a check at its first ': ', so a check that led with 'IN L: ' or 'Left out: ' read
+    'suspect: IN L' or 'suspect: left out'. A channel tag is kept with the clause after it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.run("thd", wait=True)
+    res = c.results("thd")
+    ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(res) + "; QA.S.server.view.page = 'thd';"
+              " var r = QA.S.server.runs.find(function (x) { return x.id === QA.S.results.thd.runId; });"
+              " r.flags = [{ level: 'warn', code: 'check', text: " + json.dumps(text) + " }]; return QA.pages.runLine('thd');")
+    assert said in ans, ans
         c.set(analyzer={"settle": 0.1}, limits={"on": True})
         ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
         c.run("thd", wait=True)

@@ -1045,6 +1045,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         rows.append(["  what chance alone would move it (99 in 100 sweeps stay under)"] + [(f"{nm[c]['worst']['chanceDb']:.2f} dB" if nm.get(c) and nm[c].get("worst") else "—") for c in "LR"])
         rows.append(["  what chance allows the worst of the bands counted"] + [(f"{nm[c]['worst']['chanceWorstDb']:.2f} dB" if nm.get(c) and nm[c].get("worst") and nm[c]["worst"].get("chanceWorstDb") is not None else "—") for c in "LR"])
         rows.append(["  the worst band over that: the modulation that is more than chance"] + [(f"{nm[c]['worst']['excessDb']:+.2f} dB" if nm.get(c) and nm[c].get("worst") and nm[c]["worst"].get("excessDb") is not None else "—") for c in "LR"])
+        if nm.get("rangesChanged"):
+            # the analyzer's own floor stepped with the range, about 6 dB a range: the spread isn't the device's alone
+            why = "the input range changed (" + ", ".join(f"{r:+d}" for r in nm.get("ranges") or []) + " dBV): the analyzer's floor moved with it"
+            rows.append(["  why that isn't judged"] + [why if nm.get(c) and nm[c].get("worst") else "—" for c in "LR"])
         rows.append(["  bands counted from"] + [(_hz(nm[c]["from"]) if nm.get(c) and nm[c].get("from") else "—") for c in "LR"])
     if m == "tvl":
         from .dynamics import text as dyn_text
