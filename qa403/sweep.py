@@ -46,9 +46,6 @@ REGULATE_LIMIT_MARGIN_DB = 0.1   # a regulated step stops this far under the swe
                                  # would take it there (so the readings' scatter doesn't carry it over)
 SIGHT_DB = 20.0                  # a sweep with a level limit plays a first step whose gain wasn't read near its frequency
 SIGHT_OCT = 1.0 / 3.0            # (more than this many octaves away) once this far under its level first, to read the gain there
-SIGHT_RISE_DB = 0.05             # a step sighted past the limit, where the probe's frequency lost gain at its level, is read
-SIGHT_STEP_MIN_DB = 0.5          # nearer in steps of at most half the margin left under the limit: refused once its gain rises
-SIGHT_TRIES = 6                  # more than this from one block to the next, a step would be under this, or after this many
 
 
 def points(start: float, stop: float, n: Optional[int] = None, per_octave: Optional[float] = None,
@@ -693,91 +690,21 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # be 15 dB up at 20 Hz): one block SIGHT_DB under its level first, not kept, reads each input's gain there.
             # The step starts from that gain (held: where it brings the held input to its target), and isn't played
             # where it would pass the limit.
-            # A device that compresses near its top reads more gain 20 dB down than at its level, and a step that gain
-            # puts past the limit may not be. Only where the probe's frequency lost enough gain at its level to bring it
-            # under (one block there, 20 dB down too, against the probe's gain at its level) is the step read again
-            # nearer, coming up in steps of at most half the margin the block before left under the limit (so a gain
-            # that rose as much as the step still leaves it under), each block's reading within the limit before a louder
-            # one plays, and refused once its gain rises with the level (an expander, a gate opening): its first step
-            # within the limit at the gain read last plays; else it is refused, saying the most its blocks put out.
-            blocks: List[Tuple[float, Dict[str, float]]] = []     # (level played, each input's gain) at the step's tone
-
-            def sight(lv, hz, want):
-                """One block of `hz` at lv, not kept, ranged for `want` at the inputs, and counted (it reached the load)."""
+            sl = lvl - SIGHT_DB
+            try:
                 if should_stop is not None and should_stop():
                     raise _StopNow()
                 if auto:
-                    r = auto_range(want + max(getattr(qa, "ext_db", (0.0, 0.0))))
+                    r = auto_range((regulate["target"] if regulate is not None else lvl + gain_guess_db) - SIGHT_DB
+                                   + max(getattr(qa, "ext_db", (0.0, 0.0))))
                     if r != qa.input_range:
                         qa.set_input_range(r)
-
-                def one():
-                    if hz == freq:
-                        return play(lv, dwell_s)
-                    return count(qa.record(nk, tone_hz=hz, tone_dbv=lv, channels=channels, dwell_s=dwell_s))
-                rec = one()
-                while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                srec = play(sl, dwell_s)
+                while srec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
                     if should_stop is not None and should_stop():
                         raise _StopNow()
                     qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
-                    rec = one()
-                return rec
-            sl = lvl - SIGHT_DB
-            want = (regulate["target"] if regulate is not None else lvl + gain_guess_db) - SIGHT_DB
-            nearer = False                         # the probe's frequency lost gain at its level: read nearer
-            rose = False
-            try:
-                while True:
-                    srec = sight(sl, freq, want)
-                    under = f"{round(lvl - sl, 1):g} dB under its level"
-                    if srec.overloaded:
-                        # a clipped reading reads less than the device put out: the gain there isn't known, so nothing
-                        # louder plays
-                        stopped, reason = (f"the input overloaded on its +{qa.input_range} dBV range at step {k + 1}, "
-                                           f"played {under} first to read the gain there"), "overload"
-                        break
-                    gains = {c: o - sl for c, o in zip(channels, _fundamentals(srec, channels))}
-                    if regulate is not None:
-                        held_here = _held_tones(srec, sl)
-                        most(*(gains[c] for c in channels if held_here[c]))
-                    start = lvl
-                    if regulate is not None and held_here[channels[0]]:
-                        # held: down to where the gain read there brings the held input to its target, never up past the
-                        # plan's level (a gate or an expander shut 20 dB down reads a gain too low; the moves that follow
-                        # go up on readings at the level played, each bounded by the limit). A reading that heard no tone
-                        # leaves the plan's.
-                        start = min(regulate["target"] - gains[channels[0]], qa.ceiling_dbv, lvl)
-                    top_c = max(gains, key=lambda c: gains[c])
-                    ahead = start + gains[top_c]
-                    blocks.append((sl, gains))
-                    if seen["step"] is not None and seen["step"] > stop_level_dbv + 1e-9:
-                        # a block read to sight the step put more out than the limit (a gain that jumped more than the
-                        # margin left): nothing louder plays
-                        stopped, reason = (f"a block played {under} at step {k + 1}, to read the gain there, put about "
-                                           f"{_where_level(qa, seen['step'], channels)}, above the {limit_reach}"), "level"
-                        break
-                    if ahead <= stop_level_dbv + 1e-9:
-                        break
-                    if len(blocks) == 1:
-                        # the gain the probe's frequency lost at its level (read there 20 dB down, against the gain the
-                        # sweep was given at its level): a step that loss doesn't bring under the limit isn't read nearer
-                        prec = sight(sl, gain_hz, sl + gain_guess_db)
-                        if not prec.overloaded:
-                            lost = {c: o - sl - gain_guess_db for c, o in zip(channels, _fundamentals(prec, channels))}
-                            nearer = math.isfinite(lost[top_c]) and ahead - lost[top_c] <= stop_level_dbv + 1e-9
-                    else:
-                        rise = max(gains[c] - blocks[-2][1][c] for c in channels)
-                        rose = rise > SIGHT_RISE_DB
-                    if not nearer or rose:
-                        break
-                    # the next block: at most half the margin this one left under the limit, less the rise seen over the
-                    # last step carried on to the next, so the margin it leaves still covers a gain that rose as much
-                    margin = stop_level_dbv - (sl + gains[top_c])
-                    rate = max(0.0, rise) / (sl - blocks[-2][0]) if len(blocks) > 1 else 0.0
-                    step = margin / (2.0 + rate)
-                    if step < SIGHT_STEP_MIN_DB or len(blocks) > SIGHT_TRIES:
-                        break
-                    sl, want = sl + step, sl + gains[top_c] + step
+                    srec = play(sl, dwell_s)
             except (_StopNow, NotArmed):
                 if _input_over(qa):                # a block read past the inputs' limit: the outputs stopped there
                     stopped, reason = _input_over(qa), "level"
@@ -786,16 +713,26 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     raise
                 stopped, reason = f"cancelled during step {k + 1} of {len(plan)}", "cancelled"
                 break
-            if stopped is not None:
+            if srec.overloaded:
+                # a clipped reading reads less than the device put out: the gain there isn't known, so nothing louder plays
+                stopped, reason = (f"the input overloaded on its +{qa.input_range} dBV range at step {k + 1}, played "
+                                   f"{SIGHT_DB:g} dB under its level first to read the gain there"), "overload"
                 break
+            gains = {c: o - sl for c, o in zip(channels, _fundamentals(srec, channels))}
+            if regulate is not None:
+                held_here = _held_tones(srec, sl)
+                most(*(gains[c] for c in channels if held_here[c]))
+            start = lvl
+            if regulate is not None and held_here[channels[0]]:
+                # held: down to where the gain read there brings the held input to its target, never up past the plan's
+                # level (a gate or an expander shut 20 dB down reads a gain too low; the moves that follow go up on
+                # readings at the level played, each bounded by the limit). A reading that heard no tone leaves the plan's.
+                start = min(regulate["target"] - gains[channels[0]], qa.ceiling_dbv, lvl)
+            top_c = max(gains, key=lambda c: gains[c])
+            ahead = start + gains[top_c]
             if ahead > stop_level_dbv + 1e-9:
-                # said as the gain read where the last block played (a device that compresses near the step's level
-                # reads it higher than the step would have it), and what the blocks that read it put out
-                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, top_c)}, by its gain read "
-                                   f"{under}{', which rose with the level' if rose else ''}, above the {limit_reach}"
-                                   + ("" if seen["step"] is None else
-                                      f"; the blocks played to read that gain put about "
-                                      f"{_where_level(qa, seen['step'], channels)} at most")), "level"
+                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, top_c)}, above the "
+                                   f"{limit_reach}"), "level"
                 break
             lvl = start
             sighted = ahead
