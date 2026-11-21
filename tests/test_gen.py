@@ -162,6 +162,14 @@ def test_the_right_channels_phase_is_exact_and_reported_and_noise_has_no_tone_re
     r2 = G.analyse(G.acquire(E.Ctx(qa, s2)), s2)
     assert r2["toneless"] and r2["channels"]["L"]["thdn"] is None and r2["channels"]["L"]["snr"] is None and r2["channels"]["L"]["harmonics"] == []
     assert r2["channels"]["L"]["level"] is not None and any("No tone" in c["text"] for c in r2["checks"])
+    # a noise the generator played and heard back is a signal found, with no tone: not 'no signal found', no warning
+    for kind in ("White noise", "Pink noise"):
+        s3 = ST.validate_patch(s, {"gen": {"signal": kind, "phaseR": 0.0, "fft": 8192}})
+        r3 = G.analyse(G.acquire(E.Ctx(qa, s3)), s3)
+        assert r3["toneless"] and r3["noSignal"] is False and not any(r3["channels"][c].get("noSignal") for c in "LR")
+        assert [c["text"][:26] for c in r3["checks"] if c["level"] != "ok"] == [], r3["checks"]
+        assert sum(c["text"].startswith("No tone in this signal") for c in r3["checks"]) == 1
+        assert not any("no signal found" in str(cell) for row in readings_rows("gen", r3) for cell in row)
 
 
 def test_am_and_fm_name_the_modulation_rate_they_play():
