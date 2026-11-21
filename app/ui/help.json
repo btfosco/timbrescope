@@ -716,13 +716,14 @@
   "best": {
    "title": "Best THD+N across the band",
    "paras": [
-    "The lowest THD+N of the steps, per channel, and where it is."
+    "The lowest THD+N of the steps, per channel, and where it is: from the steps whose second harmonic lies wholly inside the band. Above that, THD+N is the noise alone, which says nothing of the device’s distortion; where every step is so, the lowest is shown all the same and says “noise only”."
    ]
   },
   "thd20": {
    "title": "THD at the first step",
    "paras": [
-    "THD at the sweep’s first frequency: the lowest, unless your own list says otherwise. Distortion often rises at the bottom of the band, where transformers saturate and coupling capacitors take more of the signal. A QA403’s own rises a little too: about −108 dB at 20 Hz on one measured."
+    "THD at the sweep’s first frequency: the lowest, unless your own list says otherwise. Distortion often rises at the bottom of the band, where transformers saturate and coupling capacitors take more of the signal. A QA403’s own rises a little too: about −108 dB at 20 Hz on one measured.",
+    "At a low tone a harmonic can fall on a multiple of the mains (H3 of 20.5 Hz on 60 Hz mains), where hum reads as distortion. Those harmonics are left out of this figure and named beside it; the table keeps the step’s THD as measured, and a check lists the steps."
    ]
   },
   "gainspread": {

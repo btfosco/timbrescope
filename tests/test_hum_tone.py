@@ -28,3 +28,36 @@ def test_a_sweep_with_hum_dips_at_the_mains_and_says_so():
     r = E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s)
     texts = " ".join(c["text"] for c in r["checks"])
     assert "sit on the mains" in texts and "dips by" in texts and "hum problem" in texts
+
+
+def _push_pull_sweep(hum=None):
+    from qa403.dut import demo_fake_kwargs
+    kw, _ = demo_fake_kwargs("Push-pull amp")
+    kw.pop("wiring", None)
+    if hum is not None:
+        kw["hum"] = hum
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, **kw), settle_s=0.0, relock_s=0, sample_rate=48000)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    for g, kv in {"tvf": {"level": -40.0, "settle": None, "stop": 200.0}, "session": {"load": 8.0}, "noise": {"mains": 60}}.items():
+        s = ST.validate_patch(s, {g: kv})
+    return E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s)
+
+
+def test_a_frequency_sweep_leaves_out_harmonics_that_fall_on_the_mains_and_says_so():
+    """sweeps2-6: the Push-pull demo amplifier at 10 mV in (its own THD -104 dB): H3, H6 and H9 of 20.5 Hz fall on 60, 120
+    and 180 Hz and read its hum as -59 dB of THD, which 'THD at the first step' and 'Worst THD, normalised' took up."""
+    r = _push_pull_sweep()
+    for c in "LR":
+        ch = r["channels"][c]
+        assert ch["thdFirst"] is None or ch["thdFirst"] < -70, ch
+        assert ch["worstThdNorm"] is None or ch["worstThdNorm"] < -70, ch
+        assert ch["thdFirstLeftOut"] and 3 in ch["thdFirstLeftOut"]
+    first = r["steps"][0]
+    assert first["L"]["thd"] is not None and first["L"]["thd"] > -70          # the table keeps THD as measured
+    hit = [x["text"] for x in r["checks"] if "harmonics fall on the mains" in x["text"]]
+    assert len(hit) == 1 and "20.5 Hz" in hit[0] and "H3" in hit[0], hit
+    quiet = _push_pull_sweep(hum=[])                                         # the same amplifier, its hum taken away
+    assert not any("harmonics fall on the mains" in x["text"] for x in quiet["checks"])
+    assert all(quiet["channels"][c]["thdFirstLeftOut"] is None for c in "LR")

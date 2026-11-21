@@ -1931,7 +1931,12 @@ early, or `null`) and, for `tvl`, `stopReason` (`cancelled`, `overload`, `thdn` 
 phaseLast, thdFirst` (the worst and best, the normalised THD and the gains over the steps that didn't overload the
 analyzer's input, which stay in `steps` and are said in a check; over every step only when all overloaded; each
 step's harmonics are gated for its channels, noise alone showing one in about 1 step in 1000, and `worstThdNorm`
-counts only the harmonics that stand clear for the whole sweep, every step and channel together); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
+counts only the harmonics that stand clear for the whole sweep, every step and channel together; `bestThdn`, `bestAt`
+are taken over the steps whose H2, its window lobe and a bin more, lies inside the band (above it THD+N is the noise
+alone), over every step only where none does, `bestBlind` then true; a step's harmonics that fall within 2 + 2 lobes of
+bins of a mains multiple (to the 20th) are listed in the step's `hMains` (its hum reads as distortion there), left out
+of `thdNorm` and `worstThdNorm`, and of `thdFirst`, whose `thdFirstLeftOut` lists them (null when none; `thdFirst` null
+when none is left), and a check names those steps; the step's `thd` stays as measured); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
 `regulated {steps, held, capped, cappedWhy, missed, lost, tolDb}` (a frequency sweep with `tvf.regulate` On and the
 level set at the output: at how many steps the output was held within `tolDb` of the target, the steps left out counted
 among `steps` but never as held; `capped` the frequencies where the generator reached the ceiling on any reading (a
