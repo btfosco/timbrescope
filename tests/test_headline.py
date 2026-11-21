@@ -66,3 +66,18 @@ def test_the_distortion_headline_reads_only_the_channels_played_and_names_an_inv
     assert t.endswith("The right channel is inverted.")
     t = HL.headline("thd", {"tone": {"channels": "LR"}, "channels": {"L": ch, "R": dict(ch, polarity="inverted")}})["text"]
     assert t.endswith("One channel is inverted against the other.")
+
+
+def test_a_reading_whose_input_clipped_is_the_analyzer_s_not_the_device_s():
+    """window2-8: Level & distortion at its defaults on a 12 dB device clipped the analyzer's input, and the headline gave
+    'THD+N is -13.3 dB (21.6 %) at 2.64 V, 871 mW: nearly all distortion' as the device's. It says the input clipped and
+    gives no figure: no THD+N, level, power or made-of; the same for Noise & hum."""
+    ch = {"thdn": -13.3, "level": 8.44, "watts": 0.871, "polarity": "same",
+          "made": {"most": "thd", "share": {"thd": 1.0, "hum": 0.0, "noise": 0.0}}, "harmonics": [{"n": 3, "dbc": -13.5}]}
+    for m, r in (("thd", {"overloaded": True, "channels": {"L": ch, "R": dict(ch)}}),
+                 ("noise", {"overloaded": True, "weighting": "None", "channels": {"L": {"rms": -2.0, "humShare": 0.9}}})):
+        t = HL.headline(m, r)["text"]
+        assert t.startswith("The analyzer’s input clipped"), t
+        assert "%" not in t and "mW" not in t and " V" not in t and "dB" not in t and "distortion" not in t and "hum" not in t, t
+        assert "higher input range" in t
+    assert HL.headline("thd", {"overloaded": False, "channels": {"L": ch}})["text"].startswith("THD+N is")

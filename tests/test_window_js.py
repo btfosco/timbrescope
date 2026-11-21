@@ -3245,6 +3245,41 @@ def test_under_band_a_low_tone_s_count_is_the_engine_s_and_the_table_says_what_l
         head = re.sub(r"<[^>]+>", " ", out["table"].split("</div>")[0]).replace("−", "-")
         assert "THD counts to H200" in head and "H21 and up" in head
         assert re.search(r"L -(39\.[89]|40\.[012]) dBc together", head), head
+
+
+def test_a_run_whose_input_clipped_shows_the_analyzer_s_readings_as_such_never_the_device_s(tmp_path):
+    """window2-8: a linear 12 dB device at Level & distortion's defaults (0 dBV, input +6 dBV) into 8 Ω clipped the
+    analyzer's input, and the tiles gave THD 21.5 %, THD+N 21.6 %, Level 8.437 dBV, Output power 872.2 mW and Gain
+    +8.240 dB as the device's, graded FAIL (it puts out 3.98 V, 1.98 W, no distortion, 12.0 dB of gain). The distortion
+    tiles are a dash that says the input clipped; the level, power and gain only what they were at least ('>'); no
+    verdict; the headline says so."""
+    from qa403.fake import FakeAnalyzer
+    ctl = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                     fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0))
+    srv = AppServer(ctl, port=0, api_file=tmp_path / "api.json").start()
+    c = Client(api_file=tmp_path / "api.json")
+    try:
+        c.new_project("Clips", dut="device", device="A device", load=8, loadWatts=50)
+        c.connect(demo=True)
+        c.set(analyzer={"settle": 0.1}, limits={"on": True})
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+        c.run("thd", wait=True)
+        res = c.results("thd")
+        assert res["results"]["overloaded"] is True and res["verdict"] is None
+        assert res["headline"]["text"].startswith("The analyzer’s input clipped")
+        ans = run(tmp_path, c, ctl, "QA.S.server.view.page = 'thd'; QA.S.results.thd = " + json.dumps(res) + "; QA.S.ui.tilesAll = { thd: true }; return QA.tiles('thd');")
+        assert "FAIL" not in ans and "PASS" not in ans
+        tiles = {}
+        for t in re.split(r'<div class="tile[^"]*" data-tile=', ans)[1:]:
+            title = re.search(r'<div class="tile-head"><span>(.*?)</span>', t).group(1)
+            tiles.setdefault(title, [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", r)).replace("&gt;", ">").strip()
+                                     for r in re.findall(r'<div class="trow[^"]*">(.*?)</div>', t, re.S)])
+        for name in ("THD", "THD+N", "THD+N is made of", "SNR", "SINAD and ENOB", "Residual levels"):
+            assert tiles[name] == ["L — the input clipped", "R — the input clipped"], (name, tiles[name])
+        for name in ("Level", "Output power", "Gain and phase"):
+            assert all(r[2] == ">" and "at least: the input clipped" in r for r in tiles[name]), (name, tiles[name])
+        assert tiles["Level"][0].startswith("L >8.4") and tiles["Output power"][0].startswith("L >872.") and tiles["Gain and phase"][0].startswith("L >+8.2")
+        assert "%" not in " ".join(tiles["THD"] + tiles["THD+N"])
     finally:
         ctl.shutdown()
         srv.stop()

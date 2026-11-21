@@ -7101,6 +7101,10 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     lim = limits.get(meas)
     if lim is None or results is None:
         return None
+    if meas in ("thd", "noise") and results.get("overloaded") is True:
+        # the input clipped: the figures are the analyzer's clipped input, not the device's (window2-8), so there is
+        # nothing of the device's to grade; no verdict, and never a pass
+        return None
     ch = results.get("channels") or {}
     # a response read with the right input as the reference: the device is L over R, and the right channel's readings
     # are of the reference itself, against the generator; only the device is judged (as the summary is)
