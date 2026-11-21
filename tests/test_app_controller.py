@@ -4540,6 +4540,40 @@ def test_a_step_that_stops_on_a_fail_stops_where_it_couldnt_be_graded(tmp_path, 
         c.shutdown()
 
 
+@pytest.mark.parametrize("fft,win", [(4096, "Hann"), (8192, "Blackman-Harris")])
+def test_a_low_tone_on_a_short_fft_runs_and_keeps_its_results_under_a_wide_window(tmp_path, fft, win):
+    """tones2-4: a 100 Hz tone at FFT 4096 (or 8192 with a wide window) failed with 'StopIteration' (the hum check found
+    no clear frequency to suggest); a good 8192 run lost its results when the window changed to Blackman-Harris."""
+    c = _on_loopback(tmp_path)
+    try:
+        c.patch_settings({"thd": {"fft": fft, "freq": 100.0, "win": win, "level": -6.0, "range": 6, "xtalk": "Off"}})
+        j = c.wait_job(c.run("thd")["id"], 60)
+        assert j["state"] == "done", j.get("error")
+        r = c.results("thd")["results"]
+        assert r is not None and any("larger FFT" in ch["text"] for ch in r["checks"])
+        if win == "Blackman-Harris":
+            c.patch_settings({"thd": {"win": "Hann"}})
+            assert c.wait_job(c.run("thd")["id"], 60)["state"] == "done"
+            c.patch_settings({"thd": {"win": "Blackman-Harris"}})                  # analysis: the run on show is read again
+            assert (c.results("thd")["results"] or {}).get("window") == "Blackman-Harris"
+    finally:
+        c.shutdown()
+
+
+def test_a_live_analysis_error_with_no_message_names_its_kind(ctl, monkeypatch):
+    """tones2-4: live showed 'analysis failed: ' with nothing after it for an exception with no message."""
+    from app import engine as E
+    confirm(ctl)
+    ctl.patch_settings({"thd": {"fft": 8192}})
+    def boom(raw, s):
+        raise StopIteration()
+    monkeypatch.setitem(E.ANALYSE, "thd", boom)
+    ctl.live_start("thd")
+    assert _until(lambda: ctl.live is not None and ctl.live.error, 10)
+    assert ctl.live.error == "analysis failed: StopIteration"
+    ctl.live_stop()
+
+
 def test_a_clipped_level_and_distortion_step_hands_no_gain_on(tmp_path):
     """gate-b16-n1: a 20 dB device clipping the +6 dBV range reads a gain of 14.4 dB (a clipped tone reads less than the
     device gave: a lower bound). A step that carried on handed that gain to the steps after it as the job's gain

@@ -112,6 +112,14 @@ def band_of(g: dict, fs: int) -> Tuple[float, float]:
     return float(lo), float(hi)
 
 
+def band_has_bins(g: dict, fs: int, n: int) -> None:
+    """A Custom band holding no bin centre at the run's own FFT size and rate (a kept run analysed with today's band)
+    is refused in the words the setting is refused in, rather than read from nothing."""
+    words = ST.empty_band_words(g, fs, n)
+    if words:
+        raise MeasureError(words[0].upper() + words[1:] + ".")
+
+
 def band_checks(g: dict, fs: int) -> List[dict]:
     """A band asked for beyond what the sample rate captures is cut there: said, with the rate that reaches it."""
     b = g.get("band", "20-20k")
@@ -737,7 +745,7 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
                         round(M.noise_rel_sd(sp.window, SPUR_BLOCK, m_avg), 6))
     ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(gate))]
     if f0:
-        hs = np.arange(1, int(top / f0) + 1) * f0
+        hs = np.arange(1, max(1, int(top / f0)) + 1) * f0     # the fundamental always, above 0.45 x the rate too
         near = np.min(np.abs(sp.f[ks][:, None] - hs[None, :]), axis=1) <= (lobe + 2) * bin_hz if len(ks) else np.array([], bool)
         ks = ks[~near] if len(ks) else ks
     ks = sorted(ks, key=lambda i: -amp[i])[:SPUR_COUNT]
@@ -998,21 +1006,30 @@ def notch_hz(fs: int, n: int, win: str) -> float:
     return max(10.0, (M._LOBE.get(win, 2) + 1) * fs / n)
 
 
-def hum_checks(f0: Optional[float], mains: float, notch: float = HUM_HIDE_HZ, harm: float = HUM_HARM_HZ) -> List[dict]:
+def hum_checks(f0: Optional[float], mains: float, notch: float = HUM_HIDE_HZ, harm: float = HUM_HARM_HZ,
+               top: Optional[float] = None) -> List[dict]:
     """A tone on the mains or one of its first multiples hides any hum there inside THD+N's notch, and THD+N reads low;
     a harmonic of the tone on one reads the hum as distortion. "Stay well away from the 50 Hz, 100 Hz, and 150 Hz
     area" (Metzler, Audio Measurement Handbook, p.25). `notch`: the run's own notch half-width (notch_hz: 17.6 Hz at
-    48 kHz on 8k, 35 at 96 kHz; a fixed 12 Hz missed those), `harm`: how near a harmonic reads a line (two bins)."""
+    48 kHz on 8k, 35 at 96 kHz; a fixed 12 Hz missed those), `harm`: how near a harmonic reads a line (two bins),
+    `top`: the highest frequency the run reads (0.45 x the rate), when known. The frequency suggested instead is 20 Hz or
+    more and under `top`; where the notch is so wide that none within 75 Hz is clear of every multiple (FFT 4096 at
+    48 kHz, or 8192 with the wide windows), the check says so and that a larger FFT narrows the notch."""
     if not f0:
         return []
     out = []
     n = mains_hit(f0, mains, notch)
     if n:
-        clear = next(f for f in (f0 + d * s for d in range(15, 80, 5) for s in (1, -1)) if mains_hit(f, mains, notch) is None
-                     and all(mains_hit(k * f, mains, harm) is None for k in (2, 3)))
+        clear = next((f for f in (f0 + d * s for d in range(15, 80, 5) for s in (1, -1))
+                      if f >= 20.0 and (top is None or f < top)
+                      # every multiple, not the nearest alone: a notch wider than half the mains reaches past the next one
+                      and all(abs(f - m * mains) > notch for m in range(1, HUM_ORDERS + 1))
+                      and all(mains_hit(k * f, mains, harm) is None for k in (2, 3))), None)
         out.append({"level": "warn", "text": f"The tone at {f0:.4g} Hz sits on the mains" + ("" if n == 1 else f"' {_ordinal(n)} multiple")
                                              + f" ({n * mains:g} Hz): any hum there is taken out with the tone, and THD+N reads low. "
-                                             f"{clear:.4g} Hz would count it."})
+                                             + (f"{clear:.4g} Hz would count it." if clear is not None else
+                                                f"No frequency within 75 Hz is clear of the mains' multiples at this FFT size "
+                                                f"(the notch is {notch:.3g} Hz either side of the tone): a larger FFT narrows it.")})
     hits = [(k, mains_hit(k * f0, mains, harm)) for k in (2, 3)]
     hits = [(k, m) for k, m in hits if m]
     if hits and not n:
@@ -2615,6 +2632,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     fs, meta = raw.fs, raw.meta
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
+    band_has_bins(g, fs, int(raw.arrays["L"].shape[1]))
+    if g["fund"] == "Typed" and float(g["fundHz"]) >= fs / 2:
+        raise MeasureError(f"The fundamental typed, {W.hz(float(g['fundHz']))}, is above what this run captures "
+                           f"(half its {W.hz(fs)} rate): type one below {W.hz(0.95 * fs / 2)}.")
     wt = weighting_of(g, s)
     maxh = {"H5": 5, "H10": 10}.get(g["harm"])
     harm_hi = hi if g["harm"] == "Band" else None      # H5 / H10: as far as the analyzer captures, not just the band
@@ -2845,7 +2866,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         checks.append({"level": "ok", "text": f"A peak the first look missed clipped the input; the reading was taken again "
                                               f"{meta['reranged']} range{'s' if meta['reranged'] > 1 else ''} up, on +{meta['input_range']} dBV."})
     if tone:
-        checks += hum_checks(meta.get("f"), float(s["noise"]["mains"]), notch_hz(fs, int(raw.arrays["L"].shape[1]), win), 2.0 * fs / raw.arrays["L"].shape[1])
+        checks += hum_checks(meta.get("f"), float(s["noise"]["mains"]), notch_hz(fs, int(raw.arrays["L"].shape[1]), win), 2.0 * fs / raw.arrays["L"].shape[1], 0.45 * fs)
     checks += other_mains_check(chans, mains_seen, float(s["noise"]["mains"]), f0, lo, hi, wt)
     checks += band_checks(g, fs)
     checks += out_of_band_checks(chans)
@@ -3909,6 +3930,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     fs = raw.fs
     win = WINDOW_KEYS[g["win"]]
     lo, hi = band_of(g, fs)
+    band_has_bins(g, fs, int(raw.arrays["L"].shape[1]))
     wt = weighting_of(g, s)
     sps, chans, hums = {}, {}, {}
     short = []                                             # channels whose record was too short for the quasi-peak meter
@@ -4047,7 +4069,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
                   + snr_ref_words(float(g.get("snrRef") or 0.0), rated_dbv(s), rated_text(s)) + " · noise ")
                  if g.get("grade") == "S/N against the reference" else "Noise ")
                 + ({"Quasi-peak": "(quasi-peak) ", "Average": "(average) "}.get(g.get("detector"), "") if all(chans[c].get("detected") is not None for c in "LR") else "")
-                + " / ".join(f"{(chans[c]['detected'] if chans[c].get('detected') is not None else chans[c]['rms']):.1f}" for c in "LR") + " dBV"
+                + " / ".join("—" if (v := chans[c]['detected'] if chans[c].get('detected') is not None else chans[c].get('rms')) is None
+                             else f"{v:.1f}" for c in "LR") + " dBV"
                 + (", " + noise_input_text(s) if noise_input_text(s) else "")),
             "checks": mains_checks + ([{"level": "bad", "text": "The input clipped: choose a higher input range."}] if raw.meta["overloaded"] else [])
             + ([{"level": "warn", "text": f"The quasi-peak meter needs 2 s of continuous record and this run's longest holds "

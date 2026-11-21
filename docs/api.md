@@ -485,7 +485,12 @@ setting, then read `GET /results/{m}` again. The run's own record keeps the sett
 A band is read no higher than 0.45 × the sample rate. A `Custom` band (`lo`, `hi`) with nothing left under that (21.7 to
 22 kHz at 48 kHz) is refused in words naming the band and the rate; the level sweep (`tvl`) and the frequency sweep
 (`tvf`) refuse it before anything plays. One whose `hi` is at or below its `lo` is refused when it is set, `400
-invalid_setting` with `key` `hi` ("the band's upper edge must be above its lower edge").
+invalid_setting` with `key` `hi` ("the band's upper edge must be above its lower edge"). For `thd` and `noise`, a
+`Custom` band holding no FFT bin centre at the page's FFT size and the rate is refused too, with `key` `lo` ("the band
+100–120 Hz holds no FFT bin at 1024 points (46.9 Hz apart): widen it or choose a larger FFT"), and so is `thd.fundHz`
+with `fund` `Typed` at or above 0.95 × half the rate, as `thd.freq` is. A kept run read again with such a band (its own
+FFT size and rate), or with a typed fundamental at or above half its rate, fails in the same words rather than
+reading from nothing.
 
 ### The level at the device's output
 
