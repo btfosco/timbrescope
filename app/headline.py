@@ -112,6 +112,9 @@ def _noise(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
     worst = max(ch, key=read)
     volts = W.volts(10 ** (read(worst) / 20))
     wt = {"None": "unweighted", "A": "A-weighted", "C": "C-weighted"}.get(r.get("weighting"), f"{r.get('weighting')}-weighted")
+    if r.get("weighting") == "User" or r.get("weightingUser") is True:       # the user's curve named: never "unweighted" through it
+        mine = "through your curve" + (f" ({r['weightingUserName']})" if r.get("weightingUserName") else "")
+        wt = mine if r.get("weighting") in ("User", "None", None) else f"{wt} and {mine}"
     det = r.get("detector") if any(c.get("detected") is not None for c in ch) else None
     text = (f"Noise is {_both([read(c) for c in ch], lambda v: f'{v:.1f} dBV')} ({volts}), {wt}"
             + (f", {det.lower()}" + (", highest" if r.get("qpRead") == "Highest" else "") if det and det != "RMS" else "")

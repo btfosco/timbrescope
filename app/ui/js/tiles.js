@@ -293,7 +293,13 @@
   const played = (res) => (res && (res.channelsPlayed || (res.tone && res.tone.channels))) || 'LR';
   const failOf = (v, c) => !!(v && v.perChannel && v.perChannel[c] === false);
   const bandText = (b) => (b ? QA.hzShort(b[0]) + ' – ' + QA.hzShort(b[1]) : '');
-  const wtText = (w) => (w && w !== 'None' ? ' · ' + w + '-weighted' : '');
+  // the weighting a figure went through, the user's own curve named with it where it was on (never nothing then)
+  const wtText = (w, user, name) => {
+    const mine = 'through your curve' + (name ? ' (' + name + ')' : '');
+    if (w === 'User' || (user && (!w || w === 'None'))) return ' · ' + mine;
+    return w && w !== 'None' ? ' · ' + w + '-weighted' + (user ? ' + your curve' + (name ? ' (' + name + ')' : '') : '') : '';
+  };
+  const wtOf = (res) => wtText(res.weighting, res.weightingUser === true, res.weightingUserName);
   // THD+N's notch where it was widened past the one stated (a tone between bins whose leakage stands over the noise): what
   // the figure leaves out is named with it
   const notchText = (res) => {
@@ -354,7 +360,7 @@
         tile('Level', 'level', lr3((c) => (clipped ? clipLevel(C[c].level) : QA.fmtLevel(C[c].level, S, res, 'thd'))), res ? (tone ? 'Tone ' + QA.hz(tone.hz) + ' at ' + m(tone.dbv, 1) + ' dBV' : (res.noSignal ? 'Listen only: no tone stands clear of the noise' : (res.signal ? 'What came back: the strongest line, ' : 'Listen only: the strongest line, ') + QA.hz(res.fundamentalHz))) + eg : 'Run to measure'),
         tile('THD', 'thd', lr3((c) => (idle(c) && C[c].thd === null ? NP : C[c].noSignal ? [DASH, '', NOSIG] : C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thd === null && top >= 2 ? (ok(C[c].thdBound) ? [(S.thdUnit === '%' ? '<\u2009' + QA.pct(C[c].thdBound).replace(' %', '') : '<\u2009' + m(C[c].thdBound, 1)), S.thdUnit === '%' ? '%' : 'dB', 'no harmonic above the noise'] : [DASH, '', 'no harmonic above the noise']) : QA.fmtRatio(C[c].thd, S.thdUnit))), res ? (top > 2 ? 'H2 to H' + top : top === 2 ? 'H2 only' : 'No harmonic in the band') + (res.weighting && res.weighting !== 'None' ? ' · never weighted: the weighting shapes THD+N and SNR' : '') : ''),
         madeTile(res, C, idle),
-        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : C[c].noSignal ? [DASH, '', NOSIG] : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtText(res.weighting) + notchText(res) : '', { verdict: v, menus: menus('thd', S) }),
+        tile('THD+N', 'thdn', lr3((c) => (idle(c) && C[c].thdn === null ? NP : C[c].noSignal ? [DASH, '', NOSIG] : C[c].thdn === null && C[c].harmonicsUnread ? [DASH, '', UNREAD] : C[c].thdn === null && C[c].leakageOver ? [DASH, '', LEAKS] : QA.fmtRatio(C[c].thdn, S.thdUnit)), v), res ? bandText(res.band) + wtOf(res) + notchText(res) : '', { verdict: v, menus: menus('thd', S) }),
         ownTile(),
         tile('SNR', 'snr', lr((c) => m(C[c].snr, 1), 'dB', (c) => (C[c].snr !== null ? '' : idle(c) ? 'not playing' : C[c].noSignal ? NOSIG : C[c].harmonicsUnread ? UNREAD : C[c].leakageOver ? LEAKS : '')), res ? 'The tone against the noise, harmonics left out' : ''),
         ...(res && C.L.snrMeasured !== undefined ? [tile('SNR, measured', 'snr_measured', lr((c) => m(C[c].snrMeasured, 1), 'dB', (c) => 'noise ' + m(C[c].noiseOff, 1) + ' dBV' + (C[c].dynamicRange !== null ? ' · DR ' + m(C[c].dynamicRange, 1) + ' dB' + (C[c].dynamicRangeRef !== undefined && C[c].dynamicRangeRef !== null ? ' re ' + m(C[c].dynamicRangeRef, 1) + ' dBV' : '') : '')),
@@ -408,7 +414,7 @@
       const fl = res && res.floors;
       return [
         // with a detector chosen, the figure is what that meter reads (quasi-peak for 468, average for ARM), the RMS beside it
-        tile('Noise' + (res ? wtText(res.weighting).replace(' · ', ', ') : '') + (res && res.detector && res.detector !== 'RMS' && C && C.L.detected !== null && C.L.detected !== undefined ? ', ' + res.detector.toLowerCase() + (res.qpRead === 'Highest' ? ', highest' : '') : ''), 'noise',
+        tile('Noise' + (res ? wtOf(res).replace(' · ', ', ') : '') + (res && res.detector && res.detector !== 'RMS' && C && C.L.detected !== null && C.L.detected !== undefined ? ', ' + res.detector.toLowerCase() + (res.qpRead === 'Highest' ? ', highest' : '') : ''), 'noise',
           lr3((c) => {
             const d = C[c].detected; if (d === null || d === undefined) return QA.fmtLevel(C[c].rms, S, res, 'noise');
             const f = QA.fmtLevel(d, S, res, 'noise'), hi = res.qpRead === 'Highest';
@@ -548,7 +554,7 @@
       const plan = tvfPlan(settings.tvf);
       const first = steps.length ? steps[0] : null;
       return [
-        tile('Worst THD+N', 'worst', lr((c) => m(C[c].worstThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].worstAt), v), res ? bandText(res.band) + wtText(res.weighting) : 'Run to measure', { verdict: v, menus: menus('tvf', S) }),
+        tile('Worst THD+N', 'worst', lr((c) => m(C[c].worstThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].worstAt), v), res ? bandText(res.band) + wtOf(res) : 'Run to measure', { verdict: v, menus: menus('tvf', S) }),
         // every step's harmonics above the band: the best is the noise alone, and says so
         tile('Best THD+N', 'best', lr((c) => m(C[c].bestThdn, 1), 'dB', (c) => 'at ' + QA.hzShort(C[c].bestAt) + (C[c].bestBlind ? ' · noise only: its harmonics are above the band' : ''))),
         res && res.outside ? tile('Level, first tone', 'st_outside', lr((c) => m(first && first[c] ? first[c].fundamental : null, 2), 'dBV', () => first ? 'at ' + QA.hzShort(first.f) : ''), 'No phase: the tones came from outside, not the generator')
@@ -922,7 +928,7 @@
       const plan = QA.stepPoints(settings.tvl, 'tvl');
       const steps = res ? res.steps : [];
       return [
-        tile('THD+N at 0 dBV', 'at0', at(0), res ? 'At ' + tvlFreq(res) + wtText(res.weighting) : 'Run to measure', { menus: menus('tvl', S) }),
+        tile('THD+N at 0 dBV', 'at0', at(0), res ? 'At ' + tvlFreq(res) + wtOf(res) : 'Run to measure', { menus: menus('tvl', S) }),
         tile('At −10 dBV (316 mV)', 'at10', at(-10)),
         // the window the limit was graded over, as the run found it: no step from −20 to 0 dBV and it is the whole sweep
         tile('At −20 dBV (100 mV)', 'at20', at(-20), C && ['L', 'R'].some((c) => C[c] && C[c].worstTopWindow === 'the whole sweep') ? 'No step from −20 to 0 dBV: the limit applies to the whole sweep' : 'The limit applies from −20 to 0 dBV', { verdict: v }),

@@ -3386,3 +3386,26 @@ def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text,
               " var r = QA.S.server.runs.find(function (x) { return x.id === QA.S.results.thd.runId; });"
               " r.flags = [{ level: 'warn', code: 'check', text: " + json.dumps(text) + " }]; return QA.pages.runLine('thd');")
     assert said in ans, ans
+
+
+def test_a_figure_through_the_user_curve_names_it_wherever_its_weighting_is_named(app):
+    """tones2-15: With the user curve On, the Noise and THD+N tiles said nothing of it (no weighting: no word at all; A:
+    'A-weighted' beside an A-weighted reading 5 dB away). tones2-23: dBqps is BS.468-4's unit, through its own weighting
+    and meter: a quasi-peak reading in dBu through any other weighting, or none, reads dBu."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(thd={"fft": 8192, "xtalk": "Off"}, noise={"fft": 8192})
+    ctl.set_user_weighting("Mic", [[20, 12.0], [200, 0.0], [2000, 0.0], [20000, 10.0]])
+    c.run("thd", wait=True)
+    c.run("noise", wait=True)
+    for wt, user, title, foot in (("None", "On", "Noise, through your curve (Mic)", " · through your curve (Mic)"),
+                                  ("A", "On", "Noise, A-weighted + your curve (Mic)", " · A-weighted + your curve (Mic)"),
+                                  ("User", "Off", "Noise, through your curve (Mic)", " · through your curve (Mic)"),
+                                  ("A", "Off", "Noise, A-weighted<", " · A-weighted<")):
+        c.set(thd={"weight": wt, "weightUser": user}, noise={"weight": wt, "weightUser": user})
+        thd, noise = c.results("thd"), c.results("noise")
+        assert noise["results"]["weightingUserName"] == ("Mic" if user == "On" or wt == "User" else None)
+        ans = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; QA.S.results.noise = " + json.dumps(noise)
+                  + "; return { thd: QA.tiles('thd'), noise: QA.tiles('noise') };")
+        assert title in ans["noise"], (wt, user)
+        assert "20 Hz – 20 kHz" + foot in ans["thd"], (wt, user)

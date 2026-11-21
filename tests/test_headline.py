@@ -81,3 +81,22 @@ def test_a_reading_whose_input_clipped_is_the_analyzer_s_not_the_device_s():
         assert "%" not in t and "mW" not in t and " V" not in t and "dB" not in t and "distortion" not in t and "hum" not in t, t
         assert "higher input range" in t
     assert HL.headline("thd", {"overloaded": False, "channels": {"L": ch}})["text"].startswith("THD+N is")
+
+
+def test_a_noise_figure_through_the_user_curve_says_so_in_the_headline_and_the_verdict():
+    """tones2-15: With the user curve On, the headline said 'unweighted' (with no standard weighting) or 'A-weighted'
+    beside an A-weighted row 5 dB lower, and the verdict's qualifier named only the standard weighting."""
+    from app import engine as E
+    ch = {"L": {"rms": -109.7, "humShare": 0.01}, "R": {"rms": -109.6, "humShare": 0.01}}
+    for wt, user, says in (("None", True, "through your curve (Mic)"), ("A", True, "A-weighted and through your curve (Mic)"),
+                           ("User", False, "through your curve (Mic)"), ("None", False, "unweighted"), ("A", False, "A-weighted:")):
+        r = {"weighting": wt, "weightingUser": user, "weightingUserName": "Mic" if user or wt == "User" else None,
+             "band": [20.0, 20000.0], "channels": ch}
+        t = HL.headline("noise", r)["text"]
+        assert says in t, (wt, user, t)
+        if user or wt == "User":
+            assert "unweighted" not in t
+        q = E.verdict("noise", r, {"noise": -100.0}).get("qualifier")
+        assert q == {("None", True): "20–20k, through your curve", ("A", True): "20–20k, A-weighted + your curve",
+                     ("User", False): "20–20k, through your curve", ("None", False): "20–20k",
+                     ("A", False): "20–20k, A-weighted"}[(wt, user)], (wt, user, q)
