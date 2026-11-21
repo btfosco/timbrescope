@@ -186,6 +186,45 @@ def test_harmonics_too_close_to_the_fundamental_are_not_counted():
             assert np.isnan(r.thd_db) and np.isnan(r.thdn_db) and np.isnan(r.snr_db)
 
 
+def _comb(kbin, n, orders=range(2, 21), dbc=-40.0, noise_dbv=-120.0, seed=2):
+    """A tone at 0 dBV on bin kbin of an n-point record with harmonics at `dbc`, and white noise."""
+    f = kbin * FS / n
+    x = sine(f, 0.0, n)
+    for h in orders:
+        x = x + sine(h * f, dbc, n, 0.3 * h)
+    x = x + 10 ** (noise_dbv / 20) * np.random.default_rng(seed).standard_normal(n)
+    return f, x
+
+
+@pytest.mark.parametrize("win,kbin", [("hann", 5), ("hann", 6), ("blackmanharris", 9), ("blackmanharris", 10)])
+def test_a_low_tones_harmonic_floors_leave_the_other_harmonics_out(win, kbin):
+    """A low tone with many harmonics a few bins apart (8k FFT, H2 to H20 at -40 dBc): each harmonic's floor was the
+    median of 16 bins either side, which held its neighbours' lobes, so the floor was a harmonic, every harmonic read
+    under it and THD read nothing (Hann bins 5 and 6), or 1.3 dB low with one missing (Blackman-Harris 9 and 10). The
+    floor is read from bins that hold no line."""
+    n = 8192
+    f, x = _comb(kbin, n)
+    r = M.analyse_tone(x, FS, f, window_name=win, max_harmonic=10)
+    assert not r.harmonics_unread
+    assert r.thd_db == pytest.approx(10 * np.log10(9e-4), abs=0.2)
+    for h, d in r.harmonics_dbc:
+        assert d == pytest.approx(-40.0, abs=0.2), h
+    assert max(v for _, v in r.harmonic_floors_dbc) < -100
+
+
+def test_harmonics_whose_lobes_fill_the_bins_between_them_are_not_read():
+    """Kaiser 14 (a lobe of 5 bins either side, every bin of it filled) on bin 11 of an 8k FFT: the harmonics' lobes
+    leave too few bins without a line to read a floor from, so THD and the SNR read nothing and harmonics_unread says
+    why (THD read -37 dB for a true -30.5, harmonics under a floor of -46 dBc); THD+N, which needs no harmonic told
+    apart, still reads."""
+    n = 8192
+    f, x = _comb(11, n)
+    r = M.analyse_tone(x, FS, f, window_name="kaiser14", max_harmonic=10)
+    assert r.harmonics_unread and r.harmonics_crowded and r.harmonics_dbc == []
+    assert np.isnan(r.thd_db) and np.isnan(r.snr_db) and r.thd_bound_db is None
+    assert r.thdn_db == pytest.approx(10 * np.log10(19e-4), abs=0.2)
+
+
 @pytest.mark.parametrize("name,side_db", [("kaiser5", -36), ("kaiser7", -50), ("kaiser14", -100)])
 def test_kaiser_windows_read_level_distortion_and_noise_true(name, side_db):
     fs, n = 48000, 32768

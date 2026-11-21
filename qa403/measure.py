@@ -682,6 +682,24 @@ def _local_noise(pwr: np.ndarray, k: int, lobe: int, span: int = 16) -> float:
     return float(np.median(v)) if len(v) else 0.0
 
 
+CLEAN_BINS_MIN = 8          # fewer clean bins than this beside a harmonic: its floor can't be read (_clean_noise)
+
+
+def _clean_noise(pwr: np.ndarray, k: int, lobe: int, lines: np.ndarray, span: int = 16) -> Tuple[float, int]:
+    """(noise power per bin around bin k, how many bins it was read from): the median of the 2 x span bins nearest k,
+    within 4 x span either side, that lie outside k's own lobe (and the bin beyond it, as _local_noise) and outside
+    `lines` (True where another line's lobe lies: the fundamental's, every other harmonic's, DC's). With a low tone's
+    harmonics a few bins apart, _local_noise's 16 bins either side held the neighbouring harmonics' lobes, and the noise
+    read was a harmonic: real harmonics read under the noise. (0.0, 0) where no bin is clean."""
+    n = len(pwr)
+    idx = np.arange(max(1, k - 4 * span), min(n, k + 4 * span + 1))
+    idx = idx[(np.abs(idx - k) > lobe + 1) & ~lines[idx]]
+    if not len(idx):
+        return 0.0, 0
+    idx = idx[np.argsort(np.abs(idx - k), kind="stable")[:2 * span]]
+    return float(np.median(pwr[idx])), int(len(idx))
+
+
 def a_weighting(f: np.ndarray) -> np.ndarray:
     """IEC 61672 A-weighting as a power gain (0 dB at 1 kHz)."""
     f2 = np.asarray(f, dtype=float) ** 2
@@ -709,10 +727,11 @@ class ToneResult:
     distortion_dbv: float = float("nan")   # the harmonics THD counts,
     noise_dbv: float = float("nan")        # and the SNR's noise (NaN where the ratio reads nothing)
     harmonics_tried: int = 0               # how many harmonics were sought (each gated for the whole family: analyse_tone_spectrum)
-    harmonics_unread: bool = False         # the tone is so few bins up that H2's lobe overlaps its own: THD, THD+N, SNR read nothing
+    harmonics_unread: bool = False         # the tone is so few bins up that H2's lobe overlaps its own (THD, THD+N, SNR read nothing), or harmonics_crowded (THD, SNR)
     leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over leak_trust() times what it left, or its model missed (below)
     fund_hz: float = float("nan")          # the fundamental's frequency: the bin and its offset, as the leakage model refined it
     leakage_misfit: Optional[float] = None  # how far the leakage model missed the bins it was fitted to (leak_misfit); None: no model, or too few bins to tell
+    harmonics_crowded: bool = False        # harmonics_unread because the harmonics' lobes fill the bins between them (no floor to read): THD+N still reads
 
     @property
     def thd_pct(self) -> float:
@@ -1135,6 +1154,18 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # harmonic to the band's top sought (378 orders, 3 bins left) through Kaiser 5 had its image's phase unfitted,
         # and the SNR read 51 dB for a true 106
         model_err = 1.0
+    # Where a line lies (DC, the fundamental and every multiple of it to the top of the spectrum): the bins a harmonic's
+    # floor is read from leave them out. A bin-centred tone through a cosine sum leaves nothing at its lobe's nulls
+    # (lobe bins off), so those stay; anything else (between bins, Kaiser, Bartlett) fills its whole lobe.
+    reach = lobe - 1 if exact and window_name in _COSINE_SUMS else lobe
+    lines = np.zeros(nbins, dtype=bool)
+    step = f_fund / s.bin_hz
+    if step > 0:
+        for c in np.rint(np.arange(0.0, nbins + reach, step)).astype(int):
+            lines[max(c - reach, 0):max(c + reach + 1, 0)] = True
+    floor_pwr = np.abs(hp) if leak is not None else hp
+    gates = {32: gate}                            # the gate for each count of bins a floor was read from
+    crowded = False
     harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
     for h in orders:
         c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is: on the bin, or searched over 2 bins either side
@@ -1147,8 +1178,19 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             kh = lo_k + int(np.argmax(hp[lo_k:min(c + 3, nbins)]))
         raw = float(hp[max(kh - lobe, 1):kh + lobe + 1].sum())
         # the floor: where the leakage was taken off, what is left scatters either side of the noise, by the
-        # leakage's beat with it, and that scatter is the floor a harmonic has to stand clear of
-        noise = (2 * lobe + 1) * _local_noise(np.abs(hp) if leak is not None else hp, kh, lobe) / med
+        # leakage's beat with it, and that scatter is the floor a harmonic has to stand clear of; read only from bins
+        # that hold no other line
+        per_bin, used = _clean_noise(floor_pwr, kh, lobe, lines)
+        if used < CLEAN_BINS_MIN:
+            # the harmonics' lobes fill the bins between them: no floor to read any of them against (a 29 Hz tone in
+            # an 8k FFT through Kaiser 14 read each harmonic's neighbours as its floor, and real harmonics as under it)
+            crowded = True
+            break
+        if used not in gates:
+            gates[used] = harmonic_gate(s.averages, lobe, family_size, false=FAMILY_FALSE / TAIL_ALLOWANCE,
+                                        window_name=s.window, noise_bins=used)
+        gate = gates[used]
+        noise = (2 * lobe + 1) * per_bin / med
         if leak is not None:
             # and what the leakage model may be out by in this lobe: a harmonic has to stand clear of that as well
             noise += model_err * float(leak[max(kh - lobe, 1):kh + lobe + 1].sum())
@@ -1173,6 +1215,11 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             # SNR read 300 dB.
             ka, kb = max(kh - lobe, 1), kh + lobe + 1
             ph_w += float(hp_w[ka:kb][band[ka:kb]].sum()) * p / raw
+    if crowded:
+        # THD and the SNR read nothing (harmonics_unread); THD+N, which needs no harmonic told apart, still reads
+        unread = True
+        orders = range(0)
+        harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
     if leak is not None and floor > 0 and counted:
         # Each harmonic between bins (or through a window whose sidelobes never vanish) leaves its own skirt past its
         # lobe, as the fundamental does: that is distortion, not noise, and was read as noise (through Hann, H2 at -20
@@ -1232,7 +1279,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     # The SNR's noise: what is left with the harmonics out. None left (a harmonic's lobe holding the whole residual, or
     # leakage taken off) is no reading at all; it read 300 dB.
     snr_ok = snr_ok and rest_w - ph_w > 0 and not unread
-    thdn_ok = thdn_ok and not unread
+    thdn_ok = thdn_ok and not (unread and not crowded)
     # The band filters limit the noise, not the tone: the fundamental counts in full even when its lobe crosses a band
     # edge (a 20.5 Hz tone read with a 20 Hz edge lost two Hann bins, 0.8 dB, before this).
     # the reference: the fundamental alone (IEEE, IEV's total harmonic ratio, QuantAsylum), or the whole signal, the
@@ -1250,6 +1297,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       notch_hz=float(half) if notch_width != "octave" else float(max(half, f_fund * (1 - 1 / math.sqrt(2)))),
                       fund_hz=float(fund_hz),
                       leakage_over=leak_over, harmonics_unread=unread, leakage_misfit=misfit, harmonics_tried=len(orders),
+                      harmonics_crowded=crowded,
                       residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
                       distortion_dbv=db_power(ph) if not unread else float("nan"),
                       noise_dbv=db_power(rest_w - ph_w) if snr_ok else float("nan"))

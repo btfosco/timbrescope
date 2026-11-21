@@ -474,3 +474,17 @@ def test_window_reads_the_harmonics_skirts_as_distortion_and_the_fundamental_off
         assert L["leakageOver"]
         assert any(c["text"].startswith("The tone's leakage through Hann") and "SNR read nothing" in c["text"] for c in r["checks"])
     assert L["thdn"] == pytest.approx(-19.03, abs=0.05)
+
+
+def test_harmonics_crowded_together_read_no_thd_or_snr_and_say_why():
+    """Kaiser 14 at 64.5 Hz in an 8k FFT (11 bins up): every harmonic's lobe, 5 bins either side, leaves too few bins
+    between them that hold no line, so no harmonic's floor can be read. Each floor was read from its neighbours'
+    lobes, and real harmonics read under it. THD and the SNR read nothing, the check says why; THD+N still reads."""
+    f = 11 * 48000 / 8192
+    s = cfg(thd={"level": -6.0, "fft": 8192, "range": 0, "xtalk": "Off", "freq": f, "win": "Kaiser 14"})
+    raw, r = run(make_qa(seed=2, distortion=(2e-3, 2e-3)), s)
+    L = r["channels"]["L"]
+    assert L["harmonicsUnread"] and L["thd"] is None and L["snr"] is None and L["made"] is None and L["harmonics"] == []
+    assert L["thdn"] is not None
+    text = [c["text"] for c in r["checks"] if "so few FFT bins up" in c["text"]]
+    assert text and "fill the bins between them" in text[0] and "THD and SNR can't be read" in text[0]
