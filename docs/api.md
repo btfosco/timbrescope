@@ -2593,7 +2593,9 @@ and 1.0 %: within 0.4 %.
 `stopped` is `"cancelled"` for a run stopped early (null otherwise): what was recorded is kept and the job ends
 cancelled, the run has no verdict (in its record, in `GET /results/wf` while it is on show and in `GET /runs/{id}/results`),
 and a check says "Stopped early: 4.27 s of the 30 s asked were read (2.67 s counted); no verdict.", adding that AES6 asks
-for 5 s or more of measuring time where fewer were counted.
+for 5 s or more of measuring time where fewer were counted. `asked` is the listen asked for (s; `wf.duration`, or null).
+A tone that reads within 0.5 % of the other offered `wf.carrier` (3000 Hz with 3150 chosen, or the reverse) gets a `warn`
+check naming that tone and saying to set Test tone to it; any other speed error over 5 % gets a `warn` check too.
 
 ### Readings over time (`trend`)
 

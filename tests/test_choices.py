@@ -265,7 +265,7 @@ def test_the_quasi_peak_meter_meets_aes6_s_calibration_and_the_imd_gate_follows_
     ref = F.quasi_peak(weighted(A * np.sin(2 * np.pi * 4.0 * t)), fd)
     assert ref == pytest.approx(A * 10 ** (F.weighting_db(np.array([4.0]))[0] / 20), rel=0.03)          # a sine reads its peak
     B = {a: 100 * F.quasi_peak(weighted(pulses(a))[int(2 * fd):], fd) / ref for a in (10, 30, 60, 100)}
-    assert abs(B[10] - 21) <= 3 and abs(B[30] - 62) <= 6 and abs(B[60] - 90) <= 6 and 96 <= B[100] <= 110     # the 100 ms pulse: 8 % high through this weighting
+    assert abs(B[10] - 21) <= 3 and abs(B[30] - 62) <= 6 and abs(B[60] - 90) <= 6 and 96 <= B[100] <= 110     # the 100 ms pulse: 5 % high through this weighting
     assert F.peak_stat(weighted(pulses(100)), "qp", fd) == pytest.approx(F.quasi_peak(weighted(pulses(100)), fd))
     assert F.PEAKS["Quasi-peak meter (IEC 60386 Method 2)"] == "qp"
     # the IMD gate: about 10.3 dB for SMPTE's 12 pairs on two channels, 12 dB across a 21-step sweep, so that about 1

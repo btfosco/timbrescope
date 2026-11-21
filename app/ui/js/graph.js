@@ -1127,7 +1127,7 @@
       M.title = 'The speed’s departure';
       M.hint = '% against time: weighted (solid), unweighted (faint)';
     }
-    M.chip = (res.plays ? 'The analyzer’s own ' : 'Heard: ') + m(res.carrier, 0) + ' Hz · input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV' + (res.overloaded ? ' · the input clipped' : '');
+    M.chip = (res.plays ? 'The analyzer’s own ' : 'Heard: ') + m(res.carrier, 0) + ' Hz · input ' + (res.inputRange ? '+' + res.inputRange : '0') + ' dBV' + (res.overloaded ? ' · the input clipped' : '') + (res.stopped ? ' · stopped early' : '');
     return M;
   }
 

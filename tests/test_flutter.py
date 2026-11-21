@@ -175,3 +175,83 @@ def test_a_run_stopped_early_says_so_and_has_no_verdict(seconds, short):
     assert ("AES6 asks for 5 s or more" in said[0]) == short
     whole = F.analyse(raw(fm(seconds)), ST.defaults())
     assert whole["stopped"] is None and not any(c["text"].startswith("Stopped") for c in whole["checks"])
+
+
+QP = "Quasi-peak meter (IEC 60386 Method 2)"
+
+
+def _demo(tmp_path, wf, realtime=False):
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=realtime)
+    c.new_project("Test")
+    c.patch_settings({"analyzer": {"settle": 0.1}, "wf": wf})
+    c.connect()
+    c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+    return c
+
+
+@pytest.mark.parametrize("rate", [10.0, 20.0, 40.0, 100.0])
+def test_the_quasi_peak_meter_reads_a_steady_sines_weighted_peak_at_every_rate(rate):
+    """time2-7: a 10 ms low-pass ahead of the meter's charge added its own response to the weighting's: a steady sine
+    read 4 dB low at 20 Hz and 16 dB low at 100 Hz, against the help's 'a sine reads its peak'."""
+    s = ST.validate_patch(ST.defaults(), {"wf": {"peak": QP}})
+    L = F.analyse(raw(fm(14, depth_pct=0.1, rate=rate)), s)["channels"]["L"]
+    truth = 0.1 * 10 ** (float(F.weighting_db([rate])[0]) / 20)
+    assert abs(20 * math.log10(L["weightedPeakQp"] / truth)) < 0.5, (rate, L["weightedPeakQp"], truth)
+    assert L["reading"] == L["weightedPeakQp"]
+
+
+def test_the_quasi_peak_headline_matches_the_analyzers_own_check_at_20_hz(tmp_path):
+    """time2-7 through the demo: the analyzer's own tone swung +/-0.1 % at 20 Hz read 0.032 % beside its own check's
+    0.0507 %."""
+    c = _demo(tmp_path, {"source": "The analyzer", "duration": 10.0, "rate": 20.0, "depth": 0.1, "range": 6, "peak": QP})
+    try:
+        j = c.wait_job(c.run("wf")["id"], 300)
+        assert j["state"] == "done"
+        r = c.results("wf")["results"]
+        chk = [k["text"] for k in r["checks"] if k["text"].startswith("The analyzer played")][0]
+        said = float(chk.split("a check reads about ")[1].split(" %")[0])
+        assert said == pytest.approx(0.0507, abs=0.0005)
+        assert abs(20 * math.log10(r["channels"]["L"]["reading"] / said)) < 0.5, (r["summary"], chk)
+    finally:
+        c.shutdown()
+
+
+def test_the_other_offered_test_tone_is_named():
+    """time2-11: the two tones offered are 4.76 % and 5.00 % apart, so the 'above 5 %' check never named the mix-up."""
+    for heard, chosen in ((3000.0, 3150.0), (3150.0, 3000.0)):
+        s = ST.validate_patch(ST.defaults(), {"wf": {"carrier": chosen}})
+        r = F.analyse(raw(fm(8, carrier=heard), carrier=chosen), s)
+        said = [c for c in r["checks"] if "looks like" in c["text"]]
+        assert len(said) == 2 and said[0]["level"] == "warn", r["checks"]
+        assert f"looks like {heard:g} Hz, not the {chosen:g} Hz chosen" in said[0]["text"] and f"Set Test tone to {heard:g} Hz." in said[0]["text"]
+    slow = F.analyse(raw(fm(8, offset_pct=-2.0)), ST.defaults())                 # 2 % slow: a deck off speed, not the other tone
+    assert not any("looks like" in c["text"] or "far off" in c["text"] for c in slow["checks"])
+    far = F.analyse(raw(fm(8, offset_pct=-8.0)), ST.defaults())
+    assert any("far off" in c["text"] for c in far["checks"]) and not any("looks like" in c["text"] for c in far["checks"])
+
+
+def test_a_listen_stopped_through_the_demo_is_marked_stopped_with_no_verdict(tmp_path):
+    """time2-12: Listen for 60 s, Stop after about 4 s: the run is kept stopped, says so, and has no verdict."""
+    import time
+    from app.controller import _cut_short
+    c = _demo(tmp_path, {"source": "The analyzer", "duration": 60.0, "rate": 4.0, "depth": 0.1, "range": 6}, realtime=4)
+    try:
+        job = c.run("wf")
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            j = c.job_info(job["id"])
+            msg = str((j.get("step") or j.get("progress") or {}).get("message") or "")
+            if j["state"] != "running" or any(f"Listening, {k} of" in msg for k in range(4, 61)):
+                break
+            time.sleep(0.02)
+        c.cancel_job(job["id"])
+        j = c.wait_job(job["id"], 60)
+        assert j["state"] == "cancelled" and len(j["runIds"]) == 1
+        env = c.results("wf")
+        r = env["results"]
+        assert r["stopped"] == "cancelled" and r["asked"] == 60.0 and _cut_short(r) and env.get("verdict") is None
+        assert any(k["level"] == "warn" and k["text"].startswith("Stopped early") and "of the 60 s asked" in k["text"] for k in r["checks"])
+    finally:
+        c.shutdown()
