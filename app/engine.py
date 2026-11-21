@@ -3072,8 +3072,16 @@ def _mains_mask(sp: M.Spectrum, mains: float, half: float, f0: Optional[float] =
         mask |= (k >= 1) & (np.abs(sp.f - k * mains) <= half)
     if f0:
         k = np.round(sp.f / f0)
-        mask |= (k >= 1) & (np.abs(sp.f - k * f0) <= 2 * half)
+        mask |= (k >= 1) & (np.abs(sp.f - k * f0) <= _tone_reach(sp, half))
     return mask
+
+
+def _tone_reach(sp: M.Spectrum, half: float) -> float:
+    """How far from a tone (or a harmonic) a mains multiple is left out, Hz: its search (`half`) and the lobe summed round
+    the bin found there (a lobe either side) must not reach the tone's own main lobe (a lobe and a bin beyond). At 2 x
+    half, Flat top at 32768 points found "mains x 17" at 1020 Hz on a clean 1 kHz tone: the tone's lobe edge."""
+    lobe = M._LOBE.get(sp.window, 2)
+    return half + (2 * lobe + 1) * sp.bin_hz
 
 
 def _searched(sp: M.Spectrum, half: float) -> float:
@@ -3262,7 +3270,7 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
     while n * mains <= min(hi, HUM_TOP_HZ, sp.f[-1] - 40.0):
         f = n * mains
         n += 1
-        if f < lo or (f0 and abs(f / f0 - round(f / f0)) * f0 <= 2 * half and round(f / f0) >= 1):
+        if f < lo or (f0 and abs(f / f0 - round(f / f0)) * f0 <= _tone_reach(sp, half) and round(f / f0) >= 1):
             continue
         multiples.append((n - 1, f))
     # a line counts where its lobe power clears the noise estimated beside it by the quantile for the averages, the
