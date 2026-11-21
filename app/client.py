@@ -875,6 +875,8 @@ def _row_unit(rows, name: str) -> str:
     for row in rows or []:
         if row and row[0] == name:
             for cell in row[1:3]:
+                # a dash with what it is at least ('— (not given at 8 steps: …; at least -60.4 dB)'): that figure's unit
+                cell = str(cell).rsplit("at least ", 1)[-1].rstrip(")") if str(cell).startswith("—") else cell
                 words = str(cell).split(",")[0].split(" (")[0].split()
                 if len(words) >= 2:
                     try:
@@ -897,7 +899,8 @@ def _verdict_lines(v, rows) -> List[str]:
         unit = _row_unit(rows, v.get("metric"))
         # an IMD read as a range (products under the noise) is said as one: its top alone is no reading (engine.imd_shown)
         shown = v.get("shown") or {}
-        vals = {c: _shown(shown.get(c), y) for c, y in (v.get("values") or {}).items()}
+        least = v.get("lowerBound") or {}                # only what the reading is at least (engine.imd_at_least)
+        vals = {c: "at least " + _num(y) if least.get(c) else _shown(shown.get(c), y) for c, y in (v.get("values") or {}).items()}
         out.append(f"{v.get('metric')}, limit {_num(v['limit'])}{' ' + unit if unit else ''}: {'pass' if own else 'fail'}"
                    + chans(vals, unit))
     names = {row[0] for row in rows or [] if row}
@@ -909,7 +912,8 @@ def _verdict_lines(v, rows) -> List[str]:
         unit = x.get("unit") or ""
         bound = ", ".join(([f"at least {_num(x['min'])}"] if x.get("min") is not None else [])
                           + ([f"at most {_num(x['max'])}"] if x.get("max") is not None else [])) + (f" {unit}" if unit else "")
-        out.append(f"{x.get('reading')}, {bound}: {x.get('state')}" + chans(x.get("values") or {}, unit))
+        vals = {c: ("at least " + _num(y) if (x.get("least") or {}).get(c) else y) for c, y in (x.get("values") or {}).items()}
+        out.append(f"{x.get('reading')}, {bound}: {x.get('state')}" + chans(vals, unit))
     cv = v.get("curve")
     if cv:
         word = "held" if cv.get("pass") is True else "broken" if cv.get("pass") is False else "not read in full"

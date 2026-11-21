@@ -234,6 +234,7 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
         grade_ = "marginal" if near and not off else "pass"
     return {"grade": grade_, "byDb": None if by is None else round(by, 2), "metric": verdict.get("metric"),
             "limit": lim, "unit": unit, "values": dict(verdict.get("values") or {}), "shown": dict(verdict.get("shown") or {}), "failed": failed,
+            "lowerBound": dict(verdict.get("lowerBound") or {}), "byAtLeast": _by_at_least(verdict),
             "atLeast": bool(verdict.get("atLeast")), "used": None if used is None else round(used, 3),
             "curveUsed": None if curve_used is None else round(curve_used, 3), "tight": tight, "marginalOff": off,
             "inMargin": [] if off or not passed else inside,
@@ -594,7 +595,7 @@ def _figure(rec: dict) -> tuple:
             elif m == "xtalk" and (((r.get("directions") or {}).get({"L": "LR", "R": "RL"}.get(c)) or {}).get("worst") or {}).get("dp") == 0:
                 text = f"{W.fixed(x, 0)} {unit}"           # a reading near its floor, whole dB as the summary prints it
             else:
-                text = _shown_num(x, unit, False, (v.get("shown") or {}).get(c))
+                text = _shown_num(x, unit, False, (v.get("shown") or {}).get(c), bool((v.get("lowerBound") or {}).get(c)))
             what = str(v.get("metric") or "") + (f", {v['qualifier']}" if v.get("qualifier") else "")     # its band, weighting, detector
             return what, W.minus(text)
     lead = W.minus(str(r.get("summary") or "").split(" · ")[0].strip())
@@ -1109,10 +1110,23 @@ def _num(v: float, unit: str, tolerance: bool = False) -> str:
     return f"{W.sig(v)} {unit}".rstrip()
 
 
-def _shown_num(v: float, unit: str, tolerance: bool = False, shown: Optional[list] = None) -> str:
+def _by_at_least(verdict: dict) -> bool:
+    """Whether a verdict's margin is only a lower bound: the worse channel's value is only what its reading is at least
+    (the verdict's lowerBound: an IMD sweep's worst given where some steps' TD+N isn't), so it fails by at least that."""
+    vals, least = verdict.get("values") or {}, verdict.get("lowerBound") or {}
+    if not vals or not least or verdict.get("atLeast"):
+        return False
+    worst = max(float(x) for x in vals.values())
+    return any(least.get(c) for c, x in vals.items() if float(x) == worst)
+
+
+def _shown_num(v: float, unit: str, tolerance: bool = False, shown: Optional[list] = None, at_least: bool = False) -> str:
     """A verdict's value as _num says it, or, where the verdict gives the reading as shown (an IMD with products under
     the noise: engine.imd_shown), that: one figure, or the seen sum to the top, the top rounded up as the readings
-    round it ("−113.9 to −110.5 dB"), never the top alone as a bare figure."""
+    round it ("−113.9 to −110.5 dB"), never the top alone as a bare figure; at_least: the value is only a lower bound on
+    the reading (the verdict's lowerBound), said so ("at least −60.4 dB")."""
+    if at_least:
+        return "at least " + _num(v, unit, tolerance)
     if not shown or shown[0] is None:
         return _num(v, unit, tolerance)
     if len(shown) == 1:
@@ -1149,13 +1163,14 @@ def _grade_line(g: dict, head: Optional[str] = None, margin_db: float = MARGIN_D
     else:
         tol = g["measurement"] in TOLERANCE
         unit = g["unit"]
-        vals = " / ".join(f"{c} {_shown_num(v, unit, tol, (g.get('shown') or {}).get(c)).rsplit(' ', 1)[0]}" for c, v in sorted(g["values"].items()))
+        vals = " / ".join(f"{c} {_shown_num(v, unit, tol, (g.get('shown') or {}).get(c), bool((g.get('lowerBound') or {}).get(c))).rsplit(' ', 1)[0]}" for c, v in sorted(g["values"].items()))
         lim = _limit_num(g["limit"], unit)
         own = f"{g['metric']} {vals} {unit}, limit " + ("±" if tol else "") + lim + (", at least" if g.get("atLeast") else "")
         if g.get("used") is not None and g["grade"] != "fail":
             by = f"{100 * g['used']:.0f} % of the tolerance used"
         else:
-            by = f"by {abs(g['byDb']):.1f} dB" if g.get("byDb") is not None and abs(g["byDb"]) < 200 else ""
+            by = (f"by {'at least ' if g.get('byAtLeast') else ''}{abs(g['byDb']):.1f} dB"
+                  if g.get("byDb") is not None and abs(g["byDb"]) < 200 else "")
     if g.get("curveUsed") is not None and g["grade"] != "fail":       # a response's limit curve, as a tolerance about the reference
         cu = f"{100 * g['curveUsed']:.0f} % of the limit curve's tolerance used"
         by = f"{by}; {cu}" if by else cu

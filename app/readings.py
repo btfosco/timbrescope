@@ -123,12 +123,20 @@ def _oob_rows(rows: list, ch: dict) -> None:
 
 _RAW: dict = {}                        # the last readings_rows call's raw values, by (row label, channel): rules grade on these
 _RAW_ROWS: dict = {}                   # the same by (row index, channel): a label a run repeats ("  phase") keeps each its own
+_RAW_LEAST: dict = {}                  # by (row label, channel): what a reading shown as a dash is at least, for rules alone
 
 
 def last_raw() -> dict:
     """The raw values behind the rows readings_rows last returned, {(label, "L"|"R"): value}: rules and compare grade and
     difference on these rather than on the printed text (-79.96 dB printed as -80.0 passed 'at most -80')."""
     return dict(_RAW)
+
+
+def last_raw_least() -> dict:
+    """{(label, "L"|"R"): value} for the rows readings_rows last returned whose cell is a dash with a lower bound beside
+    it (a Multitone sweep's worst, TD+N not given at some steps: '— (…; at least -60.4 dB)'): the worst is at least the
+    value. Rules alone read it, where it settles them; it is no figure to difference runs by."""
+    return dict(_RAW_LEAST)
 
 
 def last_raw_rows() -> dict:
@@ -283,6 +291,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     rows = []
     _RAW.clear()
     _RAW_ROWS.clear()
+    _RAW_LEAST.clear()
     def both(label, key, dp=3, unit=""):
         for c in "LR":
             _keep(rows, label, c, (ch.get(c) or {}).get(key))
@@ -735,6 +744,8 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 _keep(rows, "Worst IMD", c, v)
                 if x.get("notGivenSteps"):
                     # Multitone: TD+N not given at some steps: the worst isn't known, only at least the worst given
+                    if isinstance(x.get("worstSeen"), (int, float)) and math.isfinite(x["worstSeen"]):
+                        _RAW_LEAST[("Worst IMD", c)] = float(x["worstSeen"])
                     cells.append(_not_given_sweep(x))
                     continue
                 if v is not None and x.get("worstAtMost"):

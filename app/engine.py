@@ -6931,6 +6931,18 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
                   f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not graded.")
 
 
+def imd_at_least(results: dict, c: str, v: float) -> bool:
+    """Whether the figure an IMD sweep's channel is graded by (imd_judged) is only a lower bound on its worst: the worst
+    given (worstSeen) of a Multitone sweep whose TD+N isn't given at some steps, or of an NPR sweep whose worst is a
+    bound (worstAtMost). The worst is then at least that, and it is no reading to print bare (the report said 'Worst IMD
+    -60.4 dB, FAIL by 9.6 dB' where the readings give no worst at all, only 'at least -60.4 dB')."""
+    if (results or {}).get("mode") == "Single":
+        return False
+    r = ((results or {}).get("channels") or {}).get(c) or {}
+    return bool((r.get("notGivenSteps") or (r.get("worstAtMost") and r.get("worst") != v))
+                and r.get("worstSeen") is not None and v == r["worstSeen"])
+
+
 def imd_shown(results: dict, c: str) -> list:
     """An IMD channel's reading as the readings and the tiles show it: [the seen sum, the top] where products under the
     noise can add imd.RANGE_DB or more (imdMax, a sweep's worstMax), else [the figure]. A verdict's value is the figure
@@ -6956,6 +6968,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     vals = {}
     unsure: Dict[str, str] = {}                       # IMD: channels whose range straddles the limit, with the words
     shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
+    least: Dict[str, bool] = {}                       # IMD: channels whose value is a lower bound (imd_at_least)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -6977,7 +6990,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             v, why = imd_judged(results, c, float(lim))
             if why:
                 unsure[c] = why
-            if v is not None:
+            if v is not None and imd_at_least(results, c, v):
+                least[c] = True                       # the worst is only known to be at least this (worstSeen)
+            elif v is not None:
                 shown[c] = imd_shown(results, c)
         elif meas == "xtalk":
             v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
@@ -7009,6 +7024,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         out["unsure"] = unsure
     if any(len(x) > 1 or x[0] != vals.get(c) for c, x in shown.items()):
         out["shown"] = shown                          # where a channel's reading isn't its value, bare
+    if least:
+        out["lowerBound"] = least                     # where a channel's value is only what its reading is at least
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
     # averaging, and switching any of them flipped PASS/FAIL with no note
     under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}
