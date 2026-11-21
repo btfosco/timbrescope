@@ -2251,6 +2251,38 @@ def tone_between_bins(x: np.ndarray, fs: int, f0: float) -> float:
     return M.tone_frequency(x, fs, f0)
 
 
+import hashlib as _hashlib  # noqa: E402  the resampled blocks' cache, beside the one reader that uses it
+import threading as _threading  # noqa: E402
+from collections import OrderedDict as _OrderedDict  # noqa: E402
+
+RESAMPLE_CACHE_BYTES = 64 << 20    # the resampled blocks kept: live re-reads every block of its average on each update
+_resample_cache: "_OrderedDict[tuple, tuple]" = _OrderedDict()
+_resample_cache_lock = _threading.Lock()
+_resample_cache_size = [0]
+
+
+def _resampled_block(b: np.ndarray, fs: int, f: float) -> Tuple[np.ndarray, float, int]:
+    """M.resample_onto_bin of one block, kept (least recently used out past RESAMPLE_CACHE_BYTES): live with a tone
+    between bins resampled every block of the average on each update, 1.4 s an update at 32k with 4 averages for a
+    0.68 s block, so it fell ever further behind. The key is the block's bytes, the rate and the frequency."""
+    key = (_hashlib.blake2b(np.ascontiguousarray(b).tobytes(), digest_size=16).digest(), len(b), int(fs), float(f))
+    with _resample_cache_lock:
+        hit = _resample_cache.get(key)
+        if hit is not None:
+            _resample_cache.move_to_end(key)
+            return hit
+    y, fs_r, k = M.resample_onto_bin(b, fs, f)
+    y.flags.writeable = False                     # shared between readings: never changed in place
+    with _resample_cache_lock:
+        if key not in _resample_cache:
+            _resample_cache[key] = (y, fs_r, k)
+            _resample_cache_size[0] += y.nbytes
+            while _resample_cache_size[0] > RESAMPLE_CACHE_BYTES and len(_resample_cache) > 1:
+                _, (old, _f, _k) = _resample_cache.popitem(last=False)
+                _resample_cache_size[0] -= old.nbytes
+    return y, fs_r, k
+
+
 def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: str = "hann", weights=None) -> Tuple[M.Spectrum, dict]:
     """A tone from outside put on a bin, as the analyzer's own tones are: its frequency found from the first block
     (refine: f0 is a seed within a bin; else f0 is the frequency, found already), each block resampled onto a bin at that
@@ -2268,7 +2300,7 @@ def resampled_reading(blocks, fs: int, f0: float, refine: bool = True, window: s
         fb = M.tone_frequency(b, fs, f) if refine and len(blocks) > 1 else f
         if abs(fb - f) > 0.5 * fs / len(b):          # pulled more than half a bin: a slip, not drift: keep the first
             fb = f
-        y, fs_r, k = M.resample_onto_bin(b, fs, fb)
+        y, fs_r, k = _resampled_block(b, fs, fb)
         ys.append(y)
     n = min(len(y) for y in ys)
     ys = [y[:n] - y[:n].mean() for y in ys]
