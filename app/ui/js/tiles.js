@@ -384,8 +384,10 @@
       if (!res || tone) {
         const POL = { same: 'Normal', inverted: 'Inverted', unclear: 'Unclear' };
         if (res && ['L', 'R'].some((c) => C[c] && C[c].polarity)) tiles.push(tile('Polarity', 'polarity', ['L', 'R'].map((c) => row(c, C[c] && C[c].polarity ? POL[C[c].polarity] : DASH, '', C[c] && C[c].phase !== null && C[c].phase !== undefined ? 'phase ' + sg(C[c].phase, 1) + '°' : tone.channels.indexOf(c) < 0 ? 'not playing' : '', C[c] && C[c].polarity === 'inverted' && !!C.L.polarity && !!C.R.polarity && C.L.polarity !== C.R.polarity)),
-          ['L', 'R'].some((c) => C[c] && C[c].polarity === 'unclear') ? 'Assumes the device adds no delay of its own (half a cycle at 1 kHz is 0.5 ms) · From the tone’s phase against the generator: near 0° is normal, near 180° inverted. This phase is near neither, so one tone can’t say'
-            : (C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ · ' : '') + 'From the tone’s phase against the generator: near 0° is normal, near 180° inverted'));
+          // one tone can't tell an inversion from a delay of half a cycle: the caveat whenever a channel reads other than normal
+          (['L', 'R'].some((c) => C[c] && (C[c].polarity === 'unclear' || C[c].polarity === 'inverted')) ? 'Assumes the device adds no delay of its own' + ((f) => (ok(f) && f > 0 ? ' (half a cycle at ' + QA.hzShort(f) + ' is ' + QA.si(+(1 / (2 * f)).toPrecision(2), 's') + ')' : ''))(ok(tone.hz) ? tone.hz : res.fundamentalHz) + ' · ' : '')
+            + (C.L.polarity && C.R.polarity && C.L.polarity !== C.R.polarity ? 'The two channels differ · ' : '') + 'From the tone’s phase against the generator: near 0° is normal, near 180° inverted'
+            + (['L', 'R'].some((c) => C[c] && C[c].polarity === 'unclear') ? '. This phase is near neither, so one tone can’t say' : '')));
         tiles.push(tile('Gain and phase', 'gain', ['L', 'R'].map((c) => {
           const x = C ? C[c] : null;
           const on = res && tone.channels.indexOf(c) >= 0;
