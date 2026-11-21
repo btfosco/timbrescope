@@ -395,7 +395,8 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
                                                 "evenodd": "even harmonics (solid) and odd (dashed)",
                                                 "hnorm": "H2 (solid) and H3 (dashed), normalised to the response"}[view]
         if view in ("thdnorm", "hnorm") and any((st.get(c) or {}).get("hMains") for st in steps for c in "LR"):
-            title += " · ringed: a harmonic on the mains left out, hum read there"
+            ax.plot([], [], linestyle="none", marker="o", markersize=7, markerfacecolor="none", markeredgecolor=t["muted"],
+                    label="ringed: a harmonic on the mains left out, hum read there")
         ext = results.get("outside")
         if ext:                                        # no generator: each tone's level against the reference tone, and no phase
             ref = W.hz(float((ext.get("ref") or {}).get("hz") or 1000.0))

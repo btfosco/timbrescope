@@ -108,6 +108,15 @@ def test_hum_read_on_a_multiple_leaves_its_harmonic_out_and_each_step_is_named()
     assert len(hit) == 1 and "H3 at 20.5 Hz" in hit[0] and "H2 at 32.2 Hz" in hit[0], hit
     rows = {row[0]: row[1:] for row in RD.readings_rows("tvf", r)}
     assert "H3 at 20.5 Hz" in rows["  left out: hum on the mains"][0] and "H2 at 32.2 Hz" in rows["  left out: hum on the mains"][0], rows
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from app import plots
+    for view in ("thdnorm", "hnorm"):                     # the report's plot rings those steps, and its legend says why
+        fig, ax = plt.subplots()
+        plots.draw(ax, "tvf", r, ST.defaults(), view=view)
+        assert any(ln.get_label().startswith("ringed: a harmonic on the mains left out") for ln in ax.lines), view
+        plt.close(fig)
 
 
 def test_a_clean_tone_through_flat_top_reads_no_hum_at_its_side():
