@@ -4032,6 +4032,28 @@ def test_a_setup_s_refused_limit_or_limit_curve_leaves_the_one_in_force(ctl):
     assert len(ctl.settings["moreLimits"]["rules"]) == 1 and ctl.settings["moreLimits"]["curves"] == {}
 
 
+def test_a_setup_with_too_many_limits_on_readings_says_none_were_kept(ctl):
+    """api-f04-b8-1: a setup with 61 good limits on readings was told 'limits 61 to 61: at most 60 are kept' and 'as one
+    couldn't be used', though none was applied (the list in force stays) and none failed its check."""
+    good1 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": -200.0}
+    good2 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": -400.0}
+    g3 = {"meas": "thd", "reading": "THD+N", "channel": "LR", "max": 0.0}
+    bad = {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": 5, "max": 1}
+    ctl.set_limit_rules([good1, good2])
+    su = ctl.setup()
+    su["moreLimits"] = {"rules": [g3] * 61, "curves": {}}
+    ign = [x for x in ctl.apply_setup(su)["ignored"] if x.startswith("limits on readings")]
+    assert ign == ["limits on readings: the setup's limits on readings were not applied, as it holds 61, more than "
+                   "the 60 a list can: the ones in force stay"]
+    assert [(x["min"], x["max"]) for x in ctl.settings["moreLimits"]["rules"]] == [(None, -200.0), (-400.0, None)]
+    # too many and one of them refused: both reasons, the refused one named
+    su["moreLimits"] = {"rules": [g3, bad] + [g3] * 60, "curves": {}}
+    ign = [x for x in ctl.apply_setup(su)["ignored"] if x.startswith("limits on readings")]
+    assert not any("are kept" in x for x in ign) and any(x.startswith("limits on readings: Limit 2") for x in ign)
+    assert ign[-1].endswith("as it holds 62, more than the 60 a list can and one couldn't be used: the ones in force stay")
+    assert len(ctl.settings["moreLimits"]["rules"]) == 2
+
+
 def test_the_sample_rate_changed_while_live_stops_live_and_says_so(tmp_path):
     """state2-14: live ended without a word (liveStopped null): it was started again on the old connection, which
     connecting at the new rate then closed."""

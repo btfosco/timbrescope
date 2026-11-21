@@ -8284,10 +8284,20 @@ class Controller:
                 for k in (ml_in.get("curves") or {}):
                     if k not in ml_new["curves"] and k in (was.get("curves") or {}):
                         ml_new["curves"][k] = copy.deepcopy(was["curves"][k])
-                if len(ml_new["rules"]) != len(ml_in.get("rules") or []):
+                n_in, n_ok = len(ml_in.get("rules") or []), len(ml_new["rules"])
+                if n_ok != n_in:
                     ml_new["rules"] = copy.deepcopy(was.get("rules") or [])
-                    ignored.append("limits on readings: the setup's limits on readings were not applied, as one couldn't "
-                                   "be used: the ones in force stay")
+                    why = []
+                    if n_in > LM.MAX_RULES:
+                        # _checked_extras' "at most N are kept" holds where a project opens with its first N; here none
+                        # of the list is kept, so that line goes and this one says why
+                        cut = f"limits on readings: limits {LM.MAX_RULES + 1} to {n_in}: at most {LM.MAX_RULES} are kept"
+                        ignored = [x for x in ignored if x != cut]
+                        why.append(f"it holds {n_in}, more than the {LM.MAX_RULES} a list can")
+                    if n_ok < min(n_in, LM.MAX_RULES):  # one of those checked was refused (and is named above)
+                        why.append("one couldn't be used")
+                    ignored.append("limits on readings: the setup's limits on readings were not applied, as "
+                                   + " and ".join(why) + ": the ones in force stay")
             for k, v in checked.items():
                 self.settings[k] = v
             moved = {k for k in checked if checked[k] != extras.get(k)}
