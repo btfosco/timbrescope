@@ -1162,7 +1162,8 @@
     const big = Math.max.apply(null, vals.map(Math.abs)), k = big < 0.05 ? 1e4 : 1, unit = big < 0.05 ? 'ppm of the peak' : '% of the peak';
     const M = { kind: 'transfer', x: linAxis(-100, 100, 25, sgFmt), y: fitAxis(vals.map((v) => v * k), big < 0.05 ? 2 : 0.01, { fmt: sgFmt }), xUnit: '% of the tone’s peak', yUnit: unit, series: [], markers: [] };
     M.series.push({ type: 'line', pts: [[-100, 0], [100, 0]], color: '--text-3', width: 1, dash: [3, 4] });
-    chans.slice().reverse().forEach((c) => { if (chOn(c)) { M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].down[i]) ? g[c].down[i] * k : null]), color: chColor(c), width: 1.2, dash: [5, 4] }); M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].up[i]) ? g[c].up[i] * k : null]), color: chColor(c), width: 1.6 }); } });
+    // both halves are data (data: c): a run laid on this one is drawn by both, as the report draws it
+    chans.slice().reverse().forEach((c) => { if (chOn(c)) { M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].down[i]) ? g[c].down[i] * k : null]), color: chColor(c), width: 1.2, dash: [5, 4], data: c }); M.series.push({ type: 'line', pts: g.x.map((x, i) => [x, ok(g[c].up[i]) ? g[c].up[i] * k : null]), color: chColor(c), width: 1.6, data: c }); } });
     M.cursor = (t) => {
       const x = M.x.inv(Math.min(1, Math.max(0, t)));
       let i = 0;
