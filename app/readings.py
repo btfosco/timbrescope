@@ -123,12 +123,20 @@ def _oob_rows(rows: list, ch: dict) -> None:
 
 _RAW: dict = {}                        # the last readings_rows call's raw values, by (row label, channel): rules grade on these
 _RAW_ROWS: dict = {}                   # the same by (row index, channel): a label a run repeats ("  phase") keeps each its own
+_RAW_LEAST: dict = {}                  # by (row label, channel): what a reading shown as a dash is at least, for rules alone
 
 
 def last_raw() -> dict:
     """The raw values behind the rows readings_rows last returned, {(label, "L"|"R"): value}: rules and compare grade and
     difference on these rather than on the printed text (-79.96 dB printed as -80.0 passed 'at most -80')."""
     return dict(_RAW)
+
+
+def last_raw_least() -> dict:
+    """{(label, "L"|"R"): value} for the rows readings_rows last returned whose cell is a dash with a lower bound beside
+    it (a Multitone sweep's worst, TD+N not given at some steps: '— (…; at least -60.4 dB)'): the worst is at least the
+    value. Rules alone read it, where it settles them; it is no figure to difference runs by."""
+    return dict(_RAW_LEAST)
 
 
 def last_raw_rows() -> dict:
@@ -156,6 +164,14 @@ def _not_given_sweep(x: dict, best: bool = False) -> str:
     if not best and x.get("worstSeen") is not None:
         return lead + f"; at least {_fmt(x['worstSeen'], 1, 'dB')})"
     return lead + ")"
+
+
+def _npr_line_words(r: dict, c: str) -> str:
+    """An NPR sweep's bound, in words: 'a hum line in a notch', or 'a line in a notch' where any notch a line fills, at
+    any step of channel c, holds a line standing on its own (lineAlone: it may not be hum, and the check, the notch's
+    row and the tiles call it a line)."""
+    alone = any(nt.get("lineAlone") for st in r.get("steps") or [] for nt in ((st.get(c) or {}).get("notches") or []) if nt.get("nprAtLeast"))
+    return "a line in a notch" if alone else "a hum line in a notch"
 
 
 def _keep(rows: list, label: str, c: str, v) -> None:
@@ -275,6 +291,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     rows = []
     _RAW.clear()
     _RAW_ROWS.clear()
+    _RAW_LEAST.clear()
     def both(label, key, dp=3, unit=""):
         for c in "LR":
             _keep(rows, label, c, (ch.get(c) or {}).get(key))
@@ -727,11 +744,13 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 _keep(rows, "Worst IMD", c, v)
                 if x.get("notGivenSteps"):
                     # Multitone: TD+N not given at some steps: the worst isn't known, only at least the worst given
+                    if isinstance(x.get("worstSeen"), (int, float)) and math.isfinite(x["worstSeen"]):
+                        _RAW_LEAST[("Worst IMD", c)] = float(x["worstSeen"])
                     cells.append(_not_given_sweep(x))
                     continue
                 if v is not None and x.get("worstAtMost"):
                     # NPR: a hum line fills the worst step's notch: at most that (a bound, graded only where it settles)
-                    cells.append("< " + _fmt(_outward(v, 1, True), 1, "dB") + ", a hum line in a notch")
+                    cells.append("< " + _fmt(_outward(v, 1, True), 1, "dB") + ", " + _npr_line_words(r, c))
                     continue
                 cells.append(_fmt(v, 1, "dB") + (f" (< {_fmt(_outward(top, 1, True), 1, 'dB')} with what is under the noise)" if top is not None and top - v >= 0.5 else "")
                              if v is not None else ("< " + _fmt(_outward(top, 1, True), 1, "dB") + ", below the noise") if top is not None else "—")
@@ -747,7 +766,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                     cells.append(_not_given_sweep(x, best=True))
                     continue
                 cells.append(_fmt(x["best"], 1, "dB") if x.get("best") is not None else
-                             ("< " + _fmt(_outward(x["bestUnder"], 1, True), 1, "dB") + (", a hum line in a notch" if x.get("bestAtMost") else ", some products under the noise")) if x.get("bestUnder") is not None else "—")
+                             ("< " + _fmt(_outward(x["bestUnder"], 1, True), 1, "dB") + (", " + _npr_line_words(r, c) if x.get("bestAtMost") else ", some products under the noise")) if x.get("bestUnder") is not None else "—")
             rows.append(["Best IMD"] + cells)
         if r.get("mode") == "Frequency":
             worst_imd(); both("  at", "worstAt", 0, "Hz"); best_imd()

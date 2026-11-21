@@ -6905,13 +6905,16 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
         n = r["notGivenSteps"]
         return None, (f"{c}: TD+N isn't given at {n} step{'s' if n > 1 else ''} of the sweep ({I.not_given_words(r.get('notGivenWhy'))}): "
                       f"whether the worst is under the {lim:g} dB limit can't be told, so {c} is not graded.")
+    # a line standing on its own (lineAlone) in a notch it fills is called a line, as the check and the tiles call it
+    notches = (r.get("notches") or []) if single else [nt for st in (results.get("steps") or []) for nt in ((st.get(c) or {}).get("notches") or [])]
+    line = "a line" if any(nt.get("lineAlone") for nt in notches if nt.get("nprAtLeast")) else "a hum line"
     if single and r.get("nprAtLeast") and lo is not None and r.get("npr") is not None:
         # NPR where a hum line fills the worst notch: the NPR is at least the figure (the IMD, -NPR, at most its own), so it
         # passes where that is already under the limit and can't be graded where it is over ('NPR > 48.5 dB' failed an
         # 80 dB limit though the device may well pass it)
         if lo <= lim:
             return lo, None
-        return None, (f"{c}: a hum line fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
+        return None, (f"{c}: {line} fills the worst notch, so the NPR is only known to be at least {r['npr']:.1f} dB: whether "
                       f"it reaches the {-lim:g} dB limit can't be told, so {c} is not graded.")
     if not single and r.get("worstAtMost") and lo is not None:
         # an NPR sweep whose worst step is such a bound: the worst IMD at most its figure, at least the worst figure read
@@ -6919,13 +6922,25 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
             return lo, None
         if r.get("worstSeen") is not None and r["worstSeen"] > lim:
             return r["worstSeen"], None
-        return None, (f"{c}: a hum line fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
+        return None, (f"{c}: {line} fills the worst notch at the sweep's worst step, so its IMD is only known to be at most "
                       f"{lo:.1f} dB: whether the worst reaches the {lim:g} dB limit can't be told, so {c} is not graded.")
     if lo is None or hi is None or hi <= lo or hi <= lim or lo > lim:
         return (hi if lo is not None and hi is not None and lo < hi <= lim else lo), None
     up = math.ceil(hi * 10 - 1e-9) / 10
     return None, (f"{c}: {'IMD' if single else 'the worst IMD'} lies between {lo:.1f} and {up:.1f} dB (products under the noise "
                   f"can add up to the higher): whether it is under the {lim:g} dB limit can't be told, so {c} is not graded.")
+
+
+def imd_at_least(results: dict, c: str, v: float) -> bool:
+    """Whether the figure an IMD sweep's channel is graded by (imd_judged) is only a lower bound on its worst: the worst
+    given (worstSeen) of a Multitone sweep whose TD+N isn't given at some steps, or of an NPR sweep whose worst is a
+    bound (worstAtMost). The worst is then at least that, and it is no reading to print bare (the report said 'Worst IMD
+    -60.4 dB, FAIL by 9.6 dB' where the readings give no worst at all, only 'at least -60.4 dB')."""
+    if (results or {}).get("mode") == "Single":
+        return False
+    r = ((results or {}).get("channels") or {}).get(c) or {}
+    return bool((r.get("notGivenSteps") or (r.get("worstAtMost") and r.get("worst") != v))
+                and r.get("worstSeen") is not None and v == r["worstSeen"])
 
 
 def imd_shown(results: dict, c: str) -> list:
@@ -6953,6 +6968,7 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     vals = {}
     unsure: Dict[str, str] = {}                       # IMD: channels whose range straddles the limit, with the words
     shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
+    least: Dict[str, bool] = {}                       # IMD: channels whose value is a lower bound (imd_at_least)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
@@ -6974,7 +6990,9 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
             v, why = imd_judged(results, c, float(lim))
             if why:
                 unsure[c] = why
-            if v is not None:
+            if v is not None and imd_at_least(results, c, v):
+                least[c] = True                       # the worst is only known to be at least this (worstSeen)
+            elif v is not None:
                 shown[c] = imd_shown(results, c)
         elif meas == "xtalk":
             v = r.get("worst") if r.get("worst") is not None else r.get("under")      # none seen: it is under the floor's highest
@@ -7006,6 +7024,8 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         out["unsure"] = unsure
     if any(len(x) > 1 or x[0] != vals.get(c) for c, x in shown.items()):
         out["shown"] = shown                          # where a channel's reading isn't its value, bare
+    if least:
+        out["lowerBound"] = least                     # where a channel's value is only what its reading is at least
     # what the figure was made under: the limit's own figure is only comparable with the same band, weighting and
     # averaging, and switching any of them flipped PASS/FAIL with no note
     under = {k: results.get(j) for k, j in (("band", "band"), ("weighting", "weighting"), ("averaging", "averaging"), ("detector", "detector")) if results.get(j) is not None}

@@ -316,7 +316,8 @@ def _reaches(f: np.ndarray, end: float, low: bool) -> bool:
 
 def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     """Each rule for this measurement against the run's readings: {reading, channel, min, max, margin, values {c: number},
-    unit, pass {c}, marginal {c}, by {c}, ok, state}; state: pass, marginal, fail, or "not read" (the run has no such
+    unit, pass {c}, marginal {c}, by {c}, bounds {c: true where the value is a bound}, least {c: true where it is only
+    what the reading is at least}, ok, state}; state: pass, marginal, fail, or "not read" (the run has no such
     reading, or no number there: nothing is failed for it)."""
     mine = [r for r in rules if r["meas"] == m]
     if not mine:
@@ -327,7 +328,7 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     out = []
     for r in mine:
         row = rows.get(r["reading"])
-        item = dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={})
+        item = dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={})
         for c, k in (("L", 1), ("R", 2)):
             if c not in r["channel"] or row is None or len(row) <= k:
                 continue
@@ -341,6 +342,18 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
             if (r["reading"], c) in raw:
                 v = raw[(r["reading"], c)]              # the value itself, not its printed rounding
             cell = str(row[k]).strip()
+            least = RD.last_raw_least().get((r["reading"], c))
+            if cell[:1] == "—" and least is not None:
+                # a dash with a lower bound beside it ('— (not given at 8 steps: …; at least -60.4 dB)', a Multitone
+                # sweep's worst): it is at least the bound, so a rule is settled where the bound already breaks its 'at
+                # most', or already meets an 'at least' with nothing over it; as the measurement's own limit is graded
+                if r["max"] is not None and least > r["max"]:
+                    item["values"][c], item["unit"], item["bounds"][c], item["least"][c] = least, "dB", True, True
+                    item["passes"][c], item["by"][c], item["marginal"][c] = False, round(r["max"] - least, 6), False
+                elif r["min"] is not None and r["max"] is None and least >= r["min"]:
+                    item["values"][c], item["unit"], item["bounds"][c], item["least"][c] = least, "dB", True, True
+                    item["passes"][c], item["by"][c], item["marginal"][c] = True, round(least - r["min"], 6), False
+                continue
             if cell[:1] in ("<", ">"):
                 # a bound ('< -95 dB, below the noise'; '> 48.9 dB', an NPR a hum line fills): it settles the rule only
                 # on its passing side, under an 'at most' or over an 'at least'; else the rule isn't read for it (graded as

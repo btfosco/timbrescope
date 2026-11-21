@@ -377,3 +377,55 @@ def test_a_multitone_sweep_with_steps_not_given_is_not_graded_on_the_others_alon
     write_csv(path, "imd", {"id": "r0001", "created": "now", "results": r, "settings": ST.defaults()})
     cells = [row for row in csv.reader(io.StringIO(path.read_text(encoding="utf-8")))]
     assert sum("not given (a hum line on or beside a tone’s bin)" in x for row in cells for x in row) == 4 * 2 * 2
+
+
+def test_a_sweep_failed_on_the_worst_given_says_at_least_in_the_report_and_readings_command():
+    """gate-b13-n1-again: a Multitone sweep with TD+N not given at its quiet steps fails a limit its loudest step given is
+    already over, graded by worstSeen. The readings give no worst, only 'at least -60.4 dB', but the report printed
+    'Worst IMD L −60.4 / R −60.4 dB … FAIL by 9.6 dB' and the series table '−60.4 dB': a figure nothing read, and a margin
+    that is only a lower bound. Now the verdict marks the channels (lowerBound) and every place prints 'at least'."""
+    from app import client as CL
+    from app import report as RP
+    r = _mt_sweep()
+    v = E.verdict("imd", r, {"imd": -70.0})
+    assert v["pass"] is False and v["lowerBound"] == {"L": True, "R": True} and "shown" not in v
+    g = dict(RP.grade("imd", v), measurement="imd", runId="r0001")
+    line = RP._grade_line(g)
+    assert "Worst IMD L at least −60.4 / R at least −60.4 dB, limit −70 dB" in line and "FAIL by at least 9.6 dB" in line
+    assert RP._figure({"meas": "imd", "results": r, "verdict": v})[1] == "at least −60.4 dB"
+    said = CL._verdict_lines(dict(v, limitsOn=True), readings_rows("imd", r))
+    assert said[1] == "Worst IMD, limit -70.0 dB: fail (L at least -60.4, R at least -60.4 dB)"
+    # a figure given at every step stays a figure, with no lowerBound
+    plain = E.verdict("imd", _mt_sweep_plain(), {"imd": -70.0})
+    assert plain and "lowerBound" not in plain and " at least" not in RP._grade_line(dict(RP.grade("imd", plain), measurement="imd", runId="r0002"))
+
+
+def _mt_sweep_plain():
+    """The same sweep with no hum: TD+N given at every step."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, distortion=(0.0, 3e-3))
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": dict(std="Multitone", fft=32768, mtExtra="Off", mode="Sweep", **{"from": -40.0, "to": 0.0, "step": 10.0}),
+                                          "noise": {"mains": 60.0}})
+    return I.analyse(I.acquire(E.Ctx(qa, s)), s)
+
+
+def test_a_rule_on_the_worst_imd_reads_the_worst_given_as_a_lower_bound():
+    """gate-b14-n3: with TD+N not given at some steps the measurement's own limit fails where worstSeen is over it, but a
+    rule on 'Worst IMD' read the cell '— (…; at least -60.4 dB)' as nothing and was 'not read'. Now it is graded as the
+    measurement's limit is: an 'at most' already broken fails, an 'at least' already met passes, else not read."""
+    from app import limits as LM
+    r = _mt_sweep()
+    seen = r["channels"]["L"]["worstSeen"]
+    rule = lambda lo, hi: {"meas": "imd", "reading": "Worst IMD", "channel": "LR", "min": lo, "max": hi, "margin": 1.0}
+    at_most = LM.grade_rules("imd", r, [rule(None, -70.0)])[0]
+    assert at_most["state"] == "fail" and at_most["values"]["L"] == seen and at_most["least"] == {"L": True, "R": True}
+    assert at_most["by"]["L"] == round(-70.0 - seen, 6)
+    assert LM.grade_rules("imd", r, [rule(None, -40.0)])[0]["state"] == "not read"    # the steps not given may be over it
+    assert LM.grade_rules("imd", r, [rule(-80.0, None)])[0]["state"] == "pass"         # at least -60.4: over -80 already
+    assert LM.grade_rules("imd", r, [rule(-50.0, None)])[0]["state"] == "not read"
+    # the dash's bound is for rules alone: runs side by side don't difference it
+    from app import readings as RD
+    readings_rows("imd", r)
+    assert not any(k[0] == "Worst IMD" for k in RD.last_raw()) and RD.last_raw_least()[("Worst IMD", "L")] == seen
