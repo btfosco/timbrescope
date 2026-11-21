@@ -3147,14 +3147,15 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   checked on its own → `{applied, changed, ignored: ["group.key: why", ...]}`. What it carries beside the settings
   (`userWeighting`, `frCorrection` with its `cal` and `curve`, `moreLimits`) passes the same checks as `PUT /weighting`,
   `PUT /fr/curve` and the limit routes: one refused is listed in `ignored` (`"userWeighting: why"`,
-  `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays; the limits on readings and
+  `"frCorrection.curve: why"`, `"limits on readings: why"`) and what was in force stays (`null` is no curve and
+  leaves it as it stands; any other value that isn't an object is refused and listed); the limits on readings and
   limit curves are checked one by one: a limit curve refused (`"limits on readings: the limit curve of Frequency
   response: why"`) leaves the one in force for that page and the setup's other curves are applied; the limits on
   readings go as one list, so one refused (`"limits on readings: Limit 2: why"`) leaves the list in force as it is,
   none of the setup's applied (`ignored` says so too). One that changes what is in
   force works the runs on show it touches out again (their `stamps` go up) and moves `rev`, even when no setting
   changed (for the weighting curve, every run on show that takes it, as its weighting `User` or through `weightUser`
-  `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them (a limit on a reading or a limit curve
+  `On`, as `PUT /weighting` does). A project file whose curves fail those checks opens without them (at start-up too, as `openLastAtStart` opens it) (a limit on a reading or a limit curve
   that fails is left out on its own, the others kept), and the log and `error` say what was left out (`error` after
   the analyzer has followed the project's sample rate; where an error of the analyzer's is on show, the log alone).
   While a recipe runs, a setup that would

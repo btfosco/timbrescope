@@ -4002,6 +4002,49 @@ def test_a_project_at_another_rate_still_says_in_the_window_what_was_left_out(ct
     assert ".." not in err and ".;" not in err and err.endswith(".")
 
 
+def test_a_damaged_project_opened_at_start_up_says_what_was_left_out(tmp_path):
+    """api-05-b6-2: the project opened at start-up (Controller(project=...), as openLastAtStart opens it) dropped a
+    weighting curve and a limit that failed their checks with no log line and nothing in the window."""
+    import json as _json
+    store = Store(tmp_path / "data", config_dir=tmp_path / "cfg")
+    c = Controller(store, demo=True, fake_realtime=False)
+    c.new_project("Damaged")
+    path = c.session.path
+    c.close_project()
+    c.shutdown()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["userWeighting"] = {"name": "Mine", "points": [[20, float("nan")], [1000, 0], [20000, -10]]}
+    data["settings"]["moreLimits"] = {"rules": [{"meas": "thd", "reading": "THD", "channel": "LR", "max": "lots"}],
+                                      "curves": {}}
+    f.write_text(_json.dumps(data))
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, project=str(path))
+    try:
+        assert c.session is not None and c.settings.get("userWeighting") is None
+        said = [e["text"] for e in c.log() if e["text"].startswith("Left out of the project's settings")]
+        assert any("userWeighting" in t for t in said) and any("Limit 1" in t for t in said)
+        err = c.state()["error"]
+        assert err and err.startswith("Left out of this project's settings, as they couldn't be used: ")
+        assert "userWeighting" in err and "Limit 1" in err
+    finally:
+        c.shutdown()
+
+
+def test_a_setup_s_curve_or_limits_that_are_not_an_object_are_listed_as_ignored(ctl):
+    """api-05-b6-3: a setup whose frCorrection, userWeighting or moreLimits was neither an object nor null (5, a bare
+    list of points) was left out in silence: 200 with ignored [] said it had all been taken."""
+    for key, value, said in (("frCorrection", 5, "frCorrection: "),
+                             ("userWeighting", [[20, 0], [20000, 0]], "userWeighting: "),
+                             ("moreLimits", [], "limits on readings: ")):
+        su = ctl.setup()
+        su[key] = value
+        r = ctl.apply_setup(su)
+        assert any(x.startswith(said) for x in r["ignored"]), (key, r["ignored"])
+    su = ctl.setup()
+    su["userWeighting"] = su["frCorrection"] = su["moreLimits"] = None     # null: no curve, left alone in silence
+    assert ctl.apply_setup(su)["ignored"] == []
+
+
 def test_a_setup_s_refused_limit_or_limit_curve_leaves_the_one_in_force(ctl):
     """api-f02-b7-1: a setup whose limit curve, or one of its limits on readings, failed its check took the one in force
     with it: frequency response runs were then graded against no curve, and a setup whose only limit was refused left
