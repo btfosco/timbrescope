@@ -231,3 +231,27 @@ def test_the_other_offered_test_tone_is_named():
     far = F.analyse(raw(fm(8, offset_pct=-8.0)), ST.defaults())
     assert any("far off" in c["text"] for c in far["checks"]) and not any("looks like" in c["text"] for c in far["checks"])
 
+
+def test_a_listen_stopped_through_the_demo_is_marked_stopped_with_no_verdict(tmp_path):
+    """time2-12: Listen for 60 s, Stop after about 4 s: the run is kept stopped, says so, and has no verdict."""
+    import time
+    from app.controller import _cut_short
+    c = _demo(tmp_path, {"source": "The analyzer", "duration": 60.0, "rate": 4.0, "depth": 0.1, "range": 6}, realtime=4)
+    try:
+        job = c.run("wf")
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            j = c.job_info(job["id"])
+            msg = str((j.get("step") or j.get("progress") or {}).get("message") or "")
+            if j["state"] != "running" or any(f"Listening, {k} of" in msg for k in range(4, 61)):
+                break
+            time.sleep(0.02)
+        c.cancel_job(job["id"])
+        j = c.wait_job(job["id"], 60)
+        assert j["state"] == "cancelled" and len(j["runIds"]) == 1
+        env = c.results("wf")
+        r = env["results"]
+        assert r["stopped"] == "cancelled" and r["asked"] == 60.0 and _cut_short(r) and env.get("verdict") is None
+        assert any(k["level"] == "warn" and k["text"].startswith("Stopped early") and "of the 60 s asked" in k["text"] for k in r["checks"])
+    finally:
+        c.shutdown()

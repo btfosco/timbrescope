@@ -475,4 +475,5 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     return {"meas": "wf", "fs": fs, "carrier": carrier, "nominal": nominal, "standard": std, "how": how, "plays": bool(meta.get("plays")),
             "peak": g.get("peak", "2σ (95th percentile)"), "peakHow": PEAK_WORDS[peak], "split": g.get("split", "Flutter to 200 Hz (IEC, AMH)"), "flutterBand": list(fband),
             "inputRange": meta.get("input_range"), "overloaded": bool(meta.get("overloaded")), "channels": chans,
-            "graph": graph, "summary": summary, "checks": checks, "stopped": stopped}
+            "graph": graph, "summary": summary, "checks": checks, "stopped": stopped,
+            "asked": E.num(float(meta["asked"]), 3) if meta.get("asked") is not None else None}
