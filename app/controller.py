@@ -7496,6 +7496,9 @@ class Controller:
         file written with decimal commas is read as such (textnums); a line written with the other decimal mark, or with
         another count of numbers, is 400 bad_curve, never taken as other numbers."""
         from . import textnums as TN
+        why = TN.quoted_comma(text.splitlines())      # before the quotes go: a comma inside a quoted cell is no separator
+        if why:
+            raise ApiError(400, "bad_curve", why)
         rows = [(n, TN.unquote(ln)) for n, ln in enumerate(text.splitlines(), 1)]
         rows = [(n, ln) for n, ln in rows if not ln.lstrip().startswith(("#", ";", "*")) and TN.is_data(ln)]
         dc = TN.decimal_comma([ln for _, ln in rows])

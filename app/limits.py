@@ -133,6 +133,9 @@ def parse_curve_text(text: str) -> List[list]:
     rather than be taken as other numbers, as does a line written with the other decimal mark (textnums.mixed). Double
     quotes round cells are taken out."""
     from . import textnums as TN
+    why = TN.quoted_comma(text.splitlines())          # before the quotes go: a comma inside a quoted cell is no separator
+    if why:
+        raise LimitError(why)
     rows = [(n, TN.unquote(ln)) for n, ln in enumerate(text.splitlines(), 1)]
     rows = [(n, ln) for n, ln in rows if ln.strip() and ln.strip()[0] not in "#;*"]
     rows = [(n, ln) for n, ln in rows if TN.as_number(TN.fields(ln, False)[0]) is not None or TN.is_data(ln)]

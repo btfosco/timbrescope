@@ -4290,7 +4290,12 @@ def test_curve_files_with_two_decimal_marks_are_refused_and_quoted_cells_read_re
              "semi.csv": ("20;-50.5\n31,5;-39\n1000;0\n", "Line 2 has a decimal comma"),
              "thousands.csv": ("20;-1,25\n10.000;0,75\n", "Line 1 has a decimal comma"),
              "space.txt": ("20 -50.5\n31 -39,4\n1000 0\n", "Line 2 has a decimal comma"),
-             "commas.csv": ("20,-50.5\n31,5,-39.4\n1000,0.0\n", "Line 2 has 3 fields")}
+             "commas.csv": ("20,-50.5\n31,5,-39.4\n1000,0.0\n", "Line 2 has 3 fields"),
+             # the quotes are what keep a comma inside a cell from being a separator: with them taken out first, a
+             # spreadsheet's export with decimal commas was read as other numbers (20 Hz, -1 dB, 25 degrees)
+             "quoted.csv": ('"Hz","dB"\n"20","-1,25"\n"1000","0,0"\n"20000","2,5"\n', 'Line 2 has a comma inside a quoted number ("-1,25")'),
+             "partly.csv": ('Hz,dB\n20,-1\n1000,0\n20000,"2,5"\n', 'Line 4 has a comma inside a quoted number ("2,5")'),
+             "thousand.csv": ('20,-1.5\n"1,000",0.0\n', 'Line 2 has a comma inside a quoted number ("1,000")')}
     for name, (text, words) in cases.items():
         (tmp_path / name).write_text(text)
         for put in (ctl.set_user_weighting, ctl.set_fr_curve):
@@ -4298,6 +4303,12 @@ def test_curve_files_with_two_decimal_marks_are_refused_and_quoted_cells_read_re
                 put(path=str(tmp_path / name))
             assert e.value.status == 400 and e.value.code == "bad_curve" and words in e.value.message, (name, put)
     assert ctl.settings["userWeighting"]["points"][0] == [20.0, -50.5]           # the curves set stay
+    from app import limits as LM
+    for text in ('Hz,highest\n20,"0,5"\n1000,"0,5"\n', 'Hz,lowest,highest\n20,"-0,5","0,5"\n1000,"-0,5","0,5"\n'):
+        with pytest.raises(LM.LimitError) as e:
+            LM.parse_curve_text(text)
+        assert "Line 2 has a comma inside a quoted number" in str(e.value)
+    assert LM.parse_curve_text('"Hz","lowest","highest"\n"20","-0.5","0.5"\n"1000","-0.5","0.5"\n')    # plain quoted cells are read
     assert ctl.settings["frCorrection"]["curve"]["points"][0] == [20.0, -1.25]
     # a microphone file's quoted note is still skipped, and commas that separate are still read as separators
     (tmp_path / "mic.txt").write_text('"Sens Factor =-1.378dB, AGain =18dB"\n20.000\t-1.250\n1000.000\t0.000\n')

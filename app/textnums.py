@@ -36,8 +36,26 @@ def decimal_comma(lines: List[str]) -> bool:
 
 
 def unquote(line: str) -> str:
-    """A line with its double quotes taken out, as a spreadsheet's export quotes each cell ("20","-50.5")."""
+    """A line with its double quotes taken out, as a spreadsheet's export quotes each cell ("20","-50.5"). Only after
+    quoted_comma has passed the file: the quotes are what keep a comma inside a cell from being a separator."""
     return line.replace('"', "")
+
+
+def quoted_comma(lines: List[str]) -> Optional[str]:
+    """Words refusing the first data line (from 1) with a comma between digits inside a quoted cell ("-1,25", "1,000"),
+    or None. Quotes round a cell with a comma in it are a spreadsheet's way of saying the comma is not a separator: a
+    decimal comma, or a thousands separator, which can't be told apart. With the quotes taken out it would be read as a
+    separator and the line as other numbers, so the file is refused."""
+    for n, ln in enumerate(lines, 1):
+        s = _clean(ln)
+        if '"' not in s or s.startswith(("#", ";", "*")) or not is_data(unquote(s)):
+            continue
+        for cell in re.findall(r'"([^"]*)"', s):
+            if re.search(r"\d,\d", cell):
+                return (f"Line {n} has a comma inside a quoted number (\"{cell}\"): a decimal comma and a thousands "
+                        f"separator can't be told apart there, so nothing was taken from the file. Write the numbers "
+                        f"without quotes, with decimal points.")
+    return None
 
 
 def _comma_fields(line: str) -> List[str]:
