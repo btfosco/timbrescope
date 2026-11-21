@@ -203,9 +203,10 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application
      -d '{"thd": {"freq": 1000, "level": -6}}' http://127.0.0.1:8403/api/v1/settings
 ```
 
-The token keeps other users of the Mac out, not other programs of yours: `api.json` is readable by you only, and the
-window's own page (`GET /`) carries the token for the window's use, so anything running as you on this Mac can reach
-the API. What is kept from a browser's pages is listed above.
+The token keeps a browser's web pages out (as listed above), not programs on this Mac. `api.json` is readable by you
+only, but the window's own page (`GET /`) carries the token for the window's use and is served to any caller, and
+`127.0.0.1` answers every user signed in on the Mac: anything running on this Mac, yours or another user's, can read
+the token there and reach the API.
 
 ## Safety: what a script may and may not do
 
@@ -537,7 +538,9 @@ they show). The full table is in [api-reference.md](api-reference.md#settings).
 ### Undo, redo and defaults
 
 - Every change to the settings is a step that can be taken back: `POST /api/v1/settings/undo` and `POST /api/v1/settings/redo` (409
-  `nothing_to_undo`, `nothing_to_redo`; 409 `cannot_undo` when the step no longer fits the settings as they stand).
+  `nothing_to_undo`, `nothing_to_redo`; 409 `cannot_undo` when the step can't be made as things stand: while a
+  measurement, a recipe or the relock runs it is kept, to be tried again when that ends; one that no longer fits the
+  settings is dropped, so the older steps can still be reached, and the message says which).
   How a graph is looked at (view settings) is not a step; the limits are. Up to sixty steps, per project, for as long
   as the app runs. Each answers `{settings, changes, did: {labels, where, n}, undo, redo}`, and the state carries
   `history {undo, redo, depth, recipe}`: what each would do next (`{labels, where, n}` or null). What a recipe's step
@@ -3114,11 +3117,11 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   `dut`) is refused as a whole, 409 `busy` with `group` and `key`, nothing of it applied (its weighting curve,
   response correction and limits on readings neither); one that leaves them as they stand is applied as ever.
   `POST /api/v1/setup/export {path}`
-  writes the file. Templates (kept in the app's settings folder): `GET /api/v1/templates`, `POST /api/v1/templates
+  writes the file (no `path`, or a blank one: 400 `bad_path`, nothing written). Templates (kept in the app's settings folder): `GET /api/v1/templates`, `POST /api/v1/templates
   {name}` (from the open project), `DELETE /api/v1/templates/{name}`, and `POST /api/v1/projects` takes `template`
   (checked before the project is made); `state.templates` lists them.
 - `POST /api/v1/project/export {path}` → `{path, bytes}`: the open project, runs, trash and reports, as a zip whose one
-  top folder is the project's. `POST /api/v1/projects/import {path, folder?}` unpacks one into the projects folder (a
+  top folder is the project's; no `path`, or a blank one, is refused (400 `bad_path`). `POST /api/v1/projects/import {path, folder?}` unpacks one into the projects folder (a
   name of its own if taken; paths that would land outside are refused) and opens it.
 - `POST /api/v1/dialog` `{kind: folder|open|save, types?, name?, start?}`: a native dialog in the window (a folder, a
   file to open, where to save one).
@@ -3366,7 +3369,8 @@ measuring, live mode, reports and runs need one: they answer 409 `no_project` un
 - `POST /api/v1/dialog` `{start?}` → `{path}` (`null` if cancelled): ask the person at the window to choose a folder,
   for a location. Only with a window (409 `no_window` when headless): from a script, give paths.
 - `GET /api/v1/log?after=N`: the open project's events (connections, hookup confirmations with who and how, runs,
-  live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; on the welcome screen, the app's own.
+  live, reports, errors with a short trace), each `{n, at, kind, text, ...}`; on the welcome screen, the app's own
+  (the latest 200 kept, numbered on from the app's start).
   The project file keeps the latest 500; older entries are moved, a line of JSON each, to `log.old.jsonl` beside it
   (turned over at 2 MB into `log.old.1.jsonl`…, four files in all), and `?all=1` returns them too, oldest first. The
   app's own log across projects is the file `~/.timbrescope/events.log` (one line an event, with the project's name;

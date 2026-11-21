@@ -976,6 +976,7 @@ class Controller:
         self.settings["analyzer"]["demo"] = bool(demo)
         self.session: Optional[Session] = None          # the open project; None: the welcome screen
         self.app_log: List[dict] = []                   # what happens while no project is open
+        self.app_log_count = 0                          # its numbering, which goes on past the 200 entries kept
         self._file_log = None                           # the app's own log on disk, across projects, turned over as it fills
         if store.config_dir is not None:
             import logging
@@ -1490,7 +1491,7 @@ class Controller:
             src, dst = (self._undo, self._redo) if back else (self._redo, self._undo)
             if not src:
                 raise ApiError(409, "nothing_to_undo" if back else "nothing_to_redo", "Nothing to undo." if back else "Nothing to redo.")
-            entry = src.pop()
+            entry = src[-1]                            # taken off only once it has gone through (a busy refusal keeps it)
             keys = [(g, k) for g, kv in entry["patch"].items() for k in kv]
             other = self._undo_entry(keys, self.settings)            # the way back from where this step lands
             if ("limits", "noise") in keys:            # and what the noise limit there was set as (a floor or a ceiling)
@@ -1499,7 +1500,12 @@ class Controller:
             try:
                 r = self.patch_settings(entry["patch"], record=False, limit_as=entry.get("noiseLimitAs"))
             except ApiError as e:
-                raise ApiError(409, "cannot_undo", f"That change can't be {'undone' if back else 'made again'} as things stand: {e}")
+                said = f"That change can't be {'undone' if back else 'made again'} as things stand: {str(e).rstrip(' .')}."
+                if e.code == "busy":                   # passing: the step stays, to be tried again
+                    raise ApiError(409, "cannot_undo", f"{said} The step is kept: try again when it ends.")
+                src.pop()                              # never to pass: dropped, so the older steps can still be reached
+                raise ApiError(409, "cannot_undo", f"{said} The step was dropped from {'Undo' if back else 'Redo'}.")
+            src.pop()
             dst.append(other)
             self._bump()
             return dict(r, did={"labels": entry["labels"], "where": entry["where"], "n": entry["n"]}, **self.undo_info())
@@ -1975,7 +1981,8 @@ class Controller:
         self._to_file(kind, text, **extra)
         if self.session is not None:
             return self.session.log(kind, text, **extra)
-        entry = dict({"n": len(self.app_log) + 1, "at": _now(), "kind": kind, "text": text}, **extra)
+        self.app_log_count += 1
+        entry = dict({"n": self.app_log_count, "at": _now(), "kind": kind, "text": text}, **extra)
         self.app_log.append(entry)
         del self.app_log[:-200]
         return entry
@@ -6939,7 +6946,7 @@ class Controller:
         wav, info = self.run_audio(rid, part, normalise)
         with self.lock:
             sess = self._need_project("export a recording")
-            p = Path(str(path)).expanduser() if path else sess.path / "recordings" / f"{rid}_{info['measurement']}{'' if info['part'] == 'main' else '_' + info['part']}.wav"
+            p = Path(str(path).strip()).expanduser() if str(path or "").strip() else sess.path / "recordings" / f"{rid}_{info['measurement']}{'' if info['part'] == 'main' else '_' + info['part']}.wav"
         if p.suffix.lower() not in (".wav", ".wave"):
             p = p.with_name(p.name + ".wav")
         try:
@@ -6967,7 +6974,7 @@ class Controller:
         x = OUT.test_tones(freqs, rate, tone_s, gap_s, dbfs)
         wav = OUT.wav_bytes(x, rate, bits)
         lo, hi = int(round(min(freqs))), int(round(max(freqs)))
-        p = Path(str(path)).expanduser() if path else sess.path / "recordings" / f"test tones {lo}-{hi} Hz, {len(freqs)} tones, {rate} Hz {bits} bit.wav"
+        p = Path(str(path).strip()).expanduser() if str(path or "").strip() else sess.path / "recordings" / f"test tones {lo}-{hi} Hz, {len(freqs)} tones, {rate} Hz {bits} bit.wav"
         if p.suffix.lower() not in (".wav", ".wave"):
             p = p.with_name(p.name + ".wav")
         try:
@@ -7003,7 +7010,7 @@ class Controller:
         wav, info = self.run_listen(rid)
         with self.lock:
             sess = self._need_project("save a residual")
-            p = Path(str(path)).expanduser() if path else sess.path / "recordings" / f"{rid}_{info['measurement']}_residual.wav"
+            p = Path(str(path).strip()).expanduser() if str(path or "").strip() else sess.path / "recordings" / f"{rid}_{info['measurement']}_residual.wav"
         if p.suffix.lower() not in (".wav", ".wave"):
             p = p.with_name(p.name + ".wav")
         try:
@@ -8281,8 +8288,16 @@ class Controller:
                                  + (f", {len(ignored)} left out" if ignored else ""))
             return {"applied": applied, "changed": sum(len(v) for v in patch.values()), "ignored": ignored}
 
+    @staticmethod
+    def _written_path(path, what: str) -> Path:
+        """Where a file is to be written: a blank path is no path (refused, never a file named with spaces)."""
+        text = str(path or "").strip()
+        if not text:
+            raise ApiError(400, "bad_path", f"path says where {what} goes: a file to write.")
+        return Path(text).expanduser()
+
     def export_setup(self, path: str) -> dict:
-        p = Path(str(path)).expanduser()
+        p = self._written_path(path, "the setup")
         if not p.name.endswith(".json"):
             p = p.with_name(p.name + ".qa403setup.json")
         data = self.setup()
@@ -8335,7 +8350,7 @@ class Controller:
         with self.lock:
             sess = self._need_project("export the project")
         try:
-            dest = self.store.export_project(sess, Path(str(path)).expanduser())
+            dest = self.store.export_project(sess, self._written_path(path, "the project's archive"))
         except OSError as e:
             raise ApiError(400, "bad_path", f"Couldn't write the archive: {e}")
         with self.lock:

@@ -74,3 +74,44 @@ def test_defaults_for_the_settings_named_as_one_step(tmp_path):
         with pytest.raises(ApiError) as e:
             c.set_defaults(bad)
         assert e.value.code == code
+
+
+def test_an_undo_refused_while_a_measurement_runs_keeps_its_step(tmp_path):
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=True)
+    try:
+        c.new_project("Undo busy", {"dut": "none"})
+        c.connect()
+        c.patch_settings({"thd": {"fft": 8192}})
+        c.patch_settings({"analyzer": {"rate": 96000}})
+        c.patch_settings({"tvf": {"pts": "ISO", "fft": 8192}})
+        c.undo()                                                       # the sweep's own step, out of the way
+        assert c.undo_info()["undo"]["labels"] == ["Sample rate"]
+        depth = c.undo_info()["depth"]
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="the undo tests")
+        job = c.run("tvf", show=False)
+        with pytest.raises(ApiError) as e:
+            c.undo()
+        assert e.value.status == 409 and e.value.code == "cannot_undo" and "try again when it ends" in e.value.message
+        info = c.undo_info()
+        assert info["undo"]["labels"] == ["Sample rate"] and info["depth"] == depth
+        assert c.get_settings()["analyzer"]["rate"] == 96000
+        c.cancel_job(job["id"])
+        c.wait_job(job["id"], 60)
+        r = c.undo()
+        assert r["did"]["labels"] == ["Sample rate"] and c.get_settings()["analyzer"]["rate"] != 96000
+        assert c.undo_info()["undo"]["labels"] == ["FFT size"]
+    finally:
+        c.shutdown()
+
+
+def test_a_step_that_can_never_pass_is_dropped_and_says_so(tmp_path):
+    c = controller(tmp_path)
+    c.patch_settings({"analyzer": {"rate": 192000}})
+    c.patch_settings({"thd": {"freq": 60000.0}})
+    c.patch_settings({"thd": {"level": -30.0}})
+    c.undo()
+    c._undo.pop(-1)
+    with pytest.raises(ApiError) as e:
+        c.undo()                                                       # 48 kHz under a 60 kHz tone: never passes
+    assert e.value.code == "cannot_undo" and "sample rate. The step was dropped from Undo." in e.value.message
+    assert c.undo_info()["depth"] == 0 and c.get_settings()["analyzer"]["rate"] == 192000
