@@ -1011,7 +1011,7 @@
     };
     M.title = res.shape + ' wave, ' + (S.view === 'One period' ? 'one period' : S.view.toLowerCase());
     M.hint = 'volts against time · averaged over ' + res.averages + ' block' + (res.averages === 1 ? '' : 's');
-    M.chip = 'Dashed: the stimulus, scaled to the output · ' + QA.hzShort(res.freq);
+    M.chip = 'Dashed: the stimulus, scaled to the output · each trace lined up on its own rising edge (its delay and polarity aren’t drawn) · ' + QA.hzShort(res.freq);
     return M;
   }
 

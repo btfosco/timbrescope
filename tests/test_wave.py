@@ -570,3 +570,84 @@ def test_the_push_pull_demo_amp_does_not_ring(demo_ctl):
         assert ch["ringKhz"] is None
         assert ch["riseUs"] == pytest.approx(r["stimulus"]["riseUs"], rel=0.05)
         assert ch["settleUs"] <= r["stimulus"]["settleUs"] + 10
+
+
+def bench(wiring, **kw):
+    """A QA403 on a FakeAnalyzer wired as `wiring`, armed at the ceiling for the default settings' path."""
+    fake = FakeAnalyzer(wiring=wiring, **kw)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    w = ST.wiring(ST.defaults()["path"])
+    qa.arm(ST.CEILING_DBV, output=w["out"])
+    qa.input_wiring = w["in"]
+    return fake, qa
+
+
+@pytest.mark.parametrize("shape", ["Square", "Triangle"])
+def test_an_input_nothing_came_back_on_reads_no_figure(shape):
+    """Inputs not connected, a 1 kHz square read 'rise 0.4 µs', 'overshoot 2439 %' from the noise and failed the limit;
+    a triangle 'linearity error 38 %'. An input the wave didn't come back on reads no figure, a check names it and the
+    verdict leaves it out; a connected one beside it reads as before."""
+    figures = ("vpp", "gainDb", "riseUs", "overshootPct", "ringKhz", "tiltPct") if shape == "Square" else ("vpp", "gainDb", "linearityPct", "symmetryPct", "flatPct")
+    for wiring, gone in (({"IN L": None, "IN R": None}, "LR"), ({"IN L": "OUT L±", "IN R": None}, "R")):
+        s = ST.defaults()
+        s["wave"].update(shape=shape, freq=1000.0, vpp=1.0, fft=32768, avg=2, range="Auto")
+        fake, qa = bench(wiring, seed=3)
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        for c in "LR":
+            ch = r["channels"][c]
+            if c in gone:
+                assert ch["noSignal"] and all(ch[k] is None for k in figures) and ch["polarity"] is None
+                assert any(k["level"] == "bad" and k["text"].startswith(f"IN {c} reads no {shape.lower()}") for k in r["checks"])
+                assert not any(k["text"].startswith(f"IN {c}: the output was still") for k in r["checks"])
+                assert c not in r["graph"]
+            else:
+                assert not ch.get("noSignal") and ch["vpp"] == pytest.approx(1.0, rel=0.01) and ch["gainDb"] == pytest.approx(0.0, abs=0.05)
+                assert ch["polarity"] == "same"
+        v = E.verdict("wave", r, {"wave": 10.0})
+        if shape == "Triangle" or gone == "LR":
+            assert v is None
+        else:
+            assert v["pass"] and set(v["values"]) == {"L"}
+        assert "—" in r["summary"]
+
+
+def test_an_inverting_device_reads_inverted():
+    """Through a device of gain -1 the period graph and every reading were a cable's, the stimulus overlaid in phase:
+    nothing said the output was upside down. The fundamental's phase against the stimulus says so."""
+    from app import readings as RD
+    for invert in (False, True):
+        s = ST.defaults()
+        s["wave"].update(shape="Square", freq=1000.0, vpp=1.0, fft=32768, avg=2, range="Auto")
+        fake, qa = bench({"IN L": "OUT L", "IN R": "OUT R"})
+        if invert:
+            fake.dut_gain = -1.0
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        pol = "inverted" if invert else "same"
+        assert all(r["channels"][c]["polarity"] == pol for c in "LR")
+        said = [k["text"] for k in r["checks"] if "is inverted" in k["text"]]
+        assert len(said) == (2 if invert else 0)
+        assert all("doesn't show it" in t for t in said)
+        assert (["Polarity", "Inverted", "Inverted"] if invert else ["Polarity", "Normal", "Normal"]) in RD.readings_rows("wave", r)
+
+
+def test_the_mains_advice_is_built_from_the_run():
+    """Mains 60 Hz, a 40 Hz square on a 131072 block, and mains 50 Hz, a 50 Hz square, were told 'A 40 or 50 Hz square,
+    off the multiples, reads it clean': the very square they were running. The advice names another frequency, one
+    whose odd harmonics up to 1 kHz miss every mains multiple by more than a bin at this rate and block."""
+    import re
+    for mains, f, n in ((60.0, 40.0, 131072), (50.0, 50.0, 65536), (50.0, 50.0, 131072)):
+        s = ST.defaults()
+        s["wave"].update(shape="Square", freq=f, vpp=0.5, fft=n, avg=1, range="Auto")
+        s["noise"]["mains"] = mains
+        fake, qa = bench({"IN L": "OUT L", "IN R": "OUT R"})
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        said = [k["text"] for k in r["checks"] if "multiple of the mains" in k["text"]]
+        assert said and "40 or 50 Hz" not in said[0]
+        m = re.search(r"A (\d+) Hz square misses them at this FFT size\.", said[0])
+        assert m, said[0]
+        g = signals.bin_centred(float(m.group(1)), qa.sample_rate, n)
+        assert abs(g - r["freq"]) > qa.sample_rate / n / 2
+        assert not any(E.mains_hit(h * g, mains, qa.sample_rate / n, 60) for h in range(1, int(1000.0 / g) + 1, 2))
+    # none to be found: the advice is the block size, not a frequency
+    assert W._off_mains_square(60.0, 60.0, 48000, 2048) is None

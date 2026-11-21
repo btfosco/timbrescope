@@ -1045,7 +1045,9 @@
   "plot_sqwave": {
    "title": "The waveform graph",
    "paras": [
-    "Volts against time, one period averaged from every period recorded: noise and hum that aren’t locked to the generator average away. The dashed trace is the stimulus, scaled by the device’s gain at the flat tops (not by the output’s peak to peak, which would hide the overshoot)."
+    "Volts against time, one period averaged from every period recorded: noise and hum that aren’t locked to the generator average away. The dashed trace is the stimulus, scaled by the device’s gain at the flat tops (not by the output’s peak to peak, which would hide the overshoot).",
+    "Each channel’s period is lined up on its own rising edge, an eighth of the way in, so the graph shows neither the device’s delay nor its polarity: an inverting device looks the same as one that isn’t. The Polarity reading gives it, from the fundamental’s phase against the stimulus with the analyzer’s own delay taken off. A square’s odd harmonics make an inversion and a delay of half a period the same wave, so it reads Normal only while the device’s own delay is under an eighth of a period; from an eighth to three eighths it reads Unclear, and a delay near half a period reads Inverted.",
+    "An input the wave didn’t come back on (its fundamental not 20 dB over the noise beside it) isn’t read or drawn: its figures are dashes, the verdict leaves it out, and a check asks whether it is connected."
    ]
   },
   "wave_rise": {

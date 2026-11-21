@@ -791,11 +791,12 @@
       const C = res ? res.channels : null, pl = played(res), sq = res ? res.shape === 'Square' : S.shape === 'Square';
       const lr = (fn, sub, verdict) => ['L', 'R'].map((c) => {
         const on = C && C[c] && pl.indexOf(c) >= 0;
+        if (on && C[c].noSignal) return row(c, DASH, '', 'no wave came back');
         const p = on ? fn(c) : [DASH, ''];
         return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
       });
       const st = res ? res.stimulus : null;
-      const lvl = tile('Level, peak to peak', 'wave_level', lr((c) => QA.vParts(C[c].vpp), (c) => sg(C[c].gainDb, 2) + ' dB'), res ? 'Gain against the stimulus' : 'Run to measure');
+      const lvl = tile('Level, peak to peak', 'wave_level', lr((c) => QA.vParts(C[c].vpp), (c) => sg(C[c].gainDb, 2) + ' dB' + (C[c].polarity === 'inverted' ? ' · inverted' : C[c].polarity === 'unclear' ? ' · polarity unclear' : '')), res ? 'Gain against the stimulus' : 'Run to measure');
       if (!sq) {
         return [lvl,
           tile('Linearity', 'wave_lin', lr((c) => [m(C[c].linearityPct, 3), '%']), res ? 'The ramps’ largest bend from a straight line' : ''),
