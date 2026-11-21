@@ -171,12 +171,12 @@ PEAKS = {"2σ (95th percentile)": "p95", "2 × standard deviation": "2sd", "High
 # statistic, which is "p95"): a peak-to-peak rectifier with a short charging and a long discharging time constant, read
 # at its maximum. Fitted to AES6 6.2.3.1's calibration through this app's weighting: a 4 Hz sine's reading as the
 # reference, then unidirectional pulses once a second with the sine's peak-to-peak deviation read 21 / 62 / 90 / 100 %
-# (+/-3, 6, 6, 4) of it at 10 / 30 / 60 / 100 ms, and between 100 ms pulses the indicator falls to 36-44 %. With a 10 ms
-# low-pass ahead of a 30 ms charge and a 0.8 s discharge this reads 21.7 / 59.3 / 92.8 / 107.8 % and falls to 42 %: the
-# 100 ms pulse reads 8 % high because the weighting here undershoots after a pulse where the standard's network is
-# gentler; the rest is inside the tolerances.
-QP_PRE_S = 0.010
-QP_CHARGE_S = 0.030
+# (+/-3, 6, 6, 4) of it at 10 / 30 / 60 / 100 ms, and between 100 ms pulses the indicator falls to 36-44 %. With a 40 ms
+# charge and a 0.8 s discharge on the weighted signal itself this reads 22.7 / 60.0 / 90.5 / 105.3 % and falls to 42 %:
+# the 100 ms pulse reads 5 % high because the weighting here undershoots after a pulse where the standard's network is
+# gentler; the rest is inside the tolerances. No filter of its own ahead of the rectifier (the weighting is the only
+# frequency response): a steady sine reads its weighted peak within 0.5 dB from 2 to 100 Hz.
+QP_CHARGE_S = 0.040
 QP_DECAY_S = 0.8
 FLUTTER_BANDS = {"Flutter to 200 Hz (IEC, AMH)": (6.0, 200.0), "Flutter to 100 Hz (AES6)": (6.0, 100.0)}   # wf.split
 # the peak statistic in use, as the readings, the tile and the result's `peakHow` name it (weightedPeak, unweightedPeak)
@@ -201,16 +201,14 @@ def _qp_raw(d: np.ndarray, fd: float) -> float:
     d = np.asarray(d, dtype=float)
     if len(d) < 4 or fd <= 0:
         return 0.0
-    a1 = math.exp(-1.0 / (fd * QP_PRE_S))
     ac = math.exp(-1.0 / (fd * QP_CHARGE_S))
     ad = math.exp(-1.0 / (fd * QP_DECAY_S))
-    acc = pos = neg = 0.0
+    pos = neg = 0.0
     best = 0.0
     for v in d:
-        acc = a1 * acc + (1 - a1) * v
         pd, nd = pos * ad, neg * ad
-        pos = pd + (acc - pd) * (1 - ac) if acc > pd else pd
-        neg = nd + (acc - nd) * (1 - ac) if acc < nd else nd
+        pos = pd + (v - pd) * (1 - ac) if v > pd else pd
+        neg = nd + (v - nd) * (1 - ac) if v < nd else nd
         ind = 0.5 * (pos - neg)
         if ind > best:
             best = ind
@@ -227,7 +225,7 @@ def _qp_sine_cal(fd_key: int) -> float:
 
 
 def quasi_peak(d: np.ndarray, fd: float) -> float:
-    """The quasi-peak meter's maximum reading (QP_PRE_S, QP_CHARGE_S, QP_DECAY_S above): a peak-to-peak rectifier, its
+    """The quasi-peak meter's maximum reading (QP_CHARGE_S, QP_DECAY_S above): a peak-to-peak rectifier, its
     indication half the peak-to-peak, calibrated so a 4 Hz sine reads its peak (AES6 6.1.2, 6.1.3), read at its maximum
     (6.2.3.2)."""
     if fd <= 0:
