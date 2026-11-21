@@ -2668,6 +2668,11 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         # even and odd over exactly the harmonics THD counts (r's: to H5 or H10, or to the band's top under Band, where
         # rh's ran to H20 and half the rate and the two no longer added up to THD); the group over the listed ones
         hg = harmonic_groups(r.harmonics_dbc, int(g.get("hFrom", 2)), int(g.get("hTo", 5)), None, rh.harmonics_dbc)
+        # the highest harmonic THD counted (0 where none could be read), so the window states the engine's own count;
+        # and what it counted above the table's last row (under Band a low tone's THD runs far past H20), summed
+        thd_top = int(r.harmonics_dbc[-1][0]) if r.harmonics_dbc and not r.harmonics_unread else 0
+        above = [10 ** (v / 10) for h, v in r.harmonics_dbc if h > HARMONICS_LISTED and v is not None and math.isfinite(v)]
+        thd_above = num(10 * math.log10(sum(above)), 2) if thd_top > HARMONICS_LISTED and above and sum(above) > 0 else None
         ph = None
         # a phase (and so a polarity) only where the generator played into this channel: an input with no tone of its
         # own read its noise's phase at the tone, normal one run and inverted the next
@@ -2695,6 +2700,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "leakageDbc": num(rn.leakage_dbc, 2),
                     "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
                     "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read
+                    "thdTop": thd_top,                              # THD counts H2 to this (0: none)
+                    "thdAboveListed": thd_above,                    # dBc: what THD counted above H20 together (None: none clear, or none counted)
                     "noiseWindow": "Hann" if leaky else g["win"],
                     # the residuals as levels (dBV): distortion plus noise, distortion alone, noise alone; the noise's
                     # density with the tone on (medians, so the tone and its harmonics don't count)

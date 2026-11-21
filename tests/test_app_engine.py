@@ -1657,3 +1657,19 @@ def test_the_sweeps_noise_and_snr_leave_out_every_harmonic_in_the_band():
     for st in r["steps"]:
         assert st["L"]["thd"] is not None and st["L"]["thd"] > -50, st["L"]["thd"]
         assert abs(st["L"]["snr"] - (st["L"]["fundamental"] - st["L"]["floorLevel"])) < 1.0, (st["f"], st["L"]["snr"])
+
+
+def test_thd_states_how_far_it_counts_and_what_lies_past_the_table():
+    # the window stated THD's count by rules of its own (H2 to H19 under H10, H2 to H99 or H23 under Band): the engine
+    # gives its own, and under Band, where a low tone's THD runs past the table's H20, what it counted up there
+    f0 = round(100 / (48000 / 32768)) * 48000 / 32768                   # 99.6 Hz, the tone as played
+    q = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, hum=[(150 * f0, 0.01)]), settle_s=0.0, input_wiring="balanced")
+    q.connect()
+    q.arm(0.0, output="balanced")
+    raw, r = run(q, "thd", cfg(thd={"level": 0.0, "fft": 32768, "harm": "Band", "freq": 100}))
+    L = r["channels"]["L"]
+    assert L["thdTop"] == 200 and L["thd"] == pytest.approx(-40.0, abs=0.2)
+    assert L["thdAboveListed"] == pytest.approx(-40.0, abs=0.2)
+    assert all(h["dbc"] is None for h in L["harmonics"])                 # the table's H2 to H20 hold none of it
+    r10 = E.analyse_thd(raw, ST.validate_patch(cfg(thd={"level": 0.0, "fft": 32768, "harm": "Band", "freq": 100}), {"thd": {"harm": "H10"}}))
+    assert r10["channels"]["L"]["thdTop"] == 10 and r10["channels"]["L"]["thdAboveListed"] is None
