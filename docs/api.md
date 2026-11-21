@@ -1719,7 +1719,8 @@ How these are worked out:
   fundamental's (it was read as noise: SNR 53 dB for a true 110.7 with H2 at -20 dBc through Hann). Per channel
   `notchHz` is the notch's half-width used (Hz) and the top-level `notchNominalHz` the one stated (±10 Hz or the main
   lobe and a bin); where `notchHz` is wider, an ok check says how far and that anything within it (sidebands, hum beside
-  the tone) is in neither THD+N nor SNR, the THD+N tile's foot adds the notch and the readings a `THD+N notch` row.
+  the tone) is in neither THD+N nor SNR, the THD+N tile's foot adds the notch and the readings a `THD+N notch` row (each only for a channel whose THD+N or
+  SNR is given: no notch is said for a dash).
   `fundamentalHz` (and the harmonics' `hz`, the spurs, the out-of-band check and the phases) is the model's refined
   frequency where the tone was found as the strongest peak or typed and read by Window, not the bin's centre (within
   0.005 bin). Per channel `leakageDbc` says how much was in the band, the harmonics' skirts with the tone's (null when
@@ -2564,7 +2565,7 @@ about 5.9 s (`signal.playedS` is what the outputs carried, all of that included)
 frames that came back are kept and analysed as Level & distortion analyses a
 signal it listens to, with this group's own `win`, `band`, `weight`, `fund`, `units`, `view` …: the results are that
 page's (`channels`, `graph.spectrum`, `graph.bands`, `graph.waveform`, harmonics against `fundamentalHz`), with
-`meas` `gen`, `extDb` (as Level & distortion's), `signal {kind, text, hz, dbv, rmsDbv, modHz, hz2, channels, playedS, phaseR}` (`dbv` the level setting, the RMS of the sine with the same peak; `rmsDbv` the signal's own RMS as played; `modHz` the AM or FM rate as played, null for other signals; a check says when it is more than 1 % from `gen.modHz`) (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin and `stopped` (`cancelled` when stopped early: the last
+`meas` `gen`, `extDb` (as Level & distortion's), `signal {kind, text, hz, dbv, rmsDbv, modHz, hz2, channels, playedS, phaseR}` (`dbv` the level setting, the RMS of the sine with the same peak; `rmsDbv` the signal's own RMS as played; `modHz` the AM or FM rate as played, null for other signals; a check says when it is more than 1 % from `gen.modHz`) (`phaseR` the right channel's lead against the left as played, degrees, exact: a fractional delay in the frequency domain); with a signal that holds no tone (noise, a file) `toneless` is true and THD, THD+N, SNR, SINAD, ENOB and the harmonics are null: they would read against a random bin (the readings say `— (no tone in this signal)`); with white or pink noise, which repeats once a block, each played channel's `repeats` is the percentage of what it read that repeats from one block to the next (what came back of the noise; the input's own noise and hum don't repeat), and under 50 a warning says little of the noise played came back to that input and its level is mostly noise or hum of its own (a lead out, the device off; absent for a file and for a run kept before it was given); and `stopped` (`cancelled` when stopped early: the last
 blocks are kept). The driver side is `QA403.live(waveform=(left, right))` and `qa403.signals.loop_wave`.
 
 ### A frequency sweep from an outside source (`tvf.source`)

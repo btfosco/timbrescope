@@ -23,9 +23,11 @@ from qa403.errors import NotArmed
 
 from . import engine as E
 from . import settings as ST
+from . import words as W
 from .settings import wiring
 
 MAX_FILE_S = 120.0
+REPEATS_LOW = 0.5              # a noise of which less than this share of the power back repeats with its loop: not come back
 
 
 def played_mod_hz(g: dict, fs: int, n: int) -> float:
@@ -127,6 +129,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         E._set_range(ctx, int(g["range"]))
     blocks = collections.deque(maxlen=n_avg)
     t0, over, cancelled, el = None, False, False, 0.0
+    # a noise loops once a block: two blocks of one stream hold it alike, the input's own noise and hum don't. What
+    # repeats from one block to the next, over all of each, is the share of what came back that is the signal played
+    rep, prev = {"L": [0.0, 0.0], "R": [0.0, 0.0]}, None
     with qa.live(block=n, queue_blocks=4, waveform=(left, right), waveform_hz=hz, tone_dbv=level) as sess:
         while True:
             if ctx.should_stop():
@@ -147,6 +152,15 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                 t0 = at
             el = at - t0 + n / fs
             blocks.append(blk)
+            if hz is None and g["signal"] != "File":
+                if prev is not None and prev.segment == blk.segment:
+                    d = (int(blk.frame_start) - int(prev.frame_start)) % n
+                    for c, a, b in (("L", prev.left, blk.left), ("R", prev.right, blk.right)):
+                        a = np.asarray(a, float) - float(np.mean(a))
+                        b = np.roll(np.asarray(b, float) - float(np.mean(b)), d)
+                        rep[c][0] += 2.0 * float(np.dot(a, b))
+                        rep[c][1] += float(np.dot(a, a) + np.dot(b, b))
+                prev = blk
             over = over or bool(blk.overloaded)
             rms = float(np.sqrt(np.mean((blk.left - blk.left.mean()) ** 2)))
             ctx.progress(min(int(el), int(dur)), max(1, int(dur)), f"Playing {text}: {el:.0f} of {dur:.0f} s · IN L {20 * math.log10(max(rms, 1e-12)):+.1f} dBV")
@@ -165,6 +179,7 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                                      "load_ohms": E.load_ohms(s), "input_range": qa.input_range, "output_range": blocks[-1].output_range,
                                      "overloaded": over, "block_starts": [int(b.frame_start) for b in blocks],
                                      "signal": g["signal"], "text": text, "played_s": round(played, 2), "cancelled": cancelled,
+                                     "repeats": {c: round(max(0.0, v[0] / v[1]), 4) for c, v in rep.items() if v[1] > 0} or None,
                                      "ext_db": list(E.ext_db(s)),          # the gain before IN L, IN R the readings were divided by
                                      # the loop's own RMS, dBV: the level setting is the RMS of the sine with the same peak
                                      "rms_dbv": _rms_dbv(left if "L" in chans else right),
@@ -239,6 +254,19 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             f"{r['channels'][c]['level']:.1f}" for c in "LR" if r["channels"].get(c) and r["channels"][c].get("level") is not None) + " dBV"
         r.setdefault("checks", []).append({"level": "ok", "text": "No tone in this signal: THD, THD+N and SNR don't apply, so they are left blank; the level, "
                                                                    "the wideband reading, the crest factor and the spectrum stand."})
+        # a noise loops once a block, so what came back of it repeats from block to block and the input's own noise
+        # doesn't: an input that holds little of it (a lead out, the device off) reads its own floor, which is said
+        rep = meta.get("repeats") or {}
+        for c in meta.get("channels") or "LR":
+            ch = r["channels"].get(c)
+            if not ch or rep.get(c) is None:
+                continue
+            ch["repeats"] = E.num(100.0 * rep[c], 3)
+            if rep[c] < REPEATS_LOW:
+                lv = ch.get("level")
+                r["checks"].append({"level": "warn", "text": f"IN {c}: little of the noise played came back ({W.sig(100.0 * rep[c])} % of what it read "
+                                    "repeats with the loop the outputs play), so its level" + (f", {W.sig(lv)} dBV," if lv is not None else "")
+                                    + " is mostly noise or hum of its own, not the signal. Check the lead to that input and that the device is on."})
     r["stopped"] = "cancelled" if meta.get("cancelled") else None
     # a burst with a quieter tone between: what the device does after being driven hard (recovery.py)
     r["recovery"] = None
