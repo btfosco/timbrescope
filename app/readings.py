@@ -668,6 +668,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             return "more than " + _fmt(_outward(x.get("floor"), 0, False) if key != "worst" else None, 0, "dB")
         # a rejection to the places it carries (whole dB near the floor); every bound in whole dB, rounded down
         rows.append(["CMRR, lowest"] + [(lambda x: "—" if x is None else "more than " + _fmt(_outward(x.get("floorWorst"), 0, False), 0, "dB") if not x.get("worst") else
+                                         ("more than " + _fmt(_outward(x["worst"]["db"], 0, False), 0, "dB") + " (near the floor: "
+                                          + (f"the lowest of {x['worst'].get('counted')} readings, each" if (x["worst"].get("counted") or 1) > 1 else "one reading,")
+                                          + " within about ±2 dB)") if x["worst"].get("nearFloor") else
                                          ("more than " + _fmt(_outward(x["worst"]["db"], 0, False), 0, "dB") + " at " + _hz3(x["worst"]["hz"]) + " (a bound)") if x["worst"].get("bound")
                                          else (_fmt(x["worst"]["db"], x["worst"].get("dp", 1), "dB") + " at " + _hz3(x["worst"]["hz"])))(ch.get(c)) for c in "LR"])
         for key, label in (("at50", "At 50 Hz"), ("at60", "At 60 Hz"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), ("at20k", "At 20 kHz")):
@@ -777,6 +780,11 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
             if not v:
                 return "—"
             # a reading to the places it carries (whole dB near its floor); every bound in whole dB, rounded up
+            if v.get("db") is not None and v.get("nearFloor"):
+                # the largest of readings near their floor: a bound at its upper edge (xtalk.analyse), no one tone
+                k = v.get("counted") or 1
+                return ("< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (near the floor: "
+                        + (f"the largest of {k} readings, each" if k > 1 else "one reading,") + " within about ±2 dB)")
             if v.get("db") is not None and v.get("bound"):
                 return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (a bound: nothing counted stands over it)"
             if v.get("db") is not None:
@@ -791,10 +799,14 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         top = ("atHi", "At " + _hz(ends["hi"])) if ends and ends.get("hi") else ("at20k", "At 20 kHz")
         for key, label in (("worst", "Worst"), ("at1k", "At 1 kHz"), ("at10k", "At 10 kHz"), top):
             rows.append([label + ", L→R / R→L", x("LR", key), x("RL", key)])
+        def worst_at(d):
+            w = (D.get(d) or {}).get("worst") or {}
+            # near the floor the largest reading's tone is only where the noise added: no one tone is named
+            return None if w.get("nearFloor") else w.get("hz")
         for c, d in (("L", "LR"), ("R", "RL")):
-            _keep(rows, "  worst at", c, ((D.get(d) or {}).get("worst") or {}).get("hz"))
-        rows.append(["  worst at", _cell(((D.get("LR") or {}).get("worst") or {}).get("hz"), 0, "Hz"),
-                     _cell(((D.get("RL") or {}).get("worst") or {}).get("hz"), 0, "Hz")])
+            _keep(rows, "  worst at", c, worst_at(d))
+        rows.append(["  worst at"] + [("near the floor, no one tone" if ((D.get(d) or {}).get("worst") or {}).get("nearFloor")
+                                       else _cell(worst_at(d), 0, "Hz")) for d in ("LR", "RL")])
     elif m == "imd":
         def worst_imd():
             # the worst read, and beside it the most the steps can be (worstMax: products under the noise at their

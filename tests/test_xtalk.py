@@ -838,12 +838,94 @@ def test_a_reading_near_its_floor_prints_to_whole_db(monkeypatch):
     table[(2, 1259.8)] = (1e-16, 1e-15)                                         # now the near one is the worst
     r = _synthetic(monkeypatch, table, F)
     D = r["directions"]["LR"]
-    assert D["worst"]["dp"] == 0 and "L→R -120 dB at 2.52 kHz" in r["summary"], r["summary"]
+    # channels2-16: near its floor the worst is a bound at the reading's upper 99.9 % edge, at no one tone
+    q = X._need(X.floor_bins(2519.5, 48000, SYN_N), 1)
+    edge = math.ceil(10 * math.log10((math.sqrt(10 ** (-119.64 / 10)) + math.sqrt(q * fl)) ** 2))
+    assert D["worst"]["bound"] and D["worst"]["nearFloor"] and D["worst"]["db"] == edge
+    assert f"L→R < {edge} dB (near the floor: one reading, within about ±2 dB)" in r["summary"], r["summary"]
     from app.readings import readings_rows
     by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
-    assert by["Worst, L→R / R→L"][0] == "-120 dB"
+    assert by["Worst, L→R / R→L"][0] == f"< {edge} dB (near the floor: one reading, within about ±2 dB)"
+    assert by["  worst at"][0] == "near the floor, no one tone"
     from app import report as RP
-    assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"})[1] == "−120 dB"
+    assert RP._figure({"meas": "xtalk", "results": r, "settings": ST.defaults(), "id": "r0001"})[1] == f"< −{-edge} dB"
+
+
+def _flat_leak_runs(over_db, runs, seed):
+    """channels2-16: whole stepped runs (ISO, 15 tones each way, FFT 32768) through X.analyse with a flat leak `over_db`
+    over the lobe's noise in every tone, both ways. Yields (direction's worst, the truth in dB, its worst reading's
+    dB over its floor) per direction and run."""
+    from qa403 import signals
+    n, fs = 32768, 48000
+    s = ST.validate_patch(ST.defaults(), {"xtalk": {"fft": n, "pts": "ISO", "level": 0.0}})
+    g = s["xtalk"]
+    pts = E.distinct_bins(E.step_points({"start": g["start"], "stop": g["stop"], "pts": g["pts"], "spacing": "Log"}, "tvf"), fs, n)
+    pts, moved, _ = E.off_mains(pts, fs, n, float(s["noise"]["mains"]))
+    tones = np.array([signals.bin_centred(f, fs, n) for f in pts])
+    t = np.arange(n) / fs
+    driven = np.stack([np.sqrt(2) * np.sin(2 * np.pi * f * t) for f in tones]).astype(np.float32)
+    sigma = 10 ** (-113.0 / 20) * math.sqrt((fs / 2) / 19980.0)
+    truth = 10 * math.log10(5 * 2 * sigma ** 2 / n) + over_db
+    a = 10 ** (truth / 20)
+    meta = {"dbv": 0.0, "drive": None, "steps": {d: [{"f": f, "input_range": 6, "overloaded": False} for f in tones] for d in "LR"},
+            "load_ohms": 0.0, "out_wiring": "balanced", "in_wiring": "balanced", "channels": "LR", "moved": moved,
+            "retaken": [], "retakenDriven": [], "missing": []}
+    rng = np.random.default_rng(seed)
+    for _ in range(runs):
+        arr = {"LL": driven, "RR": driven}
+        for d in ("LR", "RL"):
+            ph = rng.uniform(0, 2 * np.pi, (len(tones), 1))
+            arr[d] = (a * np.sqrt(2) * np.sin(2 * np.pi * tones[:, None] * t[None, :] + ph)
+                      + rng.normal(0, sigma, driven.shape)).astype(np.float32)
+        r = X.analyse(E.Raw("xtalk", fs, arr, meta), s)
+        for d in ("LR", "RL"):
+            D = r["directions"][d]
+            i = max((j for j, v in enumerate(D["db"]) if v is not None), key=lambda j: D["db"][j], default=None)
+            over = None if i is None else D["db"][i] - D["floor"][i]
+            yield D, truth, over, r
+
+
+def test_the_worst_near_the_floor_is_a_bound_not_the_largest_noise_excursion():
+    """channels2-16: a flat leak 12 dB over the lobe's noise: the worst counted reading, the largest of 15 that each
+    scatter about +/-2 dB, read 1.5 dB over the truth (median; up to +3.1) and was printed to 0.1 dB at the frequency
+    where the noise happened to add. Where the worst reading stands under PRECISE_DB over its floor it is a bound at its
+    upper 99.9 % edge, at no one tone, and the truth stands at or under it in at least 99.9 % of runs."""
+    n_near = broken = 0
+    for D, truth, over, r in _flat_leak_runs(12.0, 400, 16):
+        w = D["worst"]
+        if over is not None and over < X.PRECISE_DB - 0.1:     # (the floor is kept to 0.1 dB)
+            n_near += 1
+            assert w["bound"]                          # its own edge, or an uncounted tone's bound over that
+            assert not w.get("nearFloor") or w["db"] == math.ceil(w["db"])
+        if w is None:
+            broken += truth > D["boundMax"] + 0.05
+        elif w["bound"]:
+            broken += truth > w["db"] + 0.05
+    assert n_near >= 700
+    assert broken <= 0.001 * 800, broken
+    # the words: a bound, near the floor, no one tone; the readings' "worst at" names none
+    D, truth, over, r = next(x for x in _flat_leak_runs(12.0, 20, 16) if x[0] is x[3]["directions"]["LR"]
+                             and (x[0]["worst"] or {}).get("nearFloor"))
+    w = D["worst"]
+    assert w["nearFloor"] and w["counted"] >= 10
+    assert re.search(r"L→R < -\d+ dB \(near the floor: the largest of \d+ readings, each within about ±2 dB\)", r["summary"]), r["summary"]
+    assert r["channels"]["L"]["worstIsBound"] and r["channels"]["L"]["worst"] == w["db"]
+    from app.readings import readings_rows
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", r)}
+    assert re.fullmatch(r"< -\d+ dB \(near the floor: the largest of \d+ readings, each within about ±2 dB\)", by["Worst, L→R / R→L"][0])
+    assert by["  worst at"][0] == "near the floor, no one tone"
+
+
+def test_the_worst_well_over_the_floor_keeps_its_figure():
+    """channels2-16: 20 dB over the lobe's noise the worst stays a figure, within 1.2 dB of the truth in 95 % of runs."""
+    errs = []
+    for D, truth, over, r in _flat_leak_runs(20.0, 100, 17):
+        w = D["worst"]
+        assert w is not None
+        if not w["bound"]:
+            errs.append(w["db"] - truth)
+    assert len(errs) >= 190
+    assert np.percentile(np.abs(errs), 95) <= 1.2, np.percentile(np.abs(errs), 95)
 
 
 def test_a_stop_at_the_loads_rating_names_the_rating_not_the_inputs():
