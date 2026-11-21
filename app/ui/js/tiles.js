@@ -125,16 +125,18 @@
     tileSeen[topic] = (tileSeen[topic] || 0) + 1;
     const key = tileSeen[topic] > 1 ? topic + '#' + tileSeen[topic] : topic, off = !!tileOff[key];
     if (off && !tileEdit) return '';
-    if (clipped && CLIP_DASH[topic]) {
+    const clipDashed = clipped && CLIP_DASH[topic];
+    if (clipDashed) {
       // the input clipped: no figure of these is the device's; a dash for each channel (or direction) the tile showed
       rows = rows.map((r) => { const k = /<span class="ch [^"]*">([^<]*)<\/span>/.exec(String(r)); return row(k ? k[1].replace(/&amp;/g, '&') : '', DASH, '', CLIPPED); });
     }
     // A foot's key to a sign (" · —: below the noise", " · >, <: beyond the sweep") is printed only when that sign stands in the tile's
-    // rows, a figure or the note beside one: a key to something that isn't there sends the eye looking for it.
+    // rows, a figure or the note beside one: a key to something that isn't there sends the eye looking for it. A tile dashed
+    // for a clipped input keeps none: its dashes are the clipping's, said beside each, not what the key would say.
     if (foot) {
       const figures = (Array.isArray(rows) ? rows.join('') : String(rows)).replace(/<[^>]*>/g, ' ');
       const there = (s) => figures.indexOf(s === '<' ? '&lt;' : s === '>' ? '&gt;' : s) >= 0;
-      foot = String(foot).split(' · ').filter((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); return !k || k[1].split(', ').some(there); }).join(' · ');
+      foot = String(foot).split(' · ').filter((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); return !k || (!clipDashed && k[1].split(', ').some(there)); }).join(' · ');
     }
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
     return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}">${v.pass ? 'PASS' : 'FAIL'}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;

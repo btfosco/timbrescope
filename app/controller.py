@@ -4793,13 +4793,18 @@ class Controller:
         last Level & distortion step (gainDb: dB, the mean of the channels played; gainTopDb: the channel with more,
         which a level set at the output is reached by). In a run at every level, the last one of any round: a Level &
         distortion step that doesn't follow the level runs in the first round only. `upto`: as round `upto` had it (its
-        own last one, else one of a round before it), for a step referred to that round's level after the rounds."""
+        own last one, else one of a round before it), for a step referred to that round's level after the rounds. A last
+        one whose input clipped gives none (gainClipped: True): a clipped tone reads less than the device gave, so its
+        gain is only a lower bound, and a level worked out from it would come out louder than meant."""
         out: dict = {}
         rows = job.results if upto is None else [r for r in job.results if int(r.get("pass", 0)) <= upto]
         for r in reversed(rows):
             if r.get("measurement") == "thd" and r.get("runId"):
                 try:
                     res = self.run_record(r["runId"])["results"]
+                    if res.get("overloaded") is True:
+                        out["gainClipped"] = True
+                        break
                     played = E.graded_channels("thd", res)     # an input the generator didn't play into reads no gain
                     gains = [ch["gain"] for c, ch in (res.get("channels") or {}).items() if c in played and ch and ch.get("gain") is not None]
                     if gains:
@@ -4967,13 +4972,15 @@ class Controller:
     def _gain_read(m: str, raw: E.Raw, results: dict) -> Optional[dict]:
         """The gain a run read, for _gain_so_far: {hz, gain} (the frequency it was read at; dB, the channel with more), from
         its probe where its level was set at the device's output, else from a Level & distortion run's own reading at its
-        tone; None where it read none."""
+        tone; None where it read none. A run whose input clipped reads no gain of its own (a clipped tone reads less than
+        the device gave: a lower bound, which would make a later level louder than meant); its probe, read on a range that
+        didn't clip, still does."""
         d = results.get("drive") or raw.meta.get("drive")
         if isinstance(d, dict) and isinstance(d.get("gainDb"), dict) and d.get("probeHz"):
             gains = [float(g) for g in d["gainDb"].values() if g is not None]
             if gains:
                 return {"hz": float(d["probeHz"]), "gain": max(gains)}
-        if m == "thd" and raw.meta.get("tone") and raw.meta.get("f"):
+        if m == "thd" and raw.meta.get("tone") and raw.meta.get("f") and results.get("overloaded") is not True:
             played = E.graded_channels("thd", results)
             gains = [float(ch["gain"]) for c, ch in (results.get("channels") or {}).items() if c in played and ch and ch.get("gain") is not None]
             if gains:

@@ -331,8 +331,10 @@
       const topHere = QA.harmTopOf(T.harm, bandTop, c.rate, f0 || fr), hHere = hText(topHere);
       const harmHint = (T.harm === 'Band' ? 'Every harmonic below the top of the band: ' + hHere + ' here.'
         : (topHere >= 2 ? hHere : 'To ' + T.harm + ' (here nothing: H2 is above ' + hStop + ')') + (T.harm === 'H5' ? ', as some datasheets do, wherever they fall.' : ', as far as the analyzer captures, whatever the band.')) + ' Noise in a harmonic’s bins isn’t counted.';
-      const ex = res && res.channels ? res.channels.L.thdn : null;
-      const lvL = res && res.channels ? res.channels.L.level : null;
+      // a run whose input clipped gives no figure of the device's to quote (its THD+N and level are the analyzer's clipping)
+      const unclipped = res && res.channels && res.overloaded !== true;
+      const ex = unclipped ? res.channels.L.thdn : null;
+      const lvL = unclipped ? res.channels.L.level : null;
       const ld = QA.loadOhms();
       const wHint = ld ? 'Watts into the ' + ld + ' Ω load named on the Project page; the graph in dBW.' : 'Watts need a load: name it on the Project page.';
       const unitsHint = { W: wHint, dBV: '0 dBV = 1 V RMS.', dBu: '0 dBu = 0.775 V RMS; dBu = dBV + 2.2.', V: 'Volts RMS; the graph stays in dBV.', dBr: '0 dBr = ' + (T.dbrRef === 'Typed' ? m(T.dbrVal, 1) + ' dBV, typed.' : 'the left level' + (lvL !== null ? ', ' + m(lvL, 3) + ' dBV.' : '.')) }[T.units];
