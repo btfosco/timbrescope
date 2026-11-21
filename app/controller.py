@@ -1490,7 +1490,7 @@ class Controller:
             src, dst = (self._undo, self._redo) if back else (self._redo, self._undo)
             if not src:
                 raise ApiError(409, "nothing_to_undo" if back else "nothing_to_redo", "Nothing to undo." if back else "Nothing to redo.")
-            entry = src.pop()
+            entry = src[-1]                            # taken off only once it has gone through (a busy refusal keeps it)
             keys = [(g, k) for g, kv in entry["patch"].items() for k in kv]
             other = self._undo_entry(keys, self.settings)            # the way back from where this step lands
             if ("limits", "noise") in keys:            # and what the noise limit there was set as (a floor or a ceiling)
@@ -1499,7 +1499,12 @@ class Controller:
             try:
                 r = self.patch_settings(entry["patch"], record=False, limit_as=entry.get("noiseLimitAs"))
             except ApiError as e:
-                raise ApiError(409, "cannot_undo", f"That change can't be {'undone' if back else 'made again'} as things stand: {e}")
+                said = f"That change can't be {'undone' if back else 'made again'} as things stand: {str(e).rstrip(' .')}."
+                if e.code == "busy":                   # passing: the step stays, to be tried again
+                    raise ApiError(409, "cannot_undo", f"{said} The step is kept: try again when it ends.")
+                src.pop()                              # never to pass: dropped, so the older steps can still be reached
+                raise ApiError(409, "cannot_undo", f"{said} The step was dropped from {'Undo' if back else 'Redo'}.")
+            src.pop()
             dst.append(other)
             self._bump()
             return dict(r, did={"labels": entry["labels"], "where": entry["where"], "n": entry["n"]}, **self.undo_info())
