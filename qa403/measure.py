@@ -1166,8 +1166,15 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     floor_pwr = np.abs(hp) if leak is not None else hp
     gates = {32: gate}                            # the gate for each count of bins a floor was read from
     crowded = False
+    # The SNR's noise leaves out every harmonic in the band that stands clear, not only those THD counts: under H5 or
+    # H10 a clipping stage's H11 to H19 were read as noise (SNR 79 dB and the noise -79 dBV for a true -117). The
+    # orders past THD's are read for that alone, each gated for the whole family sought.
+    band_top = int(min(hi, s.fs / 2 - (lobe + 1) * s.bin_hz) / f_fund) if f_fund > 0 and len(orders) else 0
+    beyond = range(top + 1, band_top + 1)
+    family_all = (1 if exact else 5) * max(len(orders) + len(beyond), int(tried or 0), 1) * max(int(family), 1)
+    gates_beyond = {}
     harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
-    for h in orders:
+    for h in list(orders) + list(beyond):
         c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is: on the bin, or searched over 2 bins either side
         if c + lobe >= nbins:
             break
@@ -1181,6 +1188,20 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # leakage's beat with it, and that scatter is the floor a harmonic has to stand clear of; read only from bins
         # that hold no other line
         per_bin, used = _clean_noise(floor_pwr, kh, lobe, lines)
+        if h > top:
+            # past THD's count: for the SNR's noise only, and only a harmonic that stands clear of a floor read
+            if used < CLEAN_BINS_MIN or raw <= 0:
+                continue
+            if used not in gates_beyond:
+                gates_beyond[used] = harmonic_gate(s.averages, lobe, family_all, false=FAMILY_FALSE / TAIL_ALLOWANCE,
+                                                   window_name=s.window, noise_bins=used)
+            noise = (2 * lobe + 1) * per_bin / med
+            if leak is not None:
+                noise += model_err * float(leak[max(kh - lobe, 1):kh + lobe + 1].sum())
+            if raw > gates_beyond[used] * noise:
+                ka, kb = max(kh - lobe, 1), kh + lobe + 1
+                ph_w += float(hp_w[ka:kb][band[ka:kb]].sum()) * (raw - noise) / raw
+            continue
         if used < CLEAN_BINS_MIN:
             # the harmonics' lobes fill the bins between them: no floor to read any of them against (a 29 Hz tone in
             # an 8k FFT through Kaiser 14 read each harmonic's neighbours as its floor, and real harmonics as under it)

@@ -644,7 +644,7 @@
   "snr": {
    "title": "SNR, signal-to-noise ratio",
    "paras": [
-    "How far the tone stands above the noise, harmonics left out, per channel, in the same band and weighting as THD+N. Higher is better. It is the THD+N residual with the power of the counted harmonics taken off.",
+    "How far the tone stands above the noise, harmonics left out, per channel, in the same band and weighting as THD+N. Higher is better. It is the THD+N residual with the power of every harmonic in the band that stands clear of the noise taken off, not only those Harmonics counted counts for THD.",
     "It depends on the level played: 10 dB more signal reads 10 dB more SNR, until distortion sets in. Line gear at 1 V typically reads 90 to 110 dB, a valve stage 70 to 90 dB. For the figure a specification quotes (against the noise with no signal at all), set Signal to noise to Measured."
    ]
   },
@@ -1610,7 +1610,7 @@
    "title": "Residual levels",
    "paras": [
     "THD+N, THD and the noise as levels in dBV rather than ratios to the tone: each residual’s own power, so they read the same whether the ratios are against the fundamental or the whole signal. Against level, a ratio falls as the tone rises while the noise stays put; as levels, the noise is a flat line and the distortion is what climbs, so the point where distortion overtakes noise is easy to see.",
-    "The noise alone is THD+N less the harmonics. Its density at 1 kHz is read with the tone playing, from the median of the bins around 1 kHz, so the tone and its harmonics don’t count: a device whose noise rises with signal (some valves, some class-D stages) shows it here against Noise & hum’s reading with no signal."
+    "The noise alone is THD+N less every harmonic in the band that stands clear of the noise, not only those THD counts, so a stage starting to clip doesn’t read as noise rising. Its density at 1 kHz is read with the tone playing, from the median of the bins around 1 kHz, so the tone and its harmonics don’t count: a device whose noise rises with signal (some valves, some class-D stages) shows it here against Noise & hum’s reading with no signal."
    ]
   },
   "wideband": {

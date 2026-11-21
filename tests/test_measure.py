@@ -225,6 +225,29 @@ def test_harmonics_whose_lobes_fill_the_bins_between_them_are_not_read():
     assert r.thdn_db == pytest.approx(10 * np.log10(19e-4), abs=0.2)
 
 
+def clip_shaped(n, noise_dbv=-116.7, seed=3):
+    """1 kHz (bin-centred) at 0 dBV with odd harmonics H3 to H19 falling 1/n^2 from -60 dBc, as a symmetric clip
+    leaves them, and white noise of noise_dbv over 20 Hz to 20 kHz."""
+    f = centred(1000, n)
+    x = sine(f, 0.0, n)
+    for h in range(3, 20, 2):
+        x = x + sine(h * f, -60.0 - 40 * np.log10(h / 3), n, 0.2 * h)
+    sd = 10 ** (noise_dbv / 20) * np.sqrt((FS / 2) / 19980.0)
+    return f, x + np.random.default_rng(seed).normal(0.0, sd, n)
+
+
+@pytest.mark.parametrize("top", [10, 5])
+def test_the_snr_leaves_out_every_harmonic_in_the_band_not_only_those_thd_counts(top):
+    """With Harmonics counted H10 (or H5), H11 to H19 were read as noise: SNR 79.4 dB and the noise -79.4 dBV (72.4
+    with H5) for a true 116.7. THD still counts to H10 (or H5)."""
+    n = 131072
+    f, x = clip_shaped(n)
+    r = M.analyse_tone(x, FS, f, max_harmonic=top)
+    assert r.snr_db == pytest.approx(116.7, abs=0.5)
+    assert r.noise_dbv == pytest.approx(-116.7, abs=0.5)
+    assert max(h for h, _ in r.harmonics_dbc) == top
+
+
 @pytest.mark.parametrize("name,side_db", [("kaiser5", -36), ("kaiser7", -50), ("kaiser14", -100)])
 def test_kaiser_windows_read_level_distortion_and_noise_true(name, side_db):
     fs, n = 48000, 32768
