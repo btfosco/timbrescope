@@ -581,7 +581,15 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 rows.append(["Step response"] + [why if ch.get(c) else _fmt(None) for c in "LR"])
     elif m == "tvf":
         both("Worst THD+N", "worstThdn", 1, "dB"); both("  at", "worstAt", 1, "Hz"); both("Best THD+N", "bestThdn", 1, "dB")
+        both("  at", "bestAt", 1, "Hz")
+        if any((ch.get(c) or {}).get("bestBlind") for c in "LR"):
+            # every step's harmonics above the band: the best is the noise alone, as the tile says
+            rows.append(["  what it reads"] + ["noise only: its harmonics are above the band" if (ch.get(c) or {}).get("bestBlind") else _fmt(None) for c in "LR"])
         both("Worst THD, normalised", "worstThdNorm", 1, "dB"); both("  at", "worstThdNormAt", 1, "Hz")
+        if any((st.get(c) or {}).get("hMains") for st in r.get("steps") or [] for c in "LR"):
+            # a harmonic on a mains multiple where hum was read is left out of the normalised THD: each step named
+            from .engine import _on_mains_words
+            rows.append(["  left out: hum on the mains"] + [_on_mains_words(r["steps"], c, "hMains") or "none" if ch.get(c) else _fmt(None) for c in "LR"])
         if any((ch.get(c) or {}).get("worstThdNormStep") is not None for c in "LR"):
             # the graph's steps are each gated alone: where one stands over the reading, it is named, so the two agree
             rows.append(["  highest step, gated alone"] + [

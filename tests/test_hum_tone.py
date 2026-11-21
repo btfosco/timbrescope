@@ -63,6 +63,53 @@ def test_a_frequency_sweep_leaves_out_harmonics_that_fall_on_the_mains_and_says_
     assert all(quiet["channels"][c]["thdFirstLeftOut"] is None for c in "LR")
 
 
+def _flat_sweep(hum, floor, mains=60, stop=200.0):
+    """A device with -52.8 dB of THD (H2 -53.0, H3 -66.0) at every frequency and a flat gain, swept from 20 Hz."""
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(0.01, 0.01), hum=hum), settle_s=0.0, relock_s=0,
+               sample_rate=48000)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    for g, kv in {"tvf": {"level": -10.0, "settle": None, "stop": stop, "floor": floor}, "noise": {"mains": mains}}.items():
+        s = ST.validate_patch(s, {g: kv})
+    return E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s)
+
+
+def test_a_hum_free_device_keeps_every_harmonic_on_the_mains_in_its_normalised_thd():
+    """sweeps-06-b14-1, gate-b14-n2: with no hum at all, H2 of 32.2 and 63 Hz (on 60 and 120 Hz) and H3 of 20.5, 39.6,
+    80.6 Hz ... were left out of each step's normalised THD: the curve read -66.0 dB for the device's -52.8 at two steps
+    and -53.0 at seven. A harmonic is left out only where hum is read there."""
+    for floor in ("On", "Off"):
+        r = _flat_sweep([], floor, stop=1000.0)
+        for st in r["steps"]:
+            x = st["L"]
+            if 3 * st["f"] > 1050.0:
+                break                                        # H3 above the sweep's top has no gain to correct by
+            assert "hMains" not in x, (floor, st["f"], x.get("hMains"))
+            assert abs(x["thdNorm"] - x["thd"]) < 0.1, (floor, st["f"], x["thdNorm"], x["thd"])
+            assert x["hNorm"][0] is not None and x["hNorm"][1] is not None, (floor, st["f"], x["hNorm"])
+        assert not any(c["text"].startswith("Hum was read") for c in r["checks"]), r["checks"]
+        unsure = [c["text"] for c in r["checks"] if "can't be told from them" in c["text"]]
+        # with the floor read, a quiet multiple is known to be quiet; without it, the steps on a multiple are named
+        assert (not unsure) if floor == "On" else (len(unsure) == 1 and "H3 at 20.5 Hz" in unsure[0] and "32.2 Hz" in unsure[0]), unsure
+        assert r["channels"]["L"]["thdFirstLeftOut"] is None and abs(r["channels"]["L"]["thdFirst"] + 52.8) < 0.1
+
+
+def test_hum_read_on_a_multiple_leaves_its_harmonic_out_and_each_step_is_named():
+    """gate-b14-n2: where hum is read at the multiple (here the generator-off floor shows 60 Hz), the harmonic on it is left
+    out of the normalised THD and hNorm, and the check names every such step with its harmonics, not only the first."""
+    from app import readings as RD
+    r = _flat_sweep([(60.0, 3e-3)], "On")
+    on = {round(st["f"], 1): st["L"]["hMains"] for st in r["steps"] if st["L"].get("hMains")}
+    assert on.get(20.5) == [3] and on.get(32.2) == [2], on
+    first = r["steps"][0]["L"]
+    assert first["hNorm"][1] is None and abs(first["thdNorm"] - first["hNorm"][0]) < 0.05, first
+    hit = [c["text"] for c in r["checks"] if c["text"].startswith("Hum was read")]
+    assert len(hit) == 1 and "H3 at 20.5 Hz" in hit[0] and "H2 at 32.2 Hz" in hit[0], hit
+    rows = {row[0]: row[1:] for row in RD.readings_rows("tvf", r)}
+    assert "H3 at 20.5 Hz" in rows["  left out: hum on the mains"][0] and "H2 at 32.2 Hz" in rows["  left out: hum on the mains"][0], rows
+
+
 def test_a_clean_tone_through_flat_top_reads_no_hum_at_its_side():
     """tones2-11: Flat top at 16384 or 32768 points, 60 Hz mains, a clean bin-centred 1 kHz tone: 'mains x 17' (1020 Hz)
     or 'x 16' (960 Hz) was found in one run in four or five, the tone's own lobe edge, and THD+N was 'nearly all hum (a
