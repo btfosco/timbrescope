@@ -27,7 +27,8 @@ MAX_HAND = 200                  # readings in one run by hand
 
 
 def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win: str, wt: str) -> Dict[str, float]:
-    """One block's readings. f0 None: the largest tone in the band is taken as the fundamental."""
+    """One block's readings. f0 None: the largest tone in the band is taken as the fundamental.
+    THD with nothing above the floor is minus infinity (counted as below the floor); NaN is no reading at all."""
     x = np.asarray(x, dtype=float)
     dc = float(x.mean())
     sp = M.spectrum(x - dc, fs, win)
@@ -45,7 +46,12 @@ def _read(x: np.ndarray, fs: int, f0: Optional[float], lo: float, hi: float, win
         return float(v) if v is not None and math.isfinite(v) else float("nan")
     # the level: the band through the weighting (as the Noise page reads it), so Listen + A reads A-weighted noise;
     # it was the unweighted band whatever the weighting said, and the run recorded the weighting anyway
-    return {"level": fin(E._band_rms(sp, lo, hi, wt)), "fund": fin(r.fundamental_dbv), "thdn": fin(r.thdn_db), "thd": fin(r.thd_db),
+    # nothing above the floor (no harmonic stood clear of the noise, the tone and its residual read): minus infinity, a
+    # value counted as below the floor, apart from NaN, no reading (the harmonics unread, THD+N with no figure)
+    floor = (r.thd_db is not None and np.isneginf(r.thd_db) and not r.harmonics_unread
+             and r.thdn_db is not None and math.isfinite(r.thdn_db))
+    return {"level": fin(E._band_rms(sp, lo, hi, wt)), "fund": fin(r.fundamental_dbv), "thdn": fin(r.thdn_db),
+            "thd": float("-inf") if floor else fin(r.thd_db),
             "hz": float(hz), "dc": dc}
 
 
@@ -231,7 +237,8 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     vals = np.asarray(pend[c + k], dtype=float)
                     fin = vals[np.isfinite(vals)]
                     if not len(fin):
-                        cols[c + k].append(float("nan"))
+                        # THD with nothing above the floor in every block read: below the floor (no reading: NaN)
+                        cols[c + k].append(float("-inf") if k == "thd" and np.isneginf(vals).any() else float("nan"))
                     elif k in ("level", "fund"):
                         cols[c + k].append(float(10 * np.log10(np.mean(10 ** (fin / 10)))))
                     elif k in ("thdn", "thd"):
@@ -269,6 +276,10 @@ def _clock(sec: float) -> str:
 def _stats(t: np.ndarray, v: np.ndarray, dp: int) -> Optional[dict]:
     ok = np.isfinite(v)
     if ok.sum() < 1:
+        below = int(np.sum(np.isneginf(v)))
+        if below:                                   # every reading below the floor: counted, and no figure
+            return {k: None for k in ("first", "last", "min", "max", "mean", "energyMean", "span", "drift", "sd", "minAt",
+                                      "maxAt", "step", "stepAt")} | {"belowFloor": below}
         return None
     x, tt = v[ok], t[ok]
     step = np.abs(np.diff(x)) if len(x) > 1 else np.array([0.0])

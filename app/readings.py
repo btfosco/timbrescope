@@ -708,6 +708,9 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                     x = ((ch.get(c) or {}).get(key) or {}).get(stat)
                     return _fmt(None if x is None else x * scale, dp, unit if stat not in ("span", "step") or unit != "dBV" else "dB")
                 rows.append([f"{label}, {what}", v("L"), v("R")])
+            if key == "thd":                        # the readings with nothing above the floor, left out of the figures above
+                rows.append(["THD, readings below the floor"] + [str(((ch.get(c) or {}).get(key) or {}).get("belowFloor", 0))
+                                                                 if (ch.get(c) or {}).get(key) else "—" for c in "LR"])
     elif m == "maxout":
         tgt = f"{r['target']:g} % {r['metric']}"
 

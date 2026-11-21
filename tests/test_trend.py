@@ -152,3 +152,32 @@ def test_a_stream_that_passes_the_inputs_limit_ends_the_run_saying_why():
                                                      "the outputs were silenced.")
     assert len(peaks) == 2 and min(peaks) > 44.0, words           # 44.7 V steady; the step itself rings higher
     assert not qa.armed and qa.input_over is not None and qa._live is None and len(seen) < 10
+
+
+def test_thd_with_nothing_above_the_floor_is_counted():
+    """time2-26: a reading with nothing above the floor was stored as NaN and never counted (belowFloor always 0)."""
+    fs, n = 48000, 8192
+    rng = np.random.default_rng(4)
+    f0 = 1001.953125
+    t = np.arange(n) / fs
+    cols = {c + k: [] for c in "LR" for k in TR.KEYS}
+    for i in range(12):
+        x = 0.3 * np.sin(2 * np.pi * f0 * t) + rng.normal(0, 3e-6, n)
+        if i % 12 in (0, 2, 5, 8, 11):                  # five readings with a real second harmonic at -80 dB
+            x = x + 3e-5 * np.sin(2 * np.pi * 2 * f0 * t)
+        r = TR._read(x, fs, f0, 20.0, 20000.0, "hann", "none")
+        for c in "LR":
+            for k in TR.KEYS:
+                cols[c + k].append(r[k])
+    assert sum(np.isneginf(cols["Lthd"])) == 7 and not np.isnan(cols["Lthd"]).any()
+    arrays = {"t": np.arange(12) * n / fs}
+    arrays.update({k: np.asarray(v, dtype=float) for k, v in cols.items()})
+    raw = E.Raw("trend", fs, arrays, {"signal": "Tone", "f": f0, "dbv": -10.0, "channels": "LR", "fft": n, "every": 0.0, "duration": 2.0,
+                                      "input_range": 6, "overloaded": 0, "cancelled": False, "band": [20.0, 20000.0], "weighting": "None",
+                                      "window": "Hann", "out_wiring": "x", "in_wiring": "x", "load_ohms": 0.0})
+    res = TR.analyse(raw, ST.defaults())
+    st = res["channels"]["L"]["thd"]
+    assert st["belowFloor"] == 7 and st["first"] == pytest.approx(-80.0, abs=0.2)
+    assert sum(v is not None for v in res["graph"]["L"]["thd"]) == 5          # the rest are None in the series (and the CSV)
+    rows = readings_rows("trend", res)
+    assert ["THD, readings below the floor", "7", "7"] in rows
