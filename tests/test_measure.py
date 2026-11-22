@@ -360,8 +360,12 @@ def test_leaky_windows_and_off_bin_tones_read_thdn_true():
     for w in ("kaiser5", "kaiser7", "bartlett", "kaiser14"):
         r = M.analyse_tone(x, FS, f, window_name=w)
         # was -49, -59, -37 for the first three; Bartlett's leakage stays 37 dB over the noise past a quarter octave,
-        # and its beat with the noise scatters the reading about 1.5 dB (the app reads THD+N through Hann for it)
-        assert r.thdn_db == pytest.approx(-108.8, abs=1.5 if w == "bartlett" else 0.6), w
+        # and its beat with the noise scatters the reading about 1.5 dB: more than the scatter it may leave (leak_scatter),
+        # so it reads nothing and says why (the app reads THD+N through Hann for it)
+        if w == "bartlett":
+            assert np.isnan(r.thdn_db) and r.leakage_over, r.thdn_db
+        else:
+            assert r.thdn_db == pytest.approx(-108.8, abs=0.6), w
         assert r.leakage_dbc is not None
     y = sine(1000.0, 0.0, n) + sine(3000.0, -110.0, n) + 2e-6 * rng.standard_normal(n)     # between bins
     assert M.analyse_tone(y, FS, 1000.0, window_name="hann").thdn_db == pytest.approx(-108.8, abs=0.6)

@@ -843,6 +843,35 @@ def leak_misfit(pwr: np.ndarray, leak: np.ndarray, fit_bins: np.ndarray, average
     if np.count_nonzero(m) < LEAK_FIT_BINS:
         return None
     return float(np.median((pwr[m] - leak[m]) / leak[m]))
+
+
+# A bin-centred tone's leakage through a window whose sidelobes never vanish (Kaiser, Bartlett) is known but for its
+# image's phase, and taking it off leaves two kinds of scatter in what is left: its beat with the noise, 2 Re(L N*) in
+# each bin (variance 2 L N, over M averages a Mth of it), and how far the noise in the bins the phase was fitted to
+# leaves that phase unsure (the fit's own covariance, times the phase term's reach in the residual's bins). Held only to
+# the model's usual error (1e-3 of the leakage), or trusted at any size where the phase was checked, the SNR read 3 to
+# 10 dB out through Kaiser 5 at 192 kHz and 8192 points, a device's noise 81 dB under the tone: the leakage 20000 times
+# the noise, its beat alone several times it. And where every harmonic to the band's top was sought the phase was fitted
+# to 5 bins: a 234.4 Hz tone through Kaiser 7 read the SNR 75.6 dB for 80.9. THD+N and the SNR read only where that
+# scatter is at most this share of what they leave, per window: through Kaiser 5 and 7 (tvf sweeps 20 Hz to 2 kHz at 48,
+# 96 and 192 kHz, the noise 81 and 107 dB under the tone) every reading kept stayed within about a dB, and those 2 to 6
+# dB out stood at 0.75 and over. Bartlett's readings were out by more than this scatter tells (3 dB at 0.36: its
+# leakage, 1/k^2 across the whole band, is far the largest), so it is held tighter; none at 0.3 or under was seen out.
+LEAK_SCATTER = {"bartlett": 0.3}
+LEAK_SCATTER_DEFAULT = 0.7
+
+
+def leak_scatter(leak: np.ndarray, info: dict, outside: np.ndarray, wgain: np.ndarray, nf: float,
+                 averages: int = 1) -> float:
+    """How far taking a bin-centred tone's modelled leakage off may leave the (weighted) residual out, one standard
+    deviation: its beat with the noise nf per bin over the residual's bins, and its phase term's own uncertainty."""
+    lw = leak[outside]
+    gw = wgain[outside]
+    beat = 2.0 * float((lw * gw ** 2).sum()) * max(nf, 0.0) / max(int(averages), 1)
+    sd = min(float(info.get("phase_sd", math.inf)), 2.0)    # the phase term z = exp(2 i phase) is within -1 .. 1
+    cross = info.get("cross")
+    ph = sd * float((cross[outside] * gw).sum()) if cross is not None else math.inf
+    return math.sqrt(beat + ph * ph)
 HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
 FAMILY_FALSE = 0.001                   # THD's harmonics: noise alone makes one in no more than this share of measurements
 TAIL_ALLOWANCE = 2.5                   # ratio_gate's lognormal floor under-rates a median's low tail at small rates: on one
@@ -985,7 +1014,7 @@ def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[
 
 
 def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_bins: np.ndarray,
-                   refine: int = 5) -> Tuple[Optional[np.ndarray], float]:
+                   refine: int = 5, info: Optional[dict] = None) -> Tuple[Optional[np.ndarray], float]:
     """(the power a tone k0 + frac bins up puts in every bin through the window, scaled to the tone read (p1, its lobe),
     the offset refined). A real tone is two: the one at +f and its image at -f, and the image's leakage adds to or takes
     from the tone's according to the tone's phase, by d / 2 k0 of it d bins away. For a window whose sidelobes fall
@@ -1046,8 +1075,20 @@ def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_
                 # near the tone is far the larger (unweighted, those bins bent the fit and THD+N read 4 dB too good)
                 wt = 1.0 / np.sqrt(nfloor * (nfloor + 2.0 * g * (p0[fit_bins] + np.real(cross[fit_bins] * z))).clip(min=nfloor))
                 sol, *_ = np.linalg.lstsq(a * wt[:, None], y * wt, rcond=None)
+                if info is not None and not move:
+                    # how far the noise in the fitted bins leaves the phase term unsure: its standard deviation by the
+                    # least squares' own covariance, each bin's scatter as weighted (an average of M spectra scatters
+                    # 1 / sqrt(M) as much), the sine's column left out where it is
+                    aw = (a * wt[:, None])[:, [j for j in range(a.shape[1]) if j != 1 or a[:, 1].any()]]
+                    try:
+                        cov = np.linalg.inv(aw.T @ aw) / max(int(s.averages), 1)
+                        info["phase_sd"] = float(math.sqrt(max(cov[0, 0], 0.0)))
+                    except np.linalg.LinAlgError:
+                        info["phase_sd"] = math.inf
             else:
                 sol, *_ = np.linalg.lstsq(a, y, rcond=None)
+                if info is not None and not move:
+                    info["phase_sd"] = 0.0                # no noise under it: the phase is as fitted
             z = complex(sol[0], sol[1])
             step = float(np.clip(sol[2], -0.01, 0.01)) if move else 0.0
             if abs(frac + step) <= 0.5:
@@ -1058,6 +1099,9 @@ def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_
         model = np.maximum(p0 + np.real(cross * z), 0.0)
         break
     mp = float(model[lobe_sl].sum()) if model is not None else 0.0
+    if info is not None and mp > 0:
+        info["cross"] = np.abs(cross) * (p1 / mp)          # the phase term's reach in each bin, scaled as the model is
+        info["phase"] = z
     return (model * (p1 / mp) if mp > 0 else None), frac
 
 
@@ -1204,6 +1248,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     exact = frac == 0.0                           # a bin-centred tone: its harmonics sit exactly on their bins
     half = max(10.0, (lobe + 1) * s.bin_hz)
     leak = misfit = None
+    linfo = {}                                    # the leakage model's fit: how unsure its phase term is (_leakage_model)
     fitted = 0                                    # how many bins the leakage model was fitted to
     floor = 0.0
     hp = s.pwr                                    # what the harmonics are read from: the spectrum less the tone's leakage
@@ -1219,7 +1264,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         for h in range(2, top + 1):               # the harmonics aren't leakage: left out of the fit
             c = int(round(h * f_fund / s.bin_hz))
             fit_bins[max(c - lobe - 2, 0):c + lobe + 3] = False
-        leak, frac = _leakage_model(s, k0, frac, lobe, p1, fit_bins)
+        leak, frac = _leakage_model(s, k0, frac, lobe, p1, fit_bins, info=linfo)
         fitted = int(np.count_nonzero(fit_bins))
         floor = float(np.median(s.pwr[band])) / med
         if leak is not None:
@@ -1346,7 +1391,6 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     # what the leakage model may be out by, as a share of the leakage: its usual error, what it was seen to miss the
     # bins it was fitted to by, or for a tone between bins with too few of those to tell, the whole of it
     model_err = LEAK_MODEL_ERR
-    unchecked = False                             # a bin-centred tone's model that no bin stood far enough over the noise to check
     if leak is not None and misfit is not None and abs(misfit) > LEAK_MISFIT:
         model_err = abs(misfit)
     elif leak is not None and misfit is None and (not exact or fitted < LEAK_FIT_BINS):
@@ -1354,12 +1398,6 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # harmonic to the band's top sought (378 orders, 3 bins left) through Kaiser 5 had its image's phase unfitted,
         # and the SNR read 51 dB for a true 106
         model_err = 1.0
-    elif leak is not None and misfit is None:
-        # A bin-centred tone's model fitted to enough bins, none of them standing far enough over the noise to check it
-        # by, is held to its usual error rather than trusted whatever its size: a 234.4 Hz tone through Kaiser 7 at 8192
-        # points and 192 kHz, fitted to 5 bins under twice the noise, took off leakage 35000 times what it left and read
-        # the SNR 89.4 dB for a true 106.7. (Kaiser 14's tiny leakage, a fifth of what it leaves, stays read.)
-        unchecked = True
     # Where a line lies (DC, the fundamental and every multiple of it to the top of the spectrum): the bins a harmonic's
     # floor is read from leave them out. A bin-centred tone through a cosine sum leaves nothing at its lobe's nulls
     # (lobe bins off), so those stay; anything else (between bins, Kaiser, Bartlett) fills its whole lobe.
@@ -1517,14 +1555,19 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # For a tone between bins, what is left is read only where the leakage taken off is at most leak_trust() times
         # it, for this window: further over, the model's error (its offset and phase fitted from noisy bins) can be more
         # than what it leaves, and THD+N read 46 dB high or SNR 300 dB. Those read nothing (NaN) instead. A bin-centred
-        # tone's leakage (Kaiser, Bartlett) is known but for its phase, and is taken off whatever its size where that
-        # phase was checked; unchecked, at most LEAK_ERR_TOL / LEAK_MODEL_ERR times what it leaves.
-        trust = leak_trust(window_name) if not exact else LEAK_ERR_TOL / LEAK_MODEL_ERR if unchecked else math.inf
+        # tone's leakage (Kaiser, Bartlett) is known but for its image's phase, and is read where what it leaves stands
+        # clear of the scatter taking it off leaves (leak_scatter).
+        trust = leak_trust(window_name) if not exact else math.inf
         if model_err > LEAK_MODEL_ERR:            # a model seen to miss, or that couldn't be checked (LEAK_ERR_TOL)
             trust = min(trust, LEAK_ERR_TOL / model_err)
         if math.isfinite(trust):
             thdn_ok = lk_w <= trust * rest_w
             snr_ok = lk_w <= trust * (rest_w - ph_w)
+        if exact:
+            u_w = leak_scatter(leak, linfo, outside, wgain, rest / max(int(np.count_nonzero(outside)), 1), s.averages)
+            tol = LEAK_SCATTER.get(window_name, LEAK_SCATTER_DEFAULT)
+            thdn_ok = thdn_ok and u_w <= tol * rest_w
+            snr_ok = snr_ok and u_w <= tol * (rest_w - ph_w)
         leak_over = not (thdn_ok and snr_ok)
     if spread_tail > 0:
         thdn_ok = spread_tail <= SPREAD_TAIL * rest_w
