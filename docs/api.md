@@ -2860,7 +2860,11 @@ high tone's phase; the lower sideband is the upper's conjugate for AM and its ne
 |u + conj l| is the order's AM depth and |u − conj l| its peak phase swing in radians. `am`, `fm`: dB against the high
 tone, the orders with at least one product clear of the noise added as powers (a sideband alone, the other cancelled,
 is AM and FM of equal size), null when no order has one;
-`orders {"2": {am, fm}, ...}` the same per order. Both are on the scale of `imd` summed as `Voltages`: a device with
+`orders {"2": {am, fm, amBound, fmBound}, ...}` the same per order. Each part, per order and summed, is tested against
+the noise in its own bins (the noise per bin from the median of the clean bins beside the sidebands; under noise alone
+a part summed over r orders is chi-squared with 2r degrees of freedom), held to one false part in a thousand
+measurements across both parts, the orders and the channels: a part under it is null, and `amBound` or `fmBound` gives
+that threshold (dB against the high tone), which the tile and the readings show as "<" it. Otherwise the bound is null. Both are on the scale of `imd` summed as `Voltages`: a device with
 only AM reads `am` equal to `imd`. Null for difference tones, DIM and the periodic tests.
 
 Two conventions differ between analyzers, so both are analysis settings, stored with the run and named in its results
