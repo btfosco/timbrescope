@@ -1950,8 +1950,9 @@ the impulse and step responses and the waterfall (`{times, f, db, windowMs}` per
 `graph.burst` the burst decay (`{periods, f, db}`: each frequency through a third-octave Gaussian band, its envelope
 every `fr.burstPeriods` / 24 cycles, dB against the largest at time 0)), `fittedDelayFrames` (the delay the data alone suggest: the
 window's Delay tile shows this, in ms. Every method defines it alike: whole frames from where the impulse response peaks,
-then the fraction from the phase slope between 100 Hz and 10 kHz where that is under a frame, so a response spread out in
-time (a low-pass, a crossover's output), which has no single delay, reads its peak by each method; the noise method first
+then the fraction from the phase slope between 100 Hz and 10 kHz where that is under a frame, or, where the peak is
+flat (the frames either side within 0.1 % of it), the vertex of a parabola fitted to its top, so a response spread out in
+time (a low-pass, a crossover's output), which has no single delay, reads its peak by each method, to a fraction of a frame; the noise method first
 lines the record up on the cross-correlation of the noise as played with the whole record, so a delay longer than a block
 is found whole, and takes the peak of the impulse response worked out from the noise) and `extraDelayUs` (the difference: a device's lag, or a digital device's real delay). The record bounds that delay: a log sweep is followed by 2048 silent frames (42.7 ms at 48 kHz, 10.7 ms at 192 kHz), and for an input whose `fittedDelayFrames` passes them the bands from a little below where the sweep was when the record ended (by the time the record's hard end ripples the response there, and a band's width) are left out of `graph`, the flatness and the corners, with a `bad` check naming the delay and the frequency; the noise method lines its blocks (random) or periods (periodic) up on the delay, and where that leaves fewer than `fr.navg` in the record it reads those and a `warn` check says how many were left. `corners {ref, refHz, against, lo3,
 hi3, lo1, hi1}` (the −3 dB corners and the ±1 dB band, each `{hz, beyond}`, read outward from the reference frequency `refHz` against the
