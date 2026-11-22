@@ -1251,6 +1251,26 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
             elif odd_n:
                 out.append({"level": "warn", "text": f"{which(odd_n, 'third')} the band's top, {W.hz(reach)}: THD counts it there, THD+N leaves it out, "
                                                      "so THD+N there shows even-order distortion only."})
+    # steps whose tone spread within the block (a gap, a change of tone part way, drift, wow) so far that THD, THD+N or SNR read
+    # nothing: named, as a single run's check names it (the step said nothing, and a sweep's curve just had a gap)
+    def spread_blank(st, c):
+        x = st.get(c)
+        return bool(x and x.get("spreadHz") and (x.get("spreadOver") or x.get("spreadCrowded")))
+    blank = [st for st in steps if any(spread_blank(st, c) for c in played)]
+    if blank:
+        gone = sorted({k for st in blank for c in played if spread_blank(st, c)
+                       for k, name in (("thd", "THD"), ("thdn", "THD+N"), ("snr", "SNR")) if st[c].get(k) is None},
+                      key=["thd", "thdn", "snr"].index)
+        names = [{"thd": "THD", "thdn": "THD+N", "snr": "SNR"}[k] for k in gone] or ["THD", "THD+N", "SNR"]
+        what = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
+        if level_sweep:
+            lv = [st["dbv"] for st in blank if st.get("dbv") is not None]
+            where = f"at {', '.join(W.fixed(x, 1) for x in lv[:4])}{' …' if len(lv) > 4 else ''} dBV" if lv else ""
+        else:
+            fs_ = [st["f"] for st in blank]
+            where = f"at {W.hz(fs_[0])}" if len(fs_) == 1 else f"at {', '.join(W.hz(f) for f in fs_[:4])}{' …' if len(fs_) > 4 else ''}"
+        out.append({"level": "warn", "text": f"{_steps(len(blank))} {where}: the tone spread within the block (a gap, a change of "
+                                             f"tone part way, drift or wow), so far that {what} read nothing there."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     def unread(st, c):
         return st.get(c) and (st[c].get("harmonicsUnread") or (
@@ -6507,6 +6527,10 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD and SNR read nothing (THD+N too where H2 overlaps the tone)
+                      # the tone spread within the step's block (a gap, a change of tone part way, drift, wow): summed wider, and
+                      # where its skirt stood past any notch or its harmonics reach halfway to each other, read nothing
+                      "spreadHz": num(r.spread_hz, 3), "spreadOver": bool(r.spread_over or r_all.spread_over),
+                      "spreadCrowded": bool(r.spread_crowded),
                       "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,

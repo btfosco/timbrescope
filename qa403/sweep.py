@@ -103,6 +103,9 @@ class Reading:
     thdn_db: float
     snr_db: float
     harmonics_dbc: List[Tuple[int, float]] = field(default_factory=list)
+    spread_hz: Optional[float] = None   # the tone spread within the block (a gap, a change of tone part way, drift, wow): why THD, THD+N or SNR may read nothing
+    spread_over: bool = False           # THD+N or SNR read nothing: that spread's skirt stood past any notch
+    spread_crowded: bool = False        # THD and SNR read nothing: its harmonics, spread h times as far, reach halfway to each other
 
 
 @dataclass
@@ -749,7 +752,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                           family=len(channels))
                 readings[c] = Reading(t.level_dbv, t.fundamental_dbv, t.fundamental_dbv - lvl,
                                       phase_against_generator(x[:nk], rec.tone_hz, rec.fs, rec.block_start, delay),
-                                      t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc)
+                                      t.thd_db, t.thdn_db, t.snr_db, t.harmonics_dbc, t.spread_hz, bool(t.spread_over),
+                                      bool(t.spread_crowded))
                 if prove is None or rec.overloaded:
                     continue
                 r = ref.get(c)
