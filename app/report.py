@@ -197,7 +197,9 @@ def grade(meas: str, verdict: Optional[dict], margin_db: float = MARGIN_DB) -> O
         # inside where graded, but the run doesn't reach the curve's ends: not read in full, so no pass (limits._grade)
         failed.append(CURVE_PART)
         spans = [ch["covered"] for ch in curve["channels"].values() if ch.get("covered")]
-        if spans:
+        # the span it covered, where that is why (a channel short of an end); a step inside it with no THD+N figure is
+        # named by the grade line itself (curveUngraded)
+        if spans and not all(ch.get("whole", True) for ch in curve["channels"].values()):
             covered = {"from": max(float(x["from"]) for x in spans), "to": min(float(x["to"]) for x in spans),
                        "curveFrom": curve.get("from"), "curveTo": curve.get("to")}
     elif curve is not None and not curve.get("pass"):

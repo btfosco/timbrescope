@@ -3029,13 +3029,15 @@ Each measurement has one limit of its own (`settings.limits`). A project can hol
   graded, and `at` and `covered` given, at the frequencies they were set to: the step set at 20 Hz, played 17.6 Hz
   bin-centred, is held to the curve at 20 Hz); `ungraded` (a stepped sweep's curve, each channel and the curve as a
   whole) the set frequencies inside the curve's span whose THD+N is a dash (too few FFT bins up, or nothing read):
-  not graded, so a pass doesn't cover them, and the window and a report say so (`not graded at 20 Hz: no THD+N
-  reading there`); `whole` true when the run's points graded against the curve reach both of its ends, to within the run's
+  not graded, so the channel and the curve are not read in full (`pass` null) and the window, the graph's head, a
+  report and the CLI's verdict lines name them (`not graded at 20 Hz: no THD+N reading there`); a channel whose every
+  step inside the span is a dash is listed with `points` 0 and `by`, `at` and `covered` null, so a curve set over steps
+  that all read a dash is not read in full rather than left out of the verdict; `whole` true when the run's points graded against the curve reach both of its ends, to within the run's
   own point spacing there, at least a sixth of an octave and at most a third, so a third-octave sweep from 25 Hz reaches
   a curve from 20 Hz, and a sweep of 200 Hz and 5 kHz alone, or one step an octave from 31.5 Hz, does not. A channel outside the curve anywhere it was graded has `pass` false;
-  one inside it everywhere graded has `pass` true only when `whole`, else `null`: not read in full, the run never
-  measured the rest of the curve. The curve's `pass`: false when a channel's is, else `null` when one isn't whole, else
-  true) and `marginal`; `pass` is all of them together, and a curve not read in full is no pass: a 500 Hz to 5 kHz sweep
+  one inside it everywhere graded has `pass` true only when `whole` and no step of it is `ungraded`, else `null`: not
+  read in full, the run never measured the rest of the curve. The curve's `pass`: false when a channel's is, else `null`
+  when one isn't read in full, else true) and `marginal`; `pass` is all of them together, and a curve not read in full is no pass: a 500 Hz to 5 kHz sweep
   against a curve from 20 Hz to 20 kHz has `pass` false and its curve `pass` null, and the window says `covered 532.7 Hz
   to 4.78 kHz of 20 Hz to 20 kHz` and `not read in full` (a report: `FAIL: the limit curve, not read in full: covered
   533 Hz to 4.78 kHz of 20 Hz to 20 kHz`). A response's curve (`fr`) is a tolerance about the reference, 0 dB: `used` is the largest share of it the

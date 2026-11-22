@@ -236,14 +236,17 @@ SPAN_MOST = 2 ** (1 / 3)        # ... but never further than this, however coars
 def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
     """The curve held against the run: {"name", "pass", "channels": {c: {"pass", "by", "at", "points", "covered",
     "whole"}}, "from", "to", "whole"}; by: the least room left inside the curve in dB (negative: that far outside), at:
-    where. None when no point of the run lies under the curve. from, to: the curve's own ends; covered {from, to}: the
+    where. None when no point of the run lies under the curve and no step set inside its span went ungraded. from, to: the curve's own ends; covered {from, to}: the
     first and last points of the run graded against it; whole: whether the run reaches both of the curve's ends
     (_reaches). A channel outside the curve anywhere it was graded fails; one inside it everywhere graded passes only
     when whole, else its pass is None (not read in full: the run never measured the rest of the curve). The curve's
     pass: False when a channel fails, else None when one isn't whole, else True. A response's curve (fr) also gives each channel `used`, the largest share of the tolerance about the
     reference it uses (tolerance_used), and `usedAt`, where; null where no point is measured as a tolerance. A stepped
     sweep is graded at its steps' set frequencies, and gives each channel and the curve `ungraded`: the set frequencies
-    inside the curve's span with no THD+N figure there (a dash), not graded and so not covered by a pass."""
+    inside the curve's span with no THD+N figure there (a dash), not graded. A channel with such a step is not read in
+    full (its pass None, as one that isn't whole: a pass would read as covering the step); one whose every step inside
+    the span is a dash is listed all the same, with no figure (by, at, covered None, points 0), so the curve is never
+    left out of the verdict as though it had not been set."""
     chans = {}
     played = results.get("channelsPlayed") or "LR"
     if m == "fr":
@@ -275,7 +278,7 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
     if m != "fr":
         # a step set inside the curve's span with no THD+N figure there (a dash: too few bins up, or nothing read) is not
         # graded, and said so, so a pass is never read as covering it
-        for c in series:
+        for c in E.graded_channels(m, results):
             ungraded[c] = sorted({_set_hz(st) for st in steps if (st.get(c) or {}).get("thdn") is None
                                   and c_from * 0.999 <= _set_hz(st) <= c_to * 1.001})
     for c, (f, y) in series.items():
@@ -288,7 +291,8 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
         fc = f[covered]
         whole = _reaches(f[covered], c_from, True) and _reaches(f[covered], c_to, False)
         inside = bool(room[k] >= 0)
-        chans[c] = {"pass": False if not inside else (True if whole else None), "by": E.num(float(room[k]), 3),
+        read = whole and not ungraded.get(c)           # a step inside the span with no figure: not read in full
+        chans[c] = {"pass": False if not inside else (True if read else None), "by": E.num(float(room[k]), 3),
                     "at": E.num(float(f[k]), 2), "points": int(covered.sum()), "whole": whole,
                     "covered": {"from": E.num(float(fc.min()), 4), "to": E.num(float(fc.max()), 4)}}
         if m == "fr":
@@ -297,6 +301,12 @@ def grade_curve(m: str, results: dict, curve: dict) -> Optional[dict]:
             chans[c]["usedAt"] = None if at is None else E.num(float(at), 2)
         else:
             chans[c]["ungraded"] = [E.num(h, 4) for h in ungraded.get(c, [])]
+    for c in "LR":
+        if c not in chans and ungraded.get(c):
+            # every step of this channel inside the span is a dash: nothing graded, and said so (not read in full), never
+            # dropped, or the run read PASS on its own limit with the curve set and unread
+            chans[c] = {"pass": None, "by": None, "at": None, "points": 0, "whole": False, "covered": None,
+                        "ungraded": [E.num(h, 4) for h in ungraded[c]]}
     if not chans:
         return None
     passes = [ch["pass"] for ch in chans.values()]
