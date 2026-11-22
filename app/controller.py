@@ -6109,7 +6109,7 @@ class Controller:
                         if rstep is not None and rstep["limit"] is False:
                             snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
                             snap.pop("moreLimits", None)
-                        elif rstep is not None and job.limit_unfit:
+                        elif rstep is not None and job.limit_unfit and job.limits_on0:
                             snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
                         elif rstep is not None and rstep["limit"] is None and not job.limits_on0:
                             snap["limits"][m] = None       # the project's limits weren't shown when the run started: not graded
