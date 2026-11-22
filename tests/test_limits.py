@@ -623,3 +623,43 @@ def test_a_step_inside_a_curve_with_no_thdn_figure_is_named_ungraded_sweeps2_12(
     # a response's curve has no steps: no such list
     assert "ungraded" not in (LM.grade_curve("fr", {"channelsPlayed": "L", "graph": {"L": {"f": [20.0, 1000.0, 20000.0], "gain": [0.0, 0.0, 0.0]}}},
                                              {"name": "x", "points": [[20.0, -1.0, 1.0], [20000.0, -1.0, 1.0]]}) or {})
+
+
+def test_a_run_is_graded_on_its_own_values_while_another_request_makes_readings():
+    """consistency2-7: the raw values behind readings_rows were module-wide, so a request making run B's readings on
+    another thread (the server answers each on its own) could refill them between run A's rows and its grading: A's Gain
+    of -0.012 dB was graded as B's 20 dB and failed. Each call now keeps its own."""
+    import copy
+    import sys
+    import threading
+    import time
+    from app import readings as RD
+    A = {"meas": "thd", "channels": {c: {"level": -10.0, "fundamental": -10.0, "gain": -0.012, "thd": -75.0, "thdn": -69.9, "snr": 80.0} for c in "LR"},
+         "tone": {"hz": 1000.0, "dbv": -10.0, "channels": "LR"}, "channelsPlayed": "LR"}
+    B = copy.deepcopy(A)
+    for c in "LR":
+        B["channels"][c]["gain"], B["channels"][c]["thdn"] = 20.0, -20.0
+    rules = [{"meas": "thd", "reading": "Gain", "channel": "LR", "min": None, "max": 1.0, "margin": 0.0},
+             {"meas": "thd", "reading": "THD+N", "channel": "LR", "min": None, "max": -60.0, "margin": 0.0}]
+    stop, wrong, n = threading.Event(), [], [0]
+    was = sys.getswitchinterval()
+    sys.setswitchinterval(1e-5)                     # threads take turns often, as requests answered at once may
+
+    def other():
+        while not stop.is_set():
+            RD.readings_rows("thd", B)
+    t = threading.Thread(target=other)
+    t.start()
+    try:
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end and not wrong:
+            g = LM.grade_rules("thd", A, rules)
+            n[0] += 1
+            if g[0]["values"] != {"L": -0.012, "R": -0.012} or g[1]["values"] != {"L": -69.9, "R": -69.9} or not all(x["state"] == "pass" for x in g):
+                wrong.append([(x["values"], x["state"]) for x in g])
+    finally:
+        stop.set()
+        t.join()
+        sys.setswitchinterval(was)
+    assert not wrong, wrong
+    assert n[0] > 100

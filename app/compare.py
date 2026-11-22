@@ -185,8 +185,7 @@ def table(m: str, recs: List[dict]) -> dict:
     not by their label alone."""
     per, raws = [], []
     for r in recs:
-        rows_ = readings_rows(m, r["results"])
-        raw = RD.last_raw_rows()
+        rows_, _, raw, _ = RD.readings_rows_raw(m, r["results"])     # this call's own values, never another request's
         keys = row_keys(rows_)
         per.append(list(zip(keys, rows_)))
         raws.append({(keys[i], c): v for (i, c), v in raw.items()})

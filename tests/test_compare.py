@@ -224,3 +224,44 @@ def test_a_raw_value_stands_behind_a_cell_only_in_the_cell_s_own_unit():
     assert CP._delta(["1200 Hz", "1250 Hz"], raw=[1.2038, 1.2541]) == "+50 Hz (+4.2 % relative)"   # raw in kHz: the printed figures
     assert CP._delta(["-62.3 dB", "-60.1 dB"], raw=[-62.31, -60.14]) == "+2.2 dB"                   # the raw values themselves
     assert CP._delta(["-62.3 dB", "-60.1 dB"], raw=[-6.23, -60.14]) == "+2.2 dB"                    # one that disagrees: the printed figures
+
+
+def test_the_same_run_twice_differs_by_nothing_while_another_request_makes_readings():
+    """consistency2-7: runs side by side read the raw values readings_rows left module-wide, so another request making a
+    run's readings on another thread could put its values under one column: the same run twice read a Gain change of
+    +20.012 dB. (A raw value is now used only where it agrees with the cell printed, so another run's shows where it
+    prints the same: -0.0124 dB under A's -0.0116 dB, both -0.012 dB, read a change of -0.001 dB.) Each call now keeps
+    its own."""
+    import copy
+    import sys
+    import threading
+    import time
+    from app import readings as RD
+    A = {"meas": "thd", "channels": {c: {"level": -10.0, "fundamental": -10.0, "gain": -0.0116, "thd": -75.0, "thdn": -69.9, "snr": 80.0} for c in "LR"},
+         "tone": {"hz": 1000.0, "dbv": -10.0, "channels": "LR"}, "channelsPlayed": "LR"}
+    B = copy.deepcopy(A)
+    for c in "LR":
+        B["channels"][c]["gain"] = -0.0124
+    recs = [{"id": "rA1", "created": "2026-11-11T10:00:00", "results": A}, {"id": "rA2", "created": "2026-11-11T10:05:00", "results": A}]
+    stop, wrong, n = threading.Event(), [], [0]
+    was = sys.getswitchinterval()
+    sys.setswitchinterval(1e-5)                     # threads take turns often, as requests answered at once may
+
+    def other():
+        while not stop.is_set():
+            RD.readings_rows("thd", B)
+    t = threading.Thread(target=other)
+    t.start()
+    try:
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end and not wrong:
+            row = next(r for r in CP.table("thd", recs)["rows"] if r["reading"] == "Gain")
+            n[0] += 1
+            if (row["deltaL"], row["deltaR"]) != ("+0.000 dB", "+0.000 dB"):
+                wrong.append((row["deltaL"], row["deltaR"]))
+    finally:
+        stop.set()
+        t.join()
+        sys.setswitchinterval(was)
+    assert not wrong, wrong
+    assert n[0] > 100

@@ -6,6 +6,7 @@ import csv
 import datetime as _dt
 from pathlib import Path
 import math
+import threading
 from typing import List, Optional
 
 from . import settings as ST
@@ -121,27 +122,38 @@ def _oob_rows(rows: list, ch: dict) -> None:
     rows.append(["  largest peak there"] + ["none" if not (o[c] or {}).get("peak") else f"{o[c]['peak']['dbv']:.1f} dBV at {_hz(o[c]['peak']['hz'])}" for c in "LR"])
 
 
-_RAW: dict = {}                        # the last readings_rows call's raw values, by (row label, channel): rules grade on these
-_RAW_ROWS: dict = {}                   # the same by (row index, channel): a label a run repeats ("  phase") keeps each its own
-_RAW_LEAST: dict = {}                  # by (row label, channel): what a reading shown as a dash is at least, for rules alone
+class _Rows(list):
+    """A readings_rows call's rows, carrying the raw values behind them: each call its own, so two requests answered at
+    once (the server answers each on its own thread) never grade or difference one run on the other's values.
+    raw: by (row label, channel), rules grade on these; raw_rows: the same by (row index, channel), a label a run repeats
+    ("  phase") keeps each its own; raw_least: by (row label, channel), what a reading shown as a dash is at least, for
+    rules alone."""
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.raw, self.raw_rows, self.raw_least = {}, {}, {}
+
+
+_LAST = threading.local()              # this thread's last readings_rows call's raw values (last_raw and its kin)
 
 
 def last_raw() -> dict:
-    """The raw values behind the rows readings_rows last returned, {(label, "L"|"R"): value}: rules and compare grade and
-    difference on these rather than on the printed text (-79.96 dB printed as -80.0 passed 'at most -80')."""
-    return dict(_RAW)
+    """The raw values behind the rows readings_rows last returned on this thread, {(label, "L"|"R"): value}: rules and
+    compare grade and difference on these rather than on the printed text (-79.96 dB printed as -80.0 passed 'at most
+    -80'). Code that grades reads them from readings_rows_raw, which hands them back with the rows."""
+    return dict(getattr(_LAST, "raw", {}))
 
 
 def last_raw_least() -> dict:
-    """{(label, "L"|"R"): value} for the rows readings_rows last returned whose cell is a dash with a lower bound beside
-    it (a Multitone sweep's worst, TD+N not given at some steps: '— (…; at least -60.4 dB)'): the worst is at least the
-    value. Rules alone read it, where it settles them; it is no figure to difference runs by."""
-    return dict(_RAW_LEAST)
+    """{(label, "L"|"R"): value} for the rows readings_rows last returned on this thread whose cell is a dash with a lower
+    bound beside it (a Multitone sweep's worst, TD+N not given at some steps: '— (…; at least -60.4 dB)'): the worst is
+    at least the value. Rules alone read it, where it settles them; it is no figure to difference runs by."""
+    return dict(getattr(_LAST, "raw_least", {}))
 
 
 def last_raw_rows() -> dict:
     """As last_raw, by the row's place in the list: {(index, "L"|"R"): value}."""
-    return dict(_RAW_ROWS)
+    return dict(getattr(_LAST, "raw_rows", {}))
 
 
 def _cell(v, dp, unit: str) -> str:
@@ -176,9 +188,9 @@ def _npr_line_words(r: dict, c: str) -> str:
 
 def _keep(rows: list, label: str, c: str, v) -> None:
     """The raw value behind the next row's cell for channel c, for rules and runs side by side."""
-    if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
-        _RAW[(label, c)] = float(v)
-        _RAW_ROWS[(len(rows), c)] = float(v)
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and isinstance(rows, _Rows):
+        rows.raw[(label, c)] = float(v)
+        rows.raw_rows[(len(rows), c)] = float(v)
 
 
 def _ends(r: dict) -> tuple:
@@ -296,12 +308,12 @@ _CLIP_LEAST = ("Level", "Output, volts RMS", "Fundamental", "Gain", "Positive pe
                "  the largest sample")
 
 
-def _clipped_rows(m: str, rows: list) -> list:
+def _clipped_rows(m: str, rows: "_Rows") -> "_Rows":
     """rows (of a run whose input clipped) as they may be given: a first row that says so, the levels as lower bounds,
     the rest a dash; the raw values behind any row changed dropped, so no rule grades and no comparison differences them."""
-    out = [list(CLIPPED_ROW)]
-    raw_rows = dict(_RAW_ROWS)
-    _RAW_ROWS.clear()
+    out = _Rows([list(CLIPPED_ROW)])
+    out.raw, out.raw_least = dict(rows.raw), dict(rows.raw_least)
+    raw_rows = rows.raw_rows
     for i, row in enumerate(rows):
         label = row[0]
         keep = label.startswith(_CLIP_KEEP) and not (label == "Gain at the probe" and m == "noise")
@@ -310,7 +322,7 @@ def _clipped_rows(m: str, rows: list) -> list:
         if keep and not least:
             for c in "LR":
                 if (i, c) in raw_rows:
-                    _RAW_ROWS[(i + 1, c)] = raw_rows[(i, c)]
+                    out.raw_rows[(i + 1, c)] = raw_rows[(i, c)]
             out.append(row)
             continue
         cells = []
@@ -325,10 +337,10 @@ def _clipped_rows(m: str, rows: list) -> list:
                 cells.append("more than " + _fmt(_outward(v, dp, False), dp, unit.split(" (")[0]))
             else:
                 cells.append("—")
-        _RAW.pop((label, "L"), None)
-        _RAW.pop((label, "R"), None)
-        _RAW_LEAST.pop((label, "L"), None)
-        _RAW_LEAST.pop((label, "R"), None)
+        out.raw.pop((label, "L"), None)
+        out.raw.pop((label, "R"), None)
+        out.raw_least.pop((label, "L"), None)
+        out.raw_least.pop((label, "R"), None)
         out.append([label] + cells)
     return out
 
@@ -337,11 +349,22 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
     """The run's readings as rows of [reading, L, R]. A row with nothing under R holds one figure for the pair of
     channels, or for the run (the report prints it across both columns); a channel with no reading has a dash. g: the
     run's settings of its measurement, for its level reading as the window shows it besides (as_window), marked so."""
+    return readings_rows_raw(m, r, g)[0]
+
+
+def readings_rows_raw(m: str, r: dict, g: Optional[dict] = None) -> tuple:
+    """(rows, raw, raw_rows, raw_least): readings_rows' rows with the raw values behind them, this call's own (last_raw,
+    last_raw_rows, last_raw_least say what each holds). Rules and runs side by side read these, never a value another
+    call made in between."""
+    rows = _rows(m, r, g)
+    _LAST.raw, _LAST.raw_rows, _LAST.raw_least = rows.raw, rows.raw_rows, rows.raw_least
+    return list(rows), dict(rows.raw), dict(rows.raw_rows), dict(rows.raw_least)
+
+
+def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
+    """readings_rows' rows, as a _Rows carrying their raw values."""
     ch = r.get("channels") or {}
-    rows = []
-    _RAW.clear()
-    _RAW_ROWS.clear()
-    _RAW_LEAST.clear()
+    rows = _Rows()
     def both(label, key, dp=3, unit=""):
         for c in "LR":
             _keep(rows, label, c, (ch.get(c) or {}).get(key))
@@ -849,7 +872,7 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                 if x.get("notGivenSteps"):
                     # Multitone: TD+N not given at some steps: the worst isn't known, only at least the worst given
                     if isinstance(x.get("worstSeen"), (int, float)) and math.isfinite(x["worstSeen"]):
-                        _RAW_LEAST[("Worst IMD", c)] = float(x["worstSeen"])
+                        rows.raw_least[("Worst IMD", c)] = float(x["worstSeen"])
                     cells.append(_not_given_sweep(x))
                     continue
                 if v is not None and x.get("worstAtMost"):
