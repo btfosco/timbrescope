@@ -2749,6 +2749,19 @@ an order not counted at its own bound), `null` when every product was seen, the 
 and the summary give both ends (`-117.1 to -111.5 dB`, `0.0014 to 0.0027 %`) with how many products were under the noise,
 a swept run's graph (in the window and a report) a faint line through each step's top beside the products seen, and the CSV's
 step table `IMD at most dB` beside `IMD dB` (`imdMax`, else `imd`);
+`noSignal` (each step's channel, and the channel: its last step's) is true where none of the signal played is on that input (an input not
+connected): two tones, where either tone (DIM: the sine) fails to stand over its lobe's noise by the gate a product
+must clear (`seenDb`, two tests); Multitone, where the tones' mean power per bin is under 10 times the odd bins'; NPR,
+where at every notch the noise played beside it is under 2 times (3 dB over) the notch's own mean: the noise played can't
+be told from what lies in its notches, no signal on this input or a device that fills them entirely. Every ratio is
+then null (`imd`, `imdMax`, `d2`, `d3`, `orders`, `orderBounds`, `floor`, `bound`, `amfm`, the products' `dbc`, `dbv`
+and `floorDbc`; Multitone's `imdHum`, `imdNoHum`, `td`, `even`, `odd`, `noise`, `segments`, `bands`, `gain1k`, `flatMin`,
+`flatMax`, the tones' `gain` and `snr`; NPR's `npr` and each notch's `npr`; `floorOff`), the levels (`tone1`, `tone2`, the
+tones' `dbv`, `rms`, `level`) stay; a `bad` check says `IN R: none of the signal played is on this input (is it
+connected?): its readings are left out.` (in a sweep, `at 3 of 5 steps` where only some), the summary gives a dash for
+that channel, the readings `— (no signal)` and the tiles `no signal`. `noSignalSteps` (per channel) counts such steps:
+they are left out of `worst`, `best`, `worstMax`, `unseenBound`, `bestUnder` and `levelAt1pct`. Multitone's crosstalk
+`{LR, RL}` way whose driven input holds none of the tones is `{noSignal: true}` with every figure null (`false` otherwise);
 and, swept with
 `imd.floor` On, `floorOff`: the noise where the products fall with the generator off, read after the sweep on each input
 range used, against the step's reference; for Multitone the gaps and for NPR the fullest notch, read through Hann as that block isn't periodic), per channel the last step's readings plus `worst` (the largest `imd` read),
