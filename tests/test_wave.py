@@ -712,3 +712,21 @@ def test_a_square_run_with_one_input_dead_is_no_pass_of_the_run(tmp_path):
         assert E.partly_graded(v) == ("L", "R")
     finally:
         c.shutdown()
+
+
+def test_a_square_set_by_output_volts_says_the_target_is_its_step(demo_ctl):
+    """Demo Line stage, a 10 Hz square set by Output volts at 2 Vpp: the drive said '2 V peak to peak' at the device's
+    output while the level row read 2.98 V (the step 1.90 V): the generator is set from a sine probe's gain, so the
+    step between the flat tops comes near the target and the sag comes on top. The words say which it is."""
+    from app import readings as RD
+    c = demo_ctl("Line stage")
+    c.patch_settings({"wave": {"shape": "Square", "freq": 10.0, "drive": "Output volts", "outVpp": 2.0, "fft": 32768, "avg": 2}})
+    j = c.wait_job(c.run("wave")["id"], 300)
+    assert j["state"] == "done", j.get("error")
+    r = c.results("wave")["results"]
+    text = r["drive"]["text"]
+    assert text.startswith("2 V peak to peak at the gain a sine probe reads") and "step between the flat tops comes near it" in text
+    for ch in "LR":
+        x = r["channels"][ch]
+        assert abs(x["stepV"] - 2.0) < abs(x["vpp"] - 2.0)              # the step, not the peak to peak, is near the target
+    assert "step between the flat tops" in RD.drive_line(r)

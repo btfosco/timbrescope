@@ -516,7 +516,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         gain = max(pr["gainDb"].values())
         vpp = target / 10 ** (gain / 20)
         drive = dict(pr, by="Output volts", unit="Vpp", target=target, targetDbv=round(tdbv, 4), generatorVpp=round(vpp, 6),
-                     text=f"{target:g} V peak to peak")
+                     # the generator is set from the gain a sine probe reads: a square's step between its flat tops comes
+                     # near the target, its overshoot and sag on top of it (the output's peak to peak read 2.98 V for 2 V)
+                     text=f"{target:g} V peak to peak at the gain a sine probe reads" + ("; the step between the flat tops comes near it, overshoot and sag on top"
+                                                                                       if g["shape"] == "Square" else ""))
     else:
         vpp = float(g["vpp"])
     top_dbv = ceiling(s) if drive else CEILING_DBV       # past 1 V RMS only from a measured gain, as far as the project allows

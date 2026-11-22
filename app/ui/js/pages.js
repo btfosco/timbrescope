@@ -56,7 +56,7 @@
     }
     if (meas === 'wave') {
       const W = S.wave, by = W.drive === 'Output volts';
-      return 'a ' + W.shape.toLowerCase() + ' wave at ' + QA.hzShort(W.freq) + ', ' + (by ? W.outVpp + ' V peak to peak at the device’s output (a sine probe reads the gain first)' : W.vpp + ' V peak to peak at the device') + ' ' + where;
+      return 'a ' + W.shape.toLowerCase() + ' wave at ' + QA.hzShort(W.freq) + ', ' + (by ? W.outVpp + ' V peak to peak at the device’s output at the gain a sine probe reads first' + (W.shape === 'Square' ? ' (the step between the flat tops; overshoot and sag come on top)' : '') : W.vpp + ' V peak to peak at the device') + ' ' + where;
     }
     if (meas === 'zout') {
       const Z = S.zout, R1 = QA.loadOhms(), R2 = +Z.load2, ld = (r) => (r > 0 ? r + ' Ω' : 'no load');

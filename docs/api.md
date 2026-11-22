@@ -2137,8 +2137,9 @@ level): the second plays only the tones the first kept, and a tone the second le
 ### Square & triangle (`wave`)
 
 `shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
-peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output, from a sine probe of the
-gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
+peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output at the gain a sine probe reads, the
+generator set from it: a square's `stepV` comes near it, and its `vpp` takes in overshoot and sag on top; `drive.text`
+says so), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
 is the fastest any device can read), and per channel `vpp` (the output period's own peak to peak, overshoot and sag included), `stepV` (a square's step between its flat tops at their middles), `gainDb` (a square's from `stepV` against the stimulus's, a triangle's from `vpp`), then for a square `riseUs`, `fallUs` (10-90 %, of the step between the tops' levels where the edge leaves and meets them, so a drooping top's sag, or the rise of a top still rising at the next edge, is not read as the edge; a top that settles before the next edge is read from its settled level; null where a crossing isn't found near the edge), `lfCornerHz` (from the tilt, as below; on a drooping top the overshoot is read against an exponential fitted to it; several low corners read about their sum), `topRises`,
 `overshootPct`, `undershootPct` (against the flat top's own line, or the curve fitted to a sagging or rising top, fitted from where the output has settled, `fitFrom`
 as a fraction of the half period, and read over the whole half period, as a share of that edge's own step between the tops' levels where it leaves and meets them), `ringKhz` (null unless at least two extrema over 0.5 % of the step alternate about the top) and `settleUs` (to 1 % of that step; null with
