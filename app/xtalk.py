@@ -27,8 +27,8 @@ SEEN = 7.0                     # the sweep's least gate (a band's power, the flo
                                # that the driven input holds its tone; tone by tone the reading's gate is need()
 TONE_FALSE = 1e-3              # tone by tone (Crosstalk, CMRR, Level & distortion's crosstalk): noise alone counts a tone in at most
                                # one measurement in a thousand, all its tones together. A fixed 7 x the floor (9 dB) let noise through
-                               # once in 1,300 tones at the lowest bins and once in 10,000 above bin 22, 0.4 % of default runs and
-                               # 2.4 % at FFT 8192, 6 an octave
+                               # once in 1,300 tones at the lowest bins and once in 10,000 above bin 22: 0.3 % of default runs, 0.5 %
+                               # at FFT 8192, 6 an octave, 0.7 % at FFT 32768, 6 an octave (3,000 runs each on noise alone)
 BOUND_Z = 3.09                 # an uncounted tone's bound: the floor x (1 + need) widened for the floor estimate's own scatter, to
                                # its 99.9 % point (on noise and a leak near the gate the truth stood over it in under 0.02 % of blocks;
                                # without it in up to 9 %)
