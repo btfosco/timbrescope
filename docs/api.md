@@ -526,7 +526,8 @@ analyzer's inputs:
 
 The run records it all as `results.drive`: `{by, unit ("V"|"W"), loadOhms, target, from, targetDbv, fromDbv, text
 ("1 W into 8 Ω"), key, probeDbv, probeHz, probeRange, gainDb {L, R}, probeOutDbv {L, R}, generatorDbv, trimDb, trimTries,
-achievedDbv, shortDb, thdnDb}` (the trim reads, corrects and reads again, up to 4 times, until the output is within 0.02 dB;
+achievedDbv, shortDb, thdnDb}` (a Stepped frequency sweep with `tvf.approach` `Careful` adds `trimMoves` and, where held short
+under the level limit, `trimHeld`) (the trim reads, corrects and reads again, up to 4 times, until the output is within 0.02 dB;
 `achievedDbv` is what the last reading gave, `shortDb` the target less that, `thdnDb` the THD+N there, from 20 Hz to 20 kHz (for
 a tone under 13.3 Hz from 1.5 times the tone, so that the harmonics its clipping puts under 20 Hz count); a shortfall over 0.25 dB,
 or THD+N over 10 % there, raises a flag on the run, and a level the device gives only by clipping is refused, as is one
@@ -1999,13 +2000,24 @@ level (an expander, a gate, a limiter's release): none of them up toward the lim
 above where the step before ended or above its sighting, and, with `regulate` Off, the way up from a first step's
 sighting, the step never played straight after that block (and not played, `stopped` "step 1 wasn't played: coming up
 on it 1 dB at a time at most, the last reading, 3.0 dB under its level, put …, when the moves ran out", where the moves
-run out more than 1 dB under it). It costs readings: about 20 more for a first step 20 dB over its sighting. A gain that
-jumps within one move by more than the room left after it (a gate opening 10 dB at once with 6 dB to the limit) can
-still pass the limit; such a reading ends the sweep after its step, as with `Normal`. `Careful` doesn't cover what isn't
-one of those moves: the level found at 1 kHz before the sweep (the probe and its trim come up on it in one move, as with
-`Normal`), a later step's first block at its new frequency (played by the gains read at the steps before it, with no
-reading under it there: a device with more gain at that frequency can pass the limit at that block, held or not), or an
-`emph` `RIAA inv` sweep's generator going up by the curve from step to step. `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,
+run out more than 1 dB under it). The level set at 1 kHz before the sweep comes up the same way from the probe's
+reading (its trim's first reading no longer at the level the probe's gain gives, one move from it; up to 100 moves, and
+the trim's corrections up held to the same bound; `drive.trimMoves` counts those readings, and `drive.trimHeld` is true
+where the trim was held short under the limit, which the shortfall's check names where it is over 0.25 dB). A later step is sighted as a
+first step is, held or not, where no gain has been read within a third of an octave of it (0.36 octave, so ISO 266's
+rounded third-octave centres count as near) and the gains read so far leave it less than 20 dB under the limit: its
+first block is played where the highest gain read so far puts it 20 dB under the limit (20 dB under its level at
+most), and it comes up from there as a first step does, refused as one is (`stopped` "step 2 would put about …, going by
+the gain read 2.7 dB under its level …"), the steps before it kept. With `regulate` Off, a step whose level is more than
+1 dB over the step before's (an `emph` `RIAA inv` sweep's curve) is sighted 1 dB over the step before's level and comes
+up the same way. It costs readings: about 20 more for a first step 20 dB over its sighting, as many as the dB from the
+probe to the level set (40 to 80, as a rule), and about 20 more for each later step sighted (a sweep of one point an
+octave near the limit has most of its steps so). A gain that jumps within one move by more than the room left after it
+(a gate opening 10 dB at once with 6 dB to the limit) can still pass the limit; so can a later step's gain more than 20
+dB over any read before it, or, at a step within a third of an octave of a gain read, higher than that by more than the
+room left (a sharp peak in the response); such a reading ends the sweep after its step, as with `Normal`. `Careful`
+doesn't reach the probe's own readings at 1 kHz, which climb 20 dB at a time from 80 dB under the level set while they
+can't hear the device, and stop 40 dB under it as a rule. `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,
 averages, L, R, calibrated}` with per channel `{level, fundamental, gain, phase, gainRaw, phaseRaw, thd, thdn, snr, h: [H2..H5 dBc], h6p
 (H6 to H10, summed), noise (-SNR: the noise in the band against the tone, every harmonic in the band left out, where THD counts H2 to H10; `snr` and `noise` are null where a bin-centred tone's leakage through Kaiser 5, Kaiser 7 or Bartlett had too few bins left between those harmonics' lobes for its model to be fitted to, or none of them standing 100 times over the noise to check it by, with the leakage taken off more than 100 times what it left), hAll: [[h, dBc], ...], even, odd (the even and
 the odd harmonics summed), thdFloor, thdBound (as Level & distortion's: THD is under `thdBound` where `thd` is null), floor, floorLevel (with `floor` On: the noise read with the generator off on this step's

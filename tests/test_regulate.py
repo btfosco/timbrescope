@@ -808,7 +808,8 @@ def test_a_refused_first_step_advises_hold_on_only_where_the_sweep_has_it():
     assert str(r).endswith("a lower level, or Hold On, which reads its way up to the step, is the way round"), str(r)
 
 
-# What Careful didn't reach before (b21-careful-reach): the level found at 1 kHz before the sweep.
+# What Careful didn't reach before (b21-careful-reach): the level found at 1 kHz before the sweep, a later step's first
+# block at a frequency far from every gain read, and an inverse-RIAA sweep's generator going up by the curve.
 
 class _Broadband(FakeAnalyzer):
     """An expander at every frequency: `slope` dB a dB down under `thr` dBV a leg, `shut_db` at most."""
@@ -865,3 +866,45 @@ def test_careful_s_level_set_at_1_khz_is_within_the_rating_through_the_app(tmp_p
         assert not bad, bad
     finally:
         c.shutdown()
+
+
+@pytest.mark.parametrize("regulate", ["On", "Off"])
+def test_careful_sights_a_later_step_far_from_every_gain_read(regulate):
+    # re-check (batch 21): the step after 1 kHz, at 200 Hz, where the bass is 3 dB over the 1 kHz gain, was played straight
+    # at the generator level the step before ended at: 2.68 V into 2 V, held or not, Careful as Normal. Careful plays a
+    # step far from every gain read (more than a third of an octave) 20 dB under the limit first, and comes up from there.
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=15.0)
+    fake.top_db, fake.shut_db, fake.thr = 3.0, 0.0, -100.0
+    r, log = careful_run(fake, 1.9, regulate, "Careful", points="1k, 200, 18, 5k, 40")
+    assert max(v for *_, v in log) <= LIMIT_V, [x for x in log if x[2] > LIMIT_V]
+    at_200 = [d for f, d, _ in log if abs(f - 200) < 2]
+    assert at_200 and at_200[0] <= max(d for f, d, _ in log if abs(f - 1000) < 5) - 15.0
+    if regulate == "On":
+        assert not r["stopped"] and len(r["steps"]) == 5
+    else:                                              # not held: at 200 Hz the level set passes the rating, refused
+        said = str(r) if isinstance(r, E.MeasureError) else r["stopped"]
+        assert "step 2 would put about" in said, said
+
+
+def test_careful_comes_up_on_an_inverse_riaa_sweep_s_curve_1_db_at_a_time():
+    # gate (batch 21): an inverse-RIAA sweep, its output not held, moved the generator up by the curve from step to step,
+    # 1.5 to 5.9 dB with no reading between (5 kHz to 10 kHz: 5.5 dB). Careful comes up on each step 1 dB at a time.
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=40.0), relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 6.0},
+                                          "tvf": {"drive": "Output volts", "outV": 0.1, "regulate": "Off", "approach": "Careful",
+                                                  "emph": "RIAA inv", "pts": "1", "settle": None, "floor": "Off", "fft": 8192}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    log, inner = [], qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        rec = inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+        if tone_hz is not None:
+            log.append((float(rec.tone_hz), float(tone_dbv)))
+        return rec
+    qa.record = record
+    r = E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s)
+    assert not r["stopped"] and len(r["steps"]) == 11
+    first = next(i for i, (f, _) in enumerate(log) if abs(f - 1000) > 5)      # the sweep's own blocks, the probe's past
+    assert max(_moves_up(log, first)) <= 1.0 + 1e-6
+    assert max(_moves_up(log, 2)) <= 1.0 + 1e-6                                # and the level found at 1 kHz first
