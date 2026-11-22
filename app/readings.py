@@ -1060,7 +1060,11 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 rows.append(["  read against", str(r["reference"]), ""])
             if r.get("summing"):
                 rows.append(["  summed", str(r["summing"]), ""])
-            both(f"Tone 1, {_hz(r.get('f1', 0))}", "tone1", 1, "dBV"); both(f"Tone 2, {_hz(r.get('f2', 0))}", "tone2", 1, "dBV")
+            # against frequency the levels are the last step's, its own pair (results f1, f2 are the pair as set)
+            last_st = (r.get("steps") or [{}])[-1] if r.get("mode") == "Frequency" else {}
+            at_last = ", at the last step" if last_st.get("f1") is not None and last_st.get("f2") is not None else ""
+            tf1, tf2 = (last_st["f1"], last_st["f2"]) if at_last else (r.get("f1", 0), r.get("f2", 0))
+            both(f"Tone 1, {_hz(tf1)}{at_last}", "tone1", 1, "dBV"); both(f"Tone 2, {_hz(tf2)}{at_last}", "tone2", 1, "dBV")
         # an input with none of the signal played on it (noSignal): its headline readings are dashes, and say why
         heads = ("IMD", "IMD at the last step", "TD+N", "TD+N at the last step", "NPR, worst notch", "Worst IMD", "Best IMD")
         for row in rows:
