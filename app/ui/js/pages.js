@@ -626,7 +626,10 @@
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live || QA.S.results[page];
     const res = r && r.results;
-    if (!res || !res.channels || !res.channels.L || !res.channels.L.spurs) return '';
+    if (!res || !res.channels || !res.channels.L) return '';
+    // the generator's noise, file or a signal of several lines: what it played isn't told from other peaks, and the card says so
+    const notTone = res.toneless ? 'No tone in this signal: its own bins aren’t told from other peaks' : res.notOneTone ? 'Not one steady tone: its own lines aren’t told from other peaks' : null;
+    if (!res.channels.L.spurs) return notTone && res.signal ? `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${esc(notTone)}</span></div>` : '';
     // one row per peak, both channels side by side when they share it (within a few bins)
     const rows = [];
     ['L', 'R'].forEach((c) => (res.channels[c].spurs || []).forEach((p) => {

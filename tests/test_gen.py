@@ -431,6 +431,16 @@ def test_an_open_inputs_hum_isnt_counted_as_noise_that_came_back():
     assert x / p < 0.001
 
 
+def test_a_noise_lists_none_of_its_bins_as_other_peaks():
+    """b18-gen-noise-tiles: white noise stopped at 20 kHz listed the bins at 19.97 kHz as a spur, 94 dB over the floor
+    above the band. The noise played is the signal: its bins are no other peaks, and none is listed."""
+    qa = bench()
+    for kind in ("White noise", "Pink noise"):
+        for n in (8192, 32768):
+            _, r, _ = play(qa, signal=kind, fft=n)
+            assert r["toneless"] and all(r["channels"][c]["spurs"] is None for c in "LR"), (kind, n, [r["channels"][c]["spurs"] for c in "LR"])
+
+
 def test_a_burst_or_a_wide_fm_isnt_said_to_wander_or_to_want_a_smaller_fft():
     """A burst's on and off, and an FM's swing, spread the spectrum as a tone that wanders does: beside 'not one steady
     tone ... left blank' the result said 'The tone wanders within the block (wow, drift or modulation) ... A smaller

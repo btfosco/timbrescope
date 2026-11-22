@@ -290,9 +290,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             ch = r["channels"].get(c)
             if ch:
                 ch.pop("noSignal", None)
-                # (the noise alone and its density too: the whole band is the signal, and the level gives it)
+                # (the noise alone and its density too: the whole band is the signal, and the level gives it; and the
+                # spurs: a bin of the noise played, 94 dB over the floor above a band stopped at 20 kHz, is no other peak)
                 for k in ("thd", "thdn", "snr", "sinad", "enob", "thdFloor", "thdBound", "thdEven", "thdOdd", "thdGroup", "thdnLevel", "thdLevel", "phase", "polarity", "made",
-                          "noiseLevel", "density"):
+                          "noiseLevel", "density", "spurs"):
                     ch[k] = None
                 ch["harmonics"] = []
         # no strongest line is named: a random bin of the noise is no frequency of the signal's
