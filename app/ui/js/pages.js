@@ -385,7 +385,7 @@
     if (!a.connected) {
       out.push(`<div class="banner warn"><span class="grow">${esc(a.error || 'The analyzer isn’t connected.')}${QA.infoBtn('reconnect', 'About a lost analyzer')}</span>${a.reconnecting ? '<span class="pulse">Looking for it…</span><button type="button" data-act="disconnect" title="Stop looking for the analyzer">Stop looking</button>' : QA.S.ui.connecting ? '<span>Connecting…</span>' : `<button type="button" data-act="connect">Connect</button><button type="button" data-act="connect-demo">Use demo mode</button>`}</div>`);
     }
-    if (st.error && st.error !== QA.S.ui.dismissed && a.connected) out.push(`<div class="banner bad"><span class="grow">${esc(st.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
+    if (st.error && st.error !== QA.S.ui.dismissed && (a.connected || st.error !== a.error)) out.push(`<div class="banner bad"><span class="grow">${esc(st.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
     const job = st.job;
     if (job && job.state === 'waiting' && job.prompt) {
       // the field as wide as what it asks for (to 40 letters), the rest of a longer one ending in an ellipsis, all of it on hover
@@ -627,7 +627,10 @@
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live || QA.S.results[page];
     const res = r && r.results;
-    if (!res || !res.channels || !res.channels.L || !res.channels.L.spurs) return '';
+    if (!res || !res.channels || !res.channels.L) return '';
+    // the generator's noise, file or a signal of several lines: what it played isn't told from other peaks, and the card says so
+    const notTone = res.toneless ? 'No tone in this signal: its own bins aren’t told from other peaks' : res.notOneTone ? 'Not one steady tone: its own lines aren’t told from other peaks' : null;
+    if (!res.channels.L.spurs) return notTone && res.signal ? `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${esc(notTone)}</span></div>` : '';
     // one row per peak, both channels side by side when they share it (within a few bins)
     const rows = [];
     ['L', 'R'].forEach((c) => (res.channels[c].spurs || []).forEach((p) => {
