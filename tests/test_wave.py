@@ -651,3 +651,21 @@ def test_the_mains_advice_is_built_from_the_run():
         assert not any(E.mains_hit(h * g, mains, qa.sample_rate / n, 60) for h in range(1, int(1000.0 / g) + 1, 2))
     # none to be found: the advice is the block size, not a frequency
     assert W._off_mains_square(60.0, 60.0, 48000, 2048) is None
+
+
+def test_a_square_with_one_period_per_block_through_a_low_corner_comes_back():
+    """A 2.93 Hz square on a 16384 block at 48 kHz (one period) through a high-pass at its frequency read 'nothing came
+    back above the noise. Is it connected?' and lost every figure: the noise beside the fundamental was taken from the
+    bins above it, six of them the square's own odd harmonics. Those are left out of the noise."""
+    from qa403.dut import HighPass
+    for hp in (1.0, 2.0):
+        s = ST.defaults()
+        s["wave"].update(shape="Square", freq=3.0, vpp=1.0, fft=16384, avg=2, range="Auto")
+        fake, qa = bench({"IN L": "OUT L", "IN R": "OUT R"}, seed=3, dut_hp=HighPass(hp * 2.9296875))
+        raw = W.acquire(E.Ctx(qa, s))
+        assert raw.meta["k"] == 1
+        r = W.analyse(raw, s)
+        for c in "LR":
+            ch = r["channels"][c]
+            assert not ch.get("noSignal") and ch["vpp"] == pytest.approx(0.95, abs=0.06) and ch["gainDb"] is not None
+        assert not any(k["level"] == "bad" for k in r["checks"])

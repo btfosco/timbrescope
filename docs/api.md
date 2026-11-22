@@ -2148,8 +2148,9 @@ flat top's sag against half the step, the stimulus's own shape taken off; null w
 top) and `lfCornerHz` (the tilt t inverted, f / π · t / (1 − 0.1 t): π fL / f ≈ tilt, the sag's curve allowed for; null under 0.2 %), `slewVus` (the fastest slope, V/µs: the slew rate when
 it no longer grows with level) with `slewRiseVus` and `slewFallVus`; for a triangle `linearityPct`, `symmetryPct`,
 `flatPct`, `slewVus`. A channel is read only where the wave came back on it: its fundamental's bin more than 20 dB
-over the median noise bin beside it (from half to one and a half times the fundamental, its own three bins left out),
-powers averaged over the blocks. Otherwise the channel is `{noSignal: true}` with every figure null, its trace isn't
+over the median noise bin beside it (from half to one and a half times the fundamental, its own three bins left out;
+with under six periods in the block, the eleven bins above it that aren't the wave's odd harmonics), powers averaged over
+the blocks. Otherwise the channel is `{noSignal: true}` with every figure null, its trace isn't
 in `graph`, the verdict leaves it out, the summary gives "—" and a `bad` check says "IN R reads no square: nothing came
 back above the noise. Is it connected?". `phaseDeg` and `polarity` (`same`, `inverted` or `unclear`, as Single
 reading's: within 45° of 0 or 180) are read from the fundamental's phase against the stimulus's, the analyzer's own

@@ -85,11 +85,15 @@ def _harmonics(x: np.ndarray, k: int) -> np.ndarray:
 def _came_back(blocks: np.ndarray, k: int) -> bool:
     """Whether the wave came back on a channel: its fundamental's bin (k) over CAME_BACK times the noise beside it,
     each a power averaged over the blocks (the noise: the median bin from k/2 to 3k/2 but the fundamental's own three;
-    the 11 bins above it when k is small)."""
+    when k is small, the 11 bins above it that aren't the wave's odd harmonics)."""
     p_k, noise = 0.0, 0.0
     for b in blocks:
         X = np.abs(np.fft.rfft(np.asarray(b, dtype=float) - float(np.mean(b)))) ** 2
-        j = np.arange(k + 2, k + 13) if k < 6 else np.array([i for i in range(max(2, k // 2), k + k // 2 + 1) if abs(i - k) > 1])
+        # with few periods in the block the bins above the fundamental hold the wave's own odd harmonics (at one period,
+        # 3 to 13 were six of the eleven, and a square through a high-pass at its frequency read as nothing): those are
+        # left out, the next eleven bins taken instead
+        j = (np.array([i for i in range(k + 2, k + 2 + 40 * k) if not (i % k == 0 and (i // k) % 2 == 1)][:11]) if k < 6
+             else np.array([i for i in range(max(2, k // 2), k + k // 2 + 1) if abs(i - k) > 1]))
         j = j[j < len(X)]
         p_k += float(X[k])
         noise += float(np.median(X[j])) if j.size else 0.0
