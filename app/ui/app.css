@@ -281,6 +281,9 @@ textarea { width: 100%; box-sizing: border-box; min-height: 54px; padding: 6px 1
 .graph-head .seg { flex-wrap: wrap; max-width: 100%; } .graph-head .seg button { white-space: nowrap; }      /* a dozen views don't fit one line beside the settings: they take a second, never the panel's room */
 .legend { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line); background: transparent; color: var(--text-2); font-size: 12px; }
 .legend.on { background: var(--panel-2); }
+/* each line of the graph's legend row is as tall with its buttons (Record, Note, PNG: .small-btn, 28 px) as without
+   them (a legend, 26 px): the graph under it stays put when live stops and Record goes */
+.graph-tools .legend { margin: 1px 0; }
 .swatch { width: 14px; height: 0; border-top: 2px solid; display: inline-block; }
 .verdict { display: flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 600; }
 .verdict.pass { background: var(--ok-weak); color: var(--ok); } .verdict.fail { background: var(--danger-weak); color: var(--danger); }

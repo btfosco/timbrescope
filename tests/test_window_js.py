@@ -3713,3 +3713,20 @@ def test_the_top_bar_says_less_rather_than_cutting_a_word(app):
     assert """<span class="pill-text">Output on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span>""" in js
     assert "QA.barFit($('bar'))" in (JS / "main.js").read_text(encoding="utf-8")
 
+
+def test_the_graph_s_legend_row_is_as_tall_with_its_buttons_as_without(app):
+    """freeze-n2: the graph moved up 2 px when live stopped: the legend row's line held Record (a .small-btn, 28 px) while
+    live ran and only legends (26 px) after. A legend in that row now takes 28 px with its margin, so each line is the
+    same height whichever buttons it has."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 8192})
+    c.run("noise", wait=True)
+    head = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(c.results("noise")) + "; QA.S.server.view.page = 'noise';"
+               " document.getElementById('plot').clientWidth = 0; QA.graph.render('noise'); return document.getElementById('graphHead').innerHTML;")
+    assert '<div class="graph-tools"' in head and 'class="legend' in head
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    px = lambda sel, prop: float(re.search(re.escape(sel) + r" \{[^}]*?\b" + prop + r": (\d+(?:\.\d+)?)px", css).group(1))
+    margin = re.search(r"\.graph-tools \.legend \{ margin: (\d+)px 0; \}", css)
+    assert margin, "the legend row's legends have no margin making up the buttons' height"
+    assert px(".legend", "height") + 2 * float(margin.group(1)) == px(".small-btn", "height")
