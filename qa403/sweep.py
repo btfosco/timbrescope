@@ -52,6 +52,8 @@ REGULATE_LIMIT_MARGIN_DB = 0.1   # a regulated step stops this far under the swe
 # to rise between two blocks, rises faster than that or jumps (a knee, a gate) can't be foreseen.
 REGULATE_APPROACH_MAX = 10
 REGULATE_RATE_MIN_DB = 0.2       # the gain's rise with level is read from two readings this far apart or more
+REGULATE_RATE_SCATTER_DB = 0.05  # ... and from two nearer, its steepness only, once this much of the output's rise is taken
+                                 # off as the readings' scatter
 SIGHT_DB = 20.0                  # a sweep with a level limit plays a first step whose gain wasn't read near its frequency
 SIGHT_OCT = 1.0 / 3.0            # (more than this many octaves away) once this far under its level first, to read the gain there
 
@@ -550,7 +552,17 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             """(up, down) from what this step has read so far, `now` (input: dBV, heard inputs only) at lv taken in: up
             no less than 1, down between 0.05 and 1 (none seen yet at this step: up as the sweep last read it, down 1).
             A reading nearer the one kept than
-            REGULATE_RATE_MIN_DB leaves it kept (smaller moves, read apart, are mostly the readings' scatter)."""
+            REGULATE_RATE_MIN_DB leaves it kept (smaller moves, read apart, are mostly the readings' scatter), but a rise
+            over that small move steeper than the scatter could make it (REGULATE_RATE_SCATTER_DB taken off the output's
+            rise first) still counts towards `up`: a step that saw 3 dB a dB over 0.1 dB made its next move as though at 1."""
+            if now and last.get("outs") and 1e-6 < abs(lv - last["lvl"]) < REGULATE_RATE_MIN_DB:
+                d = lv - last["lvl"]
+                sgn = 1.0 if d > 0 else -1.0
+                s = [1.0 + max(0.0, (now[c] - last["outs"][c] - d) * sgn - REGULATE_RATE_SCATTER_DB) / abs(d)
+                     for c in now if c in last["outs"]]
+                if s and max(s) > last.get("up", rise[0]):
+                    last["up"] = max(s)
+                    rise[0] = max(1.0, last["up"])
             if now and (not last.get("outs") or abs(lv - last["lvl"]) >= REGULATE_RATE_MIN_DB):
                 s = [(now[c] - last["outs"][c]) / (lv - last["lvl"]) for c in now if c in last.get("outs", {})]
                 if s:

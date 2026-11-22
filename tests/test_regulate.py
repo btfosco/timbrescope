@@ -557,3 +557,17 @@ def test_a_move_from_below_reads_at_the_step_s_own_start_and_by_the_rise_last_re
     r, log = level_run(fake, 1.9)
     assert max(log) <= LIMIT_V
     assert not r["stopped"] and len(r["steps"]) == 11
+
+
+def test_a_steep_rise_over_a_move_under_0_2_db_sizes_the_next_move():
+    # sweeps-f13 (gate-b18-n3-again): a bass expander 1:3 whose knee lies 0.1 dB over the step's first reading. The move
+    # of 0.1 dB up to the level the step would have started at read the output 0.3 dB up, but readings nearer than
+    # REGULATE_RATE_MIN_DB were not used for the rise, so the next move went up by half the room at 1 dB a dB: 5.36 V into
+    # the 2 V the load is rated for. The steeper rise over the small move now counts, less the readings' scatter.
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0)
+    fake.top_db, fake.shut_db, fake.slope = 0.0, 19.45, 2.0
+    fake.thr = -12.55 + fake.shut_db / fake.slope      # shut all the way under -12.55 dBV a leg, open at -2.8
+    r, log = level_run(fake, 1.9, points="18, 1k")
+    assert max(log) <= LIMIT_V
+    assert not r["stopped"] and len(r["steps"]) == 2
+
