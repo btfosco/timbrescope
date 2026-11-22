@@ -1797,7 +1797,7 @@ TRIM_TRIES = 4                     # readings at most: read, correct, read again
 TRIM_SHORT_DB = 0.25               # the run is flagged where what was reached ends this far from the target
 TRIM_CLIP_THDN_DB = -20.0          # 10 % THD+N at the level set: the output is clipping there
 TRIM_CAREFUL_MOVES = 100           # careful (a frequency sweep's Careful): the moves up from the probe's level, 1 dB each at
-                                   # most, the trim may make before its own readings (the probe plays 20 to 80 dB under)
+                                   # most, the trim may make before its own readings (the probe plays 40 to 80 dB under, as a rule)
 CEILING_TOL_DB = 0.1               # a generator level this close above the ceiling plays at the ceiling (a unity-gain stage
                                    # reading -0.01 dB asked for 0 dBV out); further above, it is refused
 
@@ -2161,7 +2161,7 @@ def trim_lo(f: float) -> float:
     return min(20.0, 1.5 * float(f))
 
 
-def _trim_climb(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool, careful: dict) -> Tuple[float, dict]:
+def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: dict) -> Tuple[float, dict]:
     """The careful way to the level set (a frequency sweep's Careful): up from the probe's level, careful["fromDbv"], whose
     output read careful["outDbv"], in moves of SW.REGULATE_CAREFUL_DB at most toward the target, less near
     careful["limitDbv"] (half the room left under it, divided by the output's rise per dB of the generator read over the
@@ -2210,7 +2210,7 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     _set_range(ctx, auto_range(ctx.qa, d["targetDbv"]))
     total, out, thdn, err = 0.0, None, None, 0.0
     if careful is not None:
-        start, climb = _trim_climb(ctx, d, gen, f, chans, exact, careful)
+        start, climb = _trim_climb(ctx, d, f, chans, exact, careful)
         total, gen = round(start - gen, 4), start
         d["trimMoves"] = climb["moves"]
     for k in range(TRIM_TRIES):
