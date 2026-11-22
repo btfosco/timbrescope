@@ -722,3 +722,15 @@ def test_careful_on_a_linear_device_reads_as_normal_does(regulate):
     rc, log = careful_run(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0), 1.9, regulate, "Careful")
     assert max(v for *_, v in log) <= LIMIT_V and not rc["stopped"] and len(rc["steps"]) == 11
     assert all(abs(a["L"]["fundamental"] - b["L"]["fundamental"]) <= 0.1 for a, b in zip(rn["steps"], rc["steps"]))
+
+
+@pytest.mark.parametrize("depth", [10.0, 30.0])
+def test_an_overloaded_block_already_past_the_rating_isnt_played_again(depth):
+    # gate note (batch 20): a block that overloaded the input on an Auto range read 2.44 V (2.47 V) into the 2 V the load
+    # is rated for, low as an overloaded block reads, and the same level was played again on the range above: 2.80 V
+    # (2.94 V). Nothing is played after it now, and the stop says why.
+    r, log = careful_run(_expander(2.5, -12.0, depth, 4.0), 1.9, "Off", "Normal")
+    first = next(i for i, (*_, v) in enumerate(log) if v > LIMIT_V)
+    assert first == len(log) - 1, log[first:]
+    said = str(r) if isinstance(r, E.MeasureError) else r["stopped"]
+    assert "put at least about" in said and "wasn't played again on a higher one" in said, said

@@ -489,7 +489,9 @@ def test_a_level_stop_names_the_limit_that_set_it():
     qa, _ = armed(dut_gain_db=20.0)
     why = "the 1 W the 8 Ω load is rated for (2.828 V RMS across it)"
     res = S.frequency_sweep(qa, [1000.0, 2000.0], -6.0, n=8192, stop_level_dbv=9.0, stop_level_why=why)
-    assert res.stop_reason == "level" and res.stopped.endswith(f"above the +9.0 dBV this sweep may reach there, set by {why}"), res.stopped
+    # (its block overloaded the +12 dBV range, reading past the stop level already: not played again on the range above)
+    assert res.stop_reason == "level" and res.stopped.startswith("step 1 put at least about"), res.stopped
+    assert f"above the +9.0 dBV this sweep may reach there, set by {why}: a reading of it overloaded" in res.stopped, res.stopped
     qa2, _ = armed(dut_gain_db=20.0)
     res2 = S.level_sweep(qa2, [-30.0, -20.0, -10.0], 1000.0, n=8192, stop_level_dbv=9.0, gain_guess_db=20.0, stop_level_why=why)
     assert res2.stop_reason == "level" and res2.stopped.startswith("step 3 would put") and res2.stopped.endswith(f", set by {why}"), res2.stopped

@@ -451,6 +451,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     careful: with a stop level, no move up toward it (those moves; Hold Off's way up from a first step's sighting, and the
     step itself after it) is larger than REGULATE_CAREFUL_DB, up to REGULATE_CAREFUL_APPROACH_MAX moves a take; a Hold Off
     first step whose moves run out more than that under its level isn't played.
+    A block that overloaded the input on an Auto range is played again on the next range up, except where its reading
+    (low, as an overloaded one reads) is past stop_level_dbv already: the step ends there and the sweep stops, saying so.
     prove: {"mains": Hz, "gainHz": where gain_guess_db was measured, or None where it is only a guess}: each step proves
     its block holds its own tone on every measured input (prove_tone), against the gain of the last step whose tone was
     heard (the first: gain_guess_db, where measured) and the noise beside the last step kept. One that doesn't is taken
@@ -515,6 +517,19 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             for key in seen:
                 seen[key] = v if seen[key] is None else max(seen[key], v)
         return rec
+
+    def again(rec):
+        """Is a block that overloaded the input played again on the next range up (Auto)? Not where its reading, low as
+        an overloaded one reads, is past the stop level already: what the device put out was more than that, and the
+        same level would put it out once more (2.44 V read, then 2.80 V on the range above, into a 2 V rating)."""
+        if not (rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]):
+            return False
+        top = _block_top_dbv(rec, channels)
+        return stop_level_dbv is None or top is None or top <= stop_level_dbv + 1e-9
+
+    def _not_again():
+        """What a stop on an overloaded block past the stop level adds where a higher range was there to play it on."""
+        return ", and wasn't played again on a higher one" if auto and qa.input_range < P.INPUT_RANGES_DBV[-1] else ""
 
     for k, (set_value, freq, lvl) in enumerate(plan):
         seen["step"] = None
@@ -608,7 +623,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 return play(lv, dwell)
             rec = record(lvl)
             retried = False
-            while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+            while again(rec):
                 if should_stop is not None and should_stop():
                     raise _StopNow()                   # Stop: no retry of an overloaded block (the step is dropped)
                 qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
@@ -699,7 +714,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         if r != qa.input_range:
                             qa.set_input_range(r)
                     rec = record(lvl)
-                    while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                    while again(rec):
                         if should_stop is not None and should_stop():
                             raise _StopNow()
                         qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
@@ -795,7 +810,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     if r != qa.input_range:
                         qa.set_input_range(r)
                 got = play(lv, dwell_s)
-                while got.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                while again(got):
                     if should_stop is not None and should_stop():
                         raise _StopNow()
                     qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
@@ -842,6 +857,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 # a clipped reading reads less than the device put out: the gain there isn't known, so nothing louder plays
                 stopped, reason = (f"the input overloaded on its +{qa.input_range} dBV range at step {k + 1}, played "
                                    f"{round(lvl - at, 1):g} dB under its level first to read the gain there"), "overload"
+                if stop_level_dbv is not None and seen["step"] is not None and seen["step"] > stop_level_dbv + 1e-9:
+                    # and what it read, low as it is, was past the stop level already: not played again (again())
+                    stopped, reason = (f"a reading of step {k + 1}, played {round(lvl - at, 1):g} dB under its level to "
+                                       f"read the gain there, put at least about {_where_level(qa, seen['step'], channels)}, "
+                                       f"above the {limit_reach}: it overloaded the input on its +{qa.input_range} dBV "
+                                       f"range (an overloaded reading reads low){_not_again()}"), "level"
                 break
             if regulate is not None:
                 held_here = _held_tones(srec, sl)
@@ -968,6 +989,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         expected = readings[expected_ch].level_dbv
         if rec.overloaded:
             stopped, reason = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}", "overload"
+            if stop_level_dbv is not None and seen["step"] is not None and seen["step"] > stop_level_dbv + 1e-9:
+                # and a reading of it, low as an overloaded one reads, was past the stop level already: not played
+                # again (again())
+                stopped, reason = (f"step {len(steps)} put at least about {_where_level(qa, seen['step'], channels)}, "
+                                   f"above the {limit_reach}: a reading of it overloaded the input on its "
+                                   f"+{qa.input_range} dBV range (an overloaded reading reads low){_not_again()}"), "level"
             break
         read = [r.thdn_db for r in readings.values() if r.thdn_db is not None and math.isfinite(r.thdn_db)]
         if stop_thdn_db is not None and variable == "level" and len(read) < len(readings):
