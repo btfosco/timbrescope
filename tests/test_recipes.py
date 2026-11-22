@@ -1267,6 +1267,34 @@ def test_a_step_left_ungraded_with_limits_off_is_kept_as_graded_with_them_off(tm
     c.shutdown()
 
 
+def test_a_step_taking_the_project_s_limit_after_limits_were_turned_off_mid_run_is_not_graded_and_doesn_t_stop(tmp_path):
+    """gate-b8-n2: Show limits on as the run starts, turned off while the recipe waits at a step that takes the project's
+    limit (one it would fail) and stops on a fail: the step isn't graded, so it doesn't stop the recipe, and its job row
+    and kept step say limitsOff (the card's Limits off), not No limit."""
+    c = _demo(tmp_path, "Line stage")
+    c.patch_settings({"session": {"load": 10000.0}})
+    confirm(c)
+    c.patch_settings({"limits": {"on": True, "thd": -150.0}})
+    thd = {"thd": {"drive": "Generator", "level": -10.0}}
+    r = c.save_recipe({"name": "Off mid-run", "session": {"dut": "device"}, "steps": [
+        {"name": "Before", "meas": "thd", "settings": thd},
+        {"name": "Project's limit", "meas": "thd", "settings": thd, "ask": "Ready?", "onFail": "stop"},
+        {"name": "After", "meas": "thd", "settings": thd}]})
+    job = c.run_recipe(r["id"], show=False)
+    j = c.wait_job(job["id"], 60)
+    assert j["state"] == "waiting"
+    c.patch_settings({"limits": {"on": False}})
+    j, _ = through(c, c.continue_job(j["id"], by="the test"))
+    before, step, after = j["results"]
+    assert before["verdict"]["pass"] is False and "limitsOff" not in before       # graded while they were on
+    assert step["verdict"] is None or not step["verdict"].get("limitsOn")
+    assert step["limitsOff"] is True and step["graded"] is True and after["limitsOff"] is True
+    steps = c.recipe_runs()[-1]["steps"]
+    assert [s["state"] for s in steps] == ["done", "done", "done"]                  # no stop: the step never failed
+    assert steps[1]["pass"] is None and steps[1]["limitsOff"] is True
+    c.shutdown()
+
+
 def test_a_noise_step_s_own_limit_is_a_level_unless_its_settings_grade_the_s_n(tmp_path):
     """A noise step's own limit is a level in dBV (as the creator shows it), whatever grade the page was left at; with
     The limit grades set to the S/N in its settings it is an S/N floor in dB."""

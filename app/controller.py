@@ -2057,12 +2057,37 @@ class Controller:
             return True
         return (self.settings.get("noise") or {}).get("mains") != (snap.get("noise") or {}).get("mains")
 
+    def _pairing_moved(self, m: str, snap: Optional[dict]) -> bool:
+        """Whether an added-mass Impedance run on show (`snap`, its settings) would now pair with another free-air run, or
+        that run with another fs, than its kept figures were worked out with (_paired: the free-air run before it, which
+        can be deleted or restored since). Any other run: False."""
+        if m != "imp" or not snap or not float((snap.get("imp") or {}).get("mass") or 0.0) > 0:
+            return False
+        rid = self.current[m]
+        try:
+            kept = (self.session.run_record(rid).get("results") or {}).get("ts")
+        except (KeyError, AttributeError):
+            return False
+        if not isinstance(kept, dict) or "massG" not in kept:
+            return False                               # no driver's resonance found: the pairing played no part
+        free = self._free_air(rid)
+        now_id, now_fs = (free or {}).get("id"), (free or {}).get("fs")
+        if kept.get("pairedWith"):
+            return now_id != kept["pairedWith"] or now_fs is None or round(float(now_fs), 3) != kept.get("freeFs")
+        why = str(kept.get("unpaired") or "")
+        hit = re.search(r"\b[Rr]un (\S+?)[,)]", why)
+        if (hit.group(1) if hit else None) != now_id:
+            return True
+        if "too little" in why:                        # it had an fs, too close to this run's to pair with
+            return now_fs is None
+        return now_fs is not None                      # it had none, or there was no free-air run
+
     def all_changes(self) -> dict:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
         so in `recipe` ("Set by the recipe “Line stage”, step 2"), and offers no Undo in the window. `limits`: true when
         the limits it is graded against have moved since that run was kept (_limits_moved), so the runs list's verdict
-        for it is not the page's. `extras`: true when what analysis takes beside the page's settings has (_extras_moved),
-        so neither are its figure and verdict."""
+        for it is not the page's. `extras`: true when what analysis takes beside the page's settings has (_extras_moved,
+        for any measurement whatever it makes of them; _pairing_moved), so its figure and verdict there may not be."""
         out = {}
         fz = self.frozen
         for m in ST.MEASUREMENTS:
@@ -2077,7 +2102,7 @@ class Controller:
                 snap = self._snapshot(m)
                 out[m] = ST.changes(m, self.settings, snap)
                 out[m]["limits"] = self._limits_moved(m, snap)
-                out[m]["extras"] = self._extras_moved(snap)
+                out[m]["extras"] = self._extras_moved(snap) or self._pairing_moved(m, snap)
                 if self.recipe_set:
                     for item in out[m]["run"] + out[m]["applied"]:
                         by = self.recipe_set.get((item["group"], item["key"]))
@@ -4931,7 +4956,7 @@ class Controller:
                                     "verdict": verdict, "checks": results.get("checks", []), "step": i, "name": rstep["name"],
                                     "load": E.load_ohms(snap) or None, "answers": dict(job.answers) if pi == job.pass_index else {},
                                     "graded": rstep["limit"] is not False, "pass": pi, "level": level, "referred": dict(ref),
-                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {})})
+                                    **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {})})
                 self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                           verdict=None if verdict is None else verdict["pass"])
                 self._log("job", f"Round {pi + 1} of {len(job.passes)}, at {level}: {where}: "
@@ -5575,7 +5600,7 @@ class Controller:
             for k in ("marginal", "runs", "checks", "ungraded"):
                 if out.get(k):
                     step[k] = out[k]
-            if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started
+            if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started or as it ran
                 step["limitsOff"] = True
             if r is not None:
                 step["state"] = "cancelled" if r.get("cancelled") else "done"
@@ -6229,7 +6254,7 @@ class Controller:
                                                 **({"cancelled": True} if cut else {}),
                                                 **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
                                                     "answers": dict(job.answers), "graded": rstep["limit"] is not False,
-                                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {}),
+                                                    **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {}),
                                                     **series} if rstep is not None else {})})
                             self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                              verdict=None if verdict is None else verdict["pass"])
