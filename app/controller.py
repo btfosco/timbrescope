@@ -2086,8 +2086,8 @@ class Controller:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
         so in `recipe` ("Set by the recipe “Line stage”, step 2"), and offers no Undo in the window. `limits`: true when
         the limits it is graded against have moved since that run was kept (_limits_moved), so the runs list's verdict
-        for it is not the page's. `extras`: true when what analysis takes beside the page's settings has (_extras_moved),
-        so neither are its figure and verdict."""
+        for it is not the page's. `extras`: true when what analysis takes beside the page's settings has (_extras_moved,
+        for any measurement whatever it makes of them; _pairing_moved), so its figure and verdict there may not be."""
         out = {}
         fz = self.frozen
         for m in ST.MEASUREMENTS:
