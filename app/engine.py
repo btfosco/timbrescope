@@ -3365,13 +3365,15 @@ def _hum_coarse(sp: M.Spectrum, mains: float, lobe: int, half: float) -> bool:
 
 
 def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float,
-             clear: Optional[Tuple[int, int]] = None) -> Optional[dict]:
+             clear: Optional[Tuple[int, int]] = None, tone: Optional[int] = None) -> Optional[dict]:
     """A line expected at f: {p: its lobe power less the noise expected there (V^2), noise: that noise, ratio: lobe
     power over noise, dbv: the line's level from its lobe, k: the bin}, from the bin nearest its peak within `half`,
     the noise from the ring beside it (RING_OUT_BINS wide at least 30 Hz, every other multiple's lobe left out).
     None where the ring is too thin to read (bins too coarse). `clear` (bin, bins): only bins more than that many from
     that bin (a tone's) are searched, and "peak" says whether the bin found is a peak rather than a slope rising to
-    the tone (its skirt)."""
+    the tone (its skirt). `tone`: the bin of a tone being measured, whose skirt is taken off the ring and the lobe
+    wherever the line is (beside a 47.9 Hz tone at -20 dBV through Hann at 16384 points the ring beside the 120 Hz line,
+    24 bins off, was the tone's skirt 40 dB over the noise, and a line 30 dB over it was dropped as not clear)."""
     near = np.flatnonzero(np.abs(sp.f - f) <= half)
     if clear is not None:
         near = near[np.abs(near - clear[0]) > clear[1]]
@@ -3386,15 +3388,14 @@ def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float,
         return None
     a, b = max(k - lobe, 1), k + lobe + 1
     skirt = np.zeros(len(sp.pwr))
-    if clear is not None:
+    for kt, beyond in dict(([(tone, 2 * lobe + 1)] if tone is not None else []) + ([clear] if clear is not None else [])).items():
         # the tone's own skirt (the window's spectrum at the tone's offset between the bins, scaled to its peak), taken
         # off the ring and the lobe: beside a 49.3 Hz tone through Hann at 32768 points it read the 60 Hz line 3 dB high
-        kt = clear[0]
         u = M.tone_offset(sp.amp, kt, sp.window)
         top = float(sp.pwr[kt]) / max(float(M.leakage(sp.window, u)) ** 2, 1e-12)
-        near_t = np.flatnonzero(np.abs(np.arange(len(sp.pwr)) - kt) > clear[1])
+        near_t = np.flatnonzero(np.abs(np.arange(len(sp.pwr)) - kt) > beyond)
         near_t = near_t[(np.abs(sp.f[near_t] - sp.f[k]) <= out)]
-        skirt[near_t] = top * M.leakage(sp.window, near_t - (kt + u)) ** 2
+        skirt[near_t] += top * M.leakage(sp.window, near_t - (kt + u)) ** 2
     floor_bin = float(np.median(np.maximum(sp.pwr[ring] - skirt[ring], 0.0))) / M._median_factor(sp.averages)   # the mean noise power per bin
     raw = float(sp.pwr[a:b].sum())
     noise = (b - a) * floor_bin + float(skirt[a:b].sum())
@@ -3587,6 +3588,12 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
         return out
     mask = _mains_mask(sp, mains, half, f0)
     multiples = []
+    out["lost"] = []                                 # the multiples beside the tone itself, their lobe on its own, not read: (Hz, their lobe's bins)
+    kf = None
+    if f0 and 1 <= int(round(f0 / sp.bin_hz)) < len(sp.amp) - 1:
+        kf = int(round(f0 / sp.bin_hz))
+        kf = kf - 1 + int(np.argmax(sp.amp[kf - 1:kf + 2]))
+    out["toneBin"] = kf
     n = 1
     while n * mains <= min(hi, HUM_TOP_HZ, sp.f[-1] - 40.0):
         f = n * mains
@@ -3601,6 +3608,9 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
             # and its power read as noise.) One whose own lobe is on the tone's is left out.
             fh = round(f / f0) * f0
             if abs(f - fh) <= (2 * lobe + 1.5) * sp.bin_hz:
+                if round(f / f0) == 1:
+                    kl = int(round(f / sp.bin_hz))
+                    out["lost"].append((f, max(kl - lobe, 1), min(kl + lobe + 1, len(sp.pwr))))
                 continue
             k0 = int(round(fh / sp.bin_hz))
             if not 1 <= k0 < len(sp.amp) - 1:
@@ -3612,7 +3622,7 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
     # with no allowance for 50-60 tries, pure hiss got a hum diagnosis about half the time)
     unread = 0
     for m, f, clear in multiples:
-        ln = _line_at(sp, f, lobe, mask, half, clear)
+        ln = _line_at(sp, f, lobe, mask, half, clear, kf)
         if ln is None:
             unread += 1
             continue
@@ -3644,6 +3654,9 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
     return out
 
 
+HUM_BLIND_SHARE = 0.1              # THD+N's make-up gives hum and noise together where a mains multiple it can't read (on the tone's lobe) holds this share of the residual
+
+
 def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: float, wt: str,
                  other: Optional[float] = None) -> Optional[dict]:
     """What a THD+N reading is made of: the tone's harmonics (distortion), hum (the multiples of the mains that stand
@@ -3667,15 +3680,29 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
                 "humOther": num(other, 3), "mains": num(mains, 3)}
     mains = measured_mains(sp, mains, f0) or mains               # the multiples at the mains as it is (E5)
     hs = hum_split(sp, mains, lo, hi, wt, f0)
-    if hs.get("coarse"):
+    notch = getattr(r, "notch_hz", None)
+    # a multiple on the tone's own lobe but outside THD+N's notch is in the reading and can't be read as a line: what
+    # stands in its lobe over the tone's skirt, weighted as the band is, may all be hum
+    blind = 0.0
+    for _, a, b in hs.get("lost") or []:
+        idx = np.arange(a, b)
+        idx = idx[np.abs(sp.f[idx] - f0) > (notch or 0.0)]
+        if len(idx) and hs.get("toneBin") is not None:
+            kt = hs["toneBin"]
+            u = M.tone_offset(sp.amp, kt, sp.window)
+            top = float(sp.pwr[kt]) / max(float(M.leakage(sp.window, u)) ** 2, 1e-12)
+            over = np.maximum(sp.pwr[idx] - top * M.leakage(sp.window, idx - (kt + u)) ** 2, 0.0)
+            blind += float((M.weighting_gain(wt, sp.f)[idx] * over).sum())
+    if hs.get("coarse") or blind / 10 ** (r.fundamental_dbv / 10) >= HUM_BLIND_SHARE * rest > 0:
         # the bins too coarse to read the multiples apart: hum can't be told from noise, so the two are given together
-        # (at 4096 points, 11.7 Hz bins, a residual nearly all 60 Hz hum read as 100 % noise and no hum)
+        # (at 4096 points, 11.7 Hz bins, a residual nearly all 60 Hz hum read as 100 % noise and no hum). So too where
+        # such an unread multiple's lobe holds HUM_BLIND_SHARE of the residual or more (a 47.9 Hz tone beside 60 Hz hum
+        # at 16384 points read '95 % noise, hum <1 %' of a residual nearly all hum)
         parts = {"thd": dist, "humNoise": rest}
         return {**{k: (num(10 * math.log10(v), 2) if v > 0 else None) for k, v in parts.items()}, "hum": None, "noise": None,
                 "share": {**{k: num(v / total, 4) for k, v in parts.items()}, "hum": None, "noise": None},
                 "most": max(parts, key=parts.get), "humLines": [], "humKind": None, "humCoarse": True}
     # multiples inside THD+N's notch aren't in the reading, so they aren't in its make-up either
-    notch = getattr(r, "notch_hz", None)
     if notch:
         inside = [l for l in hs["lines"] if abs(float(l["hz"]) - f0) <= notch]
         if inside:

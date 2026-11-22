@@ -184,9 +184,21 @@ def test_hum_lines_clear_of_a_low_tone_are_read_as_hum():
         assert md["share"]["hum"] >= 0.99, (f0, fft, win, md["share"], md["humLines"])
         assert [(l["n"], round(l["dbv"], 1)) for l in md["humLines"]] == [(1, -60.0), (2, -66.0), (3, -70.0)], (f0, fft, win, md["humLines"])
         assert md["humKind"]["name"] == "the mains frequency itself"
-    # 60 Hz on a 50 Hz tone's lobe through Blackman-Harris (4-bin lobe, 6.8 bins apart): left out, the others read
+    # 60 Hz on a 50 Hz tone's lobe through Blackman-Harris (4-bin lobe, 6.8 bins apart) can't be read, and it is most
+    # of the residual: hum and noise are given together, not the other two lines as 'hum' and the 60 Hz line as noise
     md = made(signals.bin_centred(50.0, fs, 32768), 32768, "Blackman-Harris", hum)
-    assert [l["n"] for l in md["humLines"]] == [2, 3], md["humLines"]
+    assert md["humCoarse"] and md["share"]["hum"] is None and md["share"]["humNoise"] > 0.99 and not md["humLines"], md
+    # ... and with no hum there, the lines that can be read still are (the unread multiple holds none of the residual)
+    md = made(signals.bin_centred(50.0, fs, 32768), 32768, "Blackman-Harris", hum[1:])
+    assert not md["humCoarse"] and [l["n"] for l in md["humLines"]] == [2, 3] and md["share"]["hum"] >= 0.99, md
+    # a tone between the bins beside the mains (47.9 Hz, Hann, 16384 points): the 60 Hz line is on its lobe, and the ring
+    # beside the 120 Hz line is its skirt: 'hum <1 %, 95 % noise' was said of a residual nearly all hum
+    md = made(47.9, 16384, "Hann", [(59.97, -50.0), (119.94, -56.0), (179.91, -60.0)])
+    assert md["humCoarse"] and md["share"]["humNoise"] > 0.9, md
+    # a tone between the bins, 8.5 bins from two multiples (250 Hz, Hann, 8192 points): its skirt there is no hum line
+    # ('mains x 5' at 300 Hz was listed 9 dB over the true 60 Hz line)
+    md = made(250.0, 8192, "Hann", hum)
+    assert not md["humCoarse"] and not {4, 5} & {l["n"] for l in md["humLines"]} and md["share"]["hum"] > 0.9, md
     # tones between the bins, no hum: their skirts are not read as hum lines beside them
     for f0 in (49.3, 50.7, 101.1, 203.7):
         for win in ("Hann", "Flat top", "Blackman-Harris"):
