@@ -66,6 +66,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .bar-run > * { flex-shrink: 0; }
   .bar-run > .pill.on { flex: 0 1 auto; min-width: 128px; }
 }
+/* the bar saying less rather than cutting a word (QA.barFit): the analyzer's line after its name, then the output light's detail */
+.bar.fit-1 .chip-more, .bar.fit-2 .pill-more { display: none; }
 button.pill { font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .pill.on .dot { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
 .run { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent-fill); color: #FFF; font-size: 13px; font-weight: 600; white-space: nowrap; }

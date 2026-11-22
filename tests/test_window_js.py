@@ -3684,3 +3684,32 @@ def test_a_noise_from_the_generator_and_a_run_with_no_signal_give_each_dash_its_
     finally:
         ctl.shutdown()
         srv.stop()
+
+
+def test_the_top_bar_says_less_rather_than_cutting_a_word(app):
+    """freeze-n1: at 1280 wide the bar keeps to one line and the analyzer chip's line was cut mid-word ('simulated QA4…')
+    with Checked, Once and Run beside it. The bar now drops whole parts until nothing in it is cut: the analyzer's line
+    after its name first, then the output light's what and how loud; each is in the title of what held it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ans = run(tmp, c, ctl, """
+      var bar = QA.pages.bar();
+      function fake(cutUntil) {                       // a bar whose parts are cut until the class named is on it
+        var cls = {};
+        return { cls: cls, classList: { add: function (c) { cls[c] = 1; }, remove: function (c) { delete cls[c]; } },
+          querySelectorAll: function () { return [{ clientWidth: 100, get scrollWidth() { return !cutUntil || cls[cutUntil] ? 100 : 180; } }]; } };
+      }
+      var none = fake(null), one = fake('fit-1'), two = fake('fit-2');
+      none.cls['fit-2'] = 1;                          // left over from a narrower moment: taken off when it all fits
+      return { bar: bar, none: QA.barFit(none), left: Object.keys(none.cls), one: QA.barFit(one), two: QA.barFit(two) };""")
+    assert ans["none"] == [] and ans["left"] == []
+    assert ans["one"] == ["fit-1"] and ans["two"] == ["fit-1", "fit-2"]
+    bar = ans["bar"]
+    assert '<span class="muted chip-more">simulated QA403 · 48 kHz</span>' in bar
+    assert 'title="The analyzer this window uses (Demo · simulated QA403 · 48 kHz): open its page"' in bar
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    assert ".bar.fit-1 .chip-more, .bar.fit-2 .pill-more { display: none; }" in css
+    js = (JS / "pages.js").read_text(encoding="utf-8")
+    assert """<span class="pill-text">Output on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span>""" in js
+    assert "QA.barFit($('bar'))" in (JS / "main.js").read_text(encoding="utf-8")
+
