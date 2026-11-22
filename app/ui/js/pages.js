@@ -126,7 +126,7 @@
     if (frozen && !job && proj) extra.push(`<button type="button" class="tool" data-act="keep" title="Keep live mode’s view as it was when it stopped (its average) as a run in the film strip">Keep</button>`);
     if (!live && !job && proj && isMeas) extra.unshift(`<button type="button" class="tool${st.hookup.confirmed ? ' confirmed' : ''}" data-act="check" title="${st.hookup.confirmed ? 'The hookup is confirmed: look at it again' : 'See what will play and what should be connected, and confirm it, before anything runs'}">${st.hookup.confirmed ? '✓ Checked' : 'Check'}</button>`);
     const brand = `<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" style="fill: var(--accent)"></rect><path d="M5 18h2.4l1.8-7.5 2.4 11.5 2.6-16 2.4 14 2-5.5h4.4" class="ico" style="stroke: #FFF; stroke-width: 1.8"></path></svg><div class="brand-text"><b>Timbre</b><span class="scope">scope</span><small>Audio analyzer</small></div></div>`;
-    const projChip = proj ? `<button type="button" class="chip" data-act="nav" data-page="session" title="The open project: ${esc(proj.path)}">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
+    const projChip = proj ? `<button type="button" class="chip proj" data-act="nav" data-page="session" title="The open project: ${esc(proj.path)}">${svg(ICON.session, 14)}<b style="font-weight: 500">${esc(proj.name)}</b></button>`
       : `<span class="chip"><span class="muted">No project open</span></span>`;
     const anaChip = `<button type="button" class="chip num" data-act="nav" data-page="analyzer" title="The analyzer this window uses (${esc(conn[1] + ' · ' + conn[2])}): open its page"><span class="dot ${conn[0]}"></span><b style="font-weight: 500">${esc(conn[1])}</b><span class="muted chip-more">${esc(conn[2])}</span></button>`;
     const themeBtn = `<button type="button" class="tool" data-act="theme" title="${{ dark: 'Dark now: click for light', light: 'Light now: click to follow the Mac’s appearance', auto: 'Following the Mac’s appearance: click for dark' }[QA.S.ui.theme] || 'Appearance'}" aria-label="Switch appearance">${{ dark: '☀', light: '◐', auto: '☾' }[QA.S.ui.theme] || '☀'}</button>`;
@@ -144,14 +144,20 @@
   }
 
   // At the usual width the bar keeps to one line (app.css), and what doesn't fit was cut short mid-word. Instead it says
-  // less, a whole part at a time, until nothing in it is cut: first the analyzer chip's line after its name, then the
-  // output light's what and how loud (it reads Output on · Stop). Each part dropped is in the title of what held it.
+  // less, a whole part at a time, until nothing in it is cut. The project's name gives way first: it is typed, so it may
+  // be shortened, and its title holds all of it (app.css lets it alone shrink), down to NAME_FLOOR px. When that isn't
+  // room enough: the analyzer chip's line after its name, then the output light's what and how loud (it reads Output on
+  // · Stop), each in the title of what held it; then the name below its floor; last, the analyzer chip may shrink too.
+  // Cut here is the app's own words cut, or the bar running past its edge; the typed name isn't counted.
   // Run after the bar is drawn and on every render, so a resize or a state that needs less room brings them back.
-  const BAR_FIT = ['fit-1', 'fit-2'];
+  const BAR_FIT = ['fit-1', 'fit-2', 'fit-3', 'fit-4'], NAME_FLOOR = 160;
   QA.barFit = (el) => {
     if (!el || !el.querySelectorAll) return [];
     BAR_FIT.forEach((c) => el.classList.remove(c));
-    const cut = () => Array.prototype.some.call(el.querySelectorAll('.chip, .chip > b, .chip > .muted, .pill-text'), (e) => e.scrollWidth > e.clientWidth + 1);
+    const name = el.querySelector && el.querySelector('.chip.proj'), b = name && name.querySelector('b');
+    if (name && b && name.style) name.style.setProperty('--name-floor', Math.min(NAME_FLOOR, Math.ceil(b.scrollWidth + name.offsetWidth - b.clientWidth)) + 'px');
+    const cut = () => el.scrollWidth > el.clientWidth + 1
+      || Array.prototype.some.call(el.querySelectorAll('.chip:not(.proj), .chip:not(.proj) > b, .chip > .muted, .pill-text'), (e) => e.scrollWidth > e.clientWidth + 1);
     const on = [];
     for (let i = 0; i < BAR_FIT.length && cut(); i++) { el.classList.add(BAR_FIT[i]); on.push(BAR_FIT[i]); }
     return on;
@@ -1447,7 +1453,7 @@
         : x.pass === true && x.marginal ? '<span class="status-tag" style="background: var(--warn-weak); color: var(--warn)" title="It passed, inside its margin">Marginal</span>'
         : x.pass === true && x.ungraded ? `<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)" title="${esc(Object.keys(x.ungraded).sort().map((c) => x.ungraded[c]).join(' '))}">✓ Pass on ${['L', 'R'].filter((c) => !(c in x.ungraded)).join('')}, ${Object.keys(x.ungraded).sort().join(' and ')} not graded</span>`
         : x.pass === true ? '<span class="status-tag" style="background: var(--ok-weak); color: var(--ok)">✓ Pass</span>' : x.pass === false ? '<span class="status-tag" style="background: var(--danger-weak); color: var(--danger)">✕ Fail</span>'
-          : x.limitsOff && x.graded !== false ? '<span class="muted" title="Show limits was off as the run started, so this step wasn’t graded. Its page grades its run against the limits in force while they are on, as it does any run.">Limits off</span>'
+          : x.limitsOff && x.graded !== false ? '<span class="muted" title="Show limits was off as the run started, or as this step ran, so this step wasn’t graded. Its page grades its run against the limits in force while they are on, as it does any run.">Limits off</span>'
           : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".

@@ -394,6 +394,10 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         # device whose gain changes across the band (a tone control, an equaliser, a transformer: AMH p.139)
         "regulate": E("run", "Off", "Hold the output at every step", ("Off", "On"), "st_regulate",
                       relevant=cond('drive != "Generator" and emph != "RIAA inv"', lambda g: g.get("drive", "Generator") != "Generator" and g.get("emph") != "RIAA inv")),
+        # near the load's rating (or any level limit): Careful comes up on it at most 1 dB a reading, for a device whose gain
+        # changes with the level (an expander, a gate, a limiter's release), at the cost of more readings a step
+        "approach": E("run", "Normal", "Coming up to the level limit", ("Normal", "Careful"), "st_approach",
+                      relevant=cond('drive != "Generator"', lambda g: g.get("drive", "Generator") != "Generator")),
         "settle": E("run", 0.05, "Settling", (None, 0.1, 0.05, 0.01), "settling", "dB"),
         "settleFloor": N("run", -100.0, "Settling floor", -200.0, 60.0, "dBV", "settling", relevant=lambda g: g.get("settle") is not None),
         "settleOn": E("run", "Keep the last", "If it never settles", ("Keep the last", "Keep the median try"), "settling", relevant=lambda g: g.get("settle") is not None),
@@ -511,7 +515,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "ratio": N("run", 4.0, "Lower tone to upper", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "kind": E("run", "Sidebands", "Products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "lowTone": E("run", "As the standard", "SMPTE low tone", ("As the standard", "Off the mains"), "imd_std", relevant=cond('std == "SMPTE"', lambda g: g["std"] == "SMPTE")),
-        "maxOrder": E("analysis", "Standard", "Read up to order", ("Standard", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9), "imd_orders",
+        "maxOrder": E("analysis", "Standard", "Read up to order", ("Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9), "imd_orders",
                       relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
         "sum": E("analysis", "Voltages", "An order's products add as", ("Voltages", "Powers", "AM only (RP120)"), "imd_sum",
                  relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
@@ -674,7 +678,7 @@ SCHEMA["gen"]["fund"] = dataclasses.replace(SCHEMA["thd"]["fund"], default="Stro
 SCHEMA["gen"]["view"] = dataclasses.replace(SCHEMA["thd"]["view"], choices=SCHEMA["thd"]["view"].choices + ("Recovery",))   # a burst's aftermath
 
 # With an outside source playing the tones, what sets the analyzer's own tones doesn't matter to the run.
-for _k in ("emph", "level", "drive", "outV", "outW", "regulate", "dwell", "settle", "floor", "fftMode", "nest", "start", "stop", "pts",
+for _k in ("emph", "level", "drive", "outV", "outW", "regulate", "approach", "dwell", "settle", "floor", "fftMode", "nest", "start", "stop", "pts",
            "perOct", "count", "list", "spacing"):
     _f = SCHEMA["tvf"][_k]
     _was = _f.relevant

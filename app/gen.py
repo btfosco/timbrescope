@@ -248,6 +248,14 @@ def one_tone_only(k: dict) -> bool:
     return k.get("about") == "tone"
 
 
+def mains_found(k: dict) -> bool:
+    """Whether a check of analyse_thd's says the mains reads the other nominal (marked "about": "mains"). A signal of
+    several lines leaves it out: FM's, AM's and two tones' sidebands and a burst's lines stand at multiples of 50 or 60 Hz
+    as readily as hum does (FM at 100 Hz with 500 Hz deviation read 'A line stands at 50.08 Hz ... the mains here reads 50
+    Hz' on a plain loopback)."""
+    return k.get("about") == "mains"
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta = raw.meta
     r = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, meta), as_thd(s))
@@ -327,7 +335,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         r["notOneTone"] = True
         # it was played and came back: the strongest peak standing low over a burst's spread spectrum is no 'no signal'
         r["noSignal"] = False
-        r["checks"] = [k for k in r.get("checks", []) if not one_tone_only(k)]
+        r["checks"] = [k for k in r.get("checks", []) if not one_tone_only(k) and not mains_found(k)]
         median_cycle = meta["signal"] in ("Burst", "AM")
         for c in "LR":
             ch = r["channels"].get(c)
@@ -340,7 +348,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 ch["harmonics"] = []
                 ch["leakageOver"] = ch["harmonicsUnread"] = False
                 if "spreadHz" in ch:
-                    ch["spreadHz"], ch["spreadCrowded"], ch["spreadOver"] = None, False, False
+                    ch["spreadHz"], ch["spreadCrowded"], ch["spreadOver"], ch["spreadByHarmonics"] = None, False, False, False
         what = {"Burst": "A burst", "AM": "An AM tone", "FM": "An FM tone", "Two tones": "Two tones"}[meta["signal"]]
         r.setdefault("checks", []).append({"level": "ok", "text": f"{what} {'are' if meta['signal'] == 'Two tones' else 'is'} not one steady tone: THD, THD+N, SNR, SINAD, "
                                                                    "the noise and its make-up don't apply, so they are left blank"

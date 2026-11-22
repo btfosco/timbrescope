@@ -2057,12 +2057,37 @@ class Controller:
             return True
         return (self.settings.get("noise") or {}).get("mains") != (snap.get("noise") or {}).get("mains")
 
+    def _pairing_moved(self, m: str, snap: Optional[dict]) -> bool:
+        """Whether an added-mass Impedance run on show (`snap`, its settings) would now pair with another free-air run, or
+        that run with another fs, than its kept figures were worked out with (_paired: the free-air run before it, which
+        can be deleted or restored since). Any other run: False."""
+        if m != "imp" or not snap or not float((snap.get("imp") or {}).get("mass") or 0.0) > 0:
+            return False
+        rid = self.current[m]
+        try:
+            kept = (self.session.run_record(rid).get("results") or {}).get("ts")
+        except (KeyError, AttributeError):
+            return False
+        if not isinstance(kept, dict) or "massG" not in kept:
+            return False                               # no driver's resonance found: the pairing played no part
+        free = self._free_air(rid)
+        now_id, now_fs = (free or {}).get("id"), (free or {}).get("fs")
+        if kept.get("pairedWith"):
+            return now_id != kept["pairedWith"] or now_fs is None or round(float(now_fs), 3) != kept.get("freeFs")
+        why = str(kept.get("unpaired") or "")
+        hit = re.search(r"\b[Rr]un (\S+?)[,)]", why)
+        if (hit.group(1) if hit else None) != now_id:
+            return True
+        if "too little" in why:                        # it had an fs, too close to this run's to pair with
+            return now_fs is None
+        return now_fs is not None                      # it had none, or there was no free-air run
+
     def all_changes(self) -> dict:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
         so in `recipe` ("Set by the recipe “Line stage”, step 2"), and offers no Undo in the window. `limits`: true when
         the limits it is graded against have moved since that run was kept (_limits_moved), so the runs list's verdict
-        for it is not the page's. `extras`: true when what analysis takes beside the page's settings has (_extras_moved),
-        so neither are its figure and verdict."""
+        for it is not the page's. `extras`: true when what analysis takes beside the page's settings has (_extras_moved,
+        for any measurement whatever it makes of them; _pairing_moved), so its figure and verdict there may not be."""
         out = {}
         fz = self.frozen
         for m in ST.MEASUREMENTS:
@@ -2077,7 +2102,7 @@ class Controller:
                 snap = self._snapshot(m)
                 out[m] = ST.changes(m, self.settings, snap)
                 out[m]["limits"] = self._limits_moved(m, snap)
-                out[m]["extras"] = self._extras_moved(snap)
+                out[m]["extras"] = self._extras_moved(snap) or self._pairing_moved(m, snap)
                 if self.recipe_set:
                     for item in out[m]["run"] + out[m]["applied"]:
                         by = self.recipe_set.get((item["group"], item["key"]))
@@ -4931,7 +4956,7 @@ class Controller:
                                     "verdict": verdict, "checks": results.get("checks", []), "step": i, "name": rstep["name"],
                                     "load": E.load_ohms(snap) or None, "answers": dict(job.answers) if pi == job.pass_index else {},
                                     "graded": rstep["limit"] is not False, "pass": pi, "level": level, "referred": dict(ref),
-                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {})})
+                                    **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {})})
                 self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                           verdict=None if verdict is None else verdict["pass"])
                 self._log("job", f"Round {pi + 1} of {len(job.passes)}, at {level}: {where}: "
@@ -5575,7 +5600,7 @@ class Controller:
             for k in ("marginal", "runs", "checks", "ungraded"):
                 if out.get(k):
                     step[k] = out[k]
-            if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started
+            if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started or as it ran
                 step["limitsOff"] = True
             if r is not None:
                 step["state"] = "cancelled" if r.get("cancelled") else "done"
@@ -5982,8 +6007,13 @@ class Controller:
             at = base.get("runsAt") or {}
             if at:                                         # known by when they were made (a Save as copy carries them)
                 home = any(r == rid and at.get(k) and at.get(k) == who[5] for k, r in base["runs"].items())
-            elif base.get("projectPath") is not None:
+            elif base.get("projectPath") is not None:     # the same folder by any spelling ("..", a link): not the string
                 home = base["projectPath"] == where
+                if not home and where:
+                    try:
+                        home = os.path.samefile(base["projectPath"], where)
+                    except OSError:                        # its folder is gone: the spellings, resolved, decide
+                        home = os.path.realpath(base["projectPath"]) == os.path.realpath(where)
             else:                                          # a baseline kept before its project's folder was kept with it
                 home = base.get("project") == (self.session.name if self.session else None)
             if home:
@@ -6224,7 +6254,7 @@ class Controller:
                                                 **({"cancelled": True} if cut else {}),
                                                 **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
                                                     "answers": dict(job.answers), "graded": rstep["limit"] is not False,
-                                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {}),
+                                                    **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {}),
                                                     **series} if rstep is not None else {})})
                             self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                              verdict=None if verdict is None else verdict["pass"])
@@ -7490,7 +7520,7 @@ class Controller:
             raise ApiError(400, "bad_curve", "points is a list of [Hz, dB].")
         if len(pts) < 2 or len(pts) > 2000 or not all(math.isfinite(v) for p in pts for v in p):
             raise ApiError(400, "bad_curve", "A weighting curve needs 2 to 2000 points, [Hz, dB], all finite.")
-        # what a file read wrongly gives (an index column taken for Hz, Hz taken for dB, a title line's two numbers)
+        # what a file read wrongly gives (an index column taken for Hz, Hz taken for dB)
         # is refused here rather than analysed: a gain of 20000 dB overflowed every reading made through the curve
         for f, db in pts:
             if not 1.0 <= f <= 200000.0:
@@ -7501,7 +7531,7 @@ class Controller:
         for a, b in zip(pts, pts[1:]):
             if a[0] == b[0] and a[1] != b[1]:
                 raise ApiError(400, "bad_curve", f"The curve gives two gains at {a[0]:g} Hz ({a[1]:g} and {b[1]:g} dB): "
-                                                 "one point per frequency (is a title line read as a point?).")
+                                                 "one point per frequency (write a step as two points a little apart).")
         return pts
 
     @staticmethod
@@ -7618,20 +7648,28 @@ class Controller:
         starting #, ;, * and headings (a quoted note such as a microphone file's first line among them) are skipped; a
         file written with decimal commas is read as such (textnums); a line written with the other decimal mark where
         textnums.mixed can tell, or with another count of numbers, is 400 bad_curve. A decimal comma that keeps a
-        comma-separated line's count of fields can't be told from a separator and is read as one."""
+        comma-separated line's count of fields can't be told from a separator and is read as one. A line led by a number
+        with words besides its numbers and units (TN.plain: '48 kHz 24 bit', '1 kHz = 0 dB', '20 -50.5 (lower limit)')
+        may be a title or a point with a note, which can't be told apart: 400 bad_curve wherever it stands, naming the
+        line (skipped, a first point with a note went without a word; read, a title became a point); a note after #
+        on a point's line is passed over. A frequency written with kHz or k is read in Hz."""
         from . import textnums as TN
         why = TN.quoted_comma(text.splitlines())      # before the quotes go: a comma inside a quoted cell is no separator
         if why:
             raise ApiError(400, "bad_curve", why)
         rows = [(n, TN.unquote(ln)) for n, ln in enumerate(text.splitlines(), 1)]
         rows = [(n, ln) for n, ln in rows if not ln.lstrip().startswith(("#", ";", "*")) and TN.is_data(ln)]
+        rows = [(n, ln.split("#", 1)[0]) for n, ln in rows]     # a note after # on a point's line is passed over
+        for n, ln in rows:                            # a title's numbers are no point: '48 kHz 24 bit' read 48 Hz, +24 dB
+            if not TN.plain(ln):
+                raise ApiError(400, "bad_curve", TN.wordy(n, what))
         dc = TN.decimal_comma([ln for _, ln in rows])
         why = TN.mixed(rows, dc)
         if why:
             raise ApiError(400, "bad_curve", why)
         points = []
         for n, ln in rows:
-            nums = TN.numbers(ln, dc)
+            nums = TN.numbers_scaled(ln, dc)
             if not nums:
                 continue
             if len(nums) not in counts:
@@ -8108,6 +8146,7 @@ class Controller:
                     raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
                 recs.append(rec)
             shown = self.current[m]
+            page = dict(self.settings.get(m) or {}) if analysis == "now" else None   # the tiles' units and External gain
         notes = {}
         if analysis == "now":
             made = _dt.datetime.now()
@@ -8140,7 +8179,7 @@ class Controller:
                     differs.append(f.label)
             if differs:
                 words += f"; {', '.join(differs)} differ{'s' if len(differs) == 1 else ''} between the runs: a change in a reading {'it bears' if len(differs) == 1 else 'they bear'} on is partly the setting"
-        t = CP.table(m, recs)
+        t = CP.table(m, recs, page)
         for r in t["runs"]:
             r["note"] = notes.get(r["id"])
         t["analysis"], t["analysisWords"], t["differs"] = analysis, words, differs

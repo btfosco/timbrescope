@@ -406,3 +406,38 @@ def test_a_crosstalk_run_line_names_each_direction_s_level_when_they_differ(app)
     res["levels"] = {"LR": -4.0, "RL": -4.0}                  # one level both ways: said once, as before
     line = run(tmp, c, ctl, "QA.S.server.view.page = 'xtalk'; QA.S.results.xtalk = " + json.dumps(r) + "; return QA.pages.runLine('xtalk');")
     assert "each way at −4.0 dBV" in line and "L→R" not in line, line
+
+
+def test_external_gain_s_words_say_which_views_it_is_taken_off(app):
+    """consistency-04-b7-1/2: with External gain 20 dB the panel said 'the Noise reading and the graph read 20 dB lower',
+    while the Waveform and Hum views draw the signal at the analyzer's inputs, and the hum marker's card gave its line at
+    the analyzer's inputs, 20 dB from where its marker sits, without a word."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP)
+    c.run("noise", wait=True)
+    size = ("var cv = document.getElementById('plot'); try { Object.defineProperty(cv, 'clientWidth', { value: 900 }); Object.defineProperty(cv, 'clientHeight', { value: 420 }); }"
+            " catch (e) { cv.clientWidth = 900; cv.clientHeight = 420; }\n")
+    stub = GRAPH.split("QA.S.server.view.page")[0]
+    said = "at the analyzer’s inputs"
+
+    def look(view):
+        c.set(noise={"view": view})
+        res = c.results("noise")
+        for ch in "LR":                                     # a hum line clear of the noise, so the spectrum marks it
+            res["results"]["channels"][ch]["lines"] = [{"hz": 120.0, "dbv": -100.0, "above": 20.0}]
+        return run(tmp, c, ctl, stub + size + "QA.S.server.view.page = 'noise'; QA.S.results.noise = " + json.dumps(res)
+                   + "; QA.S.resultsKey.noise = 'k'; QA.S.ui.mk = 'hum120'; QA.graph.render('noise'); var M = QA.graph.model();"
+                   " return { hint: M.hint, ov: document.getElementById('plotOverlay').innerHTML, panel: QA.panels('noise') };")
+
+    for eg in (0.0, 20.0):
+        c.set(noise={"extGain": eg})
+        sp = look("Spectrum")
+        card = html.unescape(re.search(r'<div class="mcard".*', sp["ov"], re.S).group(0))
+        assert "Hum at 120 Hz" in card and (said in card) == bool(eg)
+        for view in ("Waveform", "Hum"):
+            assert (said in look(view)["hint"]) == bool(eg), view
+    panel = html.unescape(sp["panel"])
+    assert "the graph read" not in panel and "the spectrum and the Bands view read 20 dB lower" in panel and "other views stay at the analyzer’s inputs" in panel
+    c.set(noise={"units": "V", "view": "Spectrum"})                    # in V the spectrum stays in dBV: nothing taken off it
+    panel = html.unescape(look("Spectrum")["panel"])
+    assert "The Noise reading reads 20 dB lower" in panel and "the graph stay at the analyzer’s inputs" in panel

@@ -550,7 +550,10 @@ def test_the_quit_route_says_who_asked(app):
 
 
 RUN_HEADLESS = r'''
-import os, sys, pathlib
+import os, sys, pathlib, signal
+# a suite run under nohup hands its children SIGHUP ignored, which the app leaves alone by design: the child here is
+# put back to the default, so the hang-up case is tested however the suite was launched
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
 tmp = pathlib.Path(sys.argv[1])
 import app.__main__ as M
 M.CONFIG_DIR = tmp / "config"

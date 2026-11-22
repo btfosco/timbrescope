@@ -404,7 +404,10 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
         # a notch is of THD+N and SNR: where neither is given (no signal found, no tone) it says nothing
         notch = {c: x.get("notchHz") if (x := ch.get(c) or {}).get("thdn") is not None or x.get("snr") is not None else None for c in "LR"}
-        if r.get("notchNominalHz") is not None and any((notch[c] or 0) > r["notchNominalHz"] * 1.001 for c in "LR"):
+        # (not with the One octave notch: the setting chose that one, the result's `notch` names it, and it is not the
+        # same either side, f0/√2 to f0·√2: 293 Hz below a 1 kHz tone and 414 Hz above, which "±293 Hz" misstated)
+        if (r.get("notchNominalHz") is not None and "octave" not in str(r.get("notch") or "").lower()
+                and any((notch[c] or 0) > r["notchNominalHz"] * 1.001 for c in "LR")):
             # widened past the one stated, where the tone's leakage stands over the noise: what THD+N and SNR leave out
             rows.append(["THD+N notch, either side"] + [_fmt(notch[c], 1, "Hz") for c in "LR"])
         # listening by the strongest peak, and none stood clear of the noise: nothing to read against a tone, and why
@@ -954,7 +957,6 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             both("  even orders (the gaps on multiples of 4)", "even", 1, "dB"); both("  odd orders (the gaps between the tones)", "odd", 1, "dB")
             if any((ch.get(c) or {}).get("noise") is not None for c in "LR"):
                 both("  noise, with the tones playing (the odd bins)", "noise", 1, "dB"); both("    as a level", "noiseDbv", 1, "dBV")
-                both("  distortion alone (TD+N less that noise)", "td", 1, "dB")
             # distortion against frequency: the stretches against the tones' total, or each tone's band against the tone
             # (imd.mtRef "Each tone", as the graph shows it)
             per = (g or {}).get("mtRef") == "Each tone" and any((ch.get(c) or {}).get("bands") for c in "LR")
@@ -1003,18 +1005,20 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                     return "< " + _fmt(_outward(x.get("floorWorst"), 0, True), 0, "dB") + ", below the noise"
                 rows.append(["Crosstalk at the tones, worst, L→R / R→L", xt("LR"), xt("RL")])
         elif std == "NPR":
-            # a notch a hum line fills: its NPR is at least the figure ("> "), and the row says why
+            # a notch a hum line fills: its NPR is at least the figure ("> "), and the row says why; each figure to the
+            # decimals its notch's bins allow (imd.npr_decimals: whole dB under 73 bins)
+            from . import imd as I
             for c in "LR":
                 _keep(rows, "NPR, worst notch", c, (ch.get(c) or {}).get("npr"))
             rows.append(["NPR, worst notch"] + [("> " if (ch.get(c) or {}).get("nprAtLeast") and (ch.get(c) or {}).get("npr") is not None else "")
-                                                + _cell((ch.get(c) or {}).get("npr"), 2, "dB") for c in "LR"])
+                                                + _cell((ch.get(c) or {}).get("npr"), I.npr_worst_decimals(ch.get(c)), "dB") for c in "LR"])
             for i, nt in enumerate(((ch.get("L") or ch.get("R") or {}).get("notches")) or []):
                 cells = [(((ch.get(c) or {}).get("notches") or [{}] * 3)[i] or {}) for c in "LR"]
                 hummed = any(x.get("nprAtLeast") for x in cells)
                 # (a line standing on its own, which may not be hum: lineAlone)
                 alone = hummed and all(x.get("lineAlone") for x in cells if x.get("nprAtLeast"))
                 rows.append([f"  notch at {_hz(nt['hz'])}" + ((" (a line in it)" if alone else " (a hum line in it)") if hummed else "")]
-                            + [("> " if x.get("nprAtLeast") and x.get("npr") is not None else "") + _fmt(x.get("npr"), 1, "dB") for x in cells])
+                            + [("> " if x.get("nprAtLeast") and x.get("npr") is not None else "") + _fmt(x.get("npr"), I.npr_decimals(x.get("bins")), "dB") for x in cells])
             # the notches a hum line was taken out of (in them or beside them), read without it
             outs = [[nt for nt in ((ch.get(c) or {}).get("notches") or []) if nt.get("humIn") and not nt.get("nprAtLeast")] for c in "LR"]
             if any(outs):
@@ -1060,7 +1064,11 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 rows.append(["  read against", str(r["reference"]), ""])
             if r.get("summing"):
                 rows.append(["  summed", str(r["summing"]), ""])
-            both(f"Tone 1, {_hz(r.get('f1', 0))}", "tone1", 1, "dBV"); both(f"Tone 2, {_hz(r.get('f2', 0))}", "tone2", 1, "dBV")
+            # against frequency the levels are the last step's, its own pair (results f1, f2 are the pair as set)
+            last_st = (r.get("steps") or [{}])[-1] if r.get("mode") == "Frequency" else {}
+            at_last = ", at the last step" if last_st.get("f1") is not None and last_st.get("f2") is not None else ""
+            tf1, tf2 = (last_st["f1"], last_st["f2"]) if at_last else (r.get("f1", 0), r.get("f2", 0))
+            both(f"Tone 1, {_hz(tf1)}{at_last}", "tone1", 1, "dBV"); both(f"Tone 2, {_hz(tf2)}{at_last}", "tone2", 1, "dBV")
         # an input with none of the signal played on it (noSignal): its headline readings are dashes, and say why
         heads = ("IMD", "IMD at the last step", "TD+N", "TD+N at the last step", "NPR, worst notch", "Worst IMD", "Best IMD")
         for row in rows:
@@ -1399,7 +1407,9 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                 w.writerow(row)
         elif m == "imd":
             # the levels are those of the sine with the same peak (as the readings say): a multitone's true RMS is less
-            w.writerow(["step", "level at its input dBV, peak as a sine", "target at output dBV", "drawn at Hz", "tone 1 Hz", "tone 2 Hz"] + [f"{c} {k}" for c in "LR" for k in
+            # Multitone and NPR: the band played, from its lowest tone (or bin) to its highest, not a pair of tones
+            band = r.get("std") in ("Multitone", "NPR")
+            w.writerow(["step", "level at its input dBV, peak as a sine", "target at output dBV", "drawn at Hz"] + (["band from Hz", "band to Hz"] if band else ["tone 1 Hz", "tone 2 Hz"]) + [f"{c} {k}" for c in "LR" for k in
                        ("level dBV, peak as a sine", "volts, peak as a sine", "watts, peak as a sine", "IMD dB", "IMD at most dB", "d2 dB", "d3 dB", "tone 1 dBV", "tone 2 dBV",
                         "floor, generator off dB")])
             for i, st in enumerate(r["steps"], 1):

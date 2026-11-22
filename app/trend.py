@@ -176,6 +176,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
             part, why = E.parts_limit(s)
             got = [float(v) for c in chans for v in res.series(c, "level_dbv") if math.isfinite(v)]
             read = f"{W.volts(10 ** (max(got) / 20), 4)} RMS ({max(got):+.1f} dBV)" if got else "more"
+            if got and any(st.overloaded for st in res.steps):
+                # an overloaded reading reads low, and the sweep no longer plays it again on a higher range once it is
+                # past the limit already: what the device put out was more than it read
+                read = f"at least {read} (the reading overloaded the input, so it reads low)"
             limit = (why if part is not None and part <= E.input_limit_dbv(s) + 1e-9
                      else f"the {E.input_limit_dbv(s):+.1f} dBV there that the analyzer's inputs allow")
             raise E.MeasureError(W.minus(f"The first reading put {read} at the device's output, more than {limit}: the run "

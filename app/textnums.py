@@ -108,6 +108,39 @@ def numbers(line: str, dc: bool) -> List[float]:
     return [float(v) for v in NUMBER.findall(_decimal(line, dc))]
 
 
+_KILO = re.compile(r"((?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*k(?:hz)?(?![a-z0-9])", re.I)
+_UNIT = re.compile(r"(?<![a-z])(?:hertz|hz|db\s*spl|db\(a\)|dba|dbr|db|degrees|deg)(?![a-z])|°", re.I)
+_SEPARATORS = re.compile(r"[\s,;]*")
+
+
+def _kilo(s: str) -> str:
+    # a k with a digit straight after it ('1k2', a resistor's way of writing 1200) is left alone, and so no plain line:
+    # read as 1 kHz with the 2 run on, it gave 1000.02 Hz
+    return _KILO.sub(lambda m: repr(float(m.group(1)) * 1000.0), s)
+
+
+def plain(line: str) -> bool:
+    """Whether a line holds nothing but numbers, separators and units (Hz, Hertz, kHz or a k after the number, dB, dBr,
+    dBA, dB(A), dB SPL, degrees, deg, °): '20 Hz, -50.5 dB' and '1 kHz<tab>0' are; '48 kHz 24 bit', '1 kHz = 0 dB',
+    '2 mics, 3 positions' and '20 -50.5 (lower limit)' aren't (a title led by a number, whose numbers are no point, or
+    a point with a note: the two can't be told apart)."""
+    rest = _UNIT.sub(" ", NUMBER.sub(" ", _kilo(_clean(line))))
+    return _SEPARATORS.fullmatch(rest) is not None
+
+
+def numbers_scaled(line: str, dc: bool) -> List[float]:
+    """Every number on a plain line, read with decimal commas when dc; a number written with kHz or k after it (1 kHz,
+    1k) is read in Hz."""
+    return [float(v) for v in NUMBER.findall(_kilo(_decimal(line, dc)))]
+
+
+def wordy(n: int, what: str) -> str:
+    """The words for line n (from 1): led by a number, but holding words besides its numbers and units."""
+    return (f"Line {n} holds words besides its numbers and units, so it can't be told whether it is a title or a "
+            f"point: nothing was taken from the file. Start a title or a note with #, and make every line of points "
+            f"{what} only.")
+
+
 def too_many(n: int, k: int, what: str) -> str:
     """The words for line n (from 1) that holds k numbers where `what` are expected."""
     return (f"Line {n} holds {k} number{'' if k == 1 else 's'} where {what} are expected (are some written with decimal "

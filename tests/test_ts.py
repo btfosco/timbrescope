@@ -284,6 +284,31 @@ def test_the_demo_driver_pairs_an_added_mass_run_with_the_free_air_run_before_it
     assert c.results("imp")["results"]["ts"]["qts"] == pytest.approx(d.qms * d.qes / (d.qms + d.qes), rel=0.02)
 
 
+def test_changes_say_when_an_added_mass_run_s_free_air_pairing_moved_since_it_was_kept(woofer):
+    """gate-b8-n7: the page pairs an added-mass run with the free-air run before it as the project stands now; when that
+    is no longer the one its kept figures were worked out with, changes.imp.extras says so, as for the other inputs
+    from outside the page's settings."""
+    c = woofer
+    d = LoudspeakerDriver()
+    confirm(c)
+    c.patch_settings({"imp": {"mass": 0.0, "sd": d.sd_cm2}})
+    free = run_imp(c)
+    c.patch_settings({"imp": {"mass": 10.0}})
+    loaded = run_imp(c)
+    assert c.all_changes()["imp"]["extras"] is False
+    c.patch_settings({"imp": {"mass": 0.0}})
+    run_imp(c)                                                   # a free-air run after it: not the one it pairs with
+    c.open_run(loaded)
+    assert c.all_changes()["imp"]["extras"] is False
+    c.delete_run(free)                                           # the one it was paired with is gone
+    c.open_run(loaded)
+    assert c.all_changes()["imp"]["extras"] is True
+    assert c.results("imp")["results"]["ts"]["pairedWith"] is None
+    c.restore_run(free)
+    c.open_run(loaded)
+    assert c.all_changes()["imp"]["extras"] is (c.results("imp")["results"]["ts"]["pairedWith"] != free)
+
+
 def test_the_driver_is_on_the_report_s_impedance_page_and_in_its_csv(woofer, monkeypatch):
     pytest.importorskip("matplotlib")
     from test_report import pages

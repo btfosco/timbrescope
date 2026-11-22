@@ -376,6 +376,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `range` | Input range | "Auto", 0, 6, 12, 18, 24, 30, 36, 42 | `"Auto"` | dBV | run | always |
 | `dwell` | Dwell at each tone | 0.0, 0.1, 0.5, 1.0, 2.0 | `0.0` | s | run | source == "The analyzer" |
 | `regulate` | Hold the output at every step | "Off", "On" | `"Off"` |  | run | source == "The analyzer" and drive != "Generator" and emph != "RIAA inv" |
+| `approach` | Coming up to the level limit | "Normal", "Careful" | `"Normal"` |  | run | source == "The analyzer" and drive != "Generator" |
 | `settle` | Settling | null, 0.1, 0.05, 0.01 | `0.05` | dB | run | source == "The analyzer" |
 | `settleFloor` | Settling floor | -200 … 60 | `-100.0` | dBV | run | g.get("settle") is not None |
 | `settleOn` | If it never settles | "Keep the last", "Keep the median try" | `"Keep the last"` |  | run | g.get("settle") is not None |
@@ -510,7 +511,7 @@ A value may be sent as its JSON type or as text (`"131072"`, `"-6"`, `"null"`). 
 | `ratio` | Lower tone to upper | 0.1 … 20 | `4.0` | :1 | run | std == "Custom" |
 | `kind` | Products | "Sidebands", "Difference" | `"Sidebands"` |  | run | std == "Custom" |
 | `lowTone` | SMPTE low tone | "As the standard", "Off the mains" | `"As the standard"` |  | run | std == "SMPTE" |
-| `maxOrder` | Read up to order | "Standard", "4 pairs (orders 2\u20135)", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
+| `maxOrder` | Read up to order | "Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2\u20135)", 2, 3, 5, 7, 9 | `"Standard"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `sum` | An order's products add as | "Voltages", "Powers", "AM only (RP120)" | `"Voltages"` |  | analysis | std in ("SMPTE", "DIN", "CCIF", "Custom") |
 | `ccifRef` | Difference products against | "Both, RMS", "Both tones", "One tone" | `"Both, RMS"` |  | analysis | std == "CCIF" or (std == "Custom" and kind == "Difference") |
 | `mtHum` | Hum in TD+N and the noise | "Included", "Left out" | `"Included"` |  | analysis | std == "Multitone" |

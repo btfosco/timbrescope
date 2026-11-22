@@ -929,7 +929,14 @@
         M.limit = { page, x: x2, y: lim, sym: false, text: 'THD+N ≤ ' + (pct ? QA.pct(lim) : m(lim, 1) + ' dB') };
       }
     }
+    // a step whose tone spread within its block so far that a figure read nothing says so, and 'no harmonic in the band' isn't
+    // said where THD wasn't read at all (sweep step spreadHz with spreadOver or spreadCrowded)
     const one = (r, c) => {
+      const s = one0(r, c), o = r[c];
+      if (!o || !o.spreadHz || !(o.spreadOver || o.spreadCrowded) || ![o.thd, o.thdn, o.snr].some((v) => !ok(v)) || !/THD|SNR|H2|harmonic/.test(s)) return s;
+      return (o.spreadCrowded ? s.replace('no harmonic in the band', 'THD not read') : s) + ' · the tone spread within the block';
+    };
+    const one0 = (r, c) => {
       const o = r[c];
       if (!o) return c + ' not playing';
       if (absDist) return c + ' THD+N ' + m(lvlOf(r, c, 'thdn'), 1) + ' dBV, ' + (ok(o.thd) ? 'THD ' + m(lvlOf(r, c, 'thd'), 1) + ' dBV' : 'no harmonic in the band') + (ok(o.floorLevel) ? ', floor ' + m(o.floorLevel, 1) : '');
@@ -943,7 +950,9 @@
       if (S.show === 'Phase') return c + ' ' + sg(o.phase, 3) + '°';
       if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';
       // a harmonic on a mains multiple where hum was read is left out of the normalised figures: said at the point
-      const humOut = o.hMains && o.hMains.length ? ' · ' + o.hMains.map((h) => 'H' + h).join(', ') + ' left out: hum on the mains' : '';
+      // (with no floor block, hum seen on the multiples beside it); one the floor read hum under, counted, can be moved by it
+      const humOut = (o.hMains && o.hMains.length ? ' · ' + o.hMains.map((h) => 'H' + h).join(', ') + ' left out: hum on the mains' + (o.hMainsBeside && o.hMainsBeside.length ? ' beside' : '') : '')
+        + (o.hMainsMoved && o.hMainsMoved.length && ok(o.hMainsMovedDb) ? ' · ' + o.hMainsMoved.map((h) => 'H' + h).join(', ') + ' counted, hum under it can move it by up to ' + o.hMainsMovedDb + ' dB' : '');
       if (S.show === 'THD, normalised') return c + ' THD ' + dv(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? dv(o.thdNorm, 1) : '—')
         + (o.thdNormSweep !== undefined && (ok(o.thdNormSweep) ? !ok(o.thdNorm) || Math.abs(o.thdNorm - o.thdNormSweep) > 0.05 : ok(o.thdNorm)) ? ', over the whole sweep ' + (ok(o.thdNormSweep) ? dv(o.thdNormSweep, 1) : '—') : '') + humOut;
       if (S.show === 'Harmonics, normalised') return c + ' ' + (o.hNorm && o.hNorm.length ? o.hNorm.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') : 'no harmonic in the band') + humOut;
@@ -1696,6 +1705,8 @@
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
     const M = dispatch(page, res, S, ovs, cvId);
+    // the views drawn from the signal itself take no External gain off (only the spectrum and Bands do): with one typed, said
+    if (M && S.extGain && (QA.isThd(page) || page === 'noise') && ['wave', 'hum', 'residual', 'envelope', 'spectrogram'].indexOf(M.kind) >= 0) M.hint = (M.hint ? M.hint + ' · ' : '') + 'at the analyzer’s inputs, no external gain taken off';
     // Graphs that don't draw overlays themselves take them here: the same model made from the other run, its data lines
     // laid under this one's in the overlay's colour and dashes. The scales stay this run's, and so do the units: a view
     // that picks its unit by size or length (mV or µV, seconds or minutes) may have picked another for the other run, so
@@ -1950,7 +1961,7 @@
         const n0 = (C.L || C.R).notches[k];
         title = 'The notch at ' + QA.hzShort(n0.hz);
         sub = 'a sixth of an octave wide';
-        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + (C[c].notches[k].nprAtLeast ? '> ' : '') + m(C[c].notches[k].npr, 1) + ' dB' + (C[c].notches[k].nprAtLeast ? (C[c].notches[k].lineAlone ? ', a line fills it' : ', a hum line fills it') : C[c].notches[k].humUnknown ? ', hum there can’t be told from distortion' : C[c].notches[k].humIn ? ', hum taken out' + (C[c].notches[k].humDbv !== null && C[c].notches[k].humDbv !== undefined ? ' (' + m(C[c].notches[k].humDbv, 1) + ' dBV in it)' : '') : '') }));
+        rows = ['L', 'R'].filter((c) => C[c]).map((c) => ({ c, t: 'NPR ' + (C[c].notches[k].nprAtLeast ? '> ' : '') + m(C[c].notches[k].npr, C[c].notches[k].bins && 1.96 * 4.343 / Math.sqrt(C[c].notches[k].bins) < 1 ? 1 : 0) + ' dB' + (C[c].notches[k].nprAtLeast ? (C[c].notches[k].lineAlone ? ', a line fills it' : ', a hum line fills it') : C[c].notches[k].humUnknown ? ', hum there can’t be told from distortion' : C[c].notches[k].humIn ? ', hum taken out' + (C[c].notches[k].humDbv !== null && C[c].notches[k].humDbv !== undefined ? ' (' + m(C[c].notches[k].humDbv, 1) + ' dBV in it)' : '') : '') }));
         note = 'The noise’s density beside the notch over what fills it. A linear device leaves it empty; distortion of every order fills it.';
       }
     } else if (page === 'fr' && mk.id.indexOf('loop:') === 0) {
@@ -1986,6 +1997,8 @@
       note = k === 2 ? 'Twice the mains frequency: usually ripple from a full-wave rectifier getting through the power supply.'
         : k === 1 ? 'The mains frequency itself: usually magnetic pickup from a transformer nearby, or a ground loop.'
           : 'Three times the mains frequency: often magnetic pickup from a transformer, whose field is rich in odd harmonics, or a ground loop.';
+      // drawn less the External gain on the spectrum, but read here as the tile reads it: at the analyzer's inputs, said so
+      if (S.extGain) note = 'Levels at the analyzer’s inputs, no external gain taken off. ' + note;
     }
     const left = Math.min(Math.max(px.x - 150, 4), Math.max(4, box.w - 304));
     const top = px.y < box.h * 0.5 ? px.y + 12 : Math.max(4, px.y - 168);

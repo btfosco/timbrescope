@@ -285,6 +285,27 @@ def test_the_baseline_s_own_runs_are_told_by_the_run_itself_not_its_folder(tmp_p
         c.shutdown()
 
 
+def test_a_baseline_kept_without_its_runs_times_knows_its_project_by_any_spelling_of_the_folder(tmp_path):
+    # a baseline kept before the times of its runs were kept with it knows its own runs by the project's folder: the same
+    # folder reached by another spelling (through "..") is still that project, so its runs are not set against themselves
+    c = controller(tmp_path, name="Check")
+    try:
+        run(c, "analyzer", recipe=True)
+        rid = c.baseline()["baseline"]["runs"]["noise"]
+        with c.lock:
+            for kept in c._baselines.values():
+                for b in kept.values():
+                    b.pop("runsAt", None)
+        p = c.session.path
+        c.close_project()
+        c.open_project(str(p.parent / ".." / p.parent.name / p.name))
+        assert str(c.session.path) != str(p)
+        with c.lock:
+            assert c._own("noise", rid, c.run_results(rid)["results"]) is None
+    finally:
+        c.shutdown()
+
+
 def test_a_project_made_again_at_the_same_folder_is_not_judged_by_the_deleted_one_s_runs(tmp_path):
     # who measured a run is kept by project folder and run number: a project deleted and made again at the same folder
     # numbers its runs from r0001 again, so its r0001 (behind a -20 dB divider) is judged by its own gain, not the

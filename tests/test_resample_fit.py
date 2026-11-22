@@ -163,6 +163,54 @@ def test_a_steady_tone_never_reads_as_spread():
         assert M.analyse_tone(x, FS, 3150.47, window_name=w).spread_hz is None, w
 
 
+def _wow(fft, dev, f0=3150.0, extra=(), v=0.5, seed=21):
+    t = np.arange(fft) / FS
+    ph = 2 * np.pi * f0 * t + (dev * f0 / 0.55) * np.sin(2 * np.pi * 0.55 * t + 0.4)
+    x = v * math.sqrt(2) * (np.sin(ph) + 10 ** (-50 / 20) * np.sin(2 * ph + 0.5) + 10 ** (-60 / 20) * np.sin(3 * ph + 1.0))
+    for f, dbc in extra:
+        x = x + v * math.sqrt(2) * 10 ** (dbc / 20) * np.sin(2 * np.pi * f * t + 0.7)
+    rng = np.random.default_rng(seed)
+    return _listen_raw(x + _noise(rng, fft), x + _noise(rng, fft), fft)
+
+
+def test_a_steady_tone_with_a_separate_line_in_its_notch_is_not_taken_for_a_wandering_one_tones_09_b18_2():
+    """A steady 1000 Hz tone (H2 -50, H3 -60 dBc) with a line 5 Hz off at -12 dBc read the fundamental 0.27 dB high and
+    was said to wander; one at 1000.3 Hz with lines 100 Hz either side at -15 dBc, read by Window, read THD, H2, H3
+    and SNR nothing and was said to spread ±103 Hz. The harmonics stay in their lobes: the lines are separate lines."""
+    def read(raw, **thd):
+        s = ST.validate_patch(ST.defaults(), {"thd": dict({"wave": "Off: listen only", "fft": raw.meta["fft"],
+                                                           "fund": "Strongest peak", "xtalk": "Off", "win": "Hann"}, **thd)})
+        r = E.analyse_thd(raw, s)
+        return r, r["channels"]["L"]
+    for f2, dbc in ((1005.0, -12), (1007.0, -10), (1003.0, -15)):
+        r, L = read(_wow(131072, 0.0, f0=1000.0, extra=((f2, dbc),)))
+        assert L["spreadHz"] is None and not any(SPREAD_CHECK in c["text"] for c in r["checks"]), (f2, r["checks"])
+        assert L["fundamental"] == pytest.approx(-6.02, abs=0.02) and L["thd"] == pytest.approx(-49.59, abs=0.05), (f2, L)
+    for fft in (32768, 8192):
+        r, L = read(_wow(fft, 0.0, f0=1000.3, v=1.0, extra=((900.3, -15), (1100.3, -15))), fit="Window")
+        hh = {h["n"]: h["dbc"] for h in L["harmonics"]}
+        assert L["spreadHz"] is None and not L["spreadCrowded"] and not any(SPREAD_CHECK in c["text"] for c in r["checks"]), fft
+        assert L["fundamental"] == pytest.approx(0.0, abs=0.02) and L["thd"] == pytest.approx(-49.59, abs=0.05), (fft, L["thd"])
+        assert hh[2] == pytest.approx(-50.0, abs=0.1) and hh[3] == pytest.approx(-60.0, abs=0.1), (fft, hh)
+
+
+def test_a_wandering_tone_whose_fundamental_stays_in_its_lobe_has_its_harmonics_spread_read_b18_wow_small_fft_snr():
+    """At FFT 16384 and 32768 the 3150 Hz tone with 0.1 % wow stays within the fundamental's lobe, but its harmonics,
+    spread h times as far, don't: their skirts were read as noise (SNR 82 and 60 dB for 110.7, THD 0.4 dB off through
+    Hann at 32768) with nothing said. The harmonics show the spread: it is read as one, and said."""
+    for fft, win in ((16384, "Hann"), (32768, "Hann"), (32768, "Blackman-Harris"), (65536, "Blackman-Harris")):
+        s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": fft, "fund": "Strongest peak",
+                                                      "xtalk": "Off", "win": win}})
+        r = E.analyse_thd(_wow(fft, 0.001), s)
+        L = r["channels"]["L"]
+        assert L["snr"] == pytest.approx(110.7, abs=1.0) and L["thd"] == pytest.approx(-49.59, abs=0.1), (fft, win, L["snr"], L["thd"])
+        assert L["spreadHz"] and any(SPREAD_CHECK in c["text"] for c in r["checks"]), (fft, win)
+        if L["spreadByHarmonics"]:
+            assert any("fundamental stays within" in c["text"] for c in r["checks"]), (fft, win)
+    s = ST.validate_patch(ST.defaults(), {"thd": {"wave": "Off: listen only", "fft": 16384, "fund": "Strongest peak", "xtalk": "Off"}})
+    assert E.analyse_thd(_wow(16384, 0.001), s)["channels"]["L"]["spreadByHarmonics"] is True
+
+
 def test_a_wide_spread_widens_the_notch_and_crowded_harmonics_read_nothing():
     """A 200 Hz tone with 4 % wow at FFT 131072 spreads past ±10 Hz: THD+N's notch follows its skirt (the 0.1 % left
     outside a 99.9 % width read THD+N -37.6 dB for a true -50.5), and with harmonics sought to H20 their spreads (h
@@ -205,3 +253,31 @@ def test_a_wandering_tone_s_skirt_past_the_notch_reads_no_thd_n_or_snr():
             assert L["thdn"] is None and L["snr"] is None and L["spreadOver"] and L["leakageOver"], (win, L["thdn"], L["snr"])
             assert len(skirt) == 1 and win in skirt[0] and "so THD+N and SNR read nothing" in skirt[0], r["checks"]
             assert not any("notch was widened" in c["text"] or "couldn't be modelled" in c["text"] or "model" in c["text"] for c in r["checks"]), r["checks"]
+
+
+def test_live_re_reading_the_most_a_measurement_holds_resamples_nothing_again(monkeypatch):
+    """Audit tones-04-b16-1: the resampled blocks' cache held 64 MB, and live re-reads the blocks of its average in the
+    same order on each update: past 64 x 64k or 32 x 128k averages (both channels) each block was evicted before it was
+    read again, and every update resampled every block (50 s an update for a 1.37 s block). The cache holds both
+    channels of the most a measurement may (MAX_FRAMES): the second read resamples nothing. (The resampling itself is
+    stood in for, at its size: the cache is what is tested.)"""
+    calls = [0]
+
+    def fake(b, fs, f):
+        calls[0] += 1
+        return np.zeros(len(b)), float(fs), 1
+    monkeypatch.setattr(E.M, "resample_onto_bin", fake)
+    fft = 131072
+    held = [np.full(fft, float(i), dtype=np.float32) for i in range(2 * (E.MAX_FRAMES // fft))]   # both channels
+    E._resample_cache.clear()
+    E._resample_cache_size[0] = 0
+    try:
+        for b in held:
+            E._resampled_block(b, FS, 1000.3)
+        calls[0] = 0
+        for b in held:
+            E._resampled_block(b, FS, 1000.3)
+        assert calls[0] == 0
+    finally:
+        E._resample_cache.clear()
+        E._resample_cache_size[0] = 0

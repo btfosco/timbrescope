@@ -952,7 +952,8 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
     worst = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[t.find("Worst"):t.find("At 1 kHz")]))
     assert "L→R -110 dB" in worst, worst
     assert "&lt; -130 dB below the noise" in one, one                                  # a noise bound, rounded up to whole dB
-    assert "too small to tell" not in one and "a bound, read from the tones either side" in one
+    # the footnote names both kinds its rows show: L→R's mark beside a counted tone, R→L's under the noise (gate-b6-n4)
+    assert "a bound, read from the tones either side" in one and "too small to tell from the noise there" in one, one
     cm = {"channelsPlayed": "L", "channels": {"L": {"worst": {"db": 110.0, "hz": 1259.8, "bound": False}, "floorWorst": 121.0, "counted": 2,
                                                     "at60": None, "at50": None, "at20k": None,
                                                     "at1k": {"hz": 1000, "db": None, "floor": 110.59, "tones": [632.8, 1259.8], "mixed": True},
@@ -1054,6 +1055,48 @@ def test_the_imd_tile_says_am_only_when_read_so_not_all_added_as_powers(app):
     assert "AM only, each pair as a demodulator reads it" in t and "all added as powers" not in t
 
 
+def test_am_only_can_be_chosen_in_the_window_for_sidebands_and_says_what_it_reads(app):
+    """imd2-19: the help describes 'AM only (RP120)' as a way an order's products add, yet the panel offered Voltages
+    and Powers only, and with AM only set over the API it showed the voltage sum's words."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+
+    def seg(**imd):
+        c.set(imd=imd)
+        h = run(tmp, c, ctl, "return QA.panels('imd');")
+        btns = re.findall(r'<button[^>]*data-set="imd\.sum"[^>]*>(.*?)</button>', h, re.S)
+        return btns, re.sub(r"<[^>]+>", " ", h)
+    btns, txt = seg(std="SMPTE", mode="Single", sum="Voltages")
+    assert btns == ["Voltages", "Powers", "AM only (RP120)"], btns
+    btns, txt = seg(sum="AM only (RP120)")
+    assert "the FM part left out" in txt and "modulation depth, as QuantAsylum" not in txt
+    btns, txt = seg(std="Custom", kind="Difference", f1=19000.0, f2=20000.0, ratio=1.0, sum="Voltages")
+    assert btns == ["Voltages", "Powers"], btns                    # difference tones: nothing to demodulate
+    btns, txt = seg(sum="AM only (RP120)")
+    assert "difference tones add as powers" in txt and "modulation depth, as QuantAsylum" not in txt
+
+
+def test_the_npr_tile_gives_the_worst_notch_to_the_decimals_its_bins_allow(app):
+    """imd2-23: a notch read from under 73 bins scatters by more than 1 dB 19 times in 20: whole dB, not 0.1 dB."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "NPR", "mode": "Single", "fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch["npr"] = 87.46
+            ch["notches"] = [dict(x, npr=v, bins=b, nprAtLeast=False) for x, v, b in zip(ch["notches"], (87.46, 95.0, 99.0), (20, 70, 300))]
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    w = t[t.index("NPR, worst notch"):t.index("Each notch")]
+    assert "87 " in w and "87.5" not in w, w[:300]
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch["notches"][0]["bins"] = 300
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    assert "87.5" in t[t.index("NPR, worst notch"):t.index("Each notch")]
+
+
 def test_a_sweep_s_worst_imd_tile_gives_the_bound_of_its_steps_below_the_noise(app):
     c, ctl, tmp = app
     bench(c, ctl)
@@ -1150,11 +1193,14 @@ def test_the_standard_s_order_count_is_the_one_read(app):
         got[std] = run(tmp, c, ctl, "return QA.panels('imd');")
     c.set(imd={"std": "SMPTE", "lowTone": "Off the mains"}, noise={"mains": 60})
     off = run(tmp, c, ctl, "return QA.panels('imd');")
-    assert "The standard’s: 13th, to ±750 Hz" in got["SMPTE"] and "The standard’s: 16th, to ±750 Hz" in off
+    assert "Audio Precision’s: 13th, to ±750 Hz" in got["SMPTE"] and "Audio Precision’s: 16th, to ±750 Hz" in off
+    # RP 120-2005's own reach, the pairs to 400 Hz, offered beside it for SMPTE alone
+    assert "RP 120’s: 7th, to ±400 Hz" in got["SMPTE"] and "RP 120’s: 9th, to ±400 Hz" in off and "The standard’s" not in got["SMPTE"]
+    assert not any("RP 120’s" in got[k] for k in ("DIN", "CCIF", "Custom"))
     # from the low tone as played: 50 Hz on a 131k block at 48 kHz is 50.17 Hz, and 14 x 50.17 Hz is past 750 Hz
     c.set(imd={"std": "SMPTE", "lowTone": "Off the mains", "fft": 131072}, noise={"mains": 60})
     off131 = run(tmp, c, ctl, "return QA.rate() + ' ' + QA.panels('imd');")
-    assert off131.startswith("48000 ") and "The standard’s: 15th, to ±750 Hz" in off131
+    assert off131.startswith("48000 ") and "Audio Precision’s: 15th, to ±750 Hz" in off131 and "RP 120’s: 8th, to ±400 Hz" in off131
     assert "The standard’s: 3rd" in got["DIN"] and "The standard’s: 3rd" in got["CCIF"] and "The standard’s: 5th" in got["Custom"]
 
 
@@ -3317,6 +3363,25 @@ def test_the_thdn_tile_names_a_notch_widened_past_the_one_stated(app):
     assert "notch ±" not in t[0] and "notch ±86.4 Hz" in t[1]
 
 
+def test_the_octave_notch_is_not_said_as_a_widened_one(app):
+    """Audit tones-05-b16-1: with THD+N notch One octave every run's tile foot said 'notch ±293 Hz' and the readings
+    'THD+N notch, either side 293.0 Hz', though the octave reaches 293 Hz below a 1 kHz tone and 414 Hz above, and the
+    setting chose it. Neither says a notch under the octave."""
+    from app import readings as RD
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.set(analyzer={"settle": 0.1}, thd={"fft": 32768, "xtalk": "Off", "notch": "One octave (AES17-2015)"})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    res = thd["results"]
+    assert res["channels"]["L"]["notchHz"] > res["notchNominalHz"] * 1.001          # the octave's lower side, past ±10 Hz
+    assert not [r for r in RD.readings_rows("thd", res, None) if "notch" in r[0].lower()]
+    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    assert "notch ±" not in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t))
+
+
 # -- how far THD counts: the engine's own count, in every hint, tile and table ----------------------------------------------
 def _hints(html_):
     """Panels HTML -> {row label: (hint text, its class)}."""
@@ -3616,6 +3681,30 @@ def test_the_normalised_views_cursor_names_a_harmonic_left_out_for_hum(app):
     assert "L H2 -53.0, H3 -66.0" in h[1] and "left out" not in h[1], h
 
 
+def test_the_cursor_says_hum_seen_beside_a_harmonic_and_hum_that_can_move_a_counted_one(app):
+    """sweeps-f06-b18-1, -2: a harmonic left out for hum seen only on the multiples beside it (no floor) said 'hum on the
+    mains' as though read on its own; one counted though the floor read hum under it, near enough to move it, said
+    nothing. The cursor says 'beside' for the first, and how much the hum can move the second."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(tvf={"start": 20.0, "stop": 100.0, "pts": "3", "floor": "Off", "settle": None, "show": "THD, normalised"})
+    c.run("tvf", wait=True)
+    got = c.results("tvf")
+    st = got["results"]["steps"]
+    for ch in "LR":
+        for k in (0, 1):
+            for key in ("hMains", "hMainsBeside", "hMainsMoved", "hMainsMovedDb", "thdNormSweep"):
+                st[k][ch].pop(key, None)
+        st[0][ch].update(thd=-52.8, thdNorm=-53.0, hMains=[3], hMainsBeside=[3])
+        st[1][ch].update(thd=-54.0, thdNorm=-54.0, hMainsMoved=[2], hMainsMovedDb=1.55)
+    t = run(tmp, c, ctl, "QA.S.results.tvf = " + json.dumps(got) + "; QA.S.server.view.page = 'tvf';"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('tvf');"
+            " var M = QA.graph.model(); return " + json.dumps([s["f"] for s in st[:2]]) + ".map(function (hz) { return M.cursor(M.x.map(hz)).parts"
+            ".map(function (p) { return p.t; }).join(' | ').replace(/\\u2212/g, '-'); });")
+    assert "H3 left out: hum on the mains beside" in t[0], t
+    assert "H2 counted, hum under it can move it by up to 1.55 dB" in t[1] and "left out" not in t[1], t
+
+
 def test_the_generator_s_tiles_for_a_burst_and_for_noise_are_dashes_that_say_why(app):
     """time2-17, time2-18: a burst through a cable showed THD+N '199.55 %' and SNR '-6.0 dB'; noise had its Level tile
     name 'the strongest line'. The readings against a tone are dashes with the reason, and noise names no line."""
@@ -3767,6 +3856,70 @@ def test_the_top_bar_says_less_rather_than_cutting_a_word(app):
     assert "QA.barFit($('bar'))" in (JS / "main.js").read_text(encoding="utf-8")
 
 
+def test_the_project_name_gives_way_in_the_top_bar_before_the_analyzer_chip_and_the_output_light(app):
+    """freeze-n1-again: at 1280 wide, live, with a long project name, the analyzer chip read '● Dem' and the output light
+    'Output on · St…': barFit counted the typed name as cut (it may be shortened; its title holds it), so the name forced
+    both steps on even at 1440, and with no step after them both chips kept shrinking. Now the name alone gives way
+    first, to a floor; the steps go on while the bar runs past its edge; the name is never counted as cut."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ans = run(tmp, c, ctl, """
+      // a bar whose project name is cut (a long name, shortened) and which runs past its edge until the class named is on
+      function fake(fitsWith) {
+        var cls = {}, floor = {};
+        var b = { clientWidth: 100, scrollWidth: 352 };
+        var name = { offsetWidth: 136, style: { setProperty: function (k, v) { floor[k] = v; } }, querySelector: function () { return b; } };
+        var ana = { clientWidth: 74, scrollWidth: 74 };
+        return { cls: cls, floor: floor, clientWidth: 1200, get scrollWidth() { return !fitsWith || cls[fitsWith] ? 1200 : 1260; },
+          classList: { add: function (c) { cls[c] = 1; }, remove: function (c) { delete cls[c]; } },
+          querySelector: function (s) { return s === '.chip.proj' ? name : null; },
+          querySelectorAll: function (s) { return s.indexOf(':not(.proj)') >= 0 ? [ana] : [ana, b]; } };
+      }
+      var fits = fake(null), three = fake('fit-3'), four = fake('fit-4');
+      var short = fake(null); short.querySelector('.chip.proj').querySelector('b').scrollWidth = 60;
+      return { fits: QA.barFit(fits), floor: fits.floor, three: QA.barFit(three), four: QA.barFit(four),
+               short: (QA.barFit(short), short.floor), bar: QA.pages.bar() };""")
+    assert ans["fits"] == []                                      # the name shortened is not the bar cut
+    assert ans["floor"] == {"--name-floor": "160px"}               # it gives way to 160 px before anything else is dropped
+    assert ans["short"] == {"--name-floor": "96px"}                # a short name: no floor wider than the name itself
+    assert ans["three"] == ["fit-1", "fit-2", "fit-3"]
+    assert ans["four"] == ["fit-1", "fit-2", "fit-3", "fit-4"]
+    assert '<button type="button" class="chip proj" data-act="nav" data-page="session" title="The open project: ' in ans["bar"]
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    wide = css[css.find("@media (min-width: 1280px)"):]
+    wide = wide[:wide.find("\n}\n")]
+    assert ".bar > .chip { min-width: 44px; overflow: hidden; }" in wide             # the analyzer chip doesn't shrink...
+    assert ".bar > .chip.proj { flex-shrink: 60; min-width: var(--name-floor, 44px); }" in wide   # ...the name does
+    assert ".bar > .bar-run { flex: 0 0 auto; min-width: 0; }" in wide and ".bar-run > .pill.on { flex: 0 0 auto; min-width: 128px; }" in wide
+    assert ".bar.fit-3 > .chip.proj { min-width: 44px; }" in wide
+    assert ".bar.fit-4 > .chip { flex-shrink: 60; }" in wide and "fit-4 > .bar-run" not in wide     # the output light stays whole
+
+
+def test_the_readability_check_sees_a_chip_whose_words_are_pushed_past_its_edge(app):
+    """freeze-n1-again: QA.unreadable looked only at elements with text of their own, so the analyzer chip (a dot, a
+    name, a line, each its own element) cut to '● Dem' passed. A clipping box with no text of its own is cut when a child's
+    words run past its edge, with no ellipsis to show it, so no title excuses it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ans = run(tmp, c, ctl, """
+      function node(t, x0, x1, kids, title) {
+        var n = { childNodes: t ? [{ nodeType: 3, textContent: t }] : kids.map(function () { return { nodeType: 1 }; }), textContent: t || kids.map(function (k) { return k.textContent; }).join(''),
+          firstChild: 1, clientLeft: 1, clientWidth: x1 - x0 - 2, scrollWidth: x1 - x0 - 2, parentElement: null,
+          getBoundingClientRect: function () { return { left: x0, right: x1, width: x1 - x0, height: 30 }; },
+          getAttribute: function (a) { return a === 'title' ? title || null : null; },
+          querySelectorAll: function () { var out = []; (kids || []).forEach(function (k) { out.push(k); }); return out; } };
+        (kids || []).forEach(function (k) { k.parentElement = n; });
+        return n;
+      }
+      var dot = node('', 13, 21, []), name = node('Demo', 29, 63);
+      var chip = node('', 0, 58, [dot, name], 'The analyzer this window uses (Demo · simulated QA403 · 48 kHz)'); chip.scrollWidth = 74;
+      var whole = node('', 0, 80, [node('QA403', 29, 70)]); whole.scrollWidth = 80;
+      window.getComputedStyle = function (e) { return e === chip || e === whole ? { overflowX: 'hidden', whiteSpace: 'nowrap', textOverflow: 'clip' } : { overflowX: 'visible', whiteSpace: 'normal', textOverflow: 'clip' }; };
+      document.querySelectorAll = function (s) { return s === 'body *' ? [chip, dot, name, whole] : []; };
+      return QA.unreadable();""")
+    assert ans == ["cut off: “Demo”"]
+
+
 def test_the_graph_s_legend_row_is_as_tall_with_its_buttons_as_without(app):
     """freeze-n2: the graph moved up 2 px when live stopped: the legend row's line held Record (a .small-btn, 28 px) while
     live ran and only legends (26 px) after. A legend in that row now takes 28 px with its margin, so each line is the
@@ -3783,3 +3936,43 @@ def test_the_graph_s_legend_row_is_as_tall_with_its_buttons_as_without(app):
     margin = re.search(r"\.graph-tools \.legend \{ margin: (\d+)px 0; \}", css)
     assert margin, "the legend row's legends have no margin making up the buttons' height"
     assert px(".legend", "height") + 2 * float(margin.group(1)) == px(".small-btn", "height")
+
+
+def test_crosstalk_and_cmrr_footnotes_name_the_kind_of_bound_the_rows_show(app):
+    """gate-b6-n4: CMRR's Lowest footnote said '>: a bound, the floor there with the threshold on it' beside a row
+    'a bound: the hum there', and Crosstalk's At 1 kHz and top-end footnotes said '<: too small to tell from the noise
+    there' where the bound came from a hummed tone. Each footnote now names the kinds of bound its rows show, and no
+    bound where they show none."""
+    import html as H
+    c, ctl, tmp = app
+    c.new_project("Hum feet")
+
+    def foot(t, label):
+        f = re.search(r'<div class="tfoot">(.*?)</div>', _tile(t, label), re.S)
+        return re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", " ", f.group(1))).replace("−", "-")) if f else ""
+    d = {"f": [950.0, 1000.0, 10000, 20000], "db": [-120.0, None, -110.0, None], "floor": [-140] * 4, "bound": [-131.0, -100.4, -131.0, -101.0],
+         "driven": [0] * 4, "at10k": None, "at20k": None, "hum": [1000.0, 20000], "mainsOther": [],
+         "at1k": {"hz": 1000, "db": None, "floor": -100.4, "bound": True, "mixed": True, "hum": True},
+         "worst": {"hz": 10000, "db": -110.0, "bound": False}, "counted": 2, "boundMax": -100.4, "floorBest": -140}
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": d}, "level": -10}) + " }; return QA.tiles('xtalk');")
+    one, top = foot(t, "At 1 kHz"), foot(t, "At 20 kHz")
+    assert "hum" in one and "too small to tell" not in one, one
+    assert "hum" in top and "too small to tell" not in top, top
+    assert "a bound: the hum at a tone beside it" in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _tile(t, "At 20 kHz")))
+    q = dict(d, hum=[], at1k={"hz": 1000, "db": None, "floor": -130.6, "bound": True, "mixed": False})
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": q}, "level": -10}) + " }; return QA.tiles('xtalk');")
+    one = foot(t, "At 1 kHz")
+    assert "too small to tell from the noise there" in one and "hum" in one, one          # both kinds, each named
+    ch = {"worst": {"db": 62.3, "hz": 1000.0, "bound": True}, "floorWorst": 121.0, "counted": 2,
+          "at50": None, "at60": None, "at1k": None, "at10k": None, "at20k": None}
+    cm = {"channelsPlayed": "L", "graph": {"L": {"hum": [1000.0], "mainsOther": []}, "R": None}, "channels": {"L": ch, "R": None}}
+    t = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');")
+    low = foot(t, "Lowest")
+    assert "a bound: the hum there" in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _tile(t, "Lowest"))), t
+    assert "hum" in low and "threshold" not in low and "scatter" not in low, low
+    cm["graph"]["L"]["hum"] = []
+    low = foot(run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');"), "Lowest")
+    assert "the floor there with the threshold on it" in low and "hum" not in low, low
+    cm["channels"]["L"] = dict(ch, worst={"db": 62.3, "hz": 1000.0, "bound": False})
+    low = foot(run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');"), "Lowest")
+    assert ">" not in low, low                                                             # a figure: no bound to explain

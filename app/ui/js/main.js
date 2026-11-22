@@ -68,11 +68,20 @@
   QA.unreadable = () => {
     const out = [], txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
     const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const ownText = (el) => Array.prototype.some.call(el.childNodes, (n) => n.nodeType === 3 && n.textContent.trim());
     document.querySelectorAll('body *').forEach((el) => {
-      if (!el.firstChild || !shown(el) || !Array.prototype.some.call(el.childNodes, (n) => n.nodeType === 3 && n.textContent.trim())) return;
+      if (!el.firstChild || !shown(el)) return;
       const cs = getComputedStyle(el);
       const clips = cs.textOverflow === 'ellipsis' || ((cs.overflowX === 'hidden' || cs.overflowX === 'clip') && cs.whiteSpace === 'nowrap');
       if (!clips || el.scrollWidth <= el.clientWidth + 1) return;
+      if (!ownText(el)) {
+        // a box whose words are all in its children (a chip: a dot, a name, a line): those it hides past its edge are cut
+        // with no ellipsis to show it, so no title excuses them
+        const R = el.getBoundingClientRect(), lo = R.left + el.clientLeft, hi = lo + el.clientWidth;
+        const hid = Array.prototype.find.call(el.querySelectorAll('*'), (k) => { if (!ownText(k) || !shown(k)) return false; const r = k.getBoundingClientRect(); return r.right > hi + 1 || r.left < lo - 1; });
+        if (hid) out.push('cut off: “' + txt(hid).slice(0, 60) + '”');
+        return;
+      }
       const title = el.getAttribute('title') || (el.parentElement && el.parentElement.getAttribute('title')) || '';
       if (title.indexOf(txt(el).slice(0, 20)) < 0) out.push('cut off: “' + txt(el).slice(0, 60) + '”');
     });

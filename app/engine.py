@@ -1251,6 +1251,26 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
             elif odd_n:
                 out.append({"level": "warn", "text": f"{which(odd_n, 'third')} the band's top, {W.hz(reach)}: THD counts it there, THD+N leaves it out, "
                                                      "so THD+N there shows even-order distortion only."})
+    # steps whose tone spread within the block (a gap, a change of tone part way, drift, wow) so far that THD, THD+N or SNR read
+    # nothing: named, as a single run's check names it (the step said nothing, and a sweep's curve just had a gap)
+    def spread_blank(st, c):
+        x = st.get(c)
+        return bool(x and x.get("spreadHz") and (x.get("spreadOver") or x.get("spreadCrowded")))
+    blank = [st for st in steps if any(spread_blank(st, c) for c in played)]
+    if blank:
+        gone = sorted({k for st in blank for c in played if spread_blank(st, c)
+                       for k, name in (("thd", "THD"), ("thdn", "THD+N"), ("snr", "SNR")) if st[c].get(k) is None},
+                      key=["thd", "thdn", "snr"].index)
+        names = [{"thd": "THD", "thdn": "THD+N", "snr": "SNR"}[k] for k in gone] or ["THD", "THD+N", "SNR"]
+        what = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
+        if level_sweep:
+            lv = [st["dbv"] for st in blank if st.get("dbv") is not None]
+            where = f"at {', '.join(W.fixed(x, 1) for x in lv[:4])}{' …' if len(lv) > 4 else ''} dBV" if lv else ""
+        else:
+            fs_ = [st["f"] for st in blank]
+            where = f"at {W.hz(fs_[0])}" if len(fs_) == 1 else f"at {', '.join(W.hz(f) for f in fs_[:4])}{' …' if len(fs_) > 4 else ''}"
+        out.append({"level": "warn", "text": f"{_steps(len(blank))} {where}: the tone spread within the block (a gap, a change of "
+                                             f"tone part way, drift or wow), so far that {what} read nothing there."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     def unread(st, c):
         return st.get(c) and (st[c].get("harmonicsUnread") or (
@@ -1624,8 +1644,14 @@ def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: 
                                               f"stayed within {why} can't be told. Take it again on a higher input range."}]
         return []
     volts, load = 10 ** (top / 20), load_ohms(s)
-    return [{"level": "bad", "text": f"The output reached {volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
-                                     + f"{span}: more than {why}. Let the part cool, and lower the level or fit a part rated for it."}]
+    # a block that clipped the input (a stepped sweep's, where it read past the limit already, isn't played again on a
+    # higher range) reads less than the output was: the figure is a least
+    clipped = results.get("overloaded") is True or any(isinstance(st, dict) and st.get("overloaded") is True
+                                                       for st in (results.get("steps") or []))
+    least = "at least " if clipped else ""
+    return [{"level": "bad", "text": f"The output reached {least}{volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
+                                     + f"{span}: more than {why}" + (" (a block clipped the input, so it reads low)" if clipped else "")
+                                     + ". Let the part cool, and lower the level or fit a part rated for it."}]
 
 
 def _range_for(qa, setting, expected_dbv: float) -> int:
@@ -2327,7 +2353,11 @@ import hashlib as _hashlib  # noqa: E402  the resampled blocks' cache, beside th
 import threading as _threading  # noqa: E402
 from collections import OrderedDict as _OrderedDict  # noqa: E402
 
-RESAMPLE_CACHE_BYTES = 64 << 20    # the resampled blocks kept: live re-reads every block of its average on each update
+# the resampled blocks kept: live re-reads every block of its average on each update, in the same order, so the cache
+# holds both channels of the most a measurement may hold (MAX_FRAMES, as float64) and a quarter more, 160 MB. At 64 MB
+# it thrashed past 64 x 64k or 32 x 128k: each block evicted before it was read again, and every update resampled
+# every block (50 s an update for a 1.37 s block)
+RESAMPLE_CACHE_BYTES = 2 * MAX_FRAMES * 8 * 5 // 4
 _resample_cache: "_OrderedDict[tuple, tuple]" = _OrderedDict()
 _resample_cache_lock = _threading.Lock()
 _resample_cache_size = [0]
@@ -2765,10 +2795,14 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     leaky = win in LEAKY_FOR_NOISE or (window_between and win in LEAKY_BETWEEN)
     # A tone between bins read by Window, found as the strongest peak (or typed): the fundamental handed on is the bin's
     # centre (or a parabola's guess), a fraction of a bin off, and the harmonics' frequencies, the spurs' exclusions and
-    # the phases with it (1001.953 Hz for a 1003.7 Hz tone at 8k). The leakage model refines the offset: the channel that
-    # carries the tone is read first and its refined frequency is the one used from there on. The analyzer's own tone
-    # (Round to the FFT Off) is where it was played.
-    refine_f0 = bool(window_between and f0 and not (g["fund"] == "Generator" and meta.get("f")))
+    # the phases with it (1001.953 Hz for a 1003.7 Hz tone at 8k). The window's shape over the tone's top bins reads
+    # the offset (measure.analyse_tone_spectrum's fund_hz): the channel that carries the tone is read first and its
+    # refined frequency is the one used from there on. The analyzer's own tone (Round to the FFT Off) is where it was
+    # played.
+    # Only a tone that stood clear is refined: a typed fundamental with none near it (typed_missing), or no signal found,
+    # has nothing to refine, and the offset read from the noise there moved a typed 1000 Hz to 996.26 Hz.
+    refine_f0 = bool(window_between and f0 and not (g["fund"] == "Generator" and meta.get("f"))
+                     and not typed_missing and not no_signal)
     k_f0 = int(round(float(f0 or 0.0) / sps["L"].bin_hz))
     order = sorted("LR", key=lambda c: -float(sps[c].amp[max(k_f0 - 2, 0):k_f0 + 3].max())) if refine_f0 else list("LR")
     for c in order:
@@ -2858,6 +2892,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "spreadHz": num(r.spread_hz, 3),                # the tone wandered within the block over ±this (None: within the lobe)
                     "spreadOver": bool(rn.spread_over),             # leakageOver because a spread tone's skirt stood over the noise past the notch's furthest reach
                     "spreadCrowded": bool(r.spread_crowded),        # harmonicsUnread because that spread's harmonics reach halfway to each other
+                    "spreadByHarmonics": bool(r.spread_harmonics),  # the spread told by the harmonics, the fundamental within its lobe
                     "thdTop": thd_top,                              # THD counts H2 to this (0: none)
                     "thdAboveListed": thd_above,                    # dBc: what THD counted above H20 together (None: none clear, or none counted)
                     "noiseWindow": "Hann" if leaky else g["win"],
@@ -3032,10 +3067,17 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                 and (chans[c].get("thdn") is not None or chans[c].get("snr") is not None)]
         notch_too = (f" THD+N's notch was widened to ±{max(wide):.3g} Hz with it: anything within it isn't in THD+N or SNR."
                      if wide else "")
-        checks.append({"level": "warn", "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): it spreads over "
-                                                f"±{max(spread):.3g} Hz, wider than {win_name}'s main lobe, so the fundamental and each "
-                                                f"harmonic were summed over that width (h times it for the h-th).{notch_too} A smaller "
-                                                "FFT keeps it within the lobe."})
+        if all(chans[c].get("spreadByHarmonics") for c in "LR" if chans[c].get("spreadHz")):
+            # the fundamental within its lobe, its harmonics, spread h times as far, past theirs (at a small FFT)
+            checks.append({"level": "warn", "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): the "
+                                                    f"fundamental stays within {win_name}'s main lobe, but its harmonics, each spread h times as "
+                                                    "far, reach past theirs, so each was summed past its lobe and its skirt counted as distortion, "
+                                                    f"not noise.{notch_too} A smaller FFT keeps them within their lobes."})
+        else:
+            checks.append({"level": "warn", "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): it spreads over "
+                                                    f"±{max(spread):.3g} Hz, wider than {win_name}'s main lobe, so the fundamental and each "
+                                                    f"harmonic were summed over that width (h times it for the h-th).{notch_too} A smaller "
+                                                    "FFT keeps it within the lobe."})
     unread = [c for c in "LR" if chans[c].get("harmonicsUnread") and not chans[c].get("spreadCrowded")]
     spread_unread = [c for c in "LR" if chans[c].get("spreadCrowded")]
     if spread_unread:
@@ -3765,7 +3807,9 @@ def other_mains_check(chans: dict, seen: dict, nominal: float, f0: Optional[floa
         if chans[c].get("made"):
             chans[c]["made"] = thdn_made_of(sp_, rn_, f0, nominal, lo, hi, wt, other=mo)
     mo = next(v for v in at.values() if v is not None)
-    return [{"level": "warn", "text": f"A line stands at {mo:.2f} Hz and none near {nominal:g} Hz: the mains here reads {other:g} Hz, where the "
+    # marked "about": "mains": a signal of several lines (the generator's FM, AM, two tones, a burst) has lines of its
+    # own where mains would stand, so the generator leaves it out there (gen.one_tone_only)
+    return [{"level": "warn", "about": "mains", "text": f"A line stands at {mo:.2f} Hz and none near {nominal:g} Hz: the mains here reads {other:g} Hz, where the "
                                       f"project says {nominal:g}. Set Mains to {other:g} Hz (under Hum) so its multiples are read as hum; until then "
                                       "THD+N's hum is given with its noise."}]
 
@@ -6264,7 +6308,9 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                              input_range="auto" if rng == "Auto" else int(rng), gain_guess_db=gain, dwell_s=float(g["dwell"]),
                              settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1],
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx),
-                             prove=prove_of(s, PROBE_HZ if drive is not None else None))
+                             prove=prove_of(s, PROBE_HZ if drive is not None else None),
+                             careful=g.get("approach") == "Careful",
+                             hold_offered=drive is not None and g.get("emph") != "RIAA inv")
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)
@@ -6497,6 +6543,10 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD and SNR read nothing (THD+N too where H2 overlaps the tone)
+                      # the tone spread within the step's block (a gap, a change of tone part way, drift, wow): summed wider, and
+                      # where its skirt stood past any notch or its harmonics reach halfway to each other, read nothing
+                      "spreadHz": num(r.spread_hz, 3), "spreadOver": bool(r.spread_over or r_all.spread_over),
+                      "spreadCrowded": bool(r.spread_crowded),
                       "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
@@ -6555,7 +6605,20 @@ def _overload_left_out(steps: List[dict]) -> List[dict]:
                                       "what it reads is the analyzer's input clipping, not the device. The table keeps it."}]
 
 
-HUM_MATTERS_DB = 10.0         # hum seen this far under a harmonic's reading, or less, is enough to move it (0.4 dB at 10 dB)
+# Hum and a harmonic in the same bins add as amplitudes, not powers: hum m dB under the harmonic's reading can move it by
+# anything from +20 log(1 + 10^(-m/20)) to 20 log(1 - 10^(-m/20)) dB, by their phases (+2.4 to -3.3 dB at 10 dB under,
+# +0.83 to -0.92 at 20, +0.48 to -0.51 at 25). Hum this close or closer leaves the harmonic out (leaving out a harmonic the
+# device does make errs by more than that); hum read under that but within HUM_MOVES_DB is counted, and a check says by
+# how much it can have moved the reading.
+HUM_MATTERS_DB = 10.0
+HUM_MOVES_DB = 25.0
+
+
+def hum_moves_db(margin_db: float) -> float:
+    """The most a hum line margin_db under a harmonic, in the same bins, can move the harmonic's reading, dB (the fall,
+    the larger of the two ways)."""
+    a = 10 ** (-margin_db / 20)
+    return float("inf") if a >= 1 else -20 * math.log10(1 - a)
 
 
 def _hum_line_dbv(sp: M.Spectrum, mains: float, n: int, f0: Optional[float] = None) -> Optional[float]:
@@ -6597,8 +6660,11 @@ def harmonics_on_mains(steps: List[dict], fs: int, mains: float, win: str, fft: 
     should be and read over its window's lobe, so a hum line within 2 + 2 lobes of bins is read with it (H3, H6 and H9 of
     a 20.5 Hz tone read 60, 120 and 180 Hz of hum as -59 dB of THD on an amplifier whose own was -104). Hum is seen at a
     multiple where the generator-off floor block for the step's range shows a clear line there, or, without one, where the
-    nearest multiples no harmonic falls on show one in the step's own spectrum; and it counts where it is no more than
-    HUM_MATTERS_DB under the harmonic as read. Elsewhere the harmonic is the device's and is counted: leaving out every
+    nearest multiples no harmonic falls on show one in the step's own spectrum (then also listed as st[c]["hMainsBeside"]:
+    seen beside the multiple, not read on it); and it counts where it is no more than HUM_MATTERS_DB under the harmonic as
+    read. Hum the floor block reads at the multiple under that, but within HUM_MOVES_DB, is counted with the harmonic and
+    can move it (they add as amplitudes): st[c]["hMainsMoved"] lists those harmonics and st[c]["hMainsMovedDb"] the most
+    it can have moved any of them. Elsewhere the harmonic is the device's and is counted: leaving out every
     harmonic near a multiple dropped H2 or H3 from a hum-free device's normalised THD at 32 and 63 Hz (-66.0 dB for
     -52.8). Without the recording (raw) no hum can be seen and none is left out."""
     if not mains or raw is None:
@@ -6621,7 +6687,7 @@ def harmonics_on_mains(steps: List[dict], fs: int, mains: float, win: str, fft: 
             x = st.get(c)
             if not x:
                 continue
-            hit, open_ = [], []
+            hit, open_, moved, most = [], [], [], 0.0
             for h, v in x.get("hAll") or []:
                 if v is None or not math.isfinite(v):
                     continue
@@ -6643,10 +6709,18 @@ def harmonics_on_mains(steps: List[dict], fs: int, mains: float, win: str, fft: 
                     hit.append(h)
                 elif fk is None:
                     open_.append(h)                    # counted, though with no floor block hum there can't be ruled out
+                elif hum is not None and fund is not None and hum >= v + fund - HUM_MOVES_DB:
+                    moved.append(h)                    # counted, though the hum read there can move it
+                    most = max(most, hum_moves_db(v + fund - hum))
             if hit:
                 x["hMains"] = hit
+                if fk is None:
+                    x["hMainsBeside"] = hit            # seen on the multiples beside, not read on the harmonic's own
             if open_:
                 x["hMainsCounted"] = open_
+            if moved:
+                x["hMainsMoved"] = moved
+                x["hMainsMovedDb"] = num(most, 2)
 
 
 def h2_past_band(st: dict, fs: int, top: float, win: str, fft: int) -> bool:
@@ -6683,11 +6757,27 @@ def harmonic_hum_checks(steps: List[dict], played: str) -> List[dict]:
     floor to tell, those whose harmonics on a multiple are counted though hum there can't be ruled out (hMainsCounted)."""
     out = []
     on = [st for st in steps if any((st.get(c) or {}).get("hMains") for c in played)]
-    if on:
-        first = any((steps[0].get(c) or {}).get("hMains") for c in played)
-        out.append({"level": "warn", "text": f"Hum was read where the tone's harmonics fall on the mains' multiples ({_on_mains_words(steps, played, 'hMains')}): "
-                                             "THD there reads it as distortion, so the normalised THD (each step's and the worst)"
-                                             + (" and THD at the first step leave" if first else " leaves") + " those harmonics out; the table keeps THD as measured."})
+    # with no floor block for its range, a step's hum is seen on the multiples beside its harmonics', not read on them
+    beside = [st for st in on if any((st.get(c) or {}).get("hMainsBeside") for c in played)]
+    read = [st for st in on if not any(st is b for b in beside)]
+
+    def left(group):
+        first = any(st is steps[0] for st in group)
+        return ("so the normalised THD (each step's and the worst)" + (" and THD at the first step leave" if first else " leaves")
+                + " those harmonics out; the table keeps THD as measured.")
+    if read:
+        out.append({"level": "warn", "text": f"Hum was read where the tone's harmonics fall on the mains' multiples ({_on_mains_words(read, played, 'hMains')}): "
+                                             "THD there reads it as distortion, " + left(read)})
+    if beside:
+        out.append({"level": "warn", "text": f"Hum was seen on the mains' multiples beside those where the tone's harmonics fall ({_on_mains_words(beside, played, 'hMains')}), "
+                                             "with no noise-floor trace to read it on theirs: any hum there would read as distortion, " + left(beside)
+                                             + " With Noise-floor trace On the generator-off floor shows whether there is hum on them."})
+    moved = [st for st in steps if any((st.get(c) or {}).get("hMainsMoved") for c in played)]
+    if moved:
+        most = max((st.get(c) or {}).get("hMainsMovedDb") or 0.0 for st in moved for c in played)
+        out.append({"level": "warn", "text": f"The noise-floor trace read hum under the tone's harmonics where they fall on the mains' multiples ({_on_mains_words(moved, played, 'hMainsMoved')}): "
+                                             f"they are counted, but hum in a harmonic's own bins adds to it by phase, and can have moved those readings, "
+                                             f"and THD and the normalised THD with them, by up to {W.sig(most)} dB."})
     unsure = [st for st in steps if any((st.get(c) or {}).get("hMainsCounted") for c in played)]
     if unsure:
         out.append({"level": "warn", "text": f"The tone's harmonics fall on the mains' multiples ({_on_mains_words(steps, played, 'hMainsCounted')}) and, "

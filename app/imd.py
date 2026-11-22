@@ -1,8 +1,10 @@
 """Intermodulation distortion: two tones at once, and the products a nonlinear device makes between them, which a
 single tone's harmonics can miss (they fall where nothing else does, often inside the band).
 
-  SMPTE (RP120)  60 Hz + 7 kHz, 4:1    the sidebands 7 kHz ± n x 60 Hz out to about ±750 Hz (n = 1..12, orders 2-13;
-                                       n = 1..14 or 15 with a 50 Hz low tone, as it plays on the bins), against the 7 kHz tone
+  SMPTE (RP120)  60 Hz + 7 kHz, 4:1    the sidebands 7 kHz ± n x 60 Hz out to about ±750 Hz, as Audio Precision's SMPTE
+                                       reads them (n = 1..12, orders 2-13; n = 1..14 or 15 with a 50 Hz low tone, as it
+                                       plays on the bins), against the 7 kHz tone; imd.maxOrder "RP 120 (to 400 Hz)" reads
+                                       the pairs to 400 Hz that RP 120-2005 gives its meter (orders 2-7 at 60 Hz)
   DIN (45403)    250 Hz + 8 kHz, 4:1   the same, around 8 kHz, its first two sideband pairs (d2 and d3)
   CCIF (ITU-R)   19 + 20 kHz, 1:1      d2 at 1 kHz (f2 - f1) and d3 at 18 and 21 kHz (2f1 - f2, 2f2 - f1), against both
                                        tones' RMS sum
@@ -575,6 +577,20 @@ def not_given_words(code: Optional[str]) -> Optional[str]:
     """Why a Multitone step's TD+N isn't given (its imdNotGiven), in words; None where it is given or below the noise.
     The window's tiles say it the same way (tiles.js notGiven)."""
     return NOT_GIVEN.get(code, "not given") if code else None
+
+
+def npr_decimals(bins: Optional[int]) -> int:
+    """The decimals an NPR notch's figure is printed to: the notch's mean over `bins` bins of one rectangular block
+    lies within 1.96 x 4.34 / sqrt(bins) dB of its power 19 times in 20 (1.5 to 2.6 dB for the 11 to 31 bins of the 250
+    Hz notch at 48 kHz on 32k): 0.1 dB where that is under 1 dB (73 bins or more), else whole dB, and whole dB where the
+    bins aren't known. The tiles do the same (tiles.js nprDp)."""
+    return 1 if bins and 1.96 * 4.343 / math.sqrt(bins) < 1.0 else 0
+
+
+def npr_worst_decimals(ch: dict) -> int:
+    """The decimals of a channel's worst notch (the one its `npr` is): that notch's own (npr_decimals)."""
+    ns = [x for x in (ch or {}).get("notches") or [] if x.get("npr") is not None]
+    return npr_decimals(min(ns, key=lambda x: x["npr"]).get("bins")) if ns else 0
 
 
 def _reach(ln: dict, segs: List[dict], hz: float) -> dict:
@@ -1280,18 +1296,21 @@ def tones(std: str, fs: int, n: int, g: Optional[dict] = None) -> Tuple[float, f
     return signals.bin_centred(f1, fs, n), signals.bin_centred(f2, fs, n), ratio
 
 
-STD_MAX_ORDER_HZ = 750.0        # SMPTE as RP120's demodulator reads it: every sideband pair out to about 750 Hz (AP: 40-750 Hz)
+STD_MAX_ORDER_HZ = 750.0        # SMPTE as Audio Precision reads it: every sideband pair out to about 750 Hz (AP: 40-750 Hz)
+RP120_MAX_ORDER_HZ = 400.0      # SMPTE RP 120-2005 clause 3: a meter sensitive to modulating frequencies of about 10 to 400 Hz
+RP120_ORDERS = "RP 120 (to 400 Hz)"     # the imd.maxOrder choice that reads SMPTE's pairs to RP120_MAX_ORDER_HZ
 
 
-def standard_max_order(std: str, kind: str, f1: Optional[float] = None) -> int:
-    """The order count the chosen standard itself implies: SMPTE, every AM sideband pair to STD_MAX_ORDER_HZ (orders
-    2-13 at 60 Hz, as the demodulator reads them); DIN and IEC 60268-3, d2 + d3; CCIF and other difference tones, d3;
-    anything else, the four pairs (orders 2-5) the app read before."""
+def standard_max_order(std: str, kind: str, f1: Optional[float] = None, reach_hz: float = STD_MAX_ORDER_HZ) -> int:
+    """The order count the chosen standard itself implies: SMPTE, every AM sideband pair to reach_hz from the high tone
+    (STD_MAX_ORDER_HZ, as Audio Precision's SMPTE reads them: orders 2-13 at 60 Hz; RP120_MAX_ORDER_HZ, as RP 120-2005
+    gives its meter: orders 2-7); DIN and IEC 60268-3, d2 + d3; CCIF and other difference tones, d3; anything else,
+    the four pairs (orders 2-5) the app read before."""
     if kind == "Difference":
         return 3
     if std == "SMPTE":
         f = float(f1) if f1 else STANDARDS["SMPTE"][0]
-        return max(2, int(math.floor(STD_MAX_ORDER_HZ / f)) + 1)
+        return max(2, int(math.floor(reach_hz / f)) + 1)
     if std == "DIN":
         return 3
     return SIDEBANDS + 1
@@ -1300,8 +1319,8 @@ def standard_max_order(std: str, kind: str, f1: Optional[float] = None) -> int:
 def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None, f1: Optional[float] = None) -> dict:
     """How a two-tone recording is read: {kind, max_order, ref}. kind: "Sidebands" (a low tone modulating a high one:
     products at f2 +/- n f1, against f2) or "Difference" (two close tones: products at multiples of f2 - f1 and beside
-    the pair). max_order: the standard's own (standard_max_order: SMPTE 13, or 15 or 16 with a 50 Hz low tone as it plays on the bins; DIN and difference
-    tones 3; other sidebands 5) unless the settings say more or fewer. ref, for difference tones: "rms" (both tones, the root of their squares' sum), "both" (their voltages
+    the pair). max_order: the standard's own (standard_max_order: SMPTE 13, or 15 or 16 with a 50 Hz low tone as it plays on the bins, or with
+    RP120_ORDERS 7, or 8 or 9 at 50 Hz; DIN and difference tones 3; other sidebands 5) unless the settings say more or fewer. ref, for difference tones: "rms" (both tones, the root of their squares' sum), "both" (their voltages
     summed) or "one" tone. sum: "volts" (an order's products add as voltages, the orders as powers) or "power" (all as
     powers)."""
     g = g or {}
@@ -1311,6 +1330,8 @@ def spec(std: str, g: Optional[dict] = None, kind: Optional[str] = None, f1: Opt
     mo = g.get("maxOrder", "Standard")
     if mo in ("Standard", None):
         max_order = standard_max_order(std, kind, f1)
+    elif mo == RP120_ORDERS:        # RP 120's reach is SMPTE's alone: any other standard reads its own
+        max_order = standard_max_order(std, kind, f1, RP120_MAX_ORDER_HZ)
     elif isinstance(mo, str) and mo.startswith("4 pairs"):
         max_order = SIDEBANDS + 1
     else:
@@ -2771,8 +2792,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             return pct(None, ub)
         return pct(v) + (f" (< {W.pct_of_db(ub)} with what is under the noise)" if ub is not None and ub - v >= RANGE_DB else "")
     if std == "NPR" and single:
-        # a hum line filling the worst notch: its NPR is at least the figure
-        summary = "NPR " + " / ".join(("> " if chans[c].get("nprAtLeast") else "") + f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
+        # a hum line filling the worst notch: its NPR is at least the figure; to the decimals its bins allow
+        summary = "NPR " + " / ".join(("> " if chans[c].get("nprAtLeast") else "") + f"{chans[c]['npr']:.{npr_worst_decimals(chans[c])}f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
     else:
         summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(
             (single_of(chans[c]) if single else worst_of(chans[c])) for c in on)
