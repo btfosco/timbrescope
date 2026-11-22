@@ -1905,6 +1905,39 @@ def _mains_run(mains, hum=None, seed=1, **g):
     return I.analyse(I.acquire(E.Ctx(qa_with(hum=hum, seed=seed), s)), s)
 
 
+_HUM_50 = [(50.0, 1e-4), (100.0, 3e-4), (150.0, 3e-5), (250.0, 3.16e-5)]
+
+
+def test_a_mains_setting_the_recording_contradicts_is_said():
+    """imd2-6: Mains at 60 Hz on a bench whose hum is a 50 Hz family was applied with nothing said; Off the mains then
+    played 49.8 Hz, onto the real mains, and read the hum as 0.0316 % IMD. The family is looked for and the low tone
+    Off the mains names the mains it was chosen for."""
+    r = _mains_run(60.0, _HUM_50, std="SMPTE")
+    w = [c["text"] for c in r["checks"] if c["text"].startswith("Lines stand at 50 Hz multiples")]
+    assert len(w) == 1 and "where Mains says 60. Set Mains to 50 Hz (under Hum)" in w[0], r["checks"]
+    assert "50, 100" in w[0]
+    r = _mains_run(50.0, _HUM_50, std="SMPTE")
+    assert not [c for c in r["checks"] if c["text"].startswith("Lines stand at")], r["checks"]
+    r = _mains_run(60.0, _HUM_50, std="SMPTE", lowTone="Off the mains")
+    assert r["offMains"] == 60 and "(low tone 49.8 Hz, off the 60 Hz mains set under Hum)" in r["summary"]
+    assert _mains_run(60.0, std="SMPTE")["offMains"] is None
+
+
+def test_a_mains_setting_the_floor_blocks_contradict_is_said_in_a_sweep():
+    # the generator-off blocks hold no tones: the family stands clear there whatever the pair
+    sweep = dict(std="CCIF", mode="Sweep", step=10.0, fft=32768, floor="On")
+    sweep["from"], sweep["to"] = -30.0, -20.0
+    r = _mains_run(60.0, _HUM_50, **sweep)
+    assert any(c["text"].startswith("Lines stand at 50 Hz multiples") for c in r["checks"]), r["checks"]
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_clean_loopback_gets_no_mains_contradiction(seed):
+    for mains in (50.0, 60.0):
+        r = _mains_run(mains, seed=seed, std="SMPTE", fft=32768)
+        assert not [c for c in r["checks"] if c["text"].startswith("Lines stand at")], (mains, r["checks"])
+
+
 def test_ccif_s_d2_on_a_multiple_of_the_mains_is_said():
     """imd2-7: CCIF's d2 (1000.5 Hz) lies 0.67 bins from 20 x 50 Hz: a -110 dBV buzz line there read as d2 -101 dB with
     nothing said. It is a property of the pair and the mains, said with or without a line there."""
