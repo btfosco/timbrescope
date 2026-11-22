@@ -2870,6 +2870,31 @@ def test_the_crosstalk_cursor_gives_an_uncounted_tone_s_bound_and_reads_each_dir
     assert out[3] == "158.2 Hz | L→R -91.5 dB at 82.0 Hz | R→L -115.8 dB at 158.2 Hz", out
 
 
+
+def test_the_crosstalk_and_cmrr_cursors_print_a_near_floor_reading_in_whole_db_and_round_a_cmrr_bound_down(app):
+    """channels2-15-again, gate-b8-n4, channels-08-b8-1: a reading under 17 dB over its floor (dp 0) is whole dB on the
+    tiles, readings and report, but both graph cursors printed it to 0.1 dB ('L→R -136.4 dB', 'L 70.4 dB'); and the CMRR
+    cursor rounded an uncounted tone's bound to the nearest dB ('more than 111 dB' over a 110.6 dB bound) where the tile
+    says '>110'. Now each takes the tone's dp, and the bound is rounded down."""
+    c, ctl, tmp = app
+    f = [100.0, 1000.0]
+    d = dict(_xtalk_dir(f, [-136.38, -98.04], [-150.0, -150.0], [-140.0, -140.0]), dp=[0, 1])
+    out = _xtalk_cursor(tmp, c, ctl, {"directions": {"LR": d, "RL": d}, "method": "Stepped"}, [100, 1000])
+    assert out[0] == "100.0 Hz | L→R -136 dB | R→L -136 dB", out
+    assert out[1] == "1.000 kHz | L→R -98.0 dB | R→L -98.0 dB", out
+    g = {"cmrr": [70.37, None, 81.24], "floor": [58.0, 110.6, 60.0], "gainDiff": [0.0] * 3, "gainCm": [-70.4, None, -81.2], "dp": [0, None, 1],
+         "cmrrBalanced": [70.37, None, 81.24], "cmrrPlus": None, "cmrrMinus": None, "hum": [], "mainsOther": []}
+    cm = {"channelsPlayed": "L", "graph": {"f": [1000.0, 2000.0, 4000.0], "L": g, "R": None},
+          "channels": {"L": {"worst": {"db": 70.37, "hz": 1000.0, "bound": False, "dp": 0}, "floorWorst": 58.0, "counted": 2,
+                             "at60": None, "at50": None, "at20k": None, "at10k": None,
+                             "at1k": {"hz": 1000, "db": 70.37, "floor": None, "tones": [1000.0, 2000.0], "dp": 0}}, "R": None}}
+    cur = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; QA.S.server.view.page = 'cmrr';"
+              " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('cmrr');"
+              " var M = QA.graph.model(); return [1000, 2000, 4000].map(function (hz) { return M.cursor(M.x.map(hz)).parts.map(function (p) { return p.t; }).join(' | ').replace(/\u2212/g, '-'); });")
+    assert cur[0].startswith("1.000 kHz | L 70 dB ·"), cur
+    assert cur[1].startswith("2.000 kHz | L more than 110 dB ·"), cur
+    assert cur[2].startswith("4.000 kHz | L 81.2 dB ·"), cur
+
 def _fr_res(L, R):
     f = [100.0 * 1.25 ** k for k in range(36)]
     ch = lambda g, ph: {"f": f, "gain": [g(x) for x in f], "phase": [ph(x) for x in f], "gd": [0.0] * len(f), "pd": [0.0] * len(f), "coh": [1.0] * len(f)}

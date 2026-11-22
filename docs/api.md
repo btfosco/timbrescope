@@ -2336,7 +2336,7 @@ threshold on it, floor × (1 + need), never under the band's own reading (a `lon
 Tone by tone (Stepped) the threshold `need` is set so that noise alone counts a tone in at most 1 measurement in 1000 (`xtalk.TONE_FALSE`), every
 tone of both directions together, from the bins the floor is read from at that tone (the median of 16 each side of the lobe, fewer at the lowest
 bins): about 10 dB over the floor at the defaults (9.7 dB with 15 tones each way at 32 bins), up to 12 to 13 dB at the lowest few bins of a short
-FFT; a fixed 9 dB let noise through in 0.4 % of default runs and 2.4 % at FFT 8192, 6 an octave. The floor is one spectrum's median, which reads
+FFT; a fixed 9 dB let noise through in 0.3 % of default runs and 0.5 to 0.7 % at 6 an octave. The floor is one spectrum's median, which reads
 low as often as high, so tone by tone the bound is floor × (1 + need) × the floor's 99.9 % allowance (`exp(3.09 σ)`, σ the log-scatter of the
 median: about 4 dB at 32 bins, 5.6 dB at 16): a leak near the threshold stood over the narrower bound in up to 9 % of tones. `dp` gives, per tone,
 the decimal places a counted reading is printed to (`null` where uncounted): 0 where it stands under 17 dB over its floor (its own 95 % scatter is

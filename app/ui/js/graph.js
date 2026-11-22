@@ -1162,7 +1162,7 @@
       let i = 0;
       f.forEach((x, k) => { if (Math.abs(Math.log(x / fx)) < Math.abs(Math.log(f[i] / fx))) i = k; });
       const parts = [{ t: QA.hz(f[i]), head: true }];
-      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + (ok(g[c].cmrr[i]) ? m(g[c].cmrr[i], 1) + ' dB' : 'more than ' + m(g[c].floor[i], 0) + ' dB') + ' · gain ' + sg(g[c].gainDiff[i], 2) + ' dB across the legs', color: chColor(c) }); });
+      chans.forEach((c) => { if (chOn(c)) parts.push({ t: c + ' ' + (ok(g[c].cmrr[i]) ? m(g[c].cmrr[i], ok((g[c].dp || [])[i]) ? g[c].dp[i] : 1) + ' dB' : 'more than ' + m(Math.floor(g[c].floor[i] + 1e-9), 0) + ' dB') + ' · gain ' + sg(g[c].gainDiff[i], 2) + ' dB across the legs', color: chColor(c) }); });
       return { x: f[i], parts };
     };
     M.title = 'Common-mode rejection against frequency';
@@ -1373,7 +1373,7 @@
         const X = D[d], hz = X.f[i], b = ok((X.bound || [])[i]) ? X.bound[i] : null;
         const has = (k) => (X[k] || []).indexOf(hz) >= 0;
         const lt = (v) => '<\u2009' + m(Math.ceil(v - 1e-9), 0) + ' dB';
-        const v = ok(X.db[i]) ? m(X.db[i], 1) + ' dB'
+        const v = ok(X.db[i]) ? m(X.db[i], ok((X.dp || [])[i]) ? X.dp[i] : 1) + ' dB'   // to its own places, as the tiles (whole dB near the floor)
           : (has('unheard') || !ok((X.floor || [])[i])) && ok(X.late) ? 'not read: the response came too late for the gate'
           : has('unheard') || !ok((X.floor || [])[i]) ? 'not read: no tone on the driven input'
           : !ok(b) ? 'below the noise'                       // a result kept before bounds were given: no figure
