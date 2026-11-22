@@ -59,7 +59,9 @@ def test_a_device_that_never_gets_there_says_so():
 
 
 def test_across_frequency_gives_the_power_bandwidth():
-    raw, r, s = go(amp(), mode="Across frequency", start=100.0, stop=10000.0, pts="1")
+    # to 6 kHz: the clip's third harmonic stays under 20 kHz, where THD counts it (at 10 kHz, sampled at 48 kHz, every
+    # harmonic of a symmetric clip is past the Nyquist frequency: none is heard, and the search stops on compression)
+    raw, r, s = go(amp(), mode="Across frequency", start=100.0, stop=6000.0, pts="1")
     assert r["mode"] == "Across frequency" and len(r["points"]) >= 7
     assert all(p["L"]["reached"] for p in r["points"])
     vs = [p["L"]["volts"] for p in r["points"]]

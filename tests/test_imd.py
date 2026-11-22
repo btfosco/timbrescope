@@ -1487,15 +1487,18 @@ def test_where_imd_reaches_1pct_counts_the_steps_below_the_noise(seed):
 def test_where_imd_reaches_1pct_is_refined_by_halving():
     """CCIF on a push-pull kind of amplifier, the default 2 dB step: read on a chord across the knee it was 7.95 W
     against 8.51 W from a 0.1 dB-step sweep (7.5 % low). Refined by halving, it agrees; every extra step plays between
-    two levels the sweep played."""
+    two levels the sweep played. The amplifier is given 22 dB of gain: at the demo's 20 dB, with the products above
+    the Nyquist frequency filtered (not folded back), CCIF reaches 1 % just past the 0 dBV ceiling. A 0.1 dB-step
+    sweep reads 8.65 W (+18.4 dBV)."""
     from qa403.dut import demo_fake_kwargs
     kw, _ = demo_fake_kwargs("Push-pull amp")
+    kw["dut_gain_db"] = 22.0
     planned = [-30.0 + 2.0 * k for k in range(16)]
     r, raw = _swept(fake_kw=kw, session={"dut": "device", "device": "amp", "load": 8.0}, std="CCIF",
                     **{"from": -30.0, "to": 0.0, "step": 2.0})
     x = r["channels"]["L"]["levelAt1pct"]
     assert x["refined"] > 0 and raw.meta["refined"] == x["refined"] and x["between"] is None
-    assert x["dbv"] == pytest.approx(18.33, abs=0.1) and x["watts"] == pytest.approx(8.51, rel=0.025)
+    assert x["dbv"] == pytest.approx(18.4, abs=0.1) and x["watts"] == pytest.approx(8.65, rel=0.025)
     lv = [st["dbv"] for st in r["steps"]]
     assert lv == sorted(lv) and max(lv) <= max(planned) + 1e-9
     assert len(lv) == 16 + x["refined"] and all(min(planned) < v < max(planned) for v in lv if v not in planned)

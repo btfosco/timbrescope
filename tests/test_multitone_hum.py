@@ -332,7 +332,7 @@ def test_td_n_not_given_says_so_everywhere_in_a_single_run():
 
 def _mt_sweep(limit=None):
     """A Multitone level sweep, -40 to 0 dBV, with a -80 dBV line at 61.6 Hz on 60 Hz mains (32k: on a tone's bin) and
-    distortion that reads -60.4 dB at 0 dBV: the quiet steps' TD+N isn't given, the loudest's is."""
+    distortion that reads -60.5 dB at 0 dBV: the quiet steps' TD+N isn't given, the loudest's is."""
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1, hum=[(61.6, 1e-4)], distortion=(0.0, 3e-3))
     qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
     qa.connect()
@@ -364,7 +364,7 @@ def test_a_multitone_sweep_with_steps_not_given_is_not_graded_on_the_others_alon
         assert ch["levelAt1pct"] is None and ch["levelAt1pctWhy"] == "notGiven"
         v, why = E.imd_judged(r, c, -60.0)
         assert v is None and why.startswith(f"{c}: TD+N isn't given at 4 steps of the sweep (a hum line on or beside a tone’s bin)")
-    assert E.verdict("imd", r, {"imd": -60.0}) is None                          # -60.4 given: the worst may be over or under
+    assert E.verdict("imd", r, {"imd": -60.0}) is None                          # -60.5 given: the worst may be over or under
     fail = E.verdict("imd", r, {"imd": -70.0})                                  # already over at the step given: Fail
     assert fail and fail["pass"] is False and fail["values"]["L"] == steps[-1]["imd"]
     assert "below the noise" not in r["summary"] and "not given" in r["summary"]
@@ -391,10 +391,10 @@ def test_a_sweep_failed_on_the_worst_given_says_at_least_in_the_report_and_readi
     assert v["pass"] is False and v["lowerBound"] == {"L": True, "R": True} and "shown" not in v
     g = dict(RP.grade("imd", v), measurement="imd", runId="r0001")
     line = RP._grade_line(g)
-    assert "Worst IMD L at least −60.4 / R at least −60.4 dB, limit −70 dB" in line and "FAIL by at least 9.6 dB" in line
-    assert RP._figure({"meas": "imd", "results": r, "verdict": v})[1] == "at least −60.4 dB"
+    assert "Worst IMD L at least −60.5 / R at least −60.5 dB, limit −70 dB" in line and "FAIL by at least 9.5 dB" in line
+    assert RP._figure({"meas": "imd", "results": r, "verdict": v})[1] == "at least −60.5 dB"
     said = CL._verdict_lines(dict(v, limitsOn=True), readings_rows("imd", r))
-    assert said[1] == "Worst IMD, limit -70.0 dB: fail (L at least -60.4, R at least -60.4 dB)"
+    assert said[1] == "Worst IMD, limit -70.0 dB: fail (L at least -60.5, R at least -60.5 dB)"
     # a figure given at every step stays a figure, with no lowerBound
     plain = E.verdict("imd", _mt_sweep_plain(), {"imd": -70.0})
     assert plain and "lowerBound" not in plain and " at least" not in RP._grade_line(dict(RP.grade("imd", plain), measurement="imd", runId="r0002"))
@@ -413,7 +413,7 @@ def _mt_sweep_plain():
 
 def test_a_rule_on_the_worst_imd_reads_the_worst_given_as_a_lower_bound():
     """gate-b14-n3: with TD+N not given at some steps the measurement's own limit fails where worstSeen is over it, but a
-    rule on 'Worst IMD' read the cell '— (…; at least -60.4 dB)' as nothing and was 'not read'. Now it is graded as the
+    rule on 'Worst IMD' read the cell '— (…; at least -60.5 dB)' as nothing and was 'not read'. Now it is graded as the
     measurement's limit is: an 'at most' already broken fails, an 'at least' already met passes, else not read."""
     from app import limits as LM
     r = _mt_sweep()
@@ -423,7 +423,7 @@ def test_a_rule_on_the_worst_imd_reads_the_worst_given_as_a_lower_bound():
     assert at_most["state"] == "fail" and at_most["values"]["L"] == seen and at_most["least"] == {"L": True, "R": True}
     assert at_most["by"]["L"] == round(-70.0 - seen, 6)
     assert LM.grade_rules("imd", r, [rule(None, -40.0)])[0]["state"] == "not read"    # the steps not given may be over it
-    assert LM.grade_rules("imd", r, [rule(-80.0, None)])[0]["state"] == "pass"         # at least -60.4: over -80 already
+    assert LM.grade_rules("imd", r, [rule(-80.0, None)])[0]["state"] == "pass"         # at least -60.5: over -80 already
     assert LM.grade_rules("imd", r, [rule(-50.0, None)])[0]["state"] == "not read"
     # the dash's bound is for rules alone: runs side by side don't difference it
     from app import readings as RD
