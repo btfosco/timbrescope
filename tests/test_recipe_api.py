@@ -2183,3 +2183,49 @@ def test_a_second_continue_for_a_stop_already_answered_never_answers_the_next_pr
     assert (e.status, e.code) == (409, "not_waiting")
     e = refused(c.continue_job, job["id"], by="late", prompt=2)
     assert (e.status, e.code) == (409, "not_waiting")
+
+
+ROUNDS = {"name": "Noise at a level", "session": {"dut": "device"},
+          "levels": {"level": {"label": "Measurement level", "default": "0.5v", "custom": "V", "choices": [
+              {"id": "0.5v", "label": "0.5 V", "short": "0.5 V", "volts": 0.5},
+              {"id": "2v", "label": "2 V", "short": "2 V", "volts": 2.0}]}},
+          "steps": [{"name": "Noise, as SNR against {level}", "meas": "noise", "base": "defaults", "limit": 115.0, "onFail": "continue",
+                     "settings": {"noise": {"fft": 8192, "grade": "S/N against the reference", "snrRef": {"level": "dBV"}}}}]}
+
+
+def test_a_round_s_run_opened_with_its_own_settings_is_shown_as_its_step_graded_it(app):
+    c, ctl, tmp = app
+    device_project(c, ctl, name="Rounds")
+    ctl.patch_settings({"limits": {"on": True}})
+    rid = c.save_recipe(ROUNDS)["id"]
+    j = through(ctl, c.run_recipe(rid, every="level"))
+    assert j["state"] == "done", j.get("error")
+    first, last = j["runIds"]
+    rec = ctl.run_record(first)
+    kept = rec["verdict"]
+    assert abs(rec["settings"]["noise"]["snrRef"] - (-6.02)) < 0.01
+    assert abs(c.settings()["noise"]["snrRef"] - 6.02) < 0.01            # the last round's reference is left on the page
+    assert ctl.run_record(last)["verdict"]["pass"] is True                # 12 dB higher: round 2 passes where round 1 fails
+    o = c.open_run(first, settings="run")
+    v = o["verdict"]
+    assert v["metric"] == kept["metric"] and "−6.02 dBV" in v["metric"].replace("-", "−")
+    assert v["pass"] is kept["pass"] is False
+    assert all(abs(a - b) < 0.01 for a, b in zip(v["values"].values() if isinstance(v["values"], dict) else v["values"],
+                                                 kept["values"].values() if isinstance(kept["values"], dict) else kept["values"]))
+    assert c.settings()["noise"]["snrRef"] == rec["settings"]["noise"]["snrRef"]
+    assert c.results("noise")["changes"]["applied"] == []
+    assert ("noise", "snrRef") not in ctl.recipe_set                     # the person's choice now, not the recipe's
+    # opened without a body, as before: the page's settings as they stand
+    ctl.patch_settings({"noise": {"snrRef": 6.0206}})
+    o = c.open_run(first)
+    assert o["verdict"]["metric"] != kept["metric"] and c.settings()["noise"]["snrRef"] == 6.0206
+    e = refused(c.open_run, first, settings="mine")
+    assert (e.status, e.code) == (400, "bad_request")
+    e = refused(c.request, "POST", f"/api/v1/runs/{first}/open", {"settings": "run", "also": 1})
+    assert (e.status, e.code) == (400, "bad_request") and "also" in e.message
+    job = c.run_recipe(rid, every=False)
+    try:
+        e = refused(c.open_run, last, settings="run")
+        assert (e.status, e.code) == (409, "busy")
+    finally:
+        through(ctl, job)

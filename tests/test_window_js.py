@@ -189,7 +189,8 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     assert kept["state"] == job["state"] and kept["steps"][1]["state"] == "failed"
     card = ans["card"]
     assert "Couldn’t run" in card                                       # the step that couldn't run says so, as the kept run has it
-    assert f'data-act="film-open" data-id="{kept["steps"][0]["runId"]}"' in card     # the step that ran opens its run
+    # the step that ran opens its run, as the step graded it (its own analysis settings, not a later round's)
+    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Put this step’s run on show, as the step graded it"' in card
     # a state, never a verdict (17 Nov, R5): done with a step that couldn't run reads "done, 1 of 2 ran", in amber, never a
     # plain green done; the step that couldn't run is amber too, not a Fail's red
     assert job["state"] == "done"
@@ -224,7 +225,7 @@ def test_a_step_run_older_than_the_state_s_list_still_opens_and_a_unit_stays_wit
     step_run = c.recipe_runs()[-1]["steps"][0]["runId"]
     # the state lists only the project's newest 60 runs: a step's run older than those is in the project still, and opens
     card = run(tmp, c, ctl, "var st = QA.S.server; st.runs = []; st.trash = []; return QA.recipeRunCard(st);")
-    assert f'data-act="film-open" data-id="{step_run}"' in card and "in the trash" not in card
+    assert f'data-act="step-open" data-id="{step_run}"' in card and "in the trash" not in card
     assert "at 1\u00a0kHz and 1\u00a0W" in card                         # the name wraps between words, never between 1 and W
     assert QA_UNITS_KEPT == run(tmp, c, ctl, "return " + json.dumps([x.replace("\u00a0", " ") for x in QA_UNITS_KEPT]) + ".map(QA.unitsWhole);")
 
