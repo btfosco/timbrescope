@@ -943,7 +943,9 @@
       if (S.show === 'Phase') return c + ' ' + sg(o.phase, 3) + '°';
       if (S.show === 'SNR') return c + ' SNR ' + m(o.snr, 1) + ' dB';
       // a harmonic on a mains multiple where hum was read is left out of the normalised figures: said at the point
-      const humOut = o.hMains && o.hMains.length ? ' · ' + o.hMains.map((h) => 'H' + h).join(', ') + ' left out: hum on the mains' : '';
+      // (with no floor block, hum seen on the multiples beside it); one the floor read hum under, counted, can be moved by it
+      const humOut = (o.hMains && o.hMains.length ? ' · ' + o.hMains.map((h) => 'H' + h).join(', ') + ' left out: hum on the mains' + (o.hMainsBeside && o.hMainsBeside.length ? ' beside' : '') : '')
+        + (o.hMainsMoved && o.hMainsMoved.length && ok(o.hMainsMovedDb) ? ' · ' + o.hMainsMoved.map((h) => 'H' + h).join(', ') + ' counted, hum under it can move it by up to ' + o.hMainsMovedDb + ' dB' : '');
       if (S.show === 'THD, normalised') return c + ' THD ' + dv(o.thd, 1) + ', normalised ' + (ok(o.thdNorm) ? dv(o.thdNorm, 1) : '—')
         + (o.thdNormSweep !== undefined && (ok(o.thdNormSweep) ? !ok(o.thdNorm) || Math.abs(o.thdNorm - o.thdNormSweep) > 0.05 : ok(o.thdNorm)) ? ', over the whole sweep ' + (ok(o.thdNormSweep) ? dv(o.thdNormSweep, 1) : '—') : '') + humOut;
       if (S.show === 'Harmonics, normalised') return c + ' ' + (o.hNorm && o.hNorm.length ? o.hNorm.map((v, i) => 'H' + (i + 2) + ' ' + (ok(v) ? dv(v, 1) : '—')).join(', ') : 'no harmonic in the band') + humOut;

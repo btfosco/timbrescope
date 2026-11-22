@@ -3616,6 +3616,30 @@ def test_the_normalised_views_cursor_names_a_harmonic_left_out_for_hum(app):
     assert "L H2 -53.0, H3 -66.0" in h[1] and "left out" not in h[1], h
 
 
+def test_the_cursor_says_hum_seen_beside_a_harmonic_and_hum_that_can_move_a_counted_one(app):
+    """sweeps-f06-b18-1, -2: a harmonic left out for hum seen only on the multiples beside it (no floor) said 'hum on the
+    mains' as though read on its own; one counted though the floor read hum under it, near enough to move it, said
+    nothing. The cursor says 'beside' for the first, and how much the hum can move the second."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(tvf={"start": 20.0, "stop": 100.0, "pts": "3", "floor": "Off", "settle": None, "show": "THD, normalised"})
+    c.run("tvf", wait=True)
+    got = c.results("tvf")
+    st = got["results"]["steps"]
+    for ch in "LR":
+        for k in (0, 1):
+            for key in ("hMains", "hMainsBeside", "hMainsMoved", "hMainsMovedDb", "thdNormSweep"):
+                st[k][ch].pop(key, None)
+        st[0][ch].update(thd=-52.8, thdNorm=-53.0, hMains=[3], hMainsBeside=[3])
+        st[1][ch].update(thd=-54.0, thdNorm=-54.0, hMainsMoved=[2], hMainsMovedDb=1.55)
+    t = run(tmp, c, ctl, "QA.S.results.tvf = " + json.dumps(got) + "; QA.S.server.view.page = 'tvf';"
+            " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('tvf');"
+            " var M = QA.graph.model(); return " + json.dumps([s["f"] for s in st[:2]]) + ".map(function (hz) { return M.cursor(M.x.map(hz)).parts"
+            ".map(function (p) { return p.t; }).join(' | ').replace(/\\u2212/g, '-'); });")
+    assert "H3 left out: hum on the mains beside" in t[0], t
+    assert "H2 counted, hum under it can move it by up to 1.55 dB" in t[1] and "left out" not in t[1], t
+
+
 def test_the_generator_s_tiles_for_a_burst_and_for_noise_are_dashes_that_say_why(app):
     """time2-17, time2-18: a burst through a cable showed THD+N '199.55 %' and SNR '-6.0 dB'; noise had its Level tile
     name 'the strongest line'. The readings against a tone are dashes with the reason, and noise names no line."""

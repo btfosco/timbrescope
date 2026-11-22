@@ -1,5 +1,6 @@
 """A tone on the mains or its first multiples hides any hum inside THD+N's notch (Metzler, AMH p.25), and a dip in
 THD+N against frequency at the mains is the sign of a hum problem (pp.31-32)."""
+import pytest
 from app import engine as E
 from app import settings as ST
 from qa403 import QA403
@@ -117,6 +118,39 @@ def test_hum_read_on_a_multiple_leaves_its_harmonic_out_and_each_step_is_named()
         plots.draw(ax, "tvf", r, ST.defaults(), view=view)
         assert any(ln.get_label().startswith("ringed: a harmonic on the mains left out") for ln in ax.lines), view
         plt.close(fig)
+
+
+def test_hum_seen_only_beside_a_harmonic_s_multiple_is_said_to_be_seen_beside_it():
+    """sweeps-f06-b18-1: floor Off, hum only at 150 Hz on 50 Hz mains. The 32.2 and 80.6 Hz steps' H3 (96.7 and 242 Hz,
+    on the hum-free 100 and 250 Hz) were left out on the hum seen at 150 Hz, and the check said 'Hum was read where the
+    tone's harmonics fall on the mains' multiples', when none was read there. They are still left out (saying less), and
+    the check says the hum was seen on the multiples beside them."""
+    r = _flat_sweep([(150.0, 2e-4)], "Off", mains=50)
+    beside = {round(st["f"], 1): st["L"].get("hMainsBeside") for st in r["steps"] if st["L"].get("hMains")}
+    assert beside.get(32.2) == [3] and beside.get(80.6) == [3], beside
+    assert all(v for v in beside.values()), beside             # with no floor block every one left out is seen beside
+    assert not any(c["text"].startswith("Hum was read") for c in r["checks"]), r["checks"]
+    seen = [c["text"] for c in r["checks"] if c["text"].startswith("Hum was seen on the mains' multiples beside")]
+    assert len(seen) == 1 and "H3 at 32.2 Hz and 80.6 Hz" in seen[0] and "Noise-floor trace On" in seen[0], seen
+    on = _flat_sweep([(150.0, 2e-4)], "On", mains=50)            # with the floor, hum read on the multiple itself
+    assert not any(st["L"].get("hMainsBeside") for st in on["steps"])
+    assert any(c["text"].startswith("Hum was read where") for c in on["checks"]), on["checks"]
+
+
+def test_hum_the_floor_reads_under_a_counted_harmonic_says_how_much_it_can_move_it():
+    """sweeps-f06-b18-2: hum 100 uV at 100 Hz, 50 Hz mains, floor On. The 49.8 Hz step's H2 (99.6 Hz) read -54.3 dBc
+    for the device's -53.0: hum in the harmonic's own bins adds by phase, so hum 17 dB under moves it by up to 1.3 dB,
+    not the 0.4 dB a power sum gives. It is counted with nothing said. It stays counted, and the step names it with
+    the most the hum can have moved it, no less than it did move it."""
+    r = _flat_sweep([(100.0, 1e-4)], "On", mains=50)
+    st = next(st for st in r["steps"] if abs(st["f"] - 49.8) < 0.1)
+    x = st["L"]
+    assert not x.get("hMains") and x.get("hMainsMoved") == [2], x
+    h2 = dict(x["hAll"])[2]
+    assert abs(h2 + 53.02) > 1.0 and x["hMainsMovedDb"] >= abs(h2 + 53.02), (h2, x["hMainsMovedDb"])
+    moved = [c["text"] for c in r["checks"] if c["text"].startswith("The noise-floor trace read hum under")]
+    assert len(moved) == 1 and "H2 at 49.8 Hz" in moved[0] and f"by up to {x['hMainsMovedDb']:.3g} dB" in moved[0], moved
+    assert E.hum_moves_db(10.0) == pytest.approx(3.30, abs=0.01) and E.hum_moves_db(25.0) < 0.52
 
 
 def test_a_clean_tone_through_flat_top_reads_no_hum_at_its_side():

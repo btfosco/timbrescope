@@ -1996,12 +1996,17 @@ are taken over the steps whose H2, its window lobe and a bin more, lies inside t
 alone), over every step only where none does, `bestBlind` then true; a step's harmonics that fall within 2 + 2 lobes of
 bins of a mains multiple (to the 20th) where hum is read, no more than 10 dB under the harmonic as read (the
 generator-off floor block for the step's range shows a clear line there, or, with no floor, the nearest multiples no
-counted harmonic falls on show one in the step's own spectrum), are listed in the step's `hMains` (its hum reads as
+counted harmonic falls on show one in the step's own spectrum, when they are listed in `hMainsBeside` too: hum seen
+beside the multiple, not read on it), are listed in the step's `hMains` (its hum reads as
 distortion there), left out of `thdNorm`, `hNorm` (null there), `thdNormSweep` and `worstThdNorm`, and of `thdFirst`,
 whose `thdFirstLeftOut` lists them (null when none; `thdFirst` null when none is left), and a check names each step
-with its harmonics; one on a multiple where no hum is seen is counted, and with no floor block (`floor` Off) it is
-listed in the step's `hMainsCounted` (hum there can't be ruled out) and a check names those steps; the step's `thd`
-stays as measured); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
+with its harmonics ("Hum was read where ..." from the floor, "Hum was seen on the mains' multiples beside ..." without
+it); one on a multiple where no hum is seen is counted, and with no floor block (`floor` Off) it is
+listed in the step's `hMainsCounted` (hum there can't be ruled out) and a check names those steps; one the floor block
+reads hum under, more than 10 dB but no more than 25 dB, is counted and listed in `hMainsMoved`, with `hMainsMovedDb`
+the most that hum can have moved any of them (hum in the harmonic's own bins adds to it by their phases: hum 10 dB under
+can move it by +2.4 to −3.3 dB, 20 dB under by +0.83 to −0.92, 25 dB under by about 0.5), and a check names those steps
+with the most; the step's `thd` stays as measured); for `tvl` `thdnAt {"0", "-10", "-20", "-40": {dbv, thdn}}`, `worstTopThdn` (−20 to 0 dBV, or the whole sweep, as `worstTopWindow` says),
 `regulated {steps, held, capped, cappedWhy, missed, lost, tolDb}` (a frequency sweep with `tvf.regulate` On and the
 level set at the output: at how many steps the output was held within `tolDb` of the target, the steps left out counted
 among `steps` but never as held; `capped` the frequencies where the generator reached the ceiling on any reading (a
