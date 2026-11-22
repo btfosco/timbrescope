@@ -37,6 +37,44 @@ def test_against_frequency_the_tone_rows_name_the_last_step_s_own_pair():
     assert "Tone 2, 7 kHz" in labels
 
 
+def test_npr_notches_are_printed_to_the_decimals_their_bins_allow(tmp_path):
+    """imd2-23: at 48 kHz on 32768 points the 250 Hz notch is read from 11 to 31 bins (a 95 % half-width of 1.5 to 2.6 dB)
+    yet was printed to 0.1 dB, and the worst notch to 0.01 dB. A notch under 73 bins is whole dB; the 4 kHz notch,
+    some 300 bins, 0.1 dB."""
+    r, s = _npr(32768)
+    ns = r["channels"]["L"]["notches"]
+    assert ns[0]["bins"] < 73 and ns[2]["bins"] >= 73
+    rows = {row[0].split(" (")[0]: row[1:] for row in readings_rows("imd", r)}
+    assert re.fullmatch(r"\d+ dB", rows["  notch at 250 Hz"][0]), rows["  notch at 250 Hz"]
+    assert re.fullmatch(r"\d+\.\d dB", rows["  notch at 4 kHz"][0]), rows["  notch at 4 kHz"]
+    worst = rows["NPR, worst notch"][0]
+    assert re.fullmatch(r"(> )?\d+(\.\d)? dB", worst), worst                  # one decimal at most
+    m = re.match(r"NPR (?:> )?(\d+(?:\.\d+)?)", r["summary"])
+    assert m and len((m.group(1) + ".").split(".")[1]) <= 1, r["summary"]
+    assert I.npr_decimals(31) == 0 and I.npr_decimals(72) == 0 and I.npr_decimals(73) == 1 and I.npr_decimals(None) == 0
+    dp = I.npr_worst_decimals(r["channels"]["L"])
+    assert worst == (f"{r['channels']['L']['npr']:.{dp}f} dB")
+
+
+def test_multitone_readings_give_distortion_alone_once_and_the_csv_heads_the_band():
+    """imd2-23: Multitone printed 'distortion alone' twice with the same value, and its CSV headed the band's edges
+    'tone 1 Hz / tone 2 Hz'."""
+    r = {"meas": "imd", "std": "Multitone", "mode": "Single", "f1": 19.04, "f2": 19999.5,
+         "channels": {c: {"imd": -69.0, "td": -80.0, "noise": -69.2, "noiseDbv": -79.0} for c in "LR"}}
+    assert sum("distortion alone" in row[0] for row in readings_rows("imd", r)) == 1
+
+
+def test_a_periodic_run_s_csv_heads_its_band_and_a_pair_s_its_tones(tmp_path):
+    for std, heads in (("NPR", ("band from Hz", "band to Hz")), ("SMPTE", ("tone 1 Hz", "tone 2 Hz"))):
+        r, s = _npr(65536, std)
+        write_csv(tmp_path / "imd.csv", "imd", {"id": "r0001", "created": "now", "results": r, "settings": s})
+        rows = list(csv.reader((tmp_path / "imd.csv").read_text(encoding="utf-8").splitlines()))
+        head = next(row for row in rows if row and row[0] == "step")
+        assert tuple(head[4:6]) == heads, head[:6]
+        if std == "NPR":
+            assert "tone 1 Hz" not in head
+
+
 def test_the_noise_modulation_help_gives_the_bands_counted_for_each_tone():
     """imd2-22: the help said the bands from about 2.5 kHz up count at 16384 x 4, beside the advice to use a 40 Hz tone,
     with which they count only from 6.3 kHz (3.15 kHz with a 1 kHz tone)."""

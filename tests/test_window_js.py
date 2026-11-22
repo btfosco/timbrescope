@@ -1075,6 +1075,27 @@ def test_am_only_can_be_chosen_in_the_window_for_sidebands_and_says_what_it_read
     assert "difference tones add as powers" in txt and "modulation depth, as QuantAsylum" not in txt
 
 
+def test_the_npr_tile_gives_the_worst_notch_to_the_decimals_its_bins_allow(app):
+    """imd2-23: a notch read from under 73 bins scatters by more than 1 dB 19 times in 20: whole dB, not 0.1 dB."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "NPR", "mode": "Single", "fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch["npr"] = 87.46
+            ch["notches"] = [dict(x, npr=v, bins=b, nprAtLeast=False) for x, v, b in zip(ch["notches"], (87.46, 95.0, 99.0), (20, 70, 300))]
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    w = t[t.index("NPR, worst notch"):t.index("Each notch")]
+    assert "87 " in w and "87.5" not in w, w[:300]
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch["notches"][0]["bins"] = 300
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    assert "87.5" in t[t.index("NPR, worst notch"):t.index("Each notch")]
+
+
 def test_a_sweep_s_worst_imd_tile_gives_the_bound_of_its_steps_below_the_noise(app):
     c, ctl, tmp = app
     bench(c, ctl)
