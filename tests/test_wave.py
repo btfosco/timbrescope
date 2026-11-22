@@ -669,3 +669,20 @@ def test_a_square_with_one_period_per_block_through_a_low_corner_comes_back():
             ch = r["channels"][c]
             assert not ch.get("noSignal") and ch["vpp"] == pytest.approx(0.95, abs=0.06) and ch["gainDb"] is not None
         assert not any(k["level"] == "bad" for k in r["checks"])
+
+
+@pytest.mark.parametrize("shape", ["Square", "Triangle"])
+def test_an_open_input_beside_a_live_one_reads_no_wave_from_its_crosstalk(shape):
+    """An open IN R beside a live IN L picks up its crosstalk, which stands clear of the noise: the triangle read
+    'Linearity error 35 %' and 'Gain -109 dB' from it, the square 'Level 0 V', and no check said anything. What reads
+    far under the stimulus, or under the other channel, is no wave of the device's own."""
+    for xt, words in ((-60.0, "under IN L's"), (-100.0, "under the stimulus"), (-120.0, "under the stimulus")):
+        s = ST.defaults()
+        s["wave"].update(shape=shape, freq=1000.0, vpp=1.0, fft=32768, avg=2, range="Auto")
+        fake, qa = bench({"IN L": "OUT L", "IN R": None}, seed=3, crosstalk_db_1k=xt)
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        R, L = r["channels"]["R"], r["channels"]["L"]
+        assert R["noSignal"] and R["vpp"] is None and R["gainDb"] is None and R["polarity"] is None and "R" not in r["graph"]
+        assert not L.get("noSignal") and L["gainDb"] == pytest.approx(-6.02, abs=0.05)
+        bad = [k["text"] for k in r["checks"] if k["level"] == "bad"]
+        assert len(bad) == 1 and bad[0].startswith(f"IN R reads no {shape.lower()} of its own") and words in bad[0]

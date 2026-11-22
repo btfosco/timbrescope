@@ -2150,9 +2150,12 @@ it no longer grows with level) with `slewRiseVus` and `slewFallVus`; for a trian
 `flatPct`, `slewVus`. A channel is read only where the wave came back on it: its fundamental's bin more than 20 dB
 over the median noise bin beside it (from half to one and a half times the fundamental, its own three bins left out;
 with under six periods in the block, the eleven bins above it that aren't the wave's odd harmonics), powers averaged over
-the blocks. Otherwise the channel is `{noSignal: true}` with every figure null, its trace isn't
-in `graph`, the verdict leaves it out, the summary gives "—" and a `bad` check says "IN R reads no square: nothing came
-back above the noise. Is it connected?". `phaseDeg` and `polarity` (`same`, `inverted` or `unclear`, as Single
+the blocks; and only where that fundamental is no more than 80 dB under the stimulus's, nor 40 dB under the other
+played channel's (an open input beside a live one picks up its crosstalk, clear of the noise: it is leakage, not the
+device's output). Otherwise the channel is `{noSignal: true}` with every figure null, its trace isn't
+in `graph`, the summary gives "—" and a `bad` check says "IN R reads no square: nothing came back above the noise. Is it
+connected?" (or, for leakage, "IN R reads no square of its own: what it reads is 60 dB under IN L's, too little to be
+the device's output (IN L's crosstalk, most likely). Is it connected?"). `phaseDeg` and `polarity` (`same`, `inverted` or `unclear`, as Single
 reading's: within 45° of 0 or 180) are read from the fundamental's phase against the stimulus's, the analyzer's own
 delay taken off; an inverted channel gets an `ok` check saying so, since each channel's period is lined up on its own
 rising edge and the graph doesn't show it. A square's odd harmonics make an inversion and a delay of half a period the
