@@ -3767,6 +3767,70 @@ def test_the_top_bar_says_less_rather_than_cutting_a_word(app):
     assert "QA.barFit($('bar'))" in (JS / "main.js").read_text(encoding="utf-8")
 
 
+def test_the_project_name_gives_way_in_the_top_bar_before_the_analyzer_chip_and_the_output_light(app):
+    """freeze-n1-again: at 1280 wide, live, with a long project name, the analyzer chip read '● Dem' and the output light
+    'Output on · St…': barFit counted the typed name as cut (it may be shortened; its title holds it), so the name forced
+    both steps on even at 1440, and with no step after them both chips kept shrinking. Now the name alone gives way
+    first, to a floor; the steps go on while the bar runs past its edge; the name is never counted as cut."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ans = run(tmp, c, ctl, """
+      // a bar whose project name is cut (a long name, shortened) and which runs past its edge until the class named is on
+      function fake(fitsWith) {
+        var cls = {}, floor = {};
+        var b = { clientWidth: 100, scrollWidth: 352 };
+        var name = { offsetWidth: 136, style: { setProperty: function (k, v) { floor[k] = v; } }, querySelector: function () { return b; } };
+        var ana = { clientWidth: 74, scrollWidth: 74 };
+        return { cls: cls, floor: floor, clientWidth: 1200, get scrollWidth() { return !fitsWith || cls[fitsWith] ? 1200 : 1260; },
+          classList: { add: function (c) { cls[c] = 1; }, remove: function (c) { delete cls[c]; } },
+          querySelector: function (s) { return s === '.chip.proj' ? name : null; },
+          querySelectorAll: function (s) { return s.indexOf(':not(.proj)') >= 0 ? [ana] : [ana, b]; } };
+      }
+      var fits = fake(null), three = fake('fit-3'), four = fake('fit-4');
+      var short = fake(null); short.querySelector('.chip.proj').querySelector('b').scrollWidth = 60;
+      return { fits: QA.barFit(fits), floor: fits.floor, three: QA.barFit(three), four: QA.barFit(four),
+               short: (QA.barFit(short), short.floor), bar: QA.pages.bar() };""")
+    assert ans["fits"] == []                                      # the name shortened is not the bar cut
+    assert ans["floor"] == {"--name-floor": "160px"}               # it gives way to 160 px before anything else is dropped
+    assert ans["short"] == {"--name-floor": "96px"}                # a short name: no floor wider than the name itself
+    assert ans["three"] == ["fit-1", "fit-2", "fit-3"]
+    assert ans["four"] == ["fit-1", "fit-2", "fit-3", "fit-4"]
+    assert '<button type="button" class="chip proj" data-act="nav" data-page="session" title="The open project: ' in ans["bar"]
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    wide = css[css.find("@media (min-width: 1280px)"):]
+    wide = wide[:wide.find("\n}\n")]
+    assert ".bar > .chip { min-width: 44px; overflow: hidden; }" in wide             # the analyzer chip doesn't shrink...
+    assert ".bar > .chip.proj { flex-shrink: 60; min-width: var(--name-floor, 44px); }" in wide   # ...the name does
+    assert ".bar > .bar-run { flex: 0 0 auto; min-width: 0; }" in wide and ".bar-run > .pill.on { flex: 0 0 auto; min-width: 128px; }" in wide
+    assert ".bar.fit-3 > .chip.proj { min-width: 44px; }" in wide
+    assert ".bar.fit-4 > .chip { flex-shrink: 60; }" in wide and "fit-4 > .bar-run" not in wide     # the output light stays whole
+
+
+def test_the_readability_check_sees_a_chip_whose_words_are_pushed_past_its_edge(app):
+    """freeze-n1-again: QA.unreadable looked only at elements with text of their own, so the analyzer chip (a dot, a
+    name, a line, each its own element) cut to '● Dem' passed. A clipping box with no text of its own is cut when a child's
+    words run past its edge, with no ellipsis to show it, so no title excuses it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ans = run(tmp, c, ctl, """
+      function node(t, x0, x1, kids, title) {
+        var n = { childNodes: t ? [{ nodeType: 3, textContent: t }] : kids.map(function () { return { nodeType: 1 }; }), textContent: t || kids.map(function (k) { return k.textContent; }).join(''),
+          firstChild: 1, clientLeft: 1, clientWidth: x1 - x0 - 2, scrollWidth: x1 - x0 - 2, parentElement: null,
+          getBoundingClientRect: function () { return { left: x0, right: x1, width: x1 - x0, height: 30 }; },
+          getAttribute: function (a) { return a === 'title' ? title || null : null; },
+          querySelectorAll: function () { var out = []; (kids || []).forEach(function (k) { out.push(k); }); return out; } };
+        (kids || []).forEach(function (k) { k.parentElement = n; });
+        return n;
+      }
+      var dot = node('', 13, 21, []), name = node('Demo', 29, 63);
+      var chip = node('', 0, 58, [dot, name], 'The analyzer this window uses (Demo · simulated QA403 · 48 kHz)'); chip.scrollWidth = 74;
+      var whole = node('', 0, 80, [node('QA403', 29, 70)]); whole.scrollWidth = 80;
+      window.getComputedStyle = function (e) { return e === chip || e === whole ? { overflowX: 'hidden', whiteSpace: 'nowrap', textOverflow: 'clip' } : { overflowX: 'visible', whiteSpace: 'normal', textOverflow: 'clip' }; };
+      document.querySelectorAll = function (s) { return s === 'body *' ? [chip, dot, name, whole] : []; };
+      return QA.unreadable();""")
+    assert ans == ["cut off: “Demo”"]
+
+
 def test_the_graph_s_legend_row_is_as_tall_with_its_buttons_as_without(app):
     """freeze-n2: the graph moved up 2 px when live stopped: the legend row's line held Record (a .small-btn, 28 px) while
     live ran and only legends (26 px) after. A legend in that row now takes 28 px with its margin, so each line is the
