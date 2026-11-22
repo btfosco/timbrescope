@@ -147,10 +147,12 @@
   // less, a whole part at a time, until nothing in it is cut. The project's name gives way first: it is typed, so it may
   // be shortened, and its title holds all of it (app.css lets it alone shrink), down to NAME_FLOOR px. When that isn't
   // room enough: the analyzer chip's line after its name, then the output light's what and how loud (it reads Output on
-  // · Stop), each in the title of what held it; then the name below its floor; last, the analyzer chip may shrink too.
+  // · Stop), each in the title of what held it; then the name below its floor; then the layout menu leaves the bar (View
+  // in the menu bar has the same choices); last, the analyzer chip may shrink too (its name cut rather than the bar
+  // running past its edge: still counted as cut, there being nothing more to drop).
   // Cut here is the app's own words cut, or the bar running past its edge; the typed name isn't counted.
   // Run after the bar is drawn and on every render, so a resize or a state that needs less room brings them back.
-  const BAR_FIT = ['fit-1', 'fit-2', 'fit-3', 'fit-4'], NAME_FLOOR = 160;
+  const BAR_FIT = ['fit-1', 'fit-2', 'fit-3', 'fit-4', 'fit-5'], NAME_FLOOR = 160;
   QA.barFit = (el) => {
     if (!el || !el.querySelectorAll) return [];
     BAR_FIT.forEach((c) => el.classList.remove(c));

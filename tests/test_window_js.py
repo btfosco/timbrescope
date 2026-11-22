@@ -3893,7 +3893,30 @@ def test_the_project_name_gives_way_in_the_top_bar_before_the_analyzer_chip_and_
     assert ".bar > .chip.proj { flex-shrink: 60; min-width: var(--name-floor, 44px); }" in wide   # ...the name does
     assert ".bar > .bar-run { flex: 0 0 auto; min-width: 0; }" in wide and ".bar-run > .pill.on { flex: 0 0 auto; min-width: 128px; }" in wide
     assert ".bar.fit-3 > .chip.proj { min-width: 44px; }" in wide
-    assert ".bar.fit-4 > .chip { flex-shrink: 60; }" in wide and "fit-4 > .bar-run" not in wide     # the output light stays whole
+    assert ".bar.fit-5 > .chip { flex-shrink: 60; }" in wide and "fit-5 > .bar-run" not in wide     # the output light stays whole
+
+
+def test_the_top_bar_has_a_last_step_when_its_widest_state_still_runs_past_its_edge(app):
+    """b21-topbar-all-buttons: at 1280 wide, in the title bar's room, with a long project name, Not connected, the hookup
+    confirmed (Checked), Once, Keep and Run, the bar ran past its edge after fit-4, and fit-4 cut "Not connected": nothing
+    was left to drop. The layout menu now leaves the bar (View in the menu bar has the same choices) before the analyzer
+    chip may shrink, which is now the fifth and last step."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ans = run(tmp, c, ctl, """
+      function fake(fitsWith) {
+        var cls = {};
+        return { cls: cls, clientWidth: 1200, get scrollWidth() { return cls[fitsWith] ? 1200 : 1260; },
+          classList: { add: function (c) { cls[c] = 1; }, remove: function (c) { delete cls[c]; } },
+          querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+      }
+      return { five: QA.barFit(fake('fit-5')), bar: QA.pages.bar() };""")
+    assert ans["five"] == ["fit-1", "fit-2", "fit-3", "fit-4", "fit-5"]
+    assert '<select id="layoutPick" class="layout-pick"' in ans["bar"]
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    assert ".bar.fit-4 > .layout-pick { display: none; }" in css
+    view = [i[1] for i in __import__("app.menus", fromlist=["VIEW"]).VIEW if i]
+    assert {"layout-A", "layout-B", "layout-C"} <= set(view)                 # the choices it held are still to hand
 
 
 def test_pointing_at_a_shortened_project_name_shows_the_name_itself(app):
