@@ -954,7 +954,9 @@ HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone rea
 FAMILY_FALSE = 0.001                   # THD's harmonics: noise alone makes one in no more than this share of measurements
 TAIL_ALLOWANCE = 2.5                   # ratio_gate's lognormal floor under-rates a median's low tail at small rates: on one
                                        # Hann spectrum a test asked for 1e-4 or 2e-5 let noise through 1.7 to 2 times as
-                                       # often (four averaged: 1.6, 1.7), so a detector held to a rate asks this much less
+                                       # often (four averaged: 1.6, 1.7), so a detector held to a rate asks this much less.
+                                       # harmonic_gate now models one spectrum's median itself (median_gate), so there
+                                       # the allowance only makes the gate stricter than its rate
 
 
 def z_of(p: float) -> float:
@@ -1060,10 +1062,11 @@ def ratio_gate(false: float, nu: float, s: float) -> float:
     within 0.35 dB throughout, where a chi-squared quantile for the lobe alone sits 0.9 dB low on one spectrum. Within
     0.35 dB is not within the rate: for a floor that is the median of 32 to 48 bins the lognormal's low tail is too
     light, and on noise one test passed 1.1 to 1.6 times as often as asked on one spectrum at 0.1 % and below, 1.1 to
-    2.7 times on 2 to 16 averages (Hann and Blackman-Harris). Its callers' stated rates still hold end to end, where
-    the positions are counted generously: THD's noise-made harmonics 0.9 to 1.1 % for 1 %, hum lines 0.8 to 1 % of
-    spectra for 1 %. The IMD products' gate, read at rates far below these, models the median itself (median of
-    exponential bins: imd.seen_gate)."""
+    2.7 times on 2 to 16 averages (Hann and Blackman-Harris). So on one spectrum harmonic_gate takes median_gate's
+    quantile where it is the higher (on noise then 0.7 to 0.9 times the rate with 32 bins, less with fewer or more),
+    as the IMD products' gate does (imd.seen_gate); its callers' stated rates hold end to end, where the positions are
+    counted generously: THD's noise-made harmonics 0.9 to 1.1 % for 1 %, hum lines 0.8 to 1 % of spectra for 1 %
+    (measured before the median model, which only raises the one-spectrum gate)."""
     false = min(max(float(false), 1e-12), 0.5)
     lo, hi = 1.0, 1e6
     for _ in range(300):
@@ -1077,6 +1080,34 @@ def ratio_gate(false: float, nu: float, s: float) -> float:
     return float(math.sqrt(lo * hi))
 
 
+_MEDIAN_Z = np.linspace(-40.0, 25.0, 651)          # a median's quantile u = 1 / (1 + e^-z), from far down its low tail
+MEDIAN_BINS_MAX = 32                                # median_gate models a median of up to this many bins (see harmonic_gate)
+
+
+@functools.lru_cache(maxsize=None)
+def median_gate(false: float, nu: float, m: float) -> float:
+    """How many times its floor estimate a lobe's power (chi-squared with nu degrees of freedom, over nu) reads with
+    noise alone this seldom, the estimate being the median of m independent exponential bins over ln 2 (one spectrum):
+    the median's quantile u is Beta((m + 1) / 2, (m + 1) / 2), integrated over, where ratio_gate's lognormal has too
+    light a low tail. Only the stretch of u whose weight can move the answer is summed: a few hundred points, not 651."""
+    false = min(max(float(false), 1e-12), 0.5)
+    a = (m + 1) / 2
+    u = 1.0 / (1.0 + np.exp(-_MEDIAN_Z))
+    w = np.exp(a * np.log(u) + a * np.log1p(-u) - (2 * math.lgamma(a) - math.lgamma(2 * a)))   # Beta density x du/dz
+    dz = float(_MEDIAN_Z[1] - _MEDIAN_Z[0])
+    keep = w * dz > false * 1e-6
+    w, y = w[keep], (-np.log1p(-u) / math.log(2.0))[keep]     # the median over the mean it estimates
+    w = w * dz
+
+    def tail(g: float) -> float:
+        return float(sum(wi * chi2_tail(nu, g * yi) for wi, yi in zip(w, y) if nu * g * yi < 1400))
+    lo, hi = 1.0, 1e5
+    while hi / lo > 1 + 1e-6:
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if tail(mid) > false else (lo, mid)
+    return float(math.sqrt(lo * hi))
+
+
 def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[float] = None,
                   window_name: str = "hann", noise_bins: int = 32) -> float:
     """How far over its estimated noise a harmonic's lobe power has to stand to count: the HARMONIC_FALSE (or `false`)
@@ -1084,11 +1115,20 @@ def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[
     power average through the window (their correlation in: lobe_dof) against the noise estimated from noise_bins bins
     beside them (the median's scatter in: noise_rel_sd). One Hann spectrum: 3.7 (5.7 dB); four: 2.0 (3.0 dB); sixteen:
     1.43 (1.5 dB). The lobe's chi-squared quantile alone (3.0, 1.9, 1.4) let noise through 2.3 %, 1.7 % and 1.4 % of
-    the time for a stated 1 %; a fixed 3 dB gate 13 % on one spectrum."""
+    the time for a stated 1 %; a fixed 3 dB gate 13 % on one spectrum. On one spectrum the floor is the median of
+    exponential bins, whose low tail ratio_gate's lognormal under-rates (on noise it let 1.1 to 1.6 times the rate
+    through at 0.1 % and below, with 32 or 48 bins; more with 16): there the gate is median_gate's where that is the
+    higher, with the bins counted up to MEDIAN_BINS_MAX (the median of more only scatters less, and the model's
+    correlation count is checked up to there)."""
     p = (HARMONIC_FALSE if false is None else false) / max(1, positions)
     nu = lobe_dof(window_name, 2 * int(lobe) + 1, averages)
     s = noise_rel_sd(window_name, noise_bins, averages)
-    return ratio_gate(round(p, 12), round(nu, 6), round(s, 6))
+    g = ratio_gate(round(p, 12), round(nu, 6), round(s, 6))
+    if max(1, int(averages)) == 1:
+        one_sided = sum(bin_correlation(window_name, d) ** 2 for d in range(0, 9))
+        m = max(1.0, min(max(1, int(noise_bins)), MEDIAN_BINS_MAX) / one_sided)
+        g = max(g, median_gate(round(p, 12), round(nu, 6), round(m, 4)))
+    return g
 
 
 def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_bins: np.ndarray,

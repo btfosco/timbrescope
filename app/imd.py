@@ -184,7 +184,11 @@ def f_tail(x: float, m: int, q: int) -> float:
     m, q = max(1, int(m)), max(1, int(q))
     a = q / (q + m * x)
     la, lb = math.log(a), math.log1p(-a)
-    return float(min(1.0, sum(math.exp(math.lgamma(q + j) - math.lgamma(q) - math.lgamma(j + 1) + q * la + j * lb) for j in range(m))))
+    # the binomial coefficients' logs by their running sum, as an array: a Multitone band at FFT 262144 has m near
+    # 27000, and a term at a time in Python took a second or more for each gate the bisection reads
+    j = np.arange(1, m, dtype=float)
+    logc = np.concatenate(([0.0], np.cumsum(np.log((q + j - 1) / j))))
+    return float(min(1.0, math.fsum(np.exp(logc + q * la + np.arange(m) * lb))))
 
 
 @functools.lru_cache(maxsize=4096)
@@ -219,8 +223,12 @@ def npr_bound_factor(q: int, p: float = NPR_HUM_FALSE) -> float:
 
 def _mt_gate(n_tests: int, m: int, q: int) -> float:
     """How many times the noise per bin the mean of `m` product bins must stand to count, read against `q` noise bins:
-    MT_FALSE across `n_tests`, and never less than SEEN clear as before."""
-    return max(1.0 + SEEN, f_gate(round(MT_FALSE / max(1, n_tests), 15), int(m), int(q)))
+    MT_FALSE across `n_tests`, and never less than SEEN clear as before. Where SEEN clear already passes noise less
+    often than that (a wide band: its F quantile is near 1), the quantile isn't sought."""
+    p = round(MT_FALSE / max(1, n_tests), 15)
+    if f_tail(1.0 + SEEN, int(m), int(q)) <= p:
+        return 1.0 + SEEN
+    return max(1.0 + SEEN, f_gate(p, int(m), int(q)))
 
 
 def segments(p: np.ndarray, ks, sig: float, hz: float, channels: int = 2, hum_bins: Optional[np.ndarray] = None,

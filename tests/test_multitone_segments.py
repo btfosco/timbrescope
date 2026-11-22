@@ -81,6 +81,24 @@ def test_f_tail_is_the_ratio_of_bin_means_tail():
     assert abs(imd.f_tail(imd.f_gate(1e-5, 3, 20), 3, 20) - 1e-5) < 1e-7
 
 
+def test_wide_band_gate_is_quick_and_unchanged():
+    """imd-03-b6-1: the band's gate at FFT 262144 (about 27000 product bins over as many noise bins) took 1 to 4 s on the
+    first Multitone analysis, summing the F tail a term at a time over every bisection step, only to be replaced by the
+    SEEN floor. It is now SEEN clear straight away there, and the tail is summed as an array, to the same value."""
+    import math
+    import time
+    t = time.perf_counter()
+    g = imd._mt_gate(31 * 3 * 2 + 1, 27011, 27013)                  # a size no other test asked for: not cached
+    assert time.perf_counter() - t < 0.05                           # was 0.3 s and more for each such gate
+    assert g == 1.0 + imd.SEEN
+    assert imd.f_gate(1e-9, 27011, 27013) < 1.1                    # the quantile it skips: under the floor indeed
+    for x, m, q in ((2.0, 3, 20), (1.3, 500, 800), (4.0, 100, 50), (50.0, 1, 3)):
+        a = q / (q + m * x)
+        old = sum(math.exp(math.lgamma(q + j) - math.lgamma(q) - math.lgamma(j + 1) + q * math.log(a) + j * math.log1p(-a))
+                  for j in range(m))
+        assert abs(imd.f_tail(x, m, q) - old) <= 1e-9 * old
+
+
 def test_clean_multitone_shows_no_noise_made_products_in_a_stretch():
     """imd2-3: on a clean loopback a stretch read its noise as products in 47 % of runs on the 32k FFT and 19 % on the 64k
     (one product bin passed 4 times the noise 2 to 8 % of the time, per stretch and channel). The gate is now set for
