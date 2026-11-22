@@ -55,8 +55,13 @@ REGULATE_APPROACH_MAX = 10
 # it, so no rule sized from the readings keeps the rating there. Careful bounds the move itself: no move up toward the stop
 # level (a held step's, a step's start above where the step before ended or above its sighting, Hold Off's way up from its
 # sighting) is larger than REGULATE_CAREFUL_DB, each read before the next, the moves up to REGULATE_CAREFUL_APPROACH_MAX a
-# take. A gain that jumps within one move by more than the room left after it (a gate opening 10 dB at once with 6 dB of
-# room) can still pass the rating.
+# take. A later step is sighted too: one far from every gain read (more than SIGHT_NEAR_OCT) where the gains read so far
+# leave its start less than SIGHT_DB under the stop level, that far under it; and, its output not held, one whose
+# generator goes up more than REGULATE_CAREFUL_DB from the step before (a shaped sweep), that far over the step before.
+# (The level a sweep is set to before it comes up the same way: app.engine.trim_level's careful.) A gain that jumps within
+# one move by more than the room left after it (a gate opening 10 dB at once with 6 dB of room) can still pass the rating,
+# as can a step's gain more than SIGHT_DB over any read, or one within SIGHT_NEAR_OCT of a gain read that differs from it
+# by more than the room left.
 REGULATE_CAREFUL_DB = 1.0
 REGULATE_CAREFUL_APPROACH_MAX = 40
 REGULATE_RATE_MIN_DB = 0.2       # the gain's rise with level is read from two readings this far apart or more
@@ -64,6 +69,8 @@ REGULATE_RATE_SCATTER_DB = 0.05  # ... and from two nearer, its steepness only, 
                                  # off as the readings' scatter
 SIGHT_DB = 20.0                  # a sweep with a level limit plays a first step whose gain wasn't read near its frequency
 SIGHT_OCT = 1.0 / 3.0            # (more than this many octaves away) once this far under its level first, to read the gain there
+SIGHT_NEAR_OCT = 0.36            # careful: a later step is sighted where no gain was read this near it (a third of an octave,
+                                 # as ISO 266's rounded third-octave centres space them: 31.5 to 40 Hz is 0.345 octave)
 
 
 def points(start: float, stop: float, n: Optional[int] = None, per_octave: Optional[float] = None,
@@ -453,7 +460,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     those moves, up to REGULATE_APPROACH_MAX a take, aren't counted against the tries (`tries` counts every reading).
     careful: with a stop level, no move up toward it (those moves; Hold Off's way up from a first step's sighting, and the
     step itself after it) is larger than REGULATE_CAREFUL_DB, up to REGULATE_CAREFUL_APPROACH_MAX moves a take; a Hold Off
-    first step whose moves run out more than that under its level isn't played.
+    first step whose moves run out more than that under its level isn't played. A later step is sighted as a first step
+    is, and comes up the same way, where no gain was read within SIGHT_NEAR_OCT of it and the gains read so far leave
+    less than SIGHT_DB under the stop level (sighted that far under it, SIGHT_DB under its level at most), or, not held,
+    where its level is more than REGULATE_CAREFUL_DB over the step before's (sighted that far over it); not held, one
+    whose moves run out short of it isn't played, and the sweep ends there.
     hold_offered: the caller has a setting that holds the output at every step (regulate), so a refused first step's
     words may advise it; without it they advise a lower level only.
     A block that overloaded the input on an Auto range is played again on the next range up, except where its reading
@@ -512,6 +523,9 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if v is not None and math.isfinite(v):
                 gain_most[0] = max(gain_most[0], float(v))
     gain_hz = float(prove["gainHz"]) if prove is not None and prove.get("gainHz") else None
+    # careful: the frequencies a gain has been read at with its tone heard (the probe's, then each step kept), so a later
+    # step far from all of them is sighted under its level first, as a first step is
+    heard_hz: List[float] = [gain_hz] if gain_hz is not None else []
     # the highest level any block read on a measured input, dBV at the device, the sweep's and this step's: every block
     # played reached the device's load, kept or not
     seen: Dict[str, Optional[float]] = {"all": None, "step": None}
@@ -799,13 +813,29 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                                        floor=floor.get(c), before=before)
             return readings, proofs
 
-        if (stop_level_dbv is not None and expected is None and gain_hz is not None
-                and abs(math.log2(freq / gain_hz)) > SIGHT_OCT):
+        sl = None                                    # a sighting's level: the first block played of the step, not kept
+        if stop_level_dbv is not None and expected is None and gain_hz is not None and abs(math.log2(freq / gain_hz)) > SIGHT_OCT:
+            sl = lvl - SIGHT_DB
+        elif (careful and stop_level_dbv is not None and expected is not None and gain_hz is not None
+              and variable == "frequency" and steps):
+            # careful, a later step: its first block isn't played straight at a frequency far from every gain read
+            # (more than SIGHT_NEAR_OCT; a bass 3 dB over the 1 kHz gain put 2.68 V into a 2 V rating at the step after 1 kHz)
+            # where the gains read so far leave it less than SIGHT_DB under the stop level: it is sighted that far under
+            # (SIGHT_DB under its level at most); nor (Hold Off) where the generator goes up more than REGULATE_CAREFUL_DB
+            # from the step before (a shaped sweep's curve): that far over the step before's level. Either way it comes
+            # up from there as a first step does, each block read before the next.
+            at_most = lvl
+            if all(abs(math.log2(freq / h)) > SIGHT_NEAR_OCT for h in heard_hz):
+                at_most = min(at_most, max(lvl - SIGHT_DB, stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - gain_most[0] - SIGHT_DB))
+            if regulate is None:
+                at_most = min(at_most, steps[-1].level_dbv + move_most)
+            if at_most < lvl - 1e-6:
+                sl = at_most
+        if sl is not None:
             # A first step whose gain wasn't read near its frequency (the probe's is at 1 kHz; a tone control's bass may
             # be 15 dB up at 20 Hz): one block SIGHT_DB under its level first, not kept, reads each input's gain there.
             # The step starts from that gain (held: where it brings the held input to its target), and isn't played
-            # where it would pass the limit.
-            sl = lvl - SIGHT_DB
+            # where it would pass the limit. (Careful: a later step too, as above.)
 
             blocks_read = 0                            # blocks of the step's tone read to sight it (the refusal's words)
 
@@ -830,7 +860,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             at = sl                                    # the level of the last block read (Hold Off: it comes up)
             climb = {c: 1.0 for c in channels}        # Hold Off: each input's rise per dB of the generator read so far
             try:
-                srec = sight(sl, (regulate["target"] if regulate is not None else lvl + gain_guess_db) - SIGHT_DB)
+                srec = sight(sl, (regulate["target"] if regulate is not None else lvl + gain_guess_db) - SIGHT_DB if expected is None
+                             else (regulate["target"] if regulate is not None else lvl + gain_most[0]) - (lvl - sl))
                 gains = {c: o - sl for c, o in zip(channels, _fundamentals(srec, channels))}
                 for _ in range(moves_max if regulate is None and not srec.overloaded else 0):
                     # Hold Off: up from the sighting by half the room the last block leaves under the stop level at
@@ -1000,6 +1031,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if (proofs[c].heard if c in proofs else prove is None):
                 heard_gain[c] = readings[c].gain_db    # where the sweep proves nothing, every input's gain as read
                 most(readings[c].gain_db)
+                if not heard_hz or heard_hz[-1] != float(rec.tone_hz):
+                    heard_hz.append(float(rec.tone_hz))
         steps.append(Step(float(set_value), float(rec.tone_hz), float(lvl), rec.input_range, rec.output_range,
                           readings, rec.overloaded, retried, tries, settled,
                           (rec.left.copy(), rec.right.copy(), rec.block_start) if keep_raw else None, nk, averages, reg,
