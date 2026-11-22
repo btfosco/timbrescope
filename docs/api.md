@@ -1824,7 +1824,8 @@ standing clear at one mains, or one clear by the gate noise alone passes once in
 names the setting, and in each input that shows it `humOther` is the mains read there (Hz; the words name its nominal, 50 or 60) and `hum`, `hiss`,
 `humShare`, `humKind` and `biggestLine` are null and `lines` and `humLines` empty: the hum at the project's mains
 isn't the hum, and is not given; `spurs` names the other family's lines `mains × n (50 Hz)` and the density leaves
-them out. Level & distortion makes the same check (its `made` then has `humOther`). `mainsHz` is the mains
+them out. Level & distortion makes the same check (its `made` then has `humOther`). Live, either check is made only
+where the update before found the other nominal's mains too, so a chance find on noise doesn't flash it for one update. `mainsHz` is the mains
 as found (null: no hum to find it by) and `floorsOwn` the floors again at 20 Hz to 20 kHz, unweighted and A-weighted
 (what a baseline keeps); with `noise.settleTime` `Measure` (and `floors` `Every range`) `settleS {range: {L, R}}`, how long
 after the change to that range the inputs took to settle (DC within 50 µV, level within 1 dB of their final values;

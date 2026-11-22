@@ -2925,7 +2925,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                               f"{meta['reranged']} range{'s' if meta['reranged'] > 1 else ''} up, on +{meta['input_range']} dBV."})
     if tone:
         checks += hum_checks(meta.get("f"), float(s["noise"]["mains"]), notch_hz(fs, int(raw.arrays["L"].shape[1]), win), 2.0 * fs / raw.arrays["L"].shape[1], 0.45 * fs)
-    checks += other_mains_check(chans, mains_seen, float(s["noise"]["mains"]), f0, lo, hi, wt)
+    checks += other_mains_check(chans, mains_seen, float(s["noise"]["mains"]), f0, lo, hi, wt, raw.meta)
     checks += band_checks(g, fs)
     checks += out_of_band_checks(chans)
     # the generator played into one channel: the other input holds crosstalk and noise, no gain, distortion or SNR
@@ -3651,17 +3651,29 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
             "humLines": hs["lines"][:8], "humKind": hum_kind(hs) if hum / total > 0.25 else None, "humCoarse": False}
 
 
-def other_mains_check(chans: dict, seen: dict, nominal: float, f0: Optional[float], lo: float, hi: float, wt: str) -> List[dict]:
+def other_mains_held(meta: Optional[dict], nominal: float, now: bool) -> bool:
+    """Whether the other nominal's mains, found (`now`) where the project's shows none, is said. A run: as found. Live
+    (meta "streaming"): only where the update before found it too on the same project mains (meta "otherMainsBefore",
+    which LiveBench carries from "otherMainsNow"), so a rare chance find on noise, re-read several times a second,
+    doesn't flash a warning and blank the hum tiles for one update."""
+    if not meta or not meta.get("streaming"):
+        return now
+    meta["otherMainsNow"] = float(nominal) if now else None
+    return now and meta.get("otherMainsBefore") == float(nominal)
+
+
+def other_mains_check(chans: dict, seen: dict, nominal: float, f0: Optional[float], lo: float, hi: float, wt: str,
+                      meta: Optional[dict] = None) -> List[dict]:
     """Level & distortion's check on the mains as the signal shows it: no multiple of the project's mains stands clear in
     either input and the other nominal's do (50 Hz hum on a project left at 60): said, and in each input that shows
     them, the make-up gives hum and noise together with the reason and the other family's lines are named as mains
     (THD+N read as 100 % noise before). seen: {channel: (the mains read at the project's nominal, the noise spectrum,
-    its reading)}, as analyse_thd keeps them."""
+    its reading)}, as analyse_thd keeps them. `meta`: the run's, for live's hold (other_mains_held)."""
     other = OTHER_NOMINAL.get(float(nominal))
     if other is None or not seen or any(v[0] is not None for v in seen.values()):
         return []
     at = {c: measured_mains(v[1], other, f0, family=True) for c, v in seen.items()}
-    if all(v is None for v in at.values()):
+    if not other_mains_held(meta, nominal, any(v is not None for v in at.values())):
         return []
     for c, mo in at.items():
         if mo is None or c not in chans:
@@ -4145,6 +4157,8 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     mains_checks = []
     if other is not None and all(found[c] is None for c in "LR"):
         seen = {c: measured_mains(sps[c], other, family=True) for c in "LR"}
+        if not other_mains_held(raw.meta, float(g["mains"]), any(v is not None for v in seen.values())):
+            seen = {c: None for c in "LR"}
         if any(v is not None for v in seen.values()):
             mo = next(v for v in seen.values() if v is not None)
             mains_checks.append({"level": "warn", "text": f"A line stands at {mo:.2f} Hz and none near {float(g['mains']):g} Hz: the mains here reads "

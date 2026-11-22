@@ -886,10 +886,14 @@ class LiveBench:
 
     def analyse(self, settings: dict) -> dict:
         """As a single run is analysed, the after-run checks included (the load's rating, the inputs' peak). A streaming
-        update: it skips the block spectrogram, which a kept run (live_keep analyses its own raw) works out."""
+        update: it skips the block spectrogram, which a kept run (live_keep analyses its own raw) works out. The other
+        mains nominal is said only where the update before found it too (engine.other_mains_held)."""
         raw = self.raw()
         raw.meta["streaming"] = True
-        return E.ANALYSE[self.meas](raw, settings)
+        raw.meta["otherMainsBefore"] = getattr(self, "_other_mains", None)
+        res = E.ANALYSE[self.meas](raw, settings)
+        self._other_mains = raw.meta.get("otherMainsNow")
+        return res
 
     def apply(self, old: dict, new: dict) -> Optional[str]:
         """Apply a settings change while live. Returns why live had to stop, if it did."""

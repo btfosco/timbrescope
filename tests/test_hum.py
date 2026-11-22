@@ -272,6 +272,44 @@ def test_one_noise_bin_near_the_other_nominal_is_no_mains():
     assert any("Set Mains to 50 Hz" in k["text"] for k in r["checks"])
 
 
+def test_live_says_the_other_mains_only_where_the_update_before_found_it_too():
+    """gate-b6-n6: live re-reads several times a second, so a chance find of the other nominal's mains on noise flashed
+    the warning and blanked the hum tiles for an update every few minutes. Live says it only where the update before
+    found it too; a run says it at once."""
+    from app.controller import LiveBench
+    s = ST.defaults()
+    s["noise"].update(fft=32768, avg=1, mains=60)
+    t = np.arange(32768) / FS
+    x = sum(v * np.sqrt(2) * np.sin(2 * np.pi * k * 50.0 * t + 0.3) for k, v in ((1, 1e-4), (2, 3e-5), (3, 5e-5)))
+    hum = [x + _white(np.random.default_rng(3 + k), 32768) for k in range(2)]
+    quiet = [_white(np.random.default_rng(9 + k), 32768) for k in range(2)]
+    said = lambda r: any("Set Mains to 50 Hz" in k["text"] for k in r["checks"])       # noqa: E731
+    assert said(E.analyse_noise(_inputs_raw(hum, 32768), s))                           # a run: at once
+    lb = LiveBench.__new__(LiveBench)
+    lb.meas, src = "noise", {"x": hum}
+    lb.raw = lambda: _inputs_raw(src["x"], 32768)
+    first = lb.analyse(s)
+    assert not said(first) and "humOther" not in first["channels"]["L"] and first["channels"]["L"]["hiss"] is not None
+    assert said(lb.analyse(s)) and lb.analyse(s)["channels"]["L"]["humOther"] == pytest.approx(50.0, abs=0.05)
+    src["x"] = quiet                                                                    # gone: the hold starts again
+    assert not said(lb.analyse(s))
+    src["x"] = hum
+    assert not said(lb.analyse(s)) and said(lb.analyse(s))
+    # Level & distortion's check holds the same way
+    th = ST.defaults()
+    th["thd"].update(fft=32768)
+    th["noise"]["mains"] = 60
+    tone = 0.5 * np.sqrt(2) * np.sin(2 * np.pi * E.signals.bin_centred(1000.0, FS, 32768) * t)
+    meta = {"tone": True, "f": E.signals.bin_centred(1000.0, FS, 32768), "dbv": -6.0, "channels": "LR", "fft": 32768, "avg": 1,
+            "out_wiring": "balanced", "in_wiring": "balanced", "exact": False, "drive": None, "load_ohms": 0.0,
+            "ext_db": [0.0, 0.0], "input_range": 6, "output_range": 8, "overloaded": False, "block_starts": [0]}
+    tr = lambda: E.Raw("thd", FS, {c: np.asarray(tone + h, np.float32).reshape(1, -1) for c, h in zip("LR", hum)}, dict(meta))  # noqa: E731
+    assert said(E.analyse_thd(tr(), th))
+    lt = LiveBench.__new__(LiveBench)
+    lt.meas, lt.raw = "thd", tr
+    assert not said(lt.analyse(th)) and said(lt.analyse(th))
+
+
 def test_a_mains_read_off_the_other_nominal_is_named_by_its_nominal():
     """tones-01-b6-2: a 50 Hz family standing at 50.6 Hz (or 49.4) on a project at 60: the check said 'the mains here
     reads 50 Hz' while the headline, Other peaks and the readings named 51 Hz (49 Hz). All name the nominal, the one
