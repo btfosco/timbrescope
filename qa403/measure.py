@@ -578,9 +578,16 @@ def leakage(window_name: str, nu) -> np.ndarray:
     nu = np.asarray(nu, dtype=float)
     if window_name == "bartlett":
         return np.sinc(nu / 2) ** 2
-    if window_name in _KAISER_BETA or window_name == "equiripple":
+    if window_name in _KAISER_BETA:
+        # far out, a Kaiser window's spectrum is its edge step's: the edge over the mean, times |sinc|, within 2 % of the
+        # transform from 200 bins on. Read from the 1024-point grid it was 0 past 512 bins (and up to 1.5 times high
+        # near there), so a strong hum's far skirt was counted as hiss (26 dB high through Kaiser 5)
         grid, w = _kaiser_leakage(window_name)
-        return np.interp(np.abs(nu), grid, w, right=float(w[-1]) if window_name == "equiripple" else 0.0)
+        a = np.abs(nu)
+        return np.where(a <= _KAISER_FAR, np.interp(a, grid, w), _kaiser_edge(window_name) * np.abs(np.sinc(nu)))
+    if window_name == "equiripple":
+        grid, w = _kaiser_leakage(window_name)
+        return np.interp(np.abs(nu), grid, w, right=float(w[-1]))
     a = _COSINE_SUMS[window_name]
     w = a[0] * np.sinc(nu)
     for m in range(1, len(a)):
@@ -589,6 +596,14 @@ def leakage(window_name: str, nu) -> np.ndarray:
 
 
 _KAISER_CACHE: dict = {}
+_KAISER_FAR = 128.0                  # bins: past this a Kaiser window's leakage is taken from its edge step (leakage)
+
+
+@functools.lru_cache(maxsize=None)
+def _kaiser_edge(name: str) -> float:
+    """A Kaiser window's end value over its mean: the size of the step its far sidelobes come from."""
+    w = window(name, 4096)
+    return float(w[0] / w.mean())
 
 
 def _kaiser_leakage(name: str):

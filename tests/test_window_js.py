@@ -884,6 +884,30 @@ def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app)
     assert "R→L — " in top and "R→L &lt;" not in top, top
 
 
+def test_a_crosstalk_sweep_whose_response_came_late_says_so_not_that_the_input_was_silent(app):
+    """channels-01-b4-2: a device 200 ms slow by sweep: the Worst tile and the graph's cursor said 'no tone on the driven
+    input' where the input held the tone and its response came after the sweep's gate (as the checks said)."""
+    c, ctl, tmp = app
+    c.new_project("Late response")
+    q = {"f": [1000, 20000], "db": [None, None], "floor": [None, None], "bound": [None, None], "driven": [-60, -60],
+         "at1k": None, "at10k": None, "at20k": None, "worst": None, "counted": 0, "boundMax": None, "floorBest": None,
+         "unheard": [1000, 20000], "lone": [], "late": 0.201}
+    dead = dict(q, late=None)
+    res = {"directions": {"LR": q, "RL": dead}, "level": -10, "method": "Sweep",
+           "channels": {"L": {"worst": None, "worstIsBound": False, "under": None}, "R": {"worst": None, "worstIsBound": False, "under": None}}}
+    got = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'xtalk';"
+              " QA.report = function (where, e) { throw e; }; var t = QA.tiles('xtalk');"
+              " document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk'); var M = QA.graph.model();"
+              " return { t: t, cur: M.cursor(0.5).parts.map(function (p) { return p.t; }) };")
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", got["t"].replace("\u00A0", " ")))
+    worst = t[t.find("Worst"):t.find("At 1 kHz")]
+    assert "L→R — not read: the response came too late" in worst, worst
+    assert "R→L — not read: no tone on the driven input" in worst, worst                  # a silent input keeps its words
+    cur = " | ".join(got["cur"])
+    assert "L→R not read: the response came too late for the gate" in cur, cur
+    assert "R→L not read: no tone on the driven input" in cur, cur
+
+
 def test_a_crosstalk_worst_where_no_one_tone_stands_clear_says_so_with_its_scatter(app):
     """channels2-16-again: well over the floor the worst of a flat leak is a bound where no one reading stands clear of
     the rest (xtalk.analyse's noneClear): the tile says that, with the readings' own scatter, and names no tone; near
@@ -2587,7 +2611,8 @@ def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatev
 def test_the_hum_tiles_say_the_mains_reads_at_the_other_nominal_not_no_hum(app):
     """tones2-1: with 50 Hz hum on a project at 60 the Hum and hiss tile said 'no hum found' and the Largest hum line
     'at 60 Hz'; and THD+N's make-up was all noise. Where the result says the mains reads at the other nominal, the
-    tiles say that, and a dash."""
+    tiles say that, and a dash. tones-01-b6-2: a mains read at 50.6 Hz is named by its nominal, 50 Hz (what Mains can
+    be set to, as the check says), not "51 Hz"."""
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(noise={"fft": 32768}, thd={"fft": 32768, "xtalk": "Off"})
@@ -2595,10 +2620,10 @@ def test_the_hum_tiles_say_the_mains_reads_at_the_other_nominal_not_no_hum(app):
     c.run("thd", wait=True)
     noise, thd = c.results("noise"), c.results("thd")
     for ch in noise["results"]["channels"].values():
-        ch.update(hum=None, hiss=None, humShare=None, humKind=None, humLines=[], lines=[], biggestLine=None, humOther=50.012)
+        ch.update(hum=None, hiss=None, humShare=None, humKind=None, humLines=[], lines=[], biggestLine=None, humOther=50.6)
     for ch in thd["results"]["channels"].values():
         ch["made"] = {"thd": None, "humNoise": -80.0, "hum": None, "noise": None, "share": {"thd": 0.0, "humNoise": 1.0, "hum": None, "noise": None},
-                      "most": "humNoise", "humLines": [], "humKind": None, "humCoarse": False, "humOther": 50.012, "mains": 60.0}
+                      "most": "humNoise", "humLines": [], "humKind": None, "humCoarse": False, "humOther": 50.6, "mains": 60.0}
     ans = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; QA.S.results.thd = " + json.dumps(thd)
               + "; return { noise: QA.tiles('noise'), thd: QA.tiles('thd') };")
     t = ans["noise"].replace("−", "-")
@@ -2655,6 +2680,34 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     cards, _ = _film_nav(tmp, c, ctl, {"thd": c.results("thd")})
     old = [x for x in cards if first in x[0]][0]
     assert 'title="As measured: ' in old[1] and 'title="As the page shows it now' not in old[1]
+
+
+def test_with_limits_turned_off_an_earlier_card_keeps_its_verdict_as_measured_and_the_help_says_so(app):
+    """Audit consistency-02-b6-2: two Level & distortion runs kept failing with limits on, then Limits turned off. The
+    page, its tiles and the navigator say no Pass or Fail; the run on show's card neither; the earlier card keeps the FAIL
+    it was given, said as measured against the limits then. The help says the same in both places it speaks of it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(analyzer={"demoDevice": "Line stage"}, thd={"fft": 16384, "level": 0.0})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set(limits={"on": True, "thd": -100.0})
+    c.run("thd", wait=True)
+    first = ctl.current["thd"]
+    c.run("thd", wait=True)
+    c.set(limits={"on": False})
+    res = c.results("thd")
+    assert res["verdict"]["limitsOn"] is False
+    cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
+    shown = [x for x in cards if "Shown" in x[0]][0]
+    old = [x for x in cards if first in x[0]][0]
+    assert "PASS" not in shown[0] and "FAIL" not in shown[0], shown[0]
+    assert re.search(r'<span class="fv fail" title="As measured, against the limits then">FAIL</span>', old[1]), old[1]
+    assert not re.search(r"\b(Pass|Fail)$", nav["thd"]), nav["thd"]
+    limits = " ".join(HELP["topics"]["limits"]["paras"])
+    film = " ".join(HELP["topics"]["film"]["paras"])
+    assert "an earlier run’s card, and a report as measured, keep the Pass or Fail it was given with Limits on" in limits
+    assert "its Pass or Fail when limits are on" not in film                   # read as: only while Limits are on now
+    assert "which it keeps after Limits are turned off" in film
 
 
 def test_the_navigator_gives_no_verdict_kept_with_a_run_after_a_change_to_what_its_page_analyses_with(app):
@@ -3684,3 +3737,49 @@ def test_a_noise_from_the_generator_and_a_run_with_no_signal_give_each_dash_its_
     finally:
         ctl.shutdown()
         srv.stop()
+
+
+def test_the_top_bar_says_less_rather_than_cutting_a_word(app):
+    """freeze-n1: at 1280 wide the bar keeps to one line and the analyzer chip's line was cut mid-word ('simulated QA4…')
+    with Checked, Once and Run beside it. The bar now drops whole parts until nothing in it is cut: the analyzer's line
+    after its name first, then the output light's what and how loud; each is in the title of what held it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ans = run(tmp, c, ctl, """
+      var bar = QA.pages.bar();
+      function fake(cutUntil) {                       // a bar whose parts are cut until the class named is on it
+        var cls = {};
+        return { cls: cls, classList: { add: function (c) { cls[c] = 1; }, remove: function (c) { delete cls[c]; } },
+          querySelectorAll: function () { return [{ clientWidth: 100, get scrollWidth() { return !cutUntil || cls[cutUntil] ? 100 : 180; } }]; } };
+      }
+      var none = fake(null), one = fake('fit-1'), two = fake('fit-2');
+      none.cls['fit-2'] = 1;                          // left over from a narrower moment: taken off when it all fits
+      return { bar: bar, none: QA.barFit(none), left: Object.keys(none.cls), one: QA.barFit(one), two: QA.barFit(two) };""")
+    assert ans["none"] == [] and ans["left"] == []
+    assert ans["one"] == ["fit-1"] and ans["two"] == ["fit-1", "fit-2"]
+    bar = ans["bar"]
+    assert '<span class="muted chip-more">simulated QA403 · 48 kHz</span>' in bar
+    assert 'title="The analyzer this window uses (Demo · simulated QA403 · 48 kHz): open its page"' in bar
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    assert ".bar.fit-1 .chip-more, .bar.fit-2 .pill-more { display: none; }" in css
+    js = (JS / "pages.js").read_text(encoding="utf-8")
+    assert """<span class="pill-text">Output on<span class="pill-more"> · ' + esc(out) + '</span> · Stop</span>""" in js
+    assert "QA.barFit($('bar'))" in (JS / "main.js").read_text(encoding="utf-8")
+
+
+def test_the_graph_s_legend_row_is_as_tall_with_its_buttons_as_without(app):
+    """freeze-n2: the graph moved up 2 px when live stopped: the legend row's line held Record (a .small-btn, 28 px) while
+    live ran and only legends (26 px) after. A legend in that row now takes 28 px with its margin, so each line is the
+    same height whichever buttons it has."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(noise={"fft": 8192})
+    c.run("noise", wait=True)
+    head = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(c.results("noise")) + "; QA.S.server.view.page = 'noise';"
+               " document.getElementById('plot').clientWidth = 0; QA.graph.render('noise'); return document.getElementById('graphHead').innerHTML;")
+    assert '<div class="graph-tools"' in head and 'class="legend' in head
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    px = lambda sel, prop: float(re.search(re.escape(sel) + r" \{[^}]*?\b" + prop + r": (\d+(?:\.\d+)?)px", css).group(1))
+    margin = re.search(r"\.graph-tools \.legend \{ margin: (\d+)px 0; \}", css)
+    assert margin, "the legend row's legends have no margin making up the buttons' height"
+    assert px(".legend", "height") + 2 * float(margin.group(1)) == px(".small-btn", "height")

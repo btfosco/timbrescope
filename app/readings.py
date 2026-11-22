@@ -361,6 +361,19 @@ def readings_rows_raw(m: str, r: dict, g: Optional[dict] = None) -> tuple:
     return list(rows), dict(rows.raw), dict(rows.raw_rows), dict(rows.raw_least)
 
 
+def noise_snr_label(r: dict, g: Optional[dict] = None) -> str:
+    """Noise & hum's SNR row, named with the reference it is against ('SNR against 6 dBV', 'SNR against the rated 10 W
+    into 8 Ω'), as the tile is: two runs against different references are two readings, never one that changed. A run
+    kept before its results held the reference takes the settings' (g); with neither, the bare 'SNR'."""
+    ref = r.get("snrRef")
+    if ref is None and g:
+        ref = g.get("snrRef")
+    if ref is None:
+        return "SNR"
+    from .engine import snr_ref_words           # here, as readings takes engine nowhere at the top
+    return "SNR against " + snr_ref_words(float(ref), r.get("ratedDbv"), r.get("rated"))
+
+
 def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
     """readings_rows' rows, as a _Rows carrying their raw values."""
     ch = r.get("channels") or {}
@@ -477,7 +490,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         if win and not any((ch.get(c) or {}).get("detected") is not None for c in "LR"):
             _window_row(rows, m, r, ch, "rms", g)
         both("Unweighted", "unweighted", 1, "dBV"); both("A-weighted", "a", 1, "dBV")
-        both("C-weighted", "c", 1, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
+        both("C-weighted", "c", 1, "dBV"); both("DC", "dc_mv", 3, "mV"); both(noise_snr_label(r, g), "snr", 1, "dB")
         if any((ch.get(c) or {}).get("blocks") for c in "LR"):
             def bs(c, k, dp, unit):
                 return _fmt(((ch.get(c) or {}).get("blocks") or {}).get(k), dp, unit)
@@ -497,12 +510,12 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             both("Hum (the mains and its multiples)", "hum", 1, "dBV"); both("Hiss (the rest)", "hiss", 1, "dBV")
             if any((ch.get(c) or {}).get("hissCovered") for c in "LR"):
                 # a dash, and why: the hum lines' skirts through this window leave too little floor in the band
-                rows[-1] = rows[-1][:1] + [("— (the hum’s skirts through this window cover the band: a window with lower sidelobes reads it)"
+                rows[-1] = rows[-1][:1] + [("— (the hum’s skirts through this window hide the hiss: a window with lower sidelobes reads it)"
                                             if (ch.get(c) or {}).get("hissCovered") else cell) for c, cell in zip("LR", rows[-1][1:])]
             rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])
             rows.append(["Hum, peak to peak (unweighted, 10 Hz – 3 kHz)"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
             rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name")
-                                              or (f"not read: the mains reads {round(ch[c]['humOther']):g} Hz, not the project’s {float(r.get('mains') or 0):g}" if (ch.get(c) or {}).get("humOther")
+                                              or (f"not read: the mains reads {W.mains_nominal(ch[c]['humOther']):g} Hz, not the project’s {float(r.get('mains') or 0):g}" if (ch.get(c) or {}).get("humOther")
                                                   else "bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "—")) for c in "LR"])
             if r.get("mainsHz"):
                 rows.append(["Mains frequency, as found", f"{r['mainsHz']:.3f} Hz", ""])
@@ -981,6 +994,8 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             if r.get("crosstalk"):
                 def xt(d):
                     x = r["crosstalk"][d]
+                    if x.get("noSignal"):
+                        return "— (no signal on IN " + d[0] + ")"     # the driven input held none of the tones
                     if x.get("worst"):
                         if x["worst"].get("bound"):          # where the bound is set, not where the leak leads: it may lead elsewhere
                             return "< " + _fmt(_outward(x["worst"]["db"], 1, True), 1, "dB") + ", a bound set at " + _hz(x["worst"]["hz"]) + ": too near the noise to read closer"
@@ -1034,13 +1049,26 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 under(key, lambda x, o=o, key=key: x.get(key) if o in (2, 3) else (x.get("orders") or {}).get(str(o)),
                       lambda x, o=o: (x.get("orderBounds") or {}).get(str(o)), 1)
             if any((ch.get(c) or {}).get("amfm") for c in "LR"):
+                def part(x, k):
+                    # a part under the noise in its two bins is given as "<" its bound, not the noise as a figure
+                    if x.get(k) is not None or x.get(k + "Bound") is None:
+                        return _fmt(x.get(k), 1, "dB")
+                    return "< " + _fmt(_outward(x[k + "Bound"], 1, True), 1, "dB") + ", below the noise (a bound)"
                 for k, label in (("am", "  AM part (the level moving)"), ("fm", "  FM part (the timing moving)")):
-                    rows.append([label] + [_fmt(((ch.get(c) or {}).get("amfm") or {}).get(k), 1, "dB") for c in "LR"])
+                    rows.append([label] + [part(((ch.get(c) or {}).get("amfm") or {}), k) for c in "LR"])
             if r.get("reference"):
                 rows.append(["  read against", str(r["reference"]), ""])
             if r.get("summing"):
                 rows.append(["  summed", str(r["summing"]), ""])
             both(f"Tone 1, {_hz(r.get('f1', 0))}", "tone1", 1, "dBV"); both(f"Tone 2, {_hz(r.get('f2', 0))}", "tone2", 1, "dBV")
+        # an input with none of the signal played on it (noSignal): its headline readings are dashes, and say why
+        heads = ("IMD", "IMD at the last step", "TD+N", "TD+N at the last step", "NPR, worst notch", "Worst IMD", "Best IMD")
+        for row in rows:
+            if row[0] in heads and len(row) == 3:
+                for i, c in enumerate("LR"):
+                    x = ch.get(c) or {}
+                    if (x.get("noSignal") or x.get("noSignalSteps")) and row[1 + i] == "—":
+                        row[1 + i] = "— (no signal)"
         both("Level, peak as a sine", "level", 1, "dBV")
         if r.get("loadOhms"):
             both("  as watts", "watts", "sig", "W")
@@ -1297,7 +1325,9 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                            ("band", _band_words(g, r)), ("weighting", _weighting_words(rec, g, r)),
                            ("load ohms", r.get("loadOhms")), ("level", drive_line(r)),
                            ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None),
-                           *(_fr_rows(g, r) if m == "fr" else [])):
+                           *(_fr_rows(g, r) if m == "fr" else []),
+                           # the SNR's reference, which the noise's SNR row is named with
+                           *([("SNR against", noise_snr_label(r, g)[len("SNR against "):] or None)] if m == "noise" else [])):
             if key is not None and value not in (None, ""):
                 w.writerow([key, value])
         w.writerow([])

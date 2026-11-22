@@ -1365,6 +1365,7 @@
         const has = (k) => (X[k] || []).indexOf(hz) >= 0;
         const lt = (v) => '<\u2009' + m(Math.ceil(v - 1e-9), 0) + ' dB';
         const v = ok(X.db[i]) ? m(X.db[i], 1) + ' dB'
+          : (has('unheard') || !ok((X.floor || [])[i])) && ok(X.late) ? 'not read: the response came too late for the gate'
           : has('unheard') || !ok((X.floor || [])[i]) ? 'not read: no tone on the driven input'
           : !ok(b) ? 'below the noise'                       // a result kept before bounds were given: no figure
           : has('hum') || has('mainsOther') ? 'a bound (the hum there), ' + lt(b)
@@ -2150,7 +2151,9 @@
     // the page's own limit, then the limits on other readings and the limit curve where there are any
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
     const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
-      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full') : '');
+      + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full')
+        // a step inside the curve's span with no THD+N figure: named, as the Limits line names it
+        + (v.curve.ungraded && v.curve.ungraded.length ? ', not graded at ' + v.curve.ungraded.map((h) => QA.hzShort(h)).join(', ') : '') : '');
     // a pass on some channels only (IMD, Crosstalk: a channel whose range straddles the limit isn't graded): "PASS on L",
     // the why in its title, as the tile says it
     const vPart = QA.partlyGraded(v);
@@ -2189,7 +2192,7 @@
       + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left to a WAV file in the project’s recordings folder">Save it</button>` : '';
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn);
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
-      + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>` + axesRow;
+      + `<div class="graph-tools" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>` + axesRow;
   }
 
   // What a view needs that the run on show doesn't have

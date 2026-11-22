@@ -557,3 +557,74 @@ def test_a_move_from_below_reads_at_the_step_s_own_start_and_by_the_rise_last_re
     r, log = level_run(fake, 1.9)
     assert max(log) <= LIMIT_V
     assert not r["stopped"] and len(r["steps"]) == 11
+
+
+def test_a_steep_rise_over_a_move_under_0_2_db_sizes_the_next_move():
+    # sweeps-f13 (gate-b18-n3-again): a bass expander 1:3 whose knee lies 0.1 dB over the step's first reading. The move
+    # of 0.1 dB up to the level the step would have started at read the output 0.3 dB up, but readings nearer than
+    # REGULATE_RATE_MIN_DB were not used for the rise, so the next move went up by half the room at 1 dB a dB: 5.36 V into
+    # the 2 V the load is rated for. The steeper rise over the small move now counts, less the readings' scatter.
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0)
+    fake.top_db, fake.shut_db, fake.slope = 0.0, 19.45, 2.0
+    fake.thr = -12.55 + fake.shut_db / fake.slope      # shut all the way under -12.55 dBV a leg, open at -2.8
+    r, log = level_run(fake, 1.9, points="18, 1k")
+    assert max(log) <= LIMIT_V
+    assert not r["stopped"] and len(r["steps"]) == 2
+
+
+def off_run(fake, out_v):
+    """A frequency sweep set at `out_v` at the output, Hold Off, into 8 ohm rated 0.5 W (2 V RMS): the result (or the
+    MeasureError it ended in) and every toned block's RMS at the device, volts."""
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 6.0},
+                                          "tvf": {"drive": "Output volts", "outV": out_v, "regulate": "Off", "pts": "1",
+                                                  "settle": None, "floor": "Off", "fft": 8192}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    log, inner = [], qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        rec = inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+        if tone_hz is not None:
+            log.append(float(np.sqrt(np.mean((rec.left - rec.left.mean()) ** 2))))
+        return rec
+    qa.record = record
+    try:
+        return E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s), log
+    except E.MeasureError as e:
+        return e, log
+
+
+@pytest.mark.parametrize("out_v,top_db,shut_db", [(1.5, 4.0, 2.5), (1.3, 6.0, 3.0)])
+def test_hold_off_comes_up_on_its_first_step_from_the_sighting_reading_on_the_way(out_v, top_db, shut_db):
+    # b19-holdoff-first-step: bass that opens 2.5 (3) dB more between the block 20 dB under the first step and the step
+    # itself. Hold Off played the step at the plan's level straight after that block, at the gain read there: 2.38 V
+    # (2.59 V) into the 2 V the load is rated for. It now comes up by half the room at most, reading each block, and
+    # doesn't play the step where those readings show it would pass the rating.
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0 + top_db)
+    fake.top_db, fake.shut_db = top_db, shut_db
+    r, log = off_run(fake, out_v)
+    assert max(log) <= LIMIT_V
+    assert isinstance(r, E.MeasureError) and "step 1 would put about" in str(r)
+
+
+def test_hold_off_near_the_rating_still_plays_a_linear_device_s_first_step_at_its_level():
+    r, log = off_run(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0), 1.9)
+    assert max(log) <= LIMIT_V
+    assert not r["stopped"] and len(r["steps"]) == 11
+    assert all(abs(st["L"]["fundamental"] - 20 * math.log10(1.9)) <= 0.1 for st in r["steps"])
+
+
+@pytest.mark.parametrize("out_v,ratio,open_db", [(1.9, 2.0, 0.0), (1.6, 3.0, 1.0)])
+def test_hold_off_reads_nearer_before_it_refuses_a_first_step_on_a_rise_read_far_under_it(out_v, ratio, open_db):
+    # a smooth bass expander, 1:ratio under -16 dBV a leg, 10 dB deep, fully open before the step's level, where it puts
+    # 1.9 V (1.8 V) into the 2 V the load is rated for. The rise read between the block 20 dB under the step and the
+    # next, 15 dB under it, was extended to the step's level and the sweep refused: 'step 1 would put about +7.5 dBV
+    # ..., going by the output's rise read under it (1.6 dB a dB of the generator)'. It now refuses at once only where
+    # the step passes the rating even at 1 dB a dB from the last block, and otherwise reads nearer first.
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0 + open_db)
+    fake.top_db, fake.shut_db, fake.slope, fake.thr = open_db, 10.0, ratio - 1.0, -16.0
+    r, log = off_run(fake, out_v)
+    assert max(log) <= LIMIT_V
+    assert not isinstance(r, E.MeasureError), str(r)
+    assert not r["stopped"] and len(r["steps"]) == 11

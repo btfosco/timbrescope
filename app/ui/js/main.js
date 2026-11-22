@@ -326,6 +326,7 @@
     QA.S.renders = (QA.S.renders || 0) + 1;
     const page = QA.page(), isMeas = QA.isMeas(page);
     QA.setHTML($('bar'), QA.pages.bar());
+    QA.barFit($('bar'));                                         // nothing in the bar cut short: it says less instead
     $('main').classList.toggle('meas', isMeas && !!st.project);
     // the recipe creator: a sheet over the welcome screen or the project
     const cr = QA.S.ui.creator;

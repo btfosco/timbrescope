@@ -1958,3 +1958,118 @@ def test_a_custom_sideband_pair_s_low_tone_on_the_mains_is_said():
     w = [c["text"] for c in _mains_run(50.0, std="DIN")["checks"] if "sits on" in c["text"]]
     assert len(w) == 1 and "the fifth multiple of the 50 Hz mains" in w[0]
     assert not [c for c in _mains_run(60.0, std="Custom", f1=50.0, f2=7000.0, ratio=2.0, kind="Sidebands")["checks"] if "sits on" in c["text"]]
+
+
+def _wired(r_in, std, seed=1, **kw):
+    """One standard at -6 dBV with both outputs playing; IN R wired to `r_in` (None: not connected)."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": r_in}, seed=seed, **kw)
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": {"fft": 65536, "std": std, "level": -6.0}})
+    return I.analyse(I.acquire(E.Ctx(qa, s)), s)
+
+
+NO_SIGNAL_R = "IN R: none of the signal played is on this input (is it connected?): its readings are left out."
+
+
+@pytest.mark.parametrize("std", ["SMPTE", "CCIF", "Multitone", "NPR"])
+def test_an_input_with_none_of_the_signal_on_it_gives_dashes_and_a_check(std):
+    """imd2-21: IN R not connected, both outputs playing: R read noise against noise as figures ('TD+N 3030 %', a
+    response of -10.9 / +13.4 dB, 'NPR -1.87 dB', 'IMD < 844 %' against tones of -160 dBV), and no check said so."""
+    r = _wired(None, std)
+    R, L = r["channels"]["R"], r["channels"]["L"]
+    assert R["noSignal"] is True and L["noSignal"] is False
+    for k in ("imd", "td", "flatMin", "flatMax", "snr", "npr", "bound", "floor", "imdMax", "d2", "d3"):
+        assert R.get(k) is None, (k, R.get(k))
+    assert all(v is None for v in (R.get("orders") or {}).values())
+    assert all(nt["npr"] is None for nt in R.get("notches") or [])
+    assert [c["text"] for c in r["checks"] if c["level"] == "bad"] == [NO_SIGNAL_R], r["checks"]
+    assert r["summary"].endswith("/ —") or "/ — dB" in r["summary"], r["summary"]
+    rows = {row[0]: row for row in readings_rows("imd", r)}
+    head = {"Multitone": "TD+N", "NPR": "NPR, worst notch"}.get(std, "IMD")
+    assert rows[head][2] == "— (no signal)", rows[head]
+    if std == "Multitone":
+        assert r["crosstalk"]["RL"]["noSignal"] and r["crosstalk"]["RL"]["worst"] is None
+        assert rows["Crosstalk at the tones, worst, L→R / R→L"][2] == "— (no signal on IN R)"
+    # L reads as it does with both inputs wired
+    both = _wired("OUT R±", std)
+    B = both["channels"]["L"]
+    assert both["channels"]["R"]["noSignal"] is False and not [c for c in both["checks"] if c["level"] == "bad"]
+    for k in ("imd", "npr", "level", "tone1", "tone2", "bound", "flatMin", "flatMax", "snr"):
+        a, b = L.get(k), B.get(k)
+        assert (a is None) == (b is None) and (a is None or abs(a - b) <= 0.05), (k, a, b)
+
+
+@pytest.mark.parametrize("std", ["SMPTE", "CCIF", "Multitone", "NPR"])
+def test_a_device_that_clips_hard_is_not_called_no_signal(std):
+    """A real device with very poor NPR (clipping hard, NPR about 7 dB) still has its readings."""
+    r = _wired("OUT R±", std, dut_clip_v=0.1, dut_knee=0.98)
+    for c in "LR":
+        x = r["channels"][c]
+        assert x["noSignal"] is False and x["imd"] is not None, (c, x.get("imd"))
+    assert not [c for c in r["checks"] if "none of the signal" in c["text"]]
+
+
+def test_a_sweep_s_steps_with_no_signal_are_left_out_of_the_worst_and_best():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": None}, seed=1)
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": {"fft": 32768, "std": "CCIF", "mode": "Sweep", "step": 10.0, "from": -26.0, "to": -6.0}})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    R = r["channels"]["R"]
+    assert R["noSignalSteps"] == len(r["steps"]) and R["noSignal"]
+    assert R["worst"] is None and R["best"] is None and R["worstMax"] is None and R["unseenBound"] is None and R["bestUnder"] is None
+    assert R["levelAt1pct"] is None
+    assert r["summary"].endswith("/ — at worst"), r["summary"]
+    assert NO_SIGNAL_R in [c["text"] for c in r["checks"]]
+    rows = {row[0]: row for row in readings_rows("imd", r)}
+    assert rows["Worst IMD"][2] == "— (no signal)" and rows["Best IMD"][2] == "— (no signal)"
+
+
+@pytest.mark.parametrize("std", ["Multitone", "NPR"])
+@pytest.mark.parametrize("quiet", [True, False])
+def test_a_sweep_with_no_signal_at_some_steps_is_not_passed_on_the_steps_read(std, quiet):
+    """IN R holds none of the signal at one step of five (the quietest, or the last): R was a plain PASS on the four
+    read where the silent step wasn't the last, and 'nothing came back on it' where it was, though four steps read."""
+    import dataclasses
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=1)
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    orig, rng = qa.record_waveform, np.random.default_rng(7)
+
+    def rec(n, left=None, right=None, **k):
+        got = orig(n, left=left, right=right, **k)
+        x = right if right is not None else left
+        pk = float(np.max(np.abs(x))) if x is not None else 0.0
+        if (pk < 0.12) if quiet else (pk > 0.5):
+            got = dataclasses.replace(got, right=1e-7 * rng.standard_normal(len(got.right)))
+        return got
+    qa.record_waveform = rec
+    s = ST.validate_patch(ST.defaults(), {"imd": {"fft": 32768, "std": std, "mode": "Sweep", "step": 5.0, "from": -26.0, "to": -6.0},
+                                          "limits": {"on": True, "imd": -60.0}})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    R = r["channels"]["R"]
+    assert R["noSignalSteps"] == 1 and len(r["steps"]) == 5 and R["worst"] is not None and R["worst"] < -60.0
+    words = "R: none of the signal played was on this input at 1 of 5 steps, so the sweep's worst isn't known and R is not graded."
+    v = E.verdict("imd", r, {"imd": -60.0, "on": True})
+    assert v["perChannel"] == {"L": True} and v["unsure"] == {"R": words}, v
+    assert words in [c["text"] for c in r["checks"] if c["level"] == "warn"]
+    # the steps read already over the limit: a fail, the worst at least that
+    v = E.verdict("imd", r, {"imd": R["worst"] - 3.0, "on": True})
+    assert v["perChannel"]["R"] is False and v["lowerBound"].get("R") is True and "R" not in (v.get("unsure") or {}), v
+
+
+def test_a_sweep_with_no_signal_at_every_step_says_nothing_came_back_once():
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": None}, seed=1)
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": {"fft": 32768, "std": "Multitone", "mode": "Sweep", "step": 10.0, "from": -26.0, "to": -6.0},
+                                          "limits": {"on": True, "imd": -60.0}})
+    r = I.analyse(I.acquire(E.Ctx(qa, s)), s)
+    v = E.verdict("imd", r, {"imd": -60.0, "on": True})
+    assert v["perChannel"] == {"L": True} and v["unsure"] == {"R": "R: nothing came back on it, so R is not graded."}, v
+    assert not [c for c in r["checks"] if "nothing came back" in c["text"]] and NO_SIGNAL_R in [c["text"] for c in r["checks"]]

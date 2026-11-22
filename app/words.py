@@ -204,3 +204,9 @@ def retake_points(res: dict, unit: str = "Hz"):
         else:
             out.append(hz(m.get("f")) + (f" {WAY[m['driven']]}" if m.get("driven") in WAY else ""))
     return again, out
+
+
+def mains_nominal(hz: float) -> float:
+    """The nominal (50 or 60 Hz) a mains read at `hz` belongs to: the one Mains can be set to, so the one named (a
+    family at 50.6 Hz was named "51 Hz" beside a check that said 50)."""
+    return min((50.0, 60.0), key=lambda v: abs(v - float(hz)))
