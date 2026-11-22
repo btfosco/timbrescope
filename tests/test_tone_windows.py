@@ -524,3 +524,118 @@ def test_the_notch_row_is_given_only_where_thd_n_or_snr_is():
     L = r["channels"]["L"]
     assert L["thdn"] is None and L["snr"] is None and L["notchHz"] > r["notchNominalHz"] * 1.001
     assert not [x for x in readings.readings_rows("thd", r, s["thd"]) if x[0] == "THD+N notch, either side"]
+
+
+def _cross_worst(win, f, n, h):
+    """The most a harmonic's cross term with the tone's skirt puts in its lobe, over the two's phases, by brute force,
+    over 2 sqrt(p1 P)."""
+    t = np.arange(n) / FS
+    w = M.window(win, n)
+    lobe = M._LOBE[win]
+    k1 = f * n / FS
+    k0, kh = int(round(k1)), int(round(h * k1))
+
+    def pw(x):
+        return np.abs(np.fft.rfft(w * x)) ** 2
+    p1 = pw(np.cos(2 * np.pi * f * t))[k0 - lobe:k0 + lobe + 1].sum()
+    worst, ph_ = 0.0, 0.0
+    for a1 in np.linspace(0, np.pi, 13):
+        for a2 in np.linspace(0, 2 * np.pi, 25):
+            a, b = np.cos(2 * np.pi * f * t + a1), 1e-4 * np.cos(2 * np.pi * h * f * t + a2)
+            worst = max(worst, abs((pw(a + b) - pw(a) - pw(b))[kh - lobe:kh + lobe + 1].sum()))
+            ph_ = pw(b)[kh - lobe:kh + lobe + 1].sum()
+    return worst / (2 * math.sqrt(p1 * ph_)), k1, kh, lobe
+
+
+@pytest.mark.parametrize("win,f,n", [("hann", 27.7, 16384), ("hann", 61.3, 8192), ("kaiser14", 41.1, 8192), ("flattop", 41.1, 8192)])
+def test_the_skirts_cross_term_with_a_harmonic_is_bounded_by_the_windows_kernel(win, f, n):
+    """tones-r3-1: a harmonic's phase is locked to the tone's, so beside the tone's skirt its lobe holds the two's cross
+    term, which no power model of the skirt takes off. skirt_cross bounds it from the window's own kernel, at the worst
+    phases: within a few per cent of the worst a search over the phases finds, and never under it."""
+    for h in (2, 3):
+        worst, k1, kh, lobe = _cross_worst(win, f, n, h)
+        g = M.skirt_cross(win, k1, h * k1, kh - lobe, kh + lobe, lobe)
+        assert worst * 0.999 <= g <= worst * 1.05
+
+
+@pytest.mark.parametrize("h2", [-80.0, -85.0, -90.0])
+def test_a_harmonic_beside_the_tones_skirt_is_no_figure(h2):
+    """tones-r3-1: a 27.7 Hz tone at FFT 16384 through Hann leaves -61 dBc in H2's lobe. With the skirt's power taken
+    off, H2 at -80 dBc read 2.5 dB either side by the phases, and at -85 or -90 it went under a floor the skirt raised
+    while H3 counted: THD read -90.3 dB from H3 alone for a true -79.6. A figure is given only where it is right; else
+    THD and the SNR read nothing and say why (harmonics_beside), or, none counted, THD is under a bound that holds."""
+    rng = np.random.default_rng(4)
+    n, f = 16384, 27.7
+    t = np.arange(n) / FS
+    x = (np.sin(2 * np.pi * f * t + 0.3) + 10 ** (h2 / 20) * np.sin(2 * np.pi * 2 * f * t + 1.1)
+         + 10 ** ((h2 - 10) / 20) * np.sin(2 * np.pi * 3 * f * t + 2.0) + rng.normal(0, 10 ** (-110 / 20) / math.sqrt(2), n))
+    true = 10 * math.log10(10 ** (h2 / 10) + 10 ** ((h2 - 10) / 10))
+    for top in (10, None):
+        r = M.analyse_tone(x, FS, f, 20.0, 20000.0, max_harmonic=top)
+        if math.isfinite(r.thd_db):
+            assert r.thd_db == pytest.approx(true, abs=1.0)
+        elif r.thd_db == -math.inf:                        # none counted: the bound it is under, the skirt's part in it
+            assert r.thd_bound_db >= true and not r.harmonics_beside
+        else:
+            assert r.harmonics_beside and r.harmonics_unread and math.isnan(r.snr_db)
+
+
+def test_a_tone_clear_of_its_harmonics_still_reads_them():
+    """The other side: a 997.3 Hz tone between bins, its skirt far under its harmonics' floors, reads THD as before."""
+    rng = np.random.default_rng(5)
+    n, f = 16384, 997.3
+    t = np.arange(n) / FS
+    x = np.sin(2 * np.pi * f * t + 0.3) + 1e-4 * np.sin(2 * np.pi * 2 * f * t + 1.1) + rng.normal(0, 1e-6, n)
+    r = M.analyse_tone(x, FS, f, 20.0, 20000.0, max_harmonic=10)
+    assert not r.harmonics_beside and r.thd_db == pytest.approx(-80.0, abs=0.5)
+
+
+def test_thd_beside_the_skirt_is_a_dash_with_its_reason_not_h3_alone():
+    """tones-r3-1, through the app: an outside 27.7 Hz tone at 0.5 V, H2 -80 dBc, H3 -90 (THD truly -79.6 dB), FFT
+    16384, read by Window through Hann, read THD -90.3 dB from H3 alone, H2 lost beside the skirt. THD and the SNR are
+    now a dash, harmonicsBeside says why (not "too few bins up"), THD+N still reads, and Resample reads them."""
+    raw = _outside_raw(16384, 27.7, 0.5, harmonics=[(2, -80.0), (3, -90.0)])
+    s = cfg(thd={"wave": "Off: listen only", "fft": 16384, "fund": "Strongest peak", "fit": "Window", "xtalk": "Off", "win": "Hann"})
+    r = E.analyse_thd(raw, s)
+    for c in "LR":
+        x = r["channels"][c]
+        assert x["thd"] is None or abs(x["thd"] + 79.6) <= 1.0
+        assert x["thd"] is None and x["harmonicsBeside"] and x["harmonicsUnread"] and x["snr"] is None
+    text = [c["text"] for c in r["checks"]]
+    assert any("can't be told from the skirt" in t and "Read the tone by Resample" in t for t in text)
+    assert not any("so few FFT bins up" in t for t in text)
+    ref = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"fit": "Resample"}}))["channels"]["L"]
+    assert ref["thd"] == pytest.approx(-79.6, abs=0.5) and not ref["harmonicsBeside"]
+
+
+def test_a_device_tone_beside_its_skirt_reads_no_thd_from_h3_alone():
+    """tones-r3-1 through a device: Round to the FFT Off, FFT 32768, Hann, 21.1 Hz, H2 -85 dBc and H3 -95 at 1 V
+    (THD truly -84.6 dB): the left input read THD -95.2 dB, H2 under a floor the skirt raised (-93.7 dBc) and H3 alone
+    counted. A figure is given only where it is right."""
+    A = math.sqrt(2.0)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=0.0, dut_noise=10 ** (-90 / 20),
+                        distortion=(2 * 10 ** (-85 / 20) / A, 4 * 10 ** (-95 / 20) / 2), seed=4)
+    qa = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["session"].update(dut="device", device="Test", load=10000.0)
+    s["thd"].update(freq=21.1, round="Off", level=0.0, range=6, fft=32768, xtalk="Off", win="Hann", fit="Window")
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)
+    for c in "LR":
+        x = r["channels"][c]
+        assert x["thd"] is None and x["harmonicsBeside"] or x["thd"] == pytest.approx(-84.6, abs=1.0)
+    assert r["channels"]["L"]["thd"] is None
+
+
+def test_the_level_probe_still_reads_a_tone_beside_its_skirt_resampled():
+    """A skirt hiding a harmonic leaves THD+N to read: the probe's reading of a tone whose leakage stood too far over
+    what it left is still taken again resampled onto a bin, not refused as one too few bins up."""
+    rng = np.random.default_rng(6)
+    n, f = 16384, 27.7
+    t = np.arange(n) / FS
+    x = np.sin(2 * np.pi * f * t + 0.3) + 1e-4 * np.sin(2 * np.pi * 2 * f * t + 1.1) + rng.normal(0, 1e-6, n)
+    first = M.analyse_tone(x, FS, f, lo=E._probe_lo(f))
+    r = E._probe_tone(x, FS, f)
+    assert math.isfinite(r.thdn_db) and not (r.harmonics_unread and not r.harmonics_beside)
+    assert first.harmonics_beside or not first.harmonics_unread
