@@ -793,7 +793,7 @@ def _stepped_ctl(tmp_path, fake, **session):
 
 
 def test_a_stepped_sweep_its_level_stop_ended_says_so_and_gives_no_flatness(tmp_path):
-    """safety2-13: a 20 dB amplifier into 8 ohm rated 1 W at -6 dBV: the level stop ends the sweep after its first tone.
+    """safety2-13: a 20 dB amplifier into 8 ohm rated 1 W at -6 dBV: the level stop ends the sweep at its first tone (whose block clipped the +12 dBV range reading past the limit already, so it is not played again on a higher one and no point is kept).
     It said 'Flat within ±— dB' over the band with no word of the stop, and blamed the reference being outside the sweep."""
     fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, realtime=False)
     c = _stepped_ctl(tmp_path, fake, dut="device", device="Amp", load=8.0, loadWatts=1.0)
@@ -805,7 +805,7 @@ def test_a_stepped_sweep_its_level_stop_ended_says_so_and_gives_no_flatness(tmp_
         texts = [k["text"] for k in res["checks"]]
         assert any(k["level"] == "warn" and k["text"].startswith("The sweep stopped early") and "no flatness is given" in k["text"] for k in res["checks"])
         assert not any("outside the sweep" in t for t in texts)
-        assert res["summary"].startswith("Stopped after 1 point: no flatness") and "Flat within" not in out["headline"]["text"]
+        assert res["summary"].startswith("Stopped after 0 points: no flatness") and "Flat within" not in out["headline"]["text"]
         assert all(res["channels"][ch]["flatMin"] is None and res["channels"][ch]["flatMax"] is None for ch in "LR")
         c.patch_settings({"limits": {"on": True, "fr": 0.1}})
         assert c.results("fr")["verdict"] is None

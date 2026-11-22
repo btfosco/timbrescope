@@ -132,7 +132,7 @@ def test_runs_at_a_generator_level_past_the_rating_say_so_or_stop(tmp_path):
         bad = [k["text"] for k in c.results(m)["results"]["checks"] if k["level"] == "bad" and "rated for" in k["text"]]
         assert j["state"] == "done" and len(bad) == 1 and "more than the 1 W the 8 Ω load is rated for" in bad[0], (m, bad)
     j = c.wait_job(c.run("trend")["id"], 120)
-    assert j["state"] == "failed" and "The first reading put 5.012 V RMS (+14.0 dBV)" in j["error"] and "rated for" in j["error"], j
+    assert j["state"] == "failed" and "The first reading put at least 4.681 V RMS (+13.4 dBV) (the reading overloaded the input, so it reads low)" in j["error"] and "rated for" in j["error"], j
     c.patch_settings({"wave": {"drive": "Output volts", "outVpp": 16.0}})
     confirm(c)
     with pytest.raises(ApiError) as e:
@@ -559,11 +559,14 @@ def test_every_block_a_held_sweep_plays_counts_against_the_rating():
     qa.arm(E.arm_dbv("tvf", s), output="balanced")
     r = E.ANALYSE["tvf"](E.acquire_tvf(E.Ctx(qa, s)), s)
     assert [round(st["f"], -3) for st in r["steps"]] == [1000.0, 2000.0, 4000.0]          # kept as it read; 8 kHz not played
-    assert all(abs(st["L"]["fundamental"]) < 0.2 for st in r["steps"])                   # every kept block held at 1 V
-    assert r["levelTop"] == pytest.approx(20 * math.log10(10 ** 0.5), abs=0.3)          # 3.16 V, before it was held
-    assert "a reading of step 3 that wasn't kept put about" in r["stopped"]
+    # step 3's first block, at the gain before the jump, overloaded the +6 dBV range reading past the 2 V limit already:
+    # it isn't played again on a higher range (that would put 3.16 V into the load once more), and the sweep stops there
+    assert all(abs(st["L"]["fundamental"]) < 0.2 for st in r["steps"] if not st["overloaded"])   # every block held at 1 V
+    assert r["steps"][-1]["overloaded"]
+    assert 20 * math.log10(2.0) < r["levelTop"] <= 20 * math.log10(10 ** 0.5) + 0.3     # past 2 V, at most the 3.16 V
+    assert "step 3 put at least about" in r["stopped"] and "wasn't played again on a higher one" in r["stopped"]
     bad = [c["text"] for c in r["checks"] if c["level"] == "bad"]
-    assert len(bad) == 1 and "The output reached 3.1" in bad[0] and "0.5 W" in bad[0]
+    assert len(bad) == 1 and "The output reached at least 2.5" in bad[0] and "0.5 W" in bad[0] and "reads low" in bad[0]
 
 
 def test_the_checks_read_what_every_block_of_the_run_reached():

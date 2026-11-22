@@ -1644,8 +1644,14 @@ def _parts_words(results: dict, s: dict, top: Optional[float], lim: float, why: 
                                               f"stayed within {why} can't be told. Take it again on a higher input range."}]
         return []
     volts, load = 10 ** (top / 20), load_ohms(s)
-    return [{"level": "bad", "text": f"The output reached {volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
-                                     + f"{span}: more than {why}. Let the part cool, and lower the level or fit a part rated for it."}]
+    # a block that clipped the input (a stepped sweep's, where it read past the limit already, isn't played again on a
+    # higher range) reads less than the output was: the figure is a least
+    clipped = results.get("overloaded") is True or any(isinstance(st, dict) and st.get("overloaded") is True
+                                                       for st in (results.get("steps") or []))
+    least = "at least " if clipped else ""
+    return [{"level": "bad", "text": f"The output reached {least}{volts:.4g} V RMS" + (f", {volts * volts / load:.4g} W into the {load:g} Ω load" if load > 0 else "")
+                                     + f"{span}: more than {why}" + (" (a block clipped the input, so it reads low)" if clipped else "")
+                                     + ". Let the part cool, and lower the level or fit a part rated for it."}]
 
 
 def _range_for(qa, setting, expected_dbv: float) -> int:
