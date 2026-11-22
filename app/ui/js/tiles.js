@@ -199,8 +199,9 @@
       if (x.hum === null && x.humCoarse) return row(c, DASH, 'dBV', 'not told apart · hum and hiss ' + m(x.hiss, 1) + ' dBV');
       // the mains read at the other nominal: the hum at the project's isn't the hum, so none is given
       if (x.humOther) return row(c, DASH, 'dBV', 'mains reads ' + Math.round(x.humOther) + ' Hz: set Mains · hum and hiss ' + m(x.rms, 1) + ' dBV');
-      // the hum lines' skirts through this window cover most of the band: too little floor left to read the hiss from
-      const hiss = x.hiss === null && x.hissCovered ? 'hiss ' + DASH + ': the hum’s skirts cover the band, a window with lower sidelobes reads it' : 'hiss ' + m(x.hiss, 1) + ' dBV';
+      // the hum lines' skirts through this window cover most of the band (or its bass, where a pink hiss has most of its
+      // power): too little floor left to read the hiss from
+      const hiss = x.hiss === null && x.hissCovered ? 'hiss ' + DASH + ': the hum’s skirts hide the hiss, a window with lower sidelobes reads it' : 'hiss ' + m(x.hiss, 1) + ' dBV';
       return row(c, x.hum === null ? DASH : m(x.hum, 1), 'dBV', (x.hum === null ? 'no hum found · ' : '') + hiss + (x.hum === null ? '' : ' · hum is ' + (x.humShare >= 0.995 ? '100' : x.humShare < 0.005 ? '<1' : m(100 * x.humShare, 0)) + ' % of the noise' + (x.humPp ? ' · ' + QA.vParts(x.humPp).join(' ') + ' p-p' : '')));
     });
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];

@@ -430,7 +430,7 @@ def test_the_hiss_beside_a_strong_hum_is_the_hiss_not_the_hum_s_skirt():
                     if L["hiss"] is None:
                         covered += 1
                         row = {row[0]: row[1:] for row in readings_rows("noise", r)}["Hiss (the rest)"]
-                        assert row[0].startswith("— (the hum’s skirts through this window cover the band"), row
+                        assert row[0].startswith("— (the hum’s skirts through this window hide the hiss"), row
                 else:
                     assert L["hiss"] is not None and abs(L["hiss"] + 110.0) <= 0.5, why
                 # the 100 Hz figure: within 15 %, or within the 95 % half-width it gives itself (16 bins in a third of
@@ -438,3 +438,57 @@ def test_the_hiss_beside_a_strong_hum_is_the_hiss_not_the_hum_s_skirt():
                 d, hw = L["density"]["at"]["100"], L["density"]["atHw"]["100"]
                 assert d is None or abs(d - truth_d) <= max(0.15 * truth_d, hw), (why, d, hw, truth_d)
     assert covered >= 1                                 # Rectangle at -48.7 dBV: the skirts cover the band
+
+
+def test_the_hiss_beside_a_strong_hum_through_the_kaiser_windows_and_over_a_pink_floor():
+    """tones2-3 (again): the Kaiser windows' skirts were modelled from a 1024-point transform and taken as nothing past
+    512 bins, so a strong hum's far skirt read as hiss: Kaiser 5 read -110 dBV of hiss as -83.5 with -18.7 dBV of hum,
+    Kaiser 7 as -98.3, and neither gave a dash. And the floor put under the skirts was the block medians read flat, so a
+    pink hiss (rising toward the bass, where the skirts are) read 2 dB low through Kaiser 7 and 1 dB high through Hann.
+    Now: within 0.5 dB or a dash with hissCovered, at every hum, white or pink."""
+    for hum_dbv in (-60.0, -50.0, -40.0, -30.0, -20.0):        # -58.7 to -18.7 dBV with the 2nd and 3rd
+        v = 10 ** (hum_dbv / 20)
+        lines = [(59.97, v), (2 * 59.97, 0.5 * v), (3 * 59.97, 0.3 * v)]
+        for win in ("Kaiser 5", "Kaiser 7"):
+            s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 32768, "avg": 4, "mains": 60, "win": win}})
+            L = E.analyse_noise(_noise_raw(32768, 4, lines), s)["channels"]["L"]
+            why = (hum_dbv, win, L["hiss"], L["hissCovered"])
+            assert (L["hiss"] is None and L["hissCovered"]) or abs(L["hiss"] + 110.0) <= 0.5, why
+            if hum_dbv == -60.0:
+                assert L["hiss"] is not None, why        # a modest hum leaves the hiss to read
+    # pink hiss: the truth is the same record read with no hum in it
+    n = 32768 * 4
+    t = np.arange(n) / FS
+    for seed in (0, 1):
+        rng = np.random.default_rng(seed)
+        arr0, arr1 = {}, {}
+        for k, c in enumerate("LR"):
+            w = rng.normal(0, 1, n)
+            X = np.fft.rfft(w)
+            f = np.fft.rfftfreq(n, 1 / FS)
+            f[0] = f[1]
+            w = np.fft.irfft(X / np.sqrt(f / 1000.0), n)
+            w *= 10 ** (-110.0 / 20) * np.sqrt((FS / 2) / 19980.0) / np.std(w)
+            x = w + sum(a * np.sqrt(2) * np.sin(2 * np.pi * hz * t + 0.3 + 0.7 * k)
+                        for hz, a in ((59.97, 10 ** (-50 / 20)), (119.94, 10 ** (-56 / 20)), (179.91, 10 ** (-60 / 20))))
+            arr0[c] = w.reshape(4, 32768).astype(np.float32)
+            arr1[c] = x.reshape(4, 32768).astype(np.float32)
+        meta = {"input_range": 0, "fft": 32768, "avg": 4, "overloaded": False, "block_starts": [i * 32768 for i in range(4)],
+                "block_segments": [0] * 4, "in_wiring": "balanced", "load_ohms": 0.0}
+        for win in ("Hann", "Kaiser 7", "Blackman-Harris"):
+            s = ST.validate_patch(ST.defaults(), {"noise": {"fft": 32768, "avg": 4, "mains": 60, "win": win}})
+            truth = E.analyse_noise(E.Raw("noise", FS, arr0, meta), s)["channels"]["L"]["rms"]
+            L = E.analyse_noise(E.Raw("noise", FS, arr1, meta), s)["channels"]["L"]
+            why = (seed, win, L["hiss"], truth)
+            assert (L["hiss"] is None and L["hissCovered"]) or abs(L["hiss"] - truth) <= 0.5, why
+
+
+def test_the_kaiser_windows_far_skirts_are_modelled():
+    """The Kaiser windows' leakage far out: the window's own transform, not nothing (it was 0 past 512 bins)."""
+    for name in ("kaiser5", "kaiser7", "kaiser14"):
+        n, pad = 65536, 4
+        W = np.abs(np.fft.rfft(M.window(name, n), n * pad))
+        W /= W[0]
+        for nu in (300.25, 600.5, 1000.25, 5000.5):         # on the padded transform's grid, well short of N / 2
+            true = W[int(round(nu * pad))]
+            assert float(M.leakage(name, nu)) == pytest.approx(true, rel=0.15), (name, nu)
