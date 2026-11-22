@@ -1896,3 +1896,32 @@ def test_npr_a_sweep_s_bound_from_a_lone_line_is_called_a_line():
     assert all(st[c]["imdAtMost"] and st[c]["notches"][0]["lineAlone"] for st in r["steps"] for c in "LR")
     rows = {row[0]: row[1:] for row in readings_rows("imd", r)}
     assert all(v.startswith("< ") and v.endswith(", a line in a notch") for v in rows["Worst IMD"] + rows["Best IMD"]), rows
+
+
+def _mains_run(mains, hum=None, seed=1, **g):
+    s = ST.defaults()
+    s["imd"].update(dict(fft=65536), **g)
+    s["noise"]["mains"] = mains
+    return I.analyse(I.acquire(E.Ctx(qa_with(hum=hum, seed=seed), s)), s)
+
+
+def test_ccif_s_d2_on_a_multiple_of_the_mains_is_said():
+    """imd2-7: CCIF's d2 (1000.5 Hz) lies 0.67 bins from 20 x 50 Hz: a -110 dBV buzz line there read as d2 -101 dB with
+    nothing said. It is a property of the pair and the mains, said with or without a line there."""
+    for hum in (None, [(1000.0, 10 ** (-110 / 20))]):
+        r = _mains_run(50.0, hum, std="CCIF", level=-6.0)
+        w = [c["text"] for c in r["checks"] if "multiple of the 50 Hz mains" in c["text"]]
+        assert w == ["CCIF's d2 (1000.5 Hz) lies on the 20th multiple of the 50 Hz mains: a hum or buzz line there reads as d2."], r["checks"]
+    r = _mains_run(60.0, std="CCIF", level=-6.0)          # 1000.5 Hz lies 20 Hz from 17 x 60
+    assert not [c for c in r["checks"] if "mains" in c["text"]], r["checks"]
+
+
+def test_a_custom_sideband_pair_s_low_tone_on_the_mains_is_said():
+    """imd2-6: the low-tone check was SMPTE's alone; the headphone recipe's own 50 Hz + 7 kHz (Custom, Sidebands 2:1)
+    on 50 Hz mains got none."""
+    r = _mains_run(50.0, std="Custom", f1=50.0, f2=7000.0, ratio=2.0, kind="Sidebands")
+    w = [c["text"] for c in r["checks"] if "sits on" in c["text"]]
+    assert len(w) == 1 and w[0].startswith("The low tone (49.8 Hz) sits on the mains frequency") and "off the mains' multiples" in w[0], r["checks"]
+    w = [c["text"] for c in _mains_run(50.0, std="DIN")["checks"] if "sits on" in c["text"]]
+    assert len(w) == 1 and "the fifth multiple of the 50 Hz mains" in w[0]
+    assert not [c for c in _mains_run(60.0, std="Custom", f1=50.0, f2=7000.0, ratio=2.0, kind="Sidebands")["checks"] if "sits on" in c["text"]]

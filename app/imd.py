@@ -1476,6 +1476,44 @@ def mains_orders(std: str, f1: float, f2: float, fs: int, n: int, kind: Optional
     return out
 
 
+def _nth(n: int) -> str:
+    """20th, 21st, 22nd: a multiple of the mains as a check names it (first to sixth in words)."""
+    if n <= 6:
+        return E._ordinal(n)
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def low_tone_on_mains(f1: float, fs: int, n: int, kind: Optional[str], mains: float) -> Optional[int]:
+    """The multiple of the mains (1 = the mains itself, up to E.HUM_TOP_HZ) a low tone read by its sidebands lies on,
+    within a lobe and a bin (2 Hz at the least); None where it lies on none. The device's supply ripple on the high
+    tone lands on the sidebands there and reads as IMD: SMPTE's 60 Hz on 60 Hz mains, DIN's 250 Hz on 50 Hz mains, a
+    Custom pair's 50 Hz on 50 Hz mains (the SMPTE-only check let the last two by)."""
+    if not mains or kind != "Sidebands" or not n or f1 > E.HUM_TOP_HZ:
+        return None
+    tol = max(2.0, (M._LOBE[WINDOW] + 1) * fs / n)
+    m = int(round(f1 / mains))
+    return m if m >= 1 and abs(f1 - m * mains) <= tol else None
+
+
+def products_on_mains(std: str, pairs: List[Tuple[float, float]], fs: int, n: int, kind: Optional[str],
+                      max_order: Optional[int], mains: float) -> List[Tuple[str, float, int]]:
+    """[(name, Hz, multiple)] of the products read (of any pair played) that lie within a lobe and a bin of a multiple of
+    the mains, up to E.HUM_TOP_HZ (a rectifier's buzz reaches this far): a hum or buzz line there is read as the product.
+    CCIF's d2 (1000.5 Hz) lies 0.67 bins from 20 x 50 Hz, and a -110 dBV line at 1 kHz read as d2 -101 dB. A property of
+    the pair and the mains, said whether or not a line stands there."""
+    if not mains or not n:
+        return []
+    tol = (M._LOBE[WINDOW] + 1) * fs / n
+    out, seen = [], set()
+    for a, b in pairs:
+        for nm, f, _o in products(std, float(a), float(b), fs, kind, max_order, n=n):
+            m = int(round(f / mains))
+            if f <= E.HUM_TOP_HZ and m >= 1 and abs(f - m * mains) <= tol and (nm, m) not in seen:
+                seen.add((nm, m))
+                out.append((nm, f, m))
+    return out
+
+
 def is_range(r: dict) -> bool:
     """Whether a reading is given as a range: a figure from the products seen, with those under the noise able to add
     RANGE_DB or more (imdMax)."""
@@ -2656,11 +2694,25 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                 f"it isn't taken out: the notches it fills are given as bounds. If the mains here is {other:g} Hz, "
                                 "set it under Noise & hum.", []).append(c)
         checks += [{"level": "warn", "text": " and ".join(cs) + ": " + t} for t, cs in said.items()]
-    if std == "SMPTE" and mains and abs(float(f1) - mains) < 2.0:
-        checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "
-                                                "lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains "
-                                                "plays 50 Hz instead; a pass with the high tone alone shows the ripple sidebands by themselves."})
-    elif mains and std not in PERIODIC and raw.arrays["L"].shape[-1] > 0:      # Multitone and NPR have no sidebands
+    n_blk = raw.arrays["L"].shape[-1]
+    on_m = low_tone_on_mains(float(f1), fs, n_blk, how["kind"], mains) if std not in PERIODIC else None
+    if on_m:
+        # every pair read by its sidebands (SMPTE, DIN, a Custom pair: the headphone recipe's 50 Hz + 7 kHz on 50 Hz mains)
+        where = "the mains frequency" if on_m == 1 else f"the {_nth(on_m)} multiple of the {mains:g} Hz mains"
+        cure = ("SMPTE low tone: Off the mains plays 50 Hz instead" if std == "SMPTE" and on_m == 1 and abs(mains - 60.0) < 1.0
+                else "a low tone off the mains' multiples avoids it")
+        checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on {where}: the device's own supply ripple on the high tone "
+                                                f"lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. {cure[0].upper() + cure[1:]}; "
+                                                "a pass with the high tone alone shows the ripple sidebands by themselves."})
+    if mains and std not in PERIODIC and n_blk > 0:
+        pairs = list(dict.fromkeys((float(st.get("f1", f1_set)), float(st.get("f2", f2_set))) for st in meta["steps"])) or [(float(f1), float(f2))]
+        for nm, f, m in products_on_mains(std, pairs, fs, n_blk, how["kind"], how["max_order"], mains):
+            what = _product_words(nm)
+            whose = f"{std}'s {what}" if std in STANDARDS else f"The pair's {what}"
+            reads = nm.split(" ")[0] if nm.startswith("d") else "that product"
+            checks.append({"level": "warn", "text": f"{whose} ({f:.1f} Hz) lies on the {_nth(m)} multiple of the {mains:g} Hz mains: "
+                                                    f"a hum or buzz line there reads as {reads}."})
+    if not on_m and mains and std not in PERIODIC and n_blk > 0:      # Multitone and NPR have no sidebands
         hit = mains_orders(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how["kind"], how["max_order"], mains)
         if hit:
             ords = ", ".join(str(o) for o, _ in hit[:-1]) + (" and " if len(hit) > 1 else "") + str(hit[-1][0])
