@@ -1435,8 +1435,9 @@
           : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
-    // It opens as the step graded it: the page's analysis settings put to the run's own (a later round leaves its level on the page)
-    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Put this step’s run on show, as the step graded it"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
+    // It opens with the step's own analysis settings: the page's put to the run's own (a later round leaves its level on the
+    // page). The limits stay the project's, so a step with a limit of its own may show another grade than its card kept
+    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Put this step’s run on show, with its own analysis settings (the limits stay the project’s)"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
     // the warnings a step's run carries, as a tag after its result, their words in its title (open the run for them)
     const warned = (x) => {

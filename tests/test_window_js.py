@@ -189,8 +189,8 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     assert kept["state"] == job["state"] and kept["steps"][1]["state"] == "failed"
     card = ans["card"]
     assert "Couldn’t run" in card                                       # the step that couldn't run says so, as the kept run has it
-    # the step that ran opens its run, as the step graded it (its own analysis settings, not a later round's)
-    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Put this step’s run on show, as the step graded it"' in card
+    # the step that ran opens its run with its own analysis settings, not a later round's (the limits stay the project's)
+    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Put this step’s run on show, with its own analysis settings (the limits stay the project’s)"' in card
     # a state, never a verdict (17 Nov, R5): done with a step that couldn't run reads "done, 1 of 2 ran", in amber, never a
     # plain green done; the step that couldn't run is amber too, not a Fail's red
     assert job["state"] == "done"
