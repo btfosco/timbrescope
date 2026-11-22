@@ -2087,6 +2087,25 @@ def test_the_polarity_tile_gives_the_delay_caveat_for_an_inverted_channel(app):
     assert "Assumes the device adds no delay of its own (half a cycle at 1 kHz is 500 µs)" in pol, pol
 
 
+def test_the_wave_level_tile_says_an_inverted_channel_may_be_half_a_cycle_late(app):
+    """b18-polarity-rows: the headline and the Polarity tile hedge an inverted reading (or a delay of half a cycle), but
+    Square & triangle's 'Level, peak to peak' tile still said a flat '· inverted'. It says the hedge, its foot what half a
+    cycle is at the wave's frequency; a normal channel's line says nothing of it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(wave={"freq": 1000.0})
+    c.run("wave", wait=True)
+    res = c.results("wave")
+    res["results"]["channels"]["L"]["polarity"] = "inverted"
+    res["results"]["channels"]["R"]["polarity"] = "same"
+    ans = run(tmp, c, ctl, "QA.S.results.wave = " + json.dumps(res) + "; return QA.tiles('wave');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+    lvl = text[text.find("Level, peak to peak"):]
+    lvl = lvl[:lvl.find("Gain against the stimulus") + 80]
+    assert "dB · inverted, or half a cycle late" in lvl and lvl.count("inverted") == 1, lvl
+    assert re.search(r"Gain against the stimulus · half a cycle at (999\.8 Hz|1 kHz) is 500 µs", lvl), lvl    # the wave's own, bin-centred
+
+
 def test_in_live_mode_with_both_channels_playing_the_crosstalk_tile_says_live_doesn_t_measure_it(app):
     """channels2-21: in live mode, both channels playing, the Crosstalk tile said 'Needs both channels playing'."""
     c, ctl, tmp = app

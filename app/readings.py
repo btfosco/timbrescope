@@ -391,7 +391,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
                         if c in on and (rp := (ch.get(c) or {}).get("repeats")) is not None and rp < 100.0 * REPEATS_LOW and row[1 + i] != "—":
                             row[1 + i] += " (little of the noise played)"
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
-            words = {"same": "normal", "inverted": "inverted", "unclear": "unclear at this frequency"}
+            from .headline import inverted_words
+            # one tone can't tell an inversion from a delay of half a cycle: said as the headline says it
+            f0 = (r.get("tone") or {}).get("hz") or r.get("fundamentalHz")
+            words = {"same": "normal", "inverted": inverted_words(f0), "unclear": "unclear at this frequency"}
             rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])
         if any((ch.get(c) or {}).get("peakPos") is not None for c in "LR"):
             both("Positive peak", "peakPos", "sig", "V"); both("Negative peak", "peakNeg", "sig", "V"); both("Peaks, positive over negative", "asym", 3, "dB")
@@ -1022,7 +1025,10 @@ def readings_rows(m: str, r: dict, g: Optional[dict] = None) -> List[List[str]]:
         both("Level, peak to peak", "vpp", "sig", "V"); both("Gain", "gainDb", 3, "dB")
         if any((ch.get(c) or {}).get("polarity") for c in "LR"):
             # from the fundamental's phase: the graph lines each trace up on its own rising edge and doesn't show it
-            words = {"same": "Normal", "inverted": "Inverted", "unclear": "Unclear"}
+            from .headline import inverted_words
+            # from the fundamental alone, so an inversion and a delay of half a cycle read alike: said as the headline says it
+            inv = inverted_words(r.get("freq"))
+            words = {"same": "Normal", "inverted": inv[0].upper() + inv[1:], "unclear": "Unclear"}
             rows.append(["Polarity"] + [words.get((ch.get(c) or {}).get("polarity"), "—") for c in "LR"])
         st = r.get("stimulus") or {}
         if r.get("shape") == "Square":

@@ -24,6 +24,7 @@ from qa403 import signals
 from qa403 import sweep as SW
 
 from . import engine as E
+from . import headline as HL
 from .settings import CEILING_DBV, ceiling, wiring
 
 EDGE_FRACTION = 0.15            # the stimulus's Gaussian roll-off: -3 dB at 0.15 x the sample rate
@@ -629,8 +630,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         if (chans.get(c) or {}).get("noSignal"):
             checks.append({"level": "bad", "text": f"IN {c} reads no {shape.lower()}: nothing came back above the noise. Is it connected?"})
         elif (chans.get(c) or {}).get("polarity") == "inverted":
-            checks.append({"level": "ok", "text": f"IN {c} is inverted: its output falls where the stimulus rises. Each trace is drawn lined up on "
-                                                  "its own rising edge, so the graph doesn't show it."})
+            # read from the fundamental alone: a delay of half a cycle reads the same (the headline's hedge)
+            checks.append({"level": "ok", "text": f"IN {c} is inverted, or delayed by about {HL.half_cycle(f)}: its output falls where the stimulus "
+                                                  "rises. Each trace is drawn lined up on its own rising edge, so the graph doesn't show it."})
     if shape == "Square":
         # odd harmonics below 1 kHz within a bin of a mains multiple: hum there is reduced by the averaging, not removed
         mains = float((s.get("noise") or {}).get("mains") or 0.0)

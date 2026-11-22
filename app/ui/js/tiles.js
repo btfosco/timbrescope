@@ -879,7 +879,10 @@
         return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
       });
       const st = res ? res.stimulus : null;
-      const lvl = tile('Level, peak to peak', 'wave_level', lr((c) => QA.vParts(C[c].vpp), (c) => sg(C[c].gainDb, 2) + ' dB' + (C[c].polarity === 'inverted' ? ' · inverted' : C[c].polarity === 'unclear' ? ' · polarity unclear' : '')), res ? 'Gain against the stimulus' : 'Run to measure');
+      // the polarity is read from the fundamental alone: an inversion and a delay of half a cycle read alike (the headline's hedge)
+      const inv = res && ['L', 'R'].some((c) => C[c] && C[c].polarity === 'inverted'), f0 = res ? res.freq : null;
+      const lvl = tile('Level, peak to peak', 'wave_level', lr((c) => QA.vParts(C[c].vpp), (c) => sg(C[c].gainDb, 2) + ' dB' + (C[c].polarity === 'inverted' ? ' · inverted, or half a cycle late' : C[c].polarity === 'unclear' ? ' · polarity unclear' : '')),
+        res ? 'Gain against the stimulus' + (inv && ok(f0) && f0 > 0 ? ' · half a cycle at ' + QA.hzShort(f0) + ' is ' + QA.si(+(1 / (2 * f0)).toPrecision(2), 's') : '') : 'Run to measure');
       if (!sq) {
         return [lvl,
           tile('Linearity', 'wave_lin', lr((c) => [m(C[c].linearityPct, 3), '%']), res ? 'The ramps’ largest bend from a straight line' : ''),

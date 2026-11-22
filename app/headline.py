@@ -11,6 +11,19 @@ from typing import Optional
 
 from . import words as W
 
+
+def half_cycle(f0: Optional[float]) -> str:
+    """Half a cycle of the tone at f0 Hz, in words: 'half a cycle, 500 µs' ('half a cycle' with no frequency). One tone
+    can't tell an inversion from a delay of that much (a converter or DSP stage), so a polarity read inverted from one
+    tone's phase says both."""
+    return "half a cycle" + (f", {W.seconds(1 / (2 * f0), 2)}" if f0 else "")
+
+
+def inverted_words(f0: Optional[float]) -> str:
+    """A polarity read inverted from one tone's phase, hedged as the headline hedges it: 'inverted, or delayed by about
+    half a cycle, 500 µs'."""
+    return f"inverted, or delayed by about {half_cycle(f0)}"
+
 GOOD = {
     "thd": "For scale (rules of thumb): under 0.01 % (−80 dB) is usual for solid-state line gear; 0.05 to 1 % (−66 to −40 dB) for valve stages at working level, mostly second harmonic; above 1 % can be heard on most music.",
     "noise": "For scale (rules of thumb): a quiet line stage is under −90 dBV (32 µV) unweighted, and −100 dBV A-weighted is very quiet. Hum that stands out of the hiss is heard long before the total says so.",
@@ -94,7 +107,7 @@ def _thd(r: dict, own: Optional[dict], ext_db: float = 0.0) -> str:
         # one tone can't tell an inversion from a delay of half a cycle (a converter or DSP stage): say both
         f0 = (r.get("tone") or {}).get("hz") or r.get("fundamentalHz")     # the generator's frequency: the phase is read there
         at = f" at {W.hz(f0)}" if f0 else ""
-        late = "half a cycle" + (f", {W.seconds(1 / (2 * f0), 2)}" if f0 else "")
+        late = half_cycle(f0)
         if len(inv) == len(named):
             text += f" The tone’s phase reads inverted{at}: the output is inverted, or the device delays it by about {late}."
         elif any(c.get("polarity") == "same" for c in named.values()):
