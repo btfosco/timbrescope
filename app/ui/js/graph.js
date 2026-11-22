@@ -1705,6 +1705,8 @@
     const ovIds = (QA.S.server.overlays[page] || []);
     const ovs = ovIds.map((id) => QA.S.overlayData[id]).filter((o) => o && o.res && o.page === page && !live);
     const M = dispatch(page, res, S, ovs, cvId);
+    // the views drawn from the signal itself take no External gain off (only the spectrum and Bands do): with one typed, said
+    if (M && S.extGain && (QA.isThd(page) || page === 'noise') && ['wave', 'hum', 'residual', 'envelope', 'spectrogram'].indexOf(M.kind) >= 0) M.hint = (M.hint ? M.hint + ' · ' : '') + 'at the analyzer’s inputs, no external gain taken off';
     // Graphs that don't draw overlays themselves take them here: the same model made from the other run, its data lines
     // laid under this one's in the overlay's colour and dashes. The scales stay this run's, and so do the units: a view
     // that picks its unit by size or length (mV or µV, seconds or minutes) may have picked another for the other run, so
@@ -1995,6 +1997,8 @@
       note = k === 2 ? 'Twice the mains frequency: usually ripple from a full-wave rectifier getting through the power supply.'
         : k === 1 ? 'The mains frequency itself: usually magnetic pickup from a transformer nearby, or a ground loop.'
           : 'Three times the mains frequency: often magnetic pickup from a transformer, whose field is rich in odd harmonics, or a ground loop.';
+      // drawn less the External gain on the spectrum, but read here as the tile reads it: at the analyzer's inputs, said so
+      if (S.extGain) note = 'Levels at the analyzer’s inputs, no external gain taken off. ' + note;
     }
     const left = Math.min(Math.max(px.x - 150, 4), Math.max(4, box.w - 304));
     const top = px.y < box.h * 0.5 ? px.y + 12 : Math.max(4, px.y - 168);

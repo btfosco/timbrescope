@@ -8122,6 +8122,7 @@ class Controller:
                     raise ApiError(400, "wrong_measurement", f"Run {rid} isn't a {ST.TITLES[m]} run.")
                 recs.append(rec)
             shown = self.current[m]
+            page = dict(self.settings.get(m) or {}) if analysis == "now" else None   # the tiles' units and External gain
         notes = {}
         if analysis == "now":
             made = _dt.datetime.now()
@@ -8154,7 +8155,7 @@ class Controller:
                     differs.append(f.label)
             if differs:
                 words += f"; {', '.join(differs)} differ{'s' if len(differs) == 1 else ''} between the runs: a change in a reading {'it bears' if len(differs) == 1 else 'they bear'} on is partly the setting"
-        t = CP.table(m, recs)
+        t = CP.table(m, recs, page)
         for r in t["runs"]:
             r["note"] = notes.get(r["id"])
         t["analysis"], t["analysisWords"], t["differs"] = analysis, words, differs
