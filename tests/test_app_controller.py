@@ -2530,13 +2530,37 @@ def test_a_user_weighting_file_is_read_as_written_or_refused(ctl, tmp_path):
 
 def test_a_curve_file_title_led_by_numbers_is_no_point_and_khz_is_read_in_hz_tones2_16(ctl, tmp_path):
     """tones2-16-again: a title line led by a number ('48 kHz 24 bit', '1 kHz = 0 dB', '2 mics, 3 positions') was kept
-    as a point (48 Hz, +24 dB) without a word, and '1 kHz' was read as 1 Hz."""
+    as a point (48 Hz, +24 dB) without a word, and '1 kHz' was read as 1 Hz. The title is now refused, naming its line."""
     pts = [(20, -50.5), (100, -19.1), (1000, 0.0), (10000, -2.5), (20000, -9.3)]
     want = [[float(f), float(d)] for f, d in pts]
     body = "\n".join(f"{f}\t{d}" for f, d in pts)
-    for title in ("48 kHz 24 bit", "1 kHz = 0 dB", "2 mics, 3 positions", "20 Hz to 20 kHz", "3 points"):
-        (tmp_path / "c.txt").write_text(title + "\n" + body, encoding="utf-8")
-        assert ctl.set_user_weighting(path=str(tmp_path / "c.txt"))["userWeighting"]["points"] == want, title
+    (tmp_path / "c.txt").write_text("# 48 kHz 24 bit\n" + body, encoding="utf-8")
+    assert ctl.set_user_weighting(path=str(tmp_path / "c.txt"))["userWeighting"]["points"] == want
+    # A title led by a number can't be told from a point with a note ('1000 Hz 0 dB ref', '20 -50.5 (lower limit)'):
+    # skipped as a title, a curve's first point went without a word and the curve was drawn through where it had been.
+    # Either is refused, naming the line, and the curve before stays.
+    for first, rest in (("48 kHz 24 bit", body), ("1 kHz = 0 dB", body), ("2 mics, 3 positions", body),
+                        ("20 Hz to 20 kHz", body), ("3 points", body),
+                        ("1000 Hz 0 dB ref", "20\t-50.5\n100\t-19.1\n10000\t-2.5\n20000\t-9.3"),
+                        ("20\t-50.5\t(lower limit)", "\n".join(f"{f}\t{d}" for f, d in pts[1:]))):
+        (tmp_path / "c.txt").write_text(first + "\n" + rest, encoding="utf-8")
+        with pytest.raises(ApiError) as e:
+            ctl.set_user_weighting(path=str(tmp_path / "c.txt"))
+        assert e.value.code == "bad_curve" and e.value.message.startswith("Line 1 holds words"), (first, e.value.message)
+        assert "a title or a point" in e.value.message and "with #" in e.value.message, e.value.message
+        assert ctl.get_settings()["userWeighting"]["points"] == want, first
+    # a note after # on a point's line is passed over, as the refusal advises
+    (tmp_path / "c.txt").write_text("\n".join(f"{f}\t{d}\t# point {i}, 48 kHz" for i, (f, d) in enumerate(pts)), encoding="utf-8")
+    assert ctl.set_user_weighting(path=str(tmp_path / "c.txt"))["userWeighting"]["points"] == want
+    # '1k2' (a resistor's way of writing 1200) was read as 1000.02 Hz: refused, naming the line
+    (tmp_path / "c.txt").write_text("20\t-50.5\n100\t-19.1\n1k2\t0\n10k\t-2.5\n20k\t-9.3", encoding="utf-8")
+    with pytest.raises(ApiError) as e:
+        ctl.set_user_weighting(path=str(tmp_path / "c.txt"))
+    assert e.value.code == "bad_curve" and e.value.message.startswith("Line 3 holds words"), e.value.message
+    # units a curve file is written with, after its numbers on every line: read, not taken for titles
+    for hz, db in (("Hz", "dBA"), ("Hertz", "dB"), ("Hz", "dB(A)"), ("Hz", "dB SPL"), ("Hz", "dBSPL")):
+        (tmp_path / "c.txt").write_text("\n".join(f"{f} {hz}\t{d} {db}" for f, d in pts), encoding="utf-8")
+        assert ctl.set_user_weighting(path=str(tmp_path / "c.txt"))["userWeighting"]["points"] == want, (hz, db)
     for text in ("20 Hz\t-50.5\n100 Hz\t-19.1\n1 kHz\t0\n10 kHz\t-2.5\n20 kHz\t-9.3",
                  "20\t-50.5\n100\t-19.1\n1k\t0\n10k\t-2.5\n20k\t-9.3",
                  "20 Hz, -50.5 dB\n100 Hz, -19.1 dB\n1 kHz, 0 dB\n10 kHz, -2.5 dB\n20 kHz, -9.3 dB"):

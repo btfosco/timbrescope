@@ -7649,21 +7649,20 @@ class Controller:
         file written with decimal commas is read as such (textnums); a line written with the other decimal mark where
         textnums.mixed can tell, or with another count of numbers, is 400 bad_curve. A decimal comma that keeps a
         comma-separated line's count of fields can't be told from a separator and is read as one. A line led by a number
-        with words besides its numbers and units (TN.plain: '48 kHz 24 bit', '1 kHz = 0 dB') is a title before the
-        first point, and skipped, and 400 bad_curve after it; a frequency written with kHz or k is read in Hz."""
+        with words besides its numbers and units (TN.plain: '48 kHz 24 bit', '1 kHz = 0 dB', '20 -50.5 (lower limit)')
+        may be a title or a point with a note, which can't be told apart: 400 bad_curve wherever it stands, naming the
+        line (skipped, a first point with a note went without a word; read, a title became a point); a note after #
+        on a point's line is passed over. A frequency written with kHz or k is read in Hz."""
         from . import textnums as TN
         why = TN.quoted_comma(text.splitlines())      # before the quotes go: a comma inside a quoted cell is no separator
         if why:
             raise ApiError(400, "bad_curve", why)
         rows = [(n, TN.unquote(ln)) for n, ln in enumerate(text.splitlines(), 1)]
         rows = [(n, ln) for n, ln in rows if not ln.lstrip().startswith(("#", ";", "*")) and TN.is_data(ln)]
-        kept = []
+        rows = [(n, ln.split("#", 1)[0]) for n, ln in rows]     # a note after # on a point's line is passed over
         for n, ln in rows:                            # a title's numbers are no point: '48 kHz 24 bit' read 48 Hz, +24 dB
-            if TN.plain(ln):
-                kept.append((n, ln))
-            elif kept:
+            if not TN.plain(ln):
                 raise ApiError(400, "bad_curve", TN.wordy(n, what))
-        rows = kept
         dc = TN.decimal_comma([ln for _, ln in rows])
         why = TN.mixed(rows, dc)
         if why:
