@@ -447,3 +447,89 @@ def test_a_step_after_a_dip_starts_within_the_rating_at_the_highest_gain_heard()
     assert max(seen) <= 3.464 * 10 ** (0.1 / 20)                                    # 1.5 W into 8 ohm is 3.464 V
     assert not r.get("stopped") and len(r["steps"]) == 3
     assert r["regulated"]["held"] == 3
+
+
+# A held output comes up on a gain that rises with the level (an expander, a gate opening) without putting the load past
+# its rating: each move up takes at most half the room left under it, less where the gain was seen to rise, and is read
+# again before the next.
+
+class _LevelGain(FakeAnalyzer):
+    """Bass (under 500 Hz) at the full gain while the generator is at `thr` dBV a leg or more, `shut_db` lower under it
+    (`slope` > 0: lower by `slope` dB a dB under `thr` instead, to `shut_db` at most); the treble `top_db` down. Never up
+    past the generator's own level (the DAC's full scale)."""
+    top_db, shut_db, thr, slope = 4.0, 2.5, -30.0, 0.0
+
+    def _process(self, out, delay, started, frames_before, rng):
+        got = self._played(out)
+        if got is not None:
+            mag, bin_hz, dbv = got
+            f = (int(np.argmax(mag[1:])) + 1) * bin_hz
+            down = (min(self.shut_db, self.slope * (self.thr - dbv)) if self.slope else self.shut_db) if dbv < self.thr else 0.0
+            g = 10 ** (-(self.top_db if f >= 500 else down) / 20)
+            l, r = P.deinterleave_out(out)
+            out = P.interleave_out(l * g, r * g)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def level_run(fake, out_v, points=None, ceiling=6.0):
+    """A held frequency sweep at `out_v` into 8 ohm rated 0.5 W (2 V RMS); every toned block's RMS at the device, volts."""
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": ceiling},
+                                          "tvf": {"drive": "Output volts", "outV": out_v, "regulate": "On",
+                                                  **({"pts": "Custom", "list": points} if points else {"pts": "1"}),
+                                                  "settle": None, "floor": "Off", "fft": 8192}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    log, inner = [], qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        rec = inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+        if tone_hz is not None:
+            log.append(float(np.sqrt(np.mean((rec.left - rec.left.mean()) ** 2))))
+        return rec
+    qa.record = record
+    return E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s), log
+
+
+@pytest.mark.parametrize("out_v,top_db,shut_db", [(1.9, 4.0, 2.5), (1.6, 6.0, 3.0)])
+def test_a_gain_that_rises_with_the_level_is_approached_within_the_rating(out_v, top_db, shut_db):
+    # gate-b18-n3: the bass read 2.5 (3) dB low 20 dB under the first step (the expander shut there), and the step played
+    # at the gain read there: 2.53 V (2.26 V) into the 2 V the load is rated for once it opened
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0 + top_db)
+    fake.top_db, fake.shut_db = top_db, shut_db
+    r, log = level_run(fake, out_v)
+    assert max(log) <= LIMIT_V
+    assert not r["stopped"] and r["regulated"]["held"] == len(r["steps"]) == 11
+
+
+@pytest.mark.parametrize("kw", [{}, {"dut_clip_v": 2.8, "dut_knee": 0.6}])
+def test_a_linear_device_and_a_compressor_are_held_as_before(kw):
+    for out_v in (1.0, 1.9):
+        r, log = level_run(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0, **kw), out_v)
+        assert max(log) <= LIMIT_V
+        assert not r["stopped"] and r["regulated"]["held"] == len(r["steps"]) == 11
+        assert all(abs(st["L"]["fundamental"] - 20 * math.log10(out_v)) <= 0.1 for st in r["steps"])
+
+
+def test_the_step_after_one_held_short_starts_up_by_half_the_room_at_most(monkeypatch):
+    # an expander (the bass 0.5 dB lower a dB under -17 dBV a leg): with no move up past a take's first reading, 18 Hz is
+    # held 5.6 dB short, under where the expander opens, and 41 Hz used to start that whole shortfall up in one move, at
+    # the gain read lower down: 2.28 V into the 2 V the load is rated for
+    from qa403 import sweep as SW
+    monkeypatch.setattr(SW, "REGULATE_APPROACH_MAX", 0, raising=False)
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=16.0)
+    fake.top_db, fake.shut_db, fake.slope, fake.thr = 4.0, 30.0, 0.5, -17.0
+    r, log = level_run(fake, 1.9, points="18, 41, 1k")
+    assert max(log) <= LIMIT_V
+    assert not r["stopped"] and len(r["steps"]) == 3
+
+
+def test_a_step_not_held_says_how_many_readings_it_took():
+    # the moves up by half the room come on top of the four tries: "after 4 readings" was said of a step that took nine
+    reg = lambda tries: {"tries": tries, "held": False, "capped": False, "why": None, "lost": False, "lostLast": False,  # noqa: E731
+                         "ceilingTries": 0}
+    meta = {"channels": "L", "steps": [{"f": 18.0, "regulated": reg(9)}, {"f": 41.0, "regulated": reg(4)}]}
+    texts = [c["text"] for c in E.regulated_checks(meta)]
+    assert any(t.startswith("At 18 Hz, 41 Hz the output wasn't within 0.1 dB after 4 to 9 readings") for t in texts), texts
+    meta["steps"] = meta["steps"][1:]
+    assert any("after 4 readings:" in c["text"] for c in E.regulated_checks(meta))
