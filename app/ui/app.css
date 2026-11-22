@@ -58,15 +58,20 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 @media (min-width: 1280px) {
   .bar { flex-wrap: nowrap; }
   .bar > * { flex-shrink: 0; }
-  .bar > .chip { flex-shrink: 60; min-width: 44px; overflow: hidden; }       /* the chips give way first, and nearly all of it: Run stays whole */
+  .bar > .chip { min-width: 44px; overflow: hidden; }
+  .bar > .chip.proj { flex-shrink: 60; min-width: var(--name-floor, 44px); }   /* the typed project name gives way first, to its floor (QA.barFit) */
   .bar > .chip > b, .bar > .chip > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .bar > .chip > b { flex: 0 1 auto; } .bar > .chip > b:not(:last-child) { flex: none; } .bar > .chip > .muted { flex: 0 1 auto; }
   .bar > .grow { flex: 1 1 0; min-width: 0; }
-  .bar > .bar-run { flex: 0 1 auto; min-width: 0; }
+  .bar > .bar-run { flex: 0 0 auto; min-width: 0; }
   .bar-run > * { flex-shrink: 0; }
-  .bar-run > .pill.on { flex: 0 1 auto; min-width: 128px; }
+  .bar-run > .pill.on { flex: 0 0 auto; min-width: 128px; }
+  /* the last steps: the name below its floor, then the analyzer chip too; the output light and Run stay whole */
+  .bar.fit-3 > .chip.proj { min-width: 44px; }
+  .bar.fit-4 > .chip { flex-shrink: 60; }
 }
-/* the bar saying less rather than cutting a word (QA.barFit): the analyzer's line after its name, then the output light's detail */
+/* the bar saying less rather than cutting a word (QA.barFit): after the project's name to its floor, the analyzer's
+   line after its name, then the output light's detail */
 .bar.fit-1 .chip-more, .bar.fit-2 .pill-more { display: none; }
 button.pill { font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .pill.on .dot { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
