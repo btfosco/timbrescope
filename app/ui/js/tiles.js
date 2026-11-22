@@ -763,7 +763,8 @@
         const w = D && D[d].worst;
         // a direction not graded (its driven input held no tone, or the sweep's response came past its gate): a dash
         const unread = D && res.channels && res.channels[c] && !ok(res.channels[c].worst) && !ok(res.channels[c].under) && (D[d].unheard || []).length;
-        if (unread) return row(lbl, DASH, '', D[d].unheard.length === (D[d].f || []).length ? 'not read: no tone on the driven input' : 'not read above 100 Hz: see the checks', failOf(v, c));
+        // (late: the sweep's response came past the gate, which is why its bands went unheard, not a silent input)
+        if (unread) return row(lbl, DASH, '', D[d].unheard.length !== (D[d].f || []).length ? 'not read above 100 Hz: see the checks' : ok(D[d].late) ? 'not read: the response came too late' : 'not read: no tone on the driven input', failOf(v, c));
         return row(lbl, D ? (w ? (w.bound ? lt(outward(w.db, 0, true), 0) : m(w.db, ok(w.dp) ? w.dp : 1)) : lt(outward(ok(D[d].boundMax) ? D[d].boundMax : D[d].floorBest, 0, true), 0)) : DASH, 'dB', D ? (w ? (w.nearFloor || w.noneClear ? (w.nearFloor || !ok(w.spread) ? 'near the floor: ' : 'no one tone stands clear: ') + (w.counted > 1 ? 'the largest of ' + w.counted + ' readings, ±' : 'one reading, ±') + (w.nearFloor || !ok(w.spread) ? '2' : w.spread.toFixed(1)) + (w.counted > 1 ? ' dB each' : ' dB') : 'at ' + QA.hzShort(w.hz) + (w.bound ? ' · a bound: an uncounted tone could hold this much' : '')) : BELOW + ' everywhere') : '', failOf(v, c));
       });
       return [

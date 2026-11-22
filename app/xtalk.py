@@ -310,7 +310,10 @@ def _arrival(stim: np.ndarray, y: np.ndarray, fs: int) -> Optional[float]:
 
 def _in_gate(t: Optional[float], gate) -> bool:
     """Whether a response peaking at t falls where the gate reads it in full: from its start to where its closing taper
-    (half its lead, as _gated_bands shapes it) begins. True where there is no arrival to place."""
+    (half its lead, as _gated_bands shapes it) begins. The taper fades the driven input and the leak alike only where
+    they have one shape: a capacitive leak (-70 dB at 1 kHz) read 1.5 dB high at 112 Hz 36 ms late, 8.7 dB at 38 ms and
+    19 dB at 356 Hz at 39 ms, so a response there is not read (and the words give the gate as ending where this cut is).
+    True where there is no arrival to place."""
     return t is None or -gate[0] <= t <= gate[1] - gate[0] / 2
 
 
@@ -636,9 +639,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # the response came, but outside the gate: said as it is, with the time it took
             late[d] = f"{E.W.seconds(t)} after it played, past" if t > 0 else "outside"
             there = "" if whole else f" above {SWEEP_LOW_HZ:g} Hz" if unread.get(d) == "high" else " at " + E.W.hz(min(D["unheard"])) + " to " + E.W.hz(max(D["unheard"]))
+            # the gate as it reads: in full to where its taper begins (_in_gate), the taper said apart
+            ms = lambda x: f"{x * 1000:g} ms"
             checks.append({"level": "bad" if d in unread else "warn", "text":
-                           f"The sweep on OUT {drv} reached IN {drv} {late[d]} the sweep's gate (10 ms before to 40 ms after "
-                           f"the sweep): nothing is said of {way}{there}" + (", and no figure is graded" if d in unread else "")
+                           f"The sweep on OUT {drv} reached IN {drv} {late[d]} the sweep's gate ({ms(SWEEP_GATE[0])} before to "
+                           f"{ms(SWEEP_GATE[1] - SWEEP_GATE[0] / 2)} after the sweep; the fade to {ms(SWEEP_GATE[1])} after it would "
+                           f"misread it): nothing is said of {way}{there}" + (", and no figure is graded" if d in unread else "")
                            + ". A device this slow (a DSP stage, a converter loop) is read by the Stepped method."})
         elif whole:
             checks.append({"level": "bad", "text": f"IN {drv} heard no tone when OUT {drv} played: nothing is said of {way}. "
@@ -652,6 +658,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             checks.append({"level": "warn", "text": f"IN {drv} heard no tone when OUT {drv} played at {span} "
                                                     f"({len(D['unheard'])} of {len(D['f'])} {'bands' if swept else 'tones'}): "
                                                     f"nothing is said of {way} there."})
+    for d in ("LR", "RL"):
+        # by sweep, when the driven input's response came outside the gate, seconds after the sweep: its unheard bands
+        # missed the response, not the tone (null otherwise)
+        out[d]["late"] = arrival.get(d[0]) if d in late else None
     for d in unread:
         # the direction's worst and highest bound would be over what was read, not the band: neither is given
         out[d]["worst"], out[d]["boundMax"], out[d]["worstAtLeast"] = None, None, None
