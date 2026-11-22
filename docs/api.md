@@ -1600,8 +1600,10 @@ below say, measurement by measurement, what is in it and which settings shape it
   most eight); left out, they are the runs laid over the graph, then the run on show. `?analysis=now` (the default)
   analyses every run again with the page's analysis settings and limits as they stand, as its overlay and the page's
   tiles show it, so a change a setting made between the runs (Weighting None, then A) is not read as a change in the
-  device; a run that can't be analysed again is given as measured and its `note` says why (null otherwise).
-  `?analysis=measured` gives each run as it was made, and `differs` names the analysis settings (by their labels) that
+  device; a run that can't be analysed again is given as measured and its `note` says why (null otherwise). As the
+  page's readings do, the level reading (Level, Noise) gets a row of its own under it in the page's Units and less its
+  External gain (`  in dBV, input-referred (less the 20 dB external gain)`) where the tile shows it so.
+  `?analysis=measured` gives each run as it was made, without that row, and `differs` names the analysis settings (by their labels) that
   differ between the runs: a change in a reading they bear on is partly the setting. Anything else is 400
   `bad_analysis`. `analysis` says which, `analysisWords` says it in words. `{measurement, runs: [{id, label, created,
   name, load, summary, note}], rows: [{reading, L: [...], R: [...], deltaL, deltaR}], delta, analysis, analysisWords,

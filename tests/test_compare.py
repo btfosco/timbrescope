@@ -195,6 +195,29 @@ def test_runs_side_by_side_are_analysed_as_the_page_shows_them(tmp_path):
         c.shutdown()
 
 
+def test_runs_side_by_side_carry_the_page_s_input_referred_row_as_the_tile_does(tmp_path):
+    """consistency-03-b7-1: with External gain 20 dB on Noise & hum the table (analysed as the page is set now) had only
+    the noise at the analyzer's inputs, while the tile and the page's readings give it less the gain on a row of its own.
+    The table now has that row too; as measured it doesn't, as each run was made."""
+    c = Controller(Store(tmp_path, config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("P")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"}, "noise": {"fft": 16384}})
+        c.connect()
+        ids = []
+        for _ in range(2):
+            c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="probe")
+            ids.append(c.wait_job(c.run("noise")["id"], 60)["runIds"][-1])
+        c.patch_settings({"noise": {"extGain": 20.0}})
+        label = "  in dBV, input-referred (less the 20 dB external gain)"
+        rows = {r["reading"]: r for r in c.compare("noise", ids)["rows"]}
+        at = float(rows["Noise (band, weighting)"]["L"][1].split()[0])
+        assert label in rows and float(rows[label]["L"][1].split()[0]) == pytest.approx(at - 20.0, abs=0.11)
+        assert label not in {r["reading"] for r in c.compare("noise", ids, analysis="measured")["rows"]}
+    finally:
+        c.shutdown()
+
+
 def _tweeter(rid, fs):
     """A run record of a driver whose resonance is above 1 kHz, its parameters read by app.ts from the textbook model's
     impedance curve (Re 5.6 Ω, Le 30 µH, a resonance of Q 3 at fs)."""
