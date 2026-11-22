@@ -2192,7 +2192,7 @@
       + `<button type="button" class="small-btn" data-act="listen-save" title="Write what’s left to a WAV file in the project’s recordings folder">Save it</button>` : '';
     legend.push(zoomBtns + peakBtn + `<span class="grow"></span>` + recBtn + stretchBtn + listenBtn + axesBtn + noteBtn + pngBtn + wavBtn);
     return QA.badge(6, 'top: -9px; left: -9px') + `<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%"><b style="font-size: 14px">${esc(M ? M.title : QA.measuring(page) ? 'Measuring' : 'Graph')}</b>${QA.infoBtn(M ? plotTopic(page, M) : 'readings', 'About this graph')}<span class="sub">${esc(M ? M.hint : '')}</span><span class="grow"></span>${liveTag}${M && M.growing ? '<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Measuring</span>' : verdict}${views}</div>`
-      + `<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>` + axesRow;
+      + `<div class="graph-tools" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%">${legend.join('')}<span class="sub" style="flex: 1 1 260px; color: var(--text-3)">${esc(M ? M.chip || '' : '')}</span></div>` + axesRow;
   }
 
   // What a view needs that the run on show doesn't have
