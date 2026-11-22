@@ -69,6 +69,13 @@
 
   // cr: the creator's step while its panels are drawn (QA.panels(meas, {creator})), else null
   let page = 'thd', S = null, results = null, cr = null;
+  // External gain's hint: what it is taken off, as graph.js draws it (the spectrum and Bands, never in V or in W with no
+  // load; the Waveform, Hum, Envelope and Spectrogram views never), and in dBr against the left level nothing but a dBV figure
+  const egHint = (reading, eg, what, ratio, units) => {
+    if (ratio) return 'In dBr against the left level both levels have the gain in them: nothing is taken off the dBr figures or the graph, only the ' + reading + ' tile’s dBV figure reads ' + eg + ' dB lower. Other levels stay at the analyzer’s inputs.';
+    const spec = !(units === 'V' || (units === 'W' && !(QA.loadOf(results) > 0)));
+    return 'The ' + reading + ' reading' + (spec ? ', the spectrum and the Bands view read ' : ' reads ') + eg + ' dB lower' + what + ' Other levels' + (spec ? ' and the other views' : ' and the graph') + ' stay at the analyzer’s inputs.';
+  };
   const markFor = (group, key) => {
     if (cr) { const t = cr.tag(group, key); return t && (t.cls === 'run' || t.cls === 'applied') ? t.cls : null; }
     if (QA.isMeas(page)) return QA.changeOf(group, key, page);
@@ -360,7 +367,7 @@
           ...(T.view === 'Bands' ? [R.seg('thd', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', T.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + T.rta + ' octave wide.')] : [])]
           .concat(T.units === 'dBr' ? [R.seg('thd', 'dbrRef', '0 dBr is', [{ v: 'Left level', label: 'The left level' }, { v: 'Typed', label: 'Typed' }], 'dbr')] : [],
             T.units === 'dBr' && T.dbrRef === 'Typed' ? [R.inp('thd', 'dbrVal', 'Reference', 'dBV', 'dbr')] : [],
-            [R.inp('thd', 'extGain', 'External gain', 'dB', 'extgain', T.extGain ? 'The Level reading and the graph read ' + T.extGain + ' dB lower: at the device’s input. Other levels stay at the analyzer’s inputs.' : 'Levels as the analyzer sees them.'),
+            [R.inp('thd', 'extGain', 'External gain', 'dB', 'extgain', T.extGain ? egHint('Level', T.extGain, ': at the device’s input.', T.units === 'dBr' && T.dbrRef !== 'Typed', T.units) : 'Levels as the analyzer sees them.'),
               R.seg('thd', 'markers', 'Harmonic markers', ['On', 'Off'], 'markers', 'Click a marker on the spectrum for its details.'),
               ...c.scopeRows('thd'),
               R.seg('thd', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', T.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started.' : 'Off: the average alone.')])),
@@ -449,7 +456,7 @@
           ...(N.view === 'Bands' ? [R.seg('noise', 'rta', 'Bands per octave', [{ v: '1', label: '1' }, { v: '3', label: '3' }, { v: '6', label: '6' }, { v: '12', label: '12' }], 'rta', N.rta === '1' ? 'Whole octaves.' : 'Each a 1/' + N.rta + ' octave wide.')] : []),
           R.seg('noise', 'fscale', 'Spectrum’s frequency axis', ['Log', 'Linear'], 'fscale', N.fscale === 'Linear' ? 'Each hertz the same width: mains multiples like a comb.' : 'Each octave the same width, as hearing has it.'),
           R.sel('noise', 'panes', 'Second pane', ['None', 'Spectrum', 'Bands', 'Waveform', 'Hum', 'Spectrogram'].filter((v) => v !== N.view), 'panes', 'Another view of the same run, under the graph.'),
-          R.inp('noise', 'extGain', 'External gain', 'dB', 'extgain', N.extGain ? 'The Noise reading and the graph read ' + N.extGain + ' dB lower: the device’s equivalent input noise. Other levels stay at the analyzer’s inputs.' : 'Noise as the analyzer sees it.'),
+          R.inp('noise', 'extGain', 'External gain', 'dB', 'extgain', N.extGain ? egHint('Noise', N.extGain, ': the device’s equivalent input noise.', false, N.units) : 'Noise as the analyzer sees it.'),
           R.inp('noise', 'snrRef', 'SNR against', 'dBV', 'snrref', 'SNR is ' + m(N.snrRef, 1) + ' dBV minus the noise.', '', false, (v) => m(v, 1)),
           R.seg('noise', 'density', 'Spectrum per root hertz', ['Off', 'On'], 'noise_density', N.density === 'On' ? 'dBV/√Hz, each column’s power mean: the noise floor reads the same whatever the FFT size; tones don’t.' : 'dBV per bin, as for tones: the floor falls 3 dB each time the FFT size doubles.'),
           R.seg('noise', 'peak', 'Peak hold', ['Off', 'On'], 'peak_hold', N.peak === 'On' ? 'A thin line: the loudest each frequency reached in any one block; in live mode, since it started. Catches a crackle the average hides.' : 'Off: the average alone.')])];
