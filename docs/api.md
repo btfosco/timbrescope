@@ -3216,7 +3216,8 @@ target, frequency or `drive` probes again; a failed probe stops live with `live.
   does (one step for Undo; a recipe's step no longer marked as having set them), so the run shows as it was graded when
   kept: the recipe card's step names open a round's run this way, so a round at 0.5 V reads S/N against −6.02 dBV, not
   the last round's level. The limits are the project's either way (`changes.limits` says when they differ from the
-  run's). `run` is refused while a measurement runs (409 `busy`); another value is 400 `bad_request`. `DELETE /api/v1/runs/{id}` moves it
+  run's). `run` is refused while a measurement runs or the relock is being measured (409 `busy`): the recipe card's
+  step names then open the run with the page's settings and say so; another value is 400 `bad_request`. `DELETE /api/v1/runs/{id}` moves it
   and its recordings to the project's trash (`trash/`); `GET /api/v1/trash` lists it, `POST /api/v1/trash/{id}/restore`
   puts a run back, `DELETE /api/v1/trash` deletes them for good. `state.trash` lists the last 60.
 - `analyzer.outRange`: `Auto` (the smallest output range that fits each signal, −12 dBV when silent) or −12, −2, 8, 18

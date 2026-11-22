@@ -216,6 +216,40 @@ def test_a_step_whose_run_is_in_the_trash_is_said_not_linked(app):
     assert f'data-id="{step_run}"' not in card and "(its run is in the trash)" in card
 
 
+def test_a_step_s_name_clicked_while_the_relock_is_measured_still_opens_its_run_and_says_with_which_settings(app):
+    # The window can't see the relock being measured, so it asks for the run's own settings, which the app refuses (409
+    # busy) while the analyzer is held. As while a job runs, the step's run opens with the page's settings instead, and
+    # the window says so rather than showing the refusal alone.
+    import threading
+    c, ctl, tmp = app
+    bench(c, ctl)
+    rid = c.save_recipe(dict(TWO, steps=TWO["steps"][:1]))["id"]
+    c.run_recipe(rid, wait=True, timeout=120, show=False)
+    step_run = c.recipe_runs()[-1]["steps"][0]["runId"]
+    st = ctl.state()
+    ctl._relocking = threading.Event()                 # the demo has no clock to relock: held as measure_relock holds it
+    try:
+        with pytest.raises(Exception) as refused:
+            c.request("POST", f"/api/v1/runs/{step_run}/open", {"settings": "run"})
+        err = {"status": 409, "code": "busy", "message": str(refused.value).split("busy: ", 1)[-1]}
+        assert "relock" in err["message"]
+        out = tmp / "step-open.json"
+        body = ("var sent = []; QA.post = function (p, b) { sent.push({ path: p, body: b }); return b && b.settings === 'run' ? Promise.reject("
+                + json.dumps(err) + ") : Promise.resolve({}); };"
+                + " QA.actions['step-open']({ dataset: { id: " + json.dumps(step_run) + " } }).then(function () { ObjC.import('Foundation');"
+                + " $.NSString.alloc.initWithUTF8String(JSON.stringify({ sent: sent, toasts: QA.toastLog })).writeToFileAtomicallyEncodingError("
+                + json.dumps(str(out)) + ", true, 4, null); }); return null;")
+        window_js(tmp, body, st, c.schema())
+        ans = json.loads(out.read_text(encoding="utf-8"))
+        assert [x["body"] for x in ans["sent"]] == [{"settings": "run"}, {}]
+        assert all(x["path"] == f"/api/v1/runs/{step_run}/open" for x in ans["sent"])
+        assert ans["toasts"] and ans["toasts"][-1].startswith("Shown with the page’s analysis settings: ") and "relock" in ans["toasts"][-1]
+        c.request("POST", f"/api/v1/runs/{step_run}/open", ans["sent"][-1]["body"])     # what the window sent last, the app takes
+        assert ctl.current["thd"] == step_run
+    finally:
+        ctl._relocking = None
+
+
 def test_a_step_run_older_than_the_state_s_list_still_opens_and_a_unit_stays_with_its_number(app):
     c, ctl, tmp = app
     bench(c, ctl)
