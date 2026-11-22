@@ -994,6 +994,8 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             if r.get("crosstalk"):
                 def xt(d):
                     x = r["crosstalk"][d]
+                    if x.get("noSignal"):
+                        return "— (no signal on IN " + d[0] + ")"     # the driven input held none of the tones
                     if x.get("worst"):
                         if x["worst"].get("bound"):          # where the bound is set, not where the leak leads: it may lead elsewhere
                             return "< " + _fmt(_outward(x["worst"]["db"], 1, True), 1, "dB") + ", a bound set at " + _hz(x["worst"]["hz"]) + ": too near the noise to read closer"
@@ -1059,6 +1061,14 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             if r.get("summing"):
                 rows.append(["  summed", str(r["summing"]), ""])
             both(f"Tone 1, {_hz(r.get('f1', 0))}", "tone1", 1, "dBV"); both(f"Tone 2, {_hz(r.get('f2', 0))}", "tone2", 1, "dBV")
+        # an input with none of the signal played on it (noSignal): its headline readings are dashes, and say why
+        heads = ("IMD", "IMD at the last step", "TD+N", "TD+N at the last step", "NPR, worst notch", "Worst IMD", "Best IMD")
+        for row in rows:
+            if row[0] in heads and len(row) == 3:
+                for i, c in enumerate("LR"):
+                    x = ch.get(c) or {}
+                    if (x.get("noSignal") or x.get("noSignalSteps")) and row[1 + i] == "—":
+                        row[1 + i] = "— (no signal)"
         both("Level, peak as a sine", "level", 1, "dBV")
         if r.get("loadOhms"):
             both("  as watts", "watts", "sig", "W")
