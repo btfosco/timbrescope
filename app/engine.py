@@ -1273,7 +1273,7 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
                                              f"tone part way, drift or wow), so far that {what} read nothing there."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     def unread(st, c):
-        return st.get(c) and (st[c].get("harmonicsUnread") or (
+        return st.get(c) and not st[c].get("harmonicsBeside") and (st[c].get("harmonicsUnread") or (
             st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c]))
     low = [st for st in steps if st["f"] < 1000 and any(unread(st, c) for c in played)]
     no_thd = len(low)
@@ -1289,6 +1289,11 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too few FFT bins up to tell harmonics from the "
                                              f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no {what}: a larger FFT per step, or "
                                              "an adaptive size, fixes that."})
+    beside = [st for st in steps if any(st.get(c) and st[c].get("harmonicsBeside") for c in played)]
+    if beside:
+        out.append({"level": "warn", "text": f"{_steps(len(beside))} at {', '.join(W.hz(st['f']) for st in beside[:4])}{' …' if len(beside) > 4 else ''}: "
+                                             "the tone stood between bins a few bins up, and its skirt over its harmonics' bins, so a harmonic "
+                                             "there can't be told from the skirt and THD or SNR read nothing."})
     return out
 
 
@@ -1975,13 +1980,13 @@ def _probe_tone(x: np.ndarray, fs: int, f: float) -> M.ToneResult:
     there is no leakage to model: through the window alone, a 20 dB amplifier at 97.3 Hz read THD+N nothing at every
     rung and was refused as a tone that "can't be told from noise", its tone 57 dB over the noise."""
     t = M.analyse_tone(x, fs, f, lo=_probe_lo(f))
-    if t.leakage_over and not t.harmonics_unread:
+    if t.leakage_over and (not t.harmonics_unread or t.harmonics_beside):
         try:
             y, fs_r, k = M.resample_onto_bin(x, fs, f)
         except ValueError:
             return t
         r = M.analyse_tone(y, fs_r, k * fs_r / len(y), lo=_probe_lo(f))
-        if math.isfinite(r.thdn_db) and not r.harmonics_unread:
+        if math.isfinite(r.thdn_db) and (not r.harmonics_unread or r.harmonics_beside):
             return r
     return t
 
@@ -2053,7 +2058,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             side = "left" if c == "L" else "right"
             if rec.overloaded:
                 why = ", clipped"
-            elif t.harmonics_unread and math.isfinite(t.fundamental_dbv):
+            elif t.harmonics_unread and not t.harmonics_beside and math.isfinite(t.fundamental_dbv):
                 # a tone too low for the longest reading to tell its harmonics from it: nothing says it isn't noise
                 raise MeasureError(f"The probe, {p:+.1f} dBV at the device, reads {t.fundamental_dbv:+.1f} dBV at the {side} input, "
                                    f"but at {rec.tone_hz:.3g} Hz on {n} points the tone is too few FFT bins up for its THD+N to be "
@@ -2950,7 +2955,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "leakageDbc": num(rn.leakage_dbc, 2),
                     "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
                     "notchHz": num(rn.notch_hz, 3),                 # the half-width of the notch THD+N and SNR were read with
-                    "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read
+                    "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read, or harmonicsBeside
+                    # a harmonic beside the tone's skirt can't be told from it (its cross term with the skirt, the model's
+                    # error or the skirt's beat with the noise could be too much of it): THD (harmonicsUnread) and/or SNR read nothing
+                    "harmonicsBeside": bool(r.harmonics_beside or rn.harmonics_beside),
                     "spreadHz": num(r.spread_hz, 3),                # the tone wandered within the block over ±this (None: within the lobe)
                     "spreadOver": bool(rn.spread_over),             # leakageOver because a spread tone's skirt stood over the noise past the notch's furthest reach
                     "spreadCrowded": bool(r.spread_crowded),        # harmonicsUnread because that spread's harmonics reach halfway to each other
@@ -3140,7 +3148,14 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                     f"±{max(spread):.3g} Hz, wider than {win_name}'s main lobe, so the fundamental and each "
                                                     f"harmonic were summed over that width (h times it for the h-th).{notch_too} A smaller "
                                                     "FFT keeps it within the lobe."})
-    unread = [c for c in "LR" if chans[c].get("harmonicsUnread") and not chans[c].get("spreadCrowded")]
+    unread = [c for c in "LR" if chans[c].get("harmonicsUnread") and not chans[c].get("spreadCrowded") and not chans[c].get("harmonicsBeside")]
+    beside = [c for c in "LR" if chans[c].get("harmonicsBeside")]
+    if beside:
+        what = "THD and SNR" if any(chans[c].get("harmonicsUnread") for c in beside) else "SNR"
+        checks.append({"level": "warn", "about": "tone", "text": f"The tone ({float(f0):.3g} Hz) is between bins and a few bins up, so its skirt "
+                                                "through the window stands over the bins of its harmonics: a harmonic there can't be told "
+                                                f"from the skirt (the two add by their phases), and {what} can't be read."
+                                                + (f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
     spread_unread = [c for c in "LR" if chans[c].get("spreadCrowded")]
     if spread_unread:
         checks.append({"level": "warn", "about": "tone", "text": "The tone spreads so far that its harmonics, each spread h times as far, reach "
@@ -6605,6 +6620,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD and SNR read nothing (THD+N too where H2 overlaps the tone)
+                      "harmonicsBeside": bool(r.harmonics_beside or r_all.harmonics_beside),   # or a harmonic beside the tone's skirt (THD and/or SNR)
                       # the tone spread within the step's block (a gap, a change of tone part way, drift, wow): summed wider, and
                       # where its skirt stood past any notch or its harmonics reach halfway to each other, read nothing
                       "spreadHz": num(r.spread_hz, 3), "spreadOver": bool(r.spread_over or r_all.spread_over),
