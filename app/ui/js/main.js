@@ -818,6 +818,9 @@
   });
   QA.on('toast-act', (t) => { const a = QA.S.ui.toast && QA.S.ui.toast.actions[+t.dataset.i]; if (a && a.fn) a.fn(); QA.S.ui.toast = null; QA.render(); });
   QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', {})));
+  // a recipe card's step: its run with its own analysis settings (as it was graded); while a measurement runs, nothing changes
+  // the page's settings under it, so the run opens with the page's as they stand
+  QA.on('step-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', QA.jobActive(QA.S.server.job) ? {} : { settings: 'run' })));
   QA.on('film-overlay', async (t) => {
     const page = QA.page(), id = t.dataset.id;
     const cur = (QA.S.server.overlays[page] || []).slice();

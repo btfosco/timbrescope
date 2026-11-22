@@ -3192,7 +3192,7 @@
     "Connect each load and answer each question when the recipe stops to ask, then press Done: continue"
    ],
    "reading": [
-    "Each step shows its result and a Pass or Fail; click a step’s name to put its run on show.",
+    "Each step shows its result and a Pass or Fail; click a step’s name to put its run on show as the step graded it: the page’s analysis settings for that measurement are put to the run’s own (one step for Undo), so a round run at another level is read against its own level. The limits stay the project’s.",
     "Copy… opens a copy of any recipe in the recipe creator, to change and save as yours; New recipe… starts one at the app’s defaults."
    ]
   },
