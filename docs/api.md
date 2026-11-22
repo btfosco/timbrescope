@@ -1889,8 +1889,8 @@ Trend and the level sweep's stops say the same) or "cancelled before step 5 of 3
 (a first step more than a third of an octave from the probe's frequency is played 20 dB under its level
 first, not kept, to read the gain there, and with `regulate` Off comes up from there by half the room the last block left
 under the limit at most, divided by the output's rise per dB of the generator read between the last two where that is
-over 1, each block read before the next and none kept; where those readings show the step would pass the limit it isn't
-played: "step 1 would put about +9.3 dBV on the inputs, going by the output's rise read under it (2.44 dB a dB of the
+over 1, each block read before the next and none kept; the step isn't played where the last block read puts it past
+the limit even at 1 dB a dB of the generator, or, once the moves are too small to make, at the rise read: "step 1 would put about +9.3 dBV on the inputs, going by the output's rise read under it (2.44 dB a dB of the
 generator), above …" where the rise read was over 1, or, where a block on the way up passed it already (a gain that rose
 more than twice as fast as read before it, an expander, a gate opening, can't be foreseen), "a reading of step 1, played
 under its level to read the gain there, put about +8.8 dBV on the inputs, above …"; a sweep that stops at its first

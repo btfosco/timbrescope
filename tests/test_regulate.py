@@ -613,3 +613,18 @@ def test_hold_off_near_the_rating_still_plays_a_linear_device_s_first_step_at_it
     assert max(log) <= LIMIT_V
     assert not r["stopped"] and len(r["steps"]) == 11
     assert all(abs(st["L"]["fundamental"] - 20 * math.log10(1.9)) <= 0.1 for st in r["steps"])
+
+
+@pytest.mark.parametrize("out_v,ratio,open_db", [(1.9, 2.0, 0.0), (1.6, 3.0, 1.0)])
+def test_hold_off_reads_nearer_before_it_refuses_a_first_step_on_a_rise_read_far_under_it(out_v, ratio, open_db):
+    # a smooth bass expander, 1:ratio under -16 dBV a leg, 10 dB deep, fully open before the step's level, where it puts
+    # 1.9 V (1.8 V) into the 2 V the load is rated for. The rise read between the block 20 dB under the step and the
+    # next, 15 dB under it, was extended to the step's level and the sweep refused: 'step 1 would put about +7.5 dBV
+    # ..., going by the output's rise read under it (1.6 dB a dB of the generator)'. It now refuses at once only where
+    # the step passes the rating even at 1 dB a dB from the last block, and otherwise reads nearer first.
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0 + open_db)
+    fake.top_db, fake.shut_db, fake.slope, fake.thr = open_db, 10.0, ratio - 1.0, -16.0
+    r, log = off_run(fake, out_v)
+    assert max(log) <= LIMIT_V
+    assert not isinstance(r, E.MeasureError), str(r)
+    assert not r["stopped"] and len(r["steps"]) == 11

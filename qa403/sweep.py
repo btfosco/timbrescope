@@ -796,11 +796,15 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     # step comes up: a gain that rises with the level (an expander, a gate opening) reads low 20 dB down,
                     # and the step played straight after it put the load past its rating (2.38 V into 2 V). Not kept.
                     outs = {c: at + gains[c] for c in channels}
-                    if max(outs[c] + climb[c] * (lvl - at) for c in channels) > stop_level_dbv + 1e-9:
-                        break                          # past the stop level where the rise read takes it: refused below
+                    if max(outs[c] + lvl - at for c in channels) > stop_level_dbv + 1e-9:
+                        break                          # past the stop level even at 1 dB a dB from here: refused below
                     nxt = at + min((stop_level_dbv - outs[c]) / (2 * climb[c]) for c in channels)
                     if nxt >= lvl - 1e-9 or nxt - at < REGULATE_LIMIT_MARGIN_DB / 2:
-                        break                          # the step's own level is within the move: the step plays there
+                        # the step's own level is within the move: the step plays there. Or the move is too small to
+                        # make: the step is refused below where the rise read takes it past the stop level. (Refused
+                        # at once on a rise over 1 read 15 dB under it, an expander fully open before the step's
+                        # level, within the rating there, was said to pass it: the rise is read again nearer first.)
+                        break
                     srec = sight(nxt, max(outs[c] + climb[c] * (nxt - at) for c in channels))
                     if srec.overloaded:
                         at = nxt
