@@ -378,7 +378,7 @@ soon as something changes, or after `timeout` seconds (at most 60) with the same
 
 ## The analyzer
 
-- `GET /api/v1/status`: always `connected`, `demo`, `error` (the last error worth showing, or `null`), `outputOn` (what
+- `GET /api/v1/status`: always `connected`, `demo`, `error` (the last error worth showing, or `null`; never the line naming what the open project's settings left out, which is the project's, not the analyzer's: the state's `error` carries it), `outputOn` (what
   is playing, in words, or `null`: live mode or the tone kept between runs only while its stream runs, not once it has
   failed or the analyzer is lost; a measurement's recording from when it is handed to the analyzer to its end, after a
   Stop or a withdrawal of the hookup too, whatever `armed` says; between a running job's recordings, while its outputs

@@ -1361,7 +1361,10 @@ class Controller:
     def status(self) -> dict:
         qa = self.qa
         connected = bool(qa and qa.connected)
-        out = {"connected": connected, "demo": bool(self.settings["analyzer"]["demo"]), "error": self.error}
+        # the line naming what the open project's settings left out is the project's (the state's error carries it), not
+        # why the analyzer isn't connected: after a Disconnect it stood as the analyzer's reason in the window
+        said = None if self.error is not None and self.error == self._left_said else self.error
+        out = {"connected": connected, "demo": bool(self.settings["analyzer"]["demo"]), "error": said}
         if connected:
             out.update(serial=qa.info.serial if qa.info else "", rate=qa.sample_rate, inputRange=qa.input_range,
                        outputRange=qa.output_range, armed=qa.armed, outputWiring=qa.output_wiring if qa.armed else None,

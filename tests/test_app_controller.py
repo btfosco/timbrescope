@@ -4089,6 +4089,37 @@ def test_what_a_project_left_out_at_start_up_stays_on_show_through_the_launch_co
         c.shutdown()
 
 
+def test_what_a_project_left_out_isnt_given_as_why_the_analyzer_isnt_connected(tmp_path):
+    """api-f07-b18-1: launch on a project that left a setting out, connect, Disconnect: the analyzer's error was the
+    left-out line, so the not-connected banner, the status bar and the Link row gave it as the analyzer's state. The
+    line is the project's: the state's error keeps it, the analyzer's doesn't."""
+    import json as _json
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    c.new_project("Damaged")
+    path = c.session.path
+    c.close_project()
+    c.shutdown()
+    f = path / "project.json"
+    data = _json.loads(f.read_text())
+    data["settings"]["userWeighting"] = [[20, 0], [20000, 0]]
+    f.write_text(_json.dumps(data))
+    c = Controller(Store(tmp_path / "data", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, project=str(path))
+    try:
+        said = c.state()["error"]
+        assert said and said.startswith("Left out of this project's settings")
+        assert c.status()["error"] is None and c.state()["analyzer"]["error"] is None      # a --no-connect launch
+        c.connect(demo=True)
+        c.disconnect()
+        st = c.state()
+        assert not st["analyzer"]["connected"] and st["analyzer"]["error"] is None and st["error"] == said
+        # a Connect that fails is the analyzer's: said as such
+        c.qa = None
+        c._connect_said = c.error = "The analyzer couldn't be opened: test"
+        assert c.status()["error"] == c.error
+    finally:
+        c.shutdown()
+
+
 def test_a_setup_s_curve_or_limits_that_are_not_an_object_are_listed_as_ignored(ctl):
     """api-05-b6-3: a setup whose frCorrection, userWeighting or moreLimits was neither an object nor null (5, a bare
     list of points) was left out in silence: 200 with ignored [] said it had all been taken."""
