@@ -393,6 +393,31 @@ def test_a_gap_in_a_block_and_a_change_of_tone_part_way_are_retaken_not_kept_as_
     assert np.isnan(res.series("L", "thdn_db")).sum() <= 1
 
 
+def test_a_sweep_step_whose_tone_spread_says_why_its_readings_are_blank_b18_sweep_step_spread():
+    """The 2 kHz block with a gap in it, with the proof off, read THD, THD+N and SNR nothing with nothing saying why: the
+    step carries the spread, and the sweep's checks name the step."""
+    qa, fake = bench()
+    s = cfg(tvf={"settle": None, "pts": "3", "floor": "Off", "level": -6.0})
+    pts = E.step_points(s["tvf"], "tvf")
+    change = near(pts, 2000)
+    fake.spoil = [{"hz": change, "faults": ["dropout"]}]
+    res = SW.frequency_sweep(qa, [float(f) for f in pts], -6.0, channels="L")
+    blank = [st for st in res.steps if not math.isfinite(st.readings["L"].thdn_db)]
+    assert blank, "the spoiled step no longer reads blank: pick another case"
+    for st in blank:
+        rd = st.readings["L"]
+        assert rd.spread_hz and (rd.spread_over or rd.spread_crowded), (st.freq_hz, rd)
+    assert all(st.readings["L"].spread_hz is None for st in res.steps if abs(st.freq_hz - change) > 1.0)
+    # the sweep's own checks, from steps as analyse_tvf gives them
+    rows = [{"f": st.freq_hz, "settled": None, "L": {"thd": None if not math.isfinite(st.readings["L"].thd_db) else st.readings["L"].thd_db,
+                                                     "thdn": None if not math.isfinite(st.readings["L"].thdn_db) else st.readings["L"].thdn_db,
+                                                     "snr": None if not math.isfinite(st.readings["L"].snr_db) else st.readings["L"].snr_db,
+                                                     "spreadHz": st.readings["L"].spread_hz, "spreadOver": st.readings["L"].spread_over,
+                                                     "spreadCrowded": st.readings["L"].spread_crowded}} for st in res.steps]
+    said = [c["text"] for c in E._sweep_checks(rows, "L") if "spread within the block" in c["text"]]
+    assert len(said) == 1 and "THD+N" in said[0] and "1 step at 2" in said[0], said
+
+
 def test_a_silent_first_point_five_octaves_from_the_probe_is_still_caught():
     # set at the output: the probe's gain (1 kHz) is what the 20 Hz point is expected by; the level test's tolerance is
     # wide that far away, but whether the tone must be heard at all isn't widened past an octave

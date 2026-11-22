@@ -464,6 +464,22 @@ def test_a_noise_lists_none_of_its_bins_as_other_peaks():
             assert r["toneless"] and all(r["channels"][c]["spurs"] is None for c in "LR"), (kind, n, [r["channels"][c]["spurs"] for c in "LR"])
 
 
+def test_a_modulated_signals_sidebands_are_not_read_as_mains_gate_b18_n4():
+    """FM at 100 Hz with 500 Hz deviation on a plain loopback said 'A line stands at 50.08 Hz and none near 60 Hz: the
+    mains here reads 50 Hz': its sidebands, at multiples of the modulation rate, read as mains."""
+    qa = bench()
+    for g in ({"signal": "FM", "modHz": 100.0, "deviation": 500.0, "fft": 131072, "duration": 3.0},
+              {"signal": "FM", "modHz": 60.0, "deviation": 300.0, "fft": 131072, "duration": 3.0}):
+        raw, r, s = play(qa, **g)
+        assert s["noise"]["mains"] == 60 and r["notOneTone"] is True, g
+        assert not any("the mains here reads" in k["text"] for k in r["checks"]), (g, [k["text"] for k in r["checks"]])
+    # the check itself is analyse_thd's, marked, and the generator leaves it out
+    s = ST.validate_patch(ST.defaults(), {"gen": {"signal": "FM", "modHz": 100.0, "deviation": 500.0, "fft": 131072, "duration": 3.0, "level": -10.0}})
+    raw = G.acquire(E.Ctx(qa, s))
+    r = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, raw.meta), G.as_thd(s))
+    assert any(k.get("about") == "mains" for k in r["checks"])
+
+
 def test_a_burst_or_a_wide_fm_isnt_said_to_wander_or_to_want_a_smaller_fft():
     """A burst's on and off, and an FM's swing, spread the spectrum as a tone that wanders does: beside 'not one steady
     tone ... left blank' the result said 'The tone wanders within the block (wow, drift or modulation) ... A smaller

@@ -929,7 +929,14 @@
         M.limit = { page, x: x2, y: lim, sym: false, text: 'THD+N ≤ ' + (pct ? QA.pct(lim) : m(lim, 1) + ' dB') };
       }
     }
+    // a step whose tone spread within its block so far that a figure read nothing says so, and 'no harmonic in the band' isn't
+    // said where THD wasn't read at all (sweep step spreadHz with spreadOver or spreadCrowded)
     const one = (r, c) => {
+      const s = one0(r, c), o = r[c];
+      if (!o || !o.spreadHz || !(o.spreadOver || o.spreadCrowded) || ![o.thd, o.thdn, o.snr].some((v) => !ok(v)) || !/THD|SNR|H2|harmonic/.test(s)) return s;
+      return (o.spreadCrowded ? s.replace('no harmonic in the band', 'THD not read') : s) + ' · the tone spread within the block';
+    };
+    const one0 = (r, c) => {
       const o = r[c];
       if (!o) return c + ' not playing';
       if (absDist) return c + ' THD+N ' + m(lvlOf(r, c, 'thdn'), 1) + ' dBV, ' + (ok(o.thd) ? 'THD ' + m(lvlOf(r, c, 'thd'), 1) + ' dBV' : 'no harmonic in the band') + (ok(o.floorLevel) ? ', floor ' + m(o.floorLevel, 1) : '');

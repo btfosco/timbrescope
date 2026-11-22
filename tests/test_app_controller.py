@@ -2511,8 +2511,9 @@ def test_a_user_weighting_file_is_read_as_written_or_refused(ctl, tmp_path):
         assert ctl.set_user_weighting(path=str(tmp_path / "c.txt"))["userWeighting"]["points"] == want, name
     refused = {"three columns": ("\n".join(f"{i + 1}, {f}, {d}" for i, (f, d) in enumerate(pts)), "3 numbers"),
                "thousands with a space": ("\n".join(f"{f:,}".replace(",", " ") + f"\t{d}" for f, d in pts), "3 numbers"),
-               # a title line that starts with a number: its two numbers are a second gain at 20 Hz
-               "a numbered title": ("20 Hz to 20 kHz\n" + "\n".join(f"{f}\t{d}" for f, d in pts), "two gains at 20 Hz"),
+               # a line led by a number with words among the points isn't read as one
+               "words among the points": ("\n".join(f"{f}\t{d}" for f, d in pts[:3]) + "\n48 kHz 24 bit\n"
+                                          + "\n".join(f"{f}\t{d}" for f, d in pts[3:]), "Line 4 holds words"),
                # an index column then Hz: 'gains' of 20 to 20000 dB, which overflowed every reading through the curve
                "index and Hz": ("\n".join(f"{i + 1}\t{f}" for i, (f, d) in enumerate(pts)), "±120 dB"),
                "below 1 Hz": ("0.5\t-80\n" + "\n".join(f"{f}\t{d}" for f, d in pts), "1 Hz to 200 kHz")}
@@ -2525,6 +2526,26 @@ def test_a_user_weighting_file_is_read_as_written_or_refused(ctl, tmp_path):
     with pytest.raises(ApiError):
         ctl.set_user_weighting("big", [[20, 20000.0], [20000, 0.0]])
     assert max(abs(p[1]) for p in ctl.get_settings()["userWeighting"]["points"]) <= 120
+
+
+def test_a_curve_file_title_led_by_numbers_is_no_point_and_khz_is_read_in_hz_tones2_16(ctl, tmp_path):
+    """tones2-16-again: a title line led by a number ('48 kHz 24 bit', '1 kHz = 0 dB', '2 mics, 3 positions') was kept
+    as a point (48 Hz, +24 dB) without a word, and '1 kHz' was read as 1 Hz."""
+    pts = [(20, -50.5), (100, -19.1), (1000, 0.0), (10000, -2.5), (20000, -9.3)]
+    want = [[float(f), float(d)] for f, d in pts]
+    body = "\n".join(f"{f}\t{d}" for f, d in pts)
+    for title in ("48 kHz 24 bit", "1 kHz = 0 dB", "2 mics, 3 positions", "20 Hz to 20 kHz", "3 points"):
+        (tmp_path / "c.txt").write_text(title + "\n" + body, encoding="utf-8")
+        assert ctl.set_user_weighting(path=str(tmp_path / "c.txt"))["userWeighting"]["points"] == want, title
+    for text in ("20 Hz\t-50.5\n100 Hz\t-19.1\n1 kHz\t0\n10 kHz\t-2.5\n20 kHz\t-9.3",
+                 "20\t-50.5\n100\t-19.1\n1k\t0\n10k\t-2.5\n20k\t-9.3",
+                 "20 Hz, -50.5 dB\n100 Hz, -19.1 dB\n1 kHz, 0 dB\n10 kHz, -2.5 dB\n20 kHz, -9.3 dB"):
+        (tmp_path / "c.txt").write_text(text, encoding="utf-8")
+        assert ctl.set_user_weighting(path=str(tmp_path / "c.txt"))["userWeighting"]["points"] == want, text
+    (tmp_path / "c.txt").write_text("1000\t-20\n" + body, encoding="utf-8")
+    with pytest.raises(ApiError) as e:
+        ctl.set_user_weighting(path=str(tmp_path / "c.txt"))
+    assert "two gains at 1000 Hz" in e.value.message and "title" not in e.value.message
 
 
 
