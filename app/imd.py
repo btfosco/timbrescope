@@ -577,6 +577,20 @@ def not_given_words(code: Optional[str]) -> Optional[str]:
     return NOT_GIVEN.get(code, "not given") if code else None
 
 
+def npr_decimals(bins: Optional[int]) -> int:
+    """The decimals an NPR notch's figure is printed to: the notch's mean over `bins` bins of one rectangular block
+    lies within 1.96 x 4.34 / sqrt(bins) dB of its power 19 times in 20 (1.5 to 2.6 dB for the 11 to 31 bins of the 250
+    Hz notch at 48 kHz on 32k): 0.1 dB where that is under 1 dB (73 bins or more), else whole dB, and whole dB where the
+    bins aren't known. The tiles do the same (tiles.js nprDp)."""
+    return 1 if bins and 1.96 * 4.343 / math.sqrt(bins) < 1.0 else 0
+
+
+def npr_worst_decimals(ch: dict) -> int:
+    """The decimals of a channel's worst notch (the one its `npr` is): that notch's own (npr_decimals)."""
+    ns = [x for x in (ch or {}).get("notches") or [] if x.get("npr") is not None]
+    return npr_decimals(min(ns, key=lambda x: x["npr"]).get("bins")) if ns else 0
+
+
 def _reach(ln: dict, segs: List[dict], hz: float) -> dict:
     """A hum line left in: its frequency and the stretches its skirt reaches, from the lowest to the highest."""
     lo, hi = (ln["nu"] - MT_HUM_FIT) * hz, (ln["nu"] + MT_HUM_FIT) * hz
@@ -2771,8 +2785,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             return pct(None, ub)
         return pct(v) + (f" (< {W.pct_of_db(ub)} with what is under the noise)" if ub is not None and ub - v >= RANGE_DB else "")
     if std == "NPR" and single:
-        # a hum line filling the worst notch: its NPR is at least the figure
-        summary = "NPR " + " / ".join(("> " if chans[c].get("nprAtLeast") else "") + f"{chans[c]['npr']:.1f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
+        # a hum line filling the worst notch: its NPR is at least the figure; to the decimals its bins allow
+        summary = "NPR " + " / ".join(("> " if chans[c].get("nprAtLeast") else "") + f"{chans[c]['npr']:.{npr_worst_decimals(chans[c])}f}" if chans[c].get("npr") is not None else "—" for c in on) + " dB, worst notch"
     else:
         summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(
             (single_of(chans[c]) if single else worst_of(chans[c])) for c in on)

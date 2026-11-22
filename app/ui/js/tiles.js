@@ -880,8 +880,12 @@
         ];
       }
       if (std === 'NPR') {
+        // a notch's figure to the decimals its bins allow (as app/imd.py npr_decimals): 0.1 dB where 1.96 x 4.34 / sqrt(bins)
+        // is under 1 dB, else whole dB; the worst notch's own
+        const nprDp = (bins) => (bins && 1.96 * 4.343 / Math.sqrt(bins) < 1 ? 1 : 0);
+        const worstOf = (c) => (C[c].notches || []).reduce((a, b) => (b.npr !== null && (a === null || b.npr < a.npr) ? b : a), null);
         return [
-          tile('NPR, worst notch', 'imd_npr', lr((c) => (C[c].npr === null || C[c].npr === undefined ? [DASH, '', C[c].noSignal ? NOSIG_IMD : undefined] : [(C[c].nprAtLeast ? '>' : '') + m(C[c].npr, 1), 'dB']), (c) => { const w = (C[c].notches || []).reduce((a, b) => (b.npr !== null && (a === null || b.npr < a.npr) ? b : a), null); return w ? 'at ' + QA.hzShort(w.hz) + (w.nprAtLeast ? (w.lineAlone ? ' · a line in it' : ' · a hum line in it') : '') : ''; }, v), res ? 'Pink noise, three notches · higher is cleaner' : 'Run to measure', { verdict: v }),
+          tile('NPR, worst notch', 'imd_npr', lr((c) => (C[c].npr === null || C[c].npr === undefined ? [DASH, '', C[c].noSignal ? NOSIG_IMD : undefined] : [(C[c].nprAtLeast ? '>' : '') + m(C[c].npr, nprDp((worstOf(c) || {}).bins)), 'dB']), (c) => { const w = (C[c].notches || []).reduce((a, b) => (b.npr !== null && (a === null || b.npr < a.npr) ? b : a), null); return w ? 'at ' + QA.hzShort(w.hz) + (w.nprAtLeast ? (w.lineAlone ? ' · a line in it' : ' · a hum line in it') : '') : ''; }, v), res ? 'Pink noise, three notches · higher is cleaner' : 'Run to measure', { verdict: v }),
           tile('Each notch', 'imd_npr', lr((c) => [(C[c].notches || []).map((x) => (x.npr === null ? '—' : (x.nprAtLeast ? '>' : '') + m(x.npr, 0))).join(' · '), 'dB']), res && C.L && C.L.notches ? C.L.notches.map((x) => QA.hzShort(x.hz)).join(' · ') + (['L', 'R'].some((c) => C[c] && (C[c].notches || []).some((x) => x.nprAtLeast)) ? (['L', 'R'].some((c) => C[c] && (C[c].notches || []).some((x) => x.nprAtLeast && x.lineAlone)) ? ' · >: a line fills it' : ' · >: a hum line fills it') : '') + (['L', 'R'].some((c) => C[c] && (C[c].notches || []).some((x) => x.humIn && !x.nprAtLeast)) ? ' · hum taken out' : '') : ''),
           lvTile(),
         ];

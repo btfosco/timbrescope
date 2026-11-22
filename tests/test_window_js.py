@@ -1055,6 +1055,48 @@ def test_the_imd_tile_says_am_only_when_read_so_not_all_added_as_powers(app):
     assert "AM only, each pair as a demodulator reads it" in t and "all added as powers" not in t
 
 
+def test_am_only_can_be_chosen_in_the_window_for_sidebands_and_says_what_it_reads(app):
+    """imd2-19: the help describes 'AM only (RP120)' as a way an order's products add, yet the panel offered Voltages
+    and Powers only, and with AM only set over the API it showed the voltage sum's words."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+
+    def seg(**imd):
+        c.set(imd=imd)
+        h = run(tmp, c, ctl, "return QA.panels('imd');")
+        btns = re.findall(r'<button[^>]*data-set="imd\.sum"[^>]*>(.*?)</button>', h, re.S)
+        return btns, re.sub(r"<[^>]+>", " ", h)
+    btns, txt = seg(std="SMPTE", mode="Single", sum="Voltages")
+    assert btns == ["Voltages", "Powers", "AM only (RP120)"], btns
+    btns, txt = seg(sum="AM only (RP120)")
+    assert "the FM part left out" in txt and "modulation depth, as QuantAsylum" not in txt
+    btns, txt = seg(std="Custom", kind="Difference", f1=19000.0, f2=20000.0, ratio=1.0, sum="Voltages")
+    assert btns == ["Voltages", "Powers"], btns                    # difference tones: nothing to demodulate
+    btns, txt = seg(sum="AM only (RP120)")
+    assert "difference tones add as powers" in txt and "modulation depth, as QuantAsylum" not in txt
+
+
+def test_the_npr_tile_gives_the_worst_notch_to_the_decimals_its_bins_allow(app):
+    """imd2-23: a notch read from under 73 bins scatters by more than 1 dB 19 times in 20: whole dB, not 0.1 dB."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(imd={"std": "NPR", "mode": "Single", "fft": 32768})
+    c.run("imd", wait=True)
+    got = c.results("imd")
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch["npr"] = 87.46
+            ch["notches"] = [dict(x, npr=v, bins=b, nprAtLeast=False) for x, v, b in zip(ch["notches"], (87.46, 95.0, 99.0), (20, 70, 300))]
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    w = t[t.index("NPR, worst notch"):t.index("Each notch")]
+    assert "87 " in w and "87.5" not in w, w[:300]
+    for ch in got["results"]["channels"].values():
+        if ch:
+            ch["notches"][0]["bins"] = 300
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", run(tmp, c, ctl, "QA.S.results.imd = " + json.dumps(got) + "; return QA.tiles('imd');")))
+    assert "87.5" in t[t.index("NPR, worst notch"):t.index("Each notch")]
+
+
 def test_a_sweep_s_worst_imd_tile_gives_the_bound_of_its_steps_below_the_noise(app):
     c, ctl, tmp = app
     bench(c, ctl)
