@@ -44,10 +44,12 @@ RETAKE_DWELL_S = 0.5             # a step that fails is taken once more, its ton
                                  # again, if that is longer)
 REGULATE_LIMIT_MARGIN_DB = 0.1   # a regulated step stops this far under the sweep's stop level, where another input's gain
                                  # would take it there (so the readings' scatter doesn't carry it over)
-# A regulated move up takes at most half the room left under that stop level (less where the gain was seen to rise with
-# the level: a gate opening, an expander), read again before the next, so a gain that rises with the level as fast again
-# as the generator still leaves the load within its rating. Those moves, at most REGULATE_APPROACH_MAX a take, come on
-# top of the tries; a gain seen to rise faster than that (or that jumps between two blocks) can't be foreseen.
+# A regulated move up takes at most half the room left under that stop level, divided by the output's rise per dB of the
+# generator where that was read over 1 (a gate opening, an expander: at this step, or until it has read one, as the step
+# before last read it), read again before the next, and never from below past the level the step would have started at
+# without a reading there. So a gain that rises over the move no more than twice as fast as read so far still leaves the
+# load within its rating. Those moves, at most REGULATE_APPROACH_MAX a take, come on top of the tries; a gain that begins
+# to rise between two blocks, rises faster than that or jumps (a knee, a gate) can't be foreseen.
 REGULATE_APPROACH_MAX = 10
 REGULATE_RATE_MIN_DB = 0.2       # the gain's rise with level is read from two readings this far apart or more
 SIGHT_DB = 20.0                  # a sweep with a level limit plays a first step whose gain wasn't read near its frequency
@@ -432,7 +434,9 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     per dB the step has read where it falls less than the generator (a compressor); `ceilingTries` counts the readings
     played at the ceiling, a later one that came back too. A move up, a first step's start above its sighting and a step's
     start above where the step before ended take the generator by half the room left under stop_level_dbv at most (less
-    where the step has read the gain rising with the level: an expander, a gate opening), read again before the next;
+    where the output was read rising faster than the generator: an expander, a gate opening; at this step, or until it
+    has read one, at the step before), read again before the next, and no move from below passes the level the step would
+    have started at without a reading there;
     those moves, up to REGULATE_APPROACH_MAX a take, aren't counted against the tries (`tries` counts every reading).
     prove: {"mains": Hz, "gainHz": where gain_guess_db was measured, or None where it is only a guess}: each step proves
     its block holds its own tone on every measured input (prove_tone), against the gain of the last step whose tone was
@@ -477,6 +481,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     # given): a step starts no higher than that allows under the stop level, since a gain that dipped at the step before
     # (a notch, a resonance's far side) may be back at this one
     gain_most = [float(gain_guess_db)]
+    rise = [1.0]                                 # regulate: the output's rise per dB of the generator as the sweep last read it
 
     def most(*gains):
         for v in gains:
@@ -500,6 +505,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             stopped, reason = f"cancelled before step {k + 1} of {len(plan)}", "cancelled"
             break
         g_ref = None
+        way = None                                   # regulate: the level this step would have started at (see below)
         if regulate is not None:
             # the held input's gain as last heard: the last step whose held input heard its tone (the proof's reference
             # where the sweep proves its steps), at first the gain the sweep was given; never a step that heard no tone
@@ -516,7 +522,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     lvl = min(lvl, lid)
                     if steps and lvl > steps[-1].level_dbv:
                         # up from where the step before ended: by half the room left there at that gain, at most (a step
-                        # held short below where its gain was read; an expander, a gate opening on the way)
+                        # held short below where its gain was read; an expander, a gate opening on the way). `way`: the
+                        # level the gains heard so far allowed, which no move from below passes without a reading at it
+                        # (the moves up from a reading lower down, where an expander's gain reads low, went past it and
+                        # past the load's rating: 2.61 V into 2 V where starting at it had held 2.0 V)
+                        way = lvl
                         lvl = min(lvl, steps[-1].level_dbv + max(0.0, lid - steps[-1].level_dbv) / 2)
         if stop_level_dbv is not None:
             # The level at the inputs this step should reach, from the step before (the first: the gain guess), at the
@@ -538,14 +548,18 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
 
         def rates(lv, now):
             """(up, down) from what this step has read so far, `now` (input: dBV, heard inputs only) at lv taken in: up
-            no less than 1, down between 0.05 and 1 (none seen yet: 1 and 1). A reading nearer the one kept than
+            no less than 1, down between 0.05 and 1 (none seen yet at this step: up as the sweep last read it, down 1).
+            A reading nearer the one kept than
             REGULATE_RATE_MIN_DB leaves it kept (smaller moves, read apart, are mostly the readings' scatter)."""
             if now and (not last.get("outs") or abs(lv - last["lvl"]) >= REGULATE_RATE_MIN_DB):
                 s = [(now[c] - last["outs"][c]) / (lv - last["lvl"]) for c in now if c in last.get("outs", {})]
                 if s:
                     last["up"], last["dn"] = max(s), min(s)
+                    rise[0] = max(1.0, last["up"])
                 last["lvl"], last["outs"] = lv, dict(now)
-            return max(1.0, last.get("up", 1.0)), min(1.0, max(0.05, last.get("dn", 1.0)))
+            # until this step has read its own, a move up goes by the rise the sweep last read (a step before's: the rise
+            # read at 18 Hz forgotten, the 41 Hz step's first move took 1.26 V to 2.48 V into a 2 V rating)
+            return max(1.0, last.get("up", rise[0])), min(1.0, max(0.05, last.get("dn", 1.0)))
 
         def play(lv, dwell):
             """One block of the step's tone at lv, counted towards the highest level the sweep put out."""
@@ -636,17 +650,21 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                             if new <= lvl + 1e-6 and err > 0:
                                 reg["capped"], reg["why"] = True, "limit"
                                 break
-                        if top is not None and new > lvl + (top - lvl) / (2 * up) + 1e-9:
+                        half = (top - lvl) / (2 * up) if top is not None else 0.0
+                        # and from under the level the step would have started at (`way`), to it at most: the gain read
+                        # lower down says nothing of the gain there
+                        cap = min(lvl + half, way) if way is not None and lvl < way - 1e-6 else lvl + half
+                        if top is not None and new > cap + 1e-9:
                             # up by half the room left under the stop level at most (less where the gain was seen to rise
                             # with the level), and read again: the move it would have made, at a gain that rises with
                             # the level, could put the load past its rating
-                            if (top - lvl) / (2 * up) < REGULATE_LIMIT_MARGIN_DB / 2 or approach >= REGULATE_APPROACH_MAX:
+                            if half < REGULATE_LIMIT_MARGIN_DB / 2 or approach >= REGULATE_APPROACH_MAX:
                                 # no room left to move in, or the moves ran out: held short where it is (by the limit
                                 # where the target lies past it)
                                 reg["capped"] = lvl + err > top
                                 reg["why"] = "limit" if reg["capped"] else None
                                 break
-                            new, limited, approach = lvl + (top - lvl) / (2 * up), False, approach + 1
+                            new, limited, approach = cap, False, approach + 1
                     lvl = new
                     if auto:
                         r = auto_range(regulate["target"] + max(getattr(qa, "ext_db", (0.0, 0.0))))
@@ -780,8 +798,10 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 # and up from the sighting by half the room it leaves under the stop level at most, the rest of the way
                 # in the regulation's moves, each read again first: a gain that rises with the level (an expander, a gate
                 # opening) reads low 20 dB down, and the step at the gain it read there would put the load past its
-                # rating
+                # rating. The start it would have had (never past the plan's level, which the probe's gain set) is the
+                # step's `way`: read at before any move goes past it
                 room = stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - max(gains.values()) - sl
+                way = start
                 start = min(start, sl + max(0.0, room) / 2)
                 rates(sl, {c: gains[c] + sl for c in channels if held_here[c]})
             top_c = max(gains, key=lambda c: gains[c])

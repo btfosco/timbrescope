@@ -544,3 +544,16 @@ def test_a_step_not_held_says_how_many_readings_it_took():
     assert any(t.startswith("At 18 Hz, 41 Hz the output wasn't within 0.1 dB after 4 to 9 readings") for t in texts), texts
     meta["steps"] = meta["steps"][1:]
     assert any("after 4 readings:" in c["text"] for c in E.regulated_checks(meta))
+
+
+@pytest.mark.parametrize("ratio,thr,depth,open_db", [(4.0, -12.0, 10.0, 0.0), (3.0, -8.0, 10.0, 4.0), (2.5, -8.0, 30.0, 4.0)])
+def test_a_move_from_below_reads_at_the_step_s_own_start_and_by_the_rise_last_read(ratio, thr, depth, open_db):
+    # a smooth bass expander, 1:ratio under `thr` dBV a leg, `depth` dB at most. (1) Open at the plan's level: starting
+    # there had held 2.0 V, and coming up on it from the sighting by half the room at the gain read lower down went
+    # 2.75 dB past it, 2.61 V into the 2 V the load is rated for; no move from below now passes that level unread.
+    # (2) and (3): the rise read at 18 Hz was forgotten at 41 Hz, whose first move took 1.26 V to 2.48 V (2.09 V)
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0 + open_db)
+    fake.top_db, fake.shut_db, fake.slope, fake.thr = open_db, depth, ratio - 1.0, thr
+    r, log = level_run(fake, 1.9)
+    assert max(log) <= LIMIT_V
+    assert not r["stopped"] and len(r["steps"]) == 11
