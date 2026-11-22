@@ -90,7 +90,7 @@ Body lists the fields each one's JSON body takes: any other is refused (400 `bad
 | POST | `/api/v1/export/png` | `runId`, `measurement`, `view`, `theme`, `width`, `height`, `overlays`, `zoom`, `title`, `stamp` | Save a graph as a PNG in the project's reports/graphs folder: {runId? / measurement?, view?, theme: light/dark/bw, width?, height?, overlays?: [runId] or true (the window's), zoom?: {x0, x1, y0, y1}, title?, stamp?: true or text}. |
 | GET | `/api/v1/runs/{runId}/steps/([0-9]+)` |  | A stepped sweep's step (from 0): its spectrum and triggered waveform. |
 | GET | `/api/v1/runs/{runId}/results` |  | One run analysed with the current analysis settings (as an overlay shows it). |
-| POST | `/api/v1/runs/{runId}/open` | none | Put a run on show (its page opens in the window). |
+| POST | `/api/v1/runs/{runId}/open` | `settings` | Put a run on show (its page opens in the window): {settings?} (page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first). |
 | DELETE | `/api/v1/runs/{runId}` | none | Move a run and its recordings to the project's trash (it can be restored). |
 | PUT | `/api/v1/runs/{runId}/note` | `note` | A run's note: {note} (free text; empty removes it). |
 | POST | `/api/v1/runs/export` | `runIds`, `path` | Write runs of the open project, recordings and all, to an archive another project can import: {runIds, path}. |
