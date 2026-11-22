@@ -1284,7 +1284,9 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                 if told and all(x[2] < q1 / 4 for x in told):
                     spread_says = False
             shown = [x for x in hs if x[4] > SPREAD_HARM_CLEAR * x[5] and x[5] > 0]
-            if shown and not spread_says:
+            # only for a fundamental that stands clear, as the fundamental's own judgement asks: a typed fundamental
+            # with no tone at it has no harmonics, and another tone's line near one of its multiples is not one
+            if shown and not spread_says and clean > SPREAD_CLEAR * nf * len(nidx):
                 # the fundamental within its lobe: as wide as the harmonics show it (the h-th h times as far)
                 spread_says = by_harm = True
                 spread_min = max(lobe + int(math.ceil(max(x[6] - lobe, 0.0) / x[0])) for x in shown)
