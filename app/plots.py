@@ -194,10 +194,10 @@ def draw(ax, m: str, results: dict, settings: dict, view: Optional[str] = None, 
         f = g["f"]
         for c in "RL":
             if results.get("speaker") and g.get(c) and g[c].get("spk"):
-                ax.plot(f, g[c]["spk"], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
+                ax.plot(f, [math.nan if v is None else v for v in g[c]["spk"]], color=t[c], marker="o", markersize=3, linewidth=1.3, label="OUT " + c)
         ax.axhline(0, color=t["major"], linewidth=0.6)
         _freq_axis(ax, min(f) / 1.15, max(f) * 1.15)
-        ax.set_ylabel("dB against 1 kHz")
+        ax.set_ylabel("dB against " + W.hz((results.get("speaker") or {}).get("refHz") or 1000.0))
         title = "Output impedance · the response into " + ((results.get("speaker") or {}).get("name") or "a loudspeaker") + " (worked out, nothing connected)"
     elif m in ("noise", "thd") and view == "spectrogram":
         sg = g.get("spectrogram")
