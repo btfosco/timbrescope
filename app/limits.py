@@ -354,7 +354,12 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     graded = E.graded_channels(m, results)          # a channel that did not play has no figure to grade (as the verdict)
     out = []
     for r in mine:
-        row = rows.get(r["reading"])
+        name = r["reading"]
+        if m == "noise" and name == "SNR" and name not in rows:
+            # a rule kept from before Noise & hum's SNR row named its reference ('SNR against 6 dBV'): it grades that row,
+            # whatever the reference, never the one against the rated output
+            name = next((k for k in rows if k.startswith("SNR against ") and not k.startswith("SNR against the rated output")), name)
+        row = rows.get(name)
         item = dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={})
         for c, k in (("L", 1), ("R", 2)):
             if c not in r["channel"] or row is None or len(row) <= k:
@@ -366,10 +371,10 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
             if c not in graded and not run:
                 continue
             v, unit, _ = _parse(row[k])
-            if (r["reading"], c) in raw:
-                v = raw[(r["reading"], c)]              # the value itself, not its printed rounding
+            if (name, c) in raw:
+                v = raw[(name, c)]              # the value itself, not its printed rounding
             cell = str(row[k]).strip()
-            least = raw_least.get((r["reading"], c))
+            least = raw_least.get((name, c))
             if cell[:1] == "—" and least is not None:
                 # a dash with a lower bound beside it ('— (not given at 8 steps: …; at least -60.4 dB)', a Multitone
                 # sweep's worst): it is at least the bound, so a rule is settled where the bound already breaks its 'at
@@ -386,8 +391,8 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
                 # on its passing side, under an 'at most' or over an 'at least'; else the rule isn't read for it (graded as
                 # a figure, 'NPR > 48.9 dB' failed 'at least 80 dB' though the device may well pass it)
                 b, unit, _ = _parse(cell[1:])
-                if (r["reading"], c) in raw:
-                    b = raw[(r["reading"], c)]
+                if (name, c) in raw:
+                    b = raw[(name, c)]
                 under = cell[0] == "<"
                 if b is not None and ((under and r["max"] is not None and r["min"] is None and b <= r["max"])
                                       or (not under and r["min"] is not None and r["max"] is None and b >= r["min"])):

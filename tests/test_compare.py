@@ -265,3 +265,41 @@ def test_the_same_run_twice_differs_by_nothing_while_another_request_makes_readi
         sys.setswitchinterval(was)
     assert not wrong, wrong
     assert n[0] > 100
+
+
+def test_noise_snr_rows_name_their_reference_and_runs_against_different_ones_are_not_differenced(tmp_path):
+    """consistency2-8: Noise & hum's row was the bare 'SNR', the CSV gave no reference, and side by side a run against 6 dBV
+    and one against 0 dBV of the same noise read 'change -6.0 dB', the typed reference alone."""
+    from app import limits as LM
+    from app import readings as RD
+    c = Controller(Store(tmp_path, config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        c.new_project("P")
+        c.patch_settings({"analyzer": {"settle": 0.1}, "session": {"dut": "none"}, "noise": {"fft": 16384, "snrRef": 6.0}})
+        c.connect()
+        ids = []
+        for ref in (6.0, 0.0):
+            c.patch_settings({"noise": {"snrRef": ref}})
+            j = c.wait_job(c.run("noise")["id"], 60)
+            assert j["state"] == "done"
+            ids.append(j["runIds"][-1])
+        recs = [c.run_record(i) for i in ids]
+        assert recs[0]["results"]["snrRef"] == 6.0
+        labels = [row[0] for row in RD.readings_rows("noise", recs[0]["results"])]
+        assert "SNR against 6 dBV" in labels and "SNR" not in labels
+        assert "SNR against,6 dBV" in c.run_csv(ids[0], analysis="measured").splitlines()
+        t = CP.table("noise", recs)
+        snr = {r["reading"]: r for r in t["rows"] if r["reading"].startswith("SNR against")}
+        assert set(snr) == {"SNR against 6 dBV", "SNR against 0 dBV"}                 # two readings, each its own run's
+        assert all(r["deltaL"] is None and r["deltaR"] is None for r in snr.values())
+        assert snr["SNR against 6 dBV"]["L"][1] == "" and snr["SNR against 0 dBV"]["L"][0] == ""
+        # a rule kept from before, naming the bare 'SNR', still grades the row
+        g = LM.grade_rules("noise", recs[0]["results"], [{"meas": "noise", "reading": "SNR", "channel": "LR", "min": 100.0, "max": None, "margin": 0.0}])
+        assert g[0]["state"] in ("pass", "fail") and set(g[0]["values"]) == {"L", "R"}
+        assert g[0]["values"]["L"] == pytest.approx(recs[0]["results"]["channels"]["L"]["snr"])
+        # a record kept before its results held the reference takes the settings', else stays 'SNR'
+        old = {k: v for k, v in recs[0]["results"].items() if k != "snrRef"}
+        assert "SNR against 6 dBV" in [row[0] for row in RD.readings_rows("noise", old, {"snrRef": 6.0})]
+        assert "SNR" in [row[0] for row in RD.readings_rows("noise", old)]
+    finally:
+        c.shutdown()

@@ -374,7 +374,7 @@
   "snrref": {
    "title": "SNR against",
    "paras": [
-    "A signal-to-noise ratio needs a signal: the level you’d call full or nominal for the device, in dBV. The SNR tile is that level minus the noise. 0 dBV (1 V) is a fair line-level reference; use the rated output for a power amp.",
+    "A signal-to-noise ratio needs a signal: the level you’d call full or nominal for the device, in dBV. The SNR tile is that level minus the noise, and the tile, the readings, the report and the CSV name it (“SNR against 0 dBV”), so runs against different references are never compared as one reading. 0 dBV (1 V) is a fair line-level reference; use the rated output for a power amp.",
     "The limit grades: Level holds the noise under a level in dBV, the usual spec for a power amplifier; S/N against the reference holds the signal-to-noise ratio (this reference minus the noise) above the limit, so stages of different gain are graded alike. The line, headphone and power-amplifier recipes grade the SNR against 1 V or the rated output; their limits are the app’s own yardsticks for a healthy stage, not a standard’s."
    ]
   },
