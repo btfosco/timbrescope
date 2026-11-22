@@ -2682,6 +2682,34 @@ def test_the_run_on_show_s_card_and_the_navigator_grade_it_as_the_page_does(app)
     assert 'title="As measured: ' in old[1] and 'title="As the page shows it now' not in old[1]
 
 
+def test_with_limits_turned_off_an_earlier_card_keeps_its_verdict_as_measured_and_the_help_says_so(app):
+    """Audit consistency-02-b6-2: two Level & distortion runs kept failing with limits on, then Limits turned off. The
+    page, its tiles and the navigator say no Pass or Fail; the run on show's card neither; the earlier card keeps the FAIL
+    it was given, said as measured against the limits then. The help says the same in both places it speaks of it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(analyzer={"demoDevice": "Line stage"}, thd={"fft": 16384, "level": 0.0})
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.set(limits={"on": True, "thd": -100.0})
+    c.run("thd", wait=True)
+    first = ctl.current["thd"]
+    c.run("thd", wait=True)
+    c.set(limits={"on": False})
+    res = c.results("thd")
+    assert res["verdict"]["limitsOn"] is False
+    cards, nav = _film_nav(tmp, c, ctl, {"thd": res})
+    shown = [x for x in cards if "Shown" in x[0]][0]
+    old = [x for x in cards if first in x[0]][0]
+    assert "PASS" not in shown[0] and "FAIL" not in shown[0], shown[0]
+    assert re.search(r'<span class="fv fail" title="As measured, against the limits then">FAIL</span>', old[1]), old[1]
+    assert not re.search(r"\b(Pass|Fail)$", nav["thd"]), nav["thd"]
+    limits = " ".join(HELP["topics"]["limits"]["paras"])
+    film = " ".join(HELP["topics"]["film"]["paras"])
+    assert "an earlier run’s card, and a report as measured, keep the Pass or Fail it was given with Limits on" in limits
+    assert "its Pass or Fail when limits are on" not in film                   # read as: only while Limits are on now
+    assert "which it keeps after Limits are turned off" in film
+
+
 def test_the_navigator_gives_no_verdict_kept_with_a_run_after_a_change_to_what_its_page_analyses_with(app):
     """Audit consistency-02-b6-1: Noise & hum kept passing at -40 dBV with the user weighting curve flat; the curve raised
     80 dB fails it on its page. With another page on view the navigator gave the kept Pass; it says neither now."""

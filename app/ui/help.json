@@ -63,7 +63,7 @@
    "title": "The film strip",
    "paras": [
     "Every run is kept with its time, wiring and project. Open one to see it, or overlay an earlier spectrum on the current one: balanced against unbalanced, before and after warm-up, one valve against another.",
-      "The card of the run on show (marked Shown) gives its figure and its Pass or Fail as the page shows them now, with today’s analysis and limits. Every other card is as measured: its figure, and its Pass or Fail when limits are on, as they were when it was made, against the limits then; point at one to see it said.",
+      "The card of the run on show (marked Shown) gives its figure and its Pass or Fail as the page shows them now, with today’s analysis and limits. Every other card is as measured: its figure, and its Pass or Fail if Limits were on when it was made, against the limits then, which it keeps after Limits are turned off; point at one to see it said.",
     "✎ writes a note on a run, on its card: what you changed before it, what you heard, why it matters. Notes go into the report and the run’s CSV. ✕ moves a run to the trash, with Undo for a few seconds; Trash, above the strip, lists what you deleted, and Restore puts one back where it was, notes and all. Only Empty the trash deletes them for good, and it asks twice."
    ]
   },
