@@ -1047,8 +1047,16 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
                    tones=[{"hz": E.num(k * hz, 4), "dbv": E.num(M.db_power(float(p[k])), 3) if p[k] > 0 else None,
                            "gain": E.num(g, 4)} for k, g in zip(ks, gains)],
                    gain1k=E.num(ref, 4), flatMin=E.num(min(rel), 4) if rel else None, flatMax=E.num(max(rel), 4) if rel else None)
+        # the tones on this input at all: their mean power per bin MT_SIGNAL_OVER times the odd bins' (noise alone) at the
+        # least. An input with nothing on it read 'TD+N 3030 %' and a response of -10.9 / +13.4 dB, noise against noise
+        odd_bins = g0[g0 % 2 == 1]
+        nb_odd = float(p[odd_bins].mean()) if len(odd_bins) else 0.0
+        if not float(p[ks].mean()) > MT_SIGNAL_OVER * nb_odd:
+            out.update(noSignal=True, imd=None, imdHum=None, imdNoHum=None, imdNotGiven=None, humOnTone=False, td=None, even=None,
+                       odd=None, noise=None, segments=[], bands=[], gain1k=None, flatMin=None, flatMax=None,
+                       tones=[dict(t, gain=None) for t in out["tones"]])
     else:
-        rows = []
+        rows, blank = [], []
         played = np.zeros(len(p), dtype=bool)
         played[ks] = True
         # a device's hum lines aren't periodic in the block: through the rectangular window a line's skirt fills a notch
@@ -1139,6 +1147,9 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
             near[b + 1:b + 1 + width] = True
             near &= played
             dens = float(p[near].mean()) if near.any() else 0.0
+            # what was played beside the notch against what lies in it: under NPR_SIGNAL_OVER times, the two can't be told
+            # apart (an input with nothing on it read 'NPR -1.87 dB', noise against noise)
+            blank.append(not dens > NPR_SIGNAL_OVER * float(p[a:b + 1].mean()))
             rows.append({"hz": E.num(fc, 4), "npr": E.num(10 * math.log10(dens / inside), 2) if inside > 0 and dens > 0 else None,
                          "densBeside": dens, "mainsBinsOut": int((~read).sum()), "bins": int(read.sum()),
                          "humIn": bool(mine or at_least or sm), "humDbv": E.num(M.db_power(hp), 3) if hp > 0 and not at_least else None,
@@ -1149,7 +1160,17 @@ def analyse_periodic(x: np.ndarray, fs: int, std: str, plan: dict, played_rms: n
         bound = bool(worst and worst["nprAtLeast"])
         out.update(imd=E.num(-min(nprs), 3) if nprs else None, npr=E.num(min(nprs), 2) if nprs else None, notches=rows,
                    nprAtLeast=bound, imdAtMost=bound, humOtherMains=fam["other"] if fam else None)
+        if blank and all(blank):
+            # the noise played can't be told from what lies in its notches, at every notch: no signal on this input, or a
+            # device that fills them entirely
+            out.update(noSignal=True, imd=None, npr=None, nprAtLeast=False, imdAtMost=False,
+                       notches=[dict(r, npr=None, nprAtLeast=False) for r in rows])
+    out.setdefault("noSignal", False)
     return out
+
+
+MT_SIGNAL_OVER = 10.0           # Multitone: the tones' mean power per bin over the odd bins' (noise alone), the least that is a signal
+NPR_SIGNAL_OVER = 2.0           # NPR: the noise played beside a notch over the notch's own mean, the least that tells them apart (3 dB)
 
 
 XTALK_SEEN = 8.0                # a tone in the listening channel counts 9 dB clear of the noise round it at the least; the gate
@@ -1202,6 +1223,15 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str, mains: float = 0.0, hu
         out["crosstalk"] = {}
         for drv, vic in (("L", "R"), ("R", "L")):
             pd, pv = _bins(raw.arrays["x" + drv + drv]), _bins(raw.arrays["x" + drv + vic])
+            # the driven input with none of the tones on it (as analyse_periodic tests it): nothing to set the leak against
+            # (an input not connected read 'R→L < 12 dB, below the noise')
+            b0 = np.arange(k0, k1 + 1)
+            odd_bins = b0[~np.isin(b0, ks) & (b0 % 2 == 1)]
+            if len(odd_bins) and not float(pd[ks].mean()) > MT_SIGNAL_OVER * float(pd[odd_bins].mean()):
+                none = [None] * len(ks)
+                out["crosstalk"][drv + vic] = {"f": [E.num(k * hz, 4) for k in ks], "db": none, "floor": list(none), "bound": list(none),
+                                               "worst": None, "floorWorst": None, "noSignal": True}
+                continue
             f, db, floor, bound, clear = [], [], [], [], []
             for k in ks:
                 # the noise round the tone in the listening channel: the bins either side that hold no tone
@@ -1235,7 +1265,7 @@ def multitone_extras(raw: E.Raw, plan: dict, played: str, mains: float = 0.0, hu
             else:
                 worst = None                               # nothing counted: under floorWorst
             out["crosstalk"][drv + vic] = {"f": f, "db": db, "floor": floor, "bound": bound, "worst": worst,
-                                           "floorWorst": u[0] if u is not None else None}
+                                           "floorWorst": u[0] if u is not None else None, "noSignal": False}
     return out
 
 
@@ -1711,8 +1741,14 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     kind = how["kind"]
     sp = M.spectrum(x, fs, WINDOW)
     mask = _known_mask(sp, std, f1, f2, fs, kind, max_order)
-    p1, _, _ = _read(sp, f1, mask)
-    p2, _, _ = _read(sp, f2, mask)
+    p1, n1, u1 = _read(sp, f1, mask)
+    p2, n2, u2 = _read(sp, f2, mask)
+    # the tones on this input at all: each one's net power over its lobe's noise by the gate a product must clear (two
+    # tests). With one missing (DIM: the sine), every ratio would be noise against noise: an input with nothing on it
+    # read 'IMD < 844 %' against tones of -160 dBV, so its ratios are left out (noSignal); the tones' levels stay
+    def tone_gate(p, nz, used):
+        return p > seen_gate(2, sp.averages, sp.window, used) * nz
+    no_signal = not tone_gate(p2, n2, u2) or (kind != "DIM" and not tone_gate(p1, n1, u1))
     # against the high tone (sidebands and DIM), or for difference tones: both tones' RMS sum, their voltages summed,
     # or one of the pair
     ref = (p2 if kind != "Difference" else p1 + p2 if ref == "rms" else (math.sqrt(p1) + math.sqrt(p2)) ** 2 if ref == "both" else p1)
@@ -1807,13 +1843,19 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
         top_pow = sum(sum(math.sqrt(max(p, 0.0)) if s_ else math.sqrt(t) for p, s_, t in lst) ** 2 for lst in caps.values())
     else:
         top_pow = total + sum(t for lst in caps.values() for _, s_, t in lst if not s_)
-    return {"amfm": split, "imd": db(total), "imdMax": db(top_pow) if top_pow is not None else None,
-            "productsSeen": len(prods) - unseen, "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
-            "summing": summing, "seenDb": E.num(10 * math.log10(1 + gate_top), 1) if prods else None, "productsRead": len(prods),
-            "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
-            "orderBounds": {str(o): db(order_bound.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
-            "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
-            "level": E.num(level, 3), "products": rows}
+    out = {"amfm": split, "imd": db(total), "imdMax": db(top_pow) if top_pow is not None else None,
+           "productsSeen": len(prods) - unseen, "d2": db(by_order.get(2, 0.0)), "d3": db(by_order.get(3, 0.0)), "floor": db(floor), "bound": db(bound),
+           "summing": summing, "seenDb": E.num(10 * math.log10(1 + gate_top), 1) if prods else None, "productsRead": len(prods),
+           "orders": {str(o): db(by_order.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
+           "orderBounds": {str(o): db(order_bound.get(o, 0.0)) for o in sorted({o for _, _, o in prods})},
+           "tone1": E.num(M.db_power(p1), 3) if p1 > 0 else None, "tone2": E.num(M.db_power(p2), 3) if p2 > 0 else None,
+           "level": E.num(level, 3), "products": rows, "noSignal": no_signal}
+    if no_signal:
+        # no tone to read against: no ratio, bound or floor is a reading of the device
+        out.update(amfm=None, imd=None, imdMax=None, d2=None, d3=None, floor=None, bound=None, productsSeen=0,
+                   orders={o: None for o in out["orders"]}, orderBounds={o: None for o in out["orderBounds"]},
+                   products=[dict(r, dbc=None, dbv=None, floorDbc=None) for r in rows])
+    return out
 
 
 def am_fm(x: np.ndarray, fs: int, f1: float, f2: float, orders: List[int]) -> Optional[dict]:
@@ -2547,7 +2589,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 elif how["ref"] == "rms":
                     ref = 10 * math.log10(10 ** (r["tone1"] / 10) + 10 ** (r["tone2"] / 10))
             po = floor_of(int(st["input_range"]), c, f1, f2)
-            if franges and std == "NPR" and r.get("notches"):
+            if r.get("noSignal"):
+                r["floorOff"] = None                      # nothing played on this input to hold the floor against
+            elif franges and std == "NPR" and r.get("notches"):
                 # each notch's generator-off power against the density played beside it, the worst: the line used the
                 # band's mean density, 1.3 dB off for a white floor and 10.8 where the floor sat in the 250 Hz notch
                 offs = npr_floor_db(raw.arrays["f" + c][franges.index(int(st["input_range"]))].astype(float), fs, meta.get("plan"), r["notches"])
@@ -2572,6 +2616,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             chans[c] = None
             continue
         last = every[-1][c]
+        # the steps with none of the signal on this input (noSignal) are no reading of the device: left out of the worst,
+        # the best and the 1 % point
+        blank = sum(1 for st in every if st[c].get("noSignal"))
+        every = [st for st in every if not st[c].get("noSignal")]
         rows = [st for st in every if st[c]["imd"] is not None and st[c]["level"] is not None]
         extra = {k: last[k] for k in ("even", "odd", "noise", "noiseDbv", "td", "tones", "segments", "gain1k", "flatMin", "flatMax", "npr", "nprAtLeast", "humOtherMains", "notches", "rms", "orders", "orderBounds", "hum", "humLeft",
                                       "imdHum", "imdNoHum", "humOnTone", "imdNotGiven", "bands") if k in last}
@@ -2580,7 +2628,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                     "imdMax": last.get("imdMax"), "productsSeen": last.get("productsSeen"),
                     "tone2": last["tone2"], "level": last["level"], "volts": last["volts"], "watts": last["watts"],
                     "products": last["products"], "worst": max((st[c]["imd"] for st in rows), default=None),
-                    "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None}
+                    "best": min((st[c]["imd"] for st in rows), default=None), "levelAt1pct": None,
+                    "noSignal": bool(last.get("noSignal")), "noSignalSteps": blank}
         # the steps read below the noise: each is under its own bound, so all of them under the largest (not the last
         # step's, which is the loudest's and the lowest: a sweep from -50 dBV stated '< 0.0005 % at worst' where its
         # quietest step's bound was 0.05 %); null when none, or when one of them has no bound
@@ -2648,6 +2697,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
 
     def single_of(ch):
         """A single reading in words: a range where products under the noise can add RANGE_DB or more."""
+        if ch.get("noSignal"):
+            return "—"
         if is_range(ch):
             return W.pct_of_db(ch["imd"]).replace(" %", "") + " to " + W.pct_of_db(ch["imdMax"])
         return pct(ch["imd"], ch["bound"] if ch.get("bound") is not None else ch["floor"], ch.get("imdNotGiven"))
@@ -2657,6 +2708,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         seen, the most the steps can be beside it (worstMax: a step below the noise, or the products under the noise in
         a step read) where that stands RANGE_DB or more over the worst read."""
         v, ub = ch["worst"], ch.get("worstMax") if ch.get("worstMax") is not None else ch.get("unseenBound")
+        if ch.get("noSignalSteps") and v is None and ub is None and not ch.get("notGivenSteps"):
+            return "—"                                    # no step with the signal on this input
         if ch.get("notGivenSteps"):
             # (TD+N not given at some steps: the worst isn't known, only at least the worst given)
             return (f"not given ({not_given_words(ch.get('notGivenWhy'))} at {ch['notGivenSteps']} step{'s' if ch['notGivenSteps'] > 1 else ''}"
@@ -2804,6 +2857,14 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                                     "the ripple sidebands by themselves."})
     if std not in PERIODIC and meta["mode"] != "Frequency" and raw.arrays["L"].shape[-1] > 0:
         checks += one_product_checks(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how)
+    for c in on:
+        # an input with none of the signal played on it: its readings would be noise against noise
+        k = chans[c].get("noSignalSteps") or 0
+        if k:
+            n_c = len([st for st in steps if st[c] is not None])
+            at = "" if k >= n_c else f" at {k} of {n_c} steps"
+            checks.append({"level": "bad", "text": f"IN {c}: none of the signal played is on this input{at} (is it connected?): "
+                                                   f"{'their' if at else 'its'} readings are left out."})
     if any(st["overloaded"] for st in steps):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     lims = s.get("limits") or {}
@@ -2820,7 +2881,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             # the SNR of the sine the level tile gives (the output's peak): the SNR plus the output's own crest factor less
             # 3.01 dB, level - rms; the played crest factor where the level can't be had
             snr, lvl, rm = extras["snr"][c], chans[c].get("level"), chans[c].get("rms")
-            sine = E.num(snr + lvl - rm, 2) if snr is not None and lvl is not None and rm is not None else (extras.get("snrSine") or {}).get(c)
+            if chans[c].get("noSignal"):
+                snr = None                                # no tones on this input to set over the noise
+            sine = E.num(snr + lvl - rm, 2) if snr is not None and lvl is not None and rm is not None else None if snr is None else (extras.get("snrSine") or {}).get(c)
             chans[c].update(snr=snr, noiseOff=extras["noiseOff"][c], humOff=extras["humOff"][c], snrSine=sine)
     if std in PERIODIC and meta.get("plan") and meta["plan"].get("bins") and raw.arrays["L"].shape[-1] > 0:
         # the band as played, not as asked: the lowest tone is on the sixth bin at the least (35.2 Hz at 192 kHz on 32k)
