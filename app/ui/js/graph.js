@@ -2151,7 +2151,13 @@
     const vMore = v && v.more ? v.more.filter((x) => x.state !== 'not read') : [];
     const vText = !v ? '' : (v.limit !== null && v.limit !== undefined ? ' · ' + v.metric + (v.qualifier ? ' (' + v.qualifier + ')' : '') + (v.atLeast ? ' ≥ ' : ' ≤ ') + m(v.limit, Math.abs(v.limit) < 1 ? 2 : 1) : '')
       + (vMore.length ? ' · ' + vMore.filter((x) => x.state !== 'fail').length + ' of ' + vMore.length + ' limits on readings' : '') + (v.curve ? ' · curve ' + (v.curve.pass === true ? 'held' : v.curve.pass === false ? 'broken' : 'not read in full') : '');
-    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit)) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${esc(vText)}</span>` : '';
+    // a pass on some channels only (IMD, Crosstalk: a channel whose range straddles the limit isn't graded): "PASS on L",
+    // the why in its title, as the tile says it
+    const vPart = QA.partlyGraded(v);
+    // a limit set and no channel graded (each one's range straddles it): said where the verdict would stand, with why
+    const unG = !v && !live && r && r.ungraded && limitsShown() ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
+    const verdict = v && limitsShown() ? `<span class="verdict ${v.pass ? (v.marginal ? 'marginal' : 'pass') : 'fail'}" title="${esc(v.metric || '')}${v.limit !== null && v.limit !== undefined ? (v.atLeast ? ' at least ' : ' at most ') + esc(String(v.limit)) : ''}${vPart ? esc(' · ' + vPart.why) : ''}">${v.pass ? (v.marginal ? 'MARGINAL' : 'PASS') : 'FAIL'}${vPart ? ' on ' + vPart.on : ''}${esc(vText)}</span>`
+      : unG ? `<span class="verdict ungraded" title="${esc(unG)}">Not graded</span>` : '';
     // a live view held after a stop: said stopped and not kept, nothing pulsing
     const liveTag = live && live.stopped ? `<span class="verdict" style="background: var(--panel-2); color: var(--text-2)" title="Live mode as it was when it stopped; Keep saves it as a run">Stopped ${esc(QA.timeOfDay(live.stopped.at))} · not kept</span>`
       : live ? `<span class="verdict" style="background: var(--accent-weak); color: var(--accent)"><span class="dot live pulse" style="margin-right: 6px"></span>Live · ${live.live ? live.live.averaged + ' of ' + live.live.of + ' averaged' : ''}</span>` : '';

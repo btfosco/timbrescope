@@ -7362,6 +7362,22 @@ def partly_graded(v: Optional[dict]) -> Optional[Tuple[str, str]]:
     return (on, off) if on and off else None
 
 
+def ungraded(meas: str, results: Optional[dict], limits: dict) -> Optional[Dict[str, str]]:
+    """Where a limit is set and no channel is graded against it because each one's range straddles it (IMD, Crosstalk:
+    the verdict is then None): {channel: the words saying why}, so the window says "Not graded" where the verdict would
+    stand; else None (a verdict, no limit, or nothing to grade)."""
+    lim = (limits or {}).get(meas)
+    if meas not in ("imd", "xtalk") or lim is None or not results or verdict(meas, results, limits) is not None:
+        return None
+    played, ch, out = graded_channels(meas, results), results.get("channels") or {}, {}
+    for c in "LR":
+        if c in played and ch.get(c) is not None:
+            why = (imd_judged(results, c, float(lim)) if meas == "imd" else xtalk_judged(results, c, float(lim)))[1]
+            if why:
+                out[c] = why
+    return out or None
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)

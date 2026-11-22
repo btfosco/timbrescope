@@ -130,6 +130,9 @@
   };
   // Which tiles show is the window's own choice, page by page: a hidden tile isn't drawn, except while choosing.
   let tileEdit = false, tileOff = {}, tileSeen = {}, tileShown = 0;
+  // a limit set and no channel graded (IMD, Crosstalk: each one's range straddles it): the words, said on the tile the
+  // verdict would stand on (the one given opts.verdict) as "Not graded"; '' where there is a verdict or no limit
+  let ungradedNow = '';
   const TILES_FIRST = 8;          // a page shows this many readings until asked for all of them: the graph stays in sight
   const tile = (label, topic, rows, foot, opts) => {
     opts = opts || {};
@@ -153,7 +156,7 @@
       foot = String(foot).split(' · ').filter((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); return !k || (!clipDashed && k[1].split(', ').some(there)); }).join(' · ');
     }
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
-    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" title="${esc(ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
   };
   // How the reading stands against the analyzer's own (its baseline, kept by Check the analyzer): only where one is kept.
   let ownNow = null;
@@ -1101,6 +1104,7 @@
     clipped = !!res && res.overloaded === true && (page === 'thd' || page === 'noise');
     // a verdict is shown only where it is in force: graded with limits on, and limits on now (the graph's rule)
     const vf = r && r.verdict && r.verdict.limitsOn !== false && settings.limits && settings.limits.on ? r.verdict : null;
+    ungradedNow = !live && !vf && r && r.ungraded && settings.limits && settings.limits.on ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
     const list = T[page](res, settings[page], vf, settings).filter(Boolean);
     tileShown = list.length;
     const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good ? `<span class="hl-good">${esc(r.headline.good)}</span>` : ''}</div>` : '';

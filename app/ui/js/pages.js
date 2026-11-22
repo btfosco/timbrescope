@@ -159,8 +159,8 @@
       // Pass or Fail for the run on its page, as the page grades it (C2): the page's own verdict when its results are
       // fresh; else the runs list's, kept when the run was made, only while neither its analysis nor its limits have
       // moved since; else nothing
-      const v = QA.shownVerdict(id);
-      return v === true ? ['Pass', 'ok'] : v === false ? ['Fail', 'bad'] : null;
+      const v = QA.shownVerdict(id), on = v === true ? QA.shownPassOn(id) : null;
+      return v === true ? ['Pass' + (on ? ' on ' + on.on : ''), 'ok', on ? on.why : ''] : v === false ? ['Fail', 'bad'] : null;
     };
     const tagCss = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' };
     // Find: a measurement stays in the list when its name, its line, or the name of one of its settings has what was typed
@@ -180,7 +180,7 @@
       shownMeas += 1;
       if (hit && hit !== ' ') sub = hit;
       return `<div class="nav-meas${page === id ? ' current' : ''}">`
-        + `<button type="button" class="nav-item" data-act="nav" data-page="${id}" aria-current="${page === id}"><span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span>${s ? `<span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}">${s[0]}</span>` : ''}</button></div>`;
+        + `<button type="button" class="nav-item" data-act="nav" data-page="${id}" aria-current="${page === id}"><span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span>${s ? `<span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}"${s[2] ? ` title="${esc(s[2])}"` : ''}>${s[0]}</span>` : ''}</button></div>`;
     };
     const sess = S.session;
     const a = st.analyzer;
@@ -662,6 +662,16 @@
     if (!ch || (ch.applied || []).length || ch.limits || ch.extras) return null;
     const r = (st.runs || []).find((x) => x.id === rid);
     return r && typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null;
+  };
+
+  // Where the run on show's pass covers some channels only (IMD, Crosstalk: the other's range straddles the limit, not
+  // graded): {on: 'L', why}, from the same verdict QA.shownVerdict reads; else null. The navigator says "Pass on L".
+  QA.shownPassOn = (m) => {
+    if (QA.shownVerdict(m) !== true) return null;
+    const st = QA.S.server, rid = st.current[m], p = QA.S.results[m];
+    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid) return QA.partlyGraded(p.verdict);
+    const r = (st.runs || []).find((x) => x.id === rid);
+    return r && r.passOn ? { on: r.passOn, why: 'the other channel not graded' } : null;
   };
 
   function film(page) {

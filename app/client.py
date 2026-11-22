@@ -892,7 +892,12 @@ def _verdict_lines(v, rows) -> List[str]:
     limits off (limitsOn false: the window, the runs list and the report show no grade for it): nothing."""
     if not v or v.get("limitsOn") is False:
         return []
-    out = ["FAIL" if not v.get("pass") else "MARGINAL" if v.get("marginal") else "PASS"]
+    # a pass on some channels only (IMD, Crosstalk: a channel whose range straddles the limit is not graded, the
+    # verdict's unsure): "PASS on L", and why the other is not graded on a line of its own (engine.partly_graded)
+    unsure = v.get("unsure") or {}
+    on = "".join(c for c in "LR" if c in (v.get("perChannel") or v.get("values") or {})) if v.get("pass") and unsure else ""
+    off = [c for c in "LR" if c in unsure] if on else []
+    out = [("FAIL" if not v.get("pass") else "MARGINAL" if v.get("marginal") else "PASS") + (f" on {on}" if off else "")]
     chans = lambda vals, unit: " (" + ", ".join(f"{c} {vals[c] if isinstance(vals[c], str) else _num(vals[c])}" for c in ("L", "R") if c in vals) + (f" {unit}" if unit else "") + ")" if vals else ""
     own = v["own"] if "own" in v else v.get("pass")        # with rules or a curve beside it, the verdict keeps its own apart
     if own is not None and v.get("limit") is not None:
@@ -900,9 +905,12 @@ def _verdict_lines(v, rows) -> List[str]:
         # an IMD read as a range (products under the noise) is said as one: its top alone is no reading (engine.imd_shown)
         shown = v.get("shown") or {}
         least = v.get("lowerBound") or {}                # only what the reading is at least (engine.imd_at_least)
-        vals = {c: "at least " + _num(y) if least.get(c) else _shown(shown.get(c), y) for c, y in (v.get("values") or {}).items()}
+        upper = v.get("upperBound") or {}                # a crosstalk bound, the worst under it: '<', whole dB rounded up
+        vals = {c: "at least " + _num(y) if least.get(c) else f"< {math.ceil(float(y) - 1e-9):.0f}" if upper.get(c) else _shown(shown.get(c), y)
+                for c, y in (v.get("values") or {}).items()}
         out.append(f"{v.get('metric')}, limit {_num(v['limit'])}{' ' + unit if unit else ''}: {'pass' if own else 'fail'}"
-                   + chans(vals, unit))
+                   + (f" on {on}" if off and own else "") + chans(vals, unit))
+        out += [unsure[c] for c in off]
     names = {row[0] for row in rows or [] if row}
     unread = []
     for x in v.get("more") or []:

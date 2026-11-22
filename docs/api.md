@@ -1590,7 +1590,10 @@ below say, measurement by measurement, what is in it and which settings shape it
 - `GET /api/v1/results/{m}`: the run on show, analysed with the current settings: `{measurement, runId, results,
   verdict, changes, annotations, own, headline}`. `headline {text, good}` is the run in a sentence of plain words (what
   the reading is, what it is mostly made of, whether it is the analyzer's own) and the figures usual for that kind of
-  reading: a yardstick, not a verdict. `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
+  reading: a yardstick, not a verdict. `ungraded {L, R}` is there only where limits are on, the measurement has a limit,
+  and no channel could be graded against it (IMD, Crosstalk: each one's range straddles the limit, so `verdict` is null):
+  the words for each channel; the window says "Not graded" where the verdict would stand, the words in its title.
+  `?graph=0` leaves out the graph arrays (thousands of numbers) when only the readings matter.
 - `GET /api/v1/compare/{m}`: runs of one measurement side by side. `?runs=r0003,r0007` names them in column order (at
   most eight); left out, they are the runs laid over the graph, then the run on show. `?analysis=now` (the default)
   analyses every run again with the page's analysis settings and limits as they stand, as its overlay and the page's
@@ -2296,7 +2299,10 @@ is already over it (the verdict's value is then `worstAtLeast`, with `lowerBound
 channel is not graded: the verdict's `unsure {L, R}` gives the words and, with limits on, a warn check says so (a bound graded as a figure
 failed a flat leak 5 dB under the limit in 40 runs of 40). A bound passed has `upperBound` true for that channel: the report's grade line prints it
 with "<" in whole dB rounded up, and the margin "by at least". A pass with a channel not graded covers the graded channel alone: the tile's chip,
-the run's card and the report's grade line say "PASS on R" (the series cell "PASS on R, L not graded"), with the words of `unsure`; the series table's figure is
+the run's card, the graph's header, the navigator, the readings command and the report's grade line say "PASS on R" (the series cell, the report's run
+lines and its runs-together page "PASS on R, L not graded"), with the words of `unsure`; the readings command prints the bound with "<" too,
+and the words for the channel not graded on a line of their own. With both channels not graded there is no verdict, and the results' `ungraded`
+gives the words (see `GET /results/{m}`); the series table's figure is
 then every channel's reading, the not-graded one's too ("< -124 dB", never the graded channel's "< -131 dB" alone); a figure that is `worstAtLeast`
 reads "at least -126.9 dB", never "<" (likewise for IMD). The check that the channels are separated better than the analyzer can read is given only where every tone of
 both directions was heard and nothing counted or stood clear alone. Tone by tone with the level set at the device's output, each tone proves itself on
