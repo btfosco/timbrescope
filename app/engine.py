@@ -784,7 +784,7 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
         mo = round(f / other) if other else 0
         # a multiple of the mains, up to the 50th: above that, coarse bins put any frequency near some multiple
         if 1 <= mo <= SPUR_MAINS_TOP and abs(f - mo * other) <= max(2 * bin_hz, 0.5):
-            what = f"mains × {mo} ({round(other):g} Hz)"
+            what = f"mains × {mo} ({W.mains_nominal(other):g} Hz)"
         else:
             what = f"mains × {m}" if 1 <= m <= SPUR_MAINS_TOP and abs(f - m * mains) <= max(2 * bin_hz, 0.5) else "spur"
         v = level(i)
@@ -2925,7 +2925,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                               f"{meta['reranged']} range{'s' if meta['reranged'] > 1 else ''} up, on +{meta['input_range']} dBV."})
     if tone:
         checks += hum_checks(meta.get("f"), float(s["noise"]["mains"]), notch_hz(fs, int(raw.arrays["L"].shape[1]), win), 2.0 * fs / raw.arrays["L"].shape[1], 0.45 * fs)
-    checks += other_mains_check(chans, mains_seen, float(s["noise"]["mains"]), f0, lo, hi, wt)
+    checks += other_mains_check(chans, mains_seen, float(s["noise"]["mains"]), f0, lo, hi, wt, raw.meta)
     checks += band_checks(g, fs)
     checks += out_of_band_checks(chans)
     # the generator played into one channel: the other input holds crosstalk and noise, no gain, distortion or SNR
@@ -3386,7 +3386,7 @@ MAINS_FALSE = 0.001                # ... and taken as found where noise alone wo
 OTHER_NOMINAL = {50.0: 60.0, 60.0: 50.0}     # the other mains nominal: a project left on one where the bench is on the other is said
 
 
-def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None) -> Optional[float]:
+def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None, family: bool = False) -> Optional[float]:
     """The mains frequency as the spectrum shows it (E5), from its clearest multiple: each of the first HUM_ORDERS is
     looked for within n x MAINS_SEARCH_HZ (at least 1.5 bins) of n x the nominal, the strongest bin there taken where it
     is a peak (not at either end of the search: the skirt of a 50 Hz line read as a 58.6 Hz mains) and its lobe stands
@@ -3396,7 +3396,9 @@ def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None) -
     60.09 Hz on 5.9 Hz bins) and divided by its order. None where no multiple stands clear. A multiple
     shared with the other nominal (300 Hz) is not looked at, nor one on the tone f0 or its harmonics. A mains 0.1 Hz
     off moves its n-th multiple by n x 0.1 Hz, past the search half-width from the 26th on at 262144 points, so hum
-    there was counted as hiss when the multiples were sought at the nominal."""
+    there was counted as hiss when the multiples were sought at the nominal. `family` (the other nominal's mains,
+    looked for where the project's shows none): taken only where a second multiple at the same mains stands clear by
+    the same gate, or the clearest alone stands clear by the gate noise passes MAINS_FALSE squared of the time."""
     if not nominal or sp.bin_hz <= 0:
         return None
     lobe = M._LOBE.get(sp.window, 2)
@@ -3426,10 +3428,21 @@ def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None) -
         if ln is None or ln["p"] <= 0:
             continue
         found.append((ln["ratio"], ln["ring"], n, k))
+    gate = lambda ring, false: M.harmonic_gate(sp.averages, lobe, max(1, int(round(places))), false, sp.window, ring)  # noqa: E731
     for ratio, ring, n, k in sorted(found, reverse=True):
-        if ratio >= M.harmonic_gate(sp.averages, lobe, max(1, int(round(places))), MAINS_FALSE, sp.window, ring):
-            return float((k + M.tone_offset(sp.amp, k, sp.window)) * sp.bin_hz / n)     # the window's own lobe shape
+        if ratio >= gate(ring, MAINS_FALSE):
+            hz = float((k + M.tone_offset(sp.amp, k, sp.window)) * sp.bin_hz / n)     # the window's own lobe shape
+            if not family or ratio >= gate(ring, MAINS_FALSE ** 2):
+                return hz
+            # the other nominal's mains (family): a second multiple at the same mains clear by the same gate, or none.
+            # One noise bin near 50 Hz, in either of two inputs, said the mains read 50 Hz on a project at 60 and blanked
+            # the hiss in 1 run in 750 of pure noise
+            for r2, ring2, n2, k2 in found:
+                if n2 != n and r2 >= gate(ring2, MAINS_FALSE) and abs(float(sp.f[k2]) - n2 * hz) <= 1.5 * sp.bin_hz:
+                    return hz
+            return None
     return None
+
 
 
 def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
@@ -3638,17 +3651,29 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
             "humLines": hs["lines"][:8], "humKind": hum_kind(hs) if hum / total > 0.25 else None, "humCoarse": False}
 
 
-def other_mains_check(chans: dict, seen: dict, nominal: float, f0: Optional[float], lo: float, hi: float, wt: str) -> List[dict]:
+def other_mains_held(meta: Optional[dict], nominal: float, now: bool) -> bool:
+    """Whether the other nominal's mains, found (`now`) where the project's shows none, is said. A run: as found. Live
+    (meta "streaming"): only where the update before found it too on the same project mains (meta "otherMainsBefore",
+    which LiveBench carries from "otherMainsNow"), so a rare chance find on noise, re-read several times a second,
+    doesn't flash a warning and blank the hum tiles for one update."""
+    if not meta or not meta.get("streaming"):
+        return now
+    meta["otherMainsNow"] = float(nominal) if now else None
+    return now and meta.get("otherMainsBefore") == float(nominal)
+
+
+def other_mains_check(chans: dict, seen: dict, nominal: float, f0: Optional[float], lo: float, hi: float, wt: str,
+                      meta: Optional[dict] = None) -> List[dict]:
     """Level & distortion's check on the mains as the signal shows it: no multiple of the project's mains stands clear in
     either input and the other nominal's do (50 Hz hum on a project left at 60): said, and in each input that shows
     them, the make-up gives hum and noise together with the reason and the other family's lines are named as mains
     (THD+N read as 100 % noise before). seen: {channel: (the mains read at the project's nominal, the noise spectrum,
-    its reading)}, as analyse_thd keeps them."""
+    its reading)}, as analyse_thd keeps them. `meta`: the run's, for live's hold (other_mains_held)."""
     other = OTHER_NOMINAL.get(float(nominal))
     if other is None or not seen or any(v[0] is not None for v in seen.values()):
         return []
-    at = {c: measured_mains(v[1], other, f0) for c, v in seen.items()}
-    if all(v is None for v in at.values()):
+    at = {c: measured_mains(v[1], other, f0, family=True) for c, v in seen.items()}
+    if not other_mains_held(meta, nominal, any(v is not None for v in at.values())):
         return []
     for c, mo in at.items():
         if mo is None or c not in chans:
@@ -4131,7 +4156,9 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     other = OTHER_NOMINAL.get(float(g["mains"]))
     mains_checks = []
     if other is not None and all(found[c] is None for c in "LR"):
-        seen = {c: measured_mains(sps[c], other) for c in "LR"}
+        seen = {c: measured_mains(sps[c], other, family=True) for c in "LR"}
+        if not other_mains_held(raw.meta, float(g["mains"]), any(v is not None for v in seen.values())):
+            seen = {c: None for c in "LR"}
         if any(v is not None for v in seen.values()):
             mo = next(v for v in seen.values() if v is not None)
             mains_checks.append({"level": "warn", "text": f"A line stands at {mo:.2f} Hz and none near {float(g['mains']):g} Hz: the mains here reads "

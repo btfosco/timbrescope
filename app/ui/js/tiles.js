@@ -173,6 +173,8 @@
   const MADE = { thd: 'distortion', hum: 'hum', noise: 'noise' };
   // bins too coarse to read the mains' multiples apart: hum and noise only together (made.humCoarse)
   const MADE_COARSE = { thd: 'distortion', humNoise: 'hum and noise' };
+  // the nominal a mains read at the other one belongs to (50 or 60 Hz): what Mains can be set to, as the check names it
+  const mainsNominal = (hz) => (Math.abs(hz - 50) <= Math.abs(hz - 60) ? 50 : 60);
   const madeTile = (res, C, idle) => {
     const pct = (x) => (x >= 0.995 ? '100' : x < 0.005 ? '<1' : m(100 * x, 0));
     const rows = ['L', 'R'].map((c) => {
@@ -186,7 +188,7 @@
     const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].made && C[c].made.humCoarse);
     // the mains read at the other nominal (none at the project's): hum and noise together, and why (made.humOther)
     const other = C ? ['L', 'R'].map((c) => (C[c] && C[c].made && C[c].made.humOther ? C[c].made : null)).find(Boolean) : null;
-    return tile('THD+N is made of', 'thdn_made', rows, res ? (other ? 'The mains reads ' + Math.round(other.humOther) + ' Hz, not the project’s ' + other.mains + ': hum is given with the noise' : kinds.length ? 'The hum: ' + kinds[0] : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : 'Shares of its power, in the band') : '');
+    return tile('THD+N is made of', 'thdn_made', rows, res ? (other ? 'The mains reads ' + mainsNominal(other.humOther) + ' Hz, not the project’s ' + other.mains + ': hum is given with the noise' : kinds.length ? 'The hum: ' + kinds[0] : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : 'Shares of its power, in the band') : '');
   };
   // External gain is taken off the Level (or Noise) tile and the graph only: every other level on the page stays at the
   // analyzer's inputs, and with a gain typed its tile says so (never two references in one unit, unmarked)
@@ -198,7 +200,7 @@
       // bins too coarse to read the multiples apart: hum isn't told from hiss, and the figure beside it is both together
       if (x.hum === null && x.humCoarse) return row(c, DASH, 'dBV', 'not told apart · hum and hiss ' + m(x.hiss, 1) + ' dBV');
       // the mains read at the other nominal: the hum at the project's isn't the hum, so none is given
-      if (x.humOther) return row(c, DASH, 'dBV', 'mains reads ' + Math.round(x.humOther) + ' Hz: set Mains · hum and hiss ' + m(x.rms, 1) + ' dBV');
+      if (x.humOther) return row(c, DASH, 'dBV', 'mains reads ' + mainsNominal(x.humOther) + ' Hz: set Mains · hum and hiss ' + m(x.rms, 1) + ' dBV');
       // the hum lines' skirts through this window cover most of the band: too little floor left to read the hiss from
       const hiss = x.hiss === null && x.hissCovered ? 'hiss ' + DASH + ': the hum’s skirts cover the band, a window with lower sidelobes reads it' : 'hiss ' + m(x.hiss, 1) + ' dBV';
       return row(c, x.hum === null ? DASH : m(x.hum, 1), 'dBV', (x.hum === null ? 'no hum found · ' : '') + hiss + (x.hum === null ? '' : ' · hum is ' + (x.humShare >= 0.995 ? '100' : x.humShare < 0.005 ? '<1' : m(100 * x.humShare, 0)) + ' % of the noise' + (x.humPp ? ' · ' + QA.vParts(x.humPp).join(' ') + ' p-p' : '')));
@@ -206,7 +208,7 @@
     const kinds = C ? ['L', 'R'].map((c) => (C[c] && C[c].humKind ? C[c].humKind.name : null)).filter(Boolean) : [];
     const coarse = C && ['L', 'R'].some((c) => C[c] && C[c].humCoarse), found = C && ['L', 'R'].some((c) => C[c] && C[c].hum !== null && C[c].hum !== undefined);
     const other = C ? ['L', 'R'].map((c) => (C[c] && C[c].humOther) || null).find(Boolean) : null;
-    return tile('Hum and hiss', 'hum_hiss', rows, atInputs(S, res ? (other ? 'The mains reads ' + Math.round(other) + ' Hz, not the project’s ' + res.mains + ': set Mains under Hum' : kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : found ? 'Too little hum to say what kind: under a tenth of the noise, no line 15 dB clear' : 'No multiple of the mains stands clear of the noise') : ''));
+    return tile('Hum and hiss', 'hum_hiss', rows, atInputs(S, res ? (other ? 'The mains reads ' + mainsNominal(other) + ' Hz, not the project’s ' + res.mains + ': set Mains under Hum' : kinds.length ? 'Mostly ' + kinds[0] + (res.mainsHz ? ' · mains at ' + m(res.mainsHz, 2) + ' Hz' : '') : coarse ? 'The bins are too coarse to tell hum from noise: a larger FFT' : found ? 'Too little hum to say what kind: under a tenth of the noise, no line 15 dB clear' : 'No multiple of the mains stands clear of the noise') : ''));
   };
   // What lies above the audio band, as far as the sample rate shows
   const oobTile = (res, C, S) => {
@@ -455,7 +457,7 @@
         oobTile(res, C, S),
         tile('Noise in three bands', 'noise_bands', lr((c) => (C[c].bands ? m(C[c].bands.audio, 1) + ' / ' + m(C[c].bands.noHum, 1) + ' / ' + m(C[c].bands.wide, 1) : DASH), 'dBV'),
           atInputs(S, res && res.bandsWide ? '20 Hz – 20 kHz / 400 Hz – 20 kHz / 10 Hz – ' + res.bandsWide[1] / 1000 + ' kHz · unweighted' : '')),
-        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? 'at ' + QA.hzShort(C[c].biggestLine.hz) : C[c].humOther ? 'mains reads ' + Math.round(C[c].humOther) + ' Hz: set Mains' : C[c].humCoarse ? 'bins too coarse: a larger FFT' : 'no hum line found')),
+        tile('Largest hum line', 'hum', lr((c) => (C[c].biggestLine ? m(C[c].biggestLine.dbv, 1) : DASH), 'dBV', (c) => (C[c].biggestLine ? 'at ' + QA.hzShort(C[c].biggestLine.hz) : C[c].humOther ? 'mains reads ' + mainsNominal(C[c].humOther) + ' Hz: set Mains' : C[c].humCoarse ? 'bins too coarse: a larger FFT' : 'no hum line found')),
           atInputs(S, res ? res.mains + ' Hz family · above the noise by ' + ['L', 'R'].map((c) => (C[c].biggestLine ? sg(C[c].biggestLine.above, 1) : DASH)).join(' / ') + ' dB' : '')),
         tile('SNR against ' + m(ref, 1) + ' dBV', 'snrnoise', lr((c) => m(C[c].snr, 1), 'dB'), atInputs(S, 'Reference set under Display')),
         ...(res && res.rated ? [tile('SNR against rated output', 'rated', lr((c) => m(res.snrRated[c], 1), 'dB'), res.rated + ' (Project page)')] : []),

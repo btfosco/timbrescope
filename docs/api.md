@@ -1818,11 +1818,14 @@ n × 1.5 Hz of n × the project's nominal, the strongest bin there taken where i
 (a slope: another line's skirt), and its lobe stands clear of the noise beside it by the quantile noise alone passes once
 in 1000 spectra over every place searched; a multiple shared with the other nominal, 300 Hz, is not used), `mainsUsed`
 `{L, R}` (the frequency the multiples were sought at: `mainsFound`, else the nominal). Where neither input shows the
-project's mains and one shows the other nominal's (50 Hz with the project on 60, or the reverse), a check says so and
-names the setting, and in each input that shows it `humOther` is the mains read there (Hz) and `hum`, `hiss`,
+project's mains and one shows the other nominal's (50 Hz with the project on 60, or the reverse: two of its multiples
+standing clear at one mains, or one clear by the gate noise alone passes once in a million spectra; one noise bin near
+50 Hz is no mains), a check says so and
+names the setting, and in each input that shows it `humOther` is the mains read there (Hz; the words name its nominal, 50 or 60) and `hum`, `hiss`,
 `humShare`, `humKind` and `biggestLine` are null and `lines` and `humLines` empty: the hum at the project's mains
 isn't the hum, and is not given; `spurs` names the other family's lines `mains × n (50 Hz)` and the density leaves
-them out. Level & distortion makes the same check (its `made` then has `humOther`). `mainsHz` is the mains
+them out. Level & distortion makes the same check (its `made` then has `humOther`). Live, either check is made only
+where the update before found the other nominal's mains too, so a chance find on noise doesn't flash it for one update. `mainsHz` is the mains
 as found (null: no hum to find it by) and `floorsOwn` the floors again at 20 Hz to 20 kHz, unweighted and A-weighted
 (what a baseline keeps); with `noise.settleTime` `Measure` (and `floors` `Every range`) `settleS {range: {L, R}}`, how long
 after the change to that range the inputs took to settle (DC within 50 µV, level within 1 dB of their final values;

@@ -245,6 +245,91 @@ def test_a_hum_family_at_the_other_nominal_is_said_and_never_read_as_hiss():
     assert r["mainsFound"]["L"] == pytest.approx(60.0, abs=0.05) and "humOther" not in r["channels"]["L"]
 
 
+def _inputs_raw(xs, fft):
+    return E.Raw("noise", FS, {c: np.asarray(x, np.float32).reshape(-1, fft) for c, x in zip("LR", xs)},
+                 {"input_range": 0, "fft": fft, "avg": 1, "overloaded": False, "block_starts": [0], "block_segments": [0],
+                  "in_wiring": "balanced", "load_ohms": 0.0})
+
+
+def test_one_noise_bin_near_the_other_nominal_is_no_mains():
+    """tones-01-b6-1: pure noise, no hum, project Mains 60: one noise bin near 50 Hz in either input said 'the mains here
+    reads 50 Hz', told the person to set Mains to 50 Hz and blanked that input's hiss, in 1 run in 750. The other
+    nominal's mains is taken from two of its multiples at one mains, or one standing far clearer than noise makes."""
+    s = ST.defaults()
+    s["noise"].update(fft=32768, avg=1, mains=60)
+    for seed in (133, 624, 940, 2904):                       # the runs that fired
+        rng = np.random.default_rng(910000 + seed)
+        r = E.analyse_noise(_inputs_raw([_white(rng, 32768).astype(np.float32).astype(float) for _ in "LR"], 32768), s)
+        assert not any("Set Mains" in k["text"] for k in r["checks"]), seed
+        for c in "LR":
+            ch = r["channels"][c]
+            assert "humOther" not in ch and ch["hiss"] == pytest.approx(-116.7, abs=0.3), (seed, c)
+    # a single 50 Hz line well clear (pickup with no multiples) is still said
+    t = np.arange(32768) / FS
+    line = 1e-5 * np.sqrt(2) * np.sin(2 * np.pi * 50.0 * t)
+    rng = np.random.default_rng(5)
+    r = E.analyse_noise(_inputs_raw([line + _white(rng, 32768) for _ in "LR"], 32768), s)
+    assert any("Set Mains to 50 Hz" in k["text"] for k in r["checks"])
+
+
+def test_live_says_the_other_mains_only_where_the_update_before_found_it_too():
+    """gate-b6-n6: live re-reads several times a second, so a chance find of the other nominal's mains on noise flashed
+    the warning and blanked the hum tiles for an update every few minutes. Live says it only where the update before
+    found it too; a run says it at once."""
+    from app.controller import LiveBench
+    s = ST.defaults()
+    s["noise"].update(fft=32768, avg=1, mains=60)
+    t = np.arange(32768) / FS
+    x = sum(v * np.sqrt(2) * np.sin(2 * np.pi * k * 50.0 * t + 0.3) for k, v in ((1, 1e-4), (2, 3e-5), (3, 5e-5)))
+    hum = [x + _white(np.random.default_rng(3 + k), 32768) for k in range(2)]
+    quiet = [_white(np.random.default_rng(9 + k), 32768) for k in range(2)]
+    said = lambda r: any("Set Mains to 50 Hz" in k["text"] for k in r["checks"])       # noqa: E731
+    assert said(E.analyse_noise(_inputs_raw(hum, 32768), s))                           # a run: at once
+    lb = LiveBench.__new__(LiveBench)
+    lb.meas, src = "noise", {"x": hum}
+    lb.raw = lambda: _inputs_raw(src["x"], 32768)
+    first = lb.analyse(s)
+    assert not said(first) and "humOther" not in first["channels"]["L"] and first["channels"]["L"]["hiss"] is not None
+    assert said(lb.analyse(s)) and lb.analyse(s)["channels"]["L"]["humOther"] == pytest.approx(50.0, abs=0.05)
+    src["x"] = quiet                                                                    # gone: the hold starts again
+    assert not said(lb.analyse(s))
+    src["x"] = hum
+    assert not said(lb.analyse(s)) and said(lb.analyse(s))
+    # Level & distortion's check holds the same way
+    th = ST.defaults()
+    th["thd"].update(fft=32768)
+    th["noise"]["mains"] = 60
+    tone = 0.5 * np.sqrt(2) * np.sin(2 * np.pi * E.signals.bin_centred(1000.0, FS, 32768) * t)
+    meta = {"tone": True, "f": E.signals.bin_centred(1000.0, FS, 32768), "dbv": -6.0, "channels": "LR", "fft": 32768, "avg": 1,
+            "out_wiring": "balanced", "in_wiring": "balanced", "exact": False, "drive": None, "load_ohms": 0.0,
+            "ext_db": [0.0, 0.0], "input_range": 6, "output_range": 8, "overloaded": False, "block_starts": [0]}
+    tr = lambda: E.Raw("thd", FS, {c: np.asarray(tone + h, np.float32).reshape(1, -1) for c, h in zip("LR", hum)}, dict(meta))  # noqa: E731
+    assert said(E.analyse_thd(tr(), th))
+    lt = LiveBench.__new__(LiveBench)
+    lt.meas, lt.raw = "thd", tr
+    assert not said(lt.analyse(th)) and said(lt.analyse(th))
+
+
+def test_a_mains_read_off_the_other_nominal_is_named_by_its_nominal():
+    """tones-01-b6-2: a 50 Hz family standing at 50.6 Hz (or 49.4) on a project at 60: the check said 'the mains here
+    reads 50 Hz' while the headline, Other peaks and the readings named 51 Hz (49 Hz). All name the nominal, the one
+    Mains can be set to."""
+    from app.headline import headline
+    s = ST.defaults()
+    s["noise"].update(fft=32768, avg=1, mains=60)
+    t = np.arange(32768) / FS
+    for fam in (49.4, 50.6):
+        x = sum(v * np.sqrt(2) * np.sin(2 * np.pi * k * fam * t + 0.3) for k, v in ((1, 1e-4), (2, 3e-5), (3, 5e-5)))
+        rng = np.random.default_rng(11)
+        r = E.analyse_noise(_inputs_raw([x + _white(rng, 32768) for _ in "LR"], 32768), s)
+        assert any("Set Mains to 50 Hz" in k["text"] for k in r["checks"]), fam
+        assert "stand at 50 Hz, not the project’s 60" in headline("noise", r)["text"], fam
+        named = [sp["what"] for sp in r["channels"]["L"]["spurs"] if sp["what"].startswith("mains")]
+        assert named and all(w.endswith("(50 Hz)") for w in named), (fam, named)
+        rows = {row[0]: row[1:] for row in readings_rows("noise", r)}
+        assert rows["Hum is mostly"][0].startswith("not read: the mains reads 50 Hz, not the project’s 60"), fam
+
+
 def test_level_and_distortion_says_the_mains_reads_at_the_other_nominal():
     """tones2-1: the same 50 Hz hum on a 1 kHz tone, project at 60: 'THD+N is made of' read noise 100 %, no check."""
     from app.headline import headline
