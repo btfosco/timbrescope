@@ -361,6 +361,19 @@ def readings_rows_raw(m: str, r: dict, g: Optional[dict] = None) -> tuple:
     return list(rows), dict(rows.raw), dict(rows.raw_rows), dict(rows.raw_least)
 
 
+def noise_snr_label(r: dict, g: Optional[dict] = None) -> str:
+    """Noise & hum's SNR row, named with the reference it is against ('SNR against 6 dBV', 'SNR against the rated 10 W
+    into 8 Ω'), as the tile is: two runs against different references are two readings, never one that changed. A run
+    kept before its results held the reference takes the settings' (g); with neither, the bare 'SNR'."""
+    ref = r.get("snrRef")
+    if ref is None and g:
+        ref = g.get("snrRef")
+    if ref is None:
+        return "SNR"
+    from .engine import snr_ref_words           # here, as readings takes engine nowhere at the top
+    return "SNR against " + snr_ref_words(float(ref), r.get("ratedDbv"), r.get("rated"))
+
+
 def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
     """readings_rows' rows, as a _Rows carrying their raw values."""
     ch = r.get("channels") or {}
@@ -477,7 +490,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         if win and not any((ch.get(c) or {}).get("detected") is not None for c in "LR"):
             _window_row(rows, m, r, ch, "rms", g)
         both("Unweighted", "unweighted", 1, "dBV"); both("A-weighted", "a", 1, "dBV")
-        both("C-weighted", "c", 1, "dBV"); both("DC", "dc_mv", 3, "mV"); both("SNR", "snr", 1, "dB")
+        both("C-weighted", "c", 1, "dBV"); both("DC", "dc_mv", 3, "mV"); both(noise_snr_label(r, g), "snr", 1, "dB")
         if any((ch.get(c) or {}).get("blocks") for c in "LR"):
             def bs(c, k, dp, unit):
                 return _fmt(((ch.get(c) or {}).get("blocks") or {}).get(k), dp, unit)
@@ -1297,7 +1310,9 @@ def write_csv(path: Path, m: str, rec: dict, recipe_run: Optional[dict] = None) 
                            ("band", _band_words(g, r)), ("weighting", _weighting_words(rec, g, r)),
                            ("load ohms", r.get("loadOhms")), ("level", drive_line(r)),
                            ("loads ohms (0: open)", " then ".join(f"{x:g}" for x in r["loads"]) if r.get("loads") else None),
-                           *(_fr_rows(g, r) if m == "fr" else [])):
+                           *(_fr_rows(g, r) if m == "fr" else []),
+                           # the SNR's reference, which the noise's SNR row is named with
+                           *([("SNR against", noise_snr_label(r, g)[len("SNR against "):] or None)] if m == "noise" else [])):
             if key is not None and value not in (None, ""):
                 w.writerow([key, value])
         w.writerow([])
