@@ -1501,6 +1501,28 @@ def test_out_of_band_wide_leaves_out_the_tones_harmonics():
         assert not E.out_of_band(sp, 20000.0, f0, 60.0)["wide"]
 
 
+@pytest.mark.parametrize("win,f", [("hann", 10.25), ("hann", 100.0), ("blackmanharris", 16.11), ("flattop", 19.78)])
+def test_out_of_band_wide_still_counts_broad_energy_beside_a_low_tone(win, f):
+    """With every multiple of the tone blanked, a line there or not, a low tone's multiples took most of the band away
+    (44 % at 20 Hz through Hann at 96 kHz and 131072 points, 97 % near 15 Hz through Blackman-Harris) and noise raised
+    20 or 30 dB over 30 to 34 kHz went unflagged (wideDb 5 to 10 for the 10.4 and 20.8 it is): only a multiple where a
+    line stands is left out."""
+    from qa403 import signals
+    fs, fft = 96000, 131072
+    for up_db, least in ((20.0, 10.0), (30.0, 20.0)):
+        rng = np.random.default_rng(7)
+        t = np.arange(fft) / fs
+        f0 = signals.bin_centred(f, fs, fft)
+        x = rng.normal(0.0, 10 ** (-116.7 / 20) * math.sqrt((fs / 2) / 19980.0), fft)
+        X = np.fft.rfft(x)
+        fr = np.fft.rfftfreq(fft, 1 / fs)
+        X[(fr >= 30000) & (fr <= 34000)] *= 10 ** (up_db / 20)                          # broad: no line anywhere in it
+        x = np.fft.irfft(X, fft) + math.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3)
+        o = E.out_of_band(M.spectrum(x, fs, win), 20000.0, f0, 60.0)
+        assert o["wide"] and o["wideDb"] >= least and not o["suspect"], (up_db, o)
+        assert any("broad energy" in c["text"] for c in E.out_of_band_checks({"L": {"oob": o}}))
+
+
 def test_low_fixes_a105_a106_a112_a113_a125(qa):
     """A105 a square on the mains' multiples is warned; A106 the pop's true peak keeps its own sign; A112 whole periods in the
     envelope window; A113 the level table says where; A125 the tone on an odd bin, a large move said."""

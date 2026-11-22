@@ -713,18 +713,10 @@ SPUR_MAINS_TOP = 50                # mains multiples named up to this one (3 kHz
 SPUR_BLOCK = 64                    # the floor: the median of each 64-bin block
 
 
-def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, other: Optional[float] = None) -> List[dict]:
-    """The largest peaks that are neither the tone nor its harmonics: hum (labelled with its multiple of the mains as
-    the hum was read: measured where it stands clear, so both tiles name the same lines), a power supply's whine,
-    interference. Local maxima well over the floor around them (the mean noise per bin, from the median of their
-    64-bin block), from `lo` to 0.45 x the rate, largest first. "Well over": SPUR_ABOVE_DB, or more
-    where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra
-    (one measurement in 1000 over its two channels; asked of ratio_gate measure.TAIL_ALLOWANCE times smaller, for
-    the tail it under-rates): about 14.2 dB for one 64k Hann spectrum, 10 dB once a few are
-    averaged (the floor estimate's own scatter is in the quantile: measure.ratio_gate). At 1 in 20 spectra a clean
-    tone listed a spur in 13 % of runs. `other`: the mains as read at the other nominal, where the signal shows its
-    lines and none of the project's (the check says so): its multiples are named as mains too, with that nominal, never
-    "spur"."""
+
+def _peaks_over_floor(sp: M.Spectrum, lo: float):
+    """spurs()' peaks before any is left out or named: the bins of the local maxima from `lo` to 0.45 x the rate that
+    stand over the floor around them by its gate, with that floor per bin (power, and as a tone's amplitude)."""
     amp = sp.amp
     n = len(amp)
     nb = n // SPUR_BLOCK
@@ -753,6 +745,27 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
     gate = M.ratio_gate(round(SPUR_FALSE / M.TAIL_ALLOWANCE / searched, 14), round(M.lobe_dof(sp.window, 1, m_avg), 6),
                         round(M.noise_rel_sd(sp.window, SPUR_BLOCK, m_avg), 6))
     ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(gate))]
+    return ks, floor, floor_amp
+
+
+def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, other: Optional[float] = None) -> List[dict]:
+    """The largest peaks that are neither the tone nor its harmonics: hum (labelled with its multiple of the mains as
+    the hum was read: measured where it stands clear, so both tiles name the same lines), a power supply's whine,
+    interference. Local maxima well over the floor around them (the mean noise per bin, from the median of their
+    64-bin block), from `lo` to 0.45 x the rate, largest first. "Well over": SPUR_ABOVE_DB, or more
+    where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra
+    (one measurement in 1000 over its two channels; asked of ratio_gate measure.TAIL_ALLOWANCE times smaller, for
+    the tail it under-rates): about 14.2 dB for one 64k Hann spectrum, 10 dB once a few are
+    averaged (the floor estimate's own scatter is in the quantile: measure.ratio_gate). At 1 in 20 spectra a clean
+    tone listed a spur in 13 % of runs. `other`: the mains as read at the other nominal, where the signal shows its
+    lines and none of the project's (the check says so): its multiples are named as mains too, with that nominal, never
+    "spur"."""
+    amp = sp.amp
+    n = len(amp)
+    lobe = M._LOBE.get(sp.window, 2)
+    bin_hz = sp.bin_hz
+    top = 0.45 * sp.fs
+    ks, floor, floor_amp = _peaks_over_floor(sp, lo)
     if f0:
         hs = np.arange(1, max(1, int(top / f0)) + 1) * f0     # the fundamental always, above 0.45 x the rate too
         near = np.min(np.abs(sp.f[ks][:, None] - hs[None, :]), axis=1) <= (lobe + 2) * bin_hz if len(ks) else np.array([], bool)
@@ -3465,17 +3478,21 @@ def out_of_band(sp: M.Spectrum, hi: float, f0: Optional[float], mains: float) ->
     per_ref = 10 * math.log10(OSC_REF_HZ / (M.enbw(sp.window) * sp.bin_hz))     # the noise in OSC_REF_HZ over a bin's, dB
     above_ref = (big["above"] - per_ref) if big is not None else None
     # broad energy up there (a wideband or bursting oscillation never makes a peak): the band's power over what its own
-    # median floor accounts for, with what a tone accounts for left out: the lobes of the tone's own harmonics up there
-    # (the width spurs() leaves them out of its peaks by) and of every peak it lists. Those bins count at the floor and
-    # stay out of the median, so a harmonic the result lists, or two tones, never read as broad energy
+    # median floor accounts for, with what a tone accounts for left out: the lobes of the tone's own harmonics that
+    # stand as lines up there and of every peak spurs() lists. Those bins count at the floor and stay out of the median,
+    # so a harmonic the result lists, or two tones, never read as broad energy. Only a multiple where a line stands
+    # (a peak over spurs()' gate, within the width it counts a peak as the harmonic by) is left out: every multiple
+    # blanked, a line there or not, took most of the band away beside a low tone (97 % near 15 Hz through
+    # Blackman-Harris at 96 kHz and 131072 points) and a broad oscillation's energy with it
     lobe = M._LOBE.get(sp.window, 2)
     tonal = np.zeros(len(sp.f), bool)
     if f0:
-        # the width spurs() counts a peak as the harmonic by, and that peak's own lobe beside it; a harmonic just under
-        # the band's foot (H2 of 10 kHz) spills its lobe into the band
+        # the peak's own lobe beside that width; a harmonic just under the band's foot (H2 of 10 kHz) spills its lobe
+        # into the band
         reach = (2 * lobe + 2) * sp.bin_hz
+        lines = sp.f[_peaks_over_floor(sp, max(lo - reach, sp.bin_hz))[0]]
         for h in np.arange(max(1, int(lo // f0)), int(top // f0) + 2) * f0:
-            if lo - reach < h <= top + reach:
+            if lo - reach < h <= top + reach and len(lines) and np.min(np.abs(lines - h)) <= (lobe + 2) * sp.bin_hz:
                 tonal |= np.abs(sp.f - h) <= reach
     for p in peaks:
         tonal |= np.abs(sp.f - p["hz"]) <= (lobe + 0.5) * sp.bin_hz
