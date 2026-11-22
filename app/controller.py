@@ -7228,9 +7228,14 @@ class Controller:
             if res is None:
                 return {"measurement": m, "runId": None, "results": None, "verdict": None}
             own = self._own(m, rid, res)
-            return {"measurement": m, "runId": rid, "results": res, "verdict": _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"),
-                                                                                    marginal=self._marginal_on(rid)),
-                    "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=float((self.settings.get(m) or {}).get("extGain") or 0.0))}
+            v = _graded(m, res, self.settings["limits"], self.settings.get("moreLimits"), marginal=self._marginal_on(rid))
+            out = {"measurement": m, "runId": rid, "results": res, "verdict": v,
+                   "changes": self.all_changes()[m], "annotations": self.annotations(rid), "own": own, "headline": HL.headline(m, res, own, ext_db=float((self.settings.get(m) or {}).get("extGain") or 0.0))}
+            # a limit set (limits on) that no channel could be graded against: which, and why, where the verdict would stand
+            ug = None if v is not None or _cut_short(res) or not (self.settings["limits"] or {}).get("on") else E.ungraded(m, res, self.settings["limits"])
+            if ug:
+                out["ungraded"] = ug
+            return out
 
     def spectrum_zoom(self, m: str, fmin: float, fmax: float, rid: Optional[str] = None) -> dict:
         """The spectrum of the run on show (or run `rid`) from fmin to fmax Hz at the graph's full number of columns:

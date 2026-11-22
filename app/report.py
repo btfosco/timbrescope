@@ -1171,6 +1171,12 @@ def _limit_num(lim: float, unit: str) -> str:
     return f"{W.sig(float(lim), 4)} {unit}".rstrip()
 
 
+def _part_words(v: Optional[dict]) -> str:
+    """After a PASS that covers some channels only (IMD, Crosstalk: engine.partly_graded): ' on L, R not graded'; else ''."""
+    part = E.partly_graded(v)
+    return f" on {part[0]}, {' and '.join(part[1])} not graded" if part else ""
+
+
 def _verdict_words(meas: str, v: dict, how: str = "limit") -> str:
     """A verdict's limit in words with its unit: 'THD+N limit −40 dB', 'Deviation from 1 kHz limit ±0.5 dB', 'S/N against
     0 dBV limit 80 dB, at least'; how '≤': the run page's 'THD+N ≤ −40 dB', '… within ±0.5 dB', '… ≥ 80 dB'."""
@@ -1289,7 +1295,7 @@ def _write(book, job: dict, toc_in: Optional[list]) -> list:
 
         def run_line(rec, pad=""):
             v = rec.get("verdict")
-            verdict = "" if v is None else ("  PASS" if v["pass"] else "  FAIL") + f" ({_verdict_words(rec['meas'], v)})"
+            verdict = "" if v is None else ("  PASS" if v["pass"] else "  FAIL") + _part_words(v) + f" ({_verdict_words(rec['meas'], v)})"
             head = _run_title(rec)
             what = head if _ref(rec) is None else f"{head} ({ST.TITLES[rec['meas']]})"
             origin = _origin_words(rec)
@@ -1947,7 +1953,7 @@ def _together_page(book, m: str, recs: List[dict], theme: str) -> None:
     for rec in recs[::-1]:                             # every one the heading counts: the list goes on over the page
         v = rec.get("verdict")
         a = _wrap(_run_label(rec), cols[1] - cols[0] - 0.01, 8.5)
-        c = _wrap(rec["results"].get("summary", "") + ("" if v is None else "  PASS" if v["pass"] else "  FAIL"), RIGHT - cols[2], 8.5)
+        c = _wrap(rec["results"].get("summary", "") + ("" if v is None else ("  PASS" if v["pass"] else "  FAIL") + _part_words(v)), RIGHT - cols[2], 8.5)
         lines_n = max(len(a), len(c))
         if y - pitch - extra * (lines_n - 1) < BOTTOM:             # the list goes on over the page
             book.save(fig)

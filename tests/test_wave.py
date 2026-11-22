@@ -628,7 +628,9 @@ def test_an_inverting_device_reads_inverted():
         said = [k["text"] for k in r["checks"] if "is inverted" in k["text"]]
         assert len(said) == (2 if invert else 0)
         assert all("doesn't show it" in t for t in said)
-        assert (["Polarity", "Inverted", "Inverted"] if invert else ["Polarity", "Normal", "Normal"]) in RD.readings_rows("wave", r)
+        # from the fundamental alone, an inversion and a delay of half a cycle read alike: said so (b18-polarity-rows)
+        inv = "Inverted, or delayed by about half a cycle, 500 µs"
+        assert (["Polarity", inv, inv] if invert else ["Polarity", "Normal", "Normal"]) in RD.readings_rows("wave", r)
 
 
 def test_the_mains_advice_is_built_from_the_run():
