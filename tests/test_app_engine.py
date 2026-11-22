@@ -1778,6 +1778,25 @@ def test_the_sweeps_snr_reads_nothing_where_every_harmonic_leaves_the_leakage_no
     assert not math.isfinite(a.snr_db) and a.leakage_over, a.snr_db
 
 
+def test_a_bin_centred_tone_s_leakage_model_fitted_to_enough_bins_but_unchecked_reads_nothing():
+    """sweeps-08 (again): the rule above read 'unchecked' only where the model was fitted to fewer than five bins. A
+    234.4 Hz tone through Kaiser 7 at 8192 points and 192 kHz was fitted to exactly five, none of them standing 100
+    times over the noise to check it by (leakage_misfit None), and the sweep's SNR read 89.4 dB for a true 106.7 (here
+    82.2 for 100.8). What counts is whether the model could be checked, not how many bins it was fitted to: a dash, or
+    the truth (read through Hann, which leaks nothing past its lobe for a tone on a bin)."""
+    fs, n = 192000, 8192
+    t = np.arange(n) / fs
+    for k in (9, 10, 11):
+        f0 = k * fs / n
+        for seed in range(4):
+            x = 1.0 * math.sqrt(2) * np.sin(2 * math.pi * f0 * t + 0.7) + 2e-5 * np.random.default_rng(seed).standard_normal(n)
+            truth = M.analyse_tone_spectrum(M.spectrum(x, fs, "hann"), f0, 20.0, 20000.0, "none", 10).snr_db
+            sp = M.spectrum(x, fs, "kaiser7")
+            for hh in (0.45 * fs, 20000.0):
+                a = M.analyse_tone_spectrum(sp, f0, 20.0, 20000.0, "none", None, hh)
+                assert not math.isfinite(a.snr_db) or abs(a.snr_db - truth) < 3.0, (k, seed, hh, a.snr_db, truth, a.leakage_misfit)
+
+
 def test_thd_states_how_far_it_counts_and_what_lies_past_the_table():
     # the window stated THD's count by rules of its own (H2 to H19 under H10, H2 to H99 or H23 under Band): the engine
     # gives its own, and under Band, where a low tone's THD runs past the table's H20, what it counted up there

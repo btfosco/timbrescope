@@ -6952,6 +6952,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             chans[c] = {"outAt": marks, "outAtWhy": why, "outAtRefined": bool(raw.meta.get("refined")), "thdnAtOne": _at_output(sound, c, one), "maxOut": max(outs) if outs else None,
                         "worstTopThdn": max(st[c]["thdn"] for st in body) if body else None, "gainDeparture": departure, "gainFirst": g0,
                         "gainRef": num(ref, 5), "departureAt": dep["dbv"] if dep else None, "departureLeftOut": left_out[c],
+                        "departureSteps": len(clear),
                         "dynamics": _dynamics.fit(rows, c)}
             continue
         def near(level):
@@ -6961,6 +6962,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                     "worstTopThdn": max(st[c]["thdn"] for st in (top or sound)), "worstTopWindow": "-20 to 0 dBV" if top else "the whole sweep",
                     "gainDeparture": departure, "gainFirst": g0,
                     "gainRef": num(ref, 5), "departureAt": dep["dbv"] if dep else None, "departureLeftOut": left_out[c],
+                        "departureSteps": len(clear),
                     "dynamics": _dynamics.fit(rows, c)}
     worst = [chans[c]["worstTopThdn"] for c in played if chans.get(c) and chans[c]["worstTopThdn"] is not None]
     if drive:

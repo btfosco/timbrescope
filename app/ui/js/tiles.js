@@ -963,12 +963,22 @@
         tile('At −40 dBV (10 mV)', 'at40', at(-40)),
         dynTile(res),
         nmTile(res),
-        tile('Gain, largest change', 'gainlvl', depRows(C, pl, true), res ? 'Against the gain where the sweep is cleanest, across all ' + steps.length + ' levels' : ''),
+        tile('Gain, largest change', 'gainlvl', depRows(C, pl, true), res ? 'Against the gain where the sweep is cleanest' + depAcross(C, pl, steps.length) : ''),
         tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.sweepTime('tvl', S, plan)))],
           [unsettledFoot(res), planFoot(res, S)].filter(Boolean).join(' · ')),
       ];
     },
   };
+
+  // The steps the largest gain change was taken over (departureSteps: those clear of the noise, not overloaded), of the
+  // sweep's own: 'across all N levels' only where every step counted on every channel that played; none said where a
+  // run kept before the count was carried, or where no step counted (the rows' dashes say why)
+  function depAcross(C, pl, total) {
+    const n = ['L', 'R'].filter((c) => C && C[c] && pl.indexOf(c) >= 0).map((c) => [c, C[c].departureSteps]);
+    if (!n.length || n.some((x) => typeof x[1] !== 'number') || n.every((x) => x[1] === 0)) return '';
+    if (n.every((x) => x[1] === n[0][1])) return n[0][1] === total ? ', across all ' + total + ' levels' : ', across ' + n[0][1] + ' of ' + total + ' levels';
+    return ', across ' + n.map((x) => x[0] + ' ' + x[1]).join(', ') + ' of ' + total + ' levels';
+  }
 
   // A level sweep's largest gain change, per channel, to 0.01 dB (its steps read their gain to 0.1 dB, 95 %), each with
   // its own level where `at` (by input level, not set at the output); a dash where every step's tone was in the noise
