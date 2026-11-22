@@ -1880,7 +1880,16 @@ draws `gain` and `phase` on one graph),
 `stopped` (a stepped sweep that ended short of its last tone: why, as qa403's sweep says it, "step 2 would put about
 +12.5 dBV on the inputs, above the +9.0 dBV this sweep may reach there, set by the 1 W the 8 Ω load is rated for (2.828 V
 RMS across it)" (the limit named: the load's rating, a divider's limit or the analyzer's inputs' 40 V peak; Crosstalk, CMRR,
-Trend and the level sweep's stops say the same) or "cancelled before step 5 of 31", with a `warn`
+Trend and the level sweep's stops say the same) or "cancelled before step 5 of 31"
+(a first step more than a third of an octave from the probe's frequency is played 20 dB under its level
+first, not kept, to read the gain there, and with `regulate` Off comes up from there by half the room the last block left
+under the limit at most, divided by the output's rise per dB of the generator read between the last two where that is
+over 1, each block read before the next and none kept; where those readings show the step would pass the limit it isn't
+played: "step 1 would put about +9.3 dBV on the inputs, going by the output's rise read under it (2.44 dB a dB of the
+generator), above …" where the rise read was over 1, or, where a block on the way up passed it already (a gain that rose
+more than twice as fast as read before it, an expander, a gate opening, can't be foreseen), "a reading of step 1, played
+under its level to read the gain there, put about +8.8 dBV on the inputs, above …"; a sweep that stops at its first
+step this way returns no result, the error carrying these words), with a `warn`
 check saying so; null otherwise and for the log sweep and noise), `stopReason` (with `stopped`: `cancelled`, `overload`
 or `level`; else null). Where the stop left the reference frequency or the top of the band unread that the points asked
 for would have read, no flatness is given: `flatMin` / `flatMax` are null on both channels, so there is no verdict, the
@@ -1993,7 +2002,7 @@ later one that came back down too) or was held short of the sweep's limit, `capp
 read; a step starts no higher than the highest gain heard on any input so far in the sweep allows (a gain that dipped at the
 step before may be back at this one), and a reading found past that, a gain risen past any heard before, is brought down as soon as it is read, before anything else, whether or not the held input
 heard its tone (one that overloaded the input is
-first taken again on a higher range); a move up takes the generator by half the room left under the limit at most, divided by the output's rise per dB of the generator where that was read over 1 (an expander, a gate opening: between two of the step's readings 0.2 dB or more apart, and until it has those, as the step before last read it), and never from below past the level the step would have started at without a reading there; each move is read again before the next, and those moves, up to ten a take, come on top of the four tries; a step starts no more than half the room above where the step before ended; a reading brought down is brought down by the output's fall per dB the step has read (a compressor's gain is higher lower down); the limit is kept only where the output rises over a move no more than twice as fast as read so far: a gain that begins to rise between two readings, rises faster than that, or jumps (an expander's knee, a gate) can't be foreseen, and such a reading past the limit ends the sweep after its step); `missed` where the output wasn't held when its readings ran out (its check says how many); `lost` where the held input heard no tone on a reading
+first taken again on a higher range); a move up takes the generator by half the room left under the limit at most, divided by the output's rise per dB of the generator where that was read over 1 (an expander, a gate opening: between two of the step's readings 0.2 dB or more apart, or nearer where it rose more steeply than the readings' scatter (0.05 dB of the output's rise) could make it, and until it has those, as the step before last read it), and never from below past the level the step would have started at without a reading there; each move is read again before the next, and those moves, up to ten a take, come on top of the four tries; a step starts no more than half the room above where the step before ended; a reading brought down is brought down by the output's fall per dB the step has read (a compressor's gain is higher lower down); the limit is kept only where the output rises over a move no more than twice as fast as read so far: a gain that begins to rise between two readings, rises faster than that, or jumps (an expander's knee, a gate) can't be foreseen, and such a reading past the limit ends the sweep after its step); `missed` where the output wasn't held when its readings ran out (its check says how many); `lost` where the held input heard no tone on a reading
 (a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator up, so it was
 left where it was, and the step taken again, or left out, or else brought down, where another input heard its tone past
 the limit, and read again, and kept from a later reading that held its tone (a step's `lostLast`: the reading with no

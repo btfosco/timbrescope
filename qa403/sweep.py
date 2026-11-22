@@ -52,6 +52,8 @@ REGULATE_LIMIT_MARGIN_DB = 0.1   # a regulated step stops this far under the swe
 # to rise between two blocks, rises faster than that or jumps (a knee, a gate) can't be foreseen.
 REGULATE_APPROACH_MAX = 10
 REGULATE_RATE_MIN_DB = 0.2       # the gain's rise with level is read from two readings this far apart or more
+REGULATE_RATE_SCATTER_DB = 0.05  # ... and from two nearer, its steepness only, once this much of the output's rise is taken
+                                 # off as the readings' scatter
 SIGHT_DB = 20.0                  # a sweep with a level limit plays a first step whose gain wasn't read near its frequency
 SIGHT_OCT = 1.0 / 3.0            # (more than this many octaves away) once this far under its level first, to read the gain there
 
@@ -550,7 +552,17 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             """(up, down) from what this step has read so far, `now` (input: dBV, heard inputs only) at lv taken in: up
             no less than 1, down between 0.05 and 1 (none seen yet at this step: up as the sweep last read it, down 1).
             A reading nearer the one kept than
-            REGULATE_RATE_MIN_DB leaves it kept (smaller moves, read apart, are mostly the readings' scatter)."""
+            REGULATE_RATE_MIN_DB leaves it kept (smaller moves, read apart, are mostly the readings' scatter), but a rise
+            over that small move steeper than the scatter could make it (REGULATE_RATE_SCATTER_DB taken off the output's
+            rise first) still counts towards `up`: a step that saw 3 dB a dB over 0.1 dB made its next move as though at 1."""
+            if now and last.get("outs") and 1e-6 < abs(lv - last["lvl"]) < REGULATE_RATE_MIN_DB:
+                d = lv - last["lvl"]
+                sgn = 1.0 if d > 0 else -1.0
+                s = [1.0 + max(0.0, (now[c] - last["outs"][c] - d) * sgn - REGULATE_RATE_SCATTER_DB) / abs(d)
+                     for c in now if c in last["outs"]]
+                if s and max(s) > last.get("up", rise[0]):
+                    last["up"] = max(s)
+                    rise[0] = max(1.0, last["up"])
             if now and (not last.get("outs") or abs(lv - last["lvl"]) >= REGULATE_RATE_MIN_DB):
                 s = [(now[c] - last["outs"][c]) / (lv - last["lvl"]) for c in now if c in last.get("outs", {})]
                 if s:
@@ -757,20 +769,45 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # The step starts from that gain (held: where it brings the held input to its target), and isn't played
             # where it would pass the limit.
             sl = lvl - SIGHT_DB
-            try:
+
+            def sight(lv, want):
+                """One block of the step's tone at lv, not kept, the input range chosen for `want` dBV at the inputs."""
                 if should_stop is not None and should_stop():
                     raise _StopNow()
                 if auto:
-                    r = auto_range((regulate["target"] if regulate is not None else lvl + gain_guess_db) - SIGHT_DB
-                                   + max(getattr(qa, "ext_db", (0.0, 0.0))))
+                    r = auto_range(want + max(getattr(qa, "ext_db", (0.0, 0.0))))
                     if r != qa.input_range:
                         qa.set_input_range(r)
-                srec = play(sl, dwell_s)
-                while srec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                got = play(lv, dwell_s)
+                while got.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
                     if should_stop is not None and should_stop():
                         raise _StopNow()
                     qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
-                    srec = play(sl, dwell_s)
+                    got = play(lv, dwell_s)
+                return got
+            at = sl                                    # the level of the last block read (Hold Off: it comes up)
+            climb = {c: 1.0 for c in channels}        # Hold Off: each input's rise per dB of the generator read so far
+            try:
+                srec = sight(sl, (regulate["target"] if regulate is not None else lvl + gain_guess_db) - SIGHT_DB)
+                gains = {c: o - sl for c, o in zip(channels, _fundamentals(srec, channels))}
+                for _ in range(REGULATE_APPROACH_MAX if regulate is None and not srec.overloaded else 0):
+                    # Hold Off: up from the sighting by half the room the last block leaves under the stop level at
+                    # most, divided by the rise read between the last two, each block read before the next, as a held
+                    # step comes up: a gain that rises with the level (an expander, a gate opening) reads low 20 dB down,
+                    # and the step played straight after it put the load past its rating (2.38 V into 2 V). Not kept.
+                    outs = {c: at + gains[c] for c in channels}
+                    if max(outs[c] + climb[c] * (lvl - at) for c in channels) > stop_level_dbv + 1e-9:
+                        break                          # past the stop level where the rise read takes it: refused below
+                    nxt = at + min((stop_level_dbv - outs[c]) / (2 * climb[c]) for c in channels)
+                    if nxt >= lvl - 1e-9 or nxt - at < REGULATE_LIMIT_MARGIN_DB / 2:
+                        break                          # the step's own level is within the move: the step plays there
+                    srec = sight(nxt, max(outs[c] + climb[c] * (nxt - at) for c in channels))
+                    if srec.overloaded:
+                        at = nxt
+                        break
+                    now = {c: o - nxt for c, o in zip(channels, _fundamentals(srec, channels))}
+                    climb = {c: max(1.0, (nxt + now[c] - outs[c]) / (nxt - at)) for c in channels}
+                    gains, at = now, nxt
             except (_StopNow, NotArmed):
                 if _input_over(qa):                # a block read past the inputs' limit: the outputs stopped there
                     stopped, reason = _input_over(qa), "level"
@@ -782,9 +819,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             if srec.overloaded:
                 # a clipped reading reads less than the device put out: the gain there isn't known, so nothing louder plays
                 stopped, reason = (f"the input overloaded on its +{qa.input_range} dBV range at step {k + 1}, played "
-                                   f"{SIGHT_DB:g} dB under its level first to read the gain there"), "overload"
+                                   f"{round(lvl - at, 1):g} dB under its level first to read the gain there"), "overload"
                 break
-            gains = {c: o - sl for c, o in zip(channels, _fundamentals(srec, channels))}
             if regulate is not None:
                 held_here = _held_tones(srec, sl)
                 most(*(gains[c] for c in channels if held_here[c]))
@@ -804,11 +840,20 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 way = start
                 start = min(start, sl + max(0.0, room) / 2)
                 rates(sl, {c: gains[c] + sl for c in channels if held_here[c]})
-            top_c = max(gains, key=lambda c: gains[c])
-            ahead = start + gains[top_c]
+            # each input at the step's start, from the last block read and the rise read up to it (Hold Off; held: 1)
+            reach = {c: at + gains[c] + climb[c] * (start - at) for c in channels}
+            top_c = max(reach, key=lambda c: reach[c])
+            ahead = reach[top_c]
             if ahead > stop_level_dbv + 1e-9:
-                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, top_c)}, above the "
+                # where the output was read rising faster than the generator under the step, the figure goes by that rise
+                rose = (f", going by the output's rise read under it ({climb[top_c]:.3g} dB a dB of the generator)"
+                        if climb[top_c] > 1.0 + 1e-6 else "")
+                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, top_c)}{rose}, above the "
                                    f"{limit_reach}"), "level"
+                if seen["step"] is not None and seen["step"] > stop_level_dbv + 1e-9:
+                    # a block read on the way up already passed it (the output rose faster than read before it)
+                    stopped = (f"a reading of step {k + 1}, played under its level to read the gain there, put about "
+                               f"{_where_level(qa, seen['step'], channels)}, above the {limit_reach}")
                 break
             lvl = start
             sighted = ahead
