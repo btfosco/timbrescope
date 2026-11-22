@@ -103,7 +103,7 @@ def _step_value(x: dict, key: str, target_db: float) -> Tuple[float, bool]:
     harmonic above its floor, or none further above it than the floor itself where the floor lies over the target
     (_under_floor), is under that floor (thdFloor, a bound; -300 dB with none): not unknown, and not a reading either side
     of the target."""
-    if key == "thd" and x.get(key) is None and x.get("harmonicsUnread"):
+    if key == "thd" and x.get(key) is None and (x.get("harmonicsUnread") or x.get("thdDoubt")):
         return (x["thdn"] if x.get("thdn") is not None else -300.0), False
     if key == "thd" and _under_floor(x.get(key), x.get("thdFloor"), target_db):
         return (x["thdFloor"] if x.get("thdFloor") is not None else UNDER_FLOOR), True

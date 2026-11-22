@@ -1928,6 +1928,23 @@ def _probe_lo(f: float) -> float:
     return max(20.0, 0.6 * float(f))
 
 
+def _probe_tone(x: np.ndarray, fs: int, f: float) -> M.ToneResult:
+    """The probe's reading of its own tone at f. A tone between bins (Round to the FFT Off) whose leakage stood too far
+    over what it left for the window's model to be trusted (leakage_over) is read again resampled onto a bin, where
+    there is no leakage to model: through the window alone, a 20 dB amplifier at 97.3 Hz read THD+N nothing at every
+    rung and was refused as a tone that "can't be told from noise", its tone 57 dB over the noise."""
+    t = M.analyse_tone(x, fs, f, lo=_probe_lo(f))
+    if t.leakage_over and not t.harmonics_unread:
+        try:
+            y, fs_r, k = M.resample_onto_bin(x, fs, f)
+        except ValueError:
+            return t
+        r = M.analyse_tone(y, fs_r, k * fs_r / len(y), lo=_probe_lo(f))
+        if math.isfinite(r.thdn_db) and not r.harmonics_unread:
+            return r
+    return t
+
+
 def emphasis_db(g: dict, f) -> np.ndarray:
     """How many dB above the level set each frequency is played at: the inverse RIAA (recording) curve where the group's
     `emph` asks for it (what a cartridge sends a phono stage: bass down 19 dB at 20 Hz, treble up 20 dB at 20 kHz),
@@ -1972,7 +1989,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: far more "
                                "than the 40 V RMS its inputs take. Nothing louder was played. Disconnect the inputs, then "
                                "check the device and the wiring.")
-        ts = [M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz, lo=_probe_lo(rec.tone_hz)) for c in chans]
+        ts = [_probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz) for c in chans]
         seen = max(t.fundamental_dbv for t in ts)
         if all(math.isfinite(t.thdn_db) and t.thdn_db <= PROBE_SEEN_DB for t in ts):
             break
@@ -1990,7 +2007,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     ctx.check()
     gains, outs = {}, {}
     for c in chans:
-        t = M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz, lo=_probe_lo(rec.tone_hz))
+        t = _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
         if rec.overloaded or not math.isfinite(t.fundamental_dbv) or not t.thdn_db <= PROBE_NOISY_DB:
             side = "left" if c == "L" else "right"
             if rec.overloaded:
@@ -2822,7 +2839,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
                     "sinad": num(-rn.thdn_db, 3), "enob": num((-rn.thdn_db - 1.76) / 6.02, 3),
                     "leakageDbc": num(rn.leakage_dbc, 2),
-                    "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
+                    "leakageOver": bool(rn.leakage_over or r.harmonics_doubt),   # THD+N or SNR read nothing: the leakage stood over what it left
+                    "thdDoubt": bool(r.harmonics_doubt),            # THD (and so leakageOver) read nothing: a harmonic clear of the noise but not of the leakage model's error
                     "notchHz": num(rn.notch_hz, 3),                 # the half-width of the notch THD+N and SNR were read with
                     "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read
                     "spreadHz": num(r.spread_hz, 3),                # the tone wandered within the block over ±this (None: within the lobe)
@@ -2964,7 +2982,12 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         # the check said THD+N read nothing, the right's having read nothing); and why: the leakage too far over what
         # it left, or a model that missed the bins it was fitted to. Only what puts the tone on a bin is named: the
         # Equiripple window, named too, read nothing below 32k points, or 37 dB wrong at 4096
-        what = {c: "THD+N and SNR" if chans[c]["thdn"] is None else "SNR" for c in over}
+        # (THD too where a harmonic stood clear of the noise but not of the model's error: thdDoubt)
+        what = {}
+        for c in over:
+            names = [k for k, gone in (("THD", chans[c].get("thdDoubt")), ("THD+N", chans[c]["thdn"] is None),
+                                       ("SNR", chans[c]["snr"] is None)) if gone] or ["SNR"]
+            what[c] = " and ".join(names) if len(names) < 3 else ", ".join(names[:-1]) + " and " + names[-1]
         side = {"L": "left", "R": "right"}
         if len(over) == 2 and what["L"] == what["R"]:
             subject = what["L"]
@@ -6315,6 +6338,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD and SNR read nothing (THD+N too where H2 overlaps the tone)
+                      "thdDoubt": bool(r.harmonics_doubt),             # THD read nothing: a harmonic clear of the noise but not of the leakage model's error
                       "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,
