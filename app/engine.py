@@ -1129,8 +1129,13 @@ def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
         out.append({"level": "warn", "text": f"At {W.where(lim)} the output was held short of its target, so that no input "
                                              f"passed {limit_why or 'the most this sweep may reach'}: another input's gain is higher there."})
     if r["missed"]:
+        # as many readings as the steps took (those that came up on the limit in half moves took more than the tries)
+        ns = sorted({int(m["regulated"].get("tries") or REGULATE_TRIES) for m in steps if not m["regulated"]["held"]
+                     and not m["regulated"]["capped"] and not _lost_last(m["regulated"])} or {REGULATE_TRIES})
+        n = f"{ns[0]}" if len(ns) == 1 else f"{ns[0]} to {ns[-1]}"
         out.append({"level": "warn", "text": f"At {W.where(r['missed'])} the output wasn't within {r['tolDb']:g} dB "
-                                             f"after {REGULATE_TRIES} readings: a device whose gain changes with level there."})
+                                             f"after {n} reading{'' if ns[-1] == 1 else 's'}: a device whose gain changes "
+                                             "with level there."})
     retaken = set(meta.get("retaken") or [])
     for fs, how in (([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] in retaken], "the step was taken again"),
                     ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken and _lost_last(m["regulated"])],
