@@ -639,3 +639,40 @@ def test_the_level_probe_still_reads_a_tone_beside_its_skirt_resampled():
     r = E._probe_tone(x, FS, f)
     assert math.isfinite(r.thdn_db) and not (r.harmonics_unread and not r.harmonics_beside)
     assert first.harmonics_beside or not first.harmonics_unread
+
+
+def test_a_distorting_device_keeps_its_snr_through_kaiser_14_on_a_bin():
+    # re-check (batch 22): the scatter rule for a tone on a bin was handed the residual with the harmonics in it as the
+    # noise a bin (12000 times the noise with H2 at -70 dBc), so a device with any distortion lost an SNR that Kaiser 14
+    # read within 0.05 dB of Hann's: a dash, with a check advising Round to the FFT On, which was On.
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, distortion=(3e-3, 0.0))
+    qa = QA403(fake, settle_s=0.0, relock_s=0, sample_rate=48000)
+    qa.connect()
+    qa.arm(18.0, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"thd": {"freq": 1000.0, "level": 0.0, "fft": 32768, "win": "Kaiser 14", "range": 6}})
+    raw = E.ACQUIRE["thd"](E.Ctx(qa, s))
+    k14 = E.ANALYSE["thd"](raw, s)["channels"]["L"]
+    hann = E.ANALYSE["thd"](raw, ST.validate_patch(s, {"thd": {"win": "Hann"}}))["channels"]["L"]
+    assert k14["thd"] is not None and k14["thd"] > -60.0                     # the device distorts
+    assert k14["snr"] is not None and not k14.get("leakageOver")
+    assert abs(k14["snr"] - hann["snr"]) < 0.3, (k14["snr"], hann["snr"])
+
+
+def test_a_tone_on_a_bin_beside_its_skirt_is_not_said_to_be_between_bins():
+    # re-check (batch 22): Round to the FFT On puts 20 Hz on bin 14 at 32768 points; through Kaiser 14 its skirt still
+    # stands over H2's bins, and the check said the tone "is between bins" and that Round to the FFT On reads them.
+    h2 = -110.0
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=0.0, dut_noise=10 ** (-140 / 20),
+                        distortion=(2 * 10 ** (h2 / 20) / math.sqrt(2.0), 4 * 10 ** ((h2 - 10) / 20) / 2), seed=5)
+    qa = QA403(fake, settle_s=0.0, input_wiring="balanced")
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["session"].update(dut="device", device="Test", load=10000.0)
+    s["thd"].update(freq=20.0, round="On", level=0.0, range=6, fft=32768, xtalk="Off")
+    raw = E.acquire_thd(E.Ctx(qa, s))
+    r = E.analyse_thd(raw, ST.validate_patch(s, {"thd": {"win": "Kaiser 14", "fit": "Window"}}))
+    assert r["channels"]["L"].get("harmonicsBeside")
+    said = [c["text"] for c in r["checks"] if "can't be told from the skirt" in c["text"]]
+    assert said and "between bins" not in said[0] and "Round to the FFT" not in said[0], said
+    assert "Kaiser 14 leaves a skirt even on a tone on a bin" in said[0] and said[0].endswith("Hann or Blackman-Harris reads them.")

@@ -860,6 +860,7 @@ def leak_misfit(pwr: np.ndarray, leak: np.ndarray, fit_bins: np.ndarray, average
 # leakage, 1/k^2 across the whole band, is far the largest), so it is held tighter; none at 0.3 or under was seen out.
 LEAK_SCATTER = {"bartlett": 0.3}
 LEAK_SCATTER_DEFAULT = 0.7
+LEAK_SCATTER_HARMONICS_IN = ("kaiser5", "kaiser7", "bartlett")   # the noise the scatter is worked from keeps the harmonics
 
 
 def leak_scatter(leak: np.ndarray, info: dict, outside: np.ndarray, wgain: np.ndarray, nf: float,
@@ -1751,7 +1752,13 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             thdn_ok = lk_w <= trust * rest_w
             snr_ok = lk_w <= trust * (rest_w - ph_w)
         if exact:
-            u_w = leak_scatter(leak, linfo, outside, wgain, rest / max(int(np.count_nonzero(outside)), 1), s.averages)
+            # the noise it beats with: the residual less the harmonics counted, through a window whose sidelobes are
+            # tiny (with them in, H2 at -70 dBc made the noise a bin 12000 times what it was, and Kaiser 14 lost an SNR
+            # it read within 0.05 dB). Through Kaiser 5, Kaiser 7 and Bartlett the harmonics stay in: their own leakage
+            # isn't modelled, and with them out 107 of a survey's SNRs on a distorting device read 2 to 16 dB out
+            # where this holds them back (it loses some right ones with them)
+            quiet = rest if window_name in LEAK_SCATTER_HARMONICS_IN else max(rest - ph, 0.0)
+            u_w = leak_scatter(leak, linfo, outside, wgain, quiet / max(int(np.count_nonzero(outside)), 1), s.averages)
             tol = LEAK_SCATTER.get(window_name, LEAK_SCATTER_DEFAULT)
             thdn_ok = thdn_ok and u_w <= tol * rest_w
             snr_ok = snr_ok and u_w <= tol * (rest_w - ph_w)

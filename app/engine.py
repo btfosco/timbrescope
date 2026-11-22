@@ -1292,8 +1292,9 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
     beside = [st for st in steps if any(st.get(c) and st[c].get("harmonicsBeside") for c in played)]
     if beside:
         out.append({"level": "warn", "text": f"{_steps(len(beside))} at {', '.join(W.hz(st['f']) for st in beside[:4])}{' …' if len(beside) > 4 else ''}: "
-                                             "the tone stood between bins a few bins up, and its skirt over its harmonics' bins, so a harmonic "
-                                             "there can't be told from the skirt and THD or SNR read nothing."})
+                                             "the tone's skirt through the window stands over its harmonics' bins there, so a harmonic "
+                                             "can't be told from the skirt and THD or SNR read nothing. Hann or Blackman-Harris leaves no "
+                                             "skirt on a tone played on a bin."})
     return out
 
 
@@ -3138,7 +3139,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             why = ("stands too far over what is left of the residual once it is taken off for its model to be trusted"
                    + (" (or its model missed the bins it was fitted to)" if missed else ""))
         checks.append({"level": "warn", "about": "tone", "text": f"The tone's leakage through {g['win']} {why}, so {subject} read nothing: the reading "
-                                                "would be the model's error." + (f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
+                                                "would be the model's error."
+                                                # a tone already on a bin isn't helped by what puts one there: a cosine sum is
+                                                + (" Hann or Blackman-Harris leaks none of a tone on a bin." if not window_between
+                                                   else f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
     elif lk:
         # a tone already on a bin leaks only through a window whose sidelobes never vanish (Kaiser): a cosine sum leaks none
         how = ("Hann or Blackman-Harris leaks none of a tone on a bin." if not window_between else
@@ -3171,10 +3175,16 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     beside = [c for c in "LR" if chans[c].get("harmonicsBeside")]
     if beside:
         what = "THD and SNR" if any(chans[c].get("harmonicsUnread") for c in beside) else "SNR"
-        checks.append({"level": "warn", "about": "tone", "text": f"The tone ({float(f0):.3g} Hz) is between bins and a few bins up, so its skirt "
-                                                "through the window stands over the bins of its harmonics: a harmonic there can't be told "
+        # a tone on a bin has a skirt too through a window whose sidelobes never vanish (Kaiser, Equiripple): said as
+        # that, with the windows that leave none, not as a tone between bins that Round to the FFT (already On) would cure
+        where = ("is between bins and a few bins up, so its skirt through the window" if window_between else
+                 f"is a few bins up, and {chans[beside[0]].get('noiseWindow') or g['win']} leaves a skirt even on a tone on a bin (its "
+                 "sidelobes never vanish), which")
+        checks.append({"level": "warn", "about": "tone", "text": f"The tone ({float(f0):.3g} Hz) {where} stands over the bins of its "
+                                                "harmonics: a harmonic there can't be told "
                                                 f"from the skirt (the two add by their phases), and {what} can't be read."
-                                                + (f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
+                                                + (" Hann or Blackman-Harris reads them." if not window_between
+                                                   else f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
     spread_unread = [c for c in "LR" if chans[c].get("spreadCrowded")]
     if spread_unread:
         checks.append({"level": "warn", "about": "tone", "text": "The tone spreads so far that its harmonics, each spread h times as far, reach "
