@@ -806,3 +806,62 @@ def test_a_refused_first_step_advises_hold_on_only_where_the_sweep_has_it():
     assert "Hold" not in text, text
     r, _ = off_run(fake(), 1.9)                       # a Stepped frequency sweep has the setting, and is told of it
     assert str(r).endswith("a lower level, or Hold On, which reads its way up to the step, is the way round"), str(r)
+
+
+# What Careful didn't reach before (b21-careful-reach): the level found at 1 kHz before the sweep.
+
+class _Broadband(FakeAnalyzer):
+    """An expander at every frequency: `slope` dB a dB down under `thr` dBV a leg, `shut_db` at most."""
+    shut_db, thr, slope = 6.0, -12.0, 1.0
+
+    def _process(self, out, delay, started, frames_before, rng):
+        got = self._played(out)
+        if got is not None:
+            _, _, dbv = got
+            g = 10 ** (-(min(self.shut_db, self.slope * (self.thr - dbv)) if dbv < self.thr else 0.0) / 20)
+            l, r = P.deinterleave_out(out)
+            out = P.interleave_out(l * g, r * g)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def _moves_up(log, after=0):
+    """The generator's moves up between toned blocks in a row, from block `after` on, dB."""
+    return [b[1] - a[1] for a, b in zip(log[after:], log[after + 1:])]
+
+
+@pytest.mark.parametrize("regulate", ["On", "Off"])
+def test_careful_comes_up_on_the_level_set_at_1_khz_from_the_probe(regulate):
+    # gate (batch 21): an expander shut 6 dB at the probe read its gain that low, and the trim's first reading, at the level
+    # that gain led to, came up 34 dB in one move: 3.79 V into the 2 V the load is rated for, Careful set. Careful comes up
+    # from the probe's level 1 dB at a time, each block read before the next.
+    r, log = careful_run(_Broadband(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0), 1.9, regulate, "Careful")
+    assert not isinstance(r, E.MeasureError), str(r)
+    assert max(v for *_, v in log) <= LIMIT_V
+    probe_end = max(i for i, (_, d, _) in enumerate(log) if abs(d - r["drive"]["probeDbv"]) < 1e-6)   # its last reading
+    assert max(_moves_up(log, probe_end)) <= 1.0 + 1e-6
+    assert r["drive"]["trimMoves"] > 20 and abs(r["drive"]["shortDb"]) <= 0.25
+
+
+def test_careful_s_level_set_at_1_khz_is_within_the_rating_through_the_app(tmp_path):
+    # the same through the controller, whose check of every block's level flagged the 3.79 V in red afterwards
+    from app.controller import Controller
+    from app.store import Store
+    fake = _Broadband(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0, realtime=False)
+    c = Controller(Store(tmp_path / "p", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, fake_factory=lambda: fake)
+    try:
+        c.new_project("P")
+        c.patch_settings({"analyzer": {"settle": 0.1},
+                          "session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 6.0},
+                          "tvf": {"drive": "Output volts", "outV": 1.9, "regulate": "On", "approach": "Careful", "pts": "1",
+                                  "settle": None, "floor": "Off", "fft": 8192}})
+        c.connect()
+        info = c.hookup_info()
+        if not info["confirmed"]:
+            c.confirm_hookup([True] * len(info["checks"]), by="test")
+        j = c.wait_job(c.run("tvf")["id"], 300)
+        assert j["state"] == "done", j.get("error")
+        r = c.results("tvf")["results"]
+        bad = [k["text"] for k in r.get("checks", []) if k["level"] == "bad"]
+        assert not bad, bad
+    finally:
+        c.shutdown()
