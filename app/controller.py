@@ -2057,6 +2057,31 @@ class Controller:
             return True
         return (self.settings.get("noise") or {}).get("mains") != (snap.get("noise") or {}).get("mains")
 
+    def _pairing_moved(self, m: str, snap: Optional[dict]) -> bool:
+        """Whether an added-mass Impedance run on show (`snap`, its settings) would now pair with another free-air run, or
+        that run with another fs, than its kept figures were worked out with (_paired: the free-air run before it, which
+        can be deleted or restored since). Any other run: False."""
+        if m != "imp" or not snap or not float((snap.get("imp") or {}).get("mass") or 0.0) > 0:
+            return False
+        rid = self.current[m]
+        try:
+            kept = (self.session.run_record(rid).get("results") or {}).get("ts")
+        except (KeyError, AttributeError):
+            return False
+        if not isinstance(kept, dict) or "massG" not in kept:
+            return False                               # no driver's resonance found: the pairing played no part
+        free = self._free_air(rid)
+        now_id, now_fs = (free or {}).get("id"), (free or {}).get("fs")
+        if kept.get("pairedWith"):
+            return now_id != kept["pairedWith"] or now_fs is None or round(float(now_fs), 3) != kept.get("freeFs")
+        why = str(kept.get("unpaired") or "")
+        hit = re.search(r"\b[Rr]un (\S+?)[,)]", why)
+        if (hit.group(1) if hit else None) != now_id:
+            return True
+        if "too little" in why:                        # it had an fs, too close to this run's to pair with
+            return now_fs is None
+        return now_fs is not None                      # it had none, or there was no free-air run
+
     def all_changes(self) -> dict:
         """Each measurement's settings changed since its run on show ({run, applied}); an item a recipe's step set says
         so in `recipe` ("Set by the recipe “Line stage”, step 2"), and offers no Undo in the window. `limits`: true when
@@ -2077,7 +2102,7 @@ class Controller:
                 snap = self._snapshot(m)
                 out[m] = ST.changes(m, self.settings, snap)
                 out[m]["limits"] = self._limits_moved(m, snap)
-                out[m]["extras"] = self._extras_moved(snap)
+                out[m]["extras"] = self._extras_moved(snap) or self._pairing_moved(m, snap)
                 if self.recipe_set:
                     for item in out[m]["run"] + out[m]["applied"]:
                         by = self.recipe_set.get((item["group"], item["key"]))
