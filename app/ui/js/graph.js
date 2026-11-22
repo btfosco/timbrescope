@@ -1365,6 +1365,7 @@
         const has = (k) => (X[k] || []).indexOf(hz) >= 0;
         const lt = (v) => '<\u2009' + m(Math.ceil(v - 1e-9), 0) + ' dB';
         const v = ok(X.db[i]) ? m(X.db[i], 1) + ' dB'
+          : (has('unheard') || !ok((X.floor || [])[i])) && ok(X.late) ? 'not read: the response came too late for the gate'
           : has('unheard') || !ok((X.floor || [])[i]) ? 'not read: no tone on the driven input'
           : !ok(b) ? 'below the noise'                       // a result kept before bounds were given: no figure
           : has('hum') || has('mainsOther') ? 'a bound (the hum there), ' + lt(b)

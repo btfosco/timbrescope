@@ -658,6 +658,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             checks.append({"level": "warn", "text": f"IN {drv} heard no tone when OUT {drv} played at {span} "
                                                     f"({len(D['unheard'])} of {len(D['f'])} {'bands' if swept else 'tones'}): "
                                                     f"nothing is said of {way} there."})
+    for d in ("LR", "RL"):
+        # by sweep, when the driven input's response came outside the gate, seconds after the sweep: its unheard bands
+        # missed the response, not the tone (null otherwise)
+        out[d]["late"] = arrival.get(d[0]) if d in late else None
     for d in unread:
         # the direction's worst and highest bound would be over what was read, not the band: neither is given
         out[d]["worst"], out[d]["boundMax"], out[d]["worstAtLeast"] = None, None, None

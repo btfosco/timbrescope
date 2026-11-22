@@ -607,6 +607,7 @@ def test_a_sweep_whose_response_comes_in_the_gates_fade_says_the_gate_it_reads_t
     for d, c in (("LR", "L"), ("RL", "R")):
         D = r["directions"][d]
         assert all(fq in D["unheard"] for fq in D["f"] if fq >= X.SWEEP_LOW_HZ)          # no misread figure in the fade
+        assert D["late"] == pytest.approx(delay, abs=0.0015)
         text = [chk["text"] for chk in r["checks"] if f"OUT {c} reached IN {c}" in chk["text"]]
         assert len(text) == 1 and "past the sweep's gate (10 ms before to 35 ms after the sweep; the fade to 40 ms" in text[0], text
         assert "to 40 ms after the sweep)" not in text[0]

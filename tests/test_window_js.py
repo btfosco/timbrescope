@@ -884,6 +884,30 @@ def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app)
     assert "R→L — " in top and "R→L &lt;" not in top, top
 
 
+def test_a_crosstalk_sweep_whose_response_came_late_says_so_not_that_the_input_was_silent(app):
+    """channels-01-b4-2: a device 200 ms slow by sweep: the Worst tile and the graph's cursor said 'no tone on the driven
+    input' where the input held the tone and its response came after the sweep's gate (as the checks said)."""
+    c, ctl, tmp = app
+    c.new_project("Late response")
+    q = {"f": [1000, 20000], "db": [None, None], "floor": [None, None], "bound": [None, None], "driven": [-60, -60],
+         "at1k": None, "at10k": None, "at20k": None, "worst": None, "counted": 0, "boundMax": None, "floorBest": None,
+         "unheard": [1000, 20000], "lone": [], "late": 0.201}
+    dead = dict(q, late=None)
+    res = {"directions": {"LR": q, "RL": dead}, "level": -10, "method": "Sweep",
+           "channels": {"L": {"worst": None, "worstIsBound": False, "under": None}, "R": {"worst": None, "worstIsBound": False, "under": None}}}
+    got = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; QA.S.server.view.page = 'xtalk';"
+              " QA.report = function (where, e) { throw e; }; var t = QA.tiles('xtalk');"
+              " document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk'); var M = QA.graph.model();"
+              " return { t: t, cur: M.cursor(0.5).parts.map(function (p) { return p.t; }) };")
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", got["t"].replace("\u00A0", " ")))
+    worst = t[t.find("Worst"):t.find("At 1 kHz")]
+    assert "L→R — not read: the response came too late" in worst, worst
+    assert "R→L — not read: no tone on the driven input" in worst, worst                  # a silent input keeps its words
+    cur = " | ".join(got["cur"])
+    assert "L→R not read: the response came too late for the gate" in cur, cur
+    assert "R→L not read: no tone on the driven input" in cur, cur
+
+
 def test_a_crosstalk_worst_where_no_one_tone_stands_clear_says_so_with_its_scatter(app):
     """channels2-16-again: well over the floor the worst of a flat leak is a bound where no one reading stands clear of
     the rest (xtalk.analyse's noneClear): the tile says that, with the readings' own scatter, and names no tone; near
