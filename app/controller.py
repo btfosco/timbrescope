@@ -4956,7 +4956,7 @@ class Controller:
                                     "verdict": verdict, "checks": results.get("checks", []), "step": i, "name": rstep["name"],
                                     "load": E.load_ohms(snap) or None, "answers": dict(job.answers) if pi == job.pass_index else {},
                                     "graded": rstep["limit"] is not False, "pass": pi, "level": level, "referred": dict(ref),
-                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {})})
+                                    **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {})})
                 self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                           verdict=None if verdict is None else verdict["pass"])
                 self._log("job", f"Round {pi + 1} of {len(job.passes)}, at {level}: {where}: "
@@ -5600,7 +5600,7 @@ class Controller:
             for k in ("marginal", "runs", "checks", "ungraded"):
                 if out.get(k):
                     step[k] = out[k]
-            if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started
+            if r is not None and r.get("limitsOff"):     # not graded: the project's limits were off as the run started or as it ran
                 step["limitsOff"] = True
             if r is not None:
                 step["state"] = "cancelled" if r.get("cancelled") else "done"
@@ -6249,7 +6249,7 @@ class Controller:
                                                 **({"cancelled": True} if cut else {}),
                                                 **({"step": i, "name": rstep["name"], "load": E.load_ohms(snap) or None,
                                                     "answers": dict(job.answers), "graded": rstep["limit"] is not False,
-                                                    **({"limitsOff": True} if rstep["limit"] is None and not job.limits_on0 else {}),
+                                                    **({"limitsOff": True} if rstep["limit"] is None and not (snap.get("limits") or {}).get("on") else {}),
                                                     **series} if rstep is not None else {})})
                             self._log("run", f"{ST.TITLES[m]}: {results.get('summary', '')}", run=info["id"],
                                              verdict=None if verdict is None else verdict["pass"])
