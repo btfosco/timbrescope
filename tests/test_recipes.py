@@ -1267,6 +1267,28 @@ def test_a_step_left_ungraded_with_limits_off_is_kept_as_graded_with_them_off(tm
     c.shutdown()
 
 
+def test_a_noise_step_taking_a_project_limit_set_as_the_other_quantity_with_limits_off_at_start_says_limits_off(tmp_path):
+    """Limits off as the run starts, step 1's own limit turns them on, and step 2, a noise step grading the S/N, takes
+    the project's noise limit, which was set as a level: it isn't graded, and as the run started with limits off its job
+    row and kept step say limitsOff (the card's Limits off) and its run is kept with limits off, as the docs say."""
+    c = _demo(tmp_path, "Line stage")
+    c.patch_settings({"session": {"load": 10000.0}})
+    confirm(c)
+    c.patch_settings({"noise": {"grade": "Level"}})
+    c.patch_settings({"limits": {"on": False, "noise": -150.0}})          # set while the page grades the level
+    r = c.save_recipe({"name": "Unfit, limits off", "session": {"dut": "device"}, "steps": [
+        {"name": "Own limit", "meas": "thd", "settings": {"thd": {"drive": "Generator", "level": -10.0}}, "limit": -40.0},
+        {"name": "Noise, project's", "meas": "noise", "settings": {"noise": {"grade": "S/N against the reference"}}}]})
+    j, _ = through(c, c.run_recipe(r["id"], show=False))
+    one, two = j["results"]
+    assert one["verdict"]["pass"] is True and "limitsOff" not in one
+    assert two["verdict"] is None and two["limitsOff"] is True and two["graded"] is True
+    steps = c.recipe_runs()[-1]["steps"]
+    assert "limitsOff" not in steps[0] and steps[1]["limitsOff"] is True and steps[1]["pass"] is None
+    assert c.run_record(two["runId"])["settings"]["limits"]["on"] is False
+    c.shutdown()
+
+
 def test_a_step_taking_the_project_s_limit_after_limits_were_turned_off_mid_run_is_not_graded_and_doesn_t_stop(tmp_path):
     """gate-b8-n2: Show limits on as the run starts, turned off while the recipe waits at a step that takes the project's
     limit (one it would fail) and stops on a fail: the step isn't graded, so it doesn't stop the recipe, and its job row
