@@ -292,7 +292,13 @@
     if (page === 'trend') parts.push(res.points + ' readings over ' + QA.clock(res.duration) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
     if (page === 'maxout') parts.push(res.target + ' % ' + res.metric + ' · ' + (res.mode === 'Across frequency' ? res.points.length + ' frequencies' : QA.hzShort(res.freq)) + ' · ' + res.steps.length + ' levels tried');
     // a sweep plays one log sweep each way and is read at so many frequencies; the stepped method plays that many tones
-    if (page === 'xtalk') parts.push((res.method === 'Sweep' ? 'a log sweep each way, read at ' + (res.directions.LR.f || []).length + ' frequencies,' : (res.directions.LR.f || []).length + ' tones each way') + ' at ' + lvText(res.level));
+    // set at the output, each direction plays its own generator level: where they differ, both are named (channels-02-b2-1)
+    if (page === 'xtalk') {
+      const xl = res.levels || {}, dp = rd ? 2 : 1, own = xl.LR != null && xl.RL != null && m(xl.LR, dp) !== m(xl.RL, dp);
+      const both = 'L→R ' + m(xl.LR, dp) + ', R→L ' + m(xl.RL, dp) + ' dBV';
+      parts.push((res.method === 'Sweep' ? 'a log sweep each way, read at ' + (res.directions.LR.f || []).length + ' frequencies,' : (res.directions.LR.f || []).length + ' tones each way') + ' at '
+        + (!own ? lvText(res.level) : rd ? rd.text + ' out (' + both + ' in)' : both));
+    }
     if (page === 'imd') parts.push(res.std + ' · ' + (res.mode === 'Sweep' ? res.steps.length + ' levels' : res.mode === 'Frequency' ? res.steps.length + ' frequencies at ' + lvText(res.level) : 'at ' + lvText(res.level)));
     if (page === 'wave') parts.push(res.shape.toLowerCase() + ' ' + QA.hzShort(res.freq) + ', ' + (rd ? rd.text + ' out (' + m(res.vpp, 3) + ' Vpp in)' : m(res.vpp, 3) + ' Vpp'));
     if (page === 'zout') parts.push(res.graph.f.length + ' tones at ' + lvText(res.level) + ' · ' + (res.side === 'input' ? 'its input: direct, then through ' + QA.ohms(res.rs) + ' in series' : res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ')));
