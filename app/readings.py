@@ -386,7 +386,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         if d or r.get("loadOhms"):
             both("Output, volts RMS", "volts", "sig", "V")
         both("Fundamental", "fundamental", 1, "dBV"); both("Gain", "gain", 3, "dB")
-        rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else "—" if x.get("thdDoubt") else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
+        rows.append(["THD"] + [(_fmt(x["thd"], 1, "dB") if x.get("thd") is not None else ("< " + _fmt(x["thdBound"], 1, "dB") + ", no harmonic above the noise") if x.get("thdBound") is not None else "—")
                               for x in ((ch.get(c) or {}) for c in "LR")])
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
         # a notch is of THD+N and SNR: where neither is given (no signal found, no tone) it says nothing
