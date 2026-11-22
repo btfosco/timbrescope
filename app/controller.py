@@ -7490,7 +7490,7 @@ class Controller:
             raise ApiError(400, "bad_curve", "points is a list of [Hz, dB].")
         if len(pts) < 2 or len(pts) > 2000 or not all(math.isfinite(v) for p in pts for v in p):
             raise ApiError(400, "bad_curve", "A weighting curve needs 2 to 2000 points, [Hz, dB], all finite.")
-        # what a file read wrongly gives (an index column taken for Hz, Hz taken for dB, a title line's two numbers)
+        # what a file read wrongly gives (an index column taken for Hz, Hz taken for dB)
         # is refused here rather than analysed: a gain of 20000 dB overflowed every reading made through the curve
         for f, db in pts:
             if not 1.0 <= f <= 200000.0:
@@ -7501,7 +7501,7 @@ class Controller:
         for a, b in zip(pts, pts[1:]):
             if a[0] == b[0] and a[1] != b[1]:
                 raise ApiError(400, "bad_curve", f"The curve gives two gains at {a[0]:g} Hz ({a[1]:g} and {b[1]:g} dB): "
-                                                 "one point per frequency (is a title line read as a point?).")
+                                                 "one point per frequency (write a step as two points a little apart).")
         return pts
 
     @staticmethod
@@ -7618,20 +7618,29 @@ class Controller:
         starting #, ;, * and headings (a quoted note such as a microphone file's first line among them) are skipped; a
         file written with decimal commas is read as such (textnums); a line written with the other decimal mark where
         textnums.mixed can tell, or with another count of numbers, is 400 bad_curve. A decimal comma that keeps a
-        comma-separated line's count of fields can't be told from a separator and is read as one."""
+        comma-separated line's count of fields can't be told from a separator and is read as one. A line led by a number
+        with words besides its numbers and units (TN.plain: '48 kHz 24 bit', '1 kHz = 0 dB') is a title before the
+        first point, and skipped, and 400 bad_curve after it; a frequency written with kHz or k is read in Hz."""
         from . import textnums as TN
         why = TN.quoted_comma(text.splitlines())      # before the quotes go: a comma inside a quoted cell is no separator
         if why:
             raise ApiError(400, "bad_curve", why)
         rows = [(n, TN.unquote(ln)) for n, ln in enumerate(text.splitlines(), 1)]
         rows = [(n, ln) for n, ln in rows if not ln.lstrip().startswith(("#", ";", "*")) and TN.is_data(ln)]
+        kept = []
+        for n, ln in rows:                            # a title's numbers are no point: '48 kHz 24 bit' read 48 Hz, +24 dB
+            if TN.plain(ln):
+                kept.append((n, ln))
+            elif kept:
+                raise ApiError(400, "bad_curve", TN.wordy(n, what))
+        rows = kept
         dc = TN.decimal_comma([ln for _, ln in rows])
         why = TN.mixed(rows, dc)
         if why:
             raise ApiError(400, "bad_curve", why)
         points = []
         for n, ln in rows:
-            nums = TN.numbers(ln, dc)
+            nums = TN.numbers_scaled(ln, dc)
             if not nums:
                 continue
             if len(nums) not in counts:
