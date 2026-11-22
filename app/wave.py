@@ -49,6 +49,10 @@ OVERSHOOT_BUDGET = 0.6          # the input-peak guard allows a square's oversho
 PROBE_FRACTION = 0.25           # with the gain unknown, the level is probed at this fraction of itself on the top range first
 CAME_BACK = 100.0               # the fundamental's bin this many times the noise's power beside it (20 dB) or the channel
                                 # reads no wave: noise alone essentially never passes, and every figure read from it was noise
+LEAK_DB = 80.0                  # ... and its fundamental no more than this many dB under the stimulus's, or what it reads is
+                                # leakage, not the device's output (an open input beside a live one read -106 dB of crosstalk
+                                # as a triangle of 'linearity error 35 %')
+LEAK_OTHER_DB = 40.0            # ... nor this many dB under the other played channel's (60 dB of crosstalk read as a wave)
 
 
 def max_freq(fs: int) -> float:
@@ -86,11 +90,15 @@ def _harmonics(x: np.ndarray, k: int) -> np.ndarray:
 def _came_back(blocks: np.ndarray, k: int) -> bool:
     """Whether the wave came back on a channel: its fundamental's bin (k) over CAME_BACK times the noise beside it,
     each a power averaged over the blocks (the noise: the median bin from k/2 to 3k/2 but the fundamental's own three;
-    the 11 bins above it when k is small)."""
+    when k is small, the 11 bins above it that aren't the wave's odd harmonics)."""
     p_k, noise = 0.0, 0.0
     for b in blocks:
         X = np.abs(np.fft.rfft(np.asarray(b, dtype=float) - float(np.mean(b)))) ** 2
-        j = np.arange(k + 2, k + 13) if k < 6 else np.array([i for i in range(max(2, k // 2), k + k // 2 + 1) if abs(i - k) > 1])
+        # with few periods in the block the bins above the fundamental hold the wave's own odd harmonics (at one period,
+        # 3 to 13 were six of the eleven, and a square through a high-pass at its frequency read as nothing): those are
+        # left out, the next eleven bins taken instead
+        j = (np.array([i for i in range(k + 2, k + 2 + 40 * k) if not (i % k == 0 and (i // k) % 2 == 1)][:11]) if k < 6
+             else np.array([i for i in range(max(2, k // 2), k + k // 2 + 1) if abs(i - k) > 1]))
         j = j[j < len(X)]
         p_k += float(X[k])
         noise += float(np.median(X[j])) if j.size else 0.0
@@ -509,7 +517,10 @@ def acquire(ctx: E.Ctx) -> E.Raw:
         gain = max(pr["gainDb"].values())
         vpp = target / 10 ** (gain / 20)
         drive = dict(pr, by="Output volts", unit="Vpp", target=target, targetDbv=round(tdbv, 4), generatorVpp=round(vpp, 6),
-                     text=f"{target:g} V peak to peak")
+                     # the generator is set from the gain a sine probe reads: a square's step between its flat tops comes
+                     # near the target, its overshoot and sag on top of it (the output's peak to peak read 2.98 V for 2 V)
+                     text=f"{target:g} V peak to peak at the gain a sine probe reads" + ("; the step between the flat tops comes near it, overshoot and sag on top"
+                                                                                       if g["shape"] == "Square" else ""))
     else:
         vpp = float(g["vpp"])
     top_dbv = ceiling(s) if drive else CEILING_DBV       # past 1 V RMS only from a measured gain, as far as the project allows
@@ -584,13 +595,28 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     windows = {"rise": _edge_window(stim, M // 8, T, rise_s), "fall": _edge_window(stim, M // 8 + M // 2, T, rise_s)}
     A_stim = _harmonics(raw.arrays["stim"].astype(float), k)
     own = E.loop_delay(raw) or 0.0
+    # what each played channel's fundamental reads (volts peak, averaged over the blocks), and why one reads no wave:
+    # nothing above the noise, or only a trace of it, far under the stimulus or the other channel (leakage: an open input
+    # beside a live one picks up its crosstalk, which stands clear of the noise)
+    fund = {c: abs(np.mean([_harmonics(b.astype(float), k)[0] for b in raw.arrays[c]])) for c in played}
+    gone: Dict[str, str] = {}
+    for c in played:
+        other = [o for o in played if o != c]
+        if not _came_back(raw.arrays[c], k):
+            gone[c] = f"IN {c} reads no {shape.lower()}: nothing came back above the noise. Is it connected?"
+        elif abs(A_stim[0]) > 0 and fund[c] < abs(A_stim[0]) * 10 ** (-LEAK_DB / 20):
+            gone[c] = (f"IN {c} reads no {shape.lower()} of its own: what it reads is {20 * math.log10(abs(A_stim[0]) / max(fund[c], 1e-30)):.0f} dB "
+                       "under the stimulus, too little to be the device's output (leakage, most likely). Is it connected?")
+        elif other and fund[other[0]] > 0 and fund[c] < fund[other[0]] * 10 ** (-LEAK_OTHER_DB / 20):
+            gone[c] = (f"IN {c} reads no {shape.lower()} of its own: what it reads is {20 * math.log10(fund[other[0]] / max(fund[c], 1e-30)):.0f} dB "
+                       f"under IN {other[0]}'s, too little to be the device's output (IN {other[0]}'s crosstalk, most likely). Is it connected?")
     for c in "LR":
         if c not in played:
             chans[c] = None
             continue
-        if not _came_back(raw.arrays[c], k):
-            # nothing came back above the noise: no figure is read from it (noise read a 0.4 µs rise and a 2439 %
-            # overshoot, and failed the limit), its trace isn't drawn, and the verdict leaves it out
+        if c in gone:
+            # no wave came back: no figure is read from it (noise read a 0.4 µs rise and a 2439 % overshoot, and failed
+            # the limit), its trace isn't drawn, and the verdict doesn't grade it
             chans[c] = dict({key: None for key in ref}, gainDb=None, polarity=None, phaseDeg=None, noSignal=True)
             continue
         A = np.mean([_harmonics(b.astype(float), k) for b in raw.arrays[c]], axis=0)
@@ -627,8 +653,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if meta.get("overloaded"):
         checks.append({"level": "bad", "text": "The input clipped: choose a higher input range."})
     for c in played:
-        if (chans.get(c) or {}).get("noSignal"):
-            checks.append({"level": "bad", "text": f"IN {c} reads no {shape.lower()}: nothing came back above the noise. Is it connected?"})
+        if c in gone:
+            checks.append({"level": "bad", "text": gone[c]})
         elif (chans.get(c) or {}).get("polarity") == "inverted":
             # read from the fundamental alone: a delay of half a cycle reads the same (the headline's hedge)
             checks.append({"level": "ok", "text": f"IN {c} is inverted, or delayed by about {HL.half_cycle(f)}: its output falls where the stimulus "

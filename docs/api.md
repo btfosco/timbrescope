@@ -2141,8 +2141,9 @@ level): the second plays only the tones the first kept, and a tone the second le
 ### Square & triangle (`wave`)
 
 `shape`, `freq` (bin-centred: the block holds whole periods), `vpp` (generator, peak to
-peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output, from a sine probe of the
-gain), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
+peak at the device), `drive` (set by `"Output volts"`: `wave.outVpp` at the device's output at the gain a sine probe reads, the
+generator set from it: a square's `stepV` comes near it, and its `vpp` takes in overshoot and sag on top; `drive.text`
+says so), `averages`, `inputRange`, `overloaded`, `stimulus` (the same readings of the stimulus itself: its own rise time
 is the fastest any device can read), and per channel `vpp` (the output period's own peak to peak, overshoot and sag included), `stepV` (a square's step between its flat tops at their middles), `gainDb` (a square's from `stepV` against the stimulus's, a triangle's from `vpp`), then for a square `riseUs`, `fallUs` (10-90 %, of the step between the tops' levels where the edge leaves and meets them, so a drooping top's sag, or the rise of a top still rising at the next edge, is not read as the edge; a top that settles before the next edge is read from its settled level; null where a crossing isn't found near the edge), `lfCornerHz` (from the tilt, as below; on a drooping top the overshoot is read against an exponential fitted to it; several low corners read about their sum), `topRises`,
 `overshootPct`, `undershootPct` (against the flat top's own line, or the curve fitted to a sagging or rising top, fitted from where the output has settled, `fitFrom`
 as a fraction of the half period, and read over the whole half period, as a share of that edge's own step between the tops' levels where it leaves and meets them), `ringKhz` (null unless at least two extrema over 0.5 % of the step alternate about the top) and `settleUs` (to 1 % of that step; null with
@@ -2152,10 +2153,14 @@ flat top's sag against half the step, the stimulus's own shape taken off; null w
 top) and `lfCornerHz` (the tilt t inverted, f / π · t / (1 − 0.1 t): π fL / f ≈ tilt, the sag's curve allowed for; null under 0.2 %), `slewVus` (the fastest slope, V/µs: the slew rate when
 it no longer grows with level) with `slewRiseVus` and `slewFallVus`; for a triangle `linearityPct`, `symmetryPct`,
 `flatPct`, `slewVus`. A channel is read only where the wave came back on it: its fundamental's bin more than 20 dB
-over the median noise bin beside it (from half to one and a half times the fundamental, its own three bins left out),
-powers averaged over the blocks. Otherwise the channel is `{noSignal: true}` with every figure null, its trace isn't
-in `graph`, the verdict leaves it out, the summary gives "—" and a `bad` check says "IN R reads no square: nothing came
-back above the noise. Is it connected?". `phaseDeg` and `polarity` (`same`, `inverted` or `unclear`, as Single
+over the median noise bin beside it (from half to one and a half times the fundamental, its own three bins left out;
+with under six periods in the block, the eleven bins above it that aren't the wave's odd harmonics), powers averaged over
+the blocks; and only where that fundamental is no more than 80 dB under the stimulus's, nor 40 dB under the other
+played channel's (an open input beside a live one picks up its crosstalk, clear of the noise: it is leakage, not the
+device's output). Otherwise the channel is `{noSignal: true}` with every figure null, its trace isn't
+in `graph`, the verdict doesn't grade it (`unsure`, as below: a pass on the other is "PASS on L"), the summary gives "—" and a `bad` check says "IN R reads no square: nothing came back above the noise. Is it
+connected?" (or, for leakage, "IN R reads no square of its own: what it reads is 60 dB under IN L's, too little to be
+the device's output (IN L's crosstalk, most likely). Is it connected?"). `phaseDeg` and `polarity` (`same`, `inverted` or `unclear`, as Single
 reading's: within 45° of 0 or 180) are read from the fundamental's phase against the stimulus's, the analyzer's own
 delay taken off; an inverted channel gets an `ok` check saying so, since each channel's period is lined up on its own
 rising edge and the graph doesn't show it. A square's odd harmonics make an inversion and a delay of half a period the
@@ -2949,7 +2954,10 @@ it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
 most as `wf.standard` quotes it (`wf`), none for the others. A Level & distortion or Noise & hum run whose input clipped
 (`overloaded` true) has no verdict (`null`, never a pass, a recipe step on it neither passed nor failed) and no limit on
-its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
+its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. A played
+channel that read nothing (`noSignal` true on it: an input not connected) is not graded: `unsure {L, R}` gives the words
+("R: nothing came back on it, so R is not graded."), and a pass on the other channel is that channel's only ("PASS on L",
+as for an IMD or Crosstalk channel not graded); with none read, there is no verdict. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
 while `limits.on` was false when the run started: it has none), and each carries `limitsOn`: whether `limits.on` was true when it was
 graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
 film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as

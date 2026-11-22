@@ -609,6 +609,8 @@ def test_an_input_nothing_came_back_on_reads_no_figure(shape):
             assert v is None
         else:
             assert v["pass"] and set(v["values"]) == {"L"}
+            # R played and read nothing: not graded, with the words, so the pass is L's only, never the run's
+            assert set(v["unsure"]) == {"R"} and "not graded" in v["unsure"]["R"] and E.partly_graded(v) == ("L", "R")
         assert "—" in r["summary"]
 
 
@@ -653,3 +655,80 @@ def test_the_mains_advice_is_built_from_the_run():
         assert not any(E.mains_hit(h * g, mains, qa.sample_rate / n, 60) for h in range(1, int(1000.0 / g) + 1, 2))
     # none to be found: the advice is the block size, not a frequency
     assert W._off_mains_square(60.0, 60.0, 48000, 2048) is None
+
+
+def test_a_square_with_one_period_per_block_through_a_low_corner_comes_back():
+    """A 2.93 Hz square on a 16384 block at 48 kHz (one period) through a high-pass at its frequency read 'nothing came
+    back above the noise. Is it connected?' and lost every figure: the noise beside the fundamental was taken from the
+    bins above it, six of them the square's own odd harmonics. Those are left out of the noise."""
+    from qa403.dut import HighPass
+    for hp in (1.0, 2.0):
+        s = ST.defaults()
+        s["wave"].update(shape="Square", freq=3.0, vpp=1.0, fft=16384, avg=2, range="Auto")
+        fake, qa = bench({"IN L": "OUT L", "IN R": "OUT R"}, seed=3, dut_hp=HighPass(hp * 2.9296875))
+        raw = W.acquire(E.Ctx(qa, s))
+        assert raw.meta["k"] == 1
+        r = W.analyse(raw, s)
+        for c in "LR":
+            ch = r["channels"][c]
+            assert not ch.get("noSignal") and ch["vpp"] == pytest.approx(0.95, abs=0.06) and ch["gainDb"] is not None
+        assert not any(k["level"] == "bad" for k in r["checks"])
+
+
+@pytest.mark.parametrize("shape", ["Square", "Triangle"])
+def test_an_open_input_beside_a_live_one_reads_no_wave_from_its_crosstalk(shape):
+    """An open IN R beside a live IN L picks up its crosstalk, which stands clear of the noise: the triangle read
+    'Linearity error 35 %' and 'Gain -109 dB' from it, the square 'Level 0 V', and no check said anything. What reads
+    far under the stimulus, or under the other channel, is no wave of the device's own."""
+    for xt, words in ((-60.0, "under IN L's"), (-100.0, "under the stimulus"), (-120.0, "under the stimulus")):
+        s = ST.defaults()
+        s["wave"].update(shape=shape, freq=1000.0, vpp=1.0, fft=32768, avg=2, range="Auto")
+        fake, qa = bench({"IN L": "OUT L", "IN R": None}, seed=3, crosstalk_db_1k=xt)
+        r = W.analyse(W.acquire(E.Ctx(qa, s)), s)
+        R, L = r["channels"]["R"], r["channels"]["L"]
+        assert R["noSignal"] and R["vpp"] is None and R["gainDb"] is None and R["polarity"] is None and "R" not in r["graph"]
+        assert not L.get("noSignal") and L["gainDb"] == pytest.approx(-6.02, abs=0.05)
+        bad = [k["text"] for k in r["checks"] if k["level"] == "bad"]
+        assert len(bad) == 1 and bad[0].startswith(f"IN R reads no {shape.lower()} of its own") and words in bad[0]
+
+
+def test_a_square_run_with_one_input_dead_is_no_pass_of_the_run(tmp_path):
+    """Square wave, two channels, IN R dead: the verdict passed on L alone (perChannel {L: true}) beside a 'bad' check
+    asking whether IN R is connected. A played channel that reads nothing is not graded, with the words, so the run's
+    pass is L's only ('PASS on L', as a channel IMD can't grade is)."""
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±"}))
+    try:
+        c.new_project("p", {"dut": "device", "device": "A line stage"})
+        c.patch_settings({"analyzer": {"settle": 0.1}, "wave": {"fft": 16384, "avg": 2}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        j = c.wait_job(c.run("wave")["id"], 300)
+        assert j["state"] == "done", j.get("error")
+        r = c.run_record(j["runIds"][-1])["results"]
+        assert r["channels"]["R"]["noSignal"]
+        v = E.verdict("wave", r, {"wave": 5.0})
+        assert v["perChannel"] == {"L": True} and set(v["unsure"]) == {"R"}
+        assert E.partly_graded(v) == ("L", "R")
+    finally:
+        c.shutdown()
+
+
+def test_a_square_set_by_output_volts_says_the_target_is_its_step(demo_ctl):
+    """Demo Line stage, a 10 Hz square set by Output volts at 2 Vpp: the drive said '2 V peak to peak' at the device's
+    output while the level row read 2.98 V (the step 1.90 V): the generator is set from a sine probe's gain, so the
+    step between the flat tops comes near the target and the sag comes on top. The words say which it is."""
+    from app import readings as RD
+    c = demo_ctl("Line stage")
+    c.patch_settings({"wave": {"shape": "Square", "freq": 10.0, "drive": "Output volts", "outVpp": 2.0, "fft": 32768, "avg": 2}})
+    j = c.wait_job(c.run("wave")["id"], 300)
+    assert j["state"] == "done", j.get("error")
+    r = c.results("wave")["results"]
+    text = r["drive"]["text"]
+    assert text.startswith("2 V peak to peak at the gain a sine probe reads") and "step between the flat tops comes near it" in text
+    for ch in "LR":
+        x = r["channels"][ch]
+        assert abs(x["stepV"] - 2.0) < abs(x["vpp"] - 2.0)              # the step, not the peak to peak, is near the target
+    assert "step between the flat tops" in RD.drive_line(r)
