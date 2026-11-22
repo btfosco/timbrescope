@@ -1475,18 +1475,20 @@
     return M;
   }
 
-  // What the output impedance does to the response into a loudspeaker: dB against 1 kHz, the loudspeaker's |Z| faint behind.
+  // What the output impedance does to the response into a loudspeaker: dB against res.speaker.refHz (1 kHz, or the nearest
+  // frequency the sweep and the curve reach), the loudspeaker's |Z| faint behind; null beyond an imported curve's range.
   function spkModel(res) {
     const g = res.graph, f = g.f || [], chans = ['L', 'R'].filter((c) => g[c] && g[c].spk);
     if (!chans.length || !res.speaker) return null;
     const vals = [0];
     chans.forEach((c) => g[c].spk.forEach((v) => { if (ok(v)) vals.push(v); }));
     const lo = f[0] / 1.15, hi = f[f.length - 1] * 1.15;
-    const M = { kind: 'zoutspk', x: logAxis(lo, hi), y: fitAxis(vals, 0.1, { fmt: sgFmt }), xUnit: 'Hz', yUnit: 'dB against 1 kHz', series: [], markers: [] };
+    const M = { kind: 'zoutspk', x: logAxis(lo, hi), y: fitAxis(vals, 0.1, { fmt: sgFmt }), xUnit: 'Hz', yUnit: 'dB against ' + QA.hzShort(res.speaker.refHz || 1000), series: [], markers: [] };
     M.series.push({ type: 'line', pts: [[lo, 0], [hi, 0]], color: '--text-3', width: 1, dash: [3, 4] });
     if (g.spkZ) {                                                   // the loudspeaker's own impedance, scaled into the plot: its shape is what the response follows
-      const zl = g.spkZ.map((v) => Math.log10(v)), z0 = Math.min.apply(null, zl), z1 = Math.max.apply(null, zl);
-      M.series.push({ type: 'line', pts: f.map((x, i) => [x, M.y.lo + (M.y.hi - M.y.lo) * (0.06 + 0.5 * (z1 > z0 ? (zl[i] - z0) / (z1 - z0) : 0))]), color: '--text-3', width: 1, alpha: 0.6 });
+      const zl = g.spkZ.map((v) => (ok(v) && v > 0 ? Math.log10(v) : null)), zk = zl.filter((v) => v !== null);         // null: beyond an imported curve's range
+      const z0 = Math.min.apply(null, zk), z1 = Math.max.apply(null, zk);
+      M.series.push({ type: 'line', pts: f.map((x, i) => [x, zl[i] === null ? null : M.y.lo + (M.y.hi - M.y.lo) * (0.06 + 0.5 * (z1 > z0 ? (zl[i] - z0) / (z1 - z0) : 0))]), color: '--text-3', width: 1, alpha: 0.6 });
     }
     chans.slice().reverse().forEach((c) => { if (chOn(c)) M.series.push({ type: 'line', pts: f.map((x, i) => [x, g[c].spk[i]]), color: chColor(c), width: 1.9, dots: true }); });
     M.cursor = (t) => {
@@ -1498,7 +1500,7 @@
       return { x: f[i], parts };
     };
     M.title = 'Response into ' + res.speaker.name;
-    M.hint = 'worked out from the output impedance measured: Zs ÷ (Zs + Zout), against its value at 1 kHz · the faint line is the loudspeaker’s impedance, to its own scale';
+    M.hint = 'worked out from the output impedance measured: Zs ÷ (Zs + Zout), against its value at ' + QA.hzShort(res.speaker.refHz || 1000) + (res.graph.spkZ && res.graph.spkZ.some((v) => !ok(v)) ? ' · nothing beyond the range the imported curve covers' : '') + ' · the faint line is the loudspeaker’s impedance, to its own scale';
     M.chip = chans.map((c) => { const x = res.channels[c].spk; return c + ' ' + sg(x.max, 2) + ' dB at ' + QA.hzShort(x.maxAt) + ' to ' + sg(x.min, 2) + ' dB at ' + QA.hzShort(x.minAt); }).join(' · ') + ' · no loudspeaker is connected: this is a prediction';
     return M;
   }

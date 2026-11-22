@@ -1119,7 +1119,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         both("Series R", "seriesR", 4, "Ω"); both("Series L", "seriesLuH", 1, "µH")
         both("Level change at 1 kHz, second load", "change1k", 3, "dB")
         if r.get("speaker"):
-            rows.append([f"Into {r['speaker']['name']}, highest against 1 kHz"] + [
+            rows.append([f"Into {r['speaker']['name']}, highest against {_hz(r['speaker'].get('refHz') or 1000.0)}"] + [
                 "—" if not (ch.get(c) or {}).get("spk") else f"{ch[c]['spk']['max']:+.2f} dB at {_hz(ch[c]['spk']['maxAt'])}" for c in "LR"])
             rows.append(["  lowest"] + ["—" if not (ch.get(c) or {}).get("spk") else f"{ch[c]['spk']['min']:+.2f} dB at {_hz(ch[c]['spk']['minAt'])}" for c in "LR"])
             rows.append(["  from highest to lowest"] + [_fmt(((ch.get(c) or {}).get("spk") or {}).get("span"), 2, "dB") for c in "LR"])

@@ -3064,11 +3064,17 @@ impedance; `side` `Output` (the default) is the measurement between two loads, a
 ### The response into a loudspeaker
 
 - `zout.spk`: `Off`, `Simulated 8 Ω`, `Simulated 4 Ω` (a generic two-way) or `Imported` (the project's own). With one
-  chosen, an Output impedance result also carries `speaker {name, refHz, which}`, per channel `spk {min, minAt, max,
-  maxAt, span}` and `graph.L|R.spk` (dB against its value at 1 kHz) with `graph.spkZ` (the loudspeaker's |Z| at the
-  sweep's frequencies): the response the measured output impedance gives into that loudspeaker, Zs ÷ (Zs + Zout). No
-  loudspeaker is connected; it is worked out, and worked out again when the choice changes (`zout.show` `Into a
-  loudspeaker` graphs it).
+  chosen, an Output impedance result also carries `speaker {name, refHz, which, covered}`, per channel `spk {min,
+  minAt, max, maxAt, span, dividerSpan}` and `graph.L|R.spk` and `spkDivider` (dB against its value at `refHz`) with
+  `graph.spkZ` (the loudspeaker's |Z| at the sweep's frequencies): the response the measured output impedance gives
+  into that loudspeaker, Zs ÷ (Zs + Zout). `refHz` is 1 kHz, or the nearest frequency both the sweep and an imported
+  curve reach when 1 kHz lies outside either (a `warn` check then names it, and the readings, the tile, the graph and
+  the report say "against" that frequency). An imported curve is known only between its first and last points: tones
+  more than 5 % beyond them are left out (null in `graph.L|R.spk`, `spkDivider` and `graph.spkZ`, and out of `min`,
+  `max`, `span` and `dividerSpan`), and a `warn` check names the range the curve covers and how many tones lie
+  outside it; with none inside it there is no prediction (`speaker` null). `covered` is `[first, last]` Hz of the
+  tones predicted (every tone for a simulated loudspeaker). No loudspeaker is connected; it is worked out, and worked
+  out again when the choice changes (`zout.show` `Into a loudspeaker` graphs it).
 - `GET /api/v1/speaker`: `{speaker: {name, points: [[Hz, ohms, degrees]]} | null}`. `PUT /api/v1/speaker` sets the
   project's own from `{points}`, `{path}` (a ZMA-style text file: frequency, ohms, degrees on each line) or `{run}` (an
   Impedance run of this project), with `{name?}`; 400 `bad_curve` when it isn't one. `DELETE` removes it.

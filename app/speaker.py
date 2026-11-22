@@ -11,7 +11,8 @@ as a change of tonal balance; with a tenth of an ohm it is nothing.
 The loudspeaker here is either a simulated one (a generic two-way: voice-coil resistance, a bass resonance, a crossover
 bump, the voice coil's inductance, scaled to 8 or 4 ohms nominal), or an impedance curve of one's own: imported from a
 file (frequency, ohms, degrees on each line, the ZMA format measuring programs write) or taken from an Impedance run of
-this app's own jig. The result is the response against its own value at 1 kHz, from the output impedance measured.
+this app's own jig. The result is the response against its own value at 1 kHz (or the nearest frequency the sweep and
+the curve both reach), from the output impedance measured, at the tones the loudspeaker's curve covers.
 """
 from __future__ import annotations
 
@@ -132,16 +133,39 @@ def speaker_z(which: str, own: Optional[dict]):
     return None, ""
 
 
-def response(f, zout: np.ndarray, zs_of, emf_db=None) -> np.ndarray:
-    """The response into the loudspeaker in dB against its value at 1 kHz (the nearest end, if 1 kHz is outside). The
-    reference is worked out at 1 kHz itself: the output impedance (smooth) read there between the sweep's points, the
-    loudspeaker's (which may not be smooth at all) taken exactly there. zs_of: frequencies -> the loudspeaker's impedance.
-    emf_db: the amplifier's own open-circuit response (dB against 1 kHz) at each f, added: the divider alone said how the
-    loudspeaker bends a flat amplifier; with the amplifier's own response in, it is what arrives at the loudspeaker."""
+def covered(which: str, own: Optional[dict]) -> Optional[Tuple[float, float]]:
+    """The frequencies the loudspeaker's impedance is known over, (lowest, highest) Hz: an imported curve's first and
+    last points (beyond them curve_z only holds its end values, which is no knowledge of the loudspeaker there); None
+    for a simulated one, known at every frequency."""
+    if which == "Imported" and own and own.get("points"):
+        fx = [float(p[0]) for p in own["points"]]
+        return min(fx), max(fx)
+    return None
+
+
+def ref_hz(f, lo: Optional[float] = None, hi: Optional[float] = None) -> float:
+    """The frequency the response is taken against: 1 kHz, or the nearest of the sweep's first and last tones (and of
+    lo, hi: the range the loudspeaker's curve covers) when 1 kHz lies outside them."""
+    f = np.asarray(f, dtype=float)
+    a, b = float(f[0]), float(f[-1])
+    if lo is not None:
+        a = max(a, float(lo))
+    if hi is not None:
+        b = min(b, float(hi))
+    return min(max(REF_HZ, a), b) if a <= b else min(max(REF_HZ, float(f[0])), float(f[-1]))
+
+
+def response(f, zout: np.ndarray, zs_of, emf_db=None, ref: Optional[float] = None) -> np.ndarray:
+    """The response into the loudspeaker in dB against its value at `ref` (default ref_hz(f): 1 kHz, the nearest end
+    if 1 kHz is outside). The reference is worked out at that frequency itself: the output impedance (smooth) read there
+    between the sweep's points, the loudspeaker's (which may not be smooth at all) taken exactly there. zs_of:
+    frequencies -> the loudspeaker's impedance. emf_db: the amplifier's own open-circuit response (dB) at each f, added:
+    the divider alone said how the loudspeaker bends a flat amplifier; with the amplifier's own response in, it is what
+    arrives at the loudspeaker."""
     f = np.asarray(f, dtype=float)
     zout = np.asarray(zout, dtype=complex)
     db = 20 * np.log10(np.abs(zs_of(f) / (zs_of(f) + zout)))
-    fr = min(max(REF_HZ, float(f[0])), float(f[-1]))
+    fr = ref_hz(f) if ref is None else float(ref)
     zo_ref = complex(np.interp(math.log(fr), np.log(f), zout.real), np.interp(math.log(fr), np.log(f), zout.imag))
     zs_ref = complex(zs_of(np.array([fr]))[0])
     out = db - 20 * math.log10(abs(zs_ref / (zs_ref + zo_ref)))

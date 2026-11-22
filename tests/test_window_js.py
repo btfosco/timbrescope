@@ -862,6 +862,42 @@ def test_the_end_tiles_are_named_for_the_ends_measured_never_dashes(app):
     assert "At 16 kHz" in t and "At 20 kHz" not in t and "&lt; -123" in t.replace("−", "-")
 
 
+def test_the_response_into_a_loudspeaker_names_the_reference_it_is_against_in_the_window(app):
+    """loads2-13: a sweep of 20 Hz to 500 Hz read 'against 1 kHz' on the tile and the graph while the figures were
+    against the sweep's 501 Hz tone; loads2-30: an imported curve's held end values were drawn beyond its range."""
+    import numpy as np
+    from app import engine as E
+    from app import zout as Z
+    from qa403.dut import OutputStage
+    from test_zout import amp, zsettings
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(zout={"show": "Into a loudspeaker", "spk": "Simulated 8 Ω"})
+    stage = OutputStage(r_ohm=3.0, l_h=15e-6, load_ohm=8.0, input_ohm=200e3)
+    qa, _ = amp(stage, gain_db=18.0)
+    s = zsettings(start=20.0, stop=500.0, spk="Simulated 8 Ω")
+    raw = Z.acquire(E.Ctx(qa, s, pause=lambda text, info: setattr(stage, "load_ohm", 4.0)))
+    res = Z.analyse(raw, s)
+    assert res["speaker"]["refHz"] < 1000
+    ans = _laid(tmp, c, ctl, "zout", {"runId": "r1", "results": res}, {})
+    tiles = run(tmp, c, ctl, "QA.S.results.zout = { results: " + json.dumps(res) + " }; return QA.tiles('zout');")
+    assert "From highest to lowest, against 501 Hz" in tiles and "against 1 kHz" not in tiles
+    assert ans["yUnit"] == "dB against 501 Hz"
+    # an imported curve from 100 Hz on a sweep from 20 Hz: nothing drawn below it, the faint |Z| line too
+    fx = np.geomspace(100.0, 20000.0, 50)
+    from app import speaker as SPK
+    pts = [[float(a), float(abs(b)), float(np.degrees(np.angle(b)))] for a, b in zip(fx, SPK.simulated(fx, 8.0))]
+    s = zsettings(spk="Imported", pts="ISO3")
+    s["speaker"] = {"name": "My two-way", "points": pts}
+    stage.load_ohm = 8.0
+    raw = Z.acquire(E.Ctx(qa, s, pause=lambda text, info: setattr(stage, "load_ohm", 4.0)))
+    res = Z.analyse(raw, s)
+    ans = _laid(tmp, c, ctl, "zout", {"runId": "r2", "results": res}, {})
+    lines = [x for x in ans["series"] if x["type"] == "line" and x["n"] > 2]
+    covered = sum(1 for v in res["graph"]["L"]["spk"] if v is not None)
+    assert covered < len(res["graph"]["f"]) and lines and all(x["n"] == covered for x in lines)
+
+
 def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app):
     """channels2-5: with nothing reaching IN R, the Worst tile read R→L '<20 dB below the noise everywhere' (noise over
     noise); now R→L is not read and the tile says so with a dash, as the top tone's tile does."""

@@ -91,3 +91,85 @@ def test_whole_numbers_separated_by_commas_are_not_decimal_commas():
     assert SPK.parse_text("20,8,1\n30,9,2\n") == [[20.0, 8.0, 1.0], [30.0, 9.0, 2.0]]           # 20 Hz, 8 Ω, 1°: not 20.8 Hz, 0.1 Ω
     assert SPK.parse_text("20;8,1;-12\n30;9,5;3\n") == [[20.0, 8.1, -12.0], [30.0, 9.5, 3.0]]  # decimal commas, as before
     assert SPK.parse_text("20 8,1 -12\n30\t9,5\t3\n") == [[20.0, 8.1, -12.0], [30.0, 9.5, 3.0]]
+
+
+def _zout_raw(stage, **g):
+    qa, fake = amp(stage, gain_db=18.0)
+    s = zsettings(**g)
+    s["session"]["load"] = 8.0
+    raw = Z.acquire(E.Ctx(qa, s, pause=lambda text, info: setattr(stage, "load_ohm", 4.0)))
+    return raw, s
+
+
+def test_the_response_into_a_loudspeaker_names_the_reference_it_is_against():
+    # a sweep of 20 Hz to 500 Hz never reaches 1 kHz: the response is against the sweep's last tone, and says so
+    stage = OutputStage(r_ohm=3.0, l_h=15e-6, load_ohm=8.0, input_ohm=200e3)
+    raw, s = _zout_raw(stage, start=20.0, stop=500.0, spk="Simulated 8 Ω")
+    r = Z.analyse(raw, s)
+    f = np.array(r["graph"]["f"])
+    assert f[-1] < 1000.0 and r["speaker"]["refHz"] == pytest.approx(f[-1], abs=0.01)
+    zs, zo = SPK.simulated(f, 8.0), 3.0
+    div = 20 * np.log10(np.abs(zs / (zs + zo)))
+    true = div - div[-1]                                                  # against the 501 Hz tone
+    sp = r["channels"]["L"]["spk"]
+    assert sp["max"] == pytest.approx(true.max(), abs=0.05) and sp["min"] == pytest.approx(true.min(), abs=0.05)
+    assert any("doesn't reach 1 kHz" in c["text"] and "against its value at 501 Hz" in c["text"] for c in r["checks"])
+    rows = {row[0]: row[1:] for row in readings_rows("zout", r)}
+    assert "Into a simulated 8 Ω two-way, highest against 501 Hz" in rows
+    import matplotlib.pyplot as plt
+    from app import plots as P
+    fig, ax = plt.subplots()
+    P.draw(ax, "zout", r, s, view="spk")
+    assert ax.get_ylabel() == "dB against 501 Hz"
+    plt.close(fig)
+    # a sweep that holds 1 kHz is against 1 kHz, with no such check
+    stage.load_ohm = 8.0
+    raw, s = _zout_raw(stage, spk="Simulated 8 Ω")
+    r = Z.analyse(raw, s)
+    assert r["speaker"]["refHz"] == 1000.0 and not any("doesn't reach 1 kHz" in c["text"] for c in r["checks"])
+    assert "Into a simulated 8 Ω two-way, highest against 1 kHz" in {row[0] for row in readings_rows("zout", r)}
+
+
+def test_an_imported_curve_predicts_only_the_tones_it_covers():
+    stage = OutputStage(r_ohm=3.0, l_h=15e-6, load_ohm=8.0, input_ohm=200e3)
+    raw, s = _zout_raw(stage, pts="ISO3", spk="Imported")
+    s["speaker"] = None
+    whole = Z.analyse(raw, dict(s, zout=dict(s["zout"], spk="Simulated 8 Ω")))
+
+    def imported(lo, hi):
+        fx = np.geomspace(lo, hi, 200)
+        z = SPK.simulated(fx, 8.0)
+        pts = SPK.check_points([[float(a), float(abs(b)), float(np.degrees(np.angle(b)))] for a, b in zip(fx, z)])
+        return Z.analyse(raw, dict(s, speaker={"name": "My two-way", "points": pts}))
+    # the curve from 100 Hz: the bass peak at 50 Hz is not in it, and is not drawn from the 100 Hz value held
+    r = imported(100.0, 20000.0)
+    f = np.array(r["graph"]["f"])
+    out = (f < 100.0 / 1.05) | (f > 20000.0 * 1.05)
+    assert out.sum() >= 5
+    g = r["graph"]["L"]
+    assert all(g["spk"][i] is None and g["spkDivider"][i] is None and r["graph"]["spkZ"][i] is None for i in np.flatnonzero(out))
+    assert all(g["spk"][i] is not None for i in np.flatnonzero(~out))
+    import matplotlib.pyplot as plt
+    from app import plots as P
+    fig, ax = plt.subplots()
+    P.draw(ax, "zout", r, s, view="spk")                                   # the report's plot leaves the gaps, without failing
+    assert sum(int(np.isfinite(np.asarray(ln.get_ydata(), dtype=float)).sum()) for ln in ax.get_lines() if len(ln.get_ydata()) > 2) == 2 * int((~out).sum())
+    plt.close(fig)
+    sp = r["channels"]["L"]["spk"]
+    vals = np.array([v for v in g["spk"] if v is not None])
+    assert sp["max"] == pytest.approx(vals.max(), abs=1e-3) and sp["min"] == pytest.approx(vals.min(), abs=1e-3) and sp["maxAt"] >= 100.0 / 1.05
+    # within the range it covers the prediction is the whole loudspeaker's
+    gw = whole["graph"]["L"]["spk"]
+    assert max(abs(g["spk"][i] - gw[i]) for i in np.flatnonzero(~out)) < 0.02
+    assert any(c["level"] == "warn" and c["text"] == f"The imported curve covers 100 Hz to 20 kHz: {int(out.sum())} of {len(f)} tones lie outside it "
+               "and are left out of the prediction." for c in r["checks"])
+    assert r["speaker"]["covered"][0] >= 100.0 / 1.05 and r["speaker"]["refHz"] == 1000.0
+    # a curve over the whole sweep: no check, every tone predicted
+    r = imported(10.0, 40000.0)
+    assert not any("imported curve covers" in c["text"] for c in r["checks"]) and None not in r["graph"]["L"]["spk"]
+    # a curve that stops below 1 kHz: the reference is its top, named
+    r = imported(10.0, 500.0)
+    assert r["speaker"]["refHz"] <= 500.0 * 1.05 and any("imported curve doesn't reach 1 kHz" in c["text"] for c in r["checks"])
+    # a curve wholly outside the sweep: no prediction at all, and a check says why
+    r = imported(30000.0, 60000.0)
+    assert r["speaker"] is None and any("none of the sweep's tones lie inside it" in c["text"] for c in r["checks"])
