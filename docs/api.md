@@ -1999,7 +1999,8 @@ within 3 dB of its lowest, overloaded steps left out; with fewer than three such
 loudest step down 20 dB; with fewer again, the middle half of the sweep), `gainDeparture` (the largest departure from it: compression reads below 0; taken only over the steps whose tone
 stands clear of the noise in its own lobe, its gain read to 0.1 dB (95 %), about 42 dB over that noise; null where no
 step does), `departureAt` (the level where it is largest; null with it), `departureLeftOut` (how many steps it left out
-for the noise, a `warn` check saying so) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`
+for the noise, a `warn` check saying so), `departureSteps` (how many steps it was taken over: neither overloaded nor left out
+for the noise) and `gainFirst`; each step's `linDev` is its own departure, for the Linearity view. `noiseMod`
 (`tvl`; Fielder's noise modulation, as Cabot's Fundamentals of Modern Audio Measurement describes it): `{f (the
 third-octave centres, 20 Hz to 20 kHz), levels (each step's generator level, dBV), chanceDb, ranges (the input ranges
 the steps used: more than one moves the analyzer's own floor, about 6 dB a range, and a check says so), rangesChanged (true when they hold more than one: each channel's `worst.excessDb` is then null and `worst.judged` false, the spread kept as data), L|R: {bands (per step, the
