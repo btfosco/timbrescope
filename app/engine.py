@@ -2817,7 +2817,8 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     # with that SINAD would have, (SINAD - 1.76) / 6.02
                     "sinad": num(-rn.thdn_db, 3), "enob": num((-rn.thdn_db - 1.76) / 6.02, 3),
                     "leakageDbc": num(rn.leakage_dbc, 2),
-                    "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
+                    "leakageOver": bool(rn.leakage_over or r.harmonics_doubt),   # THD+N or SNR read nothing: the leakage stood over what it left
+                    "thdDoubt": bool(r.harmonics_doubt),            # THD (and so leakageOver) read nothing: a harmonic clear of the noise but not of the leakage model's error
                     "notchHz": num(rn.notch_hz, 3),                 # the half-width of the notch THD+N and SNR were read with
                     "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read
                     "spreadHz": num(r.spread_hz, 3),                # the tone wandered within the block over ±this (None: within the lobe)
@@ -2959,7 +2960,12 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
         # the check said THD+N read nothing, the right's having read nothing); and why: the leakage too far over what
         # it left, or a model that missed the bins it was fitted to. Only what puts the tone on a bin is named: the
         # Equiripple window, named too, read nothing below 32k points, or 37 dB wrong at 4096
-        what = {c: "THD+N and SNR" if chans[c]["thdn"] is None else "SNR" for c in over}
+        # (THD too where a harmonic stood clear of the noise but not of the model's error: thdDoubt)
+        what = {}
+        for c in over:
+            names = [k for k, gone in (("THD", chans[c].get("thdDoubt")), ("THD+N", chans[c]["thdn"] is None),
+                                       ("SNR", chans[c]["snr"] is None)) if gone] or ["SNR"]
+            what[c] = " and ".join(names) if len(names) < 3 else ", ".join(names[:-1]) + " and " + names[-1]
         side = {"L": "left", "R": "right"}
         if len(over) == 2 and what["L"] == what["R"]:
             subject = what["L"]
@@ -6296,6 +6302,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD and SNR read nothing (THD+N too where H2 overlaps the tone)
+                      "thdDoubt": bool(r.harmonics_doubt),             # THD read nothing: a harmonic clear of the noise but not of the leakage model's error
                       "thdFloor": num(r.thd_floor_db, 2), "thdBound": num(r.thd_bound_db, 2),
                       "h": [num(v, 2) for _, v in hs[:4]], "h6p": num(10 * math.log10(sum(high)), 2) if sum(high) > 0 else None,
                       "noise": num(noise, 2), "hAll": [[h, num(v, 2)] for h, v in hs], "volts": volts, "watts": watts,

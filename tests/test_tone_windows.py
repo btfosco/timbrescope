@@ -499,3 +499,56 @@ def test_the_notch_row_is_given_only_where_thd_n_or_snr_is():
     L = r["channels"]["L"]
     assert L["thdn"] is None and L["snr"] is None and L["notchHz"] > r["notchNominalHz"] * 1.001
     assert not [x for x in readings.readings_rows("thd", r, s["thd"]) if x[0] == "THD+N notch, either side"]
+
+
+def _synth(n, f, win, noise_db, seed):
+    """A tone between bins (1 V peak) with H2 -80 and H3 -90 dBc, white noise noise_db under it in 20 Hz to 20 kHz."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(n) / FS
+    x = (np.sin(2 * np.pi * f * t + rng.uniform(0, 6.28)) + 1e-4 * np.sin(2 * np.pi * 2 * f * t + 1)
+         + 10 ** -4.5 * np.sin(2 * np.pi * 3 * f * t + 2))
+    x = x + rng.normal(0, 10 ** (noise_db / 20) / math.sqrt(2) / math.sqrt(19980.0 / (FS / 2)), n)
+    return M.analyse_tone(x, FS, f, 20.0, 20000.0, win, "none", 10)
+
+
+THD_TRUE = 10 * math.log10(1e-8 + 1e-9)                     # H2 -80 and H3 -90 dBc: -79.6 dB
+
+
+@pytest.mark.parametrize("n,f,noise_db,seed", [(16384, 27.7, -120.0, 16661), (16384, 27.7, -100.0, 16661),
+                                               (16384, 27.7, -120.0, 1), (16384, 27.7, -90.0, 2)])
+def test_a_harmonic_beside_hanns_skirt_counts_in_thd(n, f, noise_db, seed):
+    """tones-r3-1: a harmonic had to stand clear of the gate times the noise and the leakage model's error together, as
+    if that error were noise. Beside a 27.7 Hz tone's skirt through Hann (-58 dBc in H2's lobe at 16384 points) H2 at
+    -80 dBc never did, and THD read -90 dB, H3 alone, for a true -79.6. The error is now taken off the harmonic before
+    the gate: H2 counts, or THD reads nothing."""
+    r = _synth(n, f, "hann", noise_db, seed)
+    assert math.isfinite(r.thd_db) and r.thd_db == pytest.approx(THD_TRUE, abs=3.0), r.thd_db
+    assert not math.isfinite(r.snr_db) or abs(r.snr_db + noise_db) < 3.0, r.snr_db
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3, 4])
+def test_a_leakage_model_nothing_checks_gives_no_thd_or_thdn_of_its_own_error(seed):
+    """tones-r3-1: a 41.1 Hz tone at 8192 points, 7.0 bins up and almost on a bin, through Hann: no bin checks its
+    leakage model, which left six times what it modelled in H2's lobe. Taken as out by the whole of it, H2 (-80 dBc)
+    either dropped out of THD (THD -89.5 dB, H3 alone) or counted at -66 dBc, and THD+N read 14 dB high. With nothing to
+    check it by, the model is now taken as out by ten times it: a harmonic clear of the noise but not of that leaves THD
+    and SNR reading nothing (harmonics_doubt), and THD+N reads nothing rather than the model's error."""
+    r = _synth(8192, 41.1, "hann", -120.0, seed)
+    assert not math.isfinite(r.thd_db) or r.thd_db == pytest.approx(THD_TRUE, abs=1.5), r.thd_db
+    assert not math.isfinite(r.thdn_db) or r.thdn_db == pytest.approx(THD_TRUE, abs=1.5), r.thdn_db
+    assert not math.isfinite(r.snr_db) or abs(r.snr_db - 120.0) < 3.0, r.snr_db
+    if not math.isfinite(r.thd_db):
+        assert r.leakage_over and (r.harmonics_doubt or r.harmonics_unread)
+
+
+def test_a_doubtful_harmonic_names_thd_in_the_leakage_check_and_the_tile_says_why():
+    """The engine's side of harmonics_doubt: THD null with thdDoubt and leakageOver, and the check names THD."""
+    raw = _outside_raw(8192, 41.1, 1 / math.sqrt(2), harmonics=[(2, -80.0), (3, -90.0)], floor_dbv=-123.0, seed=1)
+    s = cfg(thd={"wave": "Off: listen only", "fft": 8192, "fund": "Strongest peak", "fit": "Window", "xtalk": "Off", "win": "Hann"})
+    r = E.analyse_thd(raw, s)
+    L = r["channels"]["L"]
+    assert L["thdDoubt"] and L["thd"] is None and L["snr"] is None and L["leakageOver"]
+    text = [c["text"] for c in r["checks"] if c["text"].startswith("The tone's leakage through Hann")]
+    assert len(text) == 1 and "so THD, THD+N and SNR read nothing" in text[0]
+    row = [x for x in readings.readings_rows("thd", r, s["thd"]) if x[0] == "THD"]
+    assert row and row[0][1] == "—"
