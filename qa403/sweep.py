@@ -428,8 +428,9 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     any input whose tone stands clear past stop_level_dbv at the gain it just read, no step starts past it at the highest
     gain any input has read so far in the sweep (gain_guess_db among them), and a reading past it at the gains it read
     (one whose gain rose past that,
-    its held input's tone heard or not) is brought down to it before anything else (`why` "limit"); `ceilingTries` counts
-    the readings played at the ceiling, a later one that came back too. A move up, a first step's start above its sighting and a step's
+    its held input's tone heard or not) is brought down to it before anything else (`why` "limit"), by the output's fall
+    per dB the step has read where it falls less than the generator (a compressor); `ceilingTries` counts the readings
+    played at the ceiling, a later one that came back too. A move up, a first step's start above its sighting and a step's
     start above where the step before ended take the generator by half the room left under stop_level_dbv at most (less
     where the step has read the gain rising with the level: an expander, a gate opening), read again before the next;
     those moves, up to REGULATE_APPROACH_MAX a take, aren't counted against the tries (`tries` counts every reading).
@@ -611,8 +612,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         # a reading already past that (the step's first, where a gain rose since the step before; one at
                         # the ceiling; one within the tolerance; one whose held input heard no tone, from the inputs
                         # that did: lowering the generator is always safe) is brought down to it before anything else:
-                        # past the tries too while it is over the stop level itself
-                        new, limited = top, True
+                        # past the tries too while it is over the stop level itself; by the output's fall per dB seen at
+                        # this step, where it fell less than the generator (a compressor, its gain higher lower down), and,
+                        # from past the stop level itself, by REGULATE_RATE_MIN_DB at least, so the next reading shows it
+                        cut = (lvl - top) / dn
+                        new, limited = lvl - (max(cut, REGULATE_RATE_MIN_DB) if lvl > top + REGULATE_LIMIT_MARGIN_DB else cut), True
                     else:
                         if abs(err) <= regulate["tol"]:
                             reg["held"] = True

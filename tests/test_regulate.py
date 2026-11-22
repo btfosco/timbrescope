@@ -511,6 +511,17 @@ def test_a_linear_device_and_a_compressor_are_held_as_before(kw):
         assert all(abs(st["L"]["fundamental"] - 20 * math.log10(out_v)) <= 0.1 for st in r["steps"])
 
 
+def test_a_reading_past_the_rating_on_a_compressor_is_brought_under_it_by_the_fall_seen():
+    # a gate that jumps 8 dB open between two blocks can't be foreseen; brought down by the gain read past the rating, a
+    # compressor near its clip level (its gain higher lower down) stayed past it for six more blocks; by the output's fall
+    # per dB the step has read, one more at most
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=2.4, dut_knee=0.6)
+    fake.top_db, fake.shut_db, fake.thr = 8.0, 8.0, -16.0
+    r, log = level_run(fake, 1.9)
+    assert 1 <= len([v for v in log if v > LIMIT_V]) <= 2
+    assert "that wasn't kept put about" in r["stopped"]
+
+
 def test_the_step_after_one_held_short_starts_up_by_half_the_room_at_most(monkeypatch):
     # an expander (the bass 0.5 dB lower a dB under -17 dBV a leg): with no move up past a take's first reading, 18 Hz is
     # held 5.6 dB short, under where the expander opens, and 41 Hz used to start that whole shortfall up in one move, at
