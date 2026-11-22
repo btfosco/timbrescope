@@ -397,6 +397,40 @@ def test_a_noise_that_did_not_come_back_is_said():
     assert all(r["channels"][c]["repeats"] > 99 for c in "LR") and not [c for c in r["checks"] if c["level"] == "warn"]
 
 
+class _OpenWithHum(dict):
+    """IN R has no lead (the fake drives nothing into it) but picks up the fake's hum, as an open input does."""
+    def get(self, k, d=None):
+        if k == "IN R":
+            import inspect
+            return None if inspect.stack()[1].function == "driven" else "OUT R"
+        return super().get(k, d)
+
+
+def test_an_open_inputs_hum_isnt_counted_as_noise_that_came_back():
+    """api-f06-b18-1: white noise at -20 dBV into IN L, IN R open but picking up 1 mV of hum: with a 32k FFT a block
+    holds 40.96 cycles of 60 Hz, so the hum repeated from block to block and IN R read 'repeats 96.86', no warning.
+    The steady lines are taken out of what repeats: the share is of the noise played, so the warning is given."""
+    for hz in (60.0, 50.0):
+        for n in (8192, 32768):
+            qa = QA403(FakeAnalyzer(wiring=_OpenWithHum({"IN L": "OUT L±"}), hum=[(hz, 1e-3)]), relock_s=0)
+            qa.connect()
+            qa.arm(ST.CEILING_DBV, output="balanced")
+            _, r, _ = play(qa, signal="White noise", level=-20.0, fft=n)
+            L, R = r["channels"]["L"], r["channels"]["R"]
+            assert L["repeats"] > 99 and R["repeats"] < 5, (hz, n, L["repeats"], R["repeats"])
+            assert any(c["level"] == "warn" and c["text"].startswith("IN R: little of the noise played came back") for c in r["checks"]), (hz, n)
+    # a steady line of the input's own beside the noise played: in the power, not in what repeats
+    rng = np.random.default_rng(1)
+    loop = rng.standard_normal(32768)
+    t = np.arange(2 * 32768) / 48000
+    hum = 3.0 * np.sqrt(2) * np.sin(2 * np.pi * 60 * t)                   # 9 times the noise's power
+    a, b = loop + hum[:32768] + 0.01 * rng.standard_normal(32768), loop + hum[32768:] + 0.01 * rng.standard_normal(32768)
+    x, p = G.repeat_terms(a - a.mean(), b - b.mean())
+    assert x / p == pytest.approx(0.1, abs=0.01)
+    x, p = G.repeat_terms(hum[:32768], hum[32768:])                       # the hum alone repeats 97 % sample by sample
+    assert x / p < 0.001
+
+
 def test_a_burst_or_a_wide_fm_isnt_said_to_wander_or_to_want_a_smaller_fft():
     """A burst's on and off, and an FM's swing, spread the spectrum as a tone that wanders does: beside 'not one steady
     tone ... left blank' the result said 'The tone wanders within the block (wow, drift or modulation) ... A smaller

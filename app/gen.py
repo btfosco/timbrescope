@@ -106,6 +106,40 @@ def build(g: dict, fs: int, n: int, chans: str) -> Tuple[np.ndarray, np.ndarray,
     return left, right, hz, text
 
 
+LINE_OVER = 100.0              # a bin over this many times the median of the bins around it: a steady line, not the noise
+LINE_NEAR = (4, 16)            # the bins around a bin it is read against: 4 to 16 away (a Hann line's lobe is 2 each side)
+
+
+def repeat_terms(a: np.ndarray, b: np.ndarray) -> Tuple[float, float]:
+    """What two blocks (b already rolled to line up with a's loop) hold alike, and their power: (2 a·b, a·a + b·b), read
+    in the frequency domain through Hann with every steady line taken out of the first. A hum (or any steady tone of the
+    input's own) repeats almost exactly whenever a block holds close to a whole number of its cycles (60 Hz is 40.96
+    cycles of 32768 frames at 48 kHz): counted, it read an open input's hum as 97 % of the noise come back. A line stands
+    far over the bins around it and the noise played doesn't (a bin of a noise is 100 times the median of its neighbours
+    about once in e^69), so the lines and their lobes go from what repeats and stay in the power: the share is of the
+    noise played."""
+    n = len(a)
+    win = np.hanning(n + 1)[:n]                          # periodic: a loop of n frames lines up in both blocks alike
+    A, B = np.fft.rfft(a * win), np.fft.rfft(b * win)
+    w = np.full(len(A), 2.0)                             # each bin's weight in the sum over the whole spectrum
+    w[0] = 1.0
+    if n % 2 == 0:
+        w[-1] = 1.0
+    p = np.abs(A) ** 2 + np.abs(B) ** 2
+    lo, hi = LINE_NEAR
+    if len(p) > 2 * hi + 1:
+        padded = np.pad(p, hi, mode="reflect")
+        near = np.lib.stride_tricks.sliding_window_view(padded, 2 * hi + 1)
+        ref = np.median(np.concatenate([near[:, :hi - lo + 1], near[:, hi + lo:]], axis=1), axis=1)
+        line = p > LINE_OVER * ref
+        # the line's lobe and the leakage beside it go too
+        keep = ~np.convolve(line.astype(float), np.ones(2 * lo + 1), mode="same").astype(bool)
+    else:
+        keep = np.ones(len(p), bool)
+    x = 2.0 * float(np.sum((w * (A * np.conj(B)).real)[keep]))
+    return x, float(np.sum(w * p))
+
+
 def acquire(ctx: E.Ctx) -> E.Raw:
     s, qa = ctx.settings, ctx.qa
     g, w = s["gen"], wiring(s["path"])
@@ -158,8 +192,9 @@ def acquire(ctx: E.Ctx) -> E.Raw:
                     for c, a, b in (("L", prev.left, blk.left), ("R", prev.right, blk.right)):
                         a = np.asarray(a, float) - float(np.mean(a))
                         b = np.roll(np.asarray(b, float) - float(np.mean(b)), d)
-                        rep[c][0] += 2.0 * float(np.dot(a, b))
-                        rep[c][1] += float(np.dot(a, a) + np.dot(b, b))
+                        x, p = repeat_terms(a, b)
+                        rep[c][0] += x
+                        rep[c][1] += p
                 prev = blk
             over = over or bool(blk.overloaded)
             rms = float(np.sqrt(np.mean((blk.left - blk.left.mean()) ** 2)))
