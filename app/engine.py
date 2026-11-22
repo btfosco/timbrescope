@@ -3325,21 +3325,24 @@ RING_OUT_BINS = 24                 # the noise beside a line: from just past its
 
 
 def _mains_mask(sp: M.Spectrum, mains: float, half: float, f0: Optional[float] = None) -> np.ndarray:
-    """The bins within `half` of any multiple of the mains (and of a tone f0 and its harmonics): not noise."""
+    """The bins within `half` of any multiple of the mains (and within a lobe and a lobe beyond of a tone f0 and its
+    harmonics, at least `half`): not noise. (Out to _tone_reach, a 100 Hz and a 150 Hz tone left too few bins beside
+    the 120 Hz line through Blackman-Harris at 32768 points to read it, and its hum was counted as noise.)"""
     mask = np.zeros(len(sp.f), dtype=bool)
     if mains:
         k = np.round(sp.f / mains)
         mask |= (k >= 1) & (np.abs(sp.f - k * mains) <= half)
     if f0:
         k = np.round(sp.f / f0)
-        mask |= (k >= 1) & (np.abs(sp.f - k * f0) <= _tone_reach(sp, half))
+        mask |= (k >= 1) & (np.abs(sp.f - k * f0) <= max(half, (2 * M._LOBE.get(sp.window, 2) + 1) * sp.bin_hz))
     return mask
 
 
 def _tone_reach(sp: M.Spectrum, half: float) -> float:
     """How far from a tone (or a harmonic) a mains multiple is left out, Hz: its search (`half`) and the lobe summed round
     the bin found there (a lobe either side) must not reach the tone's own main lobe (a lobe and a bin beyond). At 2 x
-    half, Flat top at 32768 points found "mains x 17" at 1020 Hz on a clean 1 kHz tone: the tone's lobe edge."""
+    half, Flat top at 32768 points found "mains x 17" at 1020 Hz on a clean 1 kHz tone: the tone's lobe edge. hum_split
+    searches a multiple this near only where its lobe is clear of the tone's, and reads it only where it peaks there."""
     lobe = M._LOBE.get(sp.window, 2)
     return half + (2 * lobe + 1) * sp.bin_hz
 
@@ -3358,27 +3361,43 @@ def _hum_coarse(sp: M.Spectrum, mains: float, lobe: int, half: float) -> bool:
     return bool(mains) and half + 2 * lobe * sp.bin_hz >= mains
 
 
-def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float) -> Optional[dict]:
+def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float,
+             clear: Optional[Tuple[int, int]] = None) -> Optional[dict]:
     """A line expected at f: {p: its lobe power less the noise expected there (V^2), noise: that noise, ratio: lobe
     power over noise, dbv: the line's level from its lobe, k: the bin}, from the bin nearest its peak within `half`,
     the noise from the ring beside it (RING_OUT_BINS wide at least 30 Hz, every other multiple's lobe left out).
-    None where the ring is too thin to read (bins too coarse)."""
+    None where the ring is too thin to read (bins too coarse). `clear` (bin, bins): only bins more than that many from
+    that bin (a tone's) are searched, and "peak" says whether the bin found is a peak rather than a slope rising to
+    the tone (its skirt)."""
     near = np.flatnonzero(np.abs(sp.f - f) <= half)
+    if clear is not None:
+        near = near[np.abs(near - clear[0]) > clear[1]]
     if not len(near):
         return None
     k = int(near[np.argmax(sp.amp[near])])
+    peak = 0 < k < len(sp.amp) - 1 and sp.amp[k] >= sp.amp[k - 1] and sp.amp[k] >= sp.amp[k + 1]
     out = max(30.0, (lobe + RING_OUT_BINS) * sp.bin_hz)
     d = np.abs(sp.f - sp.f[k])
     ring = (d <= out) & (d > (lobe + 1.5) * sp.bin_hz) & ~mask
     if ring.sum() < 4:
         return None
-    floor_bin = float(np.median(sp.pwr[ring])) / M._median_factor(sp.averages)      # the mean noise power per bin
     a, b = max(k - lobe, 1), k + lobe + 1
+    skirt = np.zeros(len(sp.pwr))
+    if clear is not None:
+        # the tone's own skirt (the window's spectrum at the tone's offset between the bins, scaled to its peak), taken
+        # off the ring and the lobe: beside a 49.3 Hz tone through Hann at 32768 points it read the 60 Hz line 3 dB high
+        kt = clear[0]
+        u = M.tone_offset(sp.amp, kt, sp.window)
+        top = float(sp.pwr[kt]) / max(float(M.leakage(sp.window, u)) ** 2, 1e-12)
+        near_t = np.flatnonzero(np.abs(np.arange(len(sp.pwr)) - kt) > clear[1])
+        near_t = near_t[(np.abs(sp.f[near_t] - sp.f[k]) <= out)]
+        skirt[near_t] = top * M.leakage(sp.window, near_t - (kt + u)) ** 2
+    floor_bin = float(np.median(np.maximum(sp.pwr[ring] - skirt[ring], 0.0))) / M._median_factor(sp.averages)   # the mean noise power per bin
     raw = float(sp.pwr[a:b].sum())
-    noise = (b - a) * floor_bin
+    noise = (b - a) * floor_bin + float(skirt[a:b].sum())
     p = max(raw - noise, 0.0)
     return {"p": p, "noise": noise, "ratio": raw / noise if noise > 0 else float("inf"), "dbv": M.dbv(math.sqrt(p)) if p > 0 else None,
-            "k": k, "lobe": (a, b), "ring": int(ring.sum())}
+            "k": k, "lobe": (a, b), "ring": int(ring.sum()), "peak": bool(peak)}
 
 
 MAINS_SEARCH_HZ = 1.5              # the mains line is looked for this far either side of the project's nominal (n times as far at the n-th multiple)
@@ -3569,19 +3588,34 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
     while n * mains <= min(hi, HUM_TOP_HZ, sp.f[-1] - 40.0):
         f = n * mains
         n += 1
-        if f < lo or (f0 and abs(f / f0 - round(f / f0)) * f0 <= _tone_reach(sp, half) and round(f / f0) >= 1):
+        if f < lo:
             continue
-        multiples.append((n - 1, f))
+        clear = None
+        if f0 and round(f / f0) >= 1 and abs(f / f0 - round(f / f0)) * f0 <= _tone_reach(sp, half):
+            # a multiple beside the tone or a harmonic: searched only where its lobe stays clear of the tone's lobe
+            # and a bin beyond it, and read only where it peaks there. (Skipping every multiple within this reach
+            # lost the 60 Hz line beside a 50 Hz tone through Hann at 32768 points, 6.8 bins clear of its 2-bin lobe,
+            # and its power read as noise.) One whose own lobe is on the tone's is left out.
+            fh = round(f / f0) * f0
+            if abs(f - fh) <= (2 * lobe + 1.5) * sp.bin_hz:
+                continue
+            k0 = int(round(fh / sp.bin_hz))
+            if not 1 <= k0 < len(sp.amp) - 1:
+                continue
+            clear = (k0 - 1 + int(np.argmax(sp.amp[k0 - 1:k0 + 2])), 2 * lobe + 1)
+        multiples.append((n - 1, f, clear))
     # a line counts where its lobe power clears the noise estimated beside it by the quantile for the averages, the
     # window and the ring's own scatter, HUM_FALSE spread over every multiple tested (at 10 dB over the ring's median,
     # with no allowance for 50-60 tries, pure hiss got a hum diagnosis about half the time)
     unread = 0
-    for m, f in multiples:
-        ln = _line_at(sp, f, lobe, mask, half)
+    for m, f, clear in multiples:
+        ln = _line_at(sp, f, lobe, mask, half, clear)
         if ln is None:
             unread += 1
             continue
         out["tested"] += 1
+        if clear is not None and not ln["peak"]:
+            continue                                     # the tone's skirt sloping into the search, not a line
         # the gate for this line's own ring (its width sets the floor estimate's scatter), HUM_FALSE spread over the
         # multiples tested
         gate = M.harmonic_gate(sp.averages, lobe, max(HUM_POSITIONS, len(multiples)) * _searched(sp, half), HUM_FALSE / M.TAIL_ALLOWANCE, sp.window, ln["ring"])
@@ -3861,14 +3895,18 @@ DENSITY_AT = (100.0, 1000.0, 10000.0)
 DENSITY_CLEAN_BINS = 6             # a density point needs this many bins of plain noise in its third octave
 
 
+FLOOR_SLOPE_SPAN = 4.0             # the floor's slope below the first block read is taken over the blocks up to this many times its frequency
 FLOOR_BLOCK = 64                   # the noise floor under the lines: the median of each block of this many bins, lines left out
 SKIRT_OVER = 0.1                   # a line's skirt is masked out to where it falls under this share of the floor there
 
 
-def _block_floor(sp: M.Spectrum, mask: np.ndarray) -> Optional[np.ndarray]:
+def _block_floor(sp: M.Spectrum, mask: np.ndarray, sloped: bool = False) -> Optional[np.ndarray]:
     """The mean noise power per bin under every bin: each FLOOR_BLOCK-bin block's median over the bins `mask` leaves
     (over the median factor for the averages), between blocks' centres interpolated; a block with under a quarter of its
-    bins left is read from its neighbours. None where no block is left to read."""
+    bins left is read from its neighbours. None where no block is left to read. `sloped`: interpolated on logarithmic
+    scales, and below the first block read carried down the floor's slope there (a pink floor's rise toward the bass is
+    a straight line so; read flat, a pink hiss under a strong hum's skirts, all of 20 to 520 Hz through Kaiser 7, read
+    2 dB low)."""
     n = len(sp.pwr)
     B = FLOOR_BLOCK
     nb = -(-n // B)
@@ -3880,17 +3918,36 @@ def _block_floor(sp: M.Spectrum, mask: np.ndarray) -> Optional[np.ndarray]:
         return None
     med = np.array([np.nanmedian(row) for row in p[good]])
     centres = (np.flatnonzero(good) * B + (B - 1) / 2.0)
-    return np.interp(np.arange(n), centres, med) / M._median_factor(sp.averages)
+    if not sloped or not np.all(med > 0):
+        return np.interp(np.arange(n), centres, med) / M._median_factor(sp.averages)
+    x, y = np.log(centres), np.log(med)
+    xi = np.log(np.maximum(np.arange(n), 0.5))
+    out = np.interp(xi, x, y)
+    near = x <= x[0] + math.log(FLOOR_SLOPE_SPAN)
+    if near.sum() >= 4:
+        # the line through the blocks read nearest the bottom, carried down from where it is: its slope where it stands
+        # clear of the blocks' scatter (three standard errors), from flat to 1/f^2 (never rising: a floor that falls
+        # toward the bass is carried flat, which reads it high, not low); else flat at their mean. (From the first block
+        # alone, one spectrum's median scatters by a sixth, and the hiss with it where the skirts cover most of the band.)
+        (b, a), cov = np.polyfit(x[near], y[near], 1, cov=True)
+        if abs(b) > 3.0 * math.sqrt(max(float(cov[0, 0]), 0.0)):
+            slope = float(np.clip(b, -2.0, 0.0))
+            y0 = float(np.mean(y[near]) + slope * (x[0] - np.mean(x[near])))
+        else:
+            slope, y0 = 0.0, float(np.mean(y[near]))
+        below = xi < x[0]
+        out[below] = y0 + slope * (xi[below] - x[0])
+    return np.exp(out) / M._median_factor(sp.averages)
 
 
-def _line_skirts(sp: M.Spectrum, mains: float, f0: Optional[float] = None, top_hz: float = 3000.0) -> np.ndarray:
+def _line_skirts(sp: M.Spectrum, mains: float, f0: Optional[float] = None, top_hz: float = 3000.0, skirts: Optional[list] = None) -> np.ndarray:
     """The bins a line's leakage reaches: every mains multiple (to top_hz) and harmonic of f0, its lobe, and every bin
     where the lines' modelled skirts together (each the window's own spectrum at the line's offset between the bins,
     scaled to its peak, its image at the negative frequency with it) stand over SKIRT_OVER of the noise floor there,
     however far that is. The floor is read from the blocks' medians with the lines (and then their skirts) left out, so
     a skirt that fills the bins beside its line is judged against the noise past it, not against itself (a ring 8 to 48
     bins out was skirt, and a 32-bin cap left a tone between bins lifting the 1 kHz density to 580 nV/rtHz for 10.3).
-    For reading noise between lines."""
+    For reading noise between lines. `skirts`: a list the modelled skirts (V^2 per bin) are appended to."""
     lobe = M._LOBE.get(sp.window, 2)
     n = len(sp.pwr)
     lines = []
@@ -3915,6 +3972,7 @@ def _line_skirts(sp: M.Spectrum, mains: float, f0: Optional[float] = None, top_h
     # the skirts of the lines that stand over the floor (a line under it has none worth a bin)
     skirt = np.zeros(n)
     idx = np.arange(n)
+    nfft = 2 * (n - 1)
     for k in peaks:
         if float(sp.pwr[k]) <= 10.0 * float(floor[k]):
             continue
@@ -3922,7 +3980,10 @@ def _line_skirts(sp: M.Spectrum, mains: float, f0: Optional[float] = None, top_h
         peak = float(sp.pwr[k]) / max(float(M.leakage(sp.window, frac)) ** 2, 1e-12)      # the line's power on a bin
 
         def leak(d):
-            return np.maximum(M.leakage(sp.window, d - frac), M.leakage(sp.window, d + frac))
+            # the large-N leakage, raised by the finite FFT's (pi d / N) / sin(pi d / N): far out (10000 bins of 32768)
+            # a Kaiser or Rectangle skirt is 1.4 times the large-N one in power, and what was left of it read as hiss
+            x = np.minimum(np.pi * d / nfft, 0.5 * np.pi)
+            return np.maximum(M.leakage(sp.window, d - frac), M.leakage(sp.window, d + frac)) * np.where(x > 0, x / np.sin(np.maximum(x, 1e-12)), 1.0)
 
         # the line and its image both leak (far from a low line, through Rectangle, the two together are four times
         # the line's own skirt): bin i is |i - k| from the line and i + k from its image
@@ -3936,10 +3997,12 @@ def _line_skirts(sp: M.Spectrum, mains: float, f0: Optional[float] = None, top_h
         floor = _block_floor(sp, mask)
         if floor is None:
             return np.ones(n, dtype=bool)
+    if skirts is not None:
+        skirts.append(skirt)
     return mask
 
 
-HISS_MASKED_MAX = 0.5               # the hiss is read where no more than this share of the band's bins lies under a line's skirt
+HISS_MASKED_MAX = 0.5               # the hiss is read where no more than this share of the band's bins lies under a line's skirt (nor of the hiss is the floor put there)
 
 
 def hiss_between(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str) -> Tuple[Optional[float], bool]:
@@ -3947,20 +4010,30 @@ def hiss_between(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str) ->
     floor, _line_skirts) taken out and the noise floor under them (the blocks' medians around) put in their place. Taken
     as the band less the hum it left each line's skirt past its lobe in the hiss (6 to 26 dB high through Hann with a
     strong hum, 31 through Rectangle). (power V^2 or None, covered): None and True where the skirts cover over
-    HISS_MASKED_MAX of the band, so there is too little floor left to read it."""
+    HISS_MASKED_MAX of the band, or the floor put under them would be over that share of the hiss, so there is too
+    little floor left to read it."""
     g = M.weighting_gain(wt, sp.f)
     band = (sp.f >= lo) & (sp.f <= hi)
     if not band.any():
         return None, False
-    mask = _line_skirts(sp, mains, None, HUM_TOP_HZ) if mains else np.zeros(len(sp.f), dtype=bool)
+    skirts: list = []
+    mask = _line_skirts(sp, mains, None, HUM_TOP_HZ, skirts) if mains else np.zeros(len(sp.f), dtype=bool)
     under = band & mask
     if under.sum() > HISS_MASKED_MAX * band.sum():
         return None, True
-    floor = _block_floor(sp, mask)
+    # the skirts left in the clear bins (each under SKIRT_OVER of the floor, but over thousands of bins through Kaiser 7
+    # a strong hum's added 0.7 dB, and lifted the floor put under the lines) are taken off as modelled
+    left = skirts[0] if skirts else np.zeros(len(sp.pwr))
+    floor = _block_floor(M.Spectrum(sp.f, sp.amp, np.maximum(sp.pwr - left, 0.0), sp.fs, sp.window, sp.averages), mask, sloped=True)
     if floor is None:
         return None, True
     clear = band & ~mask
-    return float((sp.pwr * g)[clear].sum() + (floor * g)[under].sum()), False
+    noise = float((sp.pwr * g)[clear].sum())
+    noise = max(noise - float((left * g)[clear].sum()), 0.5 * noise)
+    put = float((floor * g)[under].sum())
+    if put > HISS_MASKED_MAX * (noise + put):
+        return None, True           # most of the hiss would be the floor put under the skirts, not read (a pink hiss's bass)
+    return noise + put, False
 
 
 def noise_density(sp: M.Spectrum, ext_gain_db: float = 0.0, mains: Optional[float] = None, f0: Optional[float] = None,

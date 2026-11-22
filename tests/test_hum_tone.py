@@ -122,8 +122,8 @@ def test_hum_read_on_a_multiple_leaves_its_harmonic_out_and_each_step_is_named()
 def test_a_clean_tone_through_flat_top_reads_no_hum_at_its_side():
     """tones2-11: Flat top at 16384 or 32768 points, 60 Hz mains, a clean bin-centred 1 kHz tone: 'mains x 17' (1020 Hz)
     or 'x 16' (960 Hz) was found in one run in four or five, the tone's own lobe edge, and THD+N was 'nearly all hum (a
-    buzz)'. A multiple whose search and lobe can reach the tone's lobe is left out: no line beside the tone, no hum share
-    worth a word, in any seed."""
+    buzz)'. A multiple beside the tone is searched only where its lobe stays clear of the tone's, and read only where it
+    peaks there: no line beside the tone, no hum share worth a word, in any seed."""
     import math
     import numpy as np
     from qa403 import signals
@@ -148,3 +148,48 @@ def test_a_clean_tone_through_flat_top_reads_no_hum_at_its_side():
                 # tiny; nothing beside the tone, and never a share worth a word
                 assert (md["share"]["hum"] or 0) <= 0.005, (fft, seed, c, md["humLines"])
                 assert not [l for l in md["humLines"] if abs(l["hz"] - f0 * round(l["hz"] / f0)) < 100.0], (fft, seed, c, md["humLines"])
+
+
+def test_hum_lines_clear_of_a_low_tone_are_read_as_hum():
+    """tones-03-b14-1: a 50 Hz tone through Hann at 32768 points, hum at 60, 120 and 180 Hz at -60, -66 and -70 dBV, the
+    noise 58 dB under it. The 60 Hz line stands 6.8 bins from the tone, clear of Hann's 2-bin lobe, but every multiple
+    within the search and two lobes of the tone was left out and its power read as noise ('70 % noise', 'twice the
+    mains'). Likewise 120 and 180 Hz beside a 100 or 200 Hz tone at 16384 points, and 120 Hz beside 100 and 150 Hz
+    through Blackman-Harris (the tone's mask left too few bins to read it). A line on the tone's own lobe is still left
+    out, and an off-bin tone's skirt is never read as hum."""
+    import math
+    import numpy as np
+    from qa403 import signals
+    fs = 48000
+
+    def made(f0, fft, win, hum, seed=3):
+        t = np.arange(fft) / fs
+        rng = np.random.default_rng(seed)
+        arr = {}
+        for c in "LR":
+            x = 0.5 * math.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3) + rng.normal(0.0, 10 ** (-116.7 / 20) * math.sqrt(24000 / 19980.0), fft)
+            for f, dbv in hum:
+                x = x + 10 ** (dbv / 20) * math.sqrt(2) * np.sin(2 * np.pi * f * t + 0.9)
+            arr[c] = x.reshape(1, fft).astype(np.float32)
+        meta = {"tone": True, "f": f0, "dbv": 20 * math.log10(0.5), "channels": "LR", "fft": fft, "avg": 1, "out_wiring": "balanced",
+                "in_wiring": "balanced", "exact": False, "drive": None, "load_ohms": 0.0, "ext_db": [0.0, 0.0], "input_range": 6,
+                "output_range": 8, "overloaded": False, "block_starts": [0]}
+        s = ST.validate_patch(ST.validate_patch(ST.defaults(), {"thd": {"fft": fft, "win": win, "xtalk": "Off", "freq": f0}}), {"noise": {"mains": 60}})
+        return E.analyse_thd(E.Raw("thd", fs, arr, meta), s)["channels"]["L"]["made"]
+
+    hum = [(59.97, -60.0), (119.94, -66.0), (179.91, -70.0)]
+    for f0, fft, win in ((50.0, 32768, "Hann"), (100.0, 16384, "Hann"), (200.0, 16384, "Hann"), (100.0, 32768, "Flat top"),
+                         (100.0, 32768, "Blackman-Harris"), (200.0, 32768, "Flat top")):
+        md = made(signals.bin_centred(f0, fs, fft), fft, win, hum)
+        assert md["share"]["hum"] >= 0.99, (f0, fft, win, md["share"], md["humLines"])
+        assert [(l["n"], round(l["dbv"], 1)) for l in md["humLines"]] == [(1, -60.0), (2, -66.0), (3, -70.0)], (f0, fft, win, md["humLines"])
+        assert md["humKind"]["name"] == "the mains frequency itself"
+    # 60 Hz on a 50 Hz tone's lobe through Blackman-Harris (4-bin lobe, 6.8 bins apart): left out, the others read
+    md = made(signals.bin_centred(50.0, fs, 32768), 32768, "Blackman-Harris", hum)
+    assert [l["n"] for l in md["humLines"]] == [2, 3], md["humLines"]
+    # tones between the bins, no hum: their skirts are not read as hum lines beside them
+    for f0 in (49.3, 50.7, 101.1, 203.7):
+        for win in ("Hann", "Flat top", "Blackman-Harris"):
+            for fft in (16384, 32768):
+                md = made(f0, fft, win, [], seed=5)
+                assert md is None or not md["humLines"], (f0, win, fft, md["humLines"])
