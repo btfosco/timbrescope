@@ -443,9 +443,31 @@ def test_the_harmonic_gate_shares_one_measurement_in_1000_over_every_harmonic_po
     lobe = M._LOBE["hann"]
     nu = M.lobe_dof("hann", 2 * lobe + 1, 1)
     s = M.noise_rel_sd("hann", 32, 1)
-    want = M.ratio_gate(round(M.FAMILY_FALSE / (1 * 19 * 2), 12), round(nu, 6), round(s, 6))
+    lognormal = M.ratio_gate(round(M.FAMILY_FALSE / (1 * 19 * 2), 12), round(nu, 6), round(s, 6))
+    one_sided = sum(M.bin_correlation("hann", d) ** 2 for d in range(9))           # one spectrum: the median's own model
+    want = max(lognormal, M.median_gate(round(M.FAMILY_FALSE / (1 * 19 * 2), 12), round(nu, 6), round(32 / one_sided, 4)))
     assert M.harmonic_gate(1, lobe, 1 * 19 * 2, false=M.FAMILY_FALSE) == pytest.approx(want)
-    assert M.ratio_tail(want, nu, s) == pytest.approx(M.FAMILY_FALSE / 38, rel=1e-3)
+    assert M.ratio_tail(lognormal, nu, s) == pytest.approx(M.FAMILY_FALSE / 38, rel=1e-3)
+
+
+def test_the_one_spectrum_harmonic_gate_holds_its_rate_on_a_median_of_few_bins():
+    """integ-b5-2: on one spectrum the floor is the median of exponential bins, whose low tail ratio_gate's lognormal
+    under-rates: a lobe tested at 0.1 % against the median of 16 bins beside it passed noise 1.24 times as often as
+    asked (1.1 to 1.6 times with 32 or 48 bins at 0.1 % and below). The one-spectrum gate now models the median."""
+    n, lobe, span = 32768, M._LOBE["hann"], 8
+    rate = 1e-3
+    gate = M.harmonic_gate(1, lobe, 1, rate, "hann", 2 * span)
+    rng = np.random.default_rng(43)
+    ks = np.arange(100, n // 2 - 100, 30)
+    off = np.concatenate([np.arange(-lobe - 1 - span, -lobe - 1), np.arange(lobe + 2, lobe + 2 + span)])
+    tested = passed = 0
+    for _ in range(600):
+        p = M.spectrum(rng.standard_normal(n), FS, "hann").pwr
+        raw = sum(p[ks + d] for d in range(-lobe, lobe + 1))
+        noise = (2 * lobe + 1) * np.median(p[ks[:, None] + off[None, :]], axis=1) / M._median_factor(1)
+        passed += int(np.sum(raw > gate * noise))
+        tested += len(ks)
+    assert tested >= 300000 and passed <= rate * tested, (passed, rate * tested)
 
 
 def test_noise_alone_shows_a_harmonic_in_hardly_any_clean_measurement():
