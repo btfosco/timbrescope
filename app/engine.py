@@ -6309,7 +6309,8 @@ def acquire_tvf(ctx: Ctx) -> Raw:
                              settle_db=g["settle"], settle_floor_dbv=g.get("settleFloor"), settle_pick="median" if g.get("settleOn", "Keep the last").startswith("Keep the median") else "last", keep_raw=True, should_stop=ctx.should_stop, stop_level_dbv=input_limit_dbv(s), stop_level_why=limit_words(s)[1],
                              progress=lambda k, n, v: ctx.progress(k, n, f"{v:g} Hz"), on_step=step_feed(ctx),
                              prove=prove_of(s, PROBE_HZ if drive is not None else None),
-                             careful=g.get("approach") == "Careful")
+                             careful=g.get("approach") == "Careful",
+                             hold_offered=drive is not None and g.get("emph") != "RIAA inv")
     cancelled = bool(res.stopped and res.stopped.startswith("cancelled"))
     if cancelled and len(res.steps) < KEEP_STEPS:
         raise Cancelled(res.stopped)

@@ -1900,7 +1900,8 @@ the limit even at 1 dB a dB of the generator, or, once the moves are too small t
 `tvf.approach` `Careful`, each move 1 dB at most): "step 1 would put about +6.1 dBV on the inputs, going by the gain read 20 dB under its level, above …; the block played to read that gain put about -13.9 dBV on the inputs. A device that compresses near its top would come in lower: a lower level, or Hold On, which reads its way up to the step, is the way round" (the figure is an estimate from
 the gain read under the step, carried up to it, not a reading at its level: a device that compresses near its top, set
 within a few dB of the limit, is refused though it would come in under it; with `regulate` On the last sentence ends at
-"lower"), with "and the output's rise read under it (2.44 dB a dB of the generator)" after "its level" where the rise
+"lower", and where the sweep has no `regulate` to offer (`emph` `RIAA inv`; Frequency response's Stepped method) it ends
+"a lower level is the way round"), with "and the output's rise read under it (2.44 dB a dB of the generator)" after "its level" where the rise
 read was over 1, or, where a block on the way up passed it already (a gain that rose
 more than twice as fast as read before it, an expander, a gate opening, can't be foreseen), "a reading of step 1, played
 under its level to read the gain there, put about +8.8 dBV on the inputs, above …"; a sweep that stops at its first
@@ -1992,15 +1993,19 @@ power; `tvf.fftMode` `Adaptive` doubles the FFT size for the low steps until the
 most). `tvf.approach` (`Normal`, the default, or `Careful`; with the level set at the output): how a frequency sweep
 comes up toward its level limit (the load's rating, a divider's limit, the analyzer's inputs). `Normal` sizes each move
 up by the readings so far, as `stopped` and `regulated` below say, and keeps the limit only where the output rises over
-a move no more than twice as fast as read. `Careful` bounds the move itself, for a device whose gain changes with the
-level (an expander, a gate, a limiter's release): no move up toward the limit is larger than 1 dB (less near it, as
+a move no more than twice as fast as read. `Careful` bounds the generator's moves within a step, for a device whose gain changes with the
+level (an expander, a gate, a limiter's release): none of them up toward the limit is larger than 1 dB (less near it, as
 `Normal`), each block read before the next, up to 40 moves a take; that covers a held step's moves, a held step's start
 above where the step before ended or above its sighting, and, with `regulate` Off, the way up from a first step's
 sighting, the step never played straight after that block (and not played, `stopped` "step 1 wasn't played: coming up
 on it 1 dB at a time at most, the last reading, 3.0 dB under its level, put …, when the moves ran out", where the moves
 run out more than 1 dB under it). It costs readings: about 20 more for a first step 20 dB over its sighting. A gain that
 jumps within one move by more than the room left after it (a gate opening 10 dB at once with 6 dB to the limit) can
-still pass the limit; such a reading ends the sweep after its step, as with `Normal`. `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,
+still pass the limit; such a reading ends the sweep after its step, as with `Normal`. `Careful` doesn't cover what isn't
+one of those moves: the level found at 1 kHz before the sweep (the probe and its trim come up on it in one move, as with
+`Normal`), a later step's first block at its new frequency (played by the gains read at the steps before it, with no
+reading under it there: a device with more gain at that frequency can pass the limit at that block, held or not), or an
+`emph` `RIAA inv` sweep's generator going up by the curve from step to step. `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,
 averages, L, R, calibrated}` with per channel `{level, fundamental, gain, phase, gainRaw, phaseRaw, thd, thdn, snr, h: [H2..H5 dBc], h6p
 (H6 to H10, summed), noise (-SNR: the noise in the band against the tone, every harmonic in the band left out, where THD counts H2 to H10; `snr` and `noise` are null where a bin-centred tone's leakage through Kaiser 5, Kaiser 7 or Bartlett had too few bins left between those harmonics' lobes for its model to be fitted to, or none of them standing 100 times over the noise to check it by, with the leakage taken off more than 100 times what it left), hAll: [[h, dBc], ...], even, odd (the even and
 the odd harmonics summed), thdFloor, thdBound (as Level & distortion's: THD is under `thdBound` where `thd` is null), floor, floorLevel (with `floor` On: the noise read with the generator off on this step's

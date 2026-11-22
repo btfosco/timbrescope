@@ -752,3 +752,57 @@ def test_an_overloaded_block_already_past_the_rating_isnt_played_again(depth):
     assert first == len(log) - 1, log[first:]
     said = str(r) if isinstance(r, E.MeasureError) else r["stopped"]
     assert "put at least about" in said and "wasn't played again on a higher one" in said, said
+
+
+@pytest.mark.parametrize("approach,cap", [("Careful", "REGULATE_CAREFUL_APPROACH_MAX"), ("Normal", "REGULATE_APPROACH_MAX")])
+def test_a_held_step_whose_moves_run_out_is_kept_with_its_run(approach, cap, monkeypatch, tmp_path):
+    # gate (batch 21): a held step whose moves up ran out recorded whether it was held short as a numpy bool, which the
+    # project's files don't take: the job failed 'not JSON: <class 'numpy.bool'>' as the run was saved, and the run and
+    # its checks were lost. Careful, with its 1 dB moves, reaches that on an ordinary device; Normal only where its ten
+    # moves run out. Through the controller, since the save is where it failed.
+    import json
+    from app.controller import Controller
+    from app.store import Store, _json_default
+    from qa403 import sweep as SW
+    monkeypatch.setattr(SW, cap, 3)
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0, realtime=False)
+    c = Controller(Store(tmp_path / "p", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, fake_factory=lambda: fake)
+    try:
+        c.new_project("P")
+        c.patch_settings({"analyzer": {"settle": 0.1},
+                          "session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 6.0},
+                          "tvf": {"drive": "Output volts", "outV": 1.9, "regulate": "On", "approach": approach, "pts": "1",
+                                  "settle": None, "floor": "Off", "fft": 8192}})
+        c.connect()
+        info = c.hookup_info()
+        if not info["confirmed"]:
+            c.confirm_hookup([True] * len(info["checks"]), by="test")
+        j = c.wait_job(c.run("tvf")["id"], 300)
+        assert j["state"] == "done", j.get("error")
+        r = c.results("tvf")["results"]
+        assert r["steps"] and r["regulated"]["steps"] == len(r["steps"]) and r["regulated"]["held"] < len(r["steps"])
+    finally:
+        c.shutdown()
+    assert json.dumps({"capped": np.bool_(True), "held": np.bool_(False)}, default=_json_default) == '{"capped": true, "held": false}'
+
+
+def test_a_refused_first_step_advises_hold_on_only_where_the_sweep_has_it():
+    # gate (batch 21): 'a lower level, or Hold On, which reads its way up to the step, is the way round' was said by
+    # every stepped sweep that doesn't hold its output. Frequency response's Stepped method has no such setting, and a
+    # Stepped frequency sweep shaped as the inverse of RIAA doesn't offer it: there the words advise a lower level only.
+    def fake():
+        return FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0, dut_clip_v=2.8, dut_knee=0.6)
+    session = {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 6.0}
+    qa = QA403(fake(), relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": session, "fr": {"method": "Stepped", "drive": "Output volts", "outV": 1.9,
+                                                                    "ppo": "ISO", "range": "Auto"}})
+    assert "regulate" not in ST.SCHEMA["fr"]
+    qa.arm(E.arm_dbv("fr", s), output="balanced")
+    with pytest.raises(E.MeasureError) as e:
+        E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+    text = str(e.value)
+    assert text.startswith("step 1 would put about") and text.endswith("would come in lower: a lower level is the way round"), text
+    assert "Hold" not in text, text
+    r, _ = off_run(fake(), 1.9)                       # a Stepped frequency sweep has the setting, and is told of it
+    assert str(r).endswith("a lower level, or Hold On, which reads its way up to the step, is the way round"), str(r)

@@ -178,6 +178,8 @@ def _dump(path: Path, obj, indent: Optional[int] = 1) -> None:
 
 
 def _json_default(o):
+    if isinstance(o, np.bool_):
+        return bool(o)
     if isinstance(o, (np.integer,)):
         return int(o)
     if isinstance(o, (np.floating,)):

@@ -431,7 +431,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
            stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
            ns: Optional[Sequence[int]] = None, on_step=None, regulate: Optional[dict] = None,
            settle_floor_dbv: Optional[float] = None, settle_pick: str = "last", prove: Optional[dict] = None,
-           stop_level_why: Optional[str] = None, careful: bool = False) -> SweepResult:
+           stop_level_why: Optional[str] = None, careful: bool = False, hold_offered: bool = False) -> SweepResult:
     """regulate: {"target": dBV at the inputs, "tol": dB, "tries": n}: at each step the generator is moved by what the
     first measured input reads short of the target, until it is within tol or the tries run out, never past the
     ceiling (the analyzer "adjusts its generator output level so as to maintain constant the measured input level on
@@ -454,6 +454,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     careful: with a stop level, no move up toward it (those moves; Hold Off's way up from a first step's sighting, and the
     step itself after it) is larger than REGULATE_CAREFUL_DB, up to REGULATE_CAREFUL_APPROACH_MAX moves a take; a Hold Off
     first step whose moves run out more than that under its level isn't played.
+    hold_offered: the caller has a setting that holds the output at every step (regulate), so a refused first step's
+    words may advise it; without it they advise a lower level only.
     A block that overloaded the input on an Auto range is played again on the next range up, except where its reading
     (low, as an overloaded one reads) is past stop_level_dbv already: the step ends there and the sweep stops, saying so.
     prove: {"mains": Hz, "gainHz": where gain_guess_db was measured, or None where it is only a guess}: each step proves
@@ -686,7 +688,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         if aimed >= regulate["tries"] or (err > 0 and lvl >= qa.ceiling_dbv - 1e-9):
                             # short at the last try: held short by the ceiling, or by the limit where the step started at it
                             at_top = top is not None and lvl >= top - regulate["tol"]
-                            reg["capped"] = err > 0 and (lvl >= qa.ceiling_dbv - 1e-9 or at_top)
+                            reg["capped"] = bool(err > 0 and (lvl >= qa.ceiling_dbv - 1e-9 or at_top))
                             reg["why"] = None if not reg["capped"] else "ceiling" if lvl >= qa.ceiling_dbv - 1e-9 else "limit"
                             break
                         new = min(lvl + err, qa.ceiling_dbv)
@@ -707,7 +709,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                             if half < REGULATE_LIMIT_MARGIN_DB / 2 or approach >= moves_max:
                                 # no room left to move in, or the moves ran out: held short where it is (by the limit
                                 # where the target lies past it)
-                                reg["capped"] = lvl + err > top
+                                reg["capped"] = bool(lvl + err > top)
                                 reg["why"] = "limit" if reg["capped"] else None
                                 break
                             new, limited, approach = cap, False, approach + 1
@@ -907,7 +909,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 if seen["step"] is not None:
                     played = (f"; the {'block' if blocks_read == 1 else 'blocks'} played to read that gain put about "
                               f"{_where_level(qa, seen['step'], channels)}{'' if blocks_read == 1 else ' at most'}")
-                way_round = ": a lower level, or Hold On, which reads its way up to the step, is the way round" if regulate is None else ""
+                way_round = "" if regulate is not None else (": a lower level, or Hold On, which reads its way up to the step, is the "
+                                                              "way round" if hold_offered else ": a lower level is the way round")
                 stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, top_c)}, going by the gain read "
                                    f"{round(lvl - at, 1):g} dB under its level{rose}, above the {limit_reach}{played}. "
                                    f"A device that compresses near its top would come in lower{way_round}"), "level"
@@ -1102,7 +1105,8 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                     stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
                     ns: Optional[Sequence[int]] = None, on_step=None, levels: Optional[Sequence[float]] = None,
                     regulate: Optional[dict] = None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last",
-                    prove: Optional[dict] = None, stop_level_why: Optional[str] = None, careful: bool = False) -> SweepResult:
+                    prove: Optional[dict] = None, stop_level_why: Optional[str] = None, careful: bool = False,
+                    hold_offered: bool = False) -> SweepResult:
     """Step the generator through `freqs` at `level_dbv` (at the device; or at `levels`, one for each frequency, for a
     generator shaped across the band) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
@@ -1112,7 +1116,8 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
     give: on the inputs, less any gain before them; a device with more gain at some frequencies than where it was set). averages records that many blocks per step and averages their spectra's
     power; ns gives each step its own FFT size (see adaptive_n). on_step is called with each Step as it is measured.
     prove has each step prove its block held its own tone, retaking it once or leaving it out (see _sweep). careful: no
-    move up toward stop_level_dbv larger than REGULATE_CAREFUL_DB (see _sweep)."""
+    move up toward stop_level_dbv larger than REGULATE_CAREFUL_DB (see _sweep). hold_offered: the caller offers regulate,
+    so a refused first step's words may advise it."""
     if levels is not None and len(levels) != len(freqs):
         raise ValueError("levels has one level per frequency")
     plan = [(f, f, level_dbv if levels is None else float(levels[i])) for i, f in enumerate(freqs)]
@@ -1121,7 +1126,8 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
                   settle_db=settle_db, settle_tries=settle_tries, settle_floor_dbv=settle_floor_dbv, settle_pick=settle_pick, keep_raw=keep_raw,
                   stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages, ns=ns,
-                  on_step=on_step, regulate=regulate, prove=prove, stop_level_why=stop_level_why, careful=careful)
+                  on_step=on_step, regulate=regulate, prove=prove, stop_level_why=stop_level_why, careful=careful,
+                  hold_offered=hold_offered)
 
 
 def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, channels: str = "L",
