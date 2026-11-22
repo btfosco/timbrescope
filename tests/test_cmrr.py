@@ -361,3 +361,19 @@ def test_moved_tones_stay_in_order_and_the_marks_read_between_their_neighbours()
     assert f2 == sorted(set(f2)) and not raw2.meta["dropped"] and r2["channels"]["L"]["at50"]["tones"] == [f2[j - 1], f2[j]]
     assert raw.meta["dropped"] and any(c["text"].startswith(f"{len(raw.meta['dropped'])} tones left out: no bin between their neighbours")
                                        for c in r["checks"])
+
+
+def test_a_stored_run_without_hum_on_its_marks_still_blames_the_hum_in_the_report():
+    """channels-f04-b9-1: a run stored before the marks carried 'hum' (the 63 Hz tone read the 60 Hz family's hum, Mains
+    50): the window read the graph's hum lists and said the hum at a tone beside it, while the report, CSV and compare
+    said the leak at one tone beside it was below the noise."""
+    import copy
+    r = _hum_run([(60.0, 1e-4), (120.0, 3e-5), (180.0, 1e-5)], 50, pts="ISO3", fft=32768)
+    old = copy.deepcopy(r)
+    for c in "LR":
+        for v in old["channels"][c].values():
+            if isinstance(v, dict):
+                v.pop("hum", None)
+    rows = {row[0]: row for row in readings_rows("cmrr", old)}
+    for c in (1, 2):
+        assert "(a bound: the hum at a tone beside it)" in rows["At 50 Hz"][c] and "below the noise" not in rows["At 50 Hz"][c], rows["At 50 Hz"]

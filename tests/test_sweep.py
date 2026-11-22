@@ -538,12 +538,14 @@ def test_a_stepped_sweep_names_the_step_gated_alone_that_stands_over_its_worst_n
     # gate-b10-n3: the graph's steps are each gated alone, Worst THD, normalised over the whole sweep: on the 12th sweep of
     # a clean amplifier R's graph showed -135.3 dB at 5.02 kHz while the reading was a dash. Each step now carries the
     # sweep-gated figure (thdNormSweep, the graph's dotted line), whose highest is the reading, and a step gated alone
-    # that stands over it is given beside it and named in the readings.
+    # that stands over it is given beside it and named in the readings. Since a single spectrum's harmonic gate takes the
+    # median floor's quantile (imd-03-b6-1), noise passes it as seldom as asked: none of 60 sweeps at one point an octave
+    # named a step, so the sweep is at three an octave, whose second sweep names one (the simulator's noise is seeded).
     from app.readings import readings_rows
     E, ST, q = _clean_amp()
-    s = ST.validate_patch(ST.defaults(), {"tvf": {"pts": "1", "fft": 8192, "level": -20.0}})
+    s = ST.validate_patch(ST.defaults(), {"tvf": {"pts": "3", "fft": 8192, "level": -20.0}})
     named = 0
-    for _ in range(12):
+    for _ in range(3):
         r = E.ANALYSE["tvf"](E.ACQUIRE["tvf"](E.Ctx(q, s)), s)
         row = [x for x in readings_rows("tvf", r) if x[0] == "  highest step, gated alone"]
         for i, c in enumerate("LR"):

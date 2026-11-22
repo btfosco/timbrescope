@@ -6109,7 +6109,7 @@ class Controller:
                         if rstep is not None and rstep["limit"] is False:
                             snap["limits"][m] = None       # this step isn't graded (a sweep taken up to clipping)
                             snap.pop("moreLimits", None)
-                        elif rstep is not None and job.limit_unfit:
+                        elif rstep is not None and job.limit_unfit and job.limits_on0:
                             snap["limits"][m] = None       # the project's limit is the other quantity: no limit of its own
                         elif rstep is not None and rstep["limit"] is None and not job.limits_on0:
                             snap["limits"][m] = None       # the project's limits weren't shown when the run started: not graded
@@ -7362,7 +7362,8 @@ class Controller:
         """Put a run on show. settings "page" (the default): analysed with the page's analysis settings, as they stand.
         "run": the page's analysis settings of its measurement are first put to the run's own (as Put back, Applied,
         does: one step for Undo; a recipe's step set them no longer), so it is shown as it was graded when kept. The
-        limits are the project's either way. "run" is refused while a measurement runs (409 busy)."""
+        limits are the project's either way. "run" is refused while a measurement runs or the relock is being measured
+        (409 busy)."""
         if settings not in ("page", "run"):
             raise ApiError(400, "bad_request", "settings is page (the page's analysis settings) or run (the run's own).")
         with self.lock:

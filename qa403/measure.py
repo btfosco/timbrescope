@@ -764,6 +764,7 @@ class ToneResult:
     spread_crowded: bool = False           # harmonics_crowded because the spread tone's harmonics reach halfway to each other
     spread_over: bool = False              # leakage_over because the spread tone's skirt past the notch is too much of what THD+N or SNR would read
     spread_harmonics: bool = False         # the spread was told by the harmonics, the fundamental still within its lobe
+    harmonics_beside: bool = False         # a harmonic beside the tone's skirt can't be told from it (skirt_cross): THD (harmonics_unread) and/or the SNR read nothing
 
     @property
     def thd_pct(self) -> float:
@@ -843,11 +844,120 @@ def leak_misfit(pwr: np.ndarray, leak: np.ndarray, fit_bins: np.ndarray, average
     if np.count_nonzero(m) < LEAK_FIT_BINS:
         return None
     return float(np.median((pwr[m] - leak[m]) / leak[m]))
+
+
+# A bin-centred tone's leakage through a window whose sidelobes never vanish (Kaiser, Bartlett) is known but for its
+# image's phase, and taking it off leaves two kinds of scatter in what is left: its beat with the noise, 2 Re(L N*) in
+# each bin (variance 2 L N, over M averages a Mth of it), and how far the noise in the bins the phase was fitted to
+# leaves that phase unsure (the fit's own covariance, times the phase term's reach in the residual's bins). Held only to
+# the model's usual error (1e-3 of the leakage), or trusted at any size where the phase was checked, the SNR read 3 to
+# 10 dB out through Kaiser 5 at 192 kHz and 8192 points, a device's noise 81 dB under the tone: the leakage 20000 times
+# the noise, its beat alone several times it. And where every harmonic to the band's top was sought the phase was fitted
+# to 5 bins: a 234.4 Hz tone through Kaiser 7 read the SNR 75.6 dB for 80.9. THD+N and the SNR read only where that
+# scatter is at most this share of what they leave, per window: through Kaiser 5 and 7 (tvf sweeps 20 Hz to 2 kHz at 48,
+# 96 and 192 kHz, the noise 81 and 107 dB under the tone) every reading kept stayed within about a dB, and those 2 to 6
+# dB out stood at 0.75 and over. Bartlett's readings were out by more than this scatter tells (3 dB at 0.36: its
+# leakage, 1/k^2 across the whole band, is far the largest), so it is held tighter; none at 0.3 or under was seen out.
+LEAK_SCATTER = {"bartlett": 0.3}
+LEAK_SCATTER_DEFAULT = 0.7
+LEAK_SCATTER_HARMONICS_IN = ("kaiser5", "kaiser7", "bartlett")   # the noise the scatter is worked from keeps the harmonics
+
+
+def leak_scatter(leak: np.ndarray, info: dict, outside: np.ndarray, wgain: np.ndarray, nf: float,
+                 averages: int = 1) -> float:
+    """How far taking a bin-centred tone's modelled leakage off may leave the (weighted) residual out, one standard
+    deviation: its beat with the noise nf per bin over the residual's bins, and its phase term's own uncertainty."""
+    lw = leak[outside]
+    gw = wgain[outside]
+    beat = 2.0 * float((lw * gw ** 2).sum()) * max(nf, 0.0) / max(int(averages), 1)
+    sd = min(float(info.get("phase_sd", math.inf)), 2.0)    # the phase term z = exp(2 i phase) is within -1 .. 1
+    cross = info.get("cross")
+    ph = sd * float((cross[outside] * gw).sum()) if cross is not None else math.inf
+    return math.sqrt(beat + ph * ph)
+
+
+# A harmonic a few bins up the tone's skirt can't be read by taking the skirt's power off, however well that is
+# modelled: the harmonic's phase is locked to the tone's, so its lobe holds the two's cross term as well, 2 Re(X1 X2*),
+# which no power model holds. A 27.7 Hz tone at 16384 points through Hann leaves -61 dBc in H2's lobe: H2 at -80 dBc
+# read -78.5 to -82.5 dB by the two's phases, and at -85 or -90 it went under its floor while H3 counted (THD -90.3 dB
+# for a true -79.6). The cross term is at most 2 g sqrt(p1 P) for a harmonic of power P (skirt_cross gives g, exact
+# against the worst phases); a harmonic counts only where that is at most HARM_SKIRT_TOL of it (0.4 dB), and the most it
+# could hold unseen is found with it. Where harmonics the skirt hides could hold more than that share of what THD
+# counted (or THD counted none), THD reads nothing; where they could hold that share of the SNR's noise, the SNR does.
+# For most tones the sidelobes' signs cancel over the lobe and g is tiny (61.3 Hz at 8192 points: H2 readable to
+# -109 dBc); on a bin through a cosine-sum window it is nothing.
+HARM_SKIRT_TOL = 0.1
+
+
+_KERNEL_REAL_FAR = 128.0              # bins: the signed kernel of a Kaiser or the equiripple window is tabled to this far
+
+
+@functools.lru_cache(maxsize=None)
+def _kernel_real_table(name: str) -> Tuple[np.ndarray, np.ndarray]:
+    """(offsets in bins, W(nu) / W(0) with its sign) of a window with no closed form, taken directly about its centre."""
+    n, pad = 1024, 64
+    w = window(name, n)
+    grid = np.arange(int(_KERNEL_REAL_FAR * pad) + 1) / pad
+    return grid, (np.cos(2 * np.pi * np.outer(grid, np.arange(n) - n / 2) / n) @ w) / float(w.sum())
+
+
+def _kernel_real(name: str, nu) -> np.ndarray:
+    """W(nu) / W(0) with its sign, the window's transform taken about its centre (where it is real: every window here is
+    symmetric), at offsets nu in bins: the large-N limit, closed form for the cosine sums and Bartlett, tabled for the
+    others (past _KERNEL_REAL_FAR a Kaiser window's is its edge step's, as in leakage(); the equiripple's, 170 dB
+    down, is taken as nothing there)."""
+    nu = np.asarray(nu, dtype=float)
+    if name == "bartlett":
+        return np.sinc(nu / 2) ** 2
+    if name in _COSINE_SUMS:
+        a = _COSINE_SUMS[name]
+        w = a[0] * np.sinc(nu)
+        for m in range(1, len(a)):
+            w = w + 0.5 * a[m] * (np.sinc(nu - m) + np.sinc(nu + m))
+        return w / a[0]
+    grid, tab = _kernel_real_table(name)
+    a = np.abs(nu)
+    far = _kaiser_edge(name) * np.sinc(nu) if name in _KAISER_BETA else np.zeros_like(nu)
+    return np.where(a <= _KERNEL_REAL_FAR, np.interp(a, grid, tab), far)
+
+
+def skirt_terms(window_name: str, k1: float, lobe: int, kx: np.ndarray, m: np.ndarray):
+    """For a tone k1 bins up and harmonics kx bins up (one row of bins m for each): (the tone's kernel squared summed
+    over its lobe; its kernel times the harmonic's, bin by bin, for each of the two's four pairings of a line and an
+    image, stacked [4, rows, bins]; the harmonic's kernel squared, [rows, bins]). skirt_cross sums them."""
+    k0 = int(round(k1))
+    m1 = np.arange(max(k0 - lobe, 1), k0 + lobe + 1, dtype=float)
+    s1 = float((_kernel_real(window_name, k1 - m1) ** 2).sum())
+    kx = np.asarray(kx, dtype=float)[:, None]
+    m = np.asarray(m, dtype=float)
+    a, b = _kernel_real(window_name, k1 - m), _kernel_real(window_name, k1 + m)
+    c, d = _kernel_real(window_name, kx - m), _kernel_real(window_name, kx + m)
+    return s1, np.stack([a * c, b * c, a * d, b * d]), c * c
+
+
+def _skirt_g(s1: float, prod: np.ndarray, c2: np.ndarray) -> float:
+    s2 = float(c2.sum())
+    if s1 <= 0 or s2 <= 0:
+        return 0.0
+    return float(np.abs(prod.sum(axis=-1)).sum() / math.sqrt(s1 * s2))
+
+
+def skirt_cross(window_name: str, k1: float, kx: float, lo: int, hi: int, lobe: int) -> float:
+    """g: the most the cross term of a tone k1 bins up (its lobe holding p1) with a harmonic kx bins up (holding P over
+    bins lo .. hi) can put in those bins, over 2 sqrt(p1 P), whatever the two's phases: each, and each one's image at
+    -f, is the window's real kernel at its offset times a phase that is the same in every bin, so the term is a sum of
+    four kernel products, each at most its size."""
+    s1, prod, c2 = skirt_terms(window_name, k1, lobe, [kx], np.arange(lo, hi + 1)[None, :])
+    return _skirt_g(s1, prod[:, 0], c2[0])
+
+
 HARMONIC_FALSE = 0.01                  # a harmonic counts where noise alone reaches this seldom (per harmonic)
 FAMILY_FALSE = 0.001                   # THD's harmonics: noise alone makes one in no more than this share of measurements
 TAIL_ALLOWANCE = 2.5                   # ratio_gate's lognormal floor under-rates a median's low tail at small rates: on one
                                        # Hann spectrum a test asked for 1e-4 or 2e-5 let noise through 1.7 to 2 times as
-                                       # often (four averaged: 1.6, 1.7), so a detector held to a rate asks this much less
+                                       # often (four averaged: 1.6, 1.7), so a detector held to a rate asks this much less.
+                                       # harmonic_gate now models one spectrum's median itself (median_gate), so there
+                                       # the allowance only makes the gate stricter than its rate
 
 
 def z_of(p: float) -> float:
@@ -953,10 +1063,11 @@ def ratio_gate(false: float, nu: float, s: float) -> float:
     within 0.35 dB throughout, where a chi-squared quantile for the lobe alone sits 0.9 dB low on one spectrum. Within
     0.35 dB is not within the rate: for a floor that is the median of 32 to 48 bins the lognormal's low tail is too
     light, and on noise one test passed 1.1 to 1.6 times as often as asked on one spectrum at 0.1 % and below, 1.1 to
-    2.7 times on 2 to 16 averages (Hann and Blackman-Harris). Its callers' stated rates still hold end to end, where
-    the positions are counted generously: THD's noise-made harmonics 0.9 to 1.1 % for 1 %, hum lines 0.8 to 1 % of
-    spectra for 1 %. The IMD products' gate, read at rates far below these, models the median itself (median of
-    exponential bins: imd.seen_gate)."""
+    2.7 times on 2 to 16 averages (Hann and Blackman-Harris). So on one spectrum harmonic_gate takes median_gate's
+    quantile where it is the higher (on noise then 0.7 to 0.9 times the rate with 32 bins, less with fewer or more),
+    as the IMD products' gate does (imd.seen_gate); its callers' stated rates hold end to end, where the positions are
+    counted generously: THD's noise-made harmonics 0.9 to 1.1 % for 1 %, hum lines 0.8 to 1 % of spectra for 1 %
+    (measured before the median model, which only raises the one-spectrum gate)."""
     false = min(max(float(false), 1e-12), 0.5)
     lo, hi = 1.0, 1e6
     for _ in range(300):
@@ -970,6 +1081,34 @@ def ratio_gate(false: float, nu: float, s: float) -> float:
     return float(math.sqrt(lo * hi))
 
 
+_MEDIAN_Z = np.linspace(-40.0, 25.0, 651)          # a median's quantile u = 1 / (1 + e^-z), from far down its low tail
+MEDIAN_BINS_MAX = 32                                # median_gate models a median of up to this many bins (see harmonic_gate)
+
+
+@functools.lru_cache(maxsize=None)
+def median_gate(false: float, nu: float, m: float) -> float:
+    """How many times its floor estimate a lobe's power (chi-squared with nu degrees of freedom, over nu) reads with
+    noise alone this seldom, the estimate being the median of m independent exponential bins over ln 2 (one spectrum):
+    the median's quantile u is Beta((m + 1) / 2, (m + 1) / 2), integrated over, where ratio_gate's lognormal has too
+    light a low tail. Only the stretch of u whose weight can move the answer is summed: a few hundred points, not 651."""
+    false = min(max(float(false), 1e-12), 0.5)
+    a = (m + 1) / 2
+    u = 1.0 / (1.0 + np.exp(-_MEDIAN_Z))
+    w = np.exp(a * np.log(u) + a * np.log1p(-u) - (2 * math.lgamma(a) - math.lgamma(2 * a)))   # Beta density x du/dz
+    dz = float(_MEDIAN_Z[1] - _MEDIAN_Z[0])
+    keep = w * dz > false * 1e-6
+    w, y = w[keep], (-np.log1p(-u) / math.log(2.0))[keep]     # the median over the mean it estimates
+    w = w * dz
+
+    def tail(g: float) -> float:
+        return float(sum(wi * chi2_tail(nu, g * yi) for wi, yi in zip(w, y) if nu * g * yi < 1400))
+    lo, hi = 1.0, 1e5
+    while hi / lo > 1 + 1e-6:
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if tail(mid) > false else (lo, mid)
+    return float(math.sqrt(lo * hi))
+
+
 def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[float] = None,
                   window_name: str = "hann", noise_bins: int = 32) -> float:
     """How far over its estimated noise a harmonic's lobe power has to stand to count: the HARMONIC_FALSE (or `false`)
@@ -977,15 +1116,24 @@ def harmonic_gate(averages: int, lobe: int, positions: int = 1, false: Optional[
     power average through the window (their correlation in: lobe_dof) against the noise estimated from noise_bins bins
     beside them (the median's scatter in: noise_rel_sd). One Hann spectrum: 3.7 (5.7 dB); four: 2.0 (3.0 dB); sixteen:
     1.43 (1.5 dB). The lobe's chi-squared quantile alone (3.0, 1.9, 1.4) let noise through 2.3 %, 1.7 % and 1.4 % of
-    the time for a stated 1 %; a fixed 3 dB gate 13 % on one spectrum."""
+    the time for a stated 1 %; a fixed 3 dB gate 13 % on one spectrum. On one spectrum the floor is the median of
+    exponential bins, whose low tail ratio_gate's lognormal under-rates (on noise it let 1.1 to 1.6 times the rate
+    through at 0.1 % and below, with 32 or 48 bins; more with 16): there the gate is median_gate's where that is the
+    higher, with the bins counted up to MEDIAN_BINS_MAX (the median of more only scatters less, and the model's
+    correlation count is checked up to there)."""
     p = (HARMONIC_FALSE if false is None else false) / max(1, positions)
     nu = lobe_dof(window_name, 2 * int(lobe) + 1, averages)
     s = noise_rel_sd(window_name, noise_bins, averages)
-    return ratio_gate(round(p, 12), round(nu, 6), round(s, 6))
+    g = ratio_gate(round(p, 12), round(nu, 6), round(s, 6))
+    if max(1, int(averages)) == 1:
+        one_sided = sum(bin_correlation(window_name, d) ** 2 for d in range(0, 9))
+        m = max(1.0, min(max(1, int(noise_bins)), MEDIAN_BINS_MAX) / one_sided)
+        g = max(g, median_gate(round(p, 12), round(nu, 6), round(m, 4)))
+    return g
 
 
 def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_bins: np.ndarray,
-                   refine: int = 5) -> Tuple[Optional[np.ndarray], float]:
+                   refine: int = 5, info: Optional[dict] = None) -> Tuple[Optional[np.ndarray], float]:
     """(the power a tone k0 + frac bins up puts in every bin through the window, scaled to the tone read (p1, its lobe),
     the offset refined). A real tone is two: the one at +f and its image at -f, and the image's leakage adds to or takes
     from the tone's according to the tone's phase, by d / 2 k0 of it d bins away. For a window whose sidelobes fall
@@ -1046,8 +1194,20 @@ def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_
                 # near the tone is far the larger (unweighted, those bins bent the fit and THD+N read 4 dB too good)
                 wt = 1.0 / np.sqrt(nfloor * (nfloor + 2.0 * g * (p0[fit_bins] + np.real(cross[fit_bins] * z))).clip(min=nfloor))
                 sol, *_ = np.linalg.lstsq(a * wt[:, None], y * wt, rcond=None)
+                if info is not None and not move:
+                    # how far the noise in the fitted bins leaves the phase term unsure: its standard deviation by the
+                    # least squares' own covariance, each bin's scatter as weighted (an average of M spectra scatters
+                    # 1 / sqrt(M) as much), the sine's column left out where it is
+                    aw = (a * wt[:, None])[:, [j for j in range(a.shape[1]) if j != 1 or a[:, 1].any()]]
+                    try:
+                        cov = np.linalg.inv(aw.T @ aw) / max(int(s.averages), 1)
+                        info["phase_sd"] = float(math.sqrt(max(cov[0, 0], 0.0)))
+                    except np.linalg.LinAlgError:
+                        info["phase_sd"] = math.inf
             else:
                 sol, *_ = np.linalg.lstsq(a, y, rcond=None)
+                if info is not None and not move:
+                    info["phase_sd"] = 0.0                # no noise under it: the phase is as fitted
             z = complex(sol[0], sol[1])
             step = float(np.clip(sol[2], -0.01, 0.01)) if move else 0.0
             if abs(frac + step) <= 0.5:
@@ -1058,6 +1218,9 @@ def _leakage_model(s: Spectrum, k0: int, frac: float, lobe: int, p1: float, fit_
         model = np.maximum(p0 + np.real(cross * z), 0.0)
         break
     mp = float(model[lobe_sl].sum()) if model is not None else 0.0
+    if info is not None and mp > 0:
+        info["cross"] = np.abs(cross) * (p1 / mp)          # the phase term's reach in each bin, scaled as the model is
+        info["phase"] = z
     return (model * (p1 / mp) if mp > 0 else None), frac
 
 
@@ -1204,6 +1367,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     exact = frac == 0.0                           # a bin-centred tone: its harmonics sit exactly on their bins
     half = max(10.0, (lobe + 1) * s.bin_hz)
     leak = misfit = None
+    linfo = {}                                    # the leakage model's fit: how unsure its phase term is (_leakage_model)
     fitted = 0                                    # how many bins the leakage model was fitted to
     floor = 0.0
     hp = s.pwr                                    # what the harmonics are read from: the spectrum less the tone's leakage
@@ -1219,7 +1383,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         for h in range(2, top + 1):               # the harmonics aren't leakage: left out of the fit
             c = int(round(h * f_fund / s.bin_hz))
             fit_bins[max(c - lobe - 2, 0):c + lobe + 3] = False
-        leak, frac = _leakage_model(s, k0, frac, lobe, p1, fit_bins)
+        leak, frac = _leakage_model(s, k0, frac, lobe, p1, fit_bins, info=linfo)
         fitted = int(np.count_nonzero(fit_bins))
         floor = float(np.median(s.pwr[band])) / med
         if leak is not None:
@@ -1346,7 +1510,6 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     # what the leakage model may be out by, as a share of the leakage: its usual error, what it was seen to miss the
     # bins it was fitted to by, or for a tone between bins with too few of those to tell, the whole of it
     model_err = LEAK_MODEL_ERR
-    unchecked = False                             # a bin-centred tone's model that no bin stood far enough over the noise to check
     if leak is not None and misfit is not None and abs(misfit) > LEAK_MISFIT:
         model_err = abs(misfit)
     elif leak is not None and misfit is None and (not exact or fitted < LEAK_FIT_BINS):
@@ -1354,12 +1517,6 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # harmonic to the band's top sought (378 orders, 3 bins left) through Kaiser 5 had its image's phase unfitted,
         # and the SNR read 51 dB for a true 106
         model_err = 1.0
-    elif leak is not None and misfit is None:
-        # A bin-centred tone's model fitted to enough bins, none of them standing far enough over the noise to check it
-        # by, is held to its usual error rather than trusted whatever its size: a 234.4 Hz tone through Kaiser 7 at 8192
-        # points and 192 kHz, fitted to 5 bins under twice the noise, took off leakage 35000 times what it left and read
-        # the SNR 89.4 dB for a true 106.7. (Kaiser 14's tiny leakage, a fifth of what it leaves, stays read.)
-        unchecked = True
     # Where a line lies (DC, the fundamental and every multiple of it to the top of the spectrum): the bins a harmonic's
     # floor is read from leave them out. A bin-centred tone through a cosine sum leaves nothing at its lobe's nulls
     # (lobe bins off), so those stay; anything else (between bins, Kaiser, Bartlett) fills its whole lobe.
@@ -1382,6 +1539,53 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     gates_beyond = {}
     harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
     spread_crowded = False
+    # what harmonics the tone's skirt hides could hold (HARM_SKIRT_TOL): of THD's, and weighted, of those in the band
+    hid, hid_w, hid_any = 0.0, 0.0, False    # hid_any: a harmonic of THD's lost its reading to the skirt
+    k1 = float(k0 + frac)
+
+    # the skirt's kernels at each harmonic's bins (two either side of its lobe, where its peak is searched), at once: none
+    # for a spread tone (its own rules), as measured (ungated), or a bin-centred tone through a cosine sum, whose kernel
+    # is nothing at whole bins
+    sk = None
+    n_sought = len(orders) + len(beyond)
+    if gated and not spread and n_sought and not (leak is None and exact and window_name in _COSINE_SUMS):
+        hs_ = np.arange(2, 2 + n_sought)
+        sk_c = np.rint(hs_ * f_fund / s.bin_hz).astype(int)
+        sk = (sk_c,) + skirt_terms(window_name, k1, lobe, hs_ * k1, sk_c[:, None] + np.arange(-lobe - 2, lobe + 3))
+
+    def skirt_read(p, raw, gate_, noise, h, kh, hw):
+        """(what harmonic h, summed over kh +/- hw, reads; the most it could hold; what the skirt hides of it). The
+        skirt's cross term with it is at most 2 g sqrt(p1 P) (skirt_cross): its reading p is kept only where that is at
+        most HARM_SKIRT_TOL of it. The most it could hold is x^2, x = g sqrt(p1) + sqrt(g^2 p1 + R), R = (sqrt(raw) +
+        sqrt(gate x floor))^2. Hidden: all of x^2 where it lost its reading to the skirt; for one under its floor, what
+        x^2 stands over what it could hold were its floor the band's noise alone (the gate's bound, which THD leaves out
+        by convention), where that is more than that share of it and the skirt, the leakage in its lobe, stands over
+        that noise: the model's error, the skirt's beat with the noise and its cross term then raise the floor, not the
+        noise (0: nothing hidden); and for the SNR, which sums them over every harmonic in the band, only what the
+        model's error and the cross term add over the floor read beside it: the beat, noise-like, stays the noise's
+        (summed over a low tone's hundreds of harmonics as a worst case, it took a 20.5 Hz tone's SNR that Hann reads
+        within 0.1 dB)."""
+        r_ = (math.sqrt(max(raw, 0.0)) + math.sqrt(gate_ * noise)) ** 2
+        if sk is None:
+            return p, r_, 0.0, 0.0
+        ka, kb = max(kh - hw, 1), kh + hw + 1
+        i_, a_ = h - 2, ka - (sk[0][h - 2] - lobe - 2)
+        g = _skirt_g(sk[1], sk[2][:, i_, a_:a_ + kb - ka], sk[3][i_, a_:a_ + kb - ka])
+        x = g * math.sqrt(p1) + math.sqrt(g * g * p1 + r_)
+        if p > 0:
+            if 2 * g * math.sqrt(p1 * p) > HARM_SKIRT_TOL * p:
+                return 0.0, x * x, x * x, x * x       # its reading lost: THD misses up to all it could hold
+            return p, x * x, 0.0, 0.0
+
+        def over(r0):
+            return x * x - r0 if x * x > (1 + HARM_SKIRT_TOL) * r0 else 0.0
+        lk_h = float(leak[ka:kb].sum()) if leak is not None else 0.0
+        plain = (kb - ka) * floor
+        r_plain = (math.sqrt(max(raw, 0.0)) + math.sqrt(gate_ * plain)) ** 2 if lk_h > plain else r_
+        # the floor read beside it less the model's error: what its beat with the noise leaves, noise-like
+        r_beat = (math.sqrt(max(raw, 0.0)) + math.sqrt(gate_ * (noise - model_err * lk_h))) ** 2
+        return 0.0, x * x, over(r_plain), over(r_beat)
+
     for h in list(orders) + list(beyond):
         c = int(round(h * f_fund / s.bin_hz))     # where the harmonic is: on the bin, or searched over 2 bins either side
         hw = lobe if not spread else h * (spread - lobe) + lobe      # the half-width it is summed over
@@ -1405,7 +1609,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         per_bin, used = _clean_noise(floor_pwr, kh, hw, lines, span=max(16, hw))
         if h > top:
             # past THD's count: for the SNR's noise only, and only a harmonic that stands clear of a floor read
-            if used < CLEAN_BINS_MIN or raw <= 0:
+            if used < CLEAN_BINS_MIN:
                 continue
             if used not in gates_beyond:
                 gates_beyond[used] = harmonic_gate(s.averages, lobe, family_all, false=FAMILY_FALSE / TAIL_ALLOWANCE,
@@ -1413,9 +1617,13 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             noise = (2 * hw + 1) * per_bin / med
             if leak is not None:
                 noise += model_err * float(leak[max(kh - hw, 1):kh + hw + 1].sum())
-            if raw > gates_beyond[used] * noise:
+            pb, xb, _, hidden = skirt_read(raw - noise if raw > 0 and raw > gates_beyond[used] * noise else 0.0, raw,
+                                        gates_beyond[used], noise, h, kh, hw)
+            if pb > 0:
                 ka, kb = max(kh - hw, 1), kh + hw + 1
-                ph_w += float(hp_w[ka:kb][band[ka:kb]].sum()) * (raw - noise) / raw
+                ph_w += float(hp_w[ka:kb][band[ka:kb]].sum()) * pb / raw
+            elif hidden > 0 and band[kh]:
+                hid_w += hidden * float(wgain[kh])
             continue
         if used < CLEAN_BINS_MIN:
             # the harmonics' lobes fill the bins between them: no floor to read any of them against (a 29 Hz tone in
@@ -1434,15 +1642,23 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             p = raw - noise if raw > gate * noise else 0.0    # the floor isn't distortion; one not clear of it reads nothing
         else:
             p = max(raw, 0.0)                             # as measured: the harmonic's bins as they are, noise and all (QA40x)
+        # The most this harmonic could be and still read as it did: the noise in its lobe is under gate x its floor
+        # (that is what the gate is), and the harmonic is the lobe less that noise, at most (sqrt(raw) + sqrt(gate x
+        # floor))^2 whatever their phases (Minkowski, over the lobe's bins). The floors summed, or gate - 1 times them,
+        # let a harmonic between its floor and the gate stand over the bound. Beside the tone's skirt, its cross term
+        # with the harmonic as well (skirt_read).
+        p_clear = p
+        p, x2, hidden, hidden_snr = skirt_read(p, raw, gate, noise, h, kh, hw)
+        if hidden > 0:
+            hid += hidden
+            hid_any = hid_any or p_clear > 0          # one clear of its floor that lost its reading to the skirt
+        if hidden_snr > 0 and band[kh]:
+            hid_w += hidden_snr * float(wgain[kh])
         harmonics.append((h, p))
         if p > 0:
             counted.append((h, p))
         floors.append((h, noise))
-        # The most this harmonic could be and still read as it did: the noise in its lobe is under gate x its floor
-        # (that is what the gate is), and the harmonic is the lobe less that noise, at most (sqrt(raw) + sqrt(gate x
-        # floor))^2 whatever their phases (Minkowski, over the lobe's bins). The floors summed, or gate - 1 times them,
-        # let a harmonic between its floor and the gate stand over the bound.
-        hide += (math.sqrt(max(raw, 0.0)) + math.sqrt(gate * noise)) ** 2
+        hide += x2
         ph += p
         if p > 0:
             # What this harmonic put into the band's residual (rest_w below), for the SNR to leave out: only the part of
@@ -1463,6 +1679,16 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     if crowded:
         # THD and the SNR read nothing (harmonics_unread); THD+N, which needs no harmonic told apart, still reads
         unread = True
+        orders = range(0)
+        harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
+    beside = False
+    if not crowded and len(orders) and (hid > HARM_SKIRT_TOL * ph if ph > 0 else hid_any):
+        # harmonics the tone's skirt hides could hold more than that share of what THD counted, or THD counted none
+        # where one stood clear of its floor and lost its reading to the skirt (its bound would say "no harmonic above
+        # the noise" of it): THD and the SNR read nothing (harmonics_unread, harmonics_beside); THD+N, which needs no
+        # harmonic told apart, still reads. With none counted and none lost, the bound (hide, the skirt's part in it)
+        # stands: it is what THD is under
+        beside = unread = True
         orders = range(0)
         harmonics, floors, ph, ph_w, hide, counted = [], [], 0.0, 0.0, 0.0, []
     if leak is not None and floor > 0 and counted:
@@ -1517,14 +1743,25 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # For a tone between bins, what is left is read only where the leakage taken off is at most leak_trust() times
         # it, for this window: further over, the model's error (its offset and phase fitted from noisy bins) can be more
         # than what it leaves, and THD+N read 46 dB high or SNR 300 dB. Those read nothing (NaN) instead. A bin-centred
-        # tone's leakage (Kaiser, Bartlett) is known but for its phase, and is taken off whatever its size where that
-        # phase was checked; unchecked, at most LEAK_ERR_TOL / LEAK_MODEL_ERR times what it leaves.
-        trust = leak_trust(window_name) if not exact else LEAK_ERR_TOL / LEAK_MODEL_ERR if unchecked else math.inf
+        # tone's leakage (Kaiser, Bartlett) is known but for its image's phase, and is read where what it leaves stands
+        # clear of the scatter taking it off leaves (leak_scatter).
+        trust = leak_trust(window_name) if not exact else math.inf
         if model_err > LEAK_MODEL_ERR:            # a model seen to miss, or that couldn't be checked (LEAK_ERR_TOL)
             trust = min(trust, LEAK_ERR_TOL / model_err)
         if math.isfinite(trust):
             thdn_ok = lk_w <= trust * rest_w
             snr_ok = lk_w <= trust * (rest_w - ph_w)
+        if exact:
+            # the noise it beats with: the residual less the harmonics counted, through a window whose sidelobes are
+            # tiny (with them in, H2 at -70 dBc made the noise a bin 12000 times what it was, and Kaiser 14 lost an SNR
+            # it read within 0.05 dB). Through Kaiser 5, Kaiser 7 and Bartlett the harmonics stay in: their own leakage
+            # isn't modelled, and with them out 107 of a survey's SNRs on a distorting device read 2 to 16 dB out
+            # where this holds them back (it loses some right ones with them)
+            quiet = rest if window_name in LEAK_SCATTER_HARMONICS_IN else max(rest - ph, 0.0)
+            u_w = leak_scatter(leak, linfo, outside, wgain, quiet / max(int(np.count_nonzero(outside)), 1), s.averages)
+            tol = LEAK_SCATTER.get(window_name, LEAK_SCATTER_DEFAULT)
+            thdn_ok = thdn_ok and u_w <= tol * rest_w
+            snr_ok = snr_ok and u_w <= tol * (rest_w - ph_w)
         leak_over = not (thdn_ok and snr_ok)
     if spread_tail > 0:
         thdn_ok = spread_tail <= SPREAD_TAIL * rest_w
@@ -1533,7 +1770,11 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     # The SNR's noise: what is left with the harmonics out. None left (a harmonic's lobe holding the whole residual, or
     # leakage taken off) is no reading at all; it read 300 dB.
     snr_ok = snr_ok and rest_w - ph_w > 0 and not unread
-    thdn_ok = thdn_ok and not (unread and not crowded)
+    if snr_ok and hid_w > HARM_SKIRT_TOL * (rest_w - ph_w):
+        # harmonics the tone's skirt hides could hold more than that share of the SNR's noise: it reads nothing
+        snr_ok = False
+        beside = True
+    thdn_ok = thdn_ok and not (unread and not (crowded or beside))
     # The band filters limit the noise, not the tone: the fundamental counts in full even when its lobe crosses a band
     # edge (a 20.5 Hz tone read with a 20 Hz edge lost two Hann bins, 0.8 dB, before this).
     # the reference: the fundamental alone (IEEE, IEV's total harmonic ratio, QuantAsylum), or the whole signal, the
@@ -1553,7 +1794,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
                       leakage_over=leak_over, harmonics_unread=unread, leakage_misfit=misfit, harmonics_tried=len(orders),
                       harmonics_crowded=crowded, spread_hz=float(spread * s.bin_hz) if spread else None,
                       spread_crowded=spread_crowded, spread_over=spread_over, spread_harmonics=bool(spread and by_harm),
-                      residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
+                      harmonics_beside=beside, residual_dbv=db_power(rest_w) if thdn_ok else float("nan"),
                       distortion_dbv=db_power(ph) if not unread else float("nan"),
                       noise_dbv=db_power(rest_w - ph_w) if snr_ok else float("nan"))
 
@@ -1628,6 +1869,36 @@ def _slope_frames(f: np.ndarray, ph_rad: np.ndarray, fs: int) -> float:
     return d if np.isfinite(d) else 0.0
 
 
+SPREAD_PEAK_TOP = 1e-3      # an impulse response whose frames either side of its peak are within this of it is spread out
+
+
+def _spread_peak(a: np.ndarray, k: int) -> Optional[float]:
+    """Where between frames the peak of a spread-out impulse response is, from `a` (its size, a circular record) and
+    `k` (its largest frame): None for a sharp one. A response spread out in time (a low-pass well inside the band) has
+    a peak so flat that its largest frame is chance (an LR4 100 Hz low-pass's neighbours are within 0.002 % of it, and
+    random noise put it a frame either side, the log sweep a frame early), and the phase slope between 100 Hz and
+    10 kHz is no help where the device passes nothing. Its top, the frames within 0.1 % of the largest, is fitted with
+    a parabola (least squares) and its vertex taken: over many frames, the noise averages out (a tenth of a frame
+    either side). A sharp peak (a device that passes the band: a frame either side falls well below it) keeps the
+    phase slope's fraction, exact for a delay."""
+    n = len(a)
+    top = float(a[k])
+    near = (1.0 - SPREAD_PEAK_TOP) * top
+    if n < 5 or top <= 0 or a[(k - 1) % n] < near or a[(k + 1) % n] < near:
+        return None
+    lo, hi = k - 1, k + 1
+    while k - lo < n // 8 and a[(lo - 1) % n] >= near:
+        lo -= 1
+    while hi - k < n // 8 and a[(hi + 1) % n] >= near:
+        hi += 1
+    x = np.arange(lo, hi + 1)
+    c = np.polyfit((x - k).astype(float), a[x % n].astype(float), 2)
+    if not c[0] < 0:
+        return None
+    v = -c[1] / (2 * c[0])
+    return float(k + v) if np.isfinite(v) and lo <= k + v <= hi else None
+
+
 def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0,
                        f_hi: float = 20000.0, per_octave: int = 24, delay_frames: Optional[float] = None,
                        sweep: Optional[Tuple[float, float, float]] = None) -> FrequencyResponse:
@@ -1637,7 +1908,7 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
     `delay_frames` is the analyzer's own output-to-input delay (qa403.sweep.LOOPBACK_DELAY_FRAMES): when it is given,
     exactly that is taken out of the phase, so a device's own lag shows (a 30 kHz roll-off is -34 degrees at 20 kHz;
     fitted away, it read +3.7). Without it the delay is fitted: whole frames from the impulse response's peak, then the
-    fraction from the phase slope between 100 Hz and 10 kHz. Either way the fit is reported, as fitted_delay_frames.
+    fraction from the phase slope between 100 Hz and 10 kHz (a spread-out response's peak from its top: _spread_peak). Either way the fit is reported, as fitted_delay_frames.
 
     `sweep` = (f1, f2, length in frames) of an exponential sweep: the harmonic distortion's echoes of the impulse
     response, which a log sweep puts before it (Farina), are gated out when the sweep is long enough, so a distorting
@@ -1657,12 +1928,16 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
         gated = _gate_harmonics(H, n, fs, *sweep)
         if gated is not None:
             H = np.where(strong, gated, 0)
-    whole = int(np.argmax(np.abs(np.fft.irfft(H, n))[: n // 2]))
+    a = np.abs(np.fft.irfft(H, n))
+    whole = int(np.argmax(a[: n // 2]))
     fitted = float(whole)
     Hw = H * np.exp(2j * np.pi * f * whole / fs)
     fit = strong & (f >= 100) & (f <= min(10000, 0.4 * fs))
     frac = 0.0
-    if fit.sum() > 10:
+    spread = _spread_peak(a, whole)      # a spread-out response: its peak between frames from its top, not the slope
+    if spread is not None:
+        fitted = spread
+    elif fit.sum() > 10:
         frac = _slope_frames(f[fit], np.unwrap(np.angle(Hw[fit])), fs)
         if abs(frac) < 1:
             fitted = whole + frac
@@ -1744,7 +2019,7 @@ def _xcorr_lag(x: np.ndarray, y: np.ndarray, most: int) -> int:
 def _peak_frames(H: np.ndarray, f: np.ndarray, fs: int, strong: np.ndarray) -> float:
     """The delay a response H (on an rfft grid, of an even block) holds, defined as frequency_response's fit is: whole
     frames from its impulse response's peak, signed within the block, then the fraction from the phase slope between
-    100 Hz and 10 kHz where it is under a frame. A response spread out in time (a low-pass) has no single delay: its
+    100 Hz and 10 kHz where it is under a frame (a spread-out response's peak from its top: _spread_peak). A response spread out in time (a low-pass) has no single delay: its
     peak, its start and its group delay at a frequency differ; the noise methods and the log sweep name the same one,
     so the same device reads the same delay by each (a slope fit read an LR4 100 Hz low-pass as 2.2 ms by periodic
     noise and 4.6 ms by random noise; its impulse response peaks at 4.6 ms)."""
@@ -1754,6 +2029,9 @@ def _peak_frames(H: np.ndarray, f: np.ndarray, fs: int, strong: np.ndarray) -> f
         return 0.0
     h = np.fft.irfft(H, n)
     k = int(np.argmax(np.abs(h)))
+    spread = _spread_peak(np.abs(h), k)
+    if spread is not None:
+        return spread - n if spread > n // 2 else spread
     if k > n // 2:
         k -= n
     fit = strong & (f >= 100) & (f <= min(10000, 0.4 * fs))

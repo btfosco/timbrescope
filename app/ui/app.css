@@ -66,13 +66,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .bar > .bar-run { flex: 0 0 auto; min-width: 0; }
   .bar-run > * { flex-shrink: 0; }
   .bar-run > .pill.on { flex: 0 0 auto; min-width: 128px; }
-  /* the last steps: the name below its floor, then the analyzer chip too; the output light and Run stay whole */
+  /* the last steps: the name below its floor, then the layout menu leaves the bar (below), and only then may the analyzer
+     chip shrink too (a word cut rather than the bar running past its edge); the output light and Run stay whole */
   .bar.fit-3 > .chip.proj { min-width: 44px; }
-  .bar.fit-4 > .chip { flex-shrink: 60; }
+  .bar.fit-5 > .chip { flex-shrink: 60; }
 }
 /* the bar saying less rather than cutting a word (QA.barFit): after the project's name to its floor, the analyzer's
    line after its name, then the output light's detail */
 .bar.fit-1 .chip-more, .bar.fit-2 .pill-more { display: none; }
+/* then, when even that isn't room enough, the layout menu (View in the menu bar has the same choices) */
+.bar.fit-4 > .layout-pick { display: none; }
 button.pill { font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .pill.on .dot { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
 .run { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent-fill); color: #FFF; font-size: 13px; font-weight: 600; white-space: nowrap; }

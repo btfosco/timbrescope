@@ -1857,6 +1857,36 @@ def test_a_bin_centred_tone_s_leakage_model_fitted_to_enough_bins_but_unchecked_
                 assert not math.isfinite(a.snr_db) or abs(a.snr_db - truth) < 3.0, (k, seed, hh, a.snr_db, truth, a.leakage_misfit)
 
 
+def test_a_bin_centred_tone_s_leakage_is_read_only_where_taking_it_off_leaves_the_figure_sure():
+    """sweeps-f14: on a noisier device (the noise 81 dB under the tone) a bin-centred tone through Kaiser 5 or 7 at
+    192 kHz and 8192 points left the SNR 2 to 19 dB out: with every harmonic sought, the leakage model's phase was
+    fitted to 5 bins (234.4 Hz through Kaiser 7 read 75.6 dB for 80.9, inside the old 100-times bound), and where it
+    was checked on hundreds of bins it was still trusted at any size, though the leakage, 20000 times the noise
+    through Kaiser 5, beats with the noise by several times the noise itself. Now THD+N and the SNR read only where
+    that scatter, and how unsure the fit leaves the phase, are under 0.7 of what is left: within about a dB, or a
+    dash; and through Kaiser 7 a tone high enough for its leakage to be small still reads."""
+    fs, n = 192000, 8192
+    t = np.arange(n) / fs
+    read = {}
+    for win in ("kaiser5", "kaiser7"):
+        for sd in (2e-4, 1e-4):
+            for k in (10, 14, 17, 21, 30, 38, 43):
+                f0 = k * fs / n
+                for seed in range(3):
+                    x = math.sqrt(2) * np.sin(2 * math.pi * f0 * t + 0.3 + seed) + sd * np.random.default_rng(seed).standard_normal(n)
+                    truth = M.analyse_tone_spectrum(M.spectrum(x, fs, "hann"), f0, 20.0, 20000.0, "none", 10).snr_db
+                    sp = M.spectrum(x, fs, win)
+                    for mh, hh in ((None, max(20000.0, min(10 * f0, 0.45 * fs))), (10, None)):
+                        a = M.analyse_tone_spectrum(sp, f0, 20.0, 20000.0, "none", mh, hh)
+                        if math.isfinite(a.snr_db):
+                            read[win] = read.get(win, 0) + 1
+                            assert abs(a.snr_db - truth) < 2.0, (win, sd, k, seed, mh, a.snr_db, truth, a.leakage_misfit)
+                            assert not a.leakage_over
+                        if math.isfinite(a.thdn_db):
+                            assert abs(-a.thdn_db - truth) < 2.0, (win, sd, k, seed, mh, a.thdn_db, truth)
+    assert read.get("kaiser7", 0) >= 4, read
+
+
 def test_thd_states_how_far_it_counts_and_what_lies_past_the_table():
     # the window stated THD's count by rules of its own (H2 to H19 under H10, H2 to H99 or H23 under Band): the engine
     # gives its own, and under Band, where a low tone's THD runs past the table's H20, what it counted up there

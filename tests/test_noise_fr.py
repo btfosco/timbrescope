@@ -218,9 +218,7 @@ def test_each_method_gives_a_spread_response_the_same_delay_its_impulse_response
     """response-06-b11-1: the noise methods gave the delay as the cross-correlation's peak plus a slope fit, the log
     sweep as the impulse response's peak plus a fraction: an LR4 100 Hz low-pass read 2.2 ms by periodic noise, 4.6 ms
     by random noise and 4.6 ms by the sweep (an LR4 2 kHz: 75, 75 and 223 us). One definition now, the sweep's: each
-    reads within a frame of the impulse response's own peak. (The noise is pinned: over 40 fresh draws each noise
-    method read the 100 Hz one within a frame either side of the peak, and random noise's +1 against the sweep's -1.3
-    put the methods 2.3 frames apart about one run in five.)"""
+    reads within a frame of the impulse response's own peak. (The noise is pinned here; fresh draws are the next test's.)"""
     fs = 48000
     H = _lr4(fc)
     n = 1 << 20
@@ -239,3 +237,51 @@ def test_each_method_gives_a_spread_response_the_same_delay_its_impulse_response
     frame = 1e6 / fs
     assert all(abs(v - truth) < 1.5 * frame for v in got.values()), (truth, got)
     assert max(got.values()) - min(got.values()) < 1.5 * frame, got
+
+
+def _spread_peak_truth(H, fs):
+    """Where the impulse response of H, band-limited to 20 Hz - 20 kHz as played, peaks between frames (interpolated 64 times)."""
+    n, up = 1 << 16, 64
+    f = np.fft.rfftfreq(n, 1 / fs)
+    h = np.fft.irfft(np.where((f >= 20) & (f <= 20000), H(f), 0), n * up)
+    return np.argmax(np.abs(h[: n * up // 2])) / up
+
+
+def test_a_spread_response_reads_its_peak_between_frames_by_the_sweep():
+    """b21-noise-fr-delay-scatter: an LR4 100 Hz low-pass's impulse response is so flat at its top (the frames either
+    side within 0.002 % of the largest) that the largest frame is chance, and the phase slope above 100 Hz, where it
+    passes nothing, no help: the log sweep read it a frame early. Its top is fitted now."""
+    fs, H = 48000, _lr4(100.0)
+    n = 1 << 17
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal(n)
+    y = np.fft.irfft(np.fft.rfft(x) * H(np.fft.rfftfreq(n, 1 / fs)), n) + 1e-6 * rng.standard_normal(n)
+    fr = M.frequency_response(x, y, fs, 20.0, 20000.0, 12)
+    assert abs(fr.fitted_delay_frames - _spread_peak_truth(H, fs)) < 0.2, fr.fitted_delay_frames
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_fresh_noise_reads_a_spread_response_the_same_delay_as_the_sweep(seed, monkeypatch):
+    """b21-noise-fr-delay-scatter: with fresh noise each run (no pinned draw), random and periodic noise read an LR4
+    100 Hz low-pass's delay as the sweep does: before, the largest frame of its flat-topped impulse response was
+    chance, a frame either side, and the methods were 2.3 frames apart about one run in five."""
+    for name in ("noise", "periodic_noise"):
+        made = getattr(signals, name)
+        monkeypatch.setattr(signals, name, lambda *a, _made=made, **k: _made(*a, **dict(k, seed=1000 + seed)))
+    fs = 48000
+    H = _lr4(100.0)
+    truth = _spread_peak_truth(H, fs) / fs * 1e6
+    got = {}
+    for name, patch in (("sweep", {}), ("periodic", {"method": "Noise", "periodic": "Periodic"}), ("random", {"method": "Noise", "periodic": "Random"})):
+        fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, noise=True)
+        fake.dut_out = _Device(H)
+        qa = QA403(fake, settle_s=0.0, relock_s=0, input_wiring="balanced")
+        qa.connect()
+        qa.arm(0.0, output="balanced")
+        s = ST.validate_patch(ST.defaults(), {"fr": dict({"level": -10.0, "range": 6, "norm": "Absolute"}, **patch)})
+        r = E.ANALYSE["fr"](E.ACQUIRE["fr"](E.Ctx(qa, s)), s)
+        got[name] = r["channels"]["L"]["extraDelayUs"]
+    frame = 1e6 / fs
+    # within half a frame of the peak between frames (the figure is given to three significant figures: 10 us here)
+    assert all(abs(v - truth) < 0.5 * frame for v in got.values()), (truth, got)
+    assert max(got.values()) - min(got.values()) < 0.5 * frame, got

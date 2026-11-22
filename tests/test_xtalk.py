@@ -1140,3 +1140,17 @@ def test_the_results_say_which_channels_were_not_graded(tmp_path):
         assert "ungraded" not in ctl.results("xtalk")
     finally:
         ctl.shutdown()
+
+
+def test_a_stored_run_s_top_tone_the_hum_was_in_says_so_in_the_report_as_in_the_window():
+    """channels-f04-b9-1: a run stored before the marks carried 'hum': the window's top tile read the direction's hum list
+    and said the hum at a tone beside it, the report's row said the tone beside it was under the noise."""
+    from app.readings import readings_rows
+    d = {"f": [950.0, 1000.0, 10000, 20000], "db": [-120.0, None, -110.0, None], "floor": [-140] * 4, "bound": [-131.0, -100.4, -131.0, -101.0],
+         "driven": [0] * 4, "at10k": None, "hum": [20000], "mainsOther": [],
+         "at20k": {"hz": 20000, "db": None, "floor": -101.0, "bound": True, "mixed": False},
+         "worst": {"hz": 10000, "db": -110.0, "bound": False}, "counted": 2, "boundMax": -100.4, "floorBest": -140}
+    by = {row[0]: row[1:] for row in readings_rows("xtalk", {"directions": {"LR": d, "RL": dict(d, hum=[])}, "level": -10})}
+    top = by["At 20 kHz, L→R / R→L"]
+    assert "(a bound: the hum at a tone beside it)" in top[0] and "below the noise" not in top[0], top
+    assert "below the noise" in top[1], top                       # no hum there: as before

@@ -1273,7 +1273,7 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
                                              f"tone part way, drift or wow), so far that {what} read nothing there."})
     # no harmonic was even looked for (not: none stood above the noise, which a quiet device gives at any step)
     def unread(st, c):
-        return st.get(c) and (st[c].get("harmonicsUnread") or (
+        return st.get(c) and not st[c].get("harmonicsBeside") and (st[c].get("harmonicsUnread") or (
             st[c]["thd"] is None and st[c]["thdn"] is not None and not st[c].get("hAll") and "harmonicsUnread" not in st[c]))
     low = [st for st in steps if st["f"] < 1000 and any(unread(st, c) for c in played)]
     no_thd = len(low)
@@ -1289,6 +1289,12 @@ def _sweep_checks(steps: List[dict], played: str, mains: Optional[float] = None,
         out.append({"level": "warn", "text": f"{_steps(no_thd, 'low ')} {'are' if no_thd > 1 else 'is'} too few FFT bins up to tell harmonics from the "
                                              f"fundamental, so {'they have' if no_thd > 1 else 'it has'} no {what}: a larger FFT per step, or "
                                              "an adaptive size, fixes that."})
+    beside = [st for st in steps if any(st.get(c) and st[c].get("harmonicsBeside") for c in played)]
+    if beside:
+        out.append({"level": "warn", "text": f"{_steps(len(beside))} at {', '.join(W.hz(st['f']) for st in beside[:4])}{' …' if len(beside) > 4 else ''}: "
+                                             "the tone's skirt through the window stands over its harmonics' bins there, so a harmonic "
+                                             "can't be told from the skirt and THD or SNR read nothing. Hann or Blackman-Harris leaves no "
+                                             "skirt on a tone played on a bin."})
     return out
 
 
@@ -1796,6 +1802,8 @@ TRIM_UP_DB, TRIM_DOWN_DB = 1.0, 3.0  # and TRIM_DOWN_DB down, never above the ce
 TRIM_TRIES = 4                     # readings at most: read, correct, read again ... the last one says what was reached
 TRIM_SHORT_DB = 0.25               # the run is flagged where what was reached ends this far from the target
 TRIM_CLIP_THDN_DB = -20.0          # 10 % THD+N at the level set: the output is clipping there
+TRIM_CAREFUL_MOVES = 100           # careful (a frequency sweep's Careful): the moves up from the probe's level, 1 dB each at
+                                   # most, the trim may make before its own readings (the probe plays 40 to 80 dB under, as a rule)
 CEILING_TOL_DB = 0.1               # a generator level this close above the ceiling plays at the ceiling (a unity-gain stage
                                    # reading -0.01 dB asked for 0 dBV out); further above, it is refused
 
@@ -1973,13 +1981,13 @@ def _probe_tone(x: np.ndarray, fs: int, f: float) -> M.ToneResult:
     there is no leakage to model: through the window alone, a 20 dB amplifier at 97.3 Hz read THD+N nothing at every
     rung and was refused as a tone that "can't be told from noise", its tone 57 dB over the noise."""
     t = M.analyse_tone(x, fs, f, lo=_probe_lo(f))
-    if t.leakage_over and not t.harmonics_unread:
+    if t.leakage_over and (not t.harmonics_unread or t.harmonics_beside):
         try:
             y, fs_r, k = M.resample_onto_bin(x, fs, f)
         except ValueError:
             return t
         r = M.analyse_tone(y, fs_r, k * fs_r / len(y), lo=_probe_lo(f))
-        if math.isfinite(r.thdn_db) and not r.harmonics_unread:
+        if math.isfinite(r.thdn_db) and (not r.harmonics_unread or r.harmonics_beside):
             return r
     return t
 
@@ -2051,7 +2059,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             side = "left" if c == "L" else "right"
             if rec.overloaded:
                 why = ", clipped"
-            elif t.harmonics_unread and math.isfinite(t.fundamental_dbv):
+            elif t.harmonics_unread and not t.harmonics_beside and math.isfinite(t.fundamental_dbv):
                 # a tone too low for the longest reading to tell its harmonics from it: nothing says it isn't noise
                 raise MeasureError(f"The probe, {p:+.1f} dBV at the device, reads {t.fundamental_dbv:+.1f} dBV at the {side} input, "
                                    f"but at {rec.tone_hz:.3g} Hz on {n} points the tone is too few FFT bins up for its THD+N to be "
@@ -2159,15 +2167,69 @@ def trim_lo(f: float) -> float:
     return min(20.0, 1.5 * float(f))
 
 
-def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool = False) -> Tuple[float, float]:
+def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: dict, gen: float) -> Tuple[float, dict]:
+    """The careful way to the level set (a frequency sweep's Careful): up from the probe's level, careful["fromDbv"], whose
+    output read careful["outDbv"], in moves of SW.REGULATE_CAREFUL_DB at most toward the target, less near
+    careful["limitDbv"] (half the room left under it, divided by the output's rise per dB of the generator read over the
+    move before), each read before the next, never past the ceiling. A gain that rises with the level (an expander, a gate
+    opening) reads low at the probe, and the trim's first reading at the level that gain led to put 3.79 V into a 2 V
+    rating. It goes no further than the trim without it can: not past `gen` (the level the probe's gain gives) plus the
+    trim's own corrections up, TRIM_UP_DB × (TRIM_TRIES − 1), and not on once a reading's THD+N passes TRIM_CLIP_THDN_DB
+    (the probe ends under PROBE_NOISY_DB, and noise only falls from there as the level rises, so that is the output
+    clipping). An amplifier clipping under the level asked, and a limiter holding its output there, were driven 1 dB at
+    a time to the project's ceiling before, 15 dB past where the trim without it stops. Returns (the level the trim reads first: the last move, played by the trim itself, where it reaches the
+    target; else the level of the last block read), and how the climb went: {"moves": readings taken, "rise": the output's
+    rise per dB read last, "outDbv" and "lvl": the output last read and the level it was read at, "top": the level
+    nothing of the trim's goes past, "clipping": a reading passed TRIM_CLIP_THDN_DB}."""
+    lv, out, rise, moves = float(careful["fromDbv"]), float(careful["outDbv"]), 1.0, 0
+    lim = float(careful["limitDbv"]) - SW.REGULATE_LIMIT_MARGIN_DB
+    top = max(lv, min(drive_ceiling(d), float(gen) + TRIM_UP_DB * (TRIM_TRIES - 1)))
+    clipping = False
+    n = tone_n(TRIM_FFT, f, ctx.qa.sample_rate)
+    while True:
+        err = d["targetDbv"] - out
+        step = min(err, SW.REGULATE_CAREFUL_DB, (lim - out) / (2 * rise), top - lv)
+        how = {"moves": moves, "rise": rise, "outDbv": out, "lvl": lv, "top": top, "clipping": clipping}
+        if (not math.isfinite(err) or err <= TRIM_TOL_DB or step < SW.REGULATE_LIMIT_MARGIN_DB / 2
+                or moves >= TRIM_CAREFUL_MOVES or clipping):
+            return lv, how
+        if step >= err - 1e-9:
+            return round(lv + step, 4), how
+        nxt = round(lv + step, 4)
+        ctx.progress(1, 2, f"Coming up to the level: {nxt:+.2f} dBV at the device for {d['text']}")
+        rec = _record_tone(ctx, n, f, nxt, chans, exact)
+        ctx.check()
+        if rec.overloaded:
+            raise MeasureError(f"At {nxt:+.2f} dBV in, coming up to {d['text']} {SW.REGULATE_CAREFUL_DB:g} dB at a time, the output "
+                               f"overloaded the {ctx.qa.input_range:+d} dBV range: more than 3 dB above it, so the device's "
+                               "gain rises with level. Stopped there.")
+        tones = [M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz, lo=trim_lo(rec.tone_hz))
+                 for c in chans]
+        now = max(t.fundamental_dbv for t in tones)
+        clipping = any(t.thdn_db is not None and math.isfinite(t.thdn_db) and t.thdn_db > TRIM_CLIP_THDN_DB for t in tones)
+        if math.isfinite(now) and nxt - lv >= SW.REGULATE_RATE_MIN_DB:
+            rise = max(1.0, (now - out) / (nxt - lv))
+        lv, out, moves = nxt, (now if math.isfinite(now) else out), moves + 1
+
+
+def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool = False,
+               careful: Optional[dict] = None) -> Tuple[float, float]:
     """Short readings at `gen`, each followed by a correction towards the target (a gain that falls as the level
     rises, a device starting to compress, reads low otherwise), until the output is within TRIM_TOL_DB or TRIM_TRIES
     readings are spent; the last reading says what was reached. Fills d with achievedDbv, shortDb (target less
     reached) and thdnDb there. Returns (generator level, the corrections in dB, together). Refuses a level the device
     gives only by clipping (short of the target with THD+N over TRIM_CLIP_THDN_DB): an amplifier clipping at 25 W
-    asked for 40 W ran at 33.5 W and 13.5 % THD+N before, under a report saying 40 W."""
+    asked for 40 W ran at 33.5 W and 13.5 % THD+N before, under a report saying 40 W.
+    careful ({fromDbv, outDbv, limitDbv}: the probe's level, its output, and the level limit): the trim comes up from the
+    probe's level as _trim_climb says rather than reading at `gen` first, and its corrections up are held to the same
+    bound and to the climb's top; none is made up into an output already clipping (d's trimMoves: the climb's
+    readings)."""
     _set_range(ctx, auto_range(ctx.qa, d["targetDbv"]))
     total, out, thdn, err = 0.0, None, None, 0.0
+    if careful is not None:
+        start, climb = _trim_climb(ctx, d, f, chans, exact, careful, gen)
+        total, gen = round(start - gen, 4), start
+        d["trimMoves"] = climb["moves"]
     for k in range(TRIM_TRIES):
         ctx.progress(1, 2, f"Setting the level: {gen:+.2f} dBV at the device for {d['text']}")
         rec = _record_tone(ctx, tone_n(TRIM_FFT, f, ctx.qa.sample_rate), f, gen, chans, exact)
@@ -2182,9 +2244,30 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
         out = max(t.fundamental_dbv for t in tones)
         thdn = max((t.thdn_db for t in tones if t.thdn_db is not None and math.isfinite(t.thdn_db)), default=None)
         err = d["targetDbv"] - out
+        if careful is not None and math.isfinite(out):
+            # the output's rise per dB of the generator from the reading before (the climb's last, at first)
+            if gen - climb["lvl"] >= SW.REGULATE_RATE_MIN_DB:
+                climb["rise"] = max(1.0, (out - climb["outDbv"]) / (gen - climb["lvl"]))
+            climb["outDbv"], climb["lvl"] = out, gen
         if not math.isfinite(err) or abs(err) <= TRIM_TOL_DB or k == TRIM_TRIES - 1:
             break
         step = max(-TRIM_DOWN_DB, min(TRIM_UP_DB, err))
+        if careful is not None and step > 0:
+            # careful: a correction up no larger than the climb's moves (half the room left under the limit, divided by
+            # the rise read last), and none where that is too small to make: held short, as the shortfall says
+            step = min(step, SW.REGULATE_CAREFUL_DB,
+                       (float(careful["limitDbv"]) - SW.REGULATE_LIMIT_MARGIN_DB - out) / (2 * climb["rise"]))
+            if step < SW.REGULATE_LIMIT_MARGIN_DB / 2:
+                d["trimHeld"] = True
+                break
+            # and none past what the trim without it can reach, nor further into an output that is clipping: the
+            # refusal or the shortfall below says which
+            if thdn is not None and thdn > TRIM_CLIP_THDN_DB:
+                break
+            if drive_ceiling(d) > climb["top"] + 1e-9:
+                step = min(step, climb["top"] - gen)
+                if step < SW.REGULATE_LIMIT_MARGIN_DB / 2:
+                    break
         held = at_ceiling(gen + step, drive_ceiling(d))
         if held is None:
             raise MeasureError(f"{d['text']} reads {out:+.2f} dBV at {gen:+.2f} dBV in: reaching it takes {gen + step:+.2f} dBV "
@@ -2208,17 +2291,21 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     return gen, round(float(total), 4)
 
 
-def _drive_and_level(ctx: Ctx, meas: str, f: float, chans: str, exact: bool = False, found: bool = True):
+def _drive_and_level(ctx: Ctx, meas: str, f: float, chans: str, exact: bool = False, found: bool = True,
+                     careful: bool = False):
     """For a measurement set at the device's output: probe, set the level, and return (drive record, generator level,
     gain guess for auto-ranging). `found`: say the level is found (level_found) once it is; False for a measurement
-    with a check of its own on the level still to make, which says it after that."""
+    with a check of its own on the level still to make, which says it after that. `careful`: the trim comes up from the
+    probe's level in bounded moves under the level limit (trim_level's careful; a frequency sweep's Careful only)."""
     d = drive_of(meas, ctx.settings)
     if d is None:
         return None, float(ctx.settings[meas]["level"]), 0.0
     pr = probe_gain(ctx, d["targetDbv"], f, chans, exact)
     try:
         gen = drive_generator(d, pr)
-        gen, trim = trim_level(ctx, d, gen, f, chans, exact)
+        how = ({"fromDbv": pr["probeDbv"], "outDbv": max(pr["probeOutDbv"].values()), "limitDbv": input_limit_dbv(ctx.settings)}
+               if careful else None)
+        gen, trim = trim_level(ctx, d, gen, f, chans, exact, careful=how)
     except MeasureError as e:                         # refused at the level: the probe's reading is still a gain read
         raise probed(e, pr, d.get("loadOhms")) from None
     d.update(pr, generatorDbv=gen, trimDb=trim)
@@ -2888,7 +2975,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "leakageDbc": num(rn.leakage_dbc, 2),
                     "leakageOver": bool(rn.leakage_over),           # THD+N or SNR read nothing: the leakage stood over what it left
                     "notchHz": num(rn.notch_hz, 3),                 # the half-width of the notch THD+N and SNR were read with
-                    "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read
+                    "harmonicsUnread": bool(r.harmonics_unread),    # the tone too few bins up for any harmonic to be read, or harmonicsBeside
+                    # a harmonic beside the tone's skirt can't be told from it (its cross term with the skirt, the model's
+                    # error or the skirt's beat with the noise could be too much of it): THD (harmonicsUnread) and/or SNR read nothing
+                    "harmonicsBeside": bool(r.harmonics_beside or rn.harmonics_beside),
                     "spreadHz": num(r.spread_hz, 3),                # the tone wandered within the block over ±this (None: within the lobe)
                     "spreadOver": bool(rn.spread_over),             # leakageOver because a spread tone's skirt stood over the noise past the notch's furthest reach
                     "spreadCrowded": bool(r.spread_crowded),        # harmonicsUnread because that spread's harmonics reach halfway to each other
@@ -3049,7 +3139,10 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
             why = ("stands too far over what is left of the residual once it is taken off for its model to be trusted"
                    + (" (or its model missed the bins it was fitted to)" if missed else ""))
         checks.append({"level": "warn", "about": "tone", "text": f"The tone's leakage through {g['win']} {why}, so {subject} read nothing: the reading "
-                                                "would be the model's error." + (f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
+                                                "would be the model's error."
+                                                # a tone already on a bin isn't helped by what puts one there: a cosine sum is
+                                                + (" Hann or Blackman-Harris leaks none of a tone on a bin." if not window_between
+                                                   else f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
     elif lk:
         # a tone already on a bin leaks only through a window whose sidelobes never vanish (Kaiser): a cosine sum leaks none
         how = ("Hann or Blackman-Harris leaks none of a tone on a bin." if not window_between else
@@ -3078,7 +3171,20 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                                                     f"±{max(spread):.3g} Hz, wider than {win_name}'s main lobe, so the fundamental and each "
                                                     f"harmonic were summed over that width (h times it for the h-th).{notch_too} A smaller "
                                                     "FFT keeps it within the lobe."})
-    unread = [c for c in "LR" if chans[c].get("harmonicsUnread") and not chans[c].get("spreadCrowded")]
+    unread = [c for c in "LR" if chans[c].get("harmonicsUnread") and not chans[c].get("spreadCrowded") and not chans[c].get("harmonicsBeside")]
+    beside = [c for c in "LR" if chans[c].get("harmonicsBeside")]
+    if beside:
+        what = "THD and SNR" if any(chans[c].get("harmonicsUnread") for c in beside) else "SNR"
+        # a tone on a bin has a skirt too through a window whose sidelobes never vanish (Kaiser, Equiripple): said as
+        # that, with the windows that leave none, not as a tone between bins that Round to the FFT (already On) would cure
+        where = ("is between bins and a few bins up, so its skirt through the window" if window_between else
+                 f"is a few bins up, and {chans[beside[0]].get('noiseWindow') or g['win']} leaves a skirt even on a tone on a bin (its "
+                 "sidelobes never vanish), which")
+        checks.append({"level": "warn", "about": "tone", "text": f"The tone ({float(f0):.3g} Hz) {where} stands over the bins of its "
+                                                "harmonics: a harmonic there can't be told "
+                                                f"from the skirt (the two add by their phases), and {what} can't be read."
+                                                + (" Hann or Blackman-Harris reads them." if not window_between
+                                                   else f" {' or '.join(onto_bin)} reads them." if onto_bin else "")})
     spread_unread = [c for c in "LR" if chans[c].get("spreadCrowded")]
     if spread_unread:
         checks.append({"level": "warn", "about": "tone", "text": "The tone spreads so far that its harmonics, each spread h times as far, reach "
@@ -6297,7 +6403,7 @@ def acquire_tvf(ctx: Ctx) -> Raw:
         raise MeasureError("no frequencies between From and To" if g["pts"] != "Custom" else
                            f"the list holds no frequency up to {top / 1000:g} kHz, the top at this sample rate")
     rng = g["range"]
-    drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"], found=False)
+    drive, dbv, gain = _drive_and_level(ctx, "tvf", PROBE_HZ, w["channels"], found=False, careful=g.get("approach") == "Careful")
     _emphasis_top(ctx, "tvf", dbv, max(pts))
     if drive is not None:
         level_found(ctx)
@@ -6543,6 +6649,7 @@ def analyse_steps(raw: Raw, g: dict, kind: str, read: Optional[str] = None) -> L
                       "gainRaw": num(r.fundamental_dbv - (st["dbv"] or 0.0), 5), "phaseRaw": num(ph, 4),
                       "phase": num(ph_c, 4), "thd": num(r.thd_db, 3), "thdn": num(r.thdn_db, 3), "snr": num(snr, 3),
                       "harmonicsUnread": bool(r.harmonics_unread),     # too few bins up: THD and SNR read nothing (THD+N too where H2 overlaps the tone)
+                      "harmonicsBeside": bool(r.harmonics_beside or r_all.harmonics_beside),   # or a harmonic beside the tone's skirt (THD and/or SNR)
                       # the tone spread within the step's block (a gap, a change of tone part way, drift, wow): summed wider, and
                       # where its skirt stood past any notch or its harmonics reach halfway to each other, read nothing
                       "spreadHz": num(r.spread_hz, 3), "spreadOver": bool(r.spread_over or r_all.spread_over),
@@ -7495,7 +7602,9 @@ def run_flags(meas: str, results: dict) -> List[dict]:
     if isinstance(d, dict) and d.get("shortDb") is not None and abs(d["shortDb"]) > TRIM_SHORT_DB:
         add("warn", "short", f"The level set at the device's output, {d.get('text', '')}, was not reached: the output read "
                              f"{d.get('achievedDbv'):+.2f} dBV, {d['shortDb']:.2f} dB {'short' if d['shortDb'] > 0 else 'over'} after "
-                             f"{d.get('trimTries', 1)} trims (a limiter, a device compressing, or a gain that changes with level).")
+                             f"{d.get('trimTries', 1)} trims " + ("(held short under the level limit: coming up on it carefully, the output "
+                             "rose faster than the generator there)." if d.get("trimHeld") else
+                             "(a limiter, a device compressing, or a gain that changes with level)."))
     if isinstance(d, dict) and d.get("thdnDb") is not None and d["thdnDb"] > TRIM_CLIP_THDN_DB:
         add("warn", "clipping", f"At {d.get('text', 'the level set')} the device's output reads {100 * 10 ** (d['thdnDb'] / 20):.3g} % THD+N: "
                                 "it is clipping there.")

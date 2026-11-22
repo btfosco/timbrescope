@@ -388,8 +388,27 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     zs, spk_name = SPK.speaker_z(g.get("spk", "Off"), s.get("speaker"))
     if zs is None and spk_name:
         checks.append({"level": "warn", "text": spk_name + " Import one (a file, or an Impedance run of this project), or choose a simulated one."})
+    spk_in, spk_ref = None, SPK.REF_HZ
     if zs is not None:
-        graph["spkZ"] = [E.num(float(x), 4) for x in np.abs(zs(np.asarray(f, dtype=float)))]
+        # the tones the loudspeaker's impedance is known at: an imported curve's own range (5 % of slack at each end);
+        # beyond it the curve only holds its end values, so nothing is predicted there
+        fa = np.asarray(f, dtype=float)
+        cov = SPK.covered(g.get("spk", "Off"), s.get("speaker"))
+        spk_in = np.ones(len(fa), dtype=bool) if cov is None else (fa >= cov[0] / 1.05) & (fa <= cov[1] * 1.05)
+        if not spk_in.any():
+            checks.append({"level": "warn", "text": f"The imported curve covers {W.hz(cov[0])} to {W.hz(cov[1])}: none of the sweep's tones lie "
+                                                    "inside it, so there is no prediction into the loudspeaker."})
+            zs = None
+        else:
+            spk_ref = SPK.ref_hz(fa[spk_in], *(cov or (None, None)))
+            if cov is not None and not spk_in.all():
+                checks.append({"level": "warn", "text": f"The imported curve covers {W.hz(cov[0])} to {W.hz(cov[1])}: {int((~spk_in).sum())} of "
+                                                        f"{len(fa)} tones lie outside it and are left out of the prediction."})
+            if spk_ref != SPK.REF_HZ:
+                what = "sweep" if not (fa[0] <= SPK.REF_HZ <= fa[-1]) else "imported curve"
+                checks.append({"level": "warn", "text": f"The {what} doesn't reach 1 kHz: the response into {spk_name} is against its value "
+                                                        f"at {W.hz(spk_ref)}."})
+            graph["spkZ"] = [E.num(float(x), 4) if k else None for x, k in zip(np.abs(zs(fa)), spk_in)]
     for c in "LR":
         if c not in played:
             chans[c] = None
@@ -439,17 +458,18 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         graph[c] = {"mag": [E.num(x, 6) for x in mag], "phase": [E.num(x, 3) for x in ph], "r": [E.num(x, 6) for x in z.real],
                     "x": [E.num(x, 6) for x in z.imag], "df": [E.num(x, 4) for x in df], "change": [E.num(x, 5) for x in change]}
         if zs is not None:
-            # into the loudspeaker: the divider its impedance makes with this output's, against 1 kHz; with the
+            # into the loudspeaker: the divider its impedance makes with this output's, against spk_ref; with the
             # amplifier's own open-circuit response (its e.m.f., from the first pass's level and the loads' divider) in
             emf = 20 * np.log10(np.abs(v1 * (1 + z / p1)))
-            rel_div = SPK.response(f, z, zs)
-            rel = SPK.response(f, z, zs, emf_db=emf)
-            lo_i, hi_i = int(np.argmin(rel)), int(np.argmax(rel))
+            rel_div = SPK.response(f, z, zs, ref=spk_ref)
+            rel = SPK.response(f, z, zs, emf_db=emf, ref=spk_ref)
+            # highest and lowest over the tones the curve covers only
+            lo_i, hi_i = (int(np.argmin(np.where(spk_in, rel, np.inf))), int(np.argmax(np.where(spk_in, rel, -np.inf))))
             chans[c]["spk"] = {"min": E.num(float(rel[lo_i]), 3), "minAt": E.num(f[lo_i], 4), "max": E.num(float(rel[hi_i]), 3),
                                "maxAt": E.num(f[hi_i], 4), "span": E.num(float(rel[hi_i] - rel[lo_i]), 3),
-                               "dividerSpan": E.num(float(rel_div.max() - rel_div.min()), 3)}
-            graph[c]["spk"] = [E.num(x, 4) for x in rel]
-            graph[c]["spkDivider"] = [E.num(x, 4) for x in rel_div]
+                               "dividerSpan": E.num(float(rel_div[spk_in].max() - rel_div[spk_in].min()), 3)}
+            graph[c]["spk"] = [E.num(x, 4) if k else None for x, k in zip(rel, spk_in)]
+            graph[c]["spkDivider"] = [E.num(x, 4) if k else None for x, k in zip(rel_div, spk_in)]
         side = "left" if c == "L" else "right"
         still[c] = bool(float(np.max(np.abs(change))) < SMALL_CHANGE_DB)
         if still[c]:
@@ -473,7 +493,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
     if spans and not (still and all(still.values())):
         summary += W.minus(" · into " + spk_name + ": " + " / ".join(f"{x['max']:+.2f} to {x['min']:+.2f}" for x in spans) + " dB")
     return {"meas": "zout", "fs": fs, "channelsPlayed": played, "level": meta["dbv"], "drive": meta.get("drive"),
-            "speaker": {"name": spk_name, "refHz": SPK.REF_HZ, "which": g.get("spk")} if zs is not None else None,
+            "speaker": {"name": spk_name, "refHz": E.num(spk_ref, 4), "which": g.get("spk"),
+                        "covered": [E.num(float(f[int(np.argmax(spk_in))]), 4), E.num(float(f[len(f) - 1 - int(np.argmax(spk_in[::-1]))]), 4)]}
+            if zs is not None else None,
             "loads": [r1, r2], "inputOhms": rin, "nominal": nominal, "inputRange": meta.get("input_range"),
             "ends": E.series_ends(f, g), "channels": chans, "graph": graph,
             "summary": summary + E.proof_note(meta), "checks": checks + E.proof_checks(meta, meas="zout"),

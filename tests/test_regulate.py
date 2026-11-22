@@ -806,3 +806,167 @@ def test_a_refused_first_step_advises_hold_on_only_where_the_sweep_has_it():
     assert "Hold" not in text, text
     r, _ = off_run(fake(), 1.9)                       # a Stepped frequency sweep has the setting, and is told of it
     assert str(r).endswith("a lower level, or Hold On, which reads its way up to the step, is the way round"), str(r)
+
+
+# What Careful didn't reach before (b21-careful-reach): the level found at 1 kHz before the sweep, a later step's first
+# block at a frequency far from every gain read, and an inverse-RIAA sweep's generator going up by the curve.
+
+class _Broadband(FakeAnalyzer):
+    """An expander at every frequency: `slope` dB a dB down under `thr` dBV a leg, `shut_db` at most."""
+    shut_db, thr, slope = 6.0, -12.0, 1.0
+
+    def _process(self, out, delay, started, frames_before, rng):
+        got = self._played(out)
+        if got is not None:
+            _, _, dbv = got
+            g = 10 ** (-(min(self.shut_db, self.slope * (self.thr - dbv)) if dbv < self.thr else 0.0) / 20)
+            l, r = P.deinterleave_out(out)
+            out = P.interleave_out(l * g, r * g)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def _moves_up(log, after=0):
+    """The generator's moves up between toned blocks in a row, from block `after` on, dB."""
+    return [b[1] - a[1] for a, b in zip(log[after:], log[after + 1:])]
+
+
+@pytest.mark.parametrize("regulate", ["On", "Off"])
+def test_careful_comes_up_on_the_level_set_at_1_khz_from_the_probe(regulate):
+    # gate (batch 21): an expander shut 6 dB at the probe read its gain that low, and the trim's first reading, at the level
+    # that gain led to, came up 34 dB in one move: 3.79 V into the 2 V the load is rated for, Careful set. Careful comes up
+    # from the probe's level 1 dB at a time, each block read before the next.
+    r, log = careful_run(_Broadband(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0), 1.9, regulate, "Careful")
+    assert not isinstance(r, E.MeasureError), str(r)
+    assert max(v for *_, v in log) <= LIMIT_V
+    probe_end = max(i for i, (_, d, _) in enumerate(log) if abs(d - r["drive"]["probeDbv"]) < 1e-6)   # its last reading
+    assert max(_moves_up(log, probe_end)) <= 1.0 + 1e-6
+    assert r["drive"]["trimMoves"] > 20 and abs(r["drive"]["shortDb"]) <= 0.25
+
+
+def test_careful_s_level_set_at_1_khz_is_within_the_rating_through_the_app(tmp_path):
+    # the same through the controller, whose check of every block's level flagged the 3.79 V in red afterwards
+    from app.controller import Controller
+    from app.store import Store
+    fake = _Broadband(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0, realtime=False)
+    c = Controller(Store(tmp_path / "p", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False, fake_factory=lambda: fake)
+    try:
+        c.new_project("P")
+        c.patch_settings({"analyzer": {"settle": 0.1},
+                          "session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 6.0},
+                          "tvf": {"drive": "Output volts", "outV": 1.9, "regulate": "On", "approach": "Careful", "pts": "1",
+                                  "settle": None, "floor": "Off", "fft": 8192}})
+        c.connect()
+        info = c.hookup_info()
+        if not info["confirmed"]:
+            c.confirm_hookup([True] * len(info["checks"]), by="test")
+        j = c.wait_job(c.run("tvf")["id"], 300)
+        assert j["state"] == "done", j.get("error")
+        r = c.results("tvf")["results"]
+        bad = [k["text"] for k in r.get("checks", []) if k["level"] == "bad"]
+        assert not bad, bad
+    finally:
+        c.shutdown()
+
+
+@pytest.mark.parametrize("regulate", ["On", "Off"])
+def test_careful_sights_a_later_step_far_from_every_gain_read(regulate):
+    # re-check (batch 21): the step after 1 kHz, at 200 Hz, where the bass is 3 dB over the 1 kHz gain, was played straight
+    # at the generator level the step before ended at: 2.68 V into 2 V, held or not, Careful as Normal. Careful plays a
+    # step far from every gain read (more than a third of an octave) 20 dB under the limit first, and comes up from there.
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=15.0)
+    fake.top_db, fake.shut_db, fake.thr = 3.0, 0.0, -100.0
+    r, log = careful_run(fake, 1.9, regulate, "Careful", points="1k, 200, 18, 5k, 40")
+    assert max(v for *_, v in log) <= LIMIT_V, [x for x in log if x[2] > LIMIT_V]
+    at_200 = [d for f, d, _ in log if abs(f - 200) < 2]
+    assert at_200 and at_200[0] <= max(d for f, d, _ in log if abs(f - 1000) < 5) - 15.0
+    if regulate == "On":
+        assert not r["stopped"] and len(r["steps"]) == 5
+    else:                                              # not held: at 200 Hz the level set passes the rating, refused
+        said = str(r) if isinstance(r, E.MeasureError) else r["stopped"]
+        assert "step 2 would put about" in said, said
+
+
+def test_careful_comes_up_on_an_inverse_riaa_sweep_s_curve_1_db_at_a_time():
+    # gate (batch 21): an inverse-RIAA sweep, its output not held, moved the generator up by the curve from step to step,
+    # 1.5 to 5.9 dB with no reading between (5 kHz to 10 kHz: 5.5 dB). Careful comes up on each step 1 dB at a time.
+    qa = QA403(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=40.0), relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 6.0},
+                                          "tvf": {"drive": "Output volts", "outV": 0.1, "regulate": "Off", "approach": "Careful",
+                                                  "emph": "RIAA inv", "pts": "1", "settle": None, "floor": "Off", "fft": 8192}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    log, inner = [], qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        rec = inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+        if tone_hz is not None:
+            log.append((float(rec.tone_hz), float(tone_dbv)))
+        return rec
+    qa.record = record
+    r = E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s)
+    assert not r["stopped"] and len(r["steps"]) == 11
+    first = next(i for i, (f, _) in enumerate(log) if abs(f - 1000) > 5)      # the sweep's own blocks, the probe's past
+    assert max(_moves_up(log, first)) <= 1.0 + 1e-6
+    assert max(_moves_up(log, 2)) <= 1.0 + 1e-6                                # and the level found at 1 kHz first
+
+
+class _Limiter(FakeAnalyzer):
+    """A clean limiter: above `thr` dBV a leg at the generator its gain falls dB for dB, so its output holds."""
+    thr = -20.0
+
+    def _process(self, out, delay, started, frames_before, rng):
+        got = self._played(out)
+        if got is not None and got[2] > self.thr:
+            g = 10 ** (-(got[2] - self.thr) / 20)
+            l, r = P.deinterleave_out(out)
+            out = P.interleave_out(l * g, r * g)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def _beyond_run(fake, approach, ceiling):
+    """A frequency sweep asked for 10 V at the output of a 26 dB device that doesn't give it, no load rating: the result
+    (or the MeasureError it ended in) and the generator level of every block at 1 kHz."""
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "ceiling": ceiling},
+                                          "tvf": {"drive": "Output volts", "outV": 10.0, "regulate": "Off", "approach": approach,
+                                                  "pts": "1", "settle": None, "floor": "Off", "fft": 8192}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    played, inner = [], qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        if tone_hz is not None and abs(tone_hz - 1000) < 5:
+            played.append(float(tone_dbv))
+        return inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+    qa.record = record
+    try:
+        return E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s), played
+    except E.MeasureError as e:
+        return e, played
+
+
+@pytest.mark.parametrize("ceiling", [0.0, 12.0])
+def test_careful_drives_a_clipping_amplifier_no_further_than_normal_does(ceiling):
+    # gate (batch 22): asked for 10 V of an amplifier clipping at 8 V peak, Careful's way up to the level set had no stop
+    # for clipping: 1 dB at a time to the project's ceiling (+12 dBV in, 15 dB past where Normal stops), ending "reaching
+    # it takes +13.00 dBV at the device, above the +12.0 dBV ceiling", as if a higher ceiling would do it.
+    amp = lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=26.0, dut_clip_v=8.0, dut_knee=0.9, seed=2)  # noqa: E731
+    n, normal = _beyond_run(amp(), "Normal", ceiling)
+    c, careful = _beyond_run(amp(), "Careful", ceiling)
+    assert isinstance(n, E.MeasureError) and "it is clipping" in str(n)
+    assert isinstance(c, E.MeasureError) and "it is clipping" in str(c) and "ceiling" not in str(c), str(c)
+    assert max(careful) <= max(normal) + 1e-6, (max(careful), max(normal))
+
+
+@pytest.mark.parametrize("ceiling", [0.0, 12.0])
+def test_careful_drives_a_limiter_no_further_than_normal_does(ceiling):
+    # the same on a limiter holding 4 V, clean: Careful went on to the ceiling and refused there, where Normal stops 3 dB
+    # over the level the probe's gain gives and runs with the shortfall flagged
+    lim = lambda: _Limiter(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=26.0, seed=2)                     # noqa: E731
+    n, normal = _beyond_run(lim(), "Normal", ceiling)
+    c, careful = _beyond_run(lim(), "Careful", ceiling)
+    assert not isinstance(n, E.MeasureError) and not isinstance(c, E.MeasureError), (str(n), str(c))
+    assert max(careful) <= max(normal) + 1e-6, (max(careful), max(normal))
+    assert c["drive"]["shortDb"] > 0.25 and not c["drive"].get("trimHeld")
+    assert abs(c["drive"]["shortDb"] - n["drive"]["shortDb"]) < 0.05
+    assert any(k["code"] == "short" and "a limiter" in k["text"] for k in E.run_flags("tvf", c))

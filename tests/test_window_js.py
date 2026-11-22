@@ -1,6 +1,7 @@
 """The window's own code, run outside the window: its scripts loaded into JavaScriptCore (osascript, macOS) with a small
 stand-in for the page, fed the state a demo server gives, and asked what it would draw or send. The self-test
 (python -m app --smoke) clicks through the real window; these look at one piece of it at a time, quickly."""
+import html
 import json
 import math
 import re
@@ -214,6 +215,40 @@ def test_a_step_whose_run_is_in_the_trash_is_said_not_linked(app):
     # a kept step marked trashed by the app is said the same way, whether or not the trash still lists it
     card = run(tmp, c, ctl, "var st = QA.S.server; st.trash = []; st.recipeRuns[st.recipeRuns.length - 1].steps[0].trashed = true; return QA.recipeRunCard(st);")
     assert f'data-id="{step_run}"' not in card and "(its run is in the trash)" in card
+
+
+def test_a_step_s_name_clicked_while_the_relock_is_measured_still_opens_its_run_and_says_with_which_settings(app):
+    # The window can't see the relock being measured, so it asks for the run's own settings, which the app refuses (409
+    # busy) while the analyzer is held. As while a job runs, the step's run opens with the page's settings instead, and
+    # the window says so rather than showing the refusal alone.
+    import threading
+    c, ctl, tmp = app
+    bench(c, ctl)
+    rid = c.save_recipe(dict(TWO, steps=TWO["steps"][:1]))["id"]
+    c.run_recipe(rid, wait=True, timeout=120, show=False)
+    step_run = c.recipe_runs()[-1]["steps"][0]["runId"]
+    st = ctl.state()
+    ctl._relocking = threading.Event()                 # the demo has no clock to relock: held as measure_relock holds it
+    try:
+        with pytest.raises(Exception) as refused:
+            c.request("POST", f"/api/v1/runs/{step_run}/open", {"settings": "run"})
+        err = {"status": 409, "code": "busy", "message": str(refused.value).split("busy: ", 1)[-1]}
+        assert "relock" in err["message"]
+        out = tmp / "step-open.json"
+        body = ("var sent = []; QA.post = function (p, b) { sent.push({ path: p, body: b }); return b && b.settings === 'run' ? Promise.reject("
+                + json.dumps(err) + ") : Promise.resolve({}); };"
+                + " QA.actions['step-open']({ dataset: { id: " + json.dumps(step_run) + " } }).then(function () { ObjC.import('Foundation');"
+                + " $.NSString.alloc.initWithUTF8String(JSON.stringify({ sent: sent, toasts: QA.toastLog })).writeToFileAtomicallyEncodingError("
+                + json.dumps(str(out)) + ", true, 4, null); }); return null;")
+        window_js(tmp, body, st, c.schema())
+        ans = json.loads(out.read_text(encoding="utf-8"))
+        assert [x["body"] for x in ans["sent"]] == [{"settings": "run"}, {}]
+        assert all(x["path"] == f"/api/v1/runs/{step_run}/open" for x in ans["sent"])
+        assert ans["toasts"] and ans["toasts"][-1].startswith("Shown with the page’s analysis settings: ") and "relock" in ans["toasts"][-1]
+        c.request("POST", f"/api/v1/runs/{step_run}/open", ans["sent"][-1]["body"])     # what the window sent last, the app takes
+        assert ctl.current["thd"] == step_run
+    finally:
+        ctl._relocking = None
 
 
 def test_a_step_run_older_than_the_state_s_list_still_opens_and_a_unit_stays_with_its_number(app):
@@ -860,6 +895,42 @@ def test_the_end_tiles_are_named_for_the_ends_measured_never_dashes(app):
     res = {"directions": {"LR": d, "RL": d}, "level": -10}
     t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps(res) + " }; return QA.tiles('xtalk');")
     assert "At 16 kHz" in t and "At 20 kHz" not in t and "&lt; -123" in t.replace("−", "-")
+
+
+def test_the_response_into_a_loudspeaker_names_the_reference_it_is_against_in_the_window(app):
+    """loads2-13: a sweep of 20 Hz to 500 Hz read 'against 1 kHz' on the tile and the graph while the figures were
+    against the sweep's 501 Hz tone; loads2-30: an imported curve's held end values were drawn beyond its range."""
+    import numpy as np
+    from app import engine as E
+    from app import zout as Z
+    from qa403.dut import OutputStage
+    from test_zout import amp, zsettings
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(zout={"show": "Into a loudspeaker", "spk": "Simulated 8 Ω"})
+    stage = OutputStage(r_ohm=3.0, l_h=15e-6, load_ohm=8.0, input_ohm=200e3)
+    qa, _ = amp(stage, gain_db=18.0)
+    s = zsettings(start=20.0, stop=500.0, spk="Simulated 8 Ω")
+    raw = Z.acquire(E.Ctx(qa, s, pause=lambda text, info: setattr(stage, "load_ohm", 4.0)))
+    res = Z.analyse(raw, s)
+    assert res["speaker"]["refHz"] < 1000
+    ans = _laid(tmp, c, ctl, "zout", {"runId": "r1", "results": res}, {})
+    tiles = run(tmp, c, ctl, "QA.S.results.zout = { results: " + json.dumps(res) + " }; return QA.tiles('zout');")
+    assert "From highest to lowest, against 501 Hz" in tiles and "against 1 kHz" not in tiles
+    assert ans["yUnit"] == "dB against 501 Hz"
+    # an imported curve from 100 Hz on a sweep from 20 Hz: nothing drawn below it, the faint |Z| line too
+    fx = np.geomspace(100.0, 20000.0, 50)
+    from app import speaker as SPK
+    pts = [[float(a), float(abs(b)), float(np.degrees(np.angle(b)))] for a, b in zip(fx, SPK.simulated(fx, 8.0))]
+    s = zsettings(spk="Imported", pts="ISO3")
+    s["speaker"] = {"name": "My two-way", "points": pts}
+    stage.load_ohm = 8.0
+    raw = Z.acquire(E.Ctx(qa, s, pause=lambda text, info: setattr(stage, "load_ohm", 4.0)))
+    res = Z.analyse(raw, s)
+    ans = _laid(tmp, c, ctl, "zout", {"runId": "r2", "results": res}, {})
+    lines = [x for x in ans["series"] if x["type"] == "line" and x["n"] > 2]
+    covered = sum(1 for v in res["graph"]["L"]["spk"] if v is not None)
+    assert covered < len(res["graph"]["f"]) and lines and all(x["n"] == covered for x in lines)
 
 
 def test_a_crosstalk_direction_whose_driven_input_held_no_tone_shows_a_dash(app):
@@ -2870,6 +2941,31 @@ def test_the_crosstalk_cursor_gives_an_uncounted_tone_s_bound_and_reads_each_dir
     assert out[3] == "158.2 Hz | L→R -91.5 dB at 82.0 Hz | R→L -115.8 dB at 158.2 Hz", out
 
 
+
+def test_the_crosstalk_and_cmrr_cursors_print_a_near_floor_reading_in_whole_db_and_round_a_cmrr_bound_down(app):
+    """channels2-15-again, gate-b8-n4, channels-08-b8-1: a reading under 17 dB over its floor (dp 0) is whole dB on the
+    tiles, readings and report, but both graph cursors printed it to 0.1 dB ('L→R -136.4 dB', 'L 70.4 dB'); and the CMRR
+    cursor rounded an uncounted tone's bound to the nearest dB ('more than 111 dB' over a 110.6 dB bound) where the tile
+    says '>110'. Now each takes the tone's dp, and the bound is rounded down."""
+    c, ctl, tmp = app
+    f = [100.0, 1000.0]
+    d = dict(_xtalk_dir(f, [-136.38, -98.04], [-150.0, -150.0], [-140.0, -140.0]), dp=[0, 1])
+    out = _xtalk_cursor(tmp, c, ctl, {"directions": {"LR": d, "RL": d}, "method": "Stepped"}, [100, 1000])
+    assert out[0] == "100.0 Hz | L→R -136 dB | R→L -136 dB", out
+    assert out[1] == "1.000 kHz | L→R -98.0 dB | R→L -98.0 dB", out
+    g = {"cmrr": [70.37, None, 81.24], "floor": [58.0, 110.6, 60.0], "gainDiff": [0.0] * 3, "gainCm": [-70.4, None, -81.2], "dp": [0, None, 1],
+         "cmrrBalanced": [70.37, None, 81.24], "cmrrPlus": None, "cmrrMinus": None, "hum": [], "mainsOther": []}
+    cm = {"channelsPlayed": "L", "graph": {"f": [1000.0, 2000.0, 4000.0], "L": g, "R": None},
+          "channels": {"L": {"worst": {"db": 70.37, "hz": 1000.0, "bound": False, "dp": 0}, "floorWorst": 58.0, "counted": 2,
+                             "at60": None, "at50": None, "at20k": None, "at10k": None,
+                             "at1k": {"hz": 1000, "db": 70.37, "floor": None, "tones": [1000.0, 2000.0], "dp": 0}}, "R": None}}
+    cur = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; QA.S.server.view.page = 'cmrr';"
+              " QA.report = function (where, e) { throw e; }; document.getElementById('plot').clientWidth = 0; QA.graph.render('cmrr');"
+              " var M = QA.graph.model(); return [1000, 2000, 4000].map(function (hz) { return M.cursor(M.x.map(hz)).parts.map(function (p) { return p.t; }).join(' | ').replace(/\u2212/g, '-'); });")
+    assert cur[0].startswith("1.000 kHz | L 70 dB ·"), cur
+    assert cur[1].startswith("2.000 kHz | L more than 110 dB ·"), cur
+    assert cur[2].startswith("4.000 kHz | L 81.2 dB ·"), cur
+
 def _fr_res(L, R):
     f = [100.0 * 1.25 ** k for k in range(36)]
     ch = lambda g, ph: {"f": f, "gain": [g(x) for x in f], "phase": [ph(x) for x in f], "gd": [0.0] * len(f), "pd": [0.0] * len(f), "coh": [1.0] * len(f)}
@@ -3892,7 +3988,45 @@ def test_the_project_name_gives_way_in_the_top_bar_before_the_analyzer_chip_and_
     assert ".bar > .chip.proj { flex-shrink: 60; min-width: var(--name-floor, 44px); }" in wide   # ...the name does
     assert ".bar > .bar-run { flex: 0 0 auto; min-width: 0; }" in wide and ".bar-run > .pill.on { flex: 0 0 auto; min-width: 128px; }" in wide
     assert ".bar.fit-3 > .chip.proj { min-width: 44px; }" in wide
-    assert ".bar.fit-4 > .chip { flex-shrink: 60; }" in wide and "fit-4 > .bar-run" not in wide     # the output light stays whole
+    assert ".bar.fit-5 > .chip { flex-shrink: 60; }" in wide and "fit-5 > .bar-run" not in wide     # the output light stays whole
+
+
+def test_the_top_bar_has_a_last_step_when_its_widest_state_still_runs_past_its_edge(app):
+    """b21-topbar-all-buttons: at 1280 wide, in the title bar's room, with a long project name, Not connected, the hookup
+    confirmed (Checked), Once, Keep and Run, the bar ran past its edge after fit-4, and fit-4 cut "Not connected": nothing
+    was left to drop. The layout menu now leaves the bar (View in the menu bar has the same choices) before the analyzer
+    chip may shrink, which is now the fifth and last step."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    ans = run(tmp, c, ctl, """
+      function fake(fitsWith) {
+        var cls = {};
+        return { cls: cls, clientWidth: 1200, get scrollWidth() { return cls[fitsWith] ? 1200 : 1260; },
+          classList: { add: function (c) { cls[c] = 1; }, remove: function (c) { delete cls[c]; } },
+          querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+      }
+      return { five: QA.barFit(fake('fit-5')), bar: QA.pages.bar() };""")
+    assert ans["five"] == ["fit-1", "fit-2", "fit-3", "fit-4", "fit-5"]
+    assert '<select id="layoutPick" class="layout-pick"' in ans["bar"]
+    css = (ROOT / "app" / "ui" / "app.css").read_text(encoding="utf-8")
+    assert ".bar.fit-4 > .layout-pick { display: none; }" in css
+    view = [i[1] for i in __import__("app.menus", fromlist=["VIEW"]).VIEW if i]
+    assert {"layout-A", "layout-B", "layout-C"} <= set(view)                 # the choices it held are still to hand
+
+
+def test_pointing_at_a_shortened_project_name_shows_the_name_itself(app):
+    """live-f02-b21-1: the help says pointing at a shortened project name shows all of it, but the chip's title held only
+    the project's folder path: a name with '/' or ':' is not in it as typed ('Preamp L - R - ...'), nor a name changed
+    since the project was made. The title now carries the name itself, then where the project is."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    name = "Preamp L/R: comparison of the left and right channel boards"
+    ctl.patch_settings({"session": {"name": name}})                   # renamed: the folder keeps the name it was made with
+    proj = ctl.state()["project"]
+    assert proj["name"] == name and name not in proj["path"]
+    bar = run(tmp, c, ctl, "return QA.pages.bar();")
+    title = re.search(r'class="chip proj"[^>]*title="([^"]*)"', bar).group(1)
+    assert html.unescape(title) == "The open project: " + name + " (" + proj["path"] + ")"
 
 
 def test_the_readability_check_sees_a_chip_whose_words_are_pushed_past_its_edge(app):
