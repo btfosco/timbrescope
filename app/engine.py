@@ -2327,7 +2327,11 @@ import hashlib as _hashlib  # noqa: E402  the resampled blocks' cache, beside th
 import threading as _threading  # noqa: E402
 from collections import OrderedDict as _OrderedDict  # noqa: E402
 
-RESAMPLE_CACHE_BYTES = 64 << 20    # the resampled blocks kept: live re-reads every block of its average on each update
+# the resampled blocks kept: live re-reads every block of its average on each update, in the same order, so the cache
+# holds both channels of the most a measurement may hold (MAX_FRAMES, as float64) and a quarter more, 160 MB. At 64 MB
+# it thrashed past 64 x 64k or 32 x 128k: each block evicted before it was read again, and every update resampled
+# every block (50 s an update for a 1.37 s block)
+RESAMPLE_CACHE_BYTES = 2 * MAX_FRAMES * 8 * 5 // 4
 _resample_cache: "_OrderedDict[tuple, tuple]" = _OrderedDict()
 _resample_cache_lock = _threading.Lock()
 _resample_cache_size = [0]
@@ -2765,10 +2769,14 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     leaky = win in LEAKY_FOR_NOISE or (window_between and win in LEAKY_BETWEEN)
     # A tone between bins read by Window, found as the strongest peak (or typed): the fundamental handed on is the bin's
     # centre (or a parabola's guess), a fraction of a bin off, and the harmonics' frequencies, the spurs' exclusions and
-    # the phases with it (1001.953 Hz for a 1003.7 Hz tone at 8k). The leakage model refines the offset: the channel that
-    # carries the tone is read first and its refined frequency is the one used from there on. The analyzer's own tone
-    # (Round to the FFT Off) is where it was played.
-    refine_f0 = bool(window_between and f0 and not (g["fund"] == "Generator" and meta.get("f")))
+    # the phases with it (1001.953 Hz for a 1003.7 Hz tone at 8k). The window's shape over the tone's top bins reads
+    # the offset (measure.analyse_tone_spectrum's fund_hz): the channel that carries the tone is read first and its
+    # refined frequency is the one used from there on. The analyzer's own tone (Round to the FFT Off) is where it was
+    # played.
+    # Only a tone that stood clear is refined: a typed fundamental with none near it (typed_missing), or no signal found,
+    # has nothing to refine, and the offset read from the noise there moved a typed 1000 Hz to 996.26 Hz.
+    refine_f0 = bool(window_between and f0 and not (g["fund"] == "Generator" and meta.get("f"))
+                     and not typed_missing and not no_signal)
     k_f0 = int(round(float(f0 or 0.0) / sps["L"].bin_hz))
     order = sorted("LR", key=lambda c: -float(sps[c].amp[max(k_f0 - 2, 0):k_f0 + 3].max())) if refine_f0 else list("LR")
     for c in order:

@@ -476,6 +476,31 @@ def test_window_reads_the_harmonics_skirts_as_distortion_and_the_fundamental_off
     assert L["thdn"] == pytest.approx(-19.03, abs=0.05)
 
 
+@pytest.mark.parametrize("f0", [1000.3, 1003.7, 101.7, 5017.3])
+@pytest.mark.parametrize("win", ["Hann", "Kaiser 14", "Rectangle", "Equiripple"])
+def test_the_fundamental_read_by_window_is_where_the_tone_is_whatever_the_window(win, f0):
+    """Audit tones-05-b16-3: fundamentalHz through Kaiser 14 at 8k was up to 0.03 bin off (1000.3 Hz with H2 at -20 dBc
+    read 1000.1588), the leakage model's offset, fitted to the bins outside the lobe where the noise and the harmonics'
+    skirts lie; Hann with H2 and H3 0.011 bin, Equiripple 0.05. The window's own shape over the tone's top bins reads it."""
+    raw = _outside_raw(8192, f0, 0.5, harmonics=[(2, -20.0), (3, -26.0)])
+    r = E.analyse_thd(raw, cfg(thd={"wave": "Off: listen only", "fft": 8192, "fund": "Strongest peak", "fit": "Window", "xtalk": "Off", "win": win}))
+    assert r["fundamentalHz"] == pytest.approx(f0, abs=0.002 * FS / 8192)
+
+
+@pytest.mark.parametrize("seed", [3, 4, 5, 6, 7])
+@pytest.mark.parametrize("win", ["Hann", "Blackman-Harris"])
+@pytest.mark.parametrize("fft", [8192, 32768])
+def test_a_typed_fundamental_with_no_tone_there_is_not_moved(fft, win, seed):
+    """Audit tones-05-b16-2: Fundamental Typed at 1000 Hz, read by Window, the only tone at 2503.21 Hz: fundamentalHz
+    read 996.26 Hz (Hann, 8k), the leakage model's offset of the noise at 1000 Hz taken as a tone's. There is no tone
+    to refine: the fundamental stays as typed, as the check says."""
+    raw = _outside_raw(fft, 2503.21, 0.5, harmonics=[(2, -20.0)], seed=seed)
+    s = cfg(thd={"wave": "Off: listen only", "fft": fft, "fund": "Typed", "fundHz": 1000.0, "fit": "Window", "xtalk": "Off", "win": win})
+    r = E.analyse_thd(raw, s)
+    assert any("No tone stands clear" in c["text"] for c in r["checks"])
+    assert r["fundamentalHz"] == pytest.approx(1000.0, abs=1e-6)
+
+
 def test_harmonics_crowded_together_read_no_thd_or_snr_and_say_why():
     """Kaiser 14 at 64.5 Hz in an 8k FFT (11 bins up): every harmonic's lobe, 5 bins either side, leaves too few bins
     between them that hold no line, so no harmonic's floor can be read. Each floor was read from its neighbours'

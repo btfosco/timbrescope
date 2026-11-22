@@ -205,3 +205,31 @@ def test_a_wandering_tone_s_skirt_past_the_notch_reads_no_thd_n_or_snr():
             assert L["thdn"] is None and L["snr"] is None and L["spreadOver"] and L["leakageOver"], (win, L["thdn"], L["snr"])
             assert len(skirt) == 1 and win in skirt[0] and "so THD+N and SNR read nothing" in skirt[0], r["checks"]
             assert not any("notch was widened" in c["text"] or "couldn't be modelled" in c["text"] or "model" in c["text"] for c in r["checks"]), r["checks"]
+
+
+def test_live_re_reading_the_most_a_measurement_holds_resamples_nothing_again(monkeypatch):
+    """Audit tones-04-b16-1: the resampled blocks' cache held 64 MB, and live re-reads the blocks of its average in the
+    same order on each update: past 64 x 64k or 32 x 128k averages (both channels) each block was evicted before it was
+    read again, and every update resampled every block (50 s an update for a 1.37 s block). The cache holds both
+    channels of the most a measurement may (MAX_FRAMES): the second read resamples nothing. (The resampling itself is
+    stood in for, at its size: the cache is what is tested.)"""
+    calls = [0]
+
+    def fake(b, fs, f):
+        calls[0] += 1
+        return np.zeros(len(b)), float(fs), 1
+    monkeypatch.setattr(E.M, "resample_onto_bin", fake)
+    fft = 131072
+    held = [np.full(fft, float(i), dtype=np.float32) for i in range(2 * (E.MAX_FRAMES // fft))]   # both channels
+    E._resample_cache.clear()
+    E._resample_cache_size[0] = 0
+    try:
+        for b in held:
+            E._resampled_block(b, FS, 1000.3)
+        calls[0] = 0
+        for b in held:
+            E._resampled_block(b, FS, 1000.3)
+        assert calls[0] == 0
+    finally:
+        E._resample_cache.clear()
+        E._resample_cache_size[0] = 0

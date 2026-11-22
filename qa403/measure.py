@@ -757,7 +757,7 @@ class ToneResult:
     harmonics_tried: int = 0               # how many harmonics were sought (each gated for the whole family: analyse_tone_spectrum)
     harmonics_unread: bool = False         # the tone is so few bins up that H2's lobe overlaps its own (THD, THD+N, SNR read nothing), or harmonics_crowded (THD, SNR)
     leakage_over: bool = False             # THD+N or SNR read nothing: the leakage taken off stood over leak_trust() times what it left, or its model missed (below)
-    fund_hz: float = float("nan")          # the fundamental's frequency: the bin and its offset, as the leakage model refined it
+    fund_hz: float = float("nan")          # the fundamental's frequency: the bin and its offset, from the window's shape
     leakage_misfit: Optional[float] = None  # how far the leakage model missed the bins it was fitted to (leak_misfit); None: no model, or too few bins to tell
     harmonics_crowded: bool = False        # harmonics_unread because the harmonics' lobes fill the bins between them (no floor to read): THD+N still reads
     spread_hz: Optional[float] = None      # the tone wanders within the block (wow, drift): the half-width, Hz, it spread over and the fundamental was summed over (h times as far past the lobe for the h-th harmonic); None: within the lobe
@@ -1388,7 +1388,11 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
             sk[sl] = 0.0
             sk[0] = 0.0
             leak += sk
-    fund_hz = (k0 + frac) * s.bin_hz                # the fundamental's frequency, as the leakage model refined it
+    # the fundamental's frequency: from the window's own shape over the tone's top bins (tone_offset), where the tone
+    # stands far over everything else, or a spread tone's centre. Not the leakage model's offset: that is fitted to the
+    # bins outside the lobe, where the noise and the harmonics' skirts lie, and it read a 1003.7 Hz tone with H2 at
+    # -20 dBc 0.011 bin off through Hann (Equiripple 0.05) where the shape alone read it within 0.0003
+    fund_hz = f_fund
     notch = (np.abs(s.f - f_fund) <= half) & (s.f > 0)
     if notch_width == "octave":
         # AES17-2015 (as QuantAsylum and REW describe it): the fundamental taken as everything within one octave round

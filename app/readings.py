@@ -404,7 +404,10 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         both("THD+N", "thdn", 1, "dB"); both("SNR", "snr", 1, "dB")
         # a notch is of THD+N and SNR: where neither is given (no signal found, no tone) it says nothing
         notch = {c: x.get("notchHz") if (x := ch.get(c) or {}).get("thdn") is not None or x.get("snr") is not None else None for c in "LR"}
-        if r.get("notchNominalHz") is not None and any((notch[c] or 0) > r["notchNominalHz"] * 1.001 for c in "LR"):
+        # (not with the One octave notch: the setting chose that one, the result's `notch` names it, and it is not the
+        # same either side, f0/√2 to f0·√2: 293 Hz below a 1 kHz tone and 414 Hz above, which "±293 Hz" misstated)
+        if (r.get("notchNominalHz") is not None and "octave" not in str(r.get("notch") or "").lower()
+                and any((notch[c] or 0) > r["notchNominalHz"] * 1.001 for c in "LR")):
             # widened past the one stated, where the tone's leakage stands over the noise: what THD+N and SNR leave out
             rows.append(["THD+N notch, either side"] + [_fmt(notch[c], 1, "Hz") for c in "LR"])
         # listening by the strongest peak, and none stood clear of the noise: nothing to read against a tone, and why

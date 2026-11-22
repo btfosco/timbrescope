@@ -325,6 +325,8 @@
   // the figure leaves out is named with it
   const notchText = (res) => {
     const nom = res && res.notchNominalHz, C = (res && res.channels) || {};
+    // not with the One octave notch: chosen, not widened, and not the same either side (f0/√2 to f0·√2)
+    if (res && /octave/i.test(String(res.notch || ''))) return '';
     const wide = ['L', 'R'].map((c) => C[c] && C[c].thdn !== null && C[c].thdn !== undefined ? C[c].notchHz : null).filter((x) => ok(x) && ok(nom) && x > nom * 1.001);
     return wide.length ? ' · notch ±' + QA.plain(Math.max.apply(null, wide), 3) + ' Hz' : '';
   };
