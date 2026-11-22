@@ -1923,6 +1923,23 @@ def _probe_lo(f: float) -> float:
     return max(20.0, 0.6 * float(f))
 
 
+def _probe_tone(x: np.ndarray, fs: int, f: float) -> M.ToneResult:
+    """The probe's reading of its own tone at f. A tone between bins (Round to the FFT Off) whose leakage stood too far
+    over what it left for the window's model to be trusted (leakage_over) is read again resampled onto a bin, where
+    there is no leakage to model: through the window alone, a 20 dB amplifier at 97.3 Hz read THD+N nothing at every
+    rung and was refused as a tone that "can't be told from noise", its tone 57 dB over the noise."""
+    t = M.analyse_tone(x, fs, f, lo=_probe_lo(f))
+    if t.leakage_over and not t.harmonics_unread:
+        try:
+            y, fs_r, k = M.resample_onto_bin(x, fs, f)
+        except ValueError:
+            return t
+        r = M.analyse_tone(y, fs_r, k * fs_r / len(y), lo=_probe_lo(f))
+        if math.isfinite(r.thdn_db) and not r.harmonics_unread:
+            return r
+    return t
+
+
 def emphasis_db(g: dict, f) -> np.ndarray:
     """How many dB above the level set each frequency is played at: the inverse RIAA (recording) curve where the group's
     `emph` asks for it (what a cartridge sends a phono stage: bass down 19 dB at 20 Hz, treble up 20 dB at 20 kHz),
@@ -1967,7 +1984,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: far more "
                                "than the 40 V RMS its inputs take. Nothing louder was played. Disconnect the inputs, then "
                                "check the device and the wiring.")
-        ts = [M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz, lo=_probe_lo(rec.tone_hz)) for c in chans]
+        ts = [_probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz) for c in chans]
         seen = max(t.fundamental_dbv for t in ts)
         if all(math.isfinite(t.thdn_db) and t.thdn_db <= PROBE_SEEN_DB for t in ts):
             break
@@ -1985,7 +2002,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     ctx.check()
     gains, outs = {}, {}
     for c in chans:
-        t = M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz, lo=_probe_lo(rec.tone_hz))
+        t = _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
         if rec.overloaded or not math.isfinite(t.fundamental_dbv) or not t.thdn_db <= PROBE_NOISY_DB:
             side = "left" if c == "L" else "right"
             if rec.overloaded:

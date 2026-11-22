@@ -511,7 +511,9 @@ analyzer's inputs:
    gain. A probe that reads mostly noise or distortion (THD+N above −30 dB) stops the run, nothing louder played.
    The readings are 8k frames on the rungs and 32k on the last, longer for a low tone (doubled, to 256k at most,
    until the tone stands at least 6 bins up, so its THD+N can be read: 64k for 20 Hz at 192 kHz); a tone too low for
-   even that stops the run there, since a probe whose THD+N can't be read can't be told from noise.
+   even that stops the run there, since a probe whose THD+N can't be read can't be told from noise. A probe tone
+   between bins (`thd.round` `Off`) whose leakage stands too far over what it leaves for its model to be trusted
+   (`leakageOver` below) is read again resampled onto a bin, where there is no leakage to model.
 3. **The trim** (`thd`, `fr`, `tvf`): one 8k-frame reading at that level (longer for a low tone, as the probe's), and
    one correction toward the target (at most +1 dB, −3 dB) for a gain that sags as the level rises. A trim reading that overloads its range (more than 3 dB
    over the target) stops the run. The generator is never set above the ceiling: a target

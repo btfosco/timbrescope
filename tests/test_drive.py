@@ -531,3 +531,25 @@ def test_a_mark_is_no_crossing_where_the_output_collapsed():
     rows = [{"L": {"thdn": -114.822, "level": 19.906}}, {"L": {"thdn": 29.873, "level": -95.0007}}]
     assert E._crossing(rows, "L", -40.0) is None
     assert E._crossing([{"L": {"thdn": -60.0, "level": 10.0}}, {"L": {"thdn": -20.0, "level": 11.0}}], "L", -40.0) == pytest.approx(10.5)
+
+
+@pytest.mark.parametrize("rate,f", [(48000, 97.3), (96000, 203.1), (48000, 21.7)])
+def test_the_probe_reads_a_tone_between_bins_whose_leakage_it_cannot_model(rate, f):
+    """tones-r3-2: Round to the FFT Off, 1 V asked of a 20 dB amplifier. Every probe reading's leakage model, with too
+    few bins to check it by, was taken as out by the whole of it: THD+N read nothing at each rung, the probe climbed to
+    -40 dBV, where the leakage stood 20 dB over what it left, and the run was refused as a tone that "can't be told
+    from noise ... Is the device on?", its tone 57 dB over the noise. The probe now reads such a tone resampled onto a
+    bin, and the run goes on."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=20.0, dut_clip_v=12.0, distortion=(0.0, 1e-4))
+    qa = QA403(fake, relock_s=0, sample_rate=rate)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.defaults()
+    s["session"].update(dut="device", device="Test amp", load=8.0)
+    s["analyzer"]["rate"] = rate
+    s["thd"].update(drive="Output volts", outV=1.0, range="Auto", fft=32768, xtalk="Off", freq=f, round="Off")
+    r = E.analyse_thd(E.acquire_thd(E.Ctx(qa, s)), s)
+    d = r["drive"]
+    assert d["gainDb"]["L"] == pytest.approx(20.0, abs=0.1)
+    assert d["probeDbv"] < -55.0                       # seen on its lowest rung, not 20 dB louder
+    assert abs(d["shortDb"]) < 0.25
