@@ -830,7 +830,17 @@
   QA.on('film-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', {})));
   // a recipe card's step: its run with its own analysis settings (as it was graded); while a measurement runs, nothing changes
   // the page's settings under it, so the run opens with the page's as they stand
-  QA.on('step-open', (t) => call(() => QA.post('/api/v1/runs/' + t.dataset.id + '/open', QA.jobActive(QA.S.server.job) ? {} : { settings: 'run' })));
+  // A step's run opens with its own analysis settings; while the analyzer is held (a job, or the relock being measured,
+  // which the window can't see) the app refuses those (409 busy), and the run opens with the page's settings, said so.
+  QA.on('step-open', (t) => call(async () => {
+    const path = '/api/v1/runs/' + t.dataset.id + '/open';
+    try { return await QA.post(path, { settings: 'run' }); } catch (e) {
+      if (!e || e.status !== 409 || e.code !== 'busy') throw e;
+      const r = await QA.post(path, {});
+      QA.toast('Shown with the page’s analysis settings: ' + e.message, 7000);
+      return r;
+    }
+  }));
   QA.on('film-overlay', async (t) => {
     const page = QA.page(), id = t.dataset.id;
     const cur = (QA.S.server.overlays[page] || []).slice();
