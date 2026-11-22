@@ -628,3 +628,97 @@ def test_hold_off_reads_nearer_before_it_refuses_a_first_step_on_a_rise_read_far
     assert max(log) <= LIMIT_V
     assert not isinstance(r, E.MeasureError), str(r)
     assert not r["stopped"] and len(r["steps"]) == 11
+
+
+# The careful approach (tvf.approach "Careful", off by default; b20-careful-approach): readings under a knee say nothing
+# of the gain above it, so no move sized from them keeps the rating there. Careful bounds the move itself: no move up
+# toward the level limit is larger than about 1 dB, each block read before the next.
+
+def careful_run(fake, out_v, regulate, approach, points=None):
+    """A frequency sweep set at `out_v` at the output into 8 ohm rated 0.5 W (2 V RMS): the result (or the MeasureError it
+    ended in) and every toned block as (Hz, generator dBV, volts at the device)."""
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 6.0},
+                                          "tvf": {"drive": "Output volts", "outV": out_v, "regulate": regulate, "approach": approach,
+                                                  **({"pts": "Custom", "list": points} if points else {"pts": "1"}),
+                                                  "settle": None, "floor": "Off", "fft": 8192}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    log, inner = [], qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        rec = inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+        if tone_hz is not None:
+            log.append((float(rec.tone_hz), float(tone_dbv), float(np.sqrt(np.mean((rec.left - rec.left.mean()) ** 2)))))
+        return rec
+    qa.record = record
+    try:
+        return E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s), log
+    except E.MeasureError as e:
+        return e, log
+
+
+def _largest_move_up(log, hz):
+    """The largest move up of the generator between two blocks in a row at the tone nearest `hz`, dB."""
+    at = [d for f, d, _ in log if abs(f - hz) < 1.0]
+    return max([b - a for a, b in zip(at, at[1:])] + [0.0])
+
+
+def _expander(ratio, thr, depth, open_db):
+    """A smooth bass expander, 1:ratio under `thr` dBV a leg, `depth` dB at most, its bass `open_db` over the treble."""
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0 + open_db)
+    fake.top_db, fake.shut_db, fake.slope, fake.thr = open_db, depth, ratio - 1.0, thr
+    return fake
+
+
+def test_the_approach_is_normal_unless_set():
+    assert ST.defaults()["tvf"]["approach"] == "Normal"
+    assert ST.SCHEMA["tvf"]["approach"].choices == ("Normal", "Careful")
+
+
+@pytest.mark.parametrize("ratio,thr,depth,open_db", [(4.0, -8.0, 10.0, 0.0), (2.5, -12.0, 10.0, 4.0), (4.0, -12.0, 30.0, 4.0),
+                                                     (3.0, -8.0, 10.0, 0.0)])
+def test_careful_holds_an_expander_within_the_rating(ratio, thr, depth, open_db):
+    # a_grid (batch 20): Hold On came up on 18 Hz from the block 20 dB under it in moves of half the room at the gain read
+    # under the expander's knee, 5 to 20 dB at a time: 3.45 V, 2.74 V, 2.86 V and 2.20 V into the 2 V the load is rated
+    # for. Careful comes up 1 dB at most a block and holds every step at its target within the rating.
+    r, log = careful_run(_expander(ratio, thr, depth, open_db), 1.9, "On", "Careful")
+    assert max(v for *_, v in log) <= LIMIT_V
+    assert _largest_move_up(log, 18.0) <= 1.0 + 1e-6
+    assert not r["stopped"] and r["regulated"]["held"] == len(r["steps"]) == 11
+
+
+@pytest.mark.parametrize("ratio", [2.5, 4.0])
+def test_careful_hold_off_never_plays_the_step_straight_after_the_sighting(ratio):
+    # off_grid (batch 20): a bass expander shut 30 dB at the block 20 dB under the first step read the gain that low, half
+    # the room it left (23 dB) was more than the 20 dB to the step, and the step played at its level straight after it:
+    # 2.94 V (2.86 V) into 2 V. Careful comes up 1 dB at a time and refuses the step, whose level would pass the rating.
+    r, log = careful_run(_expander(ratio, -12.0, 30.0, 4.0), 1.9, "Off", "Careful")
+    assert max(v for *_, v in log) <= LIMIT_V
+    assert _largest_move_up(log, 18.0) <= 1.0 + 1e-6
+    assert isinstance(r, E.MeasureError) and "step 1 would put about" in str(r)
+
+
+def test_careful_hold_off_plays_a_step_within_the_rating():
+    # an expander fully open before the step's level, within the rating there: played, come up on 1 dB at a time
+    r, log = careful_run(_expander(2.0, -16.0, 10.0, 0.0), 1.9, "Off", "Careful")
+    assert max(v for *_, v in log) <= LIMIT_V
+    assert _largest_move_up(log, 18.0) <= 1.0 + 1e-6
+    assert not isinstance(r, E.MeasureError), str(r)
+    assert not r["stopped"] and len(r["steps"]) == 11
+
+
+def test_careful_hold_off_whose_moves_run_out_short_of_the_step_doesnt_play_it(monkeypatch):
+    from qa403 import sweep as SW
+    monkeypatch.setattr(SW, "REGULATE_CAREFUL_APPROACH_MAX", 3)
+    r, log = careful_run(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0), 1.9, "Off", "Careful")
+    assert isinstance(r, E.MeasureError) and "step 1 wasn't played: coming up on it 1 dB at a time at most" in str(r)
+    assert _largest_move_up(log, 18.0) <= 1.0 + 1e-6 and max(d for f, d, _ in log if f < 25) < -20.0
+
+
+@pytest.mark.parametrize("regulate", ["On", "Off"])
+def test_careful_on_a_linear_device_reads_as_normal_does(regulate):
+    rn, _ = careful_run(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0), 1.9, regulate, "Normal")
+    rc, log = careful_run(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0), 1.9, regulate, "Careful")
+    assert max(v for *_, v in log) <= LIMIT_V and not rc["stopped"] and len(rc["steps"]) == 11
+    assert all(abs(a["L"]["fundamental"] - b["L"]["fundamental"]) <= 0.1 for a, b in zip(rn["steps"], rc["steps"]))
