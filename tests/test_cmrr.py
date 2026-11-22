@@ -220,6 +220,29 @@ def test_the_lowest_near_the_floor_is_a_bound_at_its_lower_edge(monkeypatch):
     assert not w["bound"] and w["db"] == pytest.approx(104.0, abs=0.01) and w["hz"] == 1259.8
 
 
+def test_a_lowest_no_one_tone_stands_clear_of_is_a_bound_at_no_tone(monkeypatch):
+    """b18-cmrr-lowest (Crosstalk's rule, xtalk noneClear): a flat rejection some 26 dB over the floor, every tone alike:
+    the lowest of the readings is the truth less the largest noise excursion, at a tone that is only where the noise took
+    away, and was printed as a figure at that tone. It is 'more than' the lowest of the readings' lower 99.9 % edges,
+    whole dB rounded down, said as no one tone standing clear, with the scatter; a lowest that stands clear keeps its
+    figure and its tone."""
+    from app import xtalk as XT
+    levels = {316.4: 104.0, 632.8: 104.3, 1259.8: 103.8, 2519.5: 104.1}
+    r = _near_floor_run(monkeypatch, {f: 10 ** (-db / 10) for f, db in levels.items()})
+    w = r["channels"]["L"]["worst"]
+    edge = math.floor(min(-10 * math.log10((math.sqrt(10 ** (-db / 10)) + math.sqrt(XT._need(XT.floor_bins(f, 48000, 32768), 1) * 1e-13)) ** 2)
+                          for f, db in levels.items()))
+    assert w["bound"] and w.get("noneClear") and not w.get("nearFloor") and w["db"] == edge, w
+    assert w["reading"] == pytest.approx(103.8, abs=0.01) and w["counted"] == 4 and w["spread"] == 0.6, w
+    words = f"more than {edge} dB (no one tone stands clear: the lowest of 4 readings, each within about ±0.6 dB)"
+    assert f"L {words}" in r["summary"], r["summary"]
+    assert [x for x in readings_rows("cmrr", r) if x[0] == "CMRR, lowest"][0][1] == words
+    # one tone 14 dB under the rest stands clear of them: a figure at its tone
+    r = _near_floor_run(monkeypatch, {f: 10 ** (-(90.0 if f == 1259.8 else db) / 10) for f, db in levels.items()})
+    w = r["channels"]["L"]["worst"]
+    assert not w["bound"] and w["db"] == pytest.approx(90.0, abs=0.01) and w["hz"] == 1259.8
+
+
 def test_the_summary_names_each_input():
     """channels-11: 'CMRR, lowest: 110.6 dB at 10 kHz / 110.1 dB at 10 kHz' named neither input."""
     raw, r2, asked, s = run(cmrr_db=80.0)

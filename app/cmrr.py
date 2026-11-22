@@ -169,6 +169,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             chans[c], graph[c] = None, None
             continue
         db, floor, gain_d, gain_c, dps, edges = [], [], [], [], [], []
+        powers: List[Optional[tuple]] = []             # per tone, the figure's (common-mode tone, floor) powers: None where uncounted
         iec_passes = [k for k in (3, 4) if f"{c}{k}" in raw.arrays]        # the imbalance passes (IEC 60268-3), where run
         per_pass = {k: [] for k in [2] + iec_passes}                         # each common-mode pass's rejection per step
         # the gate for every common-mode tone read (the tones x the channels played x the common-mode passes): noise
@@ -192,11 +193,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             pd, _ = _tone(raw.arrays[c + "1"][i].astype(float), st["f"], fs)
             gd = M.db_power(pd) - st["dbv"] if pd > 0 else None
             gain_d.append(E.num(gd, 3))
-            reads, edge = {}, {}
+            reads, edge, pw = {}, {}, {}
             need, widen = XT.need(st["f"], fs, m, tests), XT.allowance(st["f"], fs, m)
             q1 = XT._need(XT.floor_bins(st["f"], fs, m), 1)   # the lobe's noise at its 99.9 % point, x the floor (one test)
             for k in [2] + iec_passes:
                 pk, nk = _tone(raw.arrays[f"{c}{k}"][i].astype(float), st["f"], fs)
+                pw[k] = (pk, nk)
                 seen_k = pk > need * nk and pd > 0
                 hum_k = seen_k and gd is not None and (E.on_steady(pk, nk, steady[k][i], need) or skirt[k][i] * need > pk)
                 # (the rejection, the bound: the floor x (1 + need) widened for the floor's own scatter, the common
@@ -226,10 +228,11 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 pick = min(counted, key=lambda r: r[0])
                 db.append(pick[0]); floor.append(pick[1]); gain_c.append(pick[2]); dps.append(pick[3])
                 edges.append(next(edge[k] for k in (iec_passes or [2]) if reads[k] is pick))
+                powers.append(next(pw[k] for k in (iec_passes or [2]) if reads[k] is pick))
             else:
                 fl = [r[1] for r in use if r[1] is not None]
                 db.append(None); floor.append(min(fl) if fl else None); gain_c.append(None); dps.append(None)
-                edges.append(None)
+                edges.append(None); powers.append(None)
             # the most the floor lets this step read: a rejection better than that reads "more than". The common-mode
             # tone counts only need times its floor over it, so an uncounted one can still be floor x (1 + need), and
             # more where the floor (a median of 32 bins of one spectrum) read low: the floor alone overstated the bound
@@ -269,7 +272,32 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         unc = [(fl, graph["f"][i]) for i, (v, fl) in enumerate(zip(db, floor)) if v is None and fl is not None]   # bounds where nothing came through
         # the lowest: the lower of the lowest counted rejection and the lowest uncounted bound (more than), and which
         low_seen, low_unc = (min(seen) if seen else None), (min(unc) if unc else None)
-        near = None
+        near, spread, none_clear = None, None, False
+        if low_seen is not None and low_seen[2] != 0:
+            # further over the floor, Crosstalk's rule (xtalk: noneClear): where no one reading stands clear of the rest
+            # (a flat rejection, every tone alike), the lowest of them is still the truth less the largest noise
+            # excursion, at a frequency that is only where the noise took away. It stands clear where its upper edge
+            # (the common-mode tone less the lobe's noise at its most, all the tones at once) is under every other
+            # reading's lower edge; else, unless its own 95 % scatter is under the 0.1 dB it is printed to, it is given
+            # as a bound: the lowest of the readings' lower 99.9 % edges, whole dB rounded down, at no one tone
+            cnt = [i for i, v in enumerate(db) if v is not None and powers[i] is not None and powers[i][0] > 0]
+            li = min(cnt, key=lambda i: db[i]) if cnt else None
+
+            def rel(i, sign):
+                """Tone i's rejection with the lobe's noise at its 99.9 % point (all the counted tones at once) taken off
+                the common-mode tone (sign -1, the upper edge) or added (+1, the lower edge), in amplitude; None where
+                taking it off leaves nothing."""
+                pk, nk = powers[i]
+                q = math.sqrt(XT._need(XT.floor_bins(float(f[i]), fs, m), len(cnt)) * nk / pk)
+                return db[i] - 20 * math.log10(1 + sign * q) if 1 + sign * q > 0 else None
+            if li is not None and len(cnt) > 1:
+                hi = rel(li, -1)
+                alone = hi is not None and all(rel(j, 1) > hi for j in cnt if j != li)
+                pk, nk = powers[li]
+                spread = 20 * math.log10(1 + 1.96 * math.sqrt(nk / (2 * pk)))
+                low_edges = [edges[i] for i in cnt if edges[i] is not None]
+                if not alone and spread >= 0.05 and low_edges:
+                    near, none_clear = float(math.floor(min(low_edges) + 1e-9)), True
         if low_seen is not None and low_seen[2] == 0:
             # the lowest counted rejection stands near its floor (XT.PRECISE_DB), where each reading scatters about
             # +/-2 dB: the lowest of them is the truth less the largest noise excursion. It is given as a bound at its
@@ -277,7 +305,10 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             li = min((i for i, v in enumerate(db) if v is not None), key=lambda i: db[i])
             if edges[li] is not None:
                 near = float(math.floor(edges[li] + 1e-9))
-        if near is not None and (low_unc is None or near <= low_unc[0]):
+        if none_clear and (low_unc is None or near <= low_unc[0]):
+            worst = {"db": near, "hz": low_seen[1], "bound": True, "noneClear": True, "spread": E.num(math.ceil(spread * 10 - 1e-9) / 10, 1),
+                     "reading": low_seen[0], "counted": len(seen)}
+        elif near is not None and (low_unc is None or near <= low_unc[0]):
             worst = {"db": near, "hz": low_seen[1], "bound": True, "nearFloor": True, "reading": low_seen[0], "counted": len(seen)}
         elif low_seen is not None and near is None and (low_unc is None or low_seen[0] <= low_unc[0]):
             worst = {"db": low_seen[0], "hz": low_seen[1], "bound": False, "dp": low_seen[2]}
@@ -306,7 +337,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             f"{len(hum)} tone{'s' if len(hum) > 1 else ''} of the common-mode pass read no more than the hum beside "
             f"{'them' if len(hum) > 1 else 'it'} puts there: given as 'more than' {'their' if len(hum) > 1 else 'its'} own reading, "
             "not as the rejection: " + ", ".join(E.W.hz(x) for x in hum[:6]) + (", …" if len(hum) > 6 else "") + ".")})
-    low = [c for c in played if chans[c] and chans[c]["worst"] and (not chans[c]["worst"]["bound"] or chans[c]["worst"].get("nearFloor"))
+    low = [c for c in played if chans[c] and chans[c]["worst"] and (not chans[c]["worst"]["bound"] or chans[c]["worst"].get("nearFloor") or chans[c]["worst"].get("noneClear"))
            and chans[c]["worst"].get("reading", chans[c]["worst"]["db"]) < 10]
     if low:
         checks.append({"level": "warn", "text": "The second pass reads about what the first did: was the input rewired for common "
@@ -320,6 +351,9 @@ def analyse(raw: E.Raw, s: dict) -> dict:
             k = ch["worst"].get("counted") or 1
             return (f"more than {_down(ch['worst']['db'])} dB (near the floor: "
                     + (f"the lowest of {k} readings, each" if k > 1 else "one reading,") + " within about ±2 dB)")
+        if ch["worst"].get("noneClear"):
+            return (f"more than {_down(ch['worst']['db'])} dB (no one tone stands clear: the lowest of {ch['worst'].get('counted')} readings, "
+                    f"each within about ±{ch['worst']['spread']:.1f} dB)")
         if ch["worst"]["bound"]:
             hummed = E.num(ch["worst"]["hz"], 4) in (graph[c]["hum"] + graph[c]["mainsOther"])
             return f"more than {_down(ch['worst']['db'])} dB at {_hz(ch['worst']['hz'])} (a bound: the {'hum' if hummed else 'floor'} there)"
