@@ -3443,11 +3443,25 @@ def out_of_band(sp: M.Spectrum, hi: float, f0: Optional[float], mains: float) ->
     per_ref = 10 * math.log10(OSC_REF_HZ / (M.enbw(sp.window) * sp.bin_hz))     # the noise in OSC_REF_HZ over a bin's, dB
     above_ref = (big["above"] - per_ref) if big is not None else None
     # broad energy up there (a wideband or bursting oscillation never makes a peak): the band's power over what its own
-    # median floor accounts for, the largest peak's lobe left out
-    floor_bin = float(np.median(sp.pwr[band])) / M._median_factor(sp.averages)
-    total = float(sp.pwr[band].sum())
-    if big is not None:
-        total -= 10 ** (big["dbv"] / 10)
+    # median floor accounts for, with what a tone accounts for left out: the lobes of the tone's own harmonics up there
+    # (the width spurs() leaves them out of its peaks by) and of every peak it lists. Those bins count at the floor and
+    # stay out of the median, so a harmonic the result lists, or two tones, never read as broad energy
+    lobe = M._LOBE.get(sp.window, 2)
+    tonal = np.zeros(len(sp.f), bool)
+    if f0:
+        # the width spurs() counts a peak as the harmonic by, and that peak's own lobe beside it; a harmonic just under
+        # the band's foot (H2 of 10 kHz) spills its lobe into the band
+        reach = (2 * lobe + 2) * sp.bin_hz
+        for h in np.arange(max(1, int(lo // f0)), int(top // f0) + 2) * f0:
+            if lo - reach < h <= top + reach:
+                tonal |= np.abs(sp.f - h) <= reach
+    for p in peaks:
+        tonal |= np.abs(sp.f - p["hz"]) <= (lobe + 0.5) * sp.bin_hz
+    rest = band & ~tonal
+    if not rest.any():
+        rest = band
+    floor_bin = float(np.median(sp.pwr[rest])) / M._median_factor(sp.averages)
+    total = float(sp.pwr[rest].sum()) + floor_bin * int((band & ~rest).sum())
     wide_db = 10 * math.log10(max(total, 1e-30) / max(floor_bin * int(band.sum()), 1e-30))
     return {"from": num(lo, 1), "to": num(top, 1), "rms": num(M.db_power(float(sp.pwr[band].sum())), 2),
             "peak": None if big is None else {"hz": big["hz"], "dbv": big["dbv"], "above": big["above"], "aboveRef": num(above_ref, 1)},

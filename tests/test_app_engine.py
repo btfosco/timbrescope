@@ -1463,6 +1463,44 @@ def test_low_fixes_a75_to_a85():
     assert lm["closest"]["dist"] <= np.min(np.abs(1 + Tf)) * 1.03 + 1e-9 and not lm["inversionUnclear"]
 
 
+def test_out_of_band_wide_leaves_out_the_tones_harmonics():
+    """tones2-10: at 96 or 192 kHz a 10 kHz tone's own harmonics above 20 kHz (H3 at only -100 dBc) read as 'broad
+    energy above the audio band ... no single tone to name' (16 to 37 dB over the floor): the harmonics' lobes, and
+    every peak listed, are now left out of the band's power before it is set against the floor. Controls: a clean
+    1 kHz tone says nothing, a 31 kHz line is still named as a tone, and broad energy is still broad."""
+    from qa403 import signals
+    fft = 131072
+    def spec(fs, f, harm=(), lines=(), seed=5):
+        rng = np.random.default_rng(seed)
+        t = np.arange(fft) / fs
+        f0 = signals.bin_centred(f, fs, fft)
+        x = rng.normal(0.0, 10 ** (-116.7 / 20) * math.sqrt((fs / 2) / 19980.0), fft)      # -116.7 dBV in 20 Hz-20 kHz
+        x = x + math.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3)                              # 0 dBV
+        for h, dbc in harm:
+            x = x + 10 ** (dbc / 20) * math.sqrt(2) * np.sin(2 * np.pi * h * f0 * t + 0.3 * h)
+        for fl, v in lines:
+            x = x + v * math.sqrt(2) * np.sin(2 * np.pi * fl * t + 0.9)
+        return M.spectrum(x, fs, "hann"), f0
+    for fs in (96000, 192000):
+        for harm in (((3, -100),), ((2, -80), (3, -80), (4, -90))):
+            sp, f0 = spec(fs, 10000.0, harm)
+            o = E.out_of_band(sp, 20000.0, f0, 60.0)
+            assert not o["wide"] and not o["suspect"], (fs, harm, o)
+            assert not any("broad energy" in c["text"] for c in E.out_of_band_checks({"L": {"oob": o}})), (fs, harm)
+        sp, f0 = spec(fs, 1000.0)
+        o = E.out_of_band(sp, 20000.0, f0, 60.0)
+        assert not o["wide"] and not o["suspect"] and E.out_of_band_checks({"L": {"oob": o}}) == []
+        sp, f0 = spec(fs, 1000.0, lines=((31007.3, 1e-4),))                                 # -80 dBV at 31 kHz: a tone, named
+        o = E.out_of_band(sp, 20000.0, f0, 60.0)
+        assert o["suspect"] and not o["wide"] and o["peak"]["hz"] == pytest.approx(31007.3, abs=1.0)
+        ck = E.out_of_band_checks({"L": {"oob": o}})
+        assert len(ck) == 1 and "tone at 31.01 kHz" in ck[0]["text"]
+        sp, f0 = spec(fs, 1000.0, lines=((31007.3, 1e-4), (36511.9, 1e-4)))                 # two tones are not broad energy
+        assert not E.out_of_band(sp, 20000.0, f0, 60.0)["wide"]
+        sp, f0 = spec(fs, 1000.0, lines=((36011.9, 1e-4),))      # a line a few hertz off a harmonic, which spurs() leaves out
+        assert not E.out_of_band(sp, 20000.0, f0, 60.0)["wide"]
+
+
 def test_low_fixes_a105_a106_a112_a113_a125(qa):
     """A105 a square on the mains' multiples is warned; A106 the pop's true peak keeps its own sign; A112 whole periods in the
     envelope window; A113 the level table says where; A125 the tone on an odd bin, a large move said."""
