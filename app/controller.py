@@ -5982,8 +5982,13 @@ class Controller:
             at = base.get("runsAt") or {}
             if at:                                         # known by when they were made (a Save as copy carries them)
                 home = any(r == rid and at.get(k) and at.get(k) == who[5] for k, r in base["runs"].items())
-            elif base.get("projectPath") is not None:
+            elif base.get("projectPath") is not None:     # the same folder by any spelling ("..", a link): not the string
                 home = base["projectPath"] == where
+                if not home and where:
+                    try:
+                        home = os.path.samefile(base["projectPath"], where)
+                    except OSError:                        # its folder is gone: the spellings, resolved, decide
+                        home = os.path.realpath(base["projectPath"]) == os.path.realpath(where)
             else:                                          # a baseline kept before its project's folder was kept with it
                 home = base.get("project") == (self.session.name if self.session else None)
             if home:
