@@ -3317,6 +3317,25 @@ def test_the_thdn_tile_names_a_notch_widened_past_the_one_stated(app):
     assert "notch ±" not in t[0] and "notch ±86.4 Hz" in t[1]
 
 
+def test_the_octave_notch_is_not_said_as_a_widened_one(app):
+    """Audit tones-05-b16-1: with THD+N notch One octave every run's tile foot said 'notch ±293 Hz' and the readings
+    'THD+N notch, either side 293.0 Hz', though the octave reaches 293 Hz below a 1 kHz tone and 414 Hz above, and the
+    setting chose it. Neither says a notch under the octave."""
+    from app import readings as RD
+    c, ctl, tmp = app
+    c.new_project("Window", dut="device", device="A line stage")
+    c.set(analyzer={"settle": 0.1}, thd={"fft": 32768, "xtalk": "Off", "notch": "One octave (AES17-2015)"})
+    c.connect(demo=True)
+    ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="the window test")
+    c.run("thd", wait=True)
+    thd = c.results("thd")
+    res = thd["results"]
+    assert res["channels"]["L"]["notchHz"] > res["notchNominalHz"] * 1.001          # the octave's lower side, past ±10 Hz
+    assert not [r for r in RD.readings_rows("thd", res, None) if "notch" in r[0].lower()]
+    t = run(tmp, c, ctl, "QA.S.results.thd = " + json.dumps(thd) + "; return QA.tiles('thd');")
+    assert "notch ±" not in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t))
+
+
 # -- how far THD counts: the engine's own count, in every hint, tile and table ----------------------------------------------
 def _hints(html_):
     """Panels HTML -> {row label: (hint text, its class)}."""
