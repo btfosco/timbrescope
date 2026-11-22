@@ -3411,6 +3411,11 @@ def test_a_level_sweep_across_ranges_is_suspect_for_the_range_change_and_its_noi
      "suspect: IN L, at 8000 Hz the gain had fallen 3 dB under its largest value ·"),
     ("IN R: the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis: a shunt.",
      "suspect: IN R, the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis ·"),
+    # window-03-b17-1: tags built at run time, naming both inputs or their ratio
+    ("IN L and IN R: the device's delay, 100 ms, with the analyzer's own, is longer than the silence after the sweep (42.7 ms at 48 kHz): the top of its response arrived after the recording stopped.",
+     "suspect: IN L and IN R, the device's delay, 100 ms, with the analyzer's own, is longer than the silence after the sweep (42.7 ms at 48 kHz) ·"),
+    ("L over R: the phase turns more than a third of a cycle between two neighbouring points: the delay can't be read.",
+     "suspect: L over R, the phase turns more than a third of a cycle between two neighbouring points ·"),
 ])
 def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text, said):
     """window2-3: the run line cut a check at its first ': ', so a check that led with 'IN L: ' or 'Left out: ' read
