@@ -3364,15 +3364,27 @@ def _hum_coarse(sp: M.Spectrum, mains: float, lobe: int, half: float) -> bool:
     return bool(mains) and half + 2 * lobe * sp.bin_hz >= mains
 
 
+def _tone_skirt(sp: M.Spectrum, kt: int, beyond: int, top_hz: float) -> np.ndarray:
+    """A tone's skirt, V^2 a bin: the window's spectrum at the tone's offset between the bins, scaled to its peak at bin
+    kt; zero within `beyond` bins of it and over top_hz."""
+    u = M.tone_offset(sp.amp, kt, sp.window)
+    top = float(sp.pwr[kt]) / max(float(M.leakage(sp.window, u)) ** 2, 1e-12)
+    idx = np.flatnonzero((np.abs(np.arange(len(sp.pwr)) - kt) > beyond) & (sp.f <= top_hz))
+    skirt = np.zeros(len(sp.pwr))
+    skirt[idx] = top * M.leakage(sp.window, idx - (kt + u)) ** 2
+    return skirt
+
+
 def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float,
-             clear: Optional[Tuple[int, int]] = None, tone: Optional[int] = None) -> Optional[dict]:
+             clear: Optional[Tuple[int, int]] = None, under: Optional[np.ndarray] = None,
+             under_bin: Optional[int] = None) -> Optional[dict]:
     """A line expected at f: {p: its lobe power less the noise expected there (V^2), noise: that noise, ratio: lobe
     power over noise, dbv: the line's level from its lobe, k: the bin}, from the bin nearest its peak within `half`,
     the noise from the ring beside it (RING_OUT_BINS wide at least 30 Hz, every other multiple's lobe left out).
     None where the ring is too thin to read (bins too coarse). `clear` (bin, bins): only bins more than that many from
     that bin (a tone's) are searched, and "peak" says whether the bin found is a peak rather than a slope rising to
-    the tone (its skirt). `tone`: the bin of a tone being measured, whose skirt is taken off the ring and the lobe
-    wherever the line is (beside a 47.9 Hz tone at -20 dBV through Hann at 16384 points the ring beside the 120 Hz line,
+    the tone (its skirt). `under`: the skirt of a tone being measured (at bin under_bin), V^2 a bin (_tone_skirt), taken
+    off the ring and the lobe wherever the line is (beside a 47.9 Hz tone at -20 dBV through Hann at 16384 points the ring beside the 120 Hz line,
     24 bins off, was the tone's skirt 40 dB over the noise, and a line 30 dB over it was dropped as not clear)."""
     near = np.flatnonzero(np.abs(sp.f - f) <= half)
     if clear is not None:
@@ -3388,12 +3400,16 @@ def _line_at(sp: M.Spectrum, f: float, lobe: int, mask: np.ndarray, half: float,
         return None
     a, b = max(k - lobe, 1), k + lobe + 1
     skirt = np.zeros(len(sp.pwr))
-    for kt, beyond in dict(([(tone, 2 * lobe + 1)] if tone is not None else []) + ([clear] if clear is not None else [])).items():
+    if under is not None:
+        skirt += under
+    if clear is not None and (under is None or clear[0] != under_bin):
         # the tone's own skirt (the window's spectrum at the tone's offset between the bins, scaled to its peak), taken
-        # off the ring and the lobe: beside a 49.3 Hz tone through Hann at 32768 points it read the 60 Hz line 3 dB high
+        # off the ring and the lobe: beside a 49.3 Hz tone through Hann at 32768 points it read the 60 Hz line 3 dB high.
+        # (Not twice where `under` is this tone's.)
+        kt = clear[0]
         u = M.tone_offset(sp.amp, kt, sp.window)
         top = float(sp.pwr[kt]) / max(float(M.leakage(sp.window, u)) ** 2, 1e-12)
-        near_t = np.flatnonzero(np.abs(np.arange(len(sp.pwr)) - kt) > beyond)
+        near_t = np.flatnonzero(np.abs(np.arange(len(sp.pwr)) - kt) > clear[1])
         near_t = near_t[(np.abs(sp.f[near_t] - sp.f[k]) <= out)]
         skirt[near_t] += top * M.leakage(sp.window, near_t - (kt + u)) ** 2
     floor_bin = float(np.median(np.maximum(sp.pwr[ring] - skirt[ring], 0.0))) / M._median_factor(sp.averages)   # the mean noise power per bin
@@ -3594,6 +3610,8 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
         kf = int(round(f0 / sp.bin_hz))
         kf = kf - 1 + int(np.argmax(sp.amp[kf - 1:kf + 2]))
     out["toneBin"] = kf
+    # the tone's skirt under every line searched, worked out once (a bin beyond its lobe and a lobe, up to the last ring)
+    under = _tone_skirt(sp, kf, 2 * lobe + 1, HUM_TOP_HZ + max(60.0, 2 * (lobe + RING_OUT_BINS) * sp.bin_hz)) if kf is not None else None
     n = 1
     while n * mains <= min(hi, HUM_TOP_HZ, sp.f[-1] - 40.0):
         f = n * mains
@@ -3622,7 +3640,7 @@ def hum_split(sp: M.Spectrum, mains: float, lo: float, hi: float, wt: str, f0: O
     # with no allowance for 50-60 tries, pure hiss got a hum diagnosis about half the time)
     unread = 0
     for m, f, clear in multiples:
-        ln = _line_at(sp, f, lobe, mask, half, clear, kf)
+        ln = _line_at(sp, f, lobe, mask, half, clear, under, kf)
         if ln is None:
             unread += 1
             continue
@@ -3692,7 +3710,7 @@ def thdn_made_of(sp: M.Spectrum, r, f0: float, mains: float, lo: float, hi: floa
             u = M.tone_offset(sp.amp, kt, sp.window)
             top = float(sp.pwr[kt]) / max(float(M.leakage(sp.window, u)) ** 2, 1e-12)
             over = np.maximum(sp.pwr[idx] - top * M.leakage(sp.window, idx - (kt + u)) ** 2, 0.0)
-            blind += float((M.weighting_gain(wt, sp.f)[idx] * over).sum())
+            blind += float((M.weighting_gain(wt, sp.f[idx]) * over).sum())
     if hs.get("coarse") or blind / 10 ** (r.fundamental_dbv / 10) >= HUM_BLIND_SHARE * rest > 0:
         # the bins too coarse to read the multiples apart: hum can't be told from noise, so the two are given together
         # (at 4096 points, 11.7 Hz bins, a residual nearly all 60 Hz hum read as 100 % noise and no hum). So too where
