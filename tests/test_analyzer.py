@@ -192,6 +192,32 @@ def test_distortion_is_measured_through_the_chain():
     assert r.thd_db == pytest.approx(expected, abs=0.1)
 
 
+def _line_db(rec, hz):
+    """A line's level in dB below the tone at 0 dBV, from a flat-top-windowed spectrum of the left input."""
+    x = rec.left * np.hanning(len(rec.left))
+    mag = np.abs(np.fft.rfft(x)) * 2 / np.sum(np.hanning(len(rec.left))) / np.sqrt(2)
+    k = int(round(hz * len(rec.left) / rec.fs))
+    return 20 * np.log10(max(float(mag[k - 3:k + 4].max()), 1e-15))
+
+
+def test_distortion_above_nyquist_is_filtered_not_folded_back():
+    # A 15 kHz tone's third harmonic is at 45 kHz, above 24 kHz: the analyzer's anti-alias filter takes it away. Worked
+    # out sample by sample at 48 kHz it folded back to 3 kHz as a line of its own (and onto CCIF's 12.5 kHz point's
+    # products). Below the Nyquist frequency the products are kept: a 5 kHz tone's third harmonic is still at 15 kHz.
+    for clip in (None, 1.6):
+        qa, fake = connected(FakeAnalyzer(distortion=(0.0, 1e-3), noise=False, dut_clip_v=clip))
+        qa.set_input_range(6)
+        qa.arm(0.0)
+        rec = qa.record(65536, tone_hz=15000, tone_dbv=0.0)
+        assert _line_db(rec, 48000 - 3 * rec.tone_hz) < -150, clip         # was -66 dB with the cubic alone
+        assert _line_db(rec, 48000 - 5 * rec.tone_hz + 48000) < -150, clip  # H5 at 75 kHz: it folded to 21 kHz
+        rec = qa.record(65536, tone_hz=5000, tone_dbv=0.0)
+        if clip is None:
+            assert _line_db(rec, 3 * rec.tone_hz) == pytest.approx(20 * np.log10(1e-3 * 2 / 4), abs=0.1)
+        else:
+            assert _line_db(rec, 3 * rec.tone_hz) > -60
+
+
 def test_attenuated_to_zero_goes_through_plus6_and_stays_clean():
     qa, fake = connected()                                      # at rest: +42 dBV
     qa.set_input_range(0)

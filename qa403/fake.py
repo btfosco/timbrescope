@@ -38,6 +38,27 @@ def fractional_delay_taps(frac: float, half: int) -> np.ndarray:
     taps.setflags(write=False)
     return taps
 
+
+def band_limited(v: np.ndarray, law, oversample: int) -> np.ndarray:
+    """v through a law with no memory (law(x) -> y), as a device in the analogue domain followed by an ideal anti-alias
+    filter at the analyzer's input: what the law adds is worked out on v interpolated `oversample` times (band-limited,
+    from its spectrum) and kept only below the Nyquist frequency, so a product above it is filtered away, not folded
+    back onto the band (a product of order k needs oversample >= (k + 1) / 2 to come out clean). v itself passes
+    unchanged at its own samples. The buffer is taken whole (no carry): for a one-shot acquisition."""
+    n = len(v)
+    if n == 0:
+        return v
+    m = 1 << int(math.ceil(math.log2(n + 1024)))       # zero padding: what wraps round is silence
+    x = np.fft.rfft(v, m)
+    x[-1] *= 0.5                                         # the Nyquist bin, shared between its two images
+    up = np.zeros(oversample * m // 2 + 1, dtype=complex)
+    up[:len(x)] = x * oversample
+    xu = np.fft.irfft(up, oversample * m)
+    d = np.fft.rfft(law(xu) - xu)[:m // 2 + 1] / oversample
+    d[-1] = 0.0                                          # nothing kept at the Nyquist frequency itself
+    return v + np.fft.irfft(d, m)[:n]
+
+
 # Noise floor per input range, 20 Hz-20 kHz, dBV: 0, +6 and +42 measured (tube-bench trial); the rest interpolated.
 FLOOR_DBV = {0: -116.7, 6: -113.0, 12: -109.0, 18: -105.0, 24: -95.0, 30: -89.0, 36: -83.0, 42: -77.1}
 
@@ -100,6 +121,7 @@ class FakeAnalyzer(Transport):
         self._last_out: Optional[bytes] = None
         self.thumps: list = []              # [(input frame of a stream, volts, seconds)]: decaying steps (app/pop.py)
         self.noise = noise
+        self._whole_buffer = False          # set while stream() works out a whole acquisition (see _process)
         # Pace streams to the sample rate, as the real analyzer does (demo mode): True at real time, a number n > 0 that
         # many times faster, False not at all (each stream returns as soon as it is worked out). See speed.
         self.realtime = realtime
@@ -243,7 +265,11 @@ class FakeAnalyzer(Transport):
         started = self._clock()
         played = self._spoilt(out) if self.spoil else out
         self._last_out = played                  # as played: a stale block twice is the tone before, twice
-        data = self._process(played, {}, started, 0, self._noise_for(self.streams))
+        self._whole_buffer = True
+        try:
+            data = self._process(played, {}, started, 0, self._noise_for(self.streams))
+        finally:
+            self._whole_buffer = False
         self._pace(started, len(out) / P.FRAME_BYTES / P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)])
         return data
 
@@ -251,8 +277,12 @@ class FakeAnalyzer(Transport):
                  rng: np.random.Generator) -> bytes:
         """Outputs -> inputs for one buffer. `delay` holds the volts at each input still in the delay line from the
         previous buffer of the same stream (empty: silence before), and is updated, so a stream comes back continuous.
-        `rng`: the stream's own noise (_noise_for)."""
+        `rng`: the stream's own noise (_noise_for). A whole acquisition (stream(), self._whole_buffer set, not a chunk
+        of a continuous stream) has the device's clipping and distortion band-limited (band_limited), as the
+        analyzer's anti-alias filter would leave them; a continuous stream's chunks take them sample by sample, and
+        their products above the Nyquist frequency fold back onto the band."""
         fs = P.RATE_CODES[self.registers.get(P.REG_SAMPLE_RATE, 0)]
+        whole_buffer = self._whole_buffer
         total = self.latency
         whole = int(math.floor(total + 1e-9))
         frac = total - whole
@@ -302,15 +332,12 @@ class FakeAnalyzer(Transport):
                 v = self.dut_hp.apply(v, fs, delay, "hp " + name)
             if self.dut_noise and src is not None:
                 v = v + rng.normal(0.0, self.dut_noise * np.sqrt((fs / 2) / 19980.0), n)
-            if self.dut_clip_v and self.dut_knee:
-                c, k = self.dut_clip_v, self.dut_knee
-                a = np.abs(v) / c
-                v = np.sign(v) * c * np.where(a > k, k + (1 - k) * np.tanh((a - k) / (1 - k)), a)
-            elif self.dut_clip_v:
-                v = self.dut_clip_v * np.tanh(v / self.dut_clip_v)
+            if self.dut_clip_v:
+                v = band_limited(v, self._clip, 4) if whole_buffer else self._clip(v)
             if self.dut_out is not None and src is not None:
                 v = self.dut_out.apply(v, fs, delay, "stage " + name)
-            v = v + self.a2 * v ** 2 + self.a3 * v ** 3
+            if self.a2 or self.a3:
+                v = band_limited(v, self._law, 2) if whole_buffer else self._law(v)
             full = np.concatenate([delay.get(name, np.zeros(held)), v])
             delay[name] = full[len(full) - held:] if held else np.zeros(0)
             # whole frames, and the fraction through the filter (its own half frames come out of the whole ones)
@@ -338,6 +365,18 @@ class FakeAnalyzer(Transport):
                     v[on] += volts * np.exp(-k[on] / (tau * fs)) * (-1.0 if name == "IN R" else 1.0)
             result.append(P.volts_to_adc(v, in_range, adc_db))
         return P.interleave_in(result[0], result[1])
+
+    def _clip(self, v: np.ndarray) -> np.ndarray:
+        """The device's output clipping: a knee (straight to dut_knee x dut_clip_v, then rounding off), or a tanh."""
+        c, k = self.dut_clip_v, self.dut_knee
+        if k:
+            a = np.abs(v) / c
+            return np.sign(v) * c * np.where(a > k, k + (1 - k) * np.tanh((a - k) / (1 - k)), a)
+        return c * np.tanh(v / c)
+
+    def _law(self, v: np.ndarray) -> np.ndarray:
+        """The distortion: y = x + a2 x^2 + a3 x^3 (products to order 3: twice oversampled is enough to keep them clean)."""
+        return v + self.a2 * v ** 2 + self.a3 * v ** 3
 
     def _played(self, out: bytes):
         """(the magnitude spectrum, its bin width, the dBV RMS) of what a buffer plays on its louder output; None for silence."""
