@@ -7316,15 +7316,32 @@ class Controller:
         return {"runId": rid, "measurement": m, "created": rec["created"], "results": res,
                 "verdict": _graded(m, res, limits, self.settings.get("moreLimits"), marginal=((rec.get("recipe") or {}).get("marginal") is not False))}
 
-    def open_run(self, rid: str) -> dict:
+    def open_run(self, rid: str, settings: str = "page") -> dict:
+        """Put a run on show. settings "page" (the default): analysed with the page's analysis settings, as they stand.
+        "run": the page's analysis settings of its measurement are first put to the run's own (as Put back, Applied,
+        does: one step for Undo; a recipe's step set them no longer), so it is shown as it was graded when kept. The
+        limits are the project's either way. "run" is refused while a measurement runs (409 busy)."""
+        if settings not in ("page", "run"):
+            raise ApiError(400, "bad_request", "settings is page (the page's analysis settings) or run (the run's own).")
         with self.lock:
             rec = self.run_record(rid)
             m = rec["meas"]
+            if settings == "run":
+                self._no_undo_in_recipe("put to a run's own")
+                self._need_idle_analyzer("put a run on show with its own settings")
             if self.frozen is not None and self.frozen["meas"] == m:
                 self.frozen = None                     # a run chosen in the film strip is shown in place of a held live view
             self.current[m] = rid
             self._results[m] = None
-            self._reanalyse(m)
+            patch: Dict[str, dict] = {}
+            if settings == "run":                      # its own analysis settings, as revert(m, "applied") puts them back
+                snap = rec.get("settings") or {}
+                for c in ST.changes(m, self.settings, snap)["applied"]:
+                    patch.setdefault(c["group"], {})[c["key"]] = snap.get(c["group"], {}).get(c["key"], ST.SCHEMA[c["group"]][c["key"]].default)
+            if patch:
+                self.patch_settings(patch)             # analyses it again with them (the lock is held: one step)
+            if self._results[m] is None:
+                self._reanalyse(m)
             self.view["page"] = m
             self._bump()
             return self.results(m)

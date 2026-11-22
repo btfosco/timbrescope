@@ -723,9 +723,10 @@ class Client:
         """Answer the question the window puts before quitting: "quit" (quit now) or "keep" (keep running)."""
         return self.request("POST", "/api/v1/quit/answer", {"answer": answer})
 
-    def open_run(self, rid: str):
-        """Put a run on show (its page opens in the window)."""
-        return self.request("POST", f"/api/v1/runs/{rid}/open", {})
+    def open_run(self, rid: str, settings: Optional[str] = None):
+        """Put a run on show (its page opens in the window). settings: "page" (the default) analyses it with the page's
+        analysis settings; "run" puts the page's to the run's own first, so it shows as it was graded."""
+        return self.request("POST", f"/api/v1/runs/{rid}/open", {} if settings is None else {"settings": settings})
 
     def delete_run(self, rid: str):
         """Move a run and its recordings to the project's trash (it can be restored)."""
