@@ -35,3 +35,10 @@ def test_against_frequency_the_tone_rows_name_the_last_step_s_own_pair():
     one = dict(r, mode="Single", steps=[{}])                     # at one level: the pair as set, as before
     labels = [row[0] for row in readings_rows("imd", one)]
     assert "Tone 2, 7 kHz" in labels
+
+
+def test_the_noise_modulation_help_gives_the_bands_counted_for_each_tone():
+    """imd2-22: the help said the bands from about 2.5 kHz up count at 16384 x 4, beside the advice to use a 40 Hz tone,
+    with which they count only from 6.3 kHz (3.15 kHz with a 1 kHz tone)."""
+    text = " ".join(HELP["noise_mod"]["paras"])
+    assert "2.5 kHz" not in text and "6.3 kHz with a 40 Hz tone" in text and "3.15 kHz" in text
