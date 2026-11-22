@@ -1862,6 +1862,36 @@ def _slope_frames(f: np.ndarray, ph_rad: np.ndarray, fs: int) -> float:
     return d if np.isfinite(d) else 0.0
 
 
+SPREAD_PEAK_TOP = 1e-3      # an impulse response whose frames either side of its peak are within this of it is spread out
+
+
+def _spread_peak(a: np.ndarray, k: int) -> Optional[float]:
+    """Where between frames the peak of a spread-out impulse response is, from `a` (its size, a circular record) and
+    `k` (its largest frame): None for a sharp one. A response spread out in time (a low-pass well inside the band) has
+    a peak so flat that its largest frame is chance (an LR4 100 Hz low-pass's neighbours are within 0.002 % of it, and
+    random noise put it a frame either side, the log sweep a frame early), and the phase slope between 100 Hz and
+    10 kHz is no help where the device passes nothing. Its top, the frames within 0.1 % of the largest, is fitted with
+    a parabola (least squares) and its vertex taken: over many frames, the noise averages out (a tenth of a frame
+    either side). A sharp peak (a device that passes the band: a frame either side falls well below it) keeps the
+    phase slope's fraction, exact for a delay."""
+    n = len(a)
+    top = float(a[k])
+    near = (1.0 - SPREAD_PEAK_TOP) * top
+    if n < 5 or top <= 0 or a[(k - 1) % n] < near or a[(k + 1) % n] < near:
+        return None
+    lo, hi = k - 1, k + 1
+    while k - lo < n // 8 and a[(lo - 1) % n] >= near:
+        lo -= 1
+    while hi - k < n // 8 and a[(hi + 1) % n] >= near:
+        hi += 1
+    x = np.arange(lo, hi + 1)
+    c = np.polyfit((x - k).astype(float), a[x % n].astype(float), 2)
+    if not c[0] < 0:
+        return None
+    v = -c[1] / (2 * c[0])
+    return float(k + v) if np.isfinite(v) and lo <= k + v <= hi else None
+
+
 def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo: float = 20.0,
                        f_hi: float = 20000.0, per_octave: int = 24, delay_frames: Optional[float] = None,
                        sweep: Optional[Tuple[float, float, float]] = None) -> FrequencyResponse:
@@ -1871,7 +1901,7 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
     `delay_frames` is the analyzer's own output-to-input delay (qa403.sweep.LOOPBACK_DELAY_FRAMES): when it is given,
     exactly that is taken out of the phase, so a device's own lag shows (a 30 kHz roll-off is -34 degrees at 20 kHz;
     fitted away, it read +3.7). Without it the delay is fitted: whole frames from the impulse response's peak, then the
-    fraction from the phase slope between 100 Hz and 10 kHz. Either way the fit is reported, as fitted_delay_frames.
+    fraction from the phase slope between 100 Hz and 10 kHz (a spread-out response's peak from its top: _spread_peak). Either way the fit is reported, as fitted_delay_frames.
 
     `sweep` = (f1, f2, length in frames) of an exponential sweep: the harmonic distortion's echoes of the impulse
     response, which a log sweep puts before it (Farina), are gated out when the sweep is long enough, so a distorting
@@ -1891,12 +1921,16 @@ def frequency_response(stimulus: np.ndarray, response: np.ndarray, fs: int, f_lo
         gated = _gate_harmonics(H, n, fs, *sweep)
         if gated is not None:
             H = np.where(strong, gated, 0)
-    whole = int(np.argmax(np.abs(np.fft.irfft(H, n))[: n // 2]))
+    a = np.abs(np.fft.irfft(H, n))
+    whole = int(np.argmax(a[: n // 2]))
     fitted = float(whole)
     Hw = H * np.exp(2j * np.pi * f * whole / fs)
     fit = strong & (f >= 100) & (f <= min(10000, 0.4 * fs))
     frac = 0.0
-    if fit.sum() > 10:
+    spread = _spread_peak(a, whole)      # a spread-out response: its peak between frames from its top, not the slope
+    if spread is not None:
+        fitted = spread
+    elif fit.sum() > 10:
         frac = _slope_frames(f[fit], np.unwrap(np.angle(Hw[fit])), fs)
         if abs(frac) < 1:
             fitted = whole + frac
@@ -1978,7 +2012,7 @@ def _xcorr_lag(x: np.ndarray, y: np.ndarray, most: int) -> int:
 def _peak_frames(H: np.ndarray, f: np.ndarray, fs: int, strong: np.ndarray) -> float:
     """The delay a response H (on an rfft grid, of an even block) holds, defined as frequency_response's fit is: whole
     frames from its impulse response's peak, signed within the block, then the fraction from the phase slope between
-    100 Hz and 10 kHz where it is under a frame. A response spread out in time (a low-pass) has no single delay: its
+    100 Hz and 10 kHz where it is under a frame (a spread-out response's peak from its top: _spread_peak). A response spread out in time (a low-pass) has no single delay: its
     peak, its start and its group delay at a frequency differ; the noise methods and the log sweep name the same one,
     so the same device reads the same delay by each (a slope fit read an LR4 100 Hz low-pass as 2.2 ms by periodic
     noise and 4.6 ms by random noise; its impulse response peaks at 4.6 ms)."""
@@ -1988,6 +2022,9 @@ def _peak_frames(H: np.ndarray, f: np.ndarray, fs: int, strong: np.ndarray) -> f
         return 0.0
     h = np.fft.irfft(H, n)
     k = int(np.argmax(np.abs(h)))
+    spread = _spread_peak(np.abs(h), k)
+    if spread is not None:
+        return spread - n if spread > n // 2 else spread
     if k > n // 2:
         k -= n
     fit = strong & (f >= 100) & (f <= min(10000, 0.4 * fs))
