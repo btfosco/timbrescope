@@ -1,6 +1,7 @@
 """The window's own code, run outside the window: its scripts loaded into JavaScriptCore (osascript, macOS) with a small
 stand-in for the page, fed the state a demo server gives, and asked what it would draw or send. The self-test
 (python -m app --smoke) clicks through the real window; these look at one piece of it at a time, quickly."""
+import html
 import json
 import math
 import re
@@ -3893,6 +3894,21 @@ def test_the_project_name_gives_way_in_the_top_bar_before_the_analyzer_chip_and_
     assert ".bar > .bar-run { flex: 0 0 auto; min-width: 0; }" in wide and ".bar-run > .pill.on { flex: 0 0 auto; min-width: 128px; }" in wide
     assert ".bar.fit-3 > .chip.proj { min-width: 44px; }" in wide
     assert ".bar.fit-4 > .chip { flex-shrink: 60; }" in wide and "fit-4 > .bar-run" not in wide     # the output light stays whole
+
+
+def test_pointing_at_a_shortened_project_name_shows_the_name_itself(app):
+    """live-f02-b21-1: the help says pointing at a shortened project name shows all of it, but the chip's title held only
+    the project's folder path: a name with '/' or ':' is not in it as typed ('Preamp L - R - ...'), nor a name changed
+    since the project was made. The title now carries the name itself, then where the project is."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    name = "Preamp L/R: comparison of the left and right channel boards"
+    ctl.patch_settings({"session": {"name": name}})                   # renamed: the folder keeps the name it was made with
+    proj = ctl.state()["project"]
+    assert proj["name"] == name and name not in proj["path"]
+    bar = run(tmp, c, ctl, "return QA.pages.bar();")
+    title = re.search(r'class="chip proj"[^>]*title="([^"]*)"', bar).group(1)
+    assert html.unescape(title) == "The open project: " + name + " (" + proj["path"] + ")"
 
 
 def test_the_readability_check_sees_a_chip_whose_words_are_pushed_past_its_edge(app):
