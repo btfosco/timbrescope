@@ -3386,7 +3386,7 @@ MAINS_FALSE = 0.001                # ... and taken as found where noise alone wo
 OTHER_NOMINAL = {50.0: 60.0, 60.0: 50.0}     # the other mains nominal: a project left on one where the bench is on the other is said
 
 
-def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None) -> Optional[float]:
+def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None, family: bool = False) -> Optional[float]:
     """The mains frequency as the spectrum shows it (E5), from its clearest multiple: each of the first HUM_ORDERS is
     looked for within n x MAINS_SEARCH_HZ (at least 1.5 bins) of n x the nominal, the strongest bin there taken where it
     is a peak (not at either end of the search: the skirt of a 50 Hz line read as a 58.6 Hz mains) and its lobe stands
@@ -3396,7 +3396,9 @@ def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None) -
     60.09 Hz on 5.9 Hz bins) and divided by its order. None where no multiple stands clear. A multiple
     shared with the other nominal (300 Hz) is not looked at, nor one on the tone f0 or its harmonics. A mains 0.1 Hz
     off moves its n-th multiple by n x 0.1 Hz, past the search half-width from the 26th on at 262144 points, so hum
-    there was counted as hiss when the multiples were sought at the nominal."""
+    there was counted as hiss when the multiples were sought at the nominal. `family` (the other nominal's mains,
+    looked for where the project's shows none): taken only where a second multiple at the same mains stands clear by
+    the same gate, or the clearest alone stands clear by the gate noise passes MAINS_FALSE squared of the time."""
     if not nominal or sp.bin_hz <= 0:
         return None
     lobe = M._LOBE.get(sp.window, 2)
@@ -3426,10 +3428,25 @@ def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None) -
         if ln is None or ln["p"] <= 0:
             continue
         found.append((ln["ratio"], ln["ring"], n, k))
+    gate = lambda ring, false: M.harmonic_gate(sp.averages, lobe, max(1, int(round(places))), false, sp.window, ring)  # noqa: E731
     for ratio, ring, n, k in sorted(found, reverse=True):
-        if ratio >= M.harmonic_gate(sp.averages, lobe, max(1, int(round(places))), MAINS_FALSE, sp.window, ring):
-            return float((k + M.tone_offset(sp.amp, k, sp.window)) * sp.bin_hz / n)     # the window's own lobe shape
+        if ratio >= gate(ring, MAINS_FALSE):
+            hz = float((k + M.tone_offset(sp.amp, k, sp.window)) * sp.bin_hz / n)     # the window's own lobe shape
+            if not family or ratio >= gate(ring, MAINS_FALSE ** 2):
+                return hz
+            # the other nominal's mains (family): a second multiple at the same mains clear by the same gate, or none.
+            # One noise bin near 50 Hz, in either of two inputs, said the mains read 50 Hz on a project at 60 and blanked
+            # the hiss in 1 run in 750 of pure noise
+            for r2, ring2, n2, k2 in found:
+                if n2 != n and r2 >= gate(ring2, MAINS_FALSE) and abs(float(sp.f[k2]) - n2 * hz) <= 1.5 * sp.bin_hz:
+                    return hz
+            return None
     return None
+
+
+def mains_nominal(hz: float) -> float:
+    """The nominal (50 or 60 Hz) a mains read at `hz` belongs to: the one Mains can be set to, and the one named."""
+    return min((50.0, 60.0), key=lambda v: abs(v - float(hz)))
 
 
 def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:
@@ -3647,7 +3664,7 @@ def other_mains_check(chans: dict, seen: dict, nominal: float, f0: Optional[floa
     other = OTHER_NOMINAL.get(float(nominal))
     if other is None or not seen or any(v[0] is not None for v in seen.values()):
         return []
-    at = {c: measured_mains(v[1], other, f0) for c, v in seen.items()}
+    at = {c: measured_mains(v[1], other, f0, family=True) for c, v in seen.items()}
     if all(v is None for v in at.values()):
         return []
     for c, mo in at.items():
@@ -4131,7 +4148,7 @@ def analyse_noise(raw: Raw, s: dict) -> dict:
     other = OTHER_NOMINAL.get(float(g["mains"]))
     mains_checks = []
     if other is not None and all(found[c] is None for c in "LR"):
-        seen = {c: measured_mains(sps[c], other) for c in "LR"}
+        seen = {c: measured_mains(sps[c], other, family=True) for c in "LR"}
         if any(v is not None for v in seen.values()):
             mo = next(v for v in seen.values() if v is not None)
             mains_checks.append({"level": "warn", "text": f"A line stands at {mo:.2f} Hz and none near {float(g['mains']):g} Hz: the mains here reads "

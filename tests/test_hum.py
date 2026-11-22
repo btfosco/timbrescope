@@ -245,6 +245,33 @@ def test_a_hum_family_at_the_other_nominal_is_said_and_never_read_as_hiss():
     assert r["mainsFound"]["L"] == pytest.approx(60.0, abs=0.05) and "humOther" not in r["channels"]["L"]
 
 
+def _inputs_raw(xs, fft):
+    return E.Raw("noise", FS, {c: np.asarray(x, np.float32).reshape(-1, fft) for c, x in zip("LR", xs)},
+                 {"input_range": 0, "fft": fft, "avg": 1, "overloaded": False, "block_starts": [0], "block_segments": [0],
+                  "in_wiring": "balanced", "load_ohms": 0.0})
+
+
+def test_one_noise_bin_near_the_other_nominal_is_no_mains():
+    """tones-01-b6-1: pure noise, no hum, project Mains 60: one noise bin near 50 Hz in either input said 'the mains here
+    reads 50 Hz', told the person to set Mains to 50 Hz and blanked that input's hiss, in 1 run in 750. The other
+    nominal's mains is taken from two of its multiples at one mains, or one standing far clearer than noise makes."""
+    s = ST.defaults()
+    s["noise"].update(fft=32768, avg=1, mains=60)
+    for seed in (133, 624, 940, 2904):                       # the runs that fired
+        rng = np.random.default_rng(910000 + seed)
+        r = E.analyse_noise(_inputs_raw([_white(rng, 32768).astype(np.float32).astype(float) for _ in "LR"], 32768), s)
+        assert not any("Set Mains" in k["text"] for k in r["checks"]), seed
+        for c in "LR":
+            ch = r["channels"][c]
+            assert "humOther" not in ch and ch["hiss"] == pytest.approx(-116.7, abs=0.3), (seed, c)
+    # a single 50 Hz line well clear (pickup with no multiples) is still said
+    t = np.arange(32768) / FS
+    line = 1e-5 * np.sqrt(2) * np.sin(2 * np.pi * 50.0 * t)
+    rng = np.random.default_rng(5)
+    r = E.analyse_noise(_inputs_raw([line + _white(rng, 32768) for _ in "LR"], 32768), s)
+    assert any("Set Mains to 50 Hz" in k["text"] for k in r["checks"])
+
+
 def test_level_and_distortion_says_the_mains_reads_at_the_other_nominal():
     """tones2-1: the same 50 Hz hum on a 1 kHz tone, project at 60: 'THD+N is made of' read noise 100 %, no check."""
     from app.headline import headline
