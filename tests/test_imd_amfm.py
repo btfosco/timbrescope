@@ -34,7 +34,7 @@ def test_pure_am_reads_as_am():
     r = imd.analyse_block(x, FS, "SMPTE", f1, f2)
     s = r["amfm"]
     assert s["am"] == pytest.approx(_db(0.01), abs=0.01)
-    assert s["fm"] < -150
+    assert s["fm"] is None and s["fmBound"] is not None         # no FM: under the noise, given as its bound
     assert r["imd"] == pytest.approx(s["am"], abs=0.02)        # on the scale of the voltage-summed figure
 
 
@@ -111,3 +111,45 @@ def test_am_only_on_difference_tones_says_it_added_as_powers():
     y = 0.1 * np.sin(2 * np.pi * a * t) + 0.1 * np.sin(2 * np.pi * b * t) + 1e-6 * np.random.default_rng(2).standard_normal(N)
     r = imd.analyse_block(y, FS, "CCIF", a, b, None, 3, "rms", None, "am")
     assert r["summing"] == "power"
+
+
+def _run_smpte(seed):
+    from app import engine as E
+    from app import settings as ST
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, seed=seed, distortion=(4.5e-4, 6e-5))
+    qa = QA403(fake, sample_rate=48000, relock_s=0, settle_s=0.0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"imd": {"fft": 65536, "std": "SMPTE", "level": 0.0}})
+    return imd.analyse(imd.acquire(E.Ctx(qa, s)), s)
+
+
+def test_a_memoryless_law_has_no_fm_part_only_its_bound():
+    # a law with no memory can only make AM: its 'FM part' was the noise in the pair's two bins, printed in every run
+    fm, am, bound = [], [], []
+    for seed in range(1, 101):
+        r = _run_smpte(seed)
+        for c in "LR":
+            x = r["channels"][c]["amfm"]
+            fm.append(x["fm"]); am.append(x["am"]); bound.append(x["fmBound"])
+            assert x["orders"]["2"]["am"] is not None
+    assert sum(v is None for v in fm) >= 199 and all(b is not None for v, b in zip(fm, bound) if v is None)
+    assert max(am) - min(am) < 0.05 and np.median(am) == pytest.approx(-59.79, abs=0.05)
+
+
+def test_pure_phase_modulation_has_no_am_part():
+    f1, f2 = _tones()
+    t = np.arange(N) / FS
+    a1, a2 = imd.amplitudes(0.0, 4.0)
+    none = 0
+    for seed in range(100):
+        x = (a1 * np.sin(2 * np.pi * f1 * t) + a2 * np.cos(2 * np.pi * f2 * t + 1e-3 * np.cos(2 * np.pi * f1 * t))
+             + 2e-6 * np.random.default_rng(seed).standard_normal(N))
+        s = imd.analyse_block(x, FS, "SMPTE", f1, f2, "Sidebands", 13, "one", None, "volts")["amfm"]
+        assert s["fm"] == pytest.approx(-60.0, abs=0.1)
+        if s["am"] is None:
+            none += 1
+            assert s["amBound"] is not None and s["orders"]["2"]["am"] is None and s["orders"]["2"]["amBound"] is not None
+    assert none >= 99

@@ -1780,7 +1780,7 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
     split = None
     if kind == "Sidebands":
         heard = sorted({r["order"] for r in rows if r["dbc"] is not None})
-        split = am_fm(x, fs, f1, f2, heard)
+        split = am_fm(x, fs, f1, f2, heard, mask, family)
     if summing == "am" and kind == "Sidebands":
         # AM only, as SMPTE RP120 defines it (percentage amplitude modulation of the high tone, read by a demodulator)
         # and as Audio Precision's SMPTE reads it: the AM part of each order with a sideband heard, the orders summed as
@@ -1816,12 +1816,22 @@ def analyse_block(x: np.ndarray, fs: int, std: str, f1: float, f2: float, kind: 
             "level": E.num(level, 3), "products": rows}
 
 
-def am_fm(x: np.ndarray, fs: int, f1: float, f2: float, orders: List[int]) -> Optional[dict]:
+def am_fm(x: np.ndarray, fs: int, f1: float, f2: float, orders: List[int], mask: Optional[np.ndarray] = None,
+          family: int = 1) -> Optional[dict]:
     """Sidebands split into AM and FM (Cabot): with both tones on bins, the record's transform (no window) gives each
     sideband's exact phasor; against the high tone's phase, amplitude modulation makes the lower sideband the conjugate
     of the upper (l = conj u) and frequency modulation its negative (l = -conj u). Per order n (the pair f2 -/+ (n-1) f1):
     AM = |u + conj l|, FM = |u - conj l|, against the high tone's amplitude; summed over `orders` (those with a
-    sideband clear of the noise; one sideband alone is AM and FM of equal size) as powers. Returns {am, fm: dB against the high tone, None with no order given; orders: {n: {am, fm}}}."""
+    sideband clear of the noise; one sideband alone is AM and FM of equal size) as powers.
+
+    Each part, per order and summed, is tested against the noise in its bins: a part that isn't there is the noise of
+    its two bins, which moved 20 dB from run to run and was printed to 0.1 dB. The noise per bin, sigma2, is the median
+    of |X|^2 over the clean bins beside the sidebands (`mask`: the known components, from the same transform's bins)
+    over ln 2; under noise alone |u +/- conj l|^2 is exponential with mean 2 sigma2, a part summed over r orders
+    chi-squared with 2r degrees of freedom. A part counts where it stands over that law's quantile at
+    IMD_FALSE / (2 parts x orders x `family`); else it is None and amBound / fmBound give the threshold, dB against the
+    high tone. Returns {am, fm: dB against the high tone, None with no order given or under the noise; amBound, fmBound;
+    orders: {n: {am, fm, amBound, fmBound}}}."""
     x = np.asarray(x, dtype=float)
     n = len(x)
     X = np.fft.rfft(x - x.mean())
@@ -1830,23 +1840,64 @@ def am_fm(x: np.ndarray, fs: int, f1: float, f2: float, orders: List[int]) -> Op
     if not (0 < k1 < k2 < len(X)) or abs(X[k2]) == 0:
         return None
     c = X[k2]
+    c2 = abs(c) ** 2
     rot = np.conj(c) / abs(c)                       # the high tone's phase taken off every sideband
-    am2 = fm2 = 0.0
-    per = {}
+    pairs = []
     for order in orders:
         m = order - 1
         ku, kl = k2 + m * k1, k2 - m * k1
-        if not (0 < kl and ku < len(X)):
-            continue
+        if 0 < kl and ku < len(X):
+            pairs.append((order, ku, kl))
+    if not pairs:
+        return {"am": None, "fm": None, "amBound": None, "fmBound": None, "orders": {}}
+    # the noise per bin, from the clean bins beside the sidebands read (the mask's bins are the transform's: both are
+    # rfft of the same record; without it, every multiple of the low tone's spacing round the high tone is left out)
+    if mask is None or len(mask) != len(X):
+        mask = np.zeros(len(X), dtype=bool)
+        for j in range(-(k2 // k1) - 1, (len(X) - k2) // k1 + 2):
+            for d in (-1, 0, 1):
+                k = k2 + j * k1 + d
+                if 0 <= k < len(X):
+                    mask[k] = True
+        mask[:2] = True
+    span, idx = NOISE_SPAN, np.array([], dtype=int)
+    while True:
+        near = sorted({k for _, ku, kl in pairs for kc in (ku, kl) for k in range(kc - span, kc + span + 1)
+                       if 0 < k < len(X) and not mask[k]})
+        idx = np.asarray(near, dtype=int)
+        if len(idx) >= 2 * NOISE_SPAN * len(pairs) or span >= 16 * NOISE_SPAN:
+            break
+        span *= 2
+    sigma2 = float(np.median(np.abs(X[idx]) ** 2)) / math.log(2) if len(idx) else 0.0
+    p_false = IMD_FALSE / (2 * len(pairs) * max(1, int(family)))
+
+    def gate(r):
+        """The power (|X|^2) a part summed over r orders stands over by noise alone with probability p_false."""
+        lo, hi = 0.0, 1.0
+        while M.chi2_tail(2 * r, hi) > p_false:
+            hi *= 2
+        for _ in range(60):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if M.chi2_tail(2 * r, mid) > p_false else (lo, mid)
+        return sigma2 * 2 * r * hi                  # chi2_tail takes chi-squared over its degrees of freedom
+
+    def db(p):
+        return 10 * math.log10(max(p / c2, 1e-30))
+    one = gate(1)
+    am2 = fm2 = 0.0
+    per = {}
+    for order, ku, kl in pairs:
         u, l = X[ku] * rot, X[kl] * rot
-        a = abs(u + np.conj(l)) / abs(c)
-        f = abs(u - np.conj(l)) / abs(c)
-        per[str(order)] = {"am": E.num(20 * math.log10(max(a, 1e-15)), 2), "fm": E.num(20 * math.log10(max(f, 1e-15)), 2)}
-        am2 += a * a
-        fm2 += f * f
-    if not per:
-        return {"am": None, "fm": None, "orders": {}}
-    return {"am": E.num(10 * math.log10(max(am2, 1e-30)), 3), "fm": E.num(10 * math.log10(max(fm2, 1e-30)), 3), "orders": per}
+        a = abs(u + np.conj(l)) ** 2
+        f = abs(u - np.conj(l)) ** 2
+        per[str(order)] = {"am": E.num(db(a), 2) if a > one else None, "fm": E.num(db(f), 2) if f > one else None,
+                           "amBound": None if a > one else E.num(db(one), 2), "fmBound": None if f > one else E.num(db(one), 2)}
+        am2 += a
+        fm2 += f
+    top = gate(len(pairs))
+    return {"am": E.num(db(am2), 3) if am2 > top else None, "fm": E.num(db(fm2), 3) if fm2 > top else None,
+            "amBound": None if am2 > top else E.num(db(top), 3), "fmBound": None if fm2 > top else E.num(db(top), 3),
+            "orders": per}
 
 
 def floor_power(x: np.ndarray, fs: int, std: str, f1: float, f2: float, pplan: Optional[dict], kind: Optional[str] = None,

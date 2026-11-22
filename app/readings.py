@@ -1047,8 +1047,13 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 under(key, lambda x, o=o, key=key: x.get(key) if o in (2, 3) else (x.get("orders") or {}).get(str(o)),
                       lambda x, o=o: (x.get("orderBounds") or {}).get(str(o)), 1)
             if any((ch.get(c) or {}).get("amfm") for c in "LR"):
+                def part(x, k):
+                    # a part under the noise in its two bins is given as "<" its bound, not the noise as a figure
+                    if x.get(k) is not None or x.get(k + "Bound") is None:
+                        return _fmt(x.get(k), 1, "dB")
+                    return "< " + _fmt(_outward(x[k + "Bound"], 1, True), 1, "dB") + ", below the noise (a bound)"
                 for k, label in (("am", "  AM part (the level moving)"), ("fm", "  FM part (the timing moving)")):
-                    rows.append([label] + [_fmt(((ch.get(c) or {}).get("amfm") or {}).get(k), 1, "dB") for c in "LR"])
+                    rows.append([label] + [part(((ch.get(c) or {}).get("amfm") or {}), k) for c in "LR"])
             if r.get("reference"):
                 rows.append(["  read against", str(r["reference"]), ""])
             if r.get("summing"):

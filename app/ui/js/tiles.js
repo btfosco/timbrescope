@@ -867,8 +867,10 @@
           ? [tile('Higher orders', 'imd_orders', lr((c) => { const o = C[c].orders || {}; const ks = Object.keys(o).filter((k) => +k > 3); return [ks.map((k) => order(c, k, o[k], 0)).join(' / '), 'dB', ks.length && ks.every((k) => o[k] === null) ? 'all ' + BELOW : undefined]; }), 'Orders ' + Object.keys((C.L || C.R).orders).filter((k) => +k > 3).join(', ') + ' · <: ' + BELOW + ', under that order’s own bound')] : []),
         ...(res && res.kind === 'Sidebands' ? [tile('AM and FM parts', 'imd_amfm', lr((c) => {
           const s = C[c].amfm;
-          if (!s || s.am === null || s.am === undefined) return [DASH, '', 'no sideband clear of the noise'];
-          return [m(s.am, 1) + ' / ' + m(s.fm, 1), 'dB', 'AM / FM'];
+          // a part under the noise in its two bins: "<" its bound (amBound, fmBound), never the noise as a figure
+          const part = (x, b) => (ok(x) ? m(x, 1) : ok(b) ? lt(outward(b, 0, true), 0) : '—');
+          if (!s || !s.orders || !Object.keys(s.orders).length) return [DASH, '', 'no sideband clear of the noise'];
+          return [part(s.am, s.amBound) + ' / ' + part(s.fm, s.fmBound), 'dB', 'AM / FM' + (ok(s.am) && ok(s.fm) ? '' : ' · <: ' + BELOW)];
         }), 'AM: the level moving · FM: the timing moving · against the high tone')] : []),
         tile('The two tones', 'imd_std', lr((c) => [m(C[c].tone1, 1) + ' / ' + m(C[c].tone2, 1), 'dBV']), res ? QA.hzShort(res.f1) + ' / ' + QA.hzShort(res.f2) + ', ' + res.ratio + ':1' : ''),
         tile('Level, peak as a sine', 'imd_level', lr((c) => (C[c].watts !== null && C[c].watts !== undefined ? QA.wParts(C[c].watts) : [m(C[c].level, 2), 'dBV']), (c) => (C[c].watts !== null && C[c].watts !== undefined ? m(C[c].level, 2) + ' dBV' : QA.volts(C[c].level))), res && res.loadOhms ? 'Into ' + res.loadOhms + ' Ω, the sine with the same peak' : 'The sine with the same peak'),
