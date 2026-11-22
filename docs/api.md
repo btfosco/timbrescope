@@ -1890,11 +1890,17 @@ Trend and the level sweep's stops say the same) or "cancelled before step 5 of 3
 first, not kept, to read the gain there, and with `regulate` Off comes up from there by half the room the last block left
 under the limit at most, divided by the output's rise per dB of the generator read between the last two where that is
 over 1, each block read before the next and none kept; the step isn't played where the last block read puts it past
-the limit even at 1 dB a dB of the generator, or, once the moves are too small to make, at the rise read: "step 1 would put about +9.3 dBV on the inputs, going by the output's rise read under it (2.44 dB a dB of the
+the limit even at 1 dB a dB of the generator, or, once the moves are too small to make, at the rise read (with
+`tvf.approach` `Careful`, each move 1 dB at most): "step 1 would put about +9.3 dBV on the inputs, going by the output's rise read under it (2.44 dB a dB of the
 generator), above …" where the rise read was over 1, or, where a block on the way up passed it already (a gain that rose
 more than twice as fast as read before it, an expander, a gate opening, can't be foreseen), "a reading of step 1, played
 under its level to read the gain there, put about +8.8 dBV on the inputs, above …"; a sweep that stops at its first
-step this way returns no result, the error carrying these words), with a `warn`
+step this way returns no result, the error carrying these words; a block of a stepped sweep that overloaded an input on
+an Auto range is played again on the range above, except where what it read, low as an overloaded block reads, is past
+the limit already: the sweep stops there, "step 1 put at least about +7.9 dBV on the inputs,
+above …: a reading of it overloaded the input on its +6 dBV range (an overloaded reading reads low), and wasn't played
+again on a higher one", or for a block played under the step's level to read the gain, "a reading of step 1, played 0.2
+dB under its level to read the gain there, put at least about …"), with a `warn`
 check saying so; null otherwise and for the log sweep and noise), `stopReason` (with `stopped`: `cancelled`, `overload`
 or `level`; else null). Where the stop left the reference frequency or the top of the band unread that the points asked
 for would have read, no flatness is given: `flatMin` / `flatMax` are null on both channels, so there is no verdict, the
@@ -1974,7 +1980,18 @@ level is set by), `tvl.nest` more frequencies; the listed ones are measured firs
 saved as its own run (its record carries `nest: {label, index, of}`), the job's `runIds` and `results` list them all,
 and the earlier ones become the overlays of the measurement's graph. `avg` (1 to 16) records that many blocks per step and averages their spectra's
 power; `tvf.fftMode` `Adaptive` doubles the FFT size for the low steps until the tone sits on bin 32 or higher (256k at
-most). `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,
+most). `tvf.approach` (`Normal`, the default, or `Careful`; with the level set at the output): how a frequency sweep
+comes up toward its level limit (the load's rating, a divider's limit, the analyzer's inputs). `Normal` sizes each move
+up by the readings so far, as `stopped` and `regulated` below say, and keeps the limit only where the output rises over
+a move no more than twice as fast as read. `Careful` bounds the move itself, for a device whose gain changes with the
+level (an expander, a gate, a limiter's release): no move up toward the limit is larger than 1 dB (less near it, as
+`Normal`), each block read before the next, up to 40 moves a take; that covers a held step's moves, a held step's start
+above where the step before ended or above its sighting, and, with `regulate` Off, the way up from a first step's
+sighting, the step never played straight after that block (and not played, `stopped` "step 1 wasn't played: coming up
+on it 1 dB at a time at most, the last reading, 3.0 dB under its level, put …, when the moves ran out", where the moves
+run out more than 1 dB under it). It costs readings: about 20 more for a first step 20 dB over its sighting. A gain that
+jumps within one move by more than the room left after it (a gate opening 10 dB at once with 6 dB to the limit) can
+still pass the limit; such a reading ends the sweep after its step, as with `Normal`. `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,
 averages, L, R, calibrated}` with per channel `{level, fundamental, gain, phase, gainRaw, phaseRaw, thd, thdn, snr, h: [H2..H5 dBc], h6p
 (H6 to H10, summed), noise (-SNR: the noise in the band against the tone, every harmonic in the band left out, where THD counts H2 to H10; `snr` and `noise` are null where a bin-centred tone's leakage through Kaiser 5, Kaiser 7 or Bartlett had too few bins left between those harmonics' lobes for its model to be fitted to, or none of them standing 100 times over the noise to check it by, with the leakage taken off more than 100 times what it left), hAll: [[h, dBc], ...], even, odd (the even and
 the odd harmonics summed), thdFloor, thdBound (as Level & distortion's: THD is under `thdBound` where `thd` is null), floor, floorLevel (with `floor` On: the noise read with the generator off on this step's
@@ -2007,7 +2024,7 @@ later one that came back down too) or was held short of the sweep's limit, `capp
 read; a step starts no higher than the highest gain heard on any input so far in the sweep allows (a gain that dipped at the
 step before may be back at this one), and a reading found past that, a gain risen past any heard before, is brought down as soon as it is read, before anything else, whether or not the held input
 heard its tone (one that overloaded the input is
-first taken again on a higher range); a move up takes the generator by half the room left under the limit at most, divided by the output's rise per dB of the generator where that was read over 1 (an expander, a gate opening: between two of the step's readings 0.2 dB or more apart, or nearer where it rose more steeply than the readings' scatter (0.05 dB of the output's rise) could make it, and until it has those, as the step before last read it), and never from below past the level the step would have started at without a reading there; each move is read again before the next, and those moves, up to ten a take, come on top of the four tries; a step starts no more than half the room above where the step before ended; a reading brought down is brought down by the output's fall per dB the step has read (a compressor's gain is higher lower down); the limit is kept only where the output rises over a move no more than twice as fast as read so far: a gain that begins to rise between two readings, rises faster than that, or jumps (an expander's knee, a gate) can't be foreseen, and such a reading past the limit ends the sweep after its step); `missed` where the output wasn't held when its readings ran out (its check says how many); `lost` where the held input heard no tone on a reading
+first taken again on a higher range, unless what it read is past the limit already: see `stopped`); a move up takes the generator by half the room left under the limit at most, divided by the output's rise per dB of the generator where that was read over 1 (an expander, a gate opening: between two of the step's readings 0.2 dB or more apart, or nearer where it rose more steeply than the readings' scatter (0.05 dB of the output's rise) could make it, and until it has those, as the step before last read it), and never from below past the level the step would have started at without a reading there; each move is read again before the next, and those moves, up to ten a take, come on top of the four tries; a step starts no more than half the room above where the step before ended; a reading brought down is brought down by the output's fall per dB the step has read (a compressor's gain is higher lower down); the limit is kept only where the output rises over a move no more than twice as fast as read so far: a gain that begins to rise between two readings, rises faster than that, or jumps (an expander's knee, a gate) can't be foreseen, and such a reading past the limit ends the sweep after its step; `tvf.approach` `Careful` takes every one of those moves 1 dB at most); `missed` where the output wasn't held when its readings ran out (its check says how many); `lost` where the held input heard no tone on a reading
 (a block dropped, a relay muting, a sense lead off): only a reading that holds its tone moves the generator up, so it was
 left where it was, and the step taken again, or left out, or else brought down, where another input heard its tone past
 the limit, and read again, and kept from a later reading that held its tone (a step's `lostLast`: the reading with no
@@ -2638,7 +2655,7 @@ run's) is null, and there is no floor trace. `outside {heardS, fit, ended ("quie
 (the ranges it moved up to), dropped, lost, ref {hz, dbv {L, R}}}`. Checks say how it ended, a range that went up, a
 tone that clipped, and a window (Hann, Hamming, Bartlett, Rectangle, Flat top) whose skirts read the tones between
 bins as noise: Resample (the default) reads them right, and Kaiser 14 when a window must be used; Blackman-Harris's −92 dB sidelobes outlast the notch (−113 against −151 dB for Hann through the leakage-widened notch at 128k). The settings that set the analyzer's own tones
-(`level`, `drive`, `emph`, `regulate`, `dwell`, `settle`, `settleFloor` (a reading under it isn't held to the settling tolerance), `floor`, `fftMode`, `nest`, and the points) don't apply to
+(`level`, `drive`, `emph`, `regulate`, `approach`, `dwell`, `settle`, `settleFloor` (a reading under it isn't held to the settling tolerance), `floor`, `fftMode`, `nest`, and the points) don't apply to
 such a run.
 
 `POST /api/v1/tvf/testfile` `{path?}` writes a WAV file of the sweep's own points below 0.45 × `tvf.fileRate`: a second

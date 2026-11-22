@@ -51,6 +51,14 @@ REGULATE_LIMIT_MARGIN_DB = 0.1   # a regulated step stops this far under the swe
 # load within its rating. Those moves, at most REGULATE_APPROACH_MAX a take, come on top of the tries; a gain that begins
 # to rise between two blocks, rises faster than that or jumps (a knee, a gate) can't be foreseen.
 REGULATE_APPROACH_MAX = 10
+# The careful approach (a frequency sweep's setting, off by default): readings under a knee say nothing of the gain above
+# it, so no rule sized from the readings keeps the rating there. Careful bounds the move itself: no move up toward the stop
+# level (a held step's, a step's start above where the step before ended or above its sighting, Hold Off's way up from its
+# sighting) is larger than REGULATE_CAREFUL_DB, each read before the next, the moves up to REGULATE_CAREFUL_APPROACH_MAX a
+# take. A gain that jumps within one move by more than the room left after it (a gate opening 10 dB at once with 6 dB of
+# room) can still pass the rating.
+REGULATE_CAREFUL_DB = 1.0
+REGULATE_CAREFUL_APPROACH_MAX = 40
 REGULATE_RATE_MIN_DB = 0.2       # the gain's rise with level is read from two readings this far apart or more
 REGULATE_RATE_SCATTER_DB = 0.05  # ... and from two nearer, its steepness only, once this much of the output's rise is taken
                                  # off as the readings' scatter
@@ -420,7 +428,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
            stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
            ns: Optional[Sequence[int]] = None, on_step=None, regulate: Optional[dict] = None,
            settle_floor_dbv: Optional[float] = None, settle_pick: str = "last", prove: Optional[dict] = None,
-           stop_level_why: Optional[str] = None) -> SweepResult:
+           stop_level_why: Optional[str] = None, careful: bool = False) -> SweepResult:
     """regulate: {"target": dBV at the inputs, "tol": dB, "tries": n}: at each step the generator is moved by what the
     first measured input reads short of the target, until it is within tol or the tries run out, never past the
     ceiling (the analyzer "adjusts its generator output level so as to maintain constant the measured input level on
@@ -440,6 +448,11 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     has read one, at the step before), read again before the next, and no move from below passes the level the step would
     have started at without a reading there;
     those moves, up to REGULATE_APPROACH_MAX a take, aren't counted against the tries (`tries` counts every reading).
+    careful: with a stop level, no move up toward it (those moves; Hold Off's way up from a first step's sighting, and the
+    step itself after it) is larger than REGULATE_CAREFUL_DB, up to REGULATE_CAREFUL_APPROACH_MAX moves a take; a Hold Off
+    first step whose moves run out more than that under its level isn't played.
+    A block that overloaded the input on an Auto range is played again on the next range up, except where its reading
+    (low, as an overloaded one reads) is past stop_level_dbv already: the step ends there and the sweep stops, saying so.
     prove: {"mains": Hz, "gainHz": where gain_guess_db was measured, or None where it is only a guess}: each step proves
     its block holds its own tone on every measured input (prove_tone), against the gain of the last step whose tone was
     heard (the first: gain_guess_db, where measured) and the noise beside the last step kept. One that doesn't is taken
@@ -484,6 +497,10 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
     # (a notch, a resonance's far side) may be back at this one
     gain_most = [float(gain_guess_db)]
     rise = [1.0]                                 # regulate: the output's rise per dB of the generator as the sweep last read it
+    # the careful approach: the largest move up toward the stop level, and the moves a take may make (else unbounded, by
+    # the readings only, and REGULATE_APPROACH_MAX)
+    move_most = REGULATE_CAREFUL_DB if careful and stop_level_dbv is not None else math.inf
+    moves_max = REGULATE_CAREFUL_APPROACH_MAX if careful and stop_level_dbv is not None else REGULATE_APPROACH_MAX
 
     def most(*gains):
         for v in gains:
@@ -500,6 +517,19 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             for key in seen:
                 seen[key] = v if seen[key] is None else max(seen[key], v)
         return rec
+
+    def again(rec):
+        """Is a block that overloaded the input played again on the next range up (Auto)? Not where its reading, low as
+        an overloaded one reads, is past the stop level already: what the device put out was more than that, and the
+        same level would put it out once more (2.44 V read, then 2.80 V on the range above, into a 2 V rating)."""
+        if not (rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]):
+            return False
+        top = _block_top_dbv(rec, channels)
+        return stop_level_dbv is None or top is None or top <= stop_level_dbv + 1e-9
+
+    def _not_again():
+        """What a stop on an overloaded block past the stop level adds where a higher range was there to play it on."""
+        return ", and wasn't played again on a higher one" if auto and qa.input_range < P.INPUT_RANGES_DBV[-1] else ""
 
     for k, (set_value, freq, lvl) in enumerate(plan):
         seen["step"] = None
@@ -529,7 +559,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         # (the moves up from a reading lower down, where an expander's gain reads low, went past it and
                         # past the load's rating: 2.61 V into 2 V where starting at it had held 2.0 V)
                         way = lvl
-                        lvl = min(lvl, steps[-1].level_dbv + max(0.0, lid - steps[-1].level_dbv) / 2)
+                        lvl = min(lvl, steps[-1].level_dbv + min(max(0.0, lid - steps[-1].level_dbv) / 2, move_most))
         if stop_level_dbv is not None:
             # The level at the inputs this step should reach, from the step before (the first: the gain guess), at the
             # level it will start at (a regulated step's: where the step before was held, not the plan's)
@@ -593,7 +623,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 return play(lv, dwell)
             rec = record(lvl)
             retried = False
-            while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+            while again(rec):
                 if should_stop is not None and should_stop():
                     raise _StopNow()                   # Stop: no retry of an overloaded block (the step is dropped)
                 qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
@@ -662,7 +692,8 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                             if new <= lvl + 1e-6 and err > 0:
                                 reg["capped"], reg["why"] = True, "limit"
                                 break
-                        half = (top - lvl) / (2 * up) if top is not None else 0.0
+                        # (careful: REGULATE_CAREFUL_DB at most)
+                        half = min((top - lvl) / (2 * up), move_most) if top is not None else 0.0
                         # and from under the level the step would have started at (`way`), to it at most: the gain read
                         # lower down says nothing of the gain there
                         cap = min(lvl + half, way) if way is not None and lvl < way - 1e-6 else lvl + half
@@ -670,7 +701,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                             # up by half the room left under the stop level at most (less where the gain was seen to rise
                             # with the level), and read again: the move it would have made, at a gain that rises with
                             # the level, could put the load past its rating
-                            if half < REGULATE_LIMIT_MARGIN_DB / 2 or approach >= REGULATE_APPROACH_MAX:
+                            if half < REGULATE_LIMIT_MARGIN_DB / 2 or approach >= moves_max:
                                 # no room left to move in, or the moves ran out: held short where it is (by the limit
                                 # where the target lies past it)
                                 reg["capped"] = lvl + err > top
@@ -683,7 +714,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                         if r != qa.input_range:
                             qa.set_input_range(r)
                     rec = record(lvl)
-                    while rec.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                    while again(rec):
                         if should_stop is not None and should_stop():
                             raise _StopNow()
                         qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
@@ -779,7 +810,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     if r != qa.input_range:
                         qa.set_input_range(r)
                 got = play(lv, dwell_s)
-                while got.overloaded and auto and qa.input_range < P.INPUT_RANGES_DBV[-1]:
+                while again(got):
                     if should_stop is not None and should_stop():
                         raise _StopNow()
                     qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
@@ -790,7 +821,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             try:
                 srec = sight(sl, (regulate["target"] if regulate is not None else lvl + gain_guess_db) - SIGHT_DB)
                 gains = {c: o - sl for c, o in zip(channels, _fundamentals(srec, channels))}
-                for _ in range(REGULATE_APPROACH_MAX if regulate is None and not srec.overloaded else 0):
+                for _ in range(moves_max if regulate is None and not srec.overloaded else 0):
                     # Hold Off: up from the sighting by half the room the last block leaves under the stop level at
                     # most, divided by the rise read between the last two, each block read before the next, as a held
                     # step comes up: a gain that rises with the level (an expander, a gate opening) reads low 20 dB down,
@@ -798,7 +829,9 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     outs = {c: at + gains[c] for c in channels}
                     if max(outs[c] + lvl - at for c in channels) > stop_level_dbv + 1e-9:
                         break                          # past the stop level even at 1 dB a dB from here: refused below
-                    nxt = at + min((stop_level_dbv - outs[c]) / (2 * climb[c]) for c in channels)
+                    # (careful: by REGULATE_CAREFUL_DB at most, so the step is never played straight after a block far
+                    # under it)
+                    nxt = at + min(min((stop_level_dbv - outs[c]) / (2 * climb[c]) for c in channels), move_most)
                     if nxt >= lvl - 1e-9 or nxt - at < REGULATE_LIMIT_MARGIN_DB / 2:
                         # the step's own level is within the move: the step plays there. Or the move is too small to
                         # make: the step is refused below where the rise read takes it past the stop level. (Refused
@@ -824,6 +857,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 # a clipped reading reads less than the device put out: the gain there isn't known, so nothing louder plays
                 stopped, reason = (f"the input overloaded on its +{qa.input_range} dBV range at step {k + 1}, played "
                                    f"{round(lvl - at, 1):g} dB under its level first to read the gain there"), "overload"
+                if stop_level_dbv is not None and seen["step"] is not None and seen["step"] > stop_level_dbv + 1e-9:
+                    # and what it read, low as it is, was past the stop level already: not played again (again())
+                    stopped, reason = (f"a reading of step {k + 1}, played {round(lvl - at, 1):g} dB under its level to "
+                                       f"read the gain there, put at least about {_where_level(qa, seen['step'], channels)}, "
+                                       f"above the {limit_reach}: it overloaded the input on its +{qa.input_range} dBV "
+                                       f"range (an overloaded reading reads low){_not_again()}"), "level"
                 break
             if regulate is not None:
                 held_here = _held_tones(srec, sl)
@@ -842,7 +881,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                 # step's `way`: read at before any move goes past it
                 room = stop_level_dbv - REGULATE_LIMIT_MARGIN_DB - max(gains.values()) - sl
                 way = start
-                start = min(start, sl + max(0.0, room) / 2)
+                start = min(start, sl + min(max(0.0, room) / 2, move_most))
                 rates(sl, {c: gains[c] + sl for c in channels if held_here[c]})
             # each input at the step's start, from the last block read and the rise read up to it (Hold Off; held: 1)
             reach = {c: at + gains[c] + climb[c] * (start - at) for c in channels}
@@ -858,6 +897,14 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     # a block read on the way up already passed it (the output rose faster than read before it)
                     stopped = (f"a reading of step {k + 1}, played under its level to read the gain there, put about "
                                f"{_where_level(qa, seen['step'], channels)}, above the {limit_reach}")
+                break
+            if start - at > move_most + 1e-9:
+                # careful, Hold Off: the moves ran out (or grew too small to make) short of the step's own level, and the
+                # step would come up more than REGULATE_CAREFUL_DB from the last block read: it isn't played
+                stopped, reason = (f"step {k + 1} wasn't played: coming up on it {move_most:g} dB at a time at most, "
+                                   f"the last reading, {start - at:.1f} dB under its level, put "
+                                   f"{_where_level(qa, max(at + gains[c] for c in channels), channels)}, when the moves "
+                                   f"ran out"), "level"
                 break
             lvl = start
             sighted = ahead
@@ -942,6 +989,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
         expected = readings[expected_ch].level_dbv
         if rec.overloaded:
             stopped, reason = f"the input overloaded on its +{qa.input_range} dBV range at step {len(steps)}", "overload"
+            if stop_level_dbv is not None and seen["step"] is not None and seen["step"] > stop_level_dbv + 1e-9:
+                # and a reading of it, low as an overloaded one reads, was past the stop level already: not played
+                # again (again())
+                stopped, reason = (f"step {len(steps)} put at least about {_where_level(qa, seen['step'], channels)}, "
+                                   f"above the {limit_reach}: a reading of it overloaded the input on its "
+                                   f"+{qa.input_range} dBV range (an overloaded reading reads low){_not_again()}"), "level"
             break
         read = [r.thdn_db for r in readings.values() if r.thdn_db is not None and math.isfinite(r.thdn_db)]
         if stop_thdn_db is not None and variable == "level" and len(read) < len(readings):
@@ -1031,7 +1084,7 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                     stop_level_dbv: Optional[float] = None, should_stop=None, progress=None, averages: int = 1,
                     ns: Optional[Sequence[int]] = None, on_step=None, levels: Optional[Sequence[float]] = None,
                     regulate: Optional[dict] = None, settle_floor_dbv: Optional[float] = None, settle_pick: str = "last",
-                    prove: Optional[dict] = None, stop_level_why: Optional[str] = None) -> SweepResult:
+                    prove: Optional[dict] = None, stop_level_why: Optional[str] = None, careful: bool = False) -> SweepResult:
     """Step the generator through `freqs` at `level_dbv` (at the device; or at `levels`, one for each frequency, for a
     generator shaped across the band) and measure each step: level, gain and phase
     against the generator, THD, THD+N, SNR and harmonics, per input. input_range "auto" picks each step's range
@@ -1040,7 +1093,8 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
     stop_level_dbv ends the sweep after a step that put more than that at the device's output (the level the readings
     give: on the inputs, less any gain before them; a device with more gain at some frequencies than where it was set). averages records that many blocks per step and averages their spectra's
     power; ns gives each step its own FFT size (see adaptive_n). on_step is called with each Step as it is measured.
-    prove has each step prove its block held its own tone, retaking it once or leaving it out (see _sweep)."""
+    prove has each step prove its block held its own tone, retaking it once or leaving it out (see _sweep). careful: no
+    move up toward stop_level_dbv larger than REGULATE_CAREFUL_DB (see _sweep)."""
     if levels is not None and len(levels) != len(freqs):
         raise ValueError("levels has one level per frequency")
     plan = [(f, f, level_dbv if levels is None else float(levels[i])) for i, f in enumerate(freqs)]
@@ -1049,7 +1103,7 @@ def frequency_sweep(qa, freqs: Sequence[float], level_dbv: float, *, n: int = 32
                   weighting=weighting, delay_frames=delay_frames, stop_thdn_db=stop_thdn_db,
                   settle_db=settle_db, settle_tries=settle_tries, settle_floor_dbv=settle_floor_dbv, settle_pick=settle_pick, keep_raw=keep_raw,
                   stop_level_dbv=stop_level_dbv, should_stop=should_stop, progress=progress, averages=averages, ns=ns,
-                  on_step=on_step, regulate=regulate, prove=prove, stop_level_why=stop_level_why)
+                  on_step=on_step, regulate=regulate, prove=prove, stop_level_why=stop_level_why, careful=careful)
 
 
 def level_sweep(qa, levels: Sequence[float], freq_hz: float, *, n: int = 32768, channels: str = "L",
