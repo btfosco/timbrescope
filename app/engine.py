@@ -2327,7 +2327,11 @@ import hashlib as _hashlib  # noqa: E402  the resampled blocks' cache, beside th
 import threading as _threading  # noqa: E402
 from collections import OrderedDict as _OrderedDict  # noqa: E402
 
-RESAMPLE_CACHE_BYTES = 64 << 20    # the resampled blocks kept: live re-reads every block of its average on each update
+# the resampled blocks kept: live re-reads every block of its average on each update, in the same order, so the cache
+# holds both channels of the most a measurement may hold (MAX_FRAMES, as float64) and a quarter more, 160 MB. At 64 MB
+# it thrashed past 64 x 64k or 32 x 128k: each block evicted before it was read again, and every update resampled
+# every block (50 s an update for a 1.37 s block)
+RESAMPLE_CACHE_BYTES = 2 * MAX_FRAMES * 8 * 5 // 4
 _resample_cache: "_OrderedDict[tuple, tuple]" = _OrderedDict()
 _resample_cache_lock = _threading.Lock()
 _resample_cache_size = [0]
