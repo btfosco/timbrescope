@@ -680,9 +680,9 @@ class Handler(BaseHTTPRequestHandler):
     def get_run_results(self, rid):
         self._json(200, self._strip(self.ctl.run_results(rid)))
 
-    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window).")
+    @route("POST", r"/api/v1/runs/(r[0-9]+)/open", "Put a run on show (its page opens in the window): {settings?} (page, the default: analysed with the page's analysis settings; run: the page's put to the run's own first).")
     def post_run_open(self, rid):
-        self._json(200, self.ctl.open_run(rid))
+        self._json(200, self.ctl.open_run(rid, str(self._body().get("settings", "page"))))
 
     @route("DELETE", r"/api/v1/runs/(r[0-9]+)", "Move a run and its recordings to the project's trash (it can be restored).")
     def delete_run(self, rid):
@@ -1094,6 +1094,7 @@ BODY: Dict[str, tuple] = {
     "put_run_annotations": ("annotations",),
     "post_export_png": ("runId", "measurement", "view", "theme", "width", "height", "overlays", "zoom", "title", "stamp"),
     "put_run_note": ("note",),
+    "post_run_open": ("settings",),
     "post_runs_export": ("runIds", "path"),
     "post_runs_import": ("path", "runIds", "list"),
     "put_run_name": ("name",),

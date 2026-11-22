@@ -1476,6 +1476,103 @@ def mains_orders(std: str, f1: float, f2: float, fs: int, n: int, kind: Optional
     return out
 
 
+def _nth(n: int) -> str:
+    """20th, 21st, 22nd: a multiple of the mains as a check names it (first to sixth in words)."""
+    if n <= 6:
+        return E._ordinal(n)
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def low_tone_on_mains(f1: float, fs: int, n: int, kind: Optional[str], mains: float) -> Optional[int]:
+    """The multiple of the mains (1 = the mains itself, up to E.HUM_TOP_HZ) a low tone read by its sidebands lies on,
+    within a lobe and a bin (2 Hz at the least); None where it lies on none. The device's supply ripple on the high
+    tone lands on the sidebands there and reads as IMD: SMPTE's 60 Hz on 60 Hz mains, DIN's 250 Hz on 50 Hz mains, a
+    Custom pair's 50 Hz on 50 Hz mains (the SMPTE-only check let the last two by)."""
+    if not mains or kind != "Sidebands" or not n or f1 > E.HUM_TOP_HZ:
+        return None
+    tol = max(2.0, (M._LOBE[WINDOW] + 1) * fs / n)
+    m = int(round(f1 / mains))
+    return m if m >= 1 and abs(f1 - m * mains) <= tol else None
+
+
+def products_on_mains(std: str, pairs: List[Tuple[float, float]], fs: int, n: int, kind: Optional[str],
+                      max_order: Optional[int], mains: float) -> List[Tuple[str, float, int]]:
+    """[(name, Hz, multiple)] of the products read (of any pair played) that lie within a lobe and a bin of a multiple of
+    the mains, up to E.HUM_TOP_HZ (a rectifier's buzz reaches this far): a hum or buzz line there is read as the product.
+    CCIF's d2 (1000.5 Hz) lies 0.67 bins from 20 x 50 Hz, and a -110 dBV line at 1 kHz read as d2 -101 dB. A property of
+    the pair and the mains, said whether or not a line stands there."""
+    if not mains or not n:
+        return []
+    tol = (M._LOBE[WINDOW] + 1) * fs / n
+    out, seen = [], set()
+    for a, b in pairs:
+        for nm, f, _o in products(std, float(a), float(b), fs, kind, max_order, n=n):
+            m = int(round(f / mains))
+            if f <= E.HUM_TOP_HZ and m >= 1 and abs(f - m * mains) <= tol and (nm, m) not in seen:
+                seen.add((nm, m))
+                out.append((nm, f, m))
+    return out
+
+
+OTHER_FAMILY_ORDERS = 6          # the other mains nominal's family is looked for at its multiples 1 to this
+OTHER_FAMILY_FALSE = 1e-3        # a multiple counts where noise alone would pass its gate this often, every block and place together
+
+
+def _family_lines(pwr: np.ndarray, fs: int, n: int, base: float, avoid: List[float], shared: float, gate: float) -> List[float]:
+    """[Hz] of the multiples of `base` standing `gate` over the noise beside them, 1 to OTHER_FAMILY_ORDERS, in
+    one Blackman-Harris power spectrum; a multiple within two lobes of anything in `avoid` (a tone, a tone's harmonic, a
+    product) or of a multiple of `shared` (the other nominal: 300 Hz is both) is not tested."""
+    hz = fs / n
+    lobe = M._LOBE[WINDOW]
+    clear = []
+    for m in range(1, OTHER_FAMILY_ORDERS + 1):
+        f = m * base
+        k = int(round(f / hz))
+        if k - lobe - 18 < 1 or k + lobe + 18 >= len(pwr):
+            continue
+        if any(abs(f - x) < 2 * lobe * hz for x in avoid) or abs(f - round(f / shared) * shared) < 2 * lobe * hz:
+            continue
+        raw = float(pwr[k - lobe:k + lobe + 1].sum())
+        noise = (2 * lobe + 1) * M._local_noise(pwr, k, lobe) / M._median_factor(1)
+        if noise > 0 and raw / noise >= gate:
+            clear.append(f)
+    return clear
+
+
+def other_family(blocks: List[Tuple[np.ndarray, List[float]]], fs: int, mains: float) -> Optional[dict]:
+    """The Mains setting against the recording: {"other", "lines": [Hz]} where a block shows the other nominal's family
+    (50 Hz for 60, 60 for 50) and not the set one's: two or more of the other's multiples (1 to OTHER_FAMILY_ORDERS, each
+    two lobes or more from every tone, tone harmonic and product given with the block, and off the multiples the two
+    share) stand over the noise beside them while none of the set nominal's do. blocks: [(samples, frequencies to
+    avoid)]; a generator-off block avoids nothing. None where no block shows it (a clean loopback: none)."""
+    other = E.OTHER_NOMINAL.get(round(float(mains or 0.0), 6))
+    if not other or not blocks:
+        return None
+    gate = M.harmonic_gate(1, M._LOBE[WINDOW], positions=OTHER_FAMILY_ORDERS * len(blocks), false=OTHER_FAMILY_FALSE,
+                           window_name=WINDOW, noise_bins=32)
+    for x, avoid in blocks:
+        x = np.asarray(x, dtype=float)
+        n = len(x)
+        if n < 1024:
+            continue
+        pwr = M.spectrum(x - x.mean(), fs, WINDOW).pwr
+        clear = _family_lines(pwr, fs, n, other, avoid, mains, gate)
+        if len(clear) >= 2 and not _family_lines(pwr, fs, n, mains, avoid, other, gate):
+            return {"other": other, "lines": clear}
+    return None
+
+
+def other_family_text(found: dict, mains: float, std: str) -> str:
+    """The warning for other_family: the recording's mains against the setting, and what follows the setting."""
+    other = found["other"]
+    follows = ("the low tone Off the mains and the mains checks follow it" if std == "SMPTE"
+               else "NPR's notches and the mains checks follow it" if std == "NPR"
+               else "the hum taken out and the mains checks follow it" if std == "Multitone"
+               else "the mains checks follow it")
+    return (f"Lines stand at {other:g} Hz multiples ({', '.join(f'{f:g}' for f in found['lines'])} Hz) and none at {mains:g} Hz: "
+            f"the mains here reads {other:g} Hz, where Mains says {mains:g}. Set Mains to {other:g} Hz (under Hum): {follows}.")
+
+
 def is_range(r: dict) -> bool:
     """Whether a reading is given as a range: a figure from the products seen, with those under the noise able to add
     RANGE_DB or more (imdMax)."""
@@ -2576,6 +2673,12 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         summary = (f"{std} {'TD+N' if std == 'Multitone' else 'IMD'} " + " / ".join(
             (single_of(chans[c]) if single else worst_of(chans[c])) for c in on)
                    + ("" if single else " at worst"))
+    off_mains = None
+    if std == "SMPTE" and (s.get("imd") or {}).get("lowTone") == "Off the mains":
+        # the low tone and the mains it was chosen to miss: a Mains setting the bench contradicts shows here (49.8 Hz,
+        # chosen for 60 Hz mains, plays onto 50 Hz mains), even where that family hides under the low tone's harmonics
+        off_mains = 60 if abs(float(f1_set) - 50.0) < 2.0 else 50
+        summary += f" (low tone {float(f1_set):.1f} Hz, off the {off_mains} Hz mains set under Hum)"
     checks = [{"level": "warn", "text": t} for t in (meta.get("note"), meta.get("stopped")) if t]
     unit = "dBV" if meta["mode"] == "Sweep" else "Hz"          # a swept pair's points: by level, or by frequency
     summary += E.proof_note(meta, unit)
@@ -2656,11 +2759,41 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                                 f"it isn't taken out: the notches it fills are given as bounds. If the mains here is {other:g} Hz, "
                                 "set it under Noise & hum.", []).append(c)
         checks += [{"level": "warn", "text": " and ".join(cs) + ": " + t} for t, cs in said.items()]
-    if std == "SMPTE" and mains and abs(float(f1) - mains) < 2.0:
-        checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on the mains frequency: the device's own supply ripple on the high tone "
-                                                "lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. SMPTE low tone: Off the mains "
-                                                "plays 50 Hz instead; a pass with the high tone alone shows the ripple sidebands by themselves."})
-    elif mains and std not in PERIODIC and raw.arrays["L"].shape[-1] > 0:      # Multitone and NPR have no sidebands
+    n_blk = raw.arrays["L"].shape[-1]
+    on_m = low_tone_on_mains(float(f1), fs, n_blk, how["kind"], mains) if std not in PERIODIC else None
+    if on_m:
+        # every pair read by its sidebands (SMPTE, DIN, a Custom pair: the headphone recipe's 50 Hz + 7 kHz on 50 Hz mains)
+        where = "the mains frequency" if on_m == 1 else f"the {_nth(on_m)} multiple of the {mains:g} Hz mains"
+        cure = ("SMPTE low tone: Off the mains plays 50 Hz instead" if std == "SMPTE" and on_m == 1 and abs(mains - 60.0) < 1.0
+                else "a low tone off the mains' multiples avoids it")
+        checks.append({"level": "warn", "text": f"The low tone ({float(f1):.1f} Hz) sits on {where}: the device's own supply ripple on the high tone "
+                                                f"lands exactly on the sidebands and reads as IMD, and hum adds to the low tone. {cure[0].upper() + cure[1:]}; "
+                                                "a pass with the high tone alone shows the ripple sidebands by themselves."})
+    if mains and std not in PERIODIC and n_blk > 0:
+        pairs = list(dict.fromkeys((float(st.get("f1", f1_set)), float(st.get("f2", f2_set))) for st in meta["steps"])) or [(float(f1), float(f2))]
+        for nm, f, m in products_on_mains(std, pairs, fs, n_blk, how["kind"], how["max_order"], mains):
+            what = _product_words(nm)
+            whose = f"{std}'s {what}" if std in STANDARDS else f"The pair's {what}"
+            reads = nm.split(" ")[0] if nm.startswith("d") else "that product"
+            checks.append({"level": "warn", "text": f"{whose} ({f:.1f} Hz) lies on the {_nth(m)} multiple of the {mains:g} Hz mains: "
+                                                    f"a hum or buzz line there reads as {reads}."})
+    if mains and n_blk > 0:
+        # the Mains setting against the recording (RULINGS 5): the other nominal's family standing where the set one's doesn't
+        blocks = []
+        for i, st in enumerate(meta["steps"]):
+            a, b = float(st.get("f1", f1_set)), float(st.get("f2", f2_set))
+            if std not in PERIODIC:
+                avoid = [m * a for m in range(1, HARMONICS_AVOIDED + 1)] + [m * b for m in range(1, HARMONICS_AVOIDED + 1)]
+                avoid += [p[1] for p in _all_products(std, a, b, how["kind"], how["max_order"])]
+                blocks += [(raw.arrays[c][i], avoid) for c in on]
+        for key in ("fL", "fR", "qL", "qR"):            # the generator off: a sweep's floor, the blocks after a multitone
+            if key in raw.arrays and key[1] in played:
+                xs = raw.arrays[key]
+                blocks += [(x, []) for x in (xs if xs.ndim > 1 else [xs])]
+        found = other_family(blocks, fs, mains)
+        if found:
+            checks.append({"level": "warn", "text": other_family_text(found, mains, std)})
+    if not on_m and mains and std not in PERIODIC and n_blk > 0:      # Multitone and NPR have no sidebands
         hit = mains_orders(std, float(f1), float(f2), fs, raw.arrays["L"].shape[-1], how["kind"], how["max_order"], mains)
         if hit:
             ords = ", ".join(str(o) for o, _ in hit[:-1]) + (" and " if len(hit) > 1 else "") + str(hit[-1][0])
@@ -2693,7 +2826,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # the band as played, not as asked: the lowest tone is on the sixth bin at the least (35.2 Hz at 192 kHz on 32k)
         f1, f2 = (k * fs / raw.arrays["L"].shape[-1] for k in (meta["plan"]["bins"][0], meta["plan"]["bins"][-1]))
     return {"meas": "imd", "fs": fs, "std": std, "f1": E.num(f1, 4), "f2": E.num(f2, 4), "ratio": meta["ratio"], "preRollS": meta.get("preRollS"),
-            "crosstalk": extras.get("crosstalk"),
+            "crosstalk": extras.get("crosstalk"), "offMains": off_mains,
             "kind": None if std in PERIODIC else how["kind"], "maxOrder": None if std in PERIODIC else how["max_order"],
             "reference": None if std in PERIODIC else (REF_TEXT[how["ref"]] if how["kind"] == "Difference"
                                                        else "the 15 kHz sine" if how["kind"] == "DIM" else "the upper tone"),

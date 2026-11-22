@@ -1064,3 +1064,57 @@ def test_a_pass_with_a_channel_not_graded_says_so_in_the_report_and_the_step():
     failed = _xt_rec({"L": {"worst": -123.4, "worstIsBound": True, "worstAtLeast": -129.0}, "R": {"worst": -120.0}}, -126.96)["verdict"]
     assert failed["pass"] is False and E.partly_graded(failed) is None
     assert Controller._step_outcome([{"verdict": dict(failed, limitsOn=True)}])["ungraded"] is None
+
+
+def test_a_pass_on_one_channel_reads_so_in_the_readings_command_and_the_reports_run_lines():
+    """channels-f10-b18-1: a crosstalk pass on R alone (L's bound straddles the limit, not graded): the readings command
+    printed a plain 'PASS' and 'pass (R -131.4)', R's bound bare and L not mentioned; the report's run line and its runs
+    together page read a plain PASS. Each says the channel the pass covers; the readings command gives R as '<' and why L
+    isn't graded."""
+    from app import client as CL
+    from app import report as RP
+    v = dict(_xt_rec({"L": {"worst": -123.4, "worstIsBound": True, "worstAtLeast": -129.0}, "R": {"worst": None, "under": -131.4}}, -126.96)["verdict"], limitsOn=True)
+    lines = CL._verdict_lines(v, [])
+    assert lines[0] == "PASS on R", lines
+    assert lines[1] == "Worst crosstalk, limit -127: pass on R (R < -131)", lines
+    assert lines[2] == v["unsure"]["L"] and lines[2].endswith("so L is not graded."), lines
+    assert RP._part_words(v) == " on R, L not graded"
+    # a plain pass on both channels: as before
+    both = dict(_xt_rec({"L": {"worst": -140.0}, "R": {"worst": -141.0}}, -130.0)["verdict"], limitsOn=True)
+    assert CL._verdict_lines(both, [])[0] == "PASS" and RP._part_words(both) == ""
+
+
+def test_a_limit_no_channel_can_be_graded_against_is_said_not_graded():
+    """b18-xtalk-both-ungraded: with both channels' bounds straddling the limit the verdict is None, and the window showed
+    no grade at all; engine.ungraded gives each channel's words, and the results carry them as `ungraded`."""
+    res = {"channels": {"L": {"worst": None, "under": -131.0}, "R": {"worst": None, "under": -130.0}}, "channelsPlayed": "LR"}
+    assert E.verdict("xtalk", res, {"xtalk": -135.0}) is None
+    ug = E.ungraded("xtalk", res, {"xtalk": -135.0})
+    assert set(ug) == {"L", "R"} and ug["R"].endswith("so R is not graded."), ug
+    # graded (a verdict), no limit, or another measurement: nothing
+    assert E.ungraded("xtalk", res, {"xtalk": -120.0}) is None and E.ungraded("xtalk", res, {}) is None
+    assert E.ungraded("thd", res, {"thd": -135.0}) is None
+
+
+def test_the_results_say_which_channels_were_not_graded(tmp_path):
+    """b18-xtalk-both-ungraded, through the controller: a demo crosstalk run with a limit tighter than either channel's
+    floor carries no verdict and `ungraded` with each channel's words; with limits off, none."""
+    from app.controller import Controller
+    from app.store import Store
+    ctl = Controller(Store(tmp_path / "p", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False)
+    try:
+        ctl.new_project("U")
+        ctl.patch_settings({"analyzer": {"settle": 0.1}, "xtalk": {"fft": 8192, "pts": "1"}, "limits": {"on": True, "xtalk": -200.0}})
+        ctl.connect()
+        ctl.confirm_hookup([True] * len(ctl.hookup_info()["checks"]), by="test")
+        ctl.wait_job(ctl.run("xtalk")["id"], 300)
+        got = ctl.results("xtalk")
+        chans = got["results"]["channels"]
+        lim = min(ch["under"] for ch in chans.values() if ch.get("under") is not None) - 0.5
+        ctl.patch_settings({"limits": {"xtalk": lim}})
+        got = ctl.results("xtalk")
+        assert got["verdict"] is None and set(got["ungraded"]) == {"L", "R"}, got.get("ungraded")
+        ctl.patch_settings({"limits": {"on": False}})
+        assert "ungraded" not in ctl.results("xtalk")
+    finally:
+        ctl.shutdown()

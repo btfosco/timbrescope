@@ -1463,6 +1463,66 @@ def test_low_fixes_a75_to_a85():
     assert lm["closest"]["dist"] <= np.min(np.abs(1 + Tf)) * 1.03 + 1e-9 and not lm["inversionUnclear"]
 
 
+def test_out_of_band_wide_leaves_out_the_tones_harmonics():
+    """tones2-10: at 96 or 192 kHz a 10 kHz tone's own harmonics above 20 kHz (H3 at only -100 dBc) read as 'broad
+    energy above the audio band ... no single tone to name' (16 to 37 dB over the floor): the harmonics' lobes, and
+    every peak listed, are now left out of the band's power before it is set against the floor. Controls: a clean
+    1 kHz tone says nothing, a 31 kHz line is still named as a tone, and broad energy is still broad."""
+    from qa403 import signals
+    fft = 131072
+    def spec(fs, f, harm=(), lines=(), seed=5):
+        rng = np.random.default_rng(seed)
+        t = np.arange(fft) / fs
+        f0 = signals.bin_centred(f, fs, fft)
+        x = rng.normal(0.0, 10 ** (-116.7 / 20) * math.sqrt((fs / 2) / 19980.0), fft)      # -116.7 dBV in 20 Hz-20 kHz
+        x = x + math.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3)                              # 0 dBV
+        for h, dbc in harm:
+            x = x + 10 ** (dbc / 20) * math.sqrt(2) * np.sin(2 * np.pi * h * f0 * t + 0.3 * h)
+        for fl, v in lines:
+            x = x + v * math.sqrt(2) * np.sin(2 * np.pi * fl * t + 0.9)
+        return M.spectrum(x, fs, "hann"), f0
+    for fs in (96000, 192000):
+        for harm in (((3, -100),), ((2, -80), (3, -80), (4, -90))):
+            sp, f0 = spec(fs, 10000.0, harm)
+            o = E.out_of_band(sp, 20000.0, f0, 60.0)
+            assert not o["wide"] and not o["suspect"], (fs, harm, o)
+            assert not any("broad energy" in c["text"] for c in E.out_of_band_checks({"L": {"oob": o}})), (fs, harm)
+        sp, f0 = spec(fs, 1000.0)
+        o = E.out_of_band(sp, 20000.0, f0, 60.0)
+        assert not o["wide"] and not o["suspect"] and E.out_of_band_checks({"L": {"oob": o}}) == []
+        sp, f0 = spec(fs, 1000.0, lines=((31007.3, 1e-4),))                                 # -80 dBV at 31 kHz: a tone, named
+        o = E.out_of_band(sp, 20000.0, f0, 60.0)
+        assert o["suspect"] and not o["wide"] and o["peak"]["hz"] == pytest.approx(31007.3, abs=1.0)
+        ck = E.out_of_band_checks({"L": {"oob": o}})
+        assert len(ck) == 1 and "tone at 31.01 kHz" in ck[0]["text"]
+        sp, f0 = spec(fs, 1000.0, lines=((31007.3, 1e-4), (36511.9, 1e-4)))                 # two tones are not broad energy
+        assert not E.out_of_band(sp, 20000.0, f0, 60.0)["wide"]
+        sp, f0 = spec(fs, 1000.0, lines=((36011.9, 1e-4),))      # a line a few hertz off a harmonic, which spurs() leaves out
+        assert not E.out_of_band(sp, 20000.0, f0, 60.0)["wide"]
+
+
+@pytest.mark.parametrize("win,f", [("hann", 10.25), ("hann", 100.0), ("blackmanharris", 16.11), ("flattop", 19.78)])
+def test_out_of_band_wide_still_counts_broad_energy_beside_a_low_tone(win, f):
+    """With every multiple of the tone blanked, a line there or not, a low tone's multiples took most of the band away
+    (44 % at 20 Hz through Hann at 96 kHz and 131072 points, 97 % near 15 Hz through Blackman-Harris) and noise raised
+    20 or 30 dB over 30 to 34 kHz went unflagged (wideDb 5 to 10 for the 10.4 and 20.8 it is): only a multiple where a
+    line stands is left out."""
+    from qa403 import signals
+    fs, fft = 96000, 131072
+    for up_db, least in ((20.0, 10.0), (30.0, 20.0)):
+        rng = np.random.default_rng(7)
+        t = np.arange(fft) / fs
+        f0 = signals.bin_centred(f, fs, fft)
+        x = rng.normal(0.0, 10 ** (-116.7 / 20) * math.sqrt((fs / 2) / 19980.0), fft)
+        X = np.fft.rfft(x)
+        fr = np.fft.rfftfreq(fft, 1 / fs)
+        X[(fr >= 30000) & (fr <= 34000)] *= 10 ** (up_db / 20)                          # broad: no line anywhere in it
+        x = np.fft.irfft(X, fft) + math.sqrt(2) * np.sin(2 * np.pi * f0 * t + 0.3)
+        o = E.out_of_band(M.spectrum(x, fs, win), 20000.0, f0, 60.0)
+        assert o["wide"] and o["wideDb"] >= least and not o["suspect"], (up_db, o)
+        assert any("broad energy" in c["text"] for c in E.out_of_band_checks({"L": {"oob": o}}))
+
+
 def test_low_fixes_a105_a106_a112_a113_a125(qa):
     """A105 a square on the mains' multiples is warned; A106 the pop's true peak keeps its own sign; A112 whole periods in the
     envelope window; A113 the level table says where; A125 the tone on an odd bin, a large move said."""
@@ -1776,6 +1836,25 @@ def test_the_sweeps_snr_reads_nothing_where_every_harmonic_leaves_the_leakage_no
     a = M.analyse_tone_spectrum(sp, f0, 20.0, 20000.0, "none", None, 20000.0)
     assert a.leakage_misfit is None
     assert not math.isfinite(a.snr_db) and a.leakage_over, a.snr_db
+
+
+def test_a_bin_centred_tone_s_leakage_model_fitted_to_enough_bins_but_unchecked_reads_nothing():
+    """sweeps-08 (again): the rule above read 'unchecked' only where the model was fitted to fewer than five bins. A
+    234.4 Hz tone through Kaiser 7 at 8192 points and 192 kHz was fitted to exactly five, none of them standing 100
+    times over the noise to check it by (leakage_misfit None), and the sweep's SNR read 89.4 dB for a true 106.7 (here
+    82.2 for 100.8). What counts is whether the model could be checked, not how many bins it was fitted to: a dash, or
+    the truth (read through Hann, which leaks nothing past its lobe for a tone on a bin)."""
+    fs, n = 192000, 8192
+    t = np.arange(n) / fs
+    for k in (9, 10, 11):
+        f0 = k * fs / n
+        for seed in range(4):
+            x = 1.0 * math.sqrt(2) * np.sin(2 * math.pi * f0 * t + 0.7) + 2e-5 * np.random.default_rng(seed).standard_normal(n)
+            truth = M.analyse_tone_spectrum(M.spectrum(x, fs, "hann"), f0, 20.0, 20000.0, "none", 10).snr_db
+            sp = M.spectrum(x, fs, "kaiser7")
+            for hh in (0.45 * fs, 20000.0):
+                a = M.analyse_tone_spectrum(sp, f0, 20.0, 20000.0, "none", None, hh)
+                assert not math.isfinite(a.snr_db) or abs(a.snr_db - truth) < 3.0, (k, seed, hh, a.snr_db, truth, a.leakage_misfit)
 
 
 def test_thd_states_how_far_it_counts_and_what_lies_past_the_table():

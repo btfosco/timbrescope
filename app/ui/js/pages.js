@@ -56,7 +56,7 @@
     }
     if (meas === 'wave') {
       const W = S.wave, by = W.drive === 'Output volts';
-      return 'a ' + W.shape.toLowerCase() + ' wave at ' + QA.hzShort(W.freq) + ', ' + (by ? W.outVpp + ' V peak to peak at the device’s output (a sine probe reads the gain first)' : W.vpp + ' V peak to peak at the device') + ' ' + where;
+      return 'a ' + W.shape.toLowerCase() + ' wave at ' + QA.hzShort(W.freq) + ', ' + (by ? W.outVpp + ' V peak to peak at the device’s output at the gain a sine probe reads first' + (W.shape === 'Square' ? ' (the step between the flat tops; overshoot and sag come on top)' : '') : W.vpp + ' V peak to peak at the device') + ' ' + where;
     }
     if (meas === 'zout') {
       const Z = S.zout, R1 = QA.loadOhms(), R2 = +Z.load2, ld = (r) => (r > 0 ? r + ' Ω' : 'no load');
@@ -159,8 +159,8 @@
       // Pass or Fail for the run on its page, as the page grades it (C2): the page's own verdict when its results are
       // fresh; else the runs list's, kept when the run was made, only while neither its analysis nor its limits have
       // moved since; else nothing
-      const v = QA.shownVerdict(id);
-      return v === true ? ['Pass', 'ok'] : v === false ? ['Fail', 'bad'] : null;
+      const v = QA.shownVerdict(id), on = v === true ? QA.shownPassOn(id) : null;
+      return v === true ? ['Pass' + (on ? ' on ' + on.on : ''), 'ok', on ? on.why : ''] : v === false ? ['Fail', 'bad'] : null;
     };
     const tagCss = { ok: 'background: var(--ok-weak); color: var(--ok)', bad: 'background: var(--danger-weak); color: var(--danger)', live: 'background: var(--accent-weak); color: var(--accent)', plain: 'color: var(--text-3)' };
     // Find: a measurement stays in the list when its name, its line, or the name of one of its settings has what was typed
@@ -180,7 +180,7 @@
       shownMeas += 1;
       if (hit && hit !== ' ') sub = hit;
       return `<div class="nav-meas${page === id ? ' current' : ''}">`
-        + `<button type="button" class="nav-item" data-act="nav" data-page="${id}" aria-current="${page === id}"><span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span>${s ? `<span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}">${s[0]}</span>` : ''}</button></div>`;
+        + `<button type="button" class="nav-item" data-act="nav" data-page="${id}" aria-current="${page === id}"><span class="grow"><b>${esc(title)}</b><small class="num">${esc(sub)}</small></span>${s ? `<span class="status-tag${s[1] === 'live' ? ' pulse' : ''}" style="${tagCss[s[1]]}"${s[2] ? ` title="${esc(s[2])}"` : ''}>${s[0]}</span>` : ''}</button></div>`;
     };
     const sess = S.session;
     const a = st.analyzer;
@@ -271,8 +271,9 @@
     if ((run.flags || []).length) {
       // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A
       // check that leads with its channel ('IN L: at 8000 Hz the gain had fallen ...') keeps the channel and the clause after
-      // it: cut at the tag, the line read 'suspect: IN L'
-      const t = run.flags[0].text, tag = /^IN [LR]: /.exec(t);
+      // it: cut at the tag, the line read 'suspect: IN L'. The tag may name both inputs ('IN L and IN R: ') or the
+      // ratio of the two ('L over R: ')
+      const t = run.flags[0].text, tag = /^(?:IN [LR](?: and IN [LR])*|L over R): /.exec(t);
       const clause = (x) => QA.lowerFirst(x.replace(/(: |\. |\.$).*$/, ''));
       parts.push('suspect: ' + (tag ? tag[0].slice(0, -2) + ', ' + clause(t.slice(tag[0].length)) : clause(t)));
     }
@@ -291,7 +292,13 @@
     if (page === 'trend') parts.push(res.points + ' readings over ' + QA.clock(res.duration) + ' · ' + (res.signal === 'Tone' ? QA.hzShort(res.freq) + ' at ' + m(res.level, 1) + ' dBV' : 'listening'));
     if (page === 'maxout') parts.push(res.target + ' % ' + res.metric + ' · ' + (res.mode === 'Across frequency' ? res.points.length + ' frequencies' : QA.hzShort(res.freq)) + ' · ' + res.steps.length + ' levels tried');
     // a sweep plays one log sweep each way and is read at so many frequencies; the stepped method plays that many tones
-    if (page === 'xtalk') parts.push((res.method === 'Sweep' ? 'a log sweep each way, read at ' + (res.directions.LR.f || []).length + ' frequencies,' : (res.directions.LR.f || []).length + ' tones each way') + ' at ' + lvText(res.level));
+    // set at the output, each direction plays its own generator level: where they differ, both are named (channels-02-b2-1)
+    if (page === 'xtalk') {
+      const xl = res.levels || {}, dp = rd ? 2 : 1, own = xl.LR != null && xl.RL != null && m(xl.LR, dp) !== m(xl.RL, dp);
+      const both = 'L→R ' + m(xl.LR, dp) + ', R→L ' + m(xl.RL, dp) + ' dBV';
+      parts.push((res.method === 'Sweep' ? 'a log sweep each way, read at ' + (res.directions.LR.f || []).length + ' frequencies,' : (res.directions.LR.f || []).length + ' tones each way') + ' at '
+        + (!own ? lvText(res.level) : rd ? rd.text + ' out (' + both + ' in)' : both));
+    }
     if (page === 'imd') parts.push(res.std + ' · ' + (res.mode === 'Sweep' ? res.steps.length + ' levels' : res.mode === 'Frequency' ? res.steps.length + ' frequencies at ' + lvText(res.level) : 'at ' + lvText(res.level)));
     if (page === 'wave') parts.push(res.shape.toLowerCase() + ' ' + QA.hzShort(res.freq) + ', ' + (rd ? rd.text + ' out (' + m(res.vpp, 3) + ' Vpp in)' : m(res.vpp, 3) + ' Vpp'));
     if (page === 'zout') parts.push(res.graph.f.length + ' tones at ' + lvText(res.level) + ' · ' + (res.side === 'input' ? 'its input: direct, then through ' + QA.ohms(res.rs) + ' in series' : res.loads.map((x) => (x > 0 ? x + ' Ω' : 'no load')).join(' then ')));
@@ -384,7 +391,7 @@
     if (!a.connected) {
       out.push(`<div class="banner warn"><span class="grow">${esc(a.error || 'The analyzer isn’t connected.')}${QA.infoBtn('reconnect', 'About a lost analyzer')}</span>${a.reconnecting ? '<span class="pulse">Looking for it…</span><button type="button" data-act="disconnect" title="Stop looking for the analyzer">Stop looking</button>' : QA.S.ui.connecting ? '<span>Connecting…</span>' : `<button type="button" data-act="connect">Connect</button><button type="button" data-act="connect-demo">Use demo mode</button>`}</div>`);
     }
-    if (st.error && st.error !== QA.S.ui.dismissed && a.connected) out.push(`<div class="banner bad"><span class="grow">${esc(st.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
+    if (st.error && st.error !== QA.S.ui.dismissed && (a.connected || st.error !== a.error)) out.push(`<div class="banner bad"><span class="grow">${esc(st.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`);
     const job = st.job;
     if (job && job.state === 'waiting' && job.prompt) {
       // the field as wide as what it asks for (to 40 letters), the rest of a longer one ending in an ellipsis, all of it on hover
@@ -626,7 +633,10 @@
     const live = QA.S.live && QA.S.live.measurement === page ? QA.S.live : null;
     const r = live || QA.S.results[page];
     const res = r && r.results;
-    if (!res || !res.channels || !res.channels.L || !res.channels.L.spurs) return '';
+    if (!res || !res.channels || !res.channels.L) return '';
+    // the generator's noise, file or a signal of several lines: what it played isn't told from other peaks, and the card says so
+    const notTone = res.toneless ? 'No tone in this signal: its own bins aren’t told from other peaks' : res.notOneTone ? 'Not one steady tone: its own lines aren’t told from other peaks' : null;
+    if (!res.channels.L.spurs) return notTone && res.signal ? `<div class="card-head"><b>Other peaks</b>${QA.infoBtn('spurs', 'About other peaks')}<span class="muted num" style="font-size: 12px">${esc(notTone)}</span></div>` : '';
     // one row per peak, both channels side by side when they share it (within a few bins)
     const rows = [];
     ['L', 'R'].forEach((c) => (res.channels[c].spurs || []).forEach((p) => {
@@ -662,6 +672,16 @@
     if (!ch || (ch.applied || []).length || ch.limits || ch.extras) return null;
     const r = (st.runs || []).find((x) => x.id === rid);
     return r && typeof r.verdict === 'boolean' && (r.limitsOn === undefined ? S.limits.on : r.limitsOn) ? r.verdict : null;
+  };
+
+  // Where the run on show's pass covers some channels only (IMD, Crosstalk: the other's range straddles the limit, not
+  // graded): {on: 'L', why}, from the same verdict QA.shownVerdict reads; else null. The navigator says "Pass on L".
+  QA.shownPassOn = (m) => {
+    if (QA.shownVerdict(m) !== true) return null;
+    const st = QA.S.server, rid = st.current[m], p = QA.S.results[m];
+    if (QA.resultsFresh && QA.resultsFresh(m) && p.runId === rid) return QA.partlyGraded(p.verdict);
+    const r = (st.runs || []).find((x) => x.id === rid);
+    return r && r.passOn ? { on: r.passOn, why: 'the other channel not graded' } : null;
   };
 
   function film(page) {
@@ -1415,7 +1435,9 @@
           : `<span class="muted">${x.graded === false ? 'Not graded' : 'No limit'}</span>`);
     // a step's name opens its run while the run is in the project; a run since put in the trash is said, not linked.
     // A number keeps its unit: a narrow cell wraps between words, never between "1" and "W".
-    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="film-open" data-id="${esc(x.runId)}" title="Put this step’s run on show"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
+    // It opens with the step's own analysis settings: the page's put to the run's own (a later round leaves its level on the
+    // page). The limits stay the project's, so a step with a limit of its own may show another grade than its card kept
+    const nameOf = (x) => (opens(x) ? `<button type="button" class="linklike" data-act="step-open" data-id="${esc(x.runId)}" title="Put this step’s run on show, with its own analysis settings (the limits stay the project’s)"><b>${esc(QA.unitsWhole(x.name))}</b></button>`
       : `<b>${esc(QA.unitsWhole(x.name))}</b>` + (x.runId && (x.trashed || gone[x.runId]) ? ' <span class="muted">(its run is in the trash)</span>' : ''));
     // the warnings a step's run carries, as a tag after its result, their words in its title (open the run for them)
     const warned = (x) => {

@@ -130,6 +130,9 @@
   };
   // Which tiles show is the window's own choice, page by page: a hidden tile isn't drawn, except while choosing.
   let tileEdit = false, tileOff = {}, tileSeen = {}, tileShown = 0;
+  // a limit set and no channel graded (IMD, Crosstalk: each one's range straddles it): the words, said on the tile the
+  // verdict would stand on (the one given opts.verdict) as "Not graded"; '' where there is a verdict or no limit
+  let ungradedNow = '';
   const TILES_FIRST = 8;          // a page shows this many readings until asked for all of them: the graph stays in sight
   const tile = (label, topic, rows, foot, opts) => {
     opts = opts || {};
@@ -153,7 +156,7 @@
       foot = String(foot).split(' · ').filter((seg) => { const k = /^([—<>](?:, [—<>])*):/.exec(seg); return !k || (!clipDashed && k[1].split(', ').some(there)); }).join(' · ');
     }
     const eye = tileEdit ? `<button type="button" class="tile-eye${off ? '' : ' on'}" data-act="tile-toggle" data-key="${esc(key)}" aria-pressed="${!off}" title="${off ? 'Show this tile' : 'Hide this tile'}">${off ? 'Hidden' : 'Shown'}</button>` : '';
-    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
+    return `<div class="tile${failed ? ' fail' : ''}${off ? ' off' : ''}" data-tile="${esc(topic)}"><div class="tile-head"><span>${esc(label)}</span>${QA.infoBtn(topic, 'About ' + label.toLowerCase())}<span class="grow"></span>${eye}${v ? `<span class="fv ${v.pass ? 'pass' : 'fail'}" title="Limit: ${esc(v.metric)} ${esc(String(v.limit))}${part ? esc(' · ' + part.why) : ''}">${v.pass ? 'PASS' : 'FAIL'}${part ? ' on ' + part.on : ''}</span>` : 'verdict' in opts && ungradedNow ? `<span class="fv ungraded" title="${esc(ungradedNow)}">Not graded</span>` : ''}</div>${rows.join('')}${foot ? `<div class="tfoot">${esc(foot)}</div>` : ''}${opts.menus || ''}</div>`;
   };
   // How the reading stands against the analyzer's own (its baseline, kept by Check the analyzer): only where one is kept.
   let ownNow = null;
@@ -663,7 +666,7 @@
       // a tone given as a bound because the input's hum beside it was in its reading (graph hum, mainsOther)
       const hummed = (c, hz) => { const g = (res && res.graph && res.graph[c]) || {}; return (g.hum || []).concat(g.mainsOther || []).some((h) => Math.abs(h - hz) < 0.01); };
       return [
-        tile('Lowest', 'cmrr', ['L', 'R'].map((c) => { const x = C && C[c]; return !x ? row(c, DASH, '', C ? 'not playing' : '') : x.worst ? (x.worst.bound ? row(c, '>' + m(outward(x.worst.db, 0, false), 0), 'dB', x.worst.nearFloor ? 'near the floor: ' + (x.worst.counted > 1 ? 'the lowest of ' + x.worst.counted + ' readings, ±2 dB each' : 'one reading, ±2 dB') : 'at ' + QA.hzShort(x.worst.hz) + (hummed(c, x.worst.hz) ? ' · a bound: the hum there' : ' · a bound: nothing came through there')) : row(c, m(x.worst.db, ok(x.worst.dp) ? x.worst.dp : 1), 'dB', 'at ' + QA.hzShort(x.worst.hz))) : row(c, '>' + m(outward(x.floorWorst, 0, false), 0), 'dB', 'the leak is ' + BELOW); }), res ? 'The least the input rejects, anywhere in the sweep · >: a bound, the floor there with the threshold on it, or near the floor the lowest reading less its scatter' : 'Run to measure'),
+        tile('Lowest', 'cmrr', ['L', 'R'].map((c) => { const x = C && C[c]; return !x ? row(c, DASH, '', C ? 'not playing' : '') : x.worst ? (x.worst.bound ? row(c, '>' + m(outward(x.worst.db, 0, false), 0), 'dB', x.worst.nearFloor ? 'near the floor: ' + (x.worst.counted > 1 ? 'the lowest of ' + x.worst.counted + ' readings, ±2 dB each' : 'one reading, ±2 dB') : x.worst.noneClear ? 'no one tone stands clear: the lowest of ' + x.worst.counted + ' readings, ±' + (ok(x.worst.spread) ? x.worst.spread : 0).toFixed(1) + ' dB each' : 'at ' + QA.hzShort(x.worst.hz) + (hummed(c, x.worst.hz) ? ' · a bound: the hum there' : ' · a bound: nothing came through there')) : row(c, m(x.worst.db, ok(x.worst.dp) ? x.worst.dp : 1), 'dB', 'at ' + QA.hzShort(x.worst.hz))) : row(c, '>' + m(outward(x.floorWorst, 0, false), 0), 'dB', 'the leak is ' + BELOW); }), res ? 'The least the input rejects, anywhere in the sweep · >: a bound, the floor there with the threshold on it, or, where no one tone stands clear, the lowest reading less its scatter' : 'Run to measure'),
         tile('At ' + mains + ' Hz', 'cmrr', rowsAt(mains === 50 ? 'at50' : 'at60'), 'The mains frequency: what hum on the cable meets'),
         tile('At 1 kHz', 'cmrr', rowsAt('at1k')),
         tile('At 10 kHz', 'cmrr', rowsAt('at10k'), res ? 'Electronically balanced inputs fall 6 dB an octave up here' : ''),
@@ -853,7 +856,7 @@
         ];
       }
       return [
-        tile('IMD', 'imd_ratio', lr((c) => reading(C[c]), (c) => pctOf(C[c].imd), v), res ? res.std + ' · ' + QA.hzShort(res.f1) + ' + ' + QA.hzShort(res.f2) + (res.reference ? ' · against ' + res.reference : '') + (res.summing ? ' · ' + sumWords() : '') : 'Run to measure', { verdict: v }),
+        tile('IMD', 'imd_ratio', lr((c) => reading(C[c]), (c) => pctOf(C[c].imd), v), res ? res.std + ' · ' + QA.hzShort(res.f1) + ' + ' + QA.hzShort(res.f2) + (res.offMains ? ', off the ' + res.offMains + ' Hz mains' : '') + (res.reference ? ' · against ' + res.reference : '') + (res.summing ? ' · ' + sumWords() : '') : 'Run to measure', { verdict: v }),
         ...(res && res.kind === 'DIM' ? [tile('The nine products', 'imd_dim', lr((c) => { const ps = C[c].products || [], seen = ps.filter((x) => x.dbc !== null); return [seen.length + ' of ' + ps.length, '']; }, (c) => { const seen = (C[c].products || []).filter((x) => x.dbc !== null).sort((x, y) => y.dbc - x.dbc); return seen.length ? 'largest ' + m(seen[0].dbc, 1) + ' dB at ' + QA.hzShort(seen[0].hz) : 'all ' + BELOW; }), 'Clear of the floor · the sine against each harmonic of the square')] : [tile('Second order, d2', 'imd_orders', lr((c) => orderRow(c, 2, C[c].d2), (c) => pctOf(C[c].d2)), res ? (res.kind === 'Difference' ? 'The ' + QA.hzShort(res.f2 - res.f1) + ' difference tone · against ' + res.reference : 'The first sidebands, ±' + QA.hzShort(res.f1)) : ''),
           tile('Third order, d3', 'imd_orders', lr((c) => orderRow(c, 3, C[c].d3), (c) => pctOf(C[c].d3)), res ? (res.kind === 'Difference' ? d3Caption() : 'The second sidebands, ±2×') : '')]),
         ...(res && C && (C.L || C.R) && (C.L || C.R).orders && Object.keys((C.L || C.R).orders).some((o) => +o > 3)
@@ -876,7 +879,10 @@
         return row(c, p[0], p[1], on && sub ? sub(c) : C && !on ? 'not playing' : '', failOf(verdict, c));
       });
       const st = res ? res.stimulus : null;
-      const lvl = tile('Level, peak to peak', 'wave_level', lr((c) => QA.vParts(C[c].vpp), (c) => sg(C[c].gainDb, 2) + ' dB' + (C[c].polarity === 'inverted' ? ' · inverted' : C[c].polarity === 'unclear' ? ' · polarity unclear' : '')), res ? 'Gain against the stimulus' : 'Run to measure');
+      // the polarity is read from the fundamental alone: an inversion and a delay of half a cycle read alike (the headline's hedge)
+      const inv = res && ['L', 'R'].some((c) => C[c] && C[c].polarity === 'inverted'), f0 = res ? res.freq : null;
+      const lvl = tile('Level, peak to peak', 'wave_level', lr((c) => QA.vParts(C[c].vpp), (c) => sg(C[c].gainDb, 2) + ' dB' + (C[c].polarity === 'inverted' ? ' · inverted, or half a cycle late' : C[c].polarity === 'unclear' ? ' · polarity unclear' : '')),
+        res ? 'Gain against the stimulus' + (inv && ok(f0) && f0 > 0 ? ' · half a cycle at ' + QA.hzShort(f0) + ' is ' + QA.si(+(1 / (2 * f0)).toPrecision(2), 's') : '') : 'Run to measure');
       if (!sq) {
         return [lvl,
           tile('Linearity', 'wave_lin', lr((c) => [m(C[c].linearityPct, 3), '%']), res ? 'The ramps’ largest bend from a straight line' : ''),
@@ -957,12 +963,22 @@
         tile('At −40 dBV (10 mV)', 'at40', at(-40)),
         dynTile(res),
         nmTile(res),
-        tile('Gain, largest change', 'gainlvl', depRows(C, pl, true), res ? 'Against the gain where the sweep is cleanest, across all ' + steps.length + ' levels' : ''),
+        tile('Gain, largest change', 'gainlvl', depRows(C, pl, true), res ? 'Against the gain where the sweep is cleanest' + depAcross(C, pl, steps.length) : ''),
         tile('Steps', 'steps', [row('L R', res ? String(steps.length) : String(plan.length), '', res ? (res.stopped ? 'stopped early' : 'done') : '≈ ' + QA.secs(QA.sweepTime('tvl', S, plan)))],
           [unsettledFoot(res), planFoot(res, S)].filter(Boolean).join(' · ')),
       ];
     },
   };
+
+  // The steps the largest gain change was taken over (departureSteps: those clear of the noise, not overloaded), of the
+  // sweep's own: 'across all N levels' only where every step counted on every channel that played; none said where a
+  // run kept before the count was carried, or where no step counted (the rows' dashes say why)
+  function depAcross(C, pl, total) {
+    const n = ['L', 'R'].filter((c) => C && C[c] && pl.indexOf(c) >= 0).map((c) => [c, C[c].departureSteps]);
+    if (!n.length || n.some((x) => typeof x[1] !== 'number') || n.every((x) => x[1] === 0)) return '';
+    if (n.every((x) => x[1] === n[0][1])) return n[0][1] === total ? ', across all ' + total + ' levels' : ', across ' + n[0][1] + ' of ' + total + ' levels';
+    return ', across ' + n.map((x) => x[0] + ' ' + x[1]).join(', ') + ' of ' + total + ' levels';
+  }
 
   // A level sweep's largest gain change, per channel, to 0.01 dB (its steps read their gain to 0.1 dB, 95 %), each with
   // its own level where `at` (by input level, not set at the output); a dash where every step's tone was in the noise
@@ -1101,6 +1117,7 @@
     clipped = !!res && res.overloaded === true && (page === 'thd' || page === 'noise');
     // a verdict is shown only where it is in force: graded with limits on, and limits on now (the graph's rule)
     const vf = r && r.verdict && r.verdict.limitsOn !== false && settings.limits && settings.limits.on ? r.verdict : null;
+    ungradedNow = !live && !vf && r && r.ungraded && settings.limits && settings.limits.on ? ['L', 'R'].filter((c) => r.ungraded[c]).map((c) => r.ungraded[c]).join(' ') : '';
     const list = T[page](res, settings[page], vf, settings).filter(Boolean);
     tileShown = list.length;
     const hl = !live && r && r.headline && r.headline.text ? `<div class="headline"><span class="hl-text">${esc(r.headline.text)}</span>${r.headline.good ? `<span class="hl-good">${esc(r.headline.good)}</span>` : ''}</div>` : '';

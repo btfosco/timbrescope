@@ -80,6 +80,35 @@ def test_an_inverted_reading_says_a_delay_of_half_a_cycle_reads_the_same():
     assert t.endswith("One channel reads inverted against the other at 100 Hz (or lags it by about half a cycle, 5 ms)."), t
 
 
+def test_the_readings_polarity_row_says_a_delay_of_half_a_cycle_reads_the_same():
+    """b18-polarity-rows: the headline hedged an inverted reading (or a delay of half a cycle at this frequency), but the
+    readings' Polarity row still said a flat 'inverted' (Level & distortion) and 'Inverted' (Square & triangle). Both say
+    the headline's hedge; the row keeps its label."""
+    from app import engine as E
+    from app import wave as WV
+    from app.readings import readings_rows
+    from qa403 import QA403
+    from qa403.fake import FakeAnalyzer
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L", "IN R": "OUT R"})
+    fake.dut_gain = -1.0
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    w = ST.wiring(ST.defaults()["path"])
+    qa.arm(ST.CEILING_DBV, output=w["out"])
+    qa.input_wiring = w["in"]
+    s = ST.validate_patch(ST.defaults(), {"thd": {"fft": 16384, "level": -10.0, "freq": 1000.0}})
+    r = E.ANALYSE["thd"](E.ACQUIRE["thd"](E.Ctx(qa, s)), s)
+    assert all(r["channels"][c]["polarity"] == "inverted" for c in "LR")
+    row = [x for x in readings_rows("thd", r) if x[0] == "Polarity"][0]
+    assert row[1:] == ["inverted, or delayed by about half a cycle, 500 µs"] * 2, row
+    assert HL.inverted_words(None) == "inverted, or delayed by about half a cycle" and HL.half_cycle(63.0) == "half a cycle, 7.9 ms"
+    s["wave"].update(shape="Square", freq=1000.0, vpp=1.0, fft=32768, avg=2, range="Auto")
+    r = WV.analyse(WV.acquire(E.Ctx(qa, s)), s)
+    row = [x for x in readings_rows("wave", r) if x[0] == "Polarity"][0]
+    assert row[1:] == ["Inverted, or delayed by about half a cycle, 500 µs"] * 2, row
+    assert all("is inverted, or delayed by about half a cycle, 500 µs" in k["text"] for k in r["checks"] if "inverted" in k["text"])
+
+
 def test_a_reading_whose_input_clipped_is_the_analyzer_s_not_the_device_s():
     """window2-8: Level & distortion at its defaults on a 12 dB device clipped the analyzer's input, and the headline gave
     'THD+N is -13.3 dB (21.6 %) at 2.64 V, 871 mW: nearly all distortion' as the device's. It says the input clipped and

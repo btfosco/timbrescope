@@ -218,7 +218,7 @@ ACTIONS = {
     "settings-redo": "POST /settings/redo", "settings-undo": "POST /settings/undo", "setup-export": "POST /dialog; POST /setup/export", "tvf-testfile": "POST /dialog; POST /tvf/testfile",
     "setup-import": "POST /dialog; POST /setup", "single": "POST /run", "snap-toggle": LOOKS, "sort": LOOKS,
     "speaker-import": "POST /dialog; PUT /speaker", "speaker-remove": "DELETE /speaker", "speaker-run": "PUT /speaker",
-    "step-close": LOOKS, "stretch": "GET /runs/r0001/stretch", "stretch-close": LOOKS, "listen": "GET /runs/r0001/residual.wav", "listen-stop": LOOKS, "listen-save": "POST /runs/r0001/residual", "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
+    "step-close": LOOKS, "step-open": "POST /runs/r0001/open", "stretch": "GET /runs/r0001/stretch", "stretch-close": LOOKS, "listen": "GET /runs/r0001/residual.wav", "listen-stop": LOOKS, "listen-save": "POST /runs/r0001/residual", "step-move": "GET /runs/r0001/steps/0", "step-pick": "GET /runs/r0001/steps/0", "stop": "POST /jobs/j0001/cancel; POST /live/stop",
     "template-apply": "POST /setup", "template-delete": "DELETE /templates/a name", "template-save": "POST /templates",
     "theme": LOOKS, "tile-toggle": LOOKS, "tiles-all": LOOKS, "tiles-edit": LOOKS, "tiles-more": LOOKS,
     "toast-act": LOOKS, "toggle-ch": LOOKS, "topic-close": LOOKS,

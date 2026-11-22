@@ -713,18 +713,10 @@ SPUR_MAINS_TOP = 50                # mains multiples named up to this one (3 kHz
 SPUR_BLOCK = 64                    # the floor: the median of each 64-bin block
 
 
-def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, other: Optional[float] = None) -> List[dict]:
-    """The largest peaks that are neither the tone nor its harmonics: hum (labelled with its multiple of the mains as
-    the hum was read: measured where it stands clear, so both tiles name the same lines), a power supply's whine,
-    interference. Local maxima well over the floor around them (the mean noise per bin, from the median of their
-    64-bin block), from `lo` to 0.45 x the rate, largest first. "Well over": SPUR_ABOVE_DB, or more
-    where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra
-    (one measurement in 1000 over its two channels; asked of ratio_gate measure.TAIL_ALLOWANCE times smaller, for
-    the tail it under-rates): about 14.2 dB for one 64k Hann spectrum, 10 dB once a few are
-    averaged (the floor estimate's own scatter is in the quantile: measure.ratio_gate). At 1 in 20 spectra a clean
-    tone listed a spur in 13 % of runs. `other`: the mains as read at the other nominal, where the signal shows its
-    lines and none of the project's (the check says so): its multiples are named as mains too, with that nominal, never
-    "spur"."""
+
+def _peaks_over_floor(sp: M.Spectrum, lo: float):
+    """spurs()' peaks before any is left out or named: the bins of the local maxima from `lo` to 0.45 x the rate that
+    stand over the floor around them by its gate, with that floor per bin (power, and as a tone's amplitude)."""
     amp = sp.amp
     n = len(amp)
     nb = n // SPUR_BLOCK
@@ -753,6 +745,27 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
     gate = M.ratio_gate(round(SPUR_FALSE / M.TAIL_ALLOWANCE / searched, 14), round(M.lobe_dof(sp.window, 1, m_avg), 6),
                         round(M.noise_rel_sd(sp.window, SPUR_BLOCK, m_avg), 6))
     ks = ks[above >= max(SPUR_ABOVE_DB, 10 * math.log10(gate))]
+    return ks, floor, floor_amp
+
+
+def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, other: Optional[float] = None) -> List[dict]:
+    """The largest peaks that are neither the tone nor its harmonics: hum (labelled with its multiple of the mains as
+    the hum was read: measured where it stands clear, so both tiles name the same lines), a power supply's whine,
+    interference. Local maxima well over the floor around them (the mean noise per bin, from the median of their
+    64-bin block), from `lo` to 0.45 x the rate, largest first. "Well over": SPUR_ABOVE_DB, or more
+    where needed so that noise alone, across all the bins searched, would reach it only once in 1/SPUR_FALSE spectra
+    (one measurement in 1000 over its two channels; asked of ratio_gate measure.TAIL_ALLOWANCE times smaller, for
+    the tail it under-rates): about 14.2 dB for one 64k Hann spectrum, 10 dB once a few are
+    averaged (the floor estimate's own scatter is in the quantile: measure.ratio_gate). At 1 in 20 spectra a clean
+    tone listed a spur in 13 % of runs. `other`: the mains as read at the other nominal, where the signal shows its
+    lines and none of the project's (the check says so): its multiples are named as mains too, with that nominal, never
+    "spur"."""
+    amp = sp.amp
+    n = len(amp)
+    lobe = M._LOBE.get(sp.window, 2)
+    bin_hz = sp.bin_hz
+    top = 0.45 * sp.fs
+    ks, floor, floor_amp = _peaks_over_floor(sp, lo)
     if f0:
         hs = np.arange(1, max(1, int(top / f0)) + 1) * f0     # the fundamental always, above 0.45 x the rate too
         near = np.min(np.abs(sp.f[ks][:, None] - hs[None, :]), axis=1) <= (lobe + 2) * bin_hz if len(ks) else np.array([], bool)
@@ -1129,8 +1142,13 @@ def regulated_checks(meta: dict, limit_why: Optional[str] = None) -> List[dict]:
         out.append({"level": "warn", "text": f"At {W.where(lim)} the output was held short of its target, so that no input "
                                              f"passed {limit_why or 'the most this sweep may reach'}: another input's gain is higher there."})
     if r["missed"]:
+        # as many readings as the steps took (those that came up on the limit in half moves took more than the tries)
+        ns = sorted({int(m["regulated"].get("tries") or REGULATE_TRIES) for m in steps if not m["regulated"]["held"]
+                     and not m["regulated"]["capped"] and not _lost_last(m["regulated"])} or {REGULATE_TRIES})
+        n = f"{ns[0]}" if len(ns) == 1 else f"{ns[0]} to {ns[-1]}"
         out.append({"level": "warn", "text": f"At {W.where(r['missed'])} the output wasn't within {r['tolDb']:g} dB "
-                                             f"after {REGULATE_TRIES} readings: a device whose gain changes with level there."})
+                                             f"after {n} reading{'' if ns[-1] == 1 else 's'}: a device whose gain changes "
+                                             "with level there."})
     retaken = set(meta.get("retaken") or [])
     for fs, how in (([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] in retaken], "the step was taken again"),
                     ([m["f"] for m in steps if m["regulated"].get("lost") and m["f"] not in retaken and _lost_last(m["regulated"])],
@@ -1923,6 +1941,23 @@ def _probe_lo(f: float) -> float:
     return max(20.0, 0.6 * float(f))
 
 
+def _probe_tone(x: np.ndarray, fs: int, f: float) -> M.ToneResult:
+    """The probe's reading of its own tone at f. A tone between bins (Round to the FFT Off) whose leakage stood too far
+    over what it left for the window's model to be trusted (leakage_over) is read again resampled onto a bin, where
+    there is no leakage to model: through the window alone, a 20 dB amplifier at 97.3 Hz read THD+N nothing at every
+    rung and was refused as a tone that "can't be told from noise", its tone 57 dB over the noise."""
+    t = M.analyse_tone(x, fs, f, lo=_probe_lo(f))
+    if t.leakage_over and not t.harmonics_unread:
+        try:
+            y, fs_r, k = M.resample_onto_bin(x, fs, f)
+        except ValueError:
+            return t
+        r = M.analyse_tone(y, fs_r, k * fs_r / len(y), lo=_probe_lo(f))
+        if math.isfinite(r.thdn_db) and not r.harmonics_unread:
+            return r
+    return t
+
+
 def emphasis_db(g: dict, f) -> np.ndarray:
     """How many dB above the level set each frequency is played at: the inverse RIAA (recording) curve where the group's
     `emph` asks for it (what a cartridge sends a phono stage: bass down 19 dB at 20 Hz, treble up 20 dB at 20 kHz),
@@ -1967,7 +2002,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
             raise MeasureError(f"At {p:+.1f} dBV in, the device's output overloaded the analyzer's +42 dBV range: far more "
                                "than the 40 V RMS its inputs take. Nothing louder was played. Disconnect the inputs, then "
                                "check the device and the wiring.")
-        ts = [M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz, lo=_probe_lo(rec.tone_hz)) for c in chans]
+        ts = [_probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz) for c in chans]
         seen = max(t.fundamental_dbv for t in ts)
         if all(math.isfinite(t.thdn_db) and t.thdn_db <= PROBE_SEEN_DB for t in ts):
             break
@@ -1985,7 +2020,7 @@ def probe_gain(ctx: Ctx, target_dbv: float, f: float, chans: str, exact: bool = 
     ctx.check()
     gains, outs = {}, {}
     for c in chans:
-        t = M.analyse_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz, lo=_probe_lo(rec.tone_hz))
+        t = _probe_tone(rec.left if c == "L" else rec.right, qa.sample_rate, rec.tone_hz)
         if rec.overloaded or not math.isfinite(t.fundamental_dbv) or not t.thdn_db <= PROBE_NOISY_DB:
             side = "left" if c == "L" else "right"
             if rec.overloaded:
@@ -3443,11 +3478,29 @@ def out_of_band(sp: M.Spectrum, hi: float, f0: Optional[float], mains: float) ->
     per_ref = 10 * math.log10(OSC_REF_HZ / (M.enbw(sp.window) * sp.bin_hz))     # the noise in OSC_REF_HZ over a bin's, dB
     above_ref = (big["above"] - per_ref) if big is not None else None
     # broad energy up there (a wideband or bursting oscillation never makes a peak): the band's power over what its own
-    # median floor accounts for, the largest peak's lobe left out
-    floor_bin = float(np.median(sp.pwr[band])) / M._median_factor(sp.averages)
-    total = float(sp.pwr[band].sum())
-    if big is not None:
-        total -= 10 ** (big["dbv"] / 10)
+    # median floor accounts for, with what a tone accounts for left out: the lobes of the tone's own harmonics that
+    # stand as lines up there and of every peak spurs() lists. Those bins count at the floor and stay out of the median,
+    # so a harmonic the result lists, or two tones, never read as broad energy. Only a multiple where a line stands
+    # (a peak over spurs()' gate, within the width it counts a peak as the harmonic by) is left out: every multiple
+    # blanked, a line there or not, took most of the band away beside a low tone (97 % near 15 Hz through
+    # Blackman-Harris at 96 kHz and 131072 points) and a broad oscillation's energy with it
+    lobe = M._LOBE.get(sp.window, 2)
+    tonal = np.zeros(len(sp.f), bool)
+    if f0:
+        # the peak's own lobe beside that width; a harmonic just under the band's foot (H2 of 10 kHz) spills its lobe
+        # into the band
+        reach = (2 * lobe + 2) * sp.bin_hz
+        lines = sp.f[_peaks_over_floor(sp, max(lo - reach, sp.bin_hz))[0]]
+        for h in np.arange(max(1, int(lo // f0)), int(top // f0) + 2) * f0:
+            if lo - reach < h <= top + reach and len(lines) and np.min(np.abs(lines - h)) <= (lobe + 2) * sp.bin_hz:
+                tonal |= np.abs(sp.f - h) <= reach
+    for p in peaks:
+        tonal |= np.abs(sp.f - p["hz"]) <= (lobe + 0.5) * sp.bin_hz
+    rest = band & ~tonal
+    if not rest.any():
+        rest = band
+    floor_bin = float(np.median(sp.pwr[rest])) / M._median_factor(sp.averages)
+    total = float(sp.pwr[rest].sum()) + floor_bin * int((band & ~rest).sum())
     wide_db = 10 * math.log10(max(total, 1e-30) / max(floor_bin * int(band.sum()), 1e-30))
     return {"from": num(lo, 1), "to": num(top, 1), "rms": num(M.db_power(float(sp.pwr[band].sum())), 2),
             "peak": None if big is None else {"hz": big["hz"], "dbv": big["dbv"], "above": big["above"], "aboveRef": num(above_ref, 1)},
@@ -6947,6 +7000,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
             chans[c] = {"outAt": marks, "outAtWhy": why, "outAtRefined": bool(raw.meta.get("refined")), "thdnAtOne": _at_output(sound, c, one), "maxOut": max(outs) if outs else None,
                         "worstTopThdn": max(st[c]["thdn"] for st in body) if body else None, "gainDeparture": departure, "gainFirst": g0,
                         "gainRef": num(ref, 5), "departureAt": dep["dbv"] if dep else None, "departureLeftOut": left_out[c],
+                        "departureSteps": len(clear),
                         "dynamics": _dynamics.fit(rows, c)}
             continue
         def near(level):
@@ -6956,6 +7010,7 @@ def analyse_tvl(raw: Raw, s: dict) -> dict:
                     "worstTopThdn": max(st[c]["thdn"] for st in (top or sound)), "worstTopWindow": "-20 to 0 dBV" if top else "the whole sweep",
                     "gainDeparture": departure, "gainFirst": g0,
                     "gainRef": num(ref, 5), "departureAt": dep["dbv"] if dep else None, "departureLeftOut": left_out[c],
+                        "departureSteps": len(clear),
                     "dynamics": _dynamics.fit(rows, c)}
     worst = [chans[c]["worstTopThdn"] for c in played if chans.get(c) and chans[c]["worstTopThdn"] is not None]
     if drive:
@@ -7362,6 +7417,22 @@ def partly_graded(v: Optional[dict]) -> Optional[Tuple[str, str]]:
     return (on, off) if on and off else None
 
 
+def ungraded(meas: str, results: Optional[dict], limits: dict) -> Optional[Dict[str, str]]:
+    """Where a limit is set and no channel is graded against it because each one's range straddles it (IMD, Crosstalk:
+    the verdict is then None): {channel: the words saying why}, so the window says "Not graded" where the verdict would
+    stand; else None (a verdict, no limit, or nothing to grade)."""
+    lim = (limits or {}).get(meas)
+    if meas not in ("imd", "xtalk") or lim is None or not results or verdict(meas, results, limits) is not None:
+        return None
+    played, ch, out = graded_channels(meas, results), results.get("channels") or {}, {}
+    for c in "LR":
+        if c in played and ch.get(c) is not None:
+            why = (imd_judged(results, c, float(lim)) if meas == "imd" else xtalk_judged(results, c, float(lim)))[1]
+            if why:
+                out[c] = why
+    return out or None
+
+
 def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     """PASS/FAIL against the measurement's limit, per channel that played."""
     lim = limits.get(meas)
@@ -7377,13 +7448,18 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     rel_ref = meas == "fr" and results.get("reference") == "Right input"
     played = graded_channels(meas, results)
     vals = {}
-    unsure: Dict[str, str] = {}                       # IMD, Crosstalk: channels whose range straddles the limit, with the words
+    unsure: Dict[str, str] = {}                       # IMD, Crosstalk: channels whose range straddles the limit; any: a played channel that read nothing (noSignal); with the words
     shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
     least: Dict[str, bool] = {}                       # IMD, Crosstalk: channels whose value is a lower bound (imd_at_least, xtalk_judged)
     upper: Dict[str, bool] = {}                       # Crosstalk: channels whose value is a bound, the worst under it (xtalk_judged)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
+            continue
+        if r.get("noSignal"):
+            # a played channel that read nothing (an input not connected): not graded, with the words, rather than a pass
+            # on the other channel alone beside a check asking whether this one is connected
+            unsure[c] = f"{c}: nothing came back on it, so {c} is not graded."
             continue
         if meas == "thd":
             v = r.get("thdn")

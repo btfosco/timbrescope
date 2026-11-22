@@ -1234,6 +1234,7 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
     # what the leakage model may be out by, as a share of the leakage: its usual error, what it was seen to miss the
     # bins it was fitted to by, or for a tone between bins with too few of those to tell, the whole of it
     model_err = LEAK_MODEL_ERR
+    unchecked = False                             # a bin-centred tone's model that no bin stood far enough over the noise to check
     if leak is not None and misfit is not None and abs(misfit) > LEAK_MISFIT:
         model_err = abs(misfit)
     elif leak is not None and misfit is None and (not exact or fitted < LEAK_FIT_BINS):
@@ -1241,6 +1242,12 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # harmonic to the band's top sought (378 orders, 3 bins left) through Kaiser 5 had its image's phase unfitted,
         # and the SNR read 51 dB for a true 106
         model_err = 1.0
+    elif leak is not None and misfit is None:
+        # A bin-centred tone's model fitted to enough bins, none of them standing far enough over the noise to check it
+        # by, is held to its usual error rather than trusted whatever its size: a 234.4 Hz tone through Kaiser 7 at 8192
+        # points and 192 kHz, fitted to 5 bins under twice the noise, took off leakage 35000 times what it left and read
+        # the SNR 89.4 dB for a true 106.7. (Kaiser 14's tiny leakage, a fifth of what it leaves, stays read.)
+        unchecked = True
     # Where a line lies (DC, the fundamental and every multiple of it to the top of the spectrum): the bins a harmonic's
     # floor is read from leave them out. A bin-centred tone through a cosine sum leaves nothing at its lobe's nulls
     # (lobe bins off), so those stay; anything else (between bins, Kaiser, Bartlett) fills its whole lobe.
@@ -1394,8 +1401,9 @@ def analyse_tone_spectrum(s: Spectrum, f0: float, lo: float = 20.0, hi: float = 
         # For a tone between bins, what is left is read only where the leakage taken off is at most leak_trust() times
         # it, for this window: further over, the model's error (its offset and phase fitted from noisy bins) can be more
         # than what it leaves, and THD+N read 46 dB high or SNR 300 dB. Those read nothing (NaN) instead. A bin-centred
-        # tone's leakage (Kaiser, Bartlett) is known but for its phase, and is taken off whatever its size.
-        trust = math.inf if exact else leak_trust(window_name)
+        # tone's leakage (Kaiser, Bartlett) is known but for its phase, and is taken off whatever its size where that
+        # phase was checked; unchecked, at most LEAK_ERR_TOL / LEAK_MODEL_ERR times what it leaves.
+        trust = leak_trust(window_name) if not exact else LEAK_ERR_TOL / LEAK_MODEL_ERR if unchecked else math.inf
         if model_err > LEAK_MODEL_ERR:            # a model seen to miss, or that couldn't be checked (LEAK_ERR_TOL)
             trust = min(trust, LEAK_ERR_TOL / model_err)
         if math.isfinite(trust):

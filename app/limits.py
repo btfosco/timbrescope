@@ -339,8 +339,8 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
     if m in ("thd", "noise") and results.get("overloaded") is True:
         # the input clipped: no reading of the run is the device's (as engine.verdict), so no rule is read for it
         return [dict(r, values={}, unit="", passes={}, marginal={}, by={}, bounds={}, least={}, state="not read", ok=None) for r in mine]
-    rows = {row[0]: row for row in readings_rows(m, results)}
-    raw = RD.last_raw()
+    rows_, raw, _, raw_least = RD.readings_rows_raw(m, results)     # this call's own values, never another request's
+    rows = {row[0]: row for row in rows_}
     graded = E.graded_channels(m, results)          # a channel that did not play has no figure to grade (as the verdict)
     out = []
     for r in mine:
@@ -359,7 +359,7 @@ def grade_rules(m: str, results: dict, rules: List[dict]) -> List[dict]:
             if (r["reading"], c) in raw:
                 v = raw[(r["reading"], c)]              # the value itself, not its printed rounding
             cell = str(row[k]).strip()
-            least = RD.last_raw_least().get((r["reading"], c))
+            least = raw_least.get((r["reading"], c))
             if cell[:1] == "—" and least is not None:
                 # a dash with a lower bound beside it ('— (not given at 8 steps: …; at least -60.4 dB)', a Multitone
                 # sweep's worst): it is at least the bound, so a rule is settled where the bound already breaks its 'at

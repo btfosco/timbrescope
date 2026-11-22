@@ -355,3 +355,54 @@ def test_the_largest_gain_change_names_each_channel_s_own_level_to_0_01_db(app):
     ch["L"].update(gainDeparture=None, departureAt=None, departureLeftOut=5)
     rows, _ = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
     assert rows[0] == "L — every step in the noise", rows
+
+
+def test_the_largest_gain_change_foot_counts_only_the_steps_it_was_taken_over(app):
+    """sweeps-09-b16-1: the foot said 'across all 17 levels' while the figure left out the 10 steps in the noise, and
+    'across all 3 levels' beside its own 'every step in the noise'. It names the steps actually used, of the sweep's."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP)
+    c.set(tvl={"from": -40.0, "to": 0.0, "step": 10.0, "floor": "Off"})
+    c.run("tvl", wait=True)
+    r = c.results("tvl")
+    ch, n = r["results"]["channels"], len(r["results"]["steps"])
+    assert all(ch[x]["departureSteps"] == n for x in "LR"), (ch["L"]["departureSteps"], n)
+    _, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    assert foot == f"Against the gain where the sweep is cleanest, across all {n} levels", foot
+    ch["L"].update(departureSteps=2, departureLeftOut=n - 2)
+    ch["R"].update(departureSteps=2, departureLeftOut=n - 2)
+    _, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    assert foot == f"Against the gain where the sweep is cleanest, across 2 of {n} levels", foot
+    ch["R"].update(departureSteps=3, departureLeftOut=n - 3)
+    _, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    assert foot == f"Against the gain where the sweep is cleanest, across L 2, R 3 of {n} levels", foot
+    for x in "LR":
+        ch[x].update(gainDeparture=None, departureAt=None, departureSteps=0, departureLeftOut=n)
+    rows, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    assert foot == "Against the gain where the sweep is cleanest" and "across" not in foot, foot
+    # only the right played, 4 of its steps used: the count is the right's alone
+    r["results"]["channelsPlayed"] = "R"
+    ch["L"] = None
+    ch["R"].update(gainDeparture=0.03, departureAt=-40.0, departureSteps=4, departureLeftOut=n - 4)
+    _, foot = tiles(tmp, c, ctl, "tvl", r)["Gain, largest change"]
+    assert foot == f"Against the gain where the sweep is cleanest, across 4 of {n} levels", foot
+
+
+def test_a_crosstalk_run_line_names_each_direction_s_level_when_they_differ(app):
+    """channels-02-b2-1: set at the device's output, each direction plays its own generator level, but the run line gave
+    L→R's alone: '11 tones each way at 1 V RMS out (−4.00 dBV in)' when R→L played at −10.00 dBV."""
+    c, ctl, tmp = app
+    bench(c, ctl, wiring=LOOP, crosstalk_db_1k=-60.0)
+    c.run("xtalk", wait=True)
+    r = c.results("xtalk")
+    res = r["results"]
+    res["drive"], res["level"], res["levels"] = {"text": "1 V RMS"}, -4.0, {"LR": -4.0, "RL": -10.0}
+    js = "QA.S.server.view.page = 'xtalk'; QA.S.results.xtalk = " + json.dumps(r) + "; return QA.pages.runLine('xtalk');"
+    line = run(tmp, c, ctl, js)
+    assert "at 1 V RMS out (L→R −4.00, R→L −10.00 dBV in)" in line, line
+    res["drive"] = None
+    line = run(tmp, c, ctl, "QA.S.server.view.page = 'xtalk'; QA.S.results.xtalk = " + json.dumps(r) + "; return QA.pages.runLine('xtalk');")
+    assert "at L→R −4.0, R→L −10.0 dBV" in line, line
+    res["levels"] = {"LR": -4.0, "RL": -4.0}                  # one level both ways: said once, as before
+    line = run(tmp, c, ctl, "QA.S.server.view.page = 'xtalk'; QA.S.results.xtalk = " + json.dumps(r) + "; return QA.pages.runLine('xtalk');")
+    assert "each way at −4.0 dBV" in line and "L→R" not in line, line

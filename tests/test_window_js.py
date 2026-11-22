@@ -189,7 +189,8 @@ def test_an_ended_recipe_is_drawn_from_its_kept_run_and_the_left_list_says_it_co
     assert kept["state"] == job["state"] and kept["steps"][1]["state"] == "failed"
     card = ans["card"]
     assert "Couldn’t run" in card                                       # the step that couldn't run says so, as the kept run has it
-    assert f'data-act="film-open" data-id="{kept["steps"][0]["runId"]}"' in card     # the step that ran opens its run
+    # the step that ran opens its run with its own analysis settings, not a later round's (the limits stay the project's)
+    assert f'data-act="step-open" data-id="{kept["steps"][0]["runId"]}" title="Put this step’s run on show, with its own analysis settings (the limits stay the project’s)"' in card
     # a state, never a verdict (17 Nov, R5): done with a step that couldn't run reads "done, 1 of 2 ran", in amber, never a
     # plain green done; the step that couldn't run is amber too, not a Fail's red
     assert job["state"] == "done"
@@ -224,7 +225,7 @@ def test_a_step_run_older_than_the_state_s_list_still_opens_and_a_unit_stays_wit
     step_run = c.recipe_runs()[-1]["steps"][0]["runId"]
     # the state lists only the project's newest 60 runs: a step's run older than those is in the project still, and opens
     card = run(tmp, c, ctl, "var st = QA.S.server; st.runs = []; st.trash = []; return QA.recipeRunCard(st);")
-    assert f'data-act="film-open" data-id="{step_run}"' in card and "in the trash" not in card
+    assert f'data-act="step-open" data-id="{step_run}"' in card and "in the trash" not in card
     assert "at 1\u00a0kHz and 1\u00a0W" in card                         # the name wraps between words, never between 1 and W
     assert QA_UNITS_KEPT == run(tmp, c, ctl, "return " + json.dumps([x.replace("\u00a0", " ") for x in QA_UNITS_KEPT]) + ".map(QA.unitsWhole);")
 
@@ -2087,6 +2088,25 @@ def test_the_polarity_tile_gives_the_delay_caveat_for_an_inverted_channel(app):
     assert "Assumes the device adds no delay of its own (half a cycle at 1 kHz is 500 µs)" in pol, pol
 
 
+def test_the_wave_level_tile_says_an_inverted_channel_may_be_half_a_cycle_late(app):
+    """b18-polarity-rows: the headline and the Polarity tile hedge an inverted reading (or a delay of half a cycle), but
+    Square & triangle's 'Level, peak to peak' tile still said a flat '· inverted'. It says the hedge, its foot what half a
+    cycle is at the wave's frequency; a normal channel's line says nothing of it."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(wave={"freq": 1000.0})
+    c.run("wave", wait=True)
+    res = c.results("wave")
+    res["results"]["channels"]["L"]["polarity"] = "inverted"
+    res["results"]["channels"]["R"]["polarity"] = "same"
+    ans = run(tmp, c, ctl, "QA.S.results.wave = " + json.dumps(res) + "; return QA.tiles('wave');")
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", ans))
+    lvl = text[text.find("Level, peak to peak"):]
+    lvl = lvl[:lvl.find("Gain against the stimulus") + 80]
+    assert "dB · inverted, or half a cycle late" in lvl and lvl.count("inverted") == 1, lvl
+    assert re.search(r"Gain against the stimulus · half a cycle at (999\.8 Hz|1 kHz) is 500 µs", lvl), lvl    # the wave's own, bin-centred
+
+
 def test_in_live_mode_with_both_channels_playing_the_crosstalk_tile_says_live_doesn_t_measure_it(app):
     """channels2-21: in live mode, both channels playing, the Crosstalk tile said 'Needs both channels playing'."""
     c, ctl, tmp = app
@@ -3404,6 +3424,16 @@ def test_a_level_sweep_across_ranges_is_suspect_for_the_range_change_and_its_noi
     assert "over chance" not in tile and tile.count("not judged: the input range changed (" + rs + " dBV)") == 2, tile
 
 
+def test_the_noise_modulation_help_says_the_tile_gives_no_figure_when_the_range_changed():
+    """window-03-b17-2: the help said the tile and the readings give how far the bands moved when the input range
+    changed; the tile gives a dash with 'not judged: the input range changed (...)' (the test above), and only the
+    readings and the graph give the spread."""
+    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    p = help_["topics"]["noise_mod"]["paras"][1]
+    assert "the tile and the readings then give" not in p
+    assert "the tile then gives no figure" in p and "the readings and the graph give how far the bands moved" in p
+
+
 @pytest.mark.parametrize("text, said", [
     ("16000 Hz was left out: the second harmonic lies beyond the reach of THD+N (24000 Hz), so distortion there can't be seen.",
      "suspect: 16000 Hz was left out ·"),
@@ -3411,6 +3441,11 @@ def test_a_level_sweep_across_ranges_is_suspect_for_the_range_change_and_its_noi
      "suspect: IN L, at 8000 Hz the gain had fallen 3 dB under its largest value ·"),
     ("IN R: the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis: a shunt.",
      "suspect: IN R, the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis ·"),
+    # window-03-b17-1: tags built at run time, naming both inputs or their ratio
+    ("IN L and IN R: the device's delay, 100 ms, with the analyzer's own, is longer than the silence after the sweep (42.7 ms at 48 kHz): the top of its response arrived after the recording stopped.",
+     "suspect: IN L and IN R, the device's delay, 100 ms, with the analyzer's own, is longer than the silence after the sweep (42.7 ms at 48 kHz) ·"),
+    ("L over R: the phase turns more than a third of a cycle between two neighbouring points: the delay can't be read.",
+     "suspect: L over R, the phase turns more than a third of a cycle between two neighbouring points ·"),
 ])
 def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text, said):
     """window2-3: the run line cut a check at its first ': ', so a check that led with 'IN L: ' or 'Left out: ' read
@@ -3444,6 +3479,51 @@ def test_a_pass_with_a_channel_not_graded_says_which_channel_it_covers(app):
     assert ">✓ Pass on R, L not graded</span>" in ans["card"] and "L is not graded." in ans["card"]
     assert ans["line"].endswith("1 passed (1 on one channel only), 0 failed"), ans["line"]
     assert QA_partly_none(tmp, c, ctl)
+
+
+def test_a_pass_on_one_channel_reads_so_in_the_graphs_header_and_the_navigator(app):
+    """channels-f10-b18-1: a crosstalk pass on L alone (R's bound straddles the limit, not graded): the tile said 'PASS on
+    L' while the graph's header beside it read 'PASS · Worst crosstalk ≤ −131.0' and the navigator 'Pass', as if the pass
+    covered the run. Both say the channel it covers, the words for the other in their title."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(xtalk={"pts": "1", "fft": 8192}, limits={"on": True, "xtalk": -100.0})
+    c.run("xtalk", wait=True, timeout=300)
+    res = c.results("xtalk")
+    why = "R: the worst crosstalk R→L is only known to be under -130 dB: whether it is under the -131 dB limit can't be told, so R is not graded."
+    res["verdict"] = dict(res["verdict"], **{"pass": True, "values": {"L": -131.3}, "perChannel": {"L": True}, "unsure": {"R": why}, "upperBound": {"L": True}})
+    js = ("QA.S.results.xtalk = " + json.dumps(res) + "; QA.S.resultsKey.xtalk = QA.resultsKey(QA.S.server, 'xtalk'); QA.S.server.view.page = 'xtalk';"
+          " document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk');"
+          " return { head: document.getElementById('graphHead').innerHTML, nav: QA.pages.nav(), on: QA.shownPassOn('xtalk') };")
+    ans = run(tmp, c, ctl, js)
+    assert re.search(r'<span class="verdict pass" title="[^"]*R is not graded\.">PASS on L · Worst crosstalk', ans["head"]), ans["head"]
+    nav = re.search(r'data-page="xtalk"[^>]*>(.*?)</button>', ans["nav"], re.S).group(1)
+    assert re.search(r'<span class="status-tag"[^>]*title="[^"]*R is not graded\.">Pass on L</span>', nav), nav
+    assert ans["on"]["on"] == "L"
+
+
+def test_a_limit_no_channel_could_be_graded_against_says_not_graded(app):
+    """b18-xtalk-both-ungraded: crosstalk with a limit both channels' bounds straddle has no verdict, and the window showed
+    no grade at all where one would stand. The Worst tile and the graph's header say 'Not graded', each channel's words in
+    the title; with limits off, nothing."""
+    c, ctl, tmp = app
+    bench(c, ctl)
+    c.set(xtalk={"pts": "1", "fft": 8192}, limits={"on": True, "xtalk": -200.0})
+    c.run("xtalk", wait=True, timeout=300)
+    lim = min(ch["under"] for ch in c.results("xtalk")["results"]["channels"].values()) - 0.5
+    c.set(limits={"xtalk": lim})
+    res = c.results("xtalk")
+    assert res["verdict"] is None and set(res["ungraded"]) == {"L", "R"}
+    js = ("QA.S.results.xtalk = " + json.dumps(res) + "; QA.S.resultsKey.xtalk = QA.resultsKey(QA.S.server, 'xtalk'); QA.S.server.view.page = 'xtalk';"
+          " document.getElementById('plot').clientWidth = 0; QA.graph.render('xtalk');"
+          " var on = { tiles: QA.tiles('xtalk'), head: document.getElementById('graphHead').innerHTML };"
+          " QA.S.server.settings.limits.on = false; QA.graph.render('xtalk');"
+          " return { on: on, off: { tiles: QA.tiles('xtalk'), head: document.getElementById('graphHead').innerHTML } };")
+    ans = run(tmp, c, ctl, js)
+    chip = r'<span class="(?:fv|verdict) ungraded" title="L: [^"]*L is not graded\. R: [^"]*R is not graded\.">Not graded</span>'
+    assert re.search(chip, ans["on"]["tiles"]), ans["on"]["tiles"]
+    assert re.search(chip, ans["on"]["head"]), ans["on"]["head"]
+    assert "Not graded" not in ans["off"]["tiles"] and "Not graded" not in ans["off"]["head"]
 
 
 def QA_partly_none(tmp, c, ctl):
