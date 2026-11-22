@@ -248,6 +248,14 @@ def one_tone_only(k: dict) -> bool:
     return k.get("about") == "tone"
 
 
+def mains_found(k: dict) -> bool:
+    """Whether a check of analyse_thd's says the mains reads the other nominal (marked "about": "mains"). A signal of
+    several lines leaves it out: FM's, AM's and two tones' sidebands and a burst's lines stand at multiples of 50 or 60 Hz
+    as readily as hum does (FM at 100 Hz with 500 Hz deviation read 'A line stands at 50.08 Hz ... the mains here reads 50
+    Hz' on a plain loopback)."""
+    return k.get("about") == "mains"
+
+
 def analyse(raw: E.Raw, s: dict) -> dict:
     meta = raw.meta
     r = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, meta), as_thd(s))
@@ -327,7 +335,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         r["notOneTone"] = True
         # it was played and came back: the strongest peak standing low over a burst's spread spectrum is no 'no signal'
         r["noSignal"] = False
-        r["checks"] = [k for k in r.get("checks", []) if not one_tone_only(k)]
+        r["checks"] = [k for k in r.get("checks", []) if not one_tone_only(k) and not mains_found(k)]
         median_cycle = meta["signal"] in ("Burst", "AM")
         for c in "LR":
             ch = r["channels"].get(c)

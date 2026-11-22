@@ -3765,7 +3765,9 @@ def other_mains_check(chans: dict, seen: dict, nominal: float, f0: Optional[floa
         if chans[c].get("made"):
             chans[c]["made"] = thdn_made_of(sp_, rn_, f0, nominal, lo, hi, wt, other=mo)
     mo = next(v for v in at.values() if v is not None)
-    return [{"level": "warn", "text": f"A line stands at {mo:.2f} Hz and none near {nominal:g} Hz: the mains here reads {other:g} Hz, where the "
+    # marked "about": "mains": a signal of several lines (the generator's FM, AM, two tones, a burst) has lines of its
+    # own where mains would stand, so the generator leaves it out there (gen.one_tone_only)
+    return [{"level": "warn", "about": "mains", "text": f"A line stands at {mo:.2f} Hz and none near {nominal:g} Hz: the mains here reads {other:g} Hz, where the "
                                       f"project says {nominal:g}. Set Mains to {other:g} Hz (under Hum) so its multiples are read as hum; until then "
                                       "THD+N's hum is given with its noise."}]
 
