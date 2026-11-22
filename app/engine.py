@@ -7377,13 +7377,18 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
     rel_ref = meas == "fr" and results.get("reference") == "Right input"
     played = graded_channels(meas, results)
     vals = {}
-    unsure: Dict[str, str] = {}                       # IMD, Crosstalk: channels whose range straddles the limit, with the words
+    unsure: Dict[str, str] = {}                       # IMD, Crosstalk: channels whose range straddles the limit; any: a played channel that read nothing (noSignal); with the words
     shown: Dict[str, list] = {}                       # IMD: the reading graded, as the readings show it (imd_shown)
     least: Dict[str, bool] = {}                       # IMD, Crosstalk: channels whose value is a lower bound (imd_at_least, xtalk_judged)
     upper: Dict[str, bool] = {}                       # Crosstalk: channels whose value is a bound, the worst under it (xtalk_judged)
     for c in "LR":
         r = ch.get(c)
         if r is None or c not in played:
+            continue
+        if r.get("noSignal"):
+            # a played channel that read nothing (an input not connected): not graded, with the words, rather than a pass
+            # on the other channel alone beside a check asking whether this one is connected
+            unsure[c] = f"{c}: nothing came back on it, so {c} is not graded."
             continue
         if meas == "thd":
             v = r.get("thdn")

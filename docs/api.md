@@ -2153,7 +2153,7 @@ with under six periods in the block, the eleven bins above it that aren't the wa
 the blocks; and only where that fundamental is no more than 80 dB under the stimulus's, nor 40 dB under the other
 played channel's (an open input beside a live one picks up its crosstalk, clear of the noise: it is leakage, not the
 device's output). Otherwise the channel is `{noSignal: true}` with every figure null, its trace isn't
-in `graph`, the summary gives "—" and a `bad` check says "IN R reads no square: nothing came back above the noise. Is it
+in `graph`, the verdict doesn't grade it (`unsure`, as below: a pass on the other is "PASS on L"), the summary gives "—" and a `bad` check says "IN R reads no square: nothing came back above the noise. Is it
 connected?" (or, for leakage, "IN R reads no square of its own: what it reads is 60 dB under IN L's, too little to be
 the device's output (IN L's crosstalk, most likely). Is it connected?"). `phaseDeg` and `polarity` (`same`, `inverted` or `unclear`, as Single
 reading's: within 45° of 0 or 180) are read from the fundamental's phase against the stimulus's, the analyzer's own
@@ -2940,7 +2940,10 @@ it; `metric` names which), a square's overshoot at most (`wave`; a triangle
 has none), IMD at most (`imd`), worst crosstalk at most (`xtalk`), the largest peak at most (`pop`), wow and flutter at
 most as `wf.standard` quotes it (`wf`), none for the others. A Level & distortion or Noise & hum run whose input clipped
 (`overloaded` true) has no verdict (`null`, never a pass, a recipe step on it neither passed nor failed) and no limit on
-its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
+its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. A played
+channel that read nothing (`noSignal` true on it: an input not connected) is not graded: `unsure {L, R}` gives the words
+("R: nothing came back on it, so R is not graded."), and a pass on the other channel is that channel's only ("PASS on L",
+as for an IMD or Crosstalk channel not graded); with none read, there is no verdict. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
 while `limits.on` was false when the run started: it has none), and each carries `limitsOn`: whether `limits.on` was true when it was
 graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
 film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as

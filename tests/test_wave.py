@@ -609,6 +609,8 @@ def test_an_input_nothing_came_back_on_reads_no_figure(shape):
             assert v is None
         else:
             assert v["pass"] and set(v["values"]) == {"L"}
+            # R played and read nothing: not graded, with the words, so the pass is L's only, never the run's
+            assert set(v["unsure"]) == {"R"} and "not graded" in v["unsure"]["R"] and E.partly_graded(v) == ("L", "R")
         assert "—" in r["summary"]
 
 
@@ -686,3 +688,27 @@ def test_an_open_input_beside_a_live_one_reads_no_wave_from_its_crosstalk(shape)
         assert not L.get("noSignal") and L["gainDb"] == pytest.approx(-6.02, abs=0.05)
         bad = [k["text"] for k in r["checks"] if k["level"] == "bad"]
         assert len(bad) == 1 and bad[0].startswith(f"IN R reads no {shape.lower()} of its own") and words in bad[0]
+
+
+def test_a_square_run_with_one_input_dead_is_no_pass_of_the_run(tmp_path):
+    """Square wave, two channels, IN R dead: the verdict passed on L alone (perChannel {L: true}) beside a 'bad' check
+    asking whether IN R is connected. A played channel that reads nothing is not graded, with the words, so the run's
+    pass is L's only ('PASS on L', as a channel IMD can't grade is)."""
+    from app.controller import Controller
+    from app.store import Store
+    c = Controller(Store(tmp_path / "d", config_dir=tmp_path / "cfg"), demo=True, fake_realtime=False,
+                   fake_factory=lambda: FakeAnalyzer(wiring={"IN L": "OUT L±"}))
+    try:
+        c.new_project("p", {"dut": "device", "device": "A line stage"})
+        c.patch_settings({"analyzer": {"settle": 0.1}, "wave": {"fft": 16384, "avg": 2}})
+        c.connect()
+        c.confirm_hookup([True] * len(c.hookup_info()["checks"]), by="test")
+        j = c.wait_job(c.run("wave")["id"], 300)
+        assert j["state"] == "done", j.get("error")
+        r = c.run_record(j["runIds"][-1])["results"]
+        assert r["channels"]["R"]["noSignal"]
+        v = E.verdict("wave", r, {"wave": 5.0})
+        assert v["perChannel"] == {"L": True} and set(v["unsure"]) == {"R"}
+        assert E.partly_graded(v) == ("L", "R")
+    finally:
+        c.shutdown()
