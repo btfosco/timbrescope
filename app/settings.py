@@ -511,7 +511,7 @@ SCHEMA: Dict[str, Dict[str, Field]] = {
         "ratio": N("run", 4.0, "Lower tone to upper", 0.1, 20.0, ":1", "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "kind": E("run", "Sidebands", "Products", ("Sidebands", "Difference"), "imd_std", relevant=cond('std == "Custom"', lambda g: g["std"] == "Custom")),
         "lowTone": E("run", "As the standard", "SMPTE low tone", ("As the standard", "Off the mains"), "imd_std", relevant=cond('std == "SMPTE"', lambda g: g["std"] == "SMPTE")),
-        "maxOrder": E("analysis", "Standard", "Read up to order", ("Standard", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9), "imd_orders",
+        "maxOrder": E("analysis", "Standard", "Read up to order", ("Standard", "RP 120 (to 400 Hz)", "4 pairs (orders 2–5)", 2, 3, 5, 7, 9), "imd_orders",
                       relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),
         "sum": E("analysis", "Voltages", "An order's products add as", ("Voltages", "Powers", "AM only (RP120)"), "imd_sum",
                  relevant=cond('std in ("SMPTE", "DIN", "CCIF", "Custom")', lambda g: g["std"] in ("SMPTE", "DIN", "CCIF", "Custom"))),

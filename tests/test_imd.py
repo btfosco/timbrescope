@@ -2073,3 +2073,20 @@ def test_a_sweep_with_no_signal_at_every_step_says_nothing_came_back_once():
     v = E.verdict("imd", r, {"imd": -60.0, "on": True})
     assert v["perChannel"] == {"L": True} and v["unsure"] == {"R": "R: nothing came back on it, so R is not graded."}, v
     assert not [c for c in r["checks"] if "nothing came back" in c["text"]] and NO_SIGNAL_R in [c["text"] for c in r["checks"]]
+
+
+def test_smpte_offers_rp_120_s_own_reach_and_names_whose_the_750_hz_is():
+    """'Standard' read SMPTE's pairs to 750 Hz 'as RP120's demodulator reads them'; RP 120-2005 (clause 3) gives its
+    meter about 10 to 400 Hz, and the 750 Hz is Audio Precision's. RP 120's reach is a choice: the pairs to 400 Hz."""
+    assert I.spec("SMPTE", {"maxOrder": "RP 120 (to 400 Hz)"}, f1=60.06)["max_order"] == 7
+    assert I.spec("SMPTE", {"maxOrder": "RP 120 (to 400 Hz)"}, f1=49.805)["max_order"] == 9
+    assert I.spec("SMPTE", {"maxOrder": "Standard"}, f1=60.06)["max_order"] == 13
+    assert I.spec("DIN", {"maxOrder": "RP 120 (to 400 Hz)"})["max_order"] == 3          # SMPTE's alone: DIN reads its own
+    ST.validate_patch(ST.defaults(), {"imd": {"maxOrder": "RP 120 (to 400 Hz)"}})
+    r, _ = run(qa_with(distortion=(0.01, 0.01)), std="SMPTE", level=-6.0, maxOrder="RP 120 (to 400 Hz)")
+    assert r["maxOrder"] == 7 and len(r["channels"]["L"]["products"]) == 12
+    assert max(p["hz"] for p in r["channels"]["L"]["products"]) < 7000 + 400 + 5
+    import json
+    from pathlib import Path
+    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))["topics"]["imd_orders"]["paras"][1]
+    assert "RP120’s demodulator" not in help_ and "Audio Precision’s SMPTE" in help_ and "RP 120-2005" in help_
