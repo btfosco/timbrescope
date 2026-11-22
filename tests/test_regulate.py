@@ -608,6 +608,24 @@ def test_hold_off_comes_up_on_its_first_step_from_the_sighting_reading_on_the_wa
     assert isinstance(r, E.MeasureError) and "step 1 would put about" in str(r)
 
 
+def test_a_refused_first_step_says_its_figure_is_the_gain_read_under_it_and_what_was_played():
+    # sweeps-f01-words: a device that compresses softly near its top (clip 2.8 V, knee 0.6), Hold Off at 1.9 V into the
+    # 2 V the load is rated for. The step is refused, rightly (reading nearer drove a device whose gain jumps up past the
+    # rating), but 'step 1 would put about +6.1 dBV on the inputs' was stated as what the step would do, when the device
+    # would put out 1.9 V: the figure is the gain read 20 dB under the step carried up to it. The refusal stays and the
+    # blocks played are the same (one block 20 dB under, 0.2 V); the words say where the figure comes from and what the
+    # block read to get it put out.
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0, dut_clip_v=2.8, dut_knee=0.6)
+    r, log = off_run(fake, 1.9)
+    assert isinstance(r, E.MeasureError), r
+    text = str(r)
+    assert text.startswith("step 1 would put about +6.1 dBV on the inputs, going by the gain read 20 dB under its level, above "), text
+    assert "the block played to read that gain put about -13.9 dBV on the inputs" in text, text
+    assert "A device that compresses near its top would come in lower" in text and "Hold On" in text, text
+    assert max(log) <= LIMIT_V and max(log[-1:]) == pytest.approx(0.201, abs=0.003), log   # nothing louder than before
+    assert max(log) == pytest.approx(1.899, abs=0.003), log                                  # the probe's own blocks at 1 kHz
+
+
 def test_hold_off_near_the_rating_still_plays_a_linear_device_s_first_step_at_its_level():
     r, log = off_run(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0), 1.9)
     assert max(log) <= LIMIT_V

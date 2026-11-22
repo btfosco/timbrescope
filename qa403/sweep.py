@@ -770,8 +770,12 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             # where it would pass the limit.
             sl = lvl - SIGHT_DB
 
+            blocks_read = 0                            # blocks of the step's tone read to sight it (the refusal's words)
+
             def sight(lv, want):
                 """One block of the step's tone at lv, not kept, the input range chosen for `want` dBV at the inputs."""
+                nonlocal blocks_read
+                blocks_read += 1
                 if should_stop is not None and should_stop():
                     raise _StopNow()
                 if auto:
@@ -783,6 +787,7 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
                     if should_stop is not None and should_stop():
                         raise _StopNow()
                     qa.set_input_range(P.INPUT_RANGES_DBV[P.INPUT_RANGES_DBV.index(qa.input_range) + 1])
+                    blocks_read += 1
                     got = play(lv, dwell_s)
                 return got
             at = sl                                    # the level of the last block read (Hold Off: it comes up)
@@ -849,11 +854,20 @@ def _sweep(qa, variable: str, plan: Sequence[Tuple[float, float, float]], *, n: 
             top_c = max(reach, key=lambda c: reach[c])
             ahead = reach[top_c]
             if ahead > stop_level_dbv + 1e-9:
-                # where the output was read rising faster than the generator under the step, the figure goes by that rise
-                rose = (f", going by the output's rise read under it ({climb[top_c]:.3g} dB a dB of the generator)"
+                # The figure is an estimate, not a reading: the gain read under the step's level carried up to it (and,
+                # where the output was read rising faster than the generator under the step, by that rise). A device
+                # that compresses near its top reads more gain down there than at its level, so the words say where the
+                # figure comes from and what the blocks read to get it actually put out; the step stays refused.
+                rose = (f" and the output's rise read under it ({climb[top_c]:.3g} dB a dB of the generator)"
                         if climb[top_c] > 1.0 + 1e-6 else "")
-                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, top_c)}{rose}, above the "
-                                   f"{limit_reach}"), "level"
+                played = ""
+                if seen["step"] is not None:
+                    played = (f"; the {'block' if blocks_read == 1 else 'blocks'} played to read that gain put about "
+                              f"{_where_level(qa, seen['step'], channels)}{'' if blocks_read == 1 else ' at most'}")
+                way_round = ": a lower level, or Hold On, which reads its way up to the step, is the way round" if regulate is None else ""
+                stopped, reason = (f"step {k + 1} would put about {_where_level(qa, ahead, top_c)}, going by the gain read "
+                                   f"{round(lvl - at, 1):g} dB under its level{rose}, above the {limit_reach}{played}. "
+                                   f"A device that compresses near its top would come in lower{way_round}"), "level"
                 if seen["step"] is not None and seen["step"] > stop_level_dbv + 1e-9:
                     # a block read on the way up already passed it (the output rose faster than read before it)
                     stopped = (f"a reading of step {k + 1}, played under its level to read the gain there, put about "
