@@ -272,6 +272,26 @@ def test_one_noise_bin_near_the_other_nominal_is_no_mains():
     assert any("Set Mains to 50 Hz" in k["text"] for k in r["checks"])
 
 
+def test_a_mains_read_off_the_other_nominal_is_named_by_its_nominal():
+    """tones-01-b6-2: a 50 Hz family standing at 50.6 Hz (or 49.4) on a project at 60: the check said 'the mains here
+    reads 50 Hz' while the headline, Other peaks and the readings named 51 Hz (49 Hz). All name the nominal, the one
+    Mains can be set to."""
+    from app.headline import headline
+    s = ST.defaults()
+    s["noise"].update(fft=32768, avg=1, mains=60)
+    t = np.arange(32768) / FS
+    for fam in (49.4, 50.6):
+        x = sum(v * np.sqrt(2) * np.sin(2 * np.pi * k * fam * t + 0.3) for k, v in ((1, 1e-4), (2, 3e-5), (3, 5e-5)))
+        rng = np.random.default_rng(11)
+        r = E.analyse_noise(_inputs_raw([x + _white(rng, 32768) for _ in "LR"], 32768), s)
+        assert any("Set Mains to 50 Hz" in k["text"] for k in r["checks"]), fam
+        assert "stand at 50 Hz, not the project’s 60" in headline("noise", r)["text"], fam
+        named = [sp["what"] for sp in r["channels"]["L"]["spurs"] if sp["what"].startswith("mains")]
+        assert named and all(w.endswith("(50 Hz)") for w in named), (fam, named)
+        rows = {row[0]: row[1:] for row in readings_rows("noise", r)}
+        assert rows["Hum is mostly"][0].startswith("not read: the mains reads 50 Hz, not the project’s 60"), fam
+
+
 def test_level_and_distortion_says_the_mains_reads_at_the_other_nominal():
     """tones2-1: the same 50 Hz hum on a 1 kHz tone, project at 60: 'THD+N is made of' read noise 100 %, no check."""
     from app.headline import headline

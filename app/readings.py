@@ -502,7 +502,7 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
             rows.append(["Hum's share of the noise"] + [_fmt(None if (ch.get(c) or {}).get("humShare") is None else 100 * ch[c]["humShare"], 0, "%") for c in "LR"])
             rows.append(["Hum, peak to peak (unweighted, 10 Hz – 3 kHz)"] + [_fmt(None if (ch.get(c) or {}).get("humPp") is None else 1e3 * ch[c]["humPp"], 4, "mV") for c in "LR"])
             rows.append(["Hum is mostly"] + [(((ch.get(c) or {}).get("humKind") or {}).get("name")
-                                              or (f"not read: the mains reads {round(ch[c]['humOther']):g} Hz, not the project’s {float(r.get('mains') or 0):g}" if (ch.get(c) or {}).get("humOther")
+                                              or (f"not read: the mains reads {W.mains_nominal(ch[c]['humOther']):g} Hz, not the project’s {float(r.get('mains') or 0):g}" if (ch.get(c) or {}).get("humOther")
                                                   else "bins too coarse to tell hum from noise" if (ch.get(c) or {}).get("humCoarse") else "—")) for c in "LR"])
             if r.get("mainsHz"):
                 rows.append(["Mains frequency, as found", f"{r['mainsHz']:.3f} Hz", ""])

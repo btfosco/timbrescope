@@ -1821,7 +1821,7 @@ in 1000 spectra over every place searched; a multiple shared with the other nomi
 project's mains and one shows the other nominal's (50 Hz with the project on 60, or the reverse: two of its multiples
 standing clear at one mains, or one clear by the gate noise alone passes once in a million spectra; one noise bin near
 50 Hz is no mains), a check says so and
-names the setting, and in each input that shows it `humOther` is the mains read there (Hz) and `hum`, `hiss`,
+names the setting, and in each input that shows it `humOther` is the mains read there (Hz; the words name its nominal, 50 or 60) and `hum`, `hiss`,
 `humShare`, `humKind` and `biggestLine` are null and `lines` and `humLines` empty: the hum at the project's mains
 isn't the hum, and is not given; `spurs` names the other family's lines `mains × n (50 Hz)` and the density leaves
 them out. Level & distortion makes the same check (its `made` then has `humOther`). `mainsHz` is the mains

@@ -784,7 +784,7 @@ def spurs(sp: M.Spectrum, f0: Optional[float], mains: float, lo: float = 10.0, o
         mo = round(f / other) if other else 0
         # a multiple of the mains, up to the 50th: above that, coarse bins put any frequency near some multiple
         if 1 <= mo <= SPUR_MAINS_TOP and abs(f - mo * other) <= max(2 * bin_hz, 0.5):
-            what = f"mains × {mo} ({round(other):g} Hz)"
+            what = f"mains × {mo} ({W.mains_nominal(other):g} Hz)"
         else:
             what = f"mains × {m}" if 1 <= m <= SPUR_MAINS_TOP and abs(f - m * mains) <= max(2 * bin_hz, 0.5) else "spur"
         v = level(i)
@@ -3443,10 +3443,6 @@ def measured_mains(sp: M.Spectrum, nominal: float, f0: Optional[float] = None, f
             return None
     return None
 
-
-def mains_nominal(hz: float) -> float:
-    """The nominal (50 or 60 Hz) a mains read at `hz` belongs to: the one Mains can be set to, and the one named."""
-    return min((50.0, 60.0), key=lambda v: abs(v - float(hz)))
 
 
 def hum_lines(sp: M.Spectrum, mains: float) -> List[dict]:

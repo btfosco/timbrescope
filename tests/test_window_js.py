@@ -2587,7 +2587,8 @@ def test_per_root_hertz_runs_laid_on_the_spectrum_read_as_the_run_on_show_whatev
 def test_the_hum_tiles_say_the_mains_reads_at_the_other_nominal_not_no_hum(app):
     """tones2-1: with 50 Hz hum on a project at 60 the Hum and hiss tile said 'no hum found' and the Largest hum line
     'at 60 Hz'; and THD+N's make-up was all noise. Where the result says the mains reads at the other nominal, the
-    tiles say that, and a dash."""
+    tiles say that, and a dash. tones-01-b6-2: a mains read at 50.6 Hz is named by its nominal, 50 Hz (what Mains can
+    be set to, as the check says), not "51 Hz"."""
     c, ctl, tmp = app
     bench(c, ctl)
     c.set(noise={"fft": 32768}, thd={"fft": 32768, "xtalk": "Off"})
@@ -2595,10 +2596,10 @@ def test_the_hum_tiles_say_the_mains_reads_at_the_other_nominal_not_no_hum(app):
     c.run("thd", wait=True)
     noise, thd = c.results("noise"), c.results("thd")
     for ch in noise["results"]["channels"].values():
-        ch.update(hum=None, hiss=None, humShare=None, humKind=None, humLines=[], lines=[], biggestLine=None, humOther=50.012)
+        ch.update(hum=None, hiss=None, humShare=None, humKind=None, humLines=[], lines=[], biggestLine=None, humOther=50.6)
     for ch in thd["results"]["channels"].values():
         ch["made"] = {"thd": None, "humNoise": -80.0, "hum": None, "noise": None, "share": {"thd": 0.0, "humNoise": 1.0, "hum": None, "noise": None},
-                      "most": "humNoise", "humLines": [], "humKind": None, "humCoarse": False, "humOther": 50.012, "mains": 60.0}
+                      "most": "humNoise", "humLines": [], "humKind": None, "humCoarse": False, "humOther": 50.6, "mains": 60.0}
     ans = run(tmp, c, ctl, "QA.S.results.noise = " + json.dumps(noise) + "; QA.S.results.thd = " + json.dumps(thd)
               + "; return { noise: QA.tiles('noise'), thd: QA.tiles('thd') };")
     t = ans["noise"].replace("−", "-")
