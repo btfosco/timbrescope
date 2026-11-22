@@ -663,3 +663,50 @@ def test_a_run_is_graded_on_its_own_values_while_another_request_makes_readings(
         sys.setswitchinterval(was)
     assert not wrong, wrong
     assert n[0] > 100
+
+
+def test_a_curve_over_steps_that_all_read_a_dash_is_not_read_in_full_sweeps_10_b17_1():
+    """sweeps-10-b17-1: a THD+N curve from 20 Hz to 28 Hz at 192 kHz with 32768 points holds only the steps set at 20 and
+    25 Hz, both a dash: grade_curve returned None, the curve dropped out of the verdict without a word, and the run read
+    PASS on its own limit. The curve is kept, each channel not graded at those steps, not read in full, and no pass."""
+    from app import client as CL
+    from app import report as RP
+    curve = {"name": "Bass", "points": [[20, -80.0], [28, -80.0]]}
+    r, v = _tvf_run(192000, 32768, curve)
+    assert [st["L"]["thdn"] for st in r["steps"][:2]] == [None, None]
+    cv = v["curve"]
+    assert cv is not None and cv["pass"] is None and cv["ungraded"] == [20.0, 25.0] and v["pass"] is False
+    for ch in cv["channels"].values():
+        assert ch["pass"] is None and ch["points"] == 0 and ch["by"] is None and ch["covered"] is None and ch["ungraded"] == [20.0, 25.0]
+    # with its own limit on and passed: the curve still keeps the run from a pass, and every surface names the steps
+    own = LM.grade("tvf", r, {"tvf": -50.0, "on": True}, {"curves": {"tvf": LM.check_curve("tvf", curve)}})
+    assert own["own"] is True and own["pass"] is False and own["curve"]["pass"] is None
+    g = RP.grade("tvf", own)
+    assert g["grade"] == "fail" and "not graded at 20 Hz, 25 Hz" in RP._grade_line(dict(g, runId="r1", measurement="tvf"))
+    assert CL._verdict_lines(own, [])[-1] == "limit curve Bass: not read in full: not graded at 20 Hz, 25 Hz (no THD+N reading there)"
+
+
+def test_a_curve_with_a_step_inside_its_span_ungraded_is_not_passed_gate_b17_n3():
+    """gate-b17-n3 / sweeps-10-b17-2: a curve from 23 Hz whose 23 Hz step reads a dash passed, 'held' on the CLI and the
+    graph head, though the step set at 23 Hz was never graded. A pass of a curve not graded at every step in its span is
+    no pass: not read in full, naming the step, on every surface (the run list and a recipe's step go by verdict.pass)."""
+    from app import client as CL
+    from app import report as RP
+    r, v = _tvf_run(192000, 32768, {"name": "Spec", "points": [[23, -60.0], [20000, -60.0]]}, pts="Custom", list="23, 28, 100, 1k, 10k, 20k")
+    assert r["steps"][0]["L"]["thdn"] is None and r["steps"][1]["L"]["thdn"] is not None
+    cv = v["curve"]
+    assert cv["whole"] is True and cv["ungraded"] == [23.0] and cv["pass"] is None and v["pass"] is False
+    assert all(ch["pass"] is None and ch["by"] >= 0 for ch in cv["channels"].values())
+    assert CL._verdict_lines(dict(v, limitsOn=True), [])[-1] == "limit curve Spec: not read in full: not graded at 23 Hz (no THD+N reading there)"
+    line = RP._grade_line(dict(RP.grade("tvf", v), runId="r1", measurement="tvf"))
+    # the run reached both ends: no 'covered' span (that is for a run short of an end), the step named instead
+    assert "FAIL: the limit curve, not read in full" in line and "covered" not in line and line.endswith("(limit curve not graded at 23 Hz: no THD+N reading there)")
+    # one channel a dash at a step, the other read there: that channel alone is not read in full, and so the curve
+    res = {"channelsPlayed": "LR", "steps": [{"set": f, "f": f, "L": {"thdn": -70.0}, "R": {"thdn": None if f == 20.0 else -70.0}}
+                                             for f in (20.0, 25.0, 1000.0, 20000.0)]}
+    cv = LM.grade_curve("tvf", res, LM.check_curve("tvf", {"name": "Spec", "points": [[20, -60.0], [20000, -60.0]]}))
+    assert cv["channels"]["L"]["pass"] is True and cv["channels"]["R"]["pass"] is None and cv["pass"] is None
+    # a channel that did not play has no steps of its own to be ungraded
+    res = {"channelsPlayed": "L", "steps": [{"set": f, "f": f, "L": {"thdn": -70.0}} for f in (20.0, 1000.0, 20000.0)]}
+    cv = LM.grade_curve("tvf", res, LM.check_curve("tvf", {"name": "Spec", "points": [[20, -60.0], [20000, -60.0]]}))
+    assert list(cv["channels"]) == ["L"] and cv["pass"] is True and cv["ungraded"] == []

@@ -583,7 +583,9 @@
       const how = !curve ? 'none' : esc(curve.name) + ' · ' + curve.points.length + ' points, ' + esc(QA.hzShort(curve.points[0][0])) + ' to ' + esc(QA.hzShort(curve.points[curve.points.length - 1][0]))
         + (cg ? ' · ' + ['L', 'R'].filter((c) => cg.channels[c]).map((c) => { const ch = cg.channels[c], cov = ch.covered;
           // a run that doesn't reach the curve's ends was held to part of it only: the part it covered, and not read in full
-          return c + (ch.pass === null && cov ? ' covered ' + esc(QA.hzShort(cov.from)) + ' to ' + esc(QA.hzShort(cov.to)) + ' of ' + esc(QA.hzShort(cg.from)) + ' to ' + esc(QA.hzShort(cg.to)) + ',' : '')
+          // a channel with no step graded inside the span (every one a dash) has no room to give: not graded
+          if (ch.by === null || ch.by === undefined) return c + ' not graded';
+          return c + (ch.pass === null && cov && ch.whole === false ? ' covered ' + esc(QA.hzShort(cov.from)) + ' to ' + esc(QA.hzShort(cov.to)) + ' of ' + esc(QA.hzShort(cg.from)) + ' to ' + esc(QA.hzShort(cg.to)) + ',' : '')
             + (ch.by >= 0 ? ' inside by ' + m(ch.by, 2) : ' outside by ' + m(-ch.by, 2)) + ' dB at ' + esc(QA.hzShort(ch.at)); }).join(' · ')
           // a step inside the curve's span with no THD+N figure wasn't graded: said, so a pass isn't read as covering it
           + (cg.ungraded && cg.ungraded.length ? ' · not graded at ' + cg.ungraded.map((h) => esc(QA.hzShort(h))).join(', ') + ': no THD+N reading there' : '') : '');

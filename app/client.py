@@ -927,9 +927,14 @@ def _verdict_lines(v, rows) -> List[str]:
     if cv:
         word = "held" if cv.get("pass") is True else "broken" if cv.get("pass") is False else "not read in full"
         spans = [ch["covered"] for ch in (cv.get("channels") or {}).values() if ch.get("covered")]
-        if cv.get("pass") is None and spans and cv.get("from") is not None:      # the run didn't reach the curve's ends
+        whole = all(ch.get("whole", True) for ch in (cv.get("channels") or {}).values())
+        if cv.get("pass") is None and spans and not whole and cv.get("from") is not None:      # the run didn't reach the curve's ends
             word += (f": covered {_num(max(x['from'] for x in spans))} to {_num(min(x['to'] for x in spans))} Hz"
                      f" of {_num(cv['from'])} to {_num(cv['to'])} Hz")
+        if cv.get("ungraded"):
+            # a step inside the curve's span with no THD+N figure: named, as the window and the report name it
+            from . import words as W
+            word += f"{';' if ':' in word else ':'} not graded at {', '.join(W.hz(h) for h in cv['ungraded'])} (no THD+N reading there)"
         out.append(f"limit curve {cv.get('name') or ''}: {word}".replace("curve :", "curve:"))
     for x in unread:
         why = "no reading of that name in this run" if x.get("reading") not in names else "not read on the channels graded"
