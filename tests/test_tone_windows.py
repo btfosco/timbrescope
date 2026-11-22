@@ -476,6 +476,20 @@ def test_window_reads_the_harmonics_skirts_as_distortion_and_the_fundamental_off
     assert L["thdn"] == pytest.approx(-19.03, abs=0.05)
 
 
+@pytest.mark.parametrize("seed", [3, 4, 5, 6, 7])
+@pytest.mark.parametrize("win", ["Hann", "Blackman-Harris"])
+@pytest.mark.parametrize("fft", [8192, 32768])
+def test_a_typed_fundamental_with_no_tone_there_is_not_moved(fft, win, seed):
+    """Audit tones-05-b16-2: Fundamental Typed at 1000 Hz, read by Window, the only tone at 2503.21 Hz: fundamentalHz
+    read 996.26 Hz (Hann, 8k), the leakage model's offset of the noise at 1000 Hz taken as a tone's. There is no tone
+    to refine: the fundamental stays as typed, as the check says."""
+    raw = _outside_raw(fft, 2503.21, 0.5, harmonics=[(2, -20.0)], seed=seed)
+    s = cfg(thd={"wave": "Off: listen only", "fft": fft, "fund": "Typed", "fundHz": 1000.0, "fit": "Window", "xtalk": "Off", "win": win})
+    r = E.analyse_thd(raw, s)
+    assert any("No tone stands clear" in c["text"] for c in r["checks"])
+    assert r["fundamentalHz"] == pytest.approx(1000.0, abs=1e-6)
+
+
 def test_harmonics_crowded_together_read_no_thd_or_snr_and_say_why():
     """Kaiser 14 at 64.5 Hz in an 8k FFT (11 bins up): every harmonic's lobe, 5 bins either side, leaves too few bins
     between them that hold no line, so no harmonic's floor can be read. Each floor was read from its neighbours'

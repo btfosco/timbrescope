@@ -2768,7 +2768,9 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
     # the phases with it (1001.953 Hz for a 1003.7 Hz tone at 8k). The leakage model refines the offset: the channel that
     # carries the tone is read first and its refined frequency is the one used from there on. The analyzer's own tone
     # (Round to the FFT Off) is where it was played.
-    refine_f0 = bool(window_between and f0 and not (g["fund"] == "Generator" and meta.get("f")))
+    # Only a tone that stood clear is refined: a typed fundamental with none near it (typed_missing), or no signal found,
+    # has nothing to refine, and the model's offset of the noise there moved a typed 1000 Hz to 996.26 Hz.
+    refine_f0 = bool(window_between and f0 and not (g["fund"] == "Generator" and meta.get("f")) and not typed_missing and not no_signal)
     k_f0 = int(round(float(f0 or 0.0) / sps["L"].bin_hz))
     order = sorted("LR", key=lambda c: -float(sps[c].amp[max(k_f0 - 2, 0):k_f0 + 3].max())) if refine_f0 else list("LR")
     for c in order:

@@ -1731,8 +1731,8 @@ How these are worked out:
   SNR is given: no notch is said for a dash; and not with `notch` One octave, a notch chosen, not widened, and not the
   same either side).
   `fundamentalHz` (and the harmonics' `hz`, the spurs, the out-of-band check and the phases) is the model's refined
-  frequency where the tone was found as the strongest peak or typed and read by Window, not the bin's centre (within
-  0.005 bin). Per channel `leakageDbc` says how much was in the band, the harmonics' skirts with the tone's (null when
+  frequency where the tone was found as the strongest peak or typed and read by Window, not the bin's centre (a typed
+  one with no tone standing clear near it stays as typed). Per channel `leakageDbc` says how much was in the band, the harmonics' skirts with the tone's (null when
   none), and a check warns when it comes within 10 dB of the THD+N or the SNR's noise. For a tone between bins, where
   the leakage taken off stands too far over what it leaves for the window's model to be trusted, or the model missed
   the bins it was fitted to (see `leakageOver`), THD+N or SNR (whichever) is null and `leakageOver` true, with a check
