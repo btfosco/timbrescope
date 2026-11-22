@@ -348,7 +348,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
                 ch["harmonics"] = []
                 ch["leakageOver"] = ch["harmonicsUnread"] = False
                 if "spreadHz" in ch:
-                    ch["spreadHz"], ch["spreadCrowded"], ch["spreadOver"] = None, False, False
+                    ch["spreadHz"], ch["spreadCrowded"], ch["spreadOver"], ch["spreadByHarmonics"] = None, False, False, False
         what = {"Burst": "A burst", "AM": "An AM tone", "FM": "An FM tone", "Two tones": "Two tones"}[meta["signal"]]
         r.setdefault("checks", []).append({"level": "ok", "text": f"{what} {'are' if meta['signal'] == 'Two tones' else 'is'} not one steady tone: THD, THD+N, SNR, SINAD, "
                                                                    "the noise and its make-up don't apply, so they are left blank"

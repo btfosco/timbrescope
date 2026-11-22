@@ -2858,6 +2858,7 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                     "spreadHz": num(r.spread_hz, 3),                # the tone wandered within the block over ±this (None: within the lobe)
                     "spreadOver": bool(rn.spread_over),             # leakageOver because a spread tone's skirt stood over the noise past the notch's furthest reach
                     "spreadCrowded": bool(r.spread_crowded),        # harmonicsUnread because that spread's harmonics reach halfway to each other
+                    "spreadByHarmonics": bool(r.spread_harmonics),  # the spread told by the harmonics, the fundamental within its lobe
                     "thdTop": thd_top,                              # THD counts H2 to this (0: none)
                     "thdAboveListed": thd_above,                    # dBc: what THD counted above H20 together (None: none clear, or none counted)
                     "noiseWindow": "Hann" if leaky else g["win"],
@@ -3032,10 +3033,17 @@ def analyse_thd(raw: Raw, s: dict) -> dict:
                 and (chans[c].get("thdn") is not None or chans[c].get("snr") is not None)]
         notch_too = (f" THD+N's notch was widened to ±{max(wide):.3g} Hz with it: anything within it isn't in THD+N or SNR."
                      if wide else "")
-        checks.append({"level": "warn", "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): it spreads over "
-                                                f"±{max(spread):.3g} Hz, wider than {win_name}'s main lobe, so the fundamental and each "
-                                                f"harmonic were summed over that width (h times it for the h-th).{notch_too} A smaller "
-                                                "FFT keeps it within the lobe."})
+        if all(chans[c].get("spreadByHarmonics") for c in "LR" if chans[c].get("spreadHz")):
+            # the fundamental within its lobe, its harmonics, spread h times as far, past theirs (at a small FFT)
+            checks.append({"level": "warn", "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): the "
+                                                    f"fundamental stays within {win_name}'s main lobe, but its harmonics, each spread h times as "
+                                                    "far, reach past theirs, so each was summed past its lobe and its skirt counted as distortion, "
+                                                    f"not noise.{notch_too} A smaller FFT keeps them within their lobes."})
+        else:
+            checks.append({"level": "warn", "about": "tone", "text": f"The tone wanders within the block (wow, drift or modulation): it spreads over "
+                                                    f"±{max(spread):.3g} Hz, wider than {win_name}'s main lobe, so the fundamental and each "
+                                                    f"harmonic were summed over that width (h times it for the h-th).{notch_too} A smaller "
+                                                    "FFT keeps it within the lobe."})
     unread = [c for c in "LR" if chans[c].get("harmonicsUnread") and not chans[c].get("spreadCrowded")]
     spread_unread = [c for c in "LR" if chans[c].get("spreadCrowded")]
     if spread_unread:
