@@ -592,6 +592,27 @@ def test_a_sweep_whose_response_comes_past_the_gate_is_not_read_and_the_stepped_
     assert not st["directions"]["LR"]["unheard"] and st["channels"]["L"]["worst"] is not None
 
 
+@pytest.mark.parametrize("delay", [0.036, 0.038])
+def test_a_sweep_whose_response_comes_in_the_gates_fade_says_the_gate_it_reads_through(delay):
+    """channels-01-b4-1: a device 36 to 38 ms slow was 'not read' with a check calling it past a gate stated to run to
+    40 ms. The gate reads in full to 35 ms and fades out by 40 ms; in the fade a leak shaped unlike the driven response
+    is misread (a capacitive leak read 8.7 dB high at 112 Hz 38 ms late), so nothing is read there, and the words now
+    give the gate as it reads: to 35 ms, then the fade to 40 ms."""
+    fake = FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, crosstalk_db_1k=-70.0, latency=46.3036 + delay * 48000)
+    qa = QA403(fake, relock_s=0)
+    qa.connect()
+    qa.arm(ST.CEILING_DBV, output="balanced")
+    s = ST.validate_patch(ST.defaults(), {"xtalk": {"method": "Sweep", "len": 131072, "level": 0.0}})
+    r = X.analyse(X.acquire(E.Ctx(qa, s)), s)
+    for d, c in (("LR", "L"), ("RL", "R")):
+        D = r["directions"][d]
+        assert all(fq in D["unheard"] for fq in D["f"] if fq >= X.SWEEP_LOW_HZ)          # no misread figure in the fade
+        text = [chk["text"] for chk in r["checks"] if f"OUT {c} reached IN {c}" in chk["text"]]
+        assert len(text) == 1 and "past the sweep's gate (10 ms before to 35 ms after the sweep; the fade to 40 ms" in text[0], text
+        assert "to 40 ms after the sweep)" not in text[0]
+    assert E.verdict("xtalk", r, {"xtalk": -60.0}) is None
+
+
 def test_a_driven_input_heard_at_some_tones_only_says_where():
     """A direction whose driven input held the tone at some tones and not others: the others get no figure and no bound,
     a warning names them, and the rest is read as before."""
