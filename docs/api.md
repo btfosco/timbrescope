@@ -1880,7 +1880,16 @@ draws `gain` and `phase` on one graph),
 `stopped` (a stepped sweep that ended short of its last tone: why, as qa403's sweep says it, "step 2 would put about
 +12.5 dBV on the inputs, above the +9.0 dBV this sweep may reach there, set by the 1 W the 8 Ω load is rated for (2.828 V
 RMS across it)" (the limit named: the load's rating, a divider's limit or the analyzer's inputs' 40 V peak; Crosstalk, CMRR,
-Trend and the level sweep's stops say the same) or "cancelled before step 5 of 31", with a `warn`
+Trend and the level sweep's stops say the same) or "cancelled before step 5 of 31"
+(a first step more than a third of an octave from the probe's frequency is played 20 dB under its level
+first, not kept, to read the gain there, and with `regulate` Off comes up from there by half the room the last block left
+under the limit at most, divided by the output's rise per dB of the generator read between the last two where that is
+over 1, each block read before the next and none kept; where those readings show the step would pass the limit it isn't
+played: "step 1 would put about +9.3 dBV on the inputs, going by the output's rise read under it (2.44 dB a dB of the
+generator), above …" where the rise read was over 1, or, where a block on the way up passed it already (a gain that rose
+more than twice as fast as read before it, an expander, a gate opening, can't be foreseen), "a reading of step 1, played
+under its level to read the gain there, put about +8.8 dBV on the inputs, above …"; a sweep that stops at its first
+step this way returns no result, the error carrying these words), with a `warn`
 check saying so; null otherwise and for the log sweep and noise), `stopReason` (with `stopped`: `cancelled`, `overload`
 or `level`; else null). Where the stop left the reference frequency or the top of the band unread that the points asked
 for would have read, no flatness is given: `flatMin` / `flatMax` are null on both channels, so there is no verdict, the

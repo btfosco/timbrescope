@@ -571,3 +571,45 @@ def test_a_steep_rise_over_a_move_under_0_2_db_sizes_the_next_move():
     assert max(log) <= LIMIT_V
     assert not r["stopped"] and len(r["steps"]) == 2
 
+
+def off_run(fake, out_v):
+    """A frequency sweep set at `out_v` at the output, Hold Off, into 8 ohm rated 0.5 W (2 V RMS): the result (or the
+    MeasureError it ended in) and every toned block's RMS at the device, volts."""
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "loadWatts": 0.5, "ceiling": 6.0},
+                                          "tvf": {"drive": "Output volts", "outV": out_v, "regulate": "Off", "pts": "1",
+                                                  "settle": None, "floor": "Off", "fft": 8192}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    log, inner = [], qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        rec = inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+        if tone_hz is not None:
+            log.append(float(np.sqrt(np.mean((rec.left - rec.left.mean()) ** 2))))
+        return rec
+    qa.record = record
+    try:
+        return E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s), log
+    except E.MeasureError as e:
+        return e, log
+
+
+@pytest.mark.parametrize("out_v,top_db,shut_db", [(1.5, 4.0, 2.5), (1.3, 6.0, 3.0)])
+def test_hold_off_comes_up_on_its_first_step_from_the_sighting_reading_on_the_way(out_v, top_db, shut_db):
+    # b19-holdoff-first-step: bass that opens 2.5 (3) dB more between the block 20 dB under the first step and the step
+    # itself. Hold Off played the step at the plan's level straight after that block, at the gain read there: 2.38 V
+    # (2.59 V) into the 2 V the load is rated for. It now comes up by half the room at most, reading each block, and
+    # doesn't play the step where those readings show it would pass the rating.
+    fake = _LevelGain(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0 + top_db)
+    fake.top_db, fake.shut_db = top_db, shut_db
+    r, log = off_run(fake, out_v)
+    assert max(log) <= LIMIT_V
+    assert isinstance(r, E.MeasureError) and "step 1 would put about" in str(r)
+
+
+def test_hold_off_near_the_rating_still_plays_a_linear_device_s_first_step_at_its_level():
+    r, log = off_run(FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=12.0), 1.9)
+    assert max(log) <= LIMIT_V
+    assert not r["stopped"] and len(r["steps"]) == 11
+    assert all(abs(st["L"]["fundamental"] - 20 * math.log10(1.9)) <= 0.1 for st in r["steps"])
