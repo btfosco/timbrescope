@@ -952,7 +952,8 @@ def test_a_crosstalk_or_cmrr_mark_beside_one_uncounted_tone_says_so_and_not_belo
     worst = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t[t.find("Worst"):t.find("At 1 kHz")]))
     assert "L→R -110 dB" in worst, worst
     assert "&lt; -130 dB below the noise" in one, one                                  # a noise bound, rounded up to whole dB
-    assert "too small to tell" not in one and "a bound, read from the tones either side" in one
+    # the footnote names both kinds its rows show: L→R's mark beside a counted tone, R→L's under the noise (gate-b6-n4)
+    assert "a bound, read from the tones either side" in one and "too small to tell from the noise there" in one, one
     cm = {"channelsPlayed": "L", "channels": {"L": {"worst": {"db": 110.0, "hz": 1259.8, "bound": False}, "floorWorst": 121.0, "counted": 2,
                                                     "at60": None, "at50": None, "at20k": None,
                                                     "at1k": {"hz": 1000, "db": None, "floor": 110.59, "tones": [632.8, 1259.8], "mixed": True},
@@ -3783,3 +3784,43 @@ def test_the_graph_s_legend_row_is_as_tall_with_its_buttons_as_without(app):
     margin = re.search(r"\.graph-tools \.legend \{ margin: (\d+)px 0; \}", css)
     assert margin, "the legend row's legends have no margin making up the buttons' height"
     assert px(".legend", "height") + 2 * float(margin.group(1)) == px(".small-btn", "height")
+
+
+def test_crosstalk_and_cmrr_footnotes_name_the_kind_of_bound_the_rows_show(app):
+    """gate-b6-n4: CMRR's Lowest footnote said '>: a bound, the floor there with the threshold on it' beside a row
+    'a bound: the hum there', and Crosstalk's At 1 kHz and top-end footnotes said '<: too small to tell from the noise
+    there' where the bound came from a hummed tone. Each footnote now names the kinds of bound its rows show, and no
+    bound where they show none."""
+    import html as H
+    c, ctl, tmp = app
+    c.new_project("Hum feet")
+
+    def foot(t, label):
+        f = re.search(r'<div class="tfoot">(.*?)</div>', _tile(t, label), re.S)
+        return re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", " ", f.group(1))).replace("−", "-")) if f else ""
+    d = {"f": [950.0, 1000.0, 10000, 20000], "db": [-120.0, None, -110.0, None], "floor": [-140] * 4, "bound": [-131.0, -100.4, -131.0, -101.0],
+         "driven": [0] * 4, "at10k": None, "at20k": None, "hum": [1000.0, 20000], "mainsOther": [],
+         "at1k": {"hz": 1000, "db": None, "floor": -100.4, "bound": True, "mixed": True, "hum": True},
+         "worst": {"hz": 10000, "db": -110.0, "bound": False}, "counted": 2, "boundMax": -100.4, "floorBest": -140}
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": d}, "level": -10}) + " }; return QA.tiles('xtalk');")
+    one, top = foot(t, "At 1 kHz"), foot(t, "At 20 kHz")
+    assert "hum" in one and "too small to tell" not in one, one
+    assert "hum" in top and "too small to tell" not in top, top
+    assert "a bound: the hum at a tone beside it" in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _tile(t, "At 20 kHz")))
+    q = dict(d, hum=[], at1k={"hz": 1000, "db": None, "floor": -130.6, "bound": True, "mixed": False})
+    t = run(tmp, c, ctl, "QA.S.results.xtalk = { results: " + json.dumps({"directions": {"LR": d, "RL": q}, "level": -10}) + " }; return QA.tiles('xtalk');")
+    one = foot(t, "At 1 kHz")
+    assert "too small to tell from the noise there" in one and "hum" in one, one          # both kinds, each named
+    ch = {"worst": {"db": 62.3, "hz": 1000.0, "bound": True}, "floorWorst": 121.0, "counted": 2,
+          "at50": None, "at60": None, "at1k": None, "at10k": None, "at20k": None}
+    cm = {"channelsPlayed": "L", "graph": {"L": {"hum": [1000.0], "mainsOther": []}, "R": None}, "channels": {"L": ch, "R": None}}
+    t = run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');")
+    low = foot(t, "Lowest")
+    assert "a bound: the hum there" in re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _tile(t, "Lowest"))), t
+    assert "hum" in low and "threshold" not in low and "scatter" not in low, low
+    cm["graph"]["L"]["hum"] = []
+    low = foot(run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');"), "Lowest")
+    assert "the floor there with the threshold on it" in low and "hum" not in low, low
+    cm["channels"]["L"] = dict(ch, worst={"db": 62.3, "hz": 1000.0, "bound": False})
+    low = foot(run(tmp, c, ctl, "QA.S.results.cmrr = { results: " + json.dumps(cm) + " }; return QA.tiles('cmrr');"), "Lowest")
+    assert ">" not in low, low                                                             # a figure: no bound to explain

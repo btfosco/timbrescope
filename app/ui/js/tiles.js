@@ -668,8 +668,20 @@
       const mains = all && all.noise ? all.noise.mains : 60;
       // a tone given as a bound because the input's hum beside it was in its reading (graph hum, mainsOther)
       const hummed = (c, hz) => { const g = (res && res.graph && res.graph[c]) || {}; return (g.hum || []).concat(g.mainsOther || []).some((h) => Math.abs(h - hz) < 0.01); };
+      // the footnote names each kind of bound the Lowest rows show, and none where they show none
+      const lowFoot = () => {
+        const k = [];
+        ['L', 'R'].forEach((c) => {
+          const x = C && C[c];
+          if (!x) return;
+          const w = x.worst, kind = !w ? 'floor' : !w.bound ? '' : w.nearFloor ? 'near' : w.noneClear ? 'clear' : hummed(c, w.hz) ? 'hum' : 'floor';
+          if (kind && k.indexOf(kind) < 0) k.push(kind);
+        });
+        const say = { floor: 'the floor there with the threshold on it', hum: 'the reading where the hum there was in it', near: 'near the floor, the lowest reading less its scatter', clear: 'where no one tone stands clear, the lowest reading less its scatter' };
+        return k.length ? ' · >: a bound: ' + ['floor', 'hum', 'near', 'clear'].filter((x) => k.indexOf(x) >= 0).map((x) => say[x]).join('; or ') : '';
+      };
       return [
-        tile('Lowest', 'cmrr', ['L', 'R'].map((c) => { const x = C && C[c]; return !x ? row(c, DASH, '', C ? 'not playing' : '') : x.worst ? (x.worst.bound ? row(c, '>' + m(outward(x.worst.db, 0, false), 0), 'dB', x.worst.nearFloor ? 'near the floor: ' + (x.worst.counted > 1 ? 'the lowest of ' + x.worst.counted + ' readings, ±2 dB each' : 'one reading, ±2 dB') : x.worst.noneClear ? 'no one tone stands clear: the lowest of ' + x.worst.counted + ' readings, ±' + (ok(x.worst.spread) ? x.worst.spread : 0).toFixed(1) + ' dB each' : 'at ' + QA.hzShort(x.worst.hz) + (hummed(c, x.worst.hz) ? ' · a bound: the hum there' : ' · a bound: nothing came through there')) : row(c, m(x.worst.db, ok(x.worst.dp) ? x.worst.dp : 1), 'dB', 'at ' + QA.hzShort(x.worst.hz))) : row(c, '>' + m(outward(x.floorWorst, 0, false), 0), 'dB', 'the leak is ' + BELOW); }), res ? 'The least the input rejects, anywhere in the sweep · >: a bound, the floor there with the threshold on it, or, where no one tone stands clear, the lowest reading less its scatter' : 'Run to measure'),
+        tile('Lowest', 'cmrr', ['L', 'R'].map((c) => { const x = C && C[c]; return !x ? row(c, DASH, '', C ? 'not playing' : '') : x.worst ? (x.worst.bound ? row(c, '>' + m(outward(x.worst.db, 0, false), 0), 'dB', x.worst.nearFloor ? 'near the floor: ' + (x.worst.counted > 1 ? 'the lowest of ' + x.worst.counted + ' readings, ±2 dB each' : 'one reading, ±2 dB') : x.worst.noneClear ? 'no one tone stands clear: the lowest of ' + x.worst.counted + ' readings, ±' + (ok(x.worst.spread) ? x.worst.spread : 0).toFixed(1) + ' dB each' : 'at ' + QA.hzShort(x.worst.hz) + (hummed(c, x.worst.hz) ? ' · a bound: the hum there' : ' · a bound: nothing came through there')) : row(c, m(x.worst.db, ok(x.worst.dp) ? x.worst.dp : 1), 'dB', 'at ' + QA.hzShort(x.worst.hz))) : row(c, '>' + m(outward(x.floorWorst, 0, false), 0), 'dB', 'the leak is ' + BELOW); }), res ? 'The least the input rejects, anywhere in the sweep' + lowFoot() : 'Run to measure'),
         tile('At ' + mains + ' Hz', 'cmrr', rowsAt(mains === 50 ? 'at50' : 'at60'), 'The mains frequency: what hum on the cable meets'),
         tile('At 1 kHz', 'cmrr', rowsAt('at1k')),
         tile('At 10 kHz', 'cmrr', rowsAt('at10k'), res ? 'Electronically balanced inputs fall 6 dB an octave up here' : ''),
@@ -746,7 +758,7 @@
       const rowsAt = (key) => [['L→R', 'LR'], ['R→L', 'RL']].map(([lbl, d]) => { const p = D ? val(key === 'top' ? topAt(d) : D[d][key]) : [DASH, '', '']; return row(lbl, p[0], p[1], p[2]); });
       // the top end as measured: 20 kHz where the sweep reaches it (the app reads there), else its last tone (an ISO
       // 2/3-octave series ends at 16 kHz); before a run, the end it will play
-      const topAt = (d) => {
+      const topEnd = (d) => {
         const X = D[d], n = (X.f || []).length;
         if (res.ends && X.atHi) return X.atHi;                 // the app's own reading at the series' top tone
         if (X.at20k || !n) return X.at20k;
@@ -754,11 +766,22 @@
         if ((X.unheard || []).indexOf(X.f[i]) >= 0) return null;   // its driven input held no tone: not read
         return ok(X.db[i]) ? { hz: X.f[i], db: X.db[i], dp: (X.dp || [])[i] } : { hz: X.f[i], db: null, floor: ok((X.bound || [])[i]) ? X.bound[i] : (X.floor || [])[i], bound: true };
       };
+      // a top tone given as a bound because the listening input's hum was in its reading (the graph's lists) says so
+      const topAt = (d) => {
+        const x = topEnd(d), X = D[d];
+        return x && (x.db === null || x.db === undefined) && !x.hum && (X.hum || []).concat(X.mainsOther || []).some((h) => Math.abs(h - x.hz) < 0.01) ? Object.assign({}, x, { hum: true }) : x;
+      };
       const planTop = () => { const p = S.method === 'Sweep' ? [S.stop] : QA.stepPoints({ start: S.start, stop: S.stop, pts: S.pts, spacing: 'Log' }, 'tvf'); const t = p[p.length - 1]; return t && t < 20000 / 1.05 ? t : 20000; };
       const topHz = D ? (res.ends && res.ends.hi ? res.ends.hi : ['LR', 'RL'].some((d) => D[d].at20k) ? 20000 : Math.max.apply(null, ['LR', 'RL'].map((d) => (D[d].f || []).slice(-1)[0] || 0)) || 20000) : planTop();
       // a tile with a "<" in it says what that is: the leak couldn't be told from the listening channel's own noise, which is at that level
       // (a mark between a counted tone and an uncounted one is a bound for that reason, not because the leak there is under the noise)
-      const under = (key) => { const b = D ? ['LR', 'RL'].map((d) => D[d][key]).filter((x) => x && (x.db === null || x.db === undefined)) : []; return !b.length ? '' : b.some((x) => x.mixed) ? '<: a bound, read from the tones either side; it is no more than this' : '<: too small to tell from the noise there; it is no more than this'; };
+      // (and a bound because the input's hum beside the mark was in a tone's reading says that, as its row does)
+      const lessFoot = (xs) => {
+        const b = xs.filter((x) => x && (x.db === null || x.db === undefined)), k = b.map((x) => (x.hum ? 'hum' : x.mixed ? 'mixed' : 'noise'));
+        const say = { noise: 'too small to tell from the noise there', mixed: 'a bound, read from the tones either side', hum: 'a bound: the hum at a tone beside it was in its reading' };
+        return !b.length ? '' : '<: ' + ['noise', 'mixed', 'hum'].filter((x) => k.indexOf(x) >= 0).map((x) => say[x]).join('; or ') + '; it is no more than this';
+      };
+      const under = (key) => lessFoot(D ? ['LR', 'RL'].map((d) => D[d][key]) : []);
       const worstRows = [['L→R', 'LR', 'L'], ['R→L', 'RL', 'R']].map(([lbl, d, c]) => {
         const w = D && D[d].worst;
         // a direction not graded (its driven input held no tone, or the sweep's response came past its gate): a dash
@@ -771,7 +794,7 @@
         tile('Worst', 'xtalk', worstRows, res ? 'The most of one channel in the other' : 'Run to measure', { verdict: v }),
         tile('At 1 kHz', 'xtalk', rowsAt('at1k'), under('at1k')),
         tile('At 10 kHz', 'xtalk', rowsAt('at10k'), under('at10k')),
-        tile('At ' + QA.hzShort(topHz), 'xtalk', rowsAt('top'), res ? 'Capacitance between the channels makes it rise 6 dB an octave' + (D && ['LR', 'RL'].some((d) => { const x = topAt(d); return x && (x.db === null || x.db === undefined); }) ? ' · <: too small to tell from the noise there; it is no more than this' : '') : ''),
+        tile('At ' + QA.hzShort(topHz), 'xtalk', rowsAt('top'), res ? 'Capacitance between the channels makes it rise 6 dB an octave' + (D && lessFoot(['LR', 'RL'].map(topAt)) ? ' · ' + lessFoot(['LR', 'RL'].map(topAt)) : '') : ''),
         retakeTile(res, 'Hz'),
       ];
     },
