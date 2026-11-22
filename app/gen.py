@@ -238,10 +238,14 @@ def as_thd(s: dict) -> dict:
 
 # the signals of several lines or a changing envelope: not one steady tone, so no reading against one (analyse)
 NOT_ONE_TONE = ("Two tones", "AM", "FM", "Burst")
-# analyse_thd's checks that hold only of one steady tone, taken out for the rest: a noise's strongest bin and a burst's
-# or an FM's spread are the signal itself, not a tone lost in noise or one that wanders, and no FFT size reads a THD
-# that isn't given
-ONE_TONE_CHECKS = ("No tone stands clear of the noise in the band", "The tone wanders within the block", "The tone spreads so far")
+
+
+def one_tone_only(k: dict) -> bool:
+    """Whether a check of analyse_thd's holds only of one steady tone read (it marks them "about": "tone"): its harmonics,
+    its leakage through the window, the notch widened for it, its spread, or no tone found. A signal with no one tone
+    leaves them out: a noise's strongest bin and a burst's or an FM's spread are the signal itself, not a tone lost in
+    noise, leaking or wandering, and the readings they speak of are blank there."""
+    return k.get("about") == "tone"
 
 
 def analyse(raw: E.Raw, s: dict) -> dict:
@@ -285,7 +289,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # the generator played it and it came back: a signal was found, it has no tone. Read by the peak, analyse_thd
         # calls that 'no signal found' (its words for listening and hearing nothing); they don't belong here
         r["noSignal"] = False
-        r["checks"] = [k for k in r.get("checks", []) if not k["text"].startswith(ONE_TONE_CHECKS)]
+        r["checks"] = [k for k in r.get("checks", []) if not one_tone_only(k)]
         for c in "LR":
             ch = r["channels"].get(c)
             if ch:
@@ -323,7 +327,7 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         r["notOneTone"] = True
         # it was played and came back: the strongest peak standing low over a burst's spread spectrum is no 'no signal'
         r["noSignal"] = False
-        r["checks"] = [k for k in r.get("checks", []) if not k["text"].startswith(ONE_TONE_CHECKS)]
+        r["checks"] = [k for k in r.get("checks", []) if not one_tone_only(k)]
         median_cycle = meta["signal"] in ("Burst", "AM")
         for c in "LR":
             ch = r["channels"].get(c)

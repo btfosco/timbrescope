@@ -431,6 +431,29 @@ def test_an_open_inputs_hum_isnt_counted_as_noise_that_came_back():
     assert x / p < 0.001
 
 
+def test_a_signal_with_no_one_tone_carries_no_check_about_the_tones_reading():
+    """api-f09 (b19-gen-toneless-leak-check): white noise into IN L, IN R open with 1 mV of mains hum, 8k FFT: beside
+    'No tone in this signal: THD, THD+N and SNR don't apply' the result said 'The tone's leakage through Hann stands too
+    far over ... so the right input's THD, THD+N and SNR read nothing' and 'Through Hann the tone leaks ten times over the
+    noise out to ±19.8 Hz ... so THD+N's notch was widened', of a hum line read as the tone. Two tones, AM and a burst
+    kept the one about the notch. The checks that hold only of one steady tone read are left out by what they are about."""
+    tone_words = ("The tone", "Through Hann the tone", "No tone stands clear", "THD reads above THD+N")
+    for sig in ("White noise", "Pink noise", "Two tones", "AM", "Burst"):
+        for hz in (60.0, 50.0):
+            qa = QA403(FakeAnalyzer(wiring=_OpenWithHum({"IN L": "OUT L±"}), hum=[(hz, 1e-3)]), relock_s=0)
+            qa.connect()
+            qa.arm(ST.CEILING_DBV, output="balanced")
+            raw, r, s = play(qa, signal=sig, level=-20.0, fft=8192)
+            assert r.get("toneless") or r.get("notOneTone"), sig
+            said = [k["text"] for k in r["checks"]]
+            assert not [t for t in said if t.startswith(tone_words) or "notch was widened" in t or "leakage" in t], (sig, hz, said)
+            assert not any(G.one_tone_only(k) for k in r["checks"]), (sig, hz, said)
+            # read as one tone, as the THD page would, the same blocks carry those checks, each marked as about the tone
+            thd = E.analyse_thd(E.Raw("thd", raw.fs, raw.arrays, raw.meta), G.as_thd(s))["checks"]
+            of_tone = [k for k in thd if k["text"].startswith(tone_words) or "notch was widened" in k["text"] or "leakage" in k["text"]]
+            assert of_tone and all(G.one_tone_only(k) for k in of_tone), (sig, hz, [k["text"] for k in thd])
+
+
 def test_a_noise_lists_none_of_its_bins_as_other_peaks():
     """b18-gen-noise-tiles: white noise stopped at 20 kHz listed the bins at 19.97 kHz as a spur, 94 dB over the floor
     above the band. The noise played is the signal: its bins are no other peaks, and none is listed."""
@@ -450,7 +473,8 @@ def test_a_burst_or_a_wide_fm_isnt_said_to_wander_or_to_want_a_smaller_fft():
               {"signal": "FM", "modHz": 10.0, "deviation": 1000.0, "fft": 32768}):
         raw, r, s = play(qa, **g)
         assert r["notOneTone"] is True, g
-        assert not any(k["text"].startswith(G.ONE_TONE_CHECKS) or "smaller FFT" in k["text"] for k in r["checks"]), (g, [k["text"] for k in r["checks"]])
+        assert not any(k["text"].startswith(("No tone stands clear of the noise in the band", "The tone wanders within the block", "The tone spreads so far"))
+                       or "smaller FFT" in k["text"] for k in r["checks"]), (g, [k["text"] for k in r["checks"]])
         for c in "LR":
             ch = r["channels"][c]
             assert ch.get("spreadHz") is None and not ch.get("spreadCrowded") and not ch.get("spreadOver"), (g, c)
