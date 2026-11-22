@@ -271,8 +271,9 @@
     if ((run.flags || []).length) {
       // its first clause (a decimal point is not its end); only a leading word lower-cased: Ω, Hz, THD+N keep their case. A
       // check that leads with its channel ('IN L: at 8000 Hz the gain had fallen ...') keeps the channel and the clause after
-      // it: cut at the tag, the line read 'suspect: IN L'
-      const t = run.flags[0].text, tag = /^IN [LR]: /.exec(t);
+      // it: cut at the tag, the line read 'suspect: IN L'. The tag may name both inputs ('IN L and IN R: ') or the
+      // ratio of the two ('L over R: ')
+      const t = run.flags[0].text, tag = /^(?:IN [LR](?: and IN [LR])*|L over R): /.exec(t);
       const clause = (x) => QA.lowerFirst(x.replace(/(: |\. |\.$).*$/, ''));
       parts.push('suspect: ' + (tag ? tag[0].slice(0, -2) + ', ' + clause(t.slice(tag[0].length)) : clause(t)));
     }

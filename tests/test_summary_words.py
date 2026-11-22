@@ -190,3 +190,24 @@ def test_a_warning_leads_with_what_is_wrong_not_a_topic_label():
             if m.group(1) != "Stopped early":
                 found.append(f"{p.name}: {m.group(1)}")
     assert not found, found
+
+
+def test_a_check_led_by_a_tag_built_at_run_time_keeps_its_fault_on_the_run_line():
+    """window-03-b17-1: the static test above can't see a leading tag built at run time ('IN L and IN R: the device's
+    delay ...', 'L over R: the phase turns ...'), and the run line's tag rule only knew 'IN L: ' and 'IN R: ', so a late
+    device's run read 'suspect: IN L and IN R'. Every such tag is one of the channel tags below, and the run line's rule
+    keeps each of them with the clause after it."""
+    root = Path(__file__).resolve().parents[1]
+    tags = {"' and '.join('IN ' + c for c in cs)": ["IN L", "IN R", "IN L and IN R"],
+            "'L over R' if rel_ref else 'IN ' + c": ["L over R", "IN L", "IN R"]}
+    lead = re.compile(r'"level": "(?:warn|bad)",\s*"text": f"\{([^}]*)\}: ')
+    seen = []
+    for p in sorted((root / "app").glob("*.py")):
+        for m in lead.finditer(p.read_text(encoding="utf-8")):
+            assert m.group(1) in tags, f"{p.name}: a check led by a run-time tag the run line doesn't know: {m.group(1)}"
+            seen.append(m.group(1))
+    assert set(seen) == set(tags), seen
+    rule = re.search(r"tag = /(.*?)/\.exec\(t\)", (root / "app" / "ui" / "js" / "pages.js").read_text(encoding="utf-8")).group(1)
+    for said in [s for v in tags.values() for s in v]:
+        m = re.match(rule, said + ": the fault")
+        assert m and m.group(0) == said + ": ", (rule, said)

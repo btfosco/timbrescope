@@ -3423,6 +3423,16 @@ def test_a_level_sweep_across_ranges_is_suspect_for_the_range_change_and_its_noi
     assert "over chance" not in tile and tile.count("not judged: the input range changed (" + rs + " dBV)") == 2, tile
 
 
+def test_the_noise_modulation_help_says_the_tile_gives_no_figure_when_the_range_changed():
+    """window-03-b17-2: the help said the tile and the readings give how far the bands moved when the input range
+    changed; the tile gives a dash with 'not judged: the input range changed (...)' (the test above), and only the
+    readings and the graph give the spread."""
+    help_ = json.loads((Path(__file__).resolve().parents[1] / "app" / "ui" / "help.json").read_text(encoding="utf-8"))
+    p = help_["topics"]["noise_mod"]["paras"][1]
+    assert "the tile and the readings then give" not in p
+    assert "the tile then gives no figure" in p and "the readings and the graph give how far the bands moved" in p
+
+
 @pytest.mark.parametrize("text, said", [
     ("16000 Hz was left out: the second harmonic lies beyond the reach of THD+N (24000 Hz), so distortion there can't be seen.",
      "suspect: 16000 Hz was left out ·"),
@@ -3430,6 +3440,11 @@ def test_a_level_sweep_across_ranges_is_suspect_for_the_range_change_and_its_noi
      "suspect: IN L, at 8000 Hz the gain had fallen 3 dB under its largest value ·"),
     ("IN R: the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis: a shunt.",
      "suspect: IN R, the output impedance reads over 10 kΩ at the top of the band and no input or cable capacitance is typed under Analysis ·"),
+    # window-03-b17-1: tags built at run time, naming both inputs or their ratio
+    ("IN L and IN R: the device's delay, 100 ms, with the analyzer's own, is longer than the silence after the sweep (42.7 ms at 48 kHz): the top of its response arrived after the recording stopped.",
+     "suspect: IN L and IN R, the device's delay, 100 ms, with the analyzer's own, is longer than the silence after the sweep (42.7 ms at 48 kHz) ·"),
+    ("L over R: the phase turns more than a third of a cycle between two neighbouring points: the delay can't be read.",
+     "suspect: L over R, the phase turns more than a third of a cycle between two neighbouring points ·"),
 ])
 def test_the_run_line_names_a_suspect_run_s_fault_not_its_channel_tag(app, text, said):
     """window2-3: the run line cut a check at its first ': ', so a check that led with 'IN L: ' or 'Left out: ' read
