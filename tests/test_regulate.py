@@ -908,3 +908,65 @@ def test_careful_comes_up_on_an_inverse_riaa_sweep_s_curve_1_db_at_a_time():
     first = next(i for i, (f, _) in enumerate(log) if abs(f - 1000) > 5)      # the sweep's own blocks, the probe's past
     assert max(_moves_up(log, first)) <= 1.0 + 1e-6
     assert max(_moves_up(log, 2)) <= 1.0 + 1e-6                                # and the level found at 1 kHz first
+
+
+class _Limiter(FakeAnalyzer):
+    """A clean limiter: above `thr` dBV a leg at the generator its gain falls dB for dB, so its output holds."""
+    thr = -20.0
+
+    def _process(self, out, delay, started, frames_before, rng):
+        got = self._played(out)
+        if got is not None and got[2] > self.thr:
+            g = 10 ** (-(got[2] - self.thr) / 20)
+            l, r = P.deinterleave_out(out)
+            out = P.interleave_out(l * g, r * g)
+        return super()._process(out, delay, started, frames_before, rng)
+
+
+def _beyond_run(fake, approach, ceiling):
+    """A frequency sweep asked for 10 V at the output of a 26 dB device that doesn't give it, no load rating: the result
+    (or the MeasureError it ended in) and the generator level of every block at 1 kHz."""
+    qa = QA403(fake, relock_s=0, settle_s=0.0)
+    qa.connect()
+    s = ST.validate_patch(ST.defaults(), {"session": {"dut": "device", "device": "Amp", "load": 8.0, "ceiling": ceiling},
+                                          "tvf": {"drive": "Output volts", "outV": 10.0, "regulate": "Off", "approach": approach,
+                                                  "pts": "1", "settle": None, "floor": "Off", "fft": 8192}})
+    qa.arm(E.arm_dbv("tvf", s), output="balanced")
+    played, inner = [], qa.record
+
+    def record(n, tone_hz=None, tone_dbv=None, **kw):
+        if tone_hz is not None and abs(tone_hz - 1000) < 5:
+            played.append(float(tone_dbv))
+        return inner(n, tone_hz=tone_hz, tone_dbv=tone_dbv, **kw)
+    qa.record = record
+    try:
+        return E.analyse_tvf(E.acquire_tvf(E.Ctx(qa, s)), s), played
+    except E.MeasureError as e:
+        return e, played
+
+
+@pytest.mark.parametrize("ceiling", [0.0, 12.0])
+def test_careful_drives_a_clipping_amplifier_no_further_than_normal_does(ceiling):
+    # gate (batch 22): asked for 10 V of an amplifier clipping at 8 V peak, Careful's way up to the level set had no stop
+    # for clipping: 1 dB at a time to the project's ceiling (+12 dBV in, 15 dB past where Normal stops), ending "reaching
+    # it takes +13.00 dBV at the device, above the +12.0 dBV ceiling", as if a higher ceiling would do it.
+    amp = lambda: FakeAnalyzer(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=26.0, dut_clip_v=8.0, dut_knee=0.9, seed=2)  # noqa: E731
+    n, normal = _beyond_run(amp(), "Normal", ceiling)
+    c, careful = _beyond_run(amp(), "Careful", ceiling)
+    assert isinstance(n, E.MeasureError) and "it is clipping" in str(n)
+    assert isinstance(c, E.MeasureError) and "it is clipping" in str(c) and "ceiling" not in str(c), str(c)
+    assert max(careful) <= max(normal) + 1e-6, (max(careful), max(normal))
+
+
+@pytest.mark.parametrize("ceiling", [0.0, 12.0])
+def test_careful_drives_a_limiter_no_further_than_normal_does(ceiling):
+    # the same on a limiter holding 4 V, clean: Careful went on to the ceiling and refused there, where Normal stops 3 dB
+    # over the level the probe's gain gives and runs with the shortfall flagged
+    lim = lambda: _Limiter(wiring={"IN L": "OUT L±", "IN R": "OUT R±"}, dut_gain_db=26.0, seed=2)                     # noqa: E731
+    n, normal = _beyond_run(lim(), "Normal", ceiling)
+    c, careful = _beyond_run(lim(), "Careful", ceiling)
+    assert not isinstance(n, E.MeasureError) and not isinstance(c, E.MeasureError), (str(n), str(c))
+    assert max(careful) <= max(normal) + 1e-6, (max(careful), max(normal))
+    assert c["drive"]["shortDb"] > 0.25 and not c["drive"].get("trimHeld")
+    assert abs(c["drive"]["shortDb"] - n["drive"]["shortDb"]) < 0.05
+    assert any(k["code"] == "short" and "a limiter" in k["text"] for k in E.run_flags("tvf", c))

@@ -2004,7 +2004,7 @@ sighting, the step never played straight after that block (and not played, `stop
 on it 1 dB at a time at most, the last reading, 3.0 dB under its level, put …, when the moves ran out", where the moves
 run out more than 1 dB under it). The level set at 1 kHz before the sweep comes up the same way from the probe's
 reading (its trim's first reading no longer at the level the probe's gain gives, one move from it; up to 100 moves, and
-the trim's corrections up held to the same bound; `drive.trimMoves` counts those readings, and `drive.trimHeld` is true
+the trim's corrections up held to the same bound, and neither going past what the trim without it can reach (the level the probe's gain gives plus 3 dB) nor on into an output read clipping (THD+N over 10 %): a device that can't give the level is refused or flagged as under `Normal`, at no higher a drive; `drive.trimMoves` counts those readings, and `drive.trimHeld` is true
 where the trim was held short under the limit, which the shortfall's check names where it is over 0.25 dB). A later step is sighted as a
 first step is, held or not, where no gain has been read within a third of an octave of it (0.36 octave, so ISO 266's
 rounded third-octave centres count as near) and the gains read so far leave it less than 20 dB under the limit: its
@@ -2016,7 +2016,7 @@ up the same way. It costs readings: about 20 more for a first step 20 dB over it
 probe to the level set (40 to 80, as a rule), and about 20 more for each later step sighted (a sweep of one point an
 octave near the limit has most of its steps so). A gain that jumps within one move by more than the room left after it
 (a gate opening 10 dB at once with 6 dB to the limit) can still pass the limit; so can a later step's gain more than 20
-dB over any read before it, or, at a step within a third of an octave of a gain read, higher than that by more than the
+dB over any read before it, or, at a step within 0.36 octave of a gain read, higher than that by more than the
 room left (a sharp peak in the response); such a reading ends the sweep after its step, as with `Normal`. `Careful`
 doesn't reach the probe's own readings at 1 kHz, which climb 20 dB at a time from 80 dB under the level set while they
 can't hear the device, and stop 40 dB under it as a rule. `steps`, one per tone, each `{set, f, dbv, inputRange, outputRange, tries, settled, spread, overloaded, target, fft,

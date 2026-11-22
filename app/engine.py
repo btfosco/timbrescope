@@ -2166,26 +2166,34 @@ def trim_lo(f: float) -> float:
     return min(20.0, 1.5 * float(f))
 
 
-def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: dict) -> Tuple[float, dict]:
+def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: dict, gen: float) -> Tuple[float, dict]:
     """The careful way to the level set (a frequency sweep's Careful): up from the probe's level, careful["fromDbv"], whose
     output read careful["outDbv"], in moves of SW.REGULATE_CAREFUL_DB at most toward the target, less near
     careful["limitDbv"] (half the room left under it, divided by the output's rise per dB of the generator read over the
     move before), each read before the next, never past the ceiling. A gain that rises with the level (an expander, a gate
     opening) reads low at the probe, and the trim's first reading at the level that gain led to put 3.79 V into a 2 V
-    rating. Returns (the level the trim reads first: the last move, played by the trim itself, where it reaches the
+    rating. It goes no further than the trim without it can: not past `gen` (the level the probe's gain gives) plus the
+    trim's own corrections up, TRIM_UP_DB × (TRIM_TRIES − 1), and not on once a reading's THD+N passes TRIM_CLIP_THDN_DB
+    (the probe ends under PROBE_NOISY_DB, and noise only falls from there as the level rises, so that is the output
+    clipping). An amplifier clipping under the level asked, and a limiter holding its output there, were driven 1 dB at
+    a time to the project's ceiling before, 15 dB past where the trim without it stops. Returns (the level the trim reads first: the last move, played by the trim itself, where it reaches the
     target; else the level of the last block read), and how the climb went: {"moves": readings taken, "rise": the output's
-    rise per dB read last, "outDbv" and "lvl": the output last read and the level it was read at}."""
+    rise per dB read last, "outDbv" and "lvl": the output last read and the level it was read at, "top": the level
+    nothing of the trim's goes past, "clipping": a reading passed TRIM_CLIP_THDN_DB}."""
     lv, out, rise, moves = float(careful["fromDbv"]), float(careful["outDbv"]), 1.0, 0
-    lim, top = float(careful["limitDbv"]) - SW.REGULATE_LIMIT_MARGIN_DB, drive_ceiling(d)
+    lim = float(careful["limitDbv"]) - SW.REGULATE_LIMIT_MARGIN_DB
+    top = max(lv, min(drive_ceiling(d), float(gen) + TRIM_UP_DB * (TRIM_TRIES - 1)))
+    clipping = False
     n = tone_n(TRIM_FFT, f, ctx.qa.sample_rate)
     while True:
         err = d["targetDbv"] - out
         step = min(err, SW.REGULATE_CAREFUL_DB, (lim - out) / (2 * rise), top - lv)
+        how = {"moves": moves, "rise": rise, "outDbv": out, "lvl": lv, "top": top, "clipping": clipping}
         if (not math.isfinite(err) or err <= TRIM_TOL_DB or step < SW.REGULATE_LIMIT_MARGIN_DB / 2
-                or moves >= TRIM_CAREFUL_MOVES):
-            return lv, {"moves": moves, "rise": rise, "outDbv": out, "lvl": lv}
+                or moves >= TRIM_CAREFUL_MOVES or clipping):
+            return lv, how
         if step >= err - 1e-9:
-            return round(lv + step, 4), {"moves": moves, "rise": rise, "outDbv": out, "lvl": lv}
+            return round(lv + step, 4), how
         nxt = round(lv + step, 4)
         ctx.progress(1, 2, f"Coming up to the level: {nxt:+.2f} dBV at the device for {d['text']}")
         rec = _record_tone(ctx, n, f, nxt, chans, exact)
@@ -2194,8 +2202,10 @@ def _trim_climb(ctx: Ctx, d: dict, f: float, chans: str, exact: bool, careful: d
             raise MeasureError(f"At {nxt:+.2f} dBV in, coming up to {d['text']} {SW.REGULATE_CAREFUL_DB:g} dB at a time, the output "
                                f"overloaded the {ctx.qa.input_range:+d} dBV range: more than 3 dB above it, so the device's "
                                "gain rises with level. Stopped there.")
-        now = max(M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz,
-                                 lo=trim_lo(rec.tone_hz)).fundamental_dbv for c in chans)
+        tones = [M.analyse_tone(rec.left if c == "L" else rec.right, ctx.qa.sample_rate, rec.tone_hz, lo=trim_lo(rec.tone_hz))
+                 for c in chans]
+        now = max(t.fundamental_dbv for t in tones)
+        clipping = any(t.thdn_db is not None and math.isfinite(t.thdn_db) and t.thdn_db > TRIM_CLIP_THDN_DB for t in tones)
         if math.isfinite(now) and nxt - lv >= SW.REGULATE_RATE_MIN_DB:
             rise = max(1.0, (now - out) / (nxt - lv))
         lv, out, moves = nxt, (now if math.isfinite(now) else out), moves + 1
@@ -2211,11 +2221,12 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
     asked for 40 W ran at 33.5 W and 13.5 % THD+N before, under a report saying 40 W.
     careful ({fromDbv, outDbv, limitDbv}: the probe's level, its output, and the level limit): the trim comes up from the
     probe's level as _trim_climb says rather than reading at `gen` first, and its corrections up are held to the same
-    bound (d's trimMoves: the climb's readings)."""
+    bound and to the climb's top; none is made up into an output already clipping (d's trimMoves: the climb's
+    readings)."""
     _set_range(ctx, auto_range(ctx.qa, d["targetDbv"]))
     total, out, thdn, err = 0.0, None, None, 0.0
     if careful is not None:
-        start, climb = _trim_climb(ctx, d, f, chans, exact, careful)
+        start, climb = _trim_climb(ctx, d, f, chans, exact, careful, gen)
         total, gen = round(start - gen, 4), start
         d["trimMoves"] = climb["moves"]
     for k in range(TRIM_TRIES):
@@ -2248,6 +2259,14 @@ def trim_level(ctx: Ctx, d: dict, gen: float, f: float, chans: str, exact: bool 
             if step < SW.REGULATE_LIMIT_MARGIN_DB / 2:
                 d["trimHeld"] = True
                 break
+            # and none past what the trim without it can reach, nor further into an output that is clipping: the
+            # refusal or the shortfall below says which
+            if thdn is not None and thdn > TRIM_CLIP_THDN_DB:
+                break
+            if drive_ceiling(d) > climb["top"] + 1e-9:
+                step = min(step, climb["top"] - gen)
+                if step < SW.REGULATE_LIMIT_MARGIN_DB / 2:
+                    break
         held = at_ceiling(gen + step, drive_ceiling(d))
         if held is None:
             raise MeasureError(f"{d['text']} reads {out:+.2f} dBV at {gen:+.2f} dBV in: reaching it takes {gen + step:+.2f} dBV "
