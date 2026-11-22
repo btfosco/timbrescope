@@ -1389,7 +1389,7 @@
     "Each reading gives its level in dBV, against the tone (dBc), and how far above the local floor it stands. Odd multiples of the mains (×1, ×3, ×5) usually come from magnetic fields (transformers); even ones (×2, ×4) from rectification and ripple.",
     "“Well clear” means 10 dB, or about 14 dB in a single spectrum: across thousands of bins, noise alone throws up the odd peak well over 10 dB above its average, and those aren’t listed. Averaging calms the noise, so with a few averages a peak 10 dB up counts. To find a faint hum line, average more.",
     "Click a heading to sort the table: by frequency, or by either channel’s level.",
-    "A peak counts as a spur where noise alone would make one that high less than once in 2000 spectra, so once in 1000 measurements with both channels read, the floor estimate’s own scatter counted in (the median of 64 bins moves by about 0.7 dB from one spectrum to the next, less with averages); on synthetic noise it listed one in 9 single spectra of 30000 and none in 10000 averaged four at a time, where the 10 dB rule takes over."
+    "A peak counts as a spur where noise alone would make one that high less than once in 2000 spectra, so once in 1000 measurements with both channels read, the floor estimate’s own scatter counted in (the median of 64 bins moves by about 0.7 dB from one spectrum to the next, less with averages); on synthetic noise it listed a spur in 9 of 30000 single spectra (0.03 %) and in none of 10000 averaged four at a time, where the 10 dB rule takes over."
    ]
   },
   "fr_loop": {
