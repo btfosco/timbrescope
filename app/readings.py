@@ -722,13 +722,20 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
         rows.append(["Listened for", _fmt((ch.get("L") or ch.get("R") or {}).get("seconds"), 1, "s"), ""])
         rows.append(["  on the input range", f"+{r.get('inputRange')} dBV" if r.get("inputRange") else "0 dBV", ""])
     elif m == "cmrr":
+        def hummed(c, hz):
+            # a tone given as a bound because the input's hum was in its reading (the graph's hum and mainsOther lists,
+            # as the window looks at them): a run stored before the marks carried 'hum' is read the same way
+            gc = (r.get("graph") or {}).get(c) or {}
+            return hz is not None and any(abs(float(h) - float(hz)) < 0.01 for h in (gc.get("hum") or []) + (gc.get("mainsOther") or []))
+
         def cm(c, key):
             x = (ch.get(c) or {}).get(key)
             if not x:
                 return "—"
             if x.get("db") is not None:
                 return _fmt(x.get("db"), x.get("dp", 1), "dB")
-            if x.get("hum"):                    # a tone beside the mark read the input's hum, so is a bound
+            if x.get("hum") or any(hummed(c, t) for t in x.get("tones") or []):
+                # a tone beside the mark read the input's hum, so is a bound
                 return "more than " + _fmt(_outward(x.get("floor"), 0, False), 0, "dB") + " (a bound: the hum at a tone beside it)"
             if x.get("mixed"):
                 return "more than " + _fmt(_outward(x.get("floor"), 0, False), 0, "dB") + " " + MIXED
@@ -863,7 +870,12 @@ def _rows(m: str, r: dict, g: Optional[dict] = None) -> "_Rows":
                 return "< " + _fmt(_outward(v["db"], 0, True), 0, "dB") + " (a bound: nothing counted stands over it)"
             if v.get("db") is not None:
                 return _fmt(v["db"], v.get("dp", 1), "dB")
-            if v.get("hum"):                    # a tone beside the mark read the input's hum, so is a bound
+            # a top tone the input's hum was in, in a run stored before the marks carried 'hum': the direction's hum and
+            # mainsOther lists say so, as the window's top tile reads them
+            Dd = D.get(d) or {}
+            if v.get("hum") or (key in ("atHi", "at20k") and v.get("hz") is not None
+                                and any(abs(float(h) - float(v["hz"])) < 0.01 for h in (Dd.get("hum") or []) + (Dd.get("mainsOther") or []))):
+                # a tone beside the mark read the input's hum, so is a bound
                 return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + " (a bound: the hum at a tone beside it)"
             if v.get("mixed"):
                 return "< " + _fmt(_outward(v.get("floor"), 0, True), 0, "dB") + " " + MIXED
