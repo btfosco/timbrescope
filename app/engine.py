@@ -7419,9 +7419,22 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
     a hum line fills (nprAtLeast: the IMD at most its figure) passes where that is under the limit and is ungraded
     where it is over; so does an NPR sweep whose worst is such a bound (worstAtMost), but that it fails where a step read
     as a figure (worstSeen) is already over the limit. A Multitone TD+N not given (imdNotGiven) isn't graded; a sweep with
-    such steps (notGivenSteps) fails where a step given (worstSeen) is already over the limit, and is otherwise not graded."""
+    such steps (notGivenSteps) fails where a step given (worstSeen) is already over the limit, and is otherwise not graded.
+    A sweep with none of the signal on the input at some steps (noSignalSteps) goes the same way: it fails where the
+    steps read already fail, and is otherwise not graded, since a pass that skipped steps is no pass; with no step read,
+    nothing came back on the channel."""
     r = ((results or {}).get("channels") or {}).get(c) or {}
     single = results.get("mode") == "Single"
+    blank = 0 if single else int(r.get("noSignalSteps") or 0)
+    if blank:
+        n = sum(1 for st in (results.get("steps") or []) if st.get(c) is not None)
+        if blank >= n:
+            return None, f"{c}: nothing came back on it, so {c} is not graded."
+        v = imd_judged({**results, "channels": {**results["channels"], c: {**r, "noSignalSteps": 0}}}, c, lim)[0]
+        if v is not None and v > lim:
+            return v, None                                # the steps read are over the limit already
+        return None, (f"{c}: none of the signal played was on this input at {blank} of {n} steps, so the sweep's worst "
+                      f"isn't known and {c} is not graded.")
     lo, hi = (r.get("imd"), r.get("imdMax")) if single else (r.get("worst"), r.get("worstMax"))
     from . import imd as I
     if single and r.get("imdNotGiven"):
@@ -7464,11 +7477,13 @@ def imd_judged(results: dict, c: str, lim: float) -> Tuple[Optional[float], Opti
 def imd_at_least(results: dict, c: str, v: float) -> bool:
     """Whether the figure an IMD sweep's channel is graded by (imd_judged) is only a lower bound on its worst: the worst
     given (worstSeen) of a Multitone sweep whose TD+N isn't given at some steps, or of an NPR sweep whose worst is a
-    bound (worstAtMost). The worst is then at least that, and it is no reading to print bare (the report said 'Worst IMD
+    bound (worstAtMost), or the worst of a sweep with none of the signal on the input at some steps (noSignalSteps). The worst is then at least that, and it is no reading to print bare (the report said 'Worst IMD
     -60.4 dB, FAIL by 9.6 dB' where the readings give no worst at all, only 'at least -60.4 dB')."""
     if (results or {}).get("mode") == "Single":
         return False
     r = ((results or {}).get("channels") or {}).get(c) or {}
+    if r.get("noSignalSteps"):
+        return True                                       # a fail on the steps read: the steps with no signal are unknown
     return bool((r.get("notGivenSteps") or (r.get("worstAtMost") and r.get("worst") != v))
                 and r.get("worstSeen") is not None and v == r["worstSeen"])
 
@@ -7559,9 +7574,10 @@ def verdict(meas: str, results: dict, limits: dict) -> Optional[dict]:
         r = ch.get(c)
         if r is None or c not in played:
             continue
-        if r.get("noSignal"):
+        if r.get("noSignal") and not (meas == "imd" and results.get("mode") != "Single" and r.get("noSignalSteps")):
             # a played channel that read nothing (an input not connected): not graded, with the words, rather than a pass
-            # on the other channel alone beside a check asking whether this one is connected
+            # on the other channel alone beside a check asking whether this one is connected. (An IMD sweep's noSignal
+            # is its last step's: imd_judged goes by the steps, some of which may have read.)
             unsure[c] = f"{c}: nothing came back on it, so {c} is not graded."
             continue
         if meas == "thd":

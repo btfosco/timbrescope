@@ -2990,7 +2990,11 @@ most as `wf.standard` quotes it (`wf`), none for the others. A Level & distortio
 its readings is read (`state` `not read`): its figures are the analyzer's clipped input, not the device's. A played
 channel that read nothing (`noSignal` true on it: an input not connected) is not graded: `unsure {L, R}` gives the words
 ("R: nothing came back on it, so R is not graded."), and a pass on the other channel is that channel's only ("PASS on L",
-as for an IMD or Crosstalk channel not graded); with none read, there is no verdict. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
+as for an IMD or Crosstalk channel not graded); with none read, there is no verdict. An Intermodulation sweep goes by
+its steps: a channel with none of the signal on it at some steps only (`noSignalSteps`) fails where the steps read are
+already over the limit (its value then in `lowerBound`), and is otherwise not graded ("R: none of the signal played was
+on this input at 1 of 5 steps, so the sweep's worst isn't known and R is not graded."), never passed on the steps read
+alone; "nothing came back" is said only where no step read. Verdicts are always worked out (but for a recipe step that leaves its limit to the project
 while `limits.on` was false when the run started: it has none), and each carries `limitsOn`: whether `limits.on` was true when it was
 graded. The window shows a verdict on the graph's head and the tiles while `limits.on` is true, and the runs list, the
 film strip and a report's tally of runs leave out a verdict whose `limitsOn` is false; a film-strip card and a report as

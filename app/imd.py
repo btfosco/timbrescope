@@ -2923,8 +2923,8 @@ def analyse(raw: E.Raw, s: dict) -> dict:
         # the limit between the seen sum and the most the products under the noise can add: the verdict leaves that
         # channel ungraded (engine.imd_judged), and says why here
         for c in on:
-            why = E.imd_judged({"mode": "Single" if single else meta["mode"], "channels": chans}, c, float(lims["imd"]))[1]
-            if why:
+            why = E.imd_judged({"mode": "Single" if single else meta["mode"], "channels": chans, "steps": steps}, c, float(lims["imd"]))[1]
+            if why and "nothing came back" not in why:    # (no step read: the check above has said so)
                 checks.append({"level": "warn", "text": why})
     extras = multitone_extras(raw, meta["plan"], played, mains, how["hum_in"]) if std == "Multitone" and single and meta.get("plan") else {}
     for c in on:
